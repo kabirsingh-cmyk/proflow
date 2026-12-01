@@ -1,0 +1,912 @@
+"use client";
+
+import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
+import {
+  Field,
+  FilePicker,
+  LinkRow,
+  SectionCard,
+  SelectInput,
+  TextArea,
+  TextInput,
+  ToggleRow,
+  Toast,
+} from "@/components/settings/ui";
+import { INDUSTRIES, LICENSE_SUGGESTIONS, type Industry } from "@/lib/industries";
+import {
+  OVERDUE_AT_OPTIONS,
+  TIMEZONE_OPTIONS,
+  createLicenseId,
+  initialsFromName,
+  normalizeWebsite,
+  readImageAsDataUrl,
+  saveSettings,
+  type LicenseEntry,
+  type OverdueAt,
+  type PaymentTerms,
+  type TipMode,
+  type WorkspaceSettings,
+} from "@/lib/settings";
+
+function useTodayIsoDate(): string {
+  return useSyncExternalStore(
+    () => () => undefined,
+    () => new Date().toISOString().slice(0, 10),
+    () => "9999-12-31",
+  );
+}
+
+export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
+  const today = useTodayIsoDate();
+  const [toast, setToast] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const [businessDraft, setBusinessDraft] = useState({
+    businessName: settings.businessName,
+    businessAddress: settings.businessAddress,
+    businessPhone: settings.businessPhone,
+    businessEmail: settings.businessEmail,
+    website: settings.website,
+    logoDataUrl: settings.logoDataUrl,
+  });
+  const [tradeToAdd, setTradeToAdd] = useState("");
+  const [licenseDraft, setLicenseDraft] = useState({
+    name: "",
+    number: "",
+    expires: "",
+    details: "",
+  });
+  const [invoiceDraft, setInvoiceDraft] = useState({
+    paymentTerms: settings.paymentTerms,
+    customDueDays: settings.customDueDays,
+    nextInvoiceNumber: settings.nextInvoiceNumber,
+    lateFeeEnabled: settings.lateFeeEnabled,
+    lateFeePercent: settings.lateFeePercent,
+    lateFeeGraceDays: settings.lateFeeGraceDays,
+    showOverdueToCustomers: settings.showOverdueToCustomers,
+    requireRatingBeforePay: settings.requireRatingBeforePay,
+    tipMode: settings.tipMode,
+    askGoogleReview: settings.askGoogleReview,
+  });
+  const [quoteTerms, setQuoteTerms] = useState(settings.quoteTerms);
+  const [contactSlug, setContactSlug] = useState(settings.contactFormSlug);
+  const [buttonColor, setButtonColor] = useState(settings.contactFormButtonColor);
+
+  const availableTrades = useMemo(
+    () => INDUSTRIES.filter((industry) => !settings.industries.includes(industry)),
+    [settings.industries],
+  );
+
+  function flash(message: string) {
+    setToast(message);
+    window.setTimeout(() => setToast(null), 2200);
+  }
+
+  function saveBusiness() {
+    startTransition(() => {
+      saveSettings({
+        ...businessDraft,
+        website: normalizeWebsite(businessDraft.website),
+      });
+      flash("Business profile saved");
+    });
+  }
+
+  async function onPickLogo(file: File) {
+    try {
+      const dataUrl = await readImageAsDataUrl(file);
+      setBusinessDraft((d) => ({ ...d, logoDataUrl: dataUrl }));
+    } catch {
+      flash("Upload a PNG, JPEG, or SVG");
+    }
+  }
+
+  function addIndustry() {
+    if (!tradeToAdd) return;
+    const industry = tradeToAdd as Industry;
+    saveSettings({ industries: [...settings.industries, industry] });
+    setTradeToAdd("");
+    flash(`${industry} added`);
+  }
+
+  function removeIndustry(industry: Industry) {
+    const confirmed = window.confirm(
+      `Remove ${industry}? Services tagged with this trade will be archived (restored if you add it back).`,
+    );
+    if (!confirmed) return;
+    saveSettings({
+      industries: settings.industries.filter((item) => item !== industry),
+    });
+    flash(`${industry} removed`);
+  }
+
+  function addLicense() {
+    if (!licenseDraft.name.trim()) {
+      flash("Enter a name for the license, certification, or insurance");
+      return;
+    }
+    const entry: LicenseEntry = {
+      id: createLicenseId(),
+      name: licenseDraft.name.trim(),
+      number: licenseDraft.number.trim(),
+      expires: licenseDraft.expires,
+      details: licenseDraft.details.trim(),
+    };
+    saveSettings({ licenses: [...settings.licenses, entry] });
+    setLicenseDraft({ name: "", number: "", expires: "", details: "" });
+    flash("License entry added");
+  }
+
+  function removeLicense(id: string) {
+    if (!window.confirm("Remove this entry?")) return;
+    saveSettings({
+      licenses: settings.licenses.filter((item) => item.id !== id),
+    });
+  }
+
+  function saveInvoice() {
+    startTransition(() => {
+      if (
+        invoiceDraft.paymentTerms === "custom" &&
+        (invoiceDraft.customDueDays < 1 || invoiceDraft.customDueDays > 180)
+      ) {
+        flash("Custom due days must be between 1 and 180");
+        return;
+      }
+      saveSettings({ ...invoiceDraft });
+      flash("Invoice settings updated");
+    });
+  }
+
+  return (
+    <div className="tab-stack">
+      {toast ? <Toast>{toast}</Toast> : null}
+
+      {!settings.howItWorksDismissed ? (
+        <SectionCard
+          id="how-proflow-works"
+          title="How Proflow works"
+          description="Paid FSM for 5–20 crew field businesses — AI ops and connectors, not a free marketplace clone."
+          actions={
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => {
+                saveSettings({ howItWorksDismissed: true });
+                flash("Got it");
+              }}
+            >
+              Got it
+            </button>
+          }
+        >
+          <p className="body-copy">
+            Your customers stay yours. Connect accounting, reviews, and a virtual
+            receptionist when those slices ship — this page is your workspace
+            identity and defaults.
+          </p>
+        </SectionCard>
+      ) : null}
+
+      <SectionCard
+        id="bulk-data"
+        title="Bulk data"
+        description="Bring your existing customer list into Proflow — spreadsheet, CSV, or a photo of a list."
+      >
+        <LinkRow
+          title="Import customers"
+          subtitle="Upload opens your imports (coming with customers MVP)."
+          actionLabel="Import"
+          onClick={() => flash("Customer import lands with the core loop MVP")}
+        />
+      </SectionCard>
+
+      <SectionCard
+        id="business-profile"
+        title="Business Profile"
+        description="Contact details and logo that appear on invoices and customer-facing communications."
+        actions={
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={saveBusiness}
+            disabled={isPending}
+          >
+            {isPending ? "Saving…" : "Save"}
+          </button>
+        }
+      >
+        <FilePicker
+          label="Choose logo"
+          accept="image/png,image/jpeg,image/svg+xml"
+          previewUrl={businessDraft.logoDataUrl}
+          initials={initialsFromName(businessDraft.businessName)}
+          variant="logo"
+          onPick={onPickLogo}
+          onRemove={() => {
+            setBusinessDraft((d) => ({ ...d, logoDataUrl: null }));
+            saveSettings({ logoDataUrl: null });
+            flash("Logo removed");
+          }}
+        />
+        <div className="fields fields-tight">
+          <Field label="Business name">
+            <TextInput
+              value={businessDraft.businessName}
+              required
+              onChange={(businessName) =>
+                setBusinessDraft((d) => ({ ...d, businessName }))
+              }
+            />
+          </Field>
+          <Field
+            label="Business address"
+            hint="Also biases address suggestions toward your service area."
+          >
+            <TextInput
+              value={businessDraft.businessAddress}
+              onChange={(businessAddress) =>
+                setBusinessDraft((d) => ({ ...d, businessAddress }))
+              }
+            />
+          </Field>
+          <Field label="Phone">
+            <TextInput
+              type="tel"
+              value={businessDraft.businessPhone}
+              onChange={(businessPhone) =>
+                setBusinessDraft((d) => ({ ...d, businessPhone }))
+              }
+            />
+          </Field>
+          <Field label="Email">
+            <TextInput
+              type="email"
+              value={businessDraft.businessEmail}
+              onChange={(businessEmail) =>
+                setBusinessDraft((d) => ({ ...d, businessEmail }))
+              }
+            />
+          </Field>
+          <Field
+            label="Website"
+            hint="Bare domains get https://; tracking params are stripped on save."
+          >
+            <TextInput
+              value={businessDraft.website}
+              placeholder="greenlinecrew.com"
+              onChange={(website) => setBusinessDraft((d) => ({ ...d, website }))}
+            />
+          </Field>
+        </div>
+      </SectionCard>
+
+      <SectionCard
+        id="licenses"
+        title="Licenses, Certifications, & Insurance"
+        description="Shown on your contact form, quotes, invoices, and service reports."
+      >
+        <div className="stack-list">
+          {settings.licenses.map((entry) => {
+            const expired = Boolean(entry.expires) && entry.expires < today;
+            return (
+              <div key={entry.id} className="stack-item">
+                <div>
+                  <p className="link-title">
+                    {entry.name}
+                    {expired ? <span className="badge badge-warn">Expired</span> : null}
+                  </p>
+                  <p className="link-sub">
+                    {[entry.number, entry.expires ? `Expires ${entry.expires}` : null, entry.details]
+                      .filter(Boolean)
+                      .join(" · ") || "No extra details"}
+                    {expired ? " · Hidden from customers" : ""}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-danger-ghost"
+                  onClick={() => removeLicense(entry.id)}
+                >
+                  Remove
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <div className="fields fields-tight">
+          <Field label="Name">
+            <TextInput
+              value={licenseDraft.name}
+              onChange={(name) => setLicenseDraft((d) => ({ ...d, name }))}
+              placeholder="General liability insurance"
+            />
+          </Field>
+          <div className="chip-row">
+            {LICENSE_SUGGESTIONS.map((suggestion) => (
+              <button
+                key={suggestion}
+                type="button"
+                className="chip"
+                onClick={() => setLicenseDraft((d) => ({ ...d, name: suggestion }))}
+              >
+                {suggestion}
+              </button>
+            ))}
+          </div>
+          <div className="field-grid-2">
+            <Field label="Number">
+              <TextInput
+                value={licenseDraft.number}
+                onChange={(number) => setLicenseDraft((d) => ({ ...d, number }))}
+              />
+            </Field>
+            <Field label="Expires">
+              <TextInput
+                type="date"
+                value={licenseDraft.expires}
+                onChange={(expires) => setLicenseDraft((d) => ({ ...d, expires }))}
+              />
+            </Field>
+          </div>
+          <Field label="Details">
+            <TextInput
+              value={licenseDraft.details}
+              onChange={(details) => setLicenseDraft((d) => ({ ...d, details }))}
+              placeholder="Insurer or coverage amount"
+            />
+          </Field>
+        </div>
+        <button type="button" className="btn btn-primary" onClick={addLicense}>
+          Add
+        </button>
+      </SectionCard>
+
+      <SectionCard
+        id="manage-industries"
+        title="Manage Industries"
+        description="Add or remove the trades you do. Adding a trade changes nothing until you tag a service."
+      >
+        <div className="stack-list">
+          {settings.industries.length === 0 ? (
+            <p className="body-copy">No industries yet — add a trade below.</p>
+          ) : (
+            settings.industries.map((industry) => (
+              <div key={industry} className="stack-item">
+                <div>
+                  <p className="link-title">{industry}</p>
+                  <p className="link-sub">Your industries</p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-danger-ghost"
+                  onClick={() => removeIndustry(industry)}
+                >
+                  Remove
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+        <div className="inline-add">
+          <SelectInput
+            value={tradeToAdd}
+            onChange={setTradeToAdd}
+            options={[
+              { value: "", label: "Add a trade…" },
+              ...availableTrades.map((industry) => ({
+                value: industry,
+                label: industry,
+              })),
+            ]}
+          />
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={addIndustry}
+            disabled={!tradeToAdd}
+          >
+            Add trade
+          </button>
+        </div>
+      </SectionCard>
+
+      <SectionCard
+        id="contact-form"
+        title="Contact Form"
+        description="Branded Request service form — share its link or QR anywhere."
+      >
+        <Field
+          label="Form URL"
+          hint="Letters, numbers, and dashes only. Changing the slug warns that old links forward for 30 days."
+        >
+          <div className="slug-row">
+            <span className="slug-prefix">/f/</span>
+            <TextInput
+              value={contactSlug}
+              onChange={(value) =>
+                setContactSlug(value.toLowerCase().replace(/[^a-z0-9-]/g, ""))
+              }
+            />
+          </div>
+        </Field>
+        <div className="inline-actions">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => {
+              saveSettings({ contactFormSlug: contactSlug || settings.contactFormSlug });
+              flash("Form URL saved");
+            }}
+          >
+            Save URL
+          </button>
+        </div>
+        <ToggleRow
+          label="Enable contact form"
+          description={
+            settings.contactFormEnabled
+              ? "Your form is on"
+              : "Your form is off — only lead count shows while disabled"
+          }
+          checked={settings.contactFormEnabled}
+          onChange={(contactFormEnabled) => {
+            if (contactFormEnabled && !contactSlug.trim()) {
+              flash("Choose a form URL first");
+              return;
+            }
+            saveSettings({
+              contactFormEnabled,
+              contactFormSlug: contactSlug || settings.contactFormSlug,
+            });
+            flash(contactFormEnabled ? "Your form is on" : "Your form is off");
+          }}
+        />
+        {settings.contactFormEnabled ? (
+          <>
+            <ToggleRow
+              label="Show Google reviews"
+              description="Star rating and a featured review at the top of the form."
+              checked={settings.contactFormShowGoogleReviews}
+              onChange={(contactFormShowGoogleReviews) => {
+                saveSettings({ contactFormShowGoogleReviews });
+                flash(
+                  contactFormShowGoogleReviews
+                    ? "Google reviews show on your form"
+                    : "Google reviews hidden from your form",
+                );
+              }}
+            />
+            <p className="body-copy">
+              {settings.contactFormServicesShown} of {settings.contactFormServicesTotal}{" "}
+              services show ·{" "}
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => flash("Service catalog opens with Services MVP")}
+              >
+                My services
+              </button>
+            </p>
+            <Field label="Shareable link">
+              <div className="inline-add">
+                <TextInput
+                  value={`https://proflow.app/f/${settings.contactFormSlug}`}
+                  onChange={() => undefined}
+                  disabled
+                />
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={async () => {
+                    const link = `https://proflow.app/f/${settings.contactFormSlug}`;
+                    await navigator.clipboard.writeText(link);
+                    flash("Copied");
+                  }}
+                >
+                  Copy
+                </button>
+              </div>
+            </Field>
+            <div className="qr-box">
+              <p className="link-title">QR code</p>
+              <p className="link-sub">Scan to preview · Download as JPG or SVG (stub)</p>
+              <div className="qr-placeholder" aria-hidden="true">
+                ▦▦▦
+              </div>
+              <div className="inline-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => flash("QR copied (stub)")}
+                >
+                  Copy QR
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => flash("QR download (stub)")}
+                >
+                  Download
+                </button>
+              </div>
+            </div>
+            <Field label="Embed code">
+              <TextArea
+                rows={3}
+                value={`<iframe src="https://proflow.app/f/${settings.contactFormSlug}" title="Request service"></iframe>`}
+                onChange={() => undefined}
+              />
+            </Field>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={async () => {
+                await navigator.clipboard.writeText(
+                  `<iframe src="https://proflow.app/f/${settings.contactFormSlug}" title="Request service"></iframe>`,
+                );
+                flash("Copied");
+              }}
+            >
+              Copy embed
+            </button>
+            <Field label="Button color">
+              <div className="color-row">
+                <input
+                  type="color"
+                  value={buttonColor}
+                  onChange={(event) => {
+                    const contactFormButtonColor = event.target.value;
+                    setButtonColor(contactFormButtonColor);
+                    saveSettings({ contactFormButtonColor });
+                  }}
+                />
+                <TextInput
+                  value={buttonColor}
+                  onChange={(value) => {
+                    setButtonColor(value);
+                    if (/^#[0-9A-Fa-f]{6}$/.test(value)) {
+                      saveSettings({ contactFormButtonColor: value });
+                    }
+                  }}
+                />
+              </div>
+            </Field>
+          </>
+        ) : null}
+        <button
+          type="button"
+          className="text-link"
+          onClick={() => flash("Leads filter opens with customers MVP")}
+        >
+          {settings.contactFormLeadsReceived} leads received via this form
+        </button>
+      </SectionCard>
+
+      <SectionCard
+        id="invoice-settings"
+        title="Invoice Settings"
+        description="What an invoice looks like to your customer. Same card also lives under Payments."
+        actions={
+          <button type="button" className="btn btn-primary" onClick={saveInvoice}>
+            Save
+          </button>
+        }
+      >
+        <div className="fields fields-tight">
+          <Field label="Payment terms">
+            <SelectInput
+              value={invoiceDraft.paymentTerms}
+              onChange={(value) =>
+                setInvoiceDraft((d) => ({
+                  ...d,
+                  paymentTerms: value as PaymentTerms,
+                }))
+              }
+              options={[
+                { value: "upon_receipt", label: "Upon receipt" },
+                { value: "net_7", label: "Net 7" },
+                { value: "net_15", label: "Net 15" },
+                { value: "net_30", label: "Net 30" },
+                { value: "custom", label: "Custom" },
+              ]}
+            />
+          </Field>
+          {invoiceDraft.paymentTerms === "custom" ? (
+            <Field label="Custom due days" hint="1–180 days after send.">
+              <TextInput
+                type="number"
+                value={String(invoiceDraft.customDueDays)}
+                onChange={(value) =>
+                  setInvoiceDraft((d) => ({
+                    ...d,
+                    customDueDays: Number(value) || 0,
+                  }))
+                }
+              />
+            </Field>
+          ) : null}
+          <Field
+            label="Next invoice number"
+            hint={`Your next invoice will be #${String(invoiceDraft.nextInvoiceNumber).padStart(5, "0")}.`}
+          >
+            <TextInput
+              type="number"
+              value={String(invoiceDraft.nextInvoiceNumber)}
+              onChange={(value) =>
+                setInvoiceDraft((d) => ({
+                  ...d,
+                  nextInvoiceNumber: Number(value) || 1,
+                }))
+              }
+            />
+          </Field>
+        </div>
+        <ToggleRow
+          label="Charge a late fee automatically"
+          checked={invoiceDraft.lateFeeEnabled}
+          onChange={(lateFeeEnabled) =>
+            setInvoiceDraft((d) => ({ ...d, lateFeeEnabled }))
+          }
+        />
+        {invoiceDraft.lateFeeEnabled ? (
+          <div className="field-grid-2">
+            <Field label="Late fee %">
+              <TextInput
+                type="number"
+                value={String(invoiceDraft.lateFeePercent)}
+                onChange={(value) =>
+                  setInvoiceDraft((d) => ({
+                    ...d,
+                    lateFeePercent: Number(value) || 0,
+                  }))
+                }
+              />
+            </Field>
+            <Field label="Days after the due date">
+              <TextInput
+                type="number"
+                value={String(invoiceDraft.lateFeeGraceDays)}
+                onChange={(value) =>
+                  setInvoiceDraft((d) => ({
+                    ...d,
+                    lateFeeGraceDays: Number(value) || 0,
+                  }))
+                }
+              />
+            </Field>
+          </div>
+        ) : null}
+        <ToggleRow
+          label="Show overdue status to customers"
+          description="Customers see the due date and past-due wording."
+          checked={invoiceDraft.showOverdueToCustomers}
+          onChange={(showOverdueToCustomers) =>
+            setInvoiceDraft((d) => ({ ...d, showOverdueToCustomers }))
+          }
+        />
+        <div className="subhead">Reviews</div>
+        <ToggleRow
+          label="Require service rating before paying"
+          checked={invoiceDraft.requireRatingBeforePay}
+          onChange={(requireRatingBeforePay) =>
+            setInvoiceDraft((d) => ({ ...d, requireRatingBeforePay }))
+          }
+        />
+        <ToggleRow
+          label="Ask happy customers for a Google review"
+          checked={invoiceDraft.askGoogleReview}
+          onChange={(askGoogleReview) =>
+            setInvoiceDraft((d) => ({ ...d, askGoogleReview }))
+          }
+        />
+        <Field label="Tips">
+          <SelectInput
+            value={invoiceDraft.tipMode}
+            onChange={(value) =>
+              setInvoiceDraft((d) => ({ ...d, tipMode: value as TipMode }))
+            }
+            options={[
+              { value: "off", label: "Don't ask for a tip" },
+              { value: "suggested", label: "Suggested percentages" },
+              { value: "custom_only", label: "Custom amount only" },
+            ]}
+          />
+        </Field>
+      </SectionCard>
+
+      <SectionCard
+        id="quote-terms"
+        title="Quote terms"
+        description="Terms attached to every new quote. Saving affects future quotes only."
+        actions={
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              saveSettings({ quoteTerms });
+              flash("Quote terms saved");
+            }}
+          >
+            Save
+          </button>
+        }
+      >
+        <Field label="Terms">
+          <TextArea value={quoteTerms} onChange={setQuoteTerms} rows={6} />
+        </Field>
+        <p className="field-hint">
+          Sample wording is a starting point, not legal advice — have a
+          professional review your terms before you rely on them.
+        </p>
+      </SectionCard>
+
+      <SectionCard
+        id="scheduling"
+        title="Scheduling"
+        description="Timezone, overdue timing, and route optimization behavior for your team."
+      >
+        <Field label="Timezone">
+          <SelectInput
+            value={settings.timezone}
+            onChange={(timezone) => {
+              saveSettings({ timezone });
+              flash("Timezone updated");
+            }}
+            options={TIMEZONE_OPTIONS.map((timezone) => ({
+              value: timezone,
+              label: timezone,
+            }))}
+          />
+        </Field>
+        <Field
+          label="Mark visits Overdue at"
+          hint="A visit still scheduled at this time on its date shows as Overdue everywhere. Midnight means the end of the visit's day."
+        >
+          <SelectInput
+            value={settings.overdueAt}
+            onChange={(value) => {
+              const overdueAt = value as OverdueAt;
+              saveSettings({ overdueAt });
+              const label =
+                OVERDUE_AT_OPTIONS.find((item) => item.value === overdueAt)?.label ??
+                overdueAt;
+              flash(`Visits now show as Overdue at ${label}`);
+            }}
+            options={OVERDUE_AT_OPTIONS.map((item) => ({
+              value: item.value,
+              label: item.label,
+            }))}
+          />
+        </Field>
+        <div className="subhead">Drive time buffer</div>
+        <p className="body-copy">
+          Pads estimated drive times to account for traffic or delays.
+        </p>
+        <div className="choice-row">
+          {(
+            [
+              ["none", "None"],
+              ["25", "Add 25%"],
+              ["50", "Add 50%"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              className={`choice-pill${settings.driveTimeBuffer === value ? " is-selected" : ""}`}
+              onClick={() => {
+                if (settings.driveTimeBuffer === value) return;
+                const ok = window.confirm(
+                  `Change the drive time buffer to ${label}?\nThis changes the times Proflow suggests from now on. It won't move anything already booked.`,
+                );
+                if (!ok) return;
+                saveSettings({ driveTimeBuffer: value });
+                flash(`Drive time buffer: ${label}`);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <ToggleRow
+          label="Optimize my routes automatically"
+          description="Automatically reorders stops when jobs are added or updated to minimize drive time. Pinned stops will not be moved. Multi-crew schedules may reassign jobs between crews."
+          checked={settings.autoOptimizeRoutes}
+          onChange={(autoOptimizeRoutes) => {
+            saveSettings({ autoOptimizeRoutes });
+            flash(
+              autoOptimizeRoutes
+                ? "Automatic route optimization on"
+                : "Automatic route optimization off",
+            );
+          }}
+        />
+        <ToggleRow
+          label="Show upcoming visits on customer pages"
+          description="Displays scheduled visit dates to customers in their portal. Arrival times remain hidden."
+          checked={settings.showUpcomingVisitsOnCustomerPages}
+          onChange={(showUpcomingVisitsOnCustomerPages) =>
+            saveSettings({ showUpcomingVisitsOnCustomerPages })
+          }
+        />
+      </SectionCard>
+
+      <SectionCard
+        id="materials"
+        title="Materials"
+        description="One list of the materials your crews use, each with a unit and optional price."
+      >
+        <LinkRow
+          title={`${settings.materialsCount} materials`}
+          subtitle="Open the material library"
+          actionLabel="Open"
+          onClick={() => flash("Material library ships with services MVP")}
+        />
+      </SectionCard>
+
+      <SectionCard
+        id="customer-messages"
+        title="Customer messages"
+        description="Choose who sends invoices, service reports, job scheduled and on-my-way updates."
+      >
+        <ToggleRow
+          label="Proflow sends customer messages on my behalf"
+          description={
+            settings.proflowSendsCustomerMessages
+              ? "Proflow will send your customer messages."
+              : "You'll send customer messages from your phone."
+          }
+          checked={settings.proflowSendsCustomerMessages}
+          onChange={(proflowSendsCustomerMessages) => {
+            saveSettings({ proflowSendsCustomerMessages });
+            flash(
+              proflowSendsCustomerMessages
+                ? "Proflow will send your customer messages."
+                : "You'll send customer messages from your phone.",
+            );
+          }}
+        />
+      </SectionCard>
+
+      <SectionCard
+        id="customer-texts"
+        title="Customer texts"
+        description="Customize default text messages sent to customers."
+      >
+        <LinkRow
+          title="Message templates"
+          subtitle={`${settings.messageTemplatesCustomized} of ${settings.messageTemplatesTotal} customized`}
+          actionLabel="Open"
+          onClick={() => flash("Message templates open with messaging MVP")}
+        />
+      </SectionCard>
+
+      <SectionCard
+        id="export-records"
+        title="Export your records"
+        description="Download your accounting ledger or customer book as CSV. Owner only."
+      >
+        <LinkRow
+          title="Export your records"
+          subtitle="Choose a file and a period"
+          actionLabel="Export"
+          onClick={() => flash("Exports land with Money MVP")}
+        />
+      </SectionCard>
+
+      <SectionCard
+        id="delete-business"
+        title="Delete Business"
+        description="Owner-only destructive action. Stubbed until auth + multi-tenant are real."
+      >
+        <button
+          type="button"
+          className="btn btn-danger"
+          onClick={() => flash("Delete business requires owner confirmation later")}
+        >
+          Delete business
+        </button>
+      </SectionCard>
+    </div>
+  );
+}
