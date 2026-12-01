@@ -83,9 +83,13 @@ select {
 }
 
 .sidebar {
+  position: sticky;
+  top: 0;
+  align-self: start;
   display: flex;
   flex-direction: column;
   gap: 2rem;
+  min-height: 100vh;
   padding: 1.6rem 1.25rem 1.5rem;
   border-right: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.38);
@@ -214,16 +218,14 @@ select {
 }
 
 .profile-page {
-  opacity: 0;
-  transform: translateY(10px);
-  transition:
-    opacity 420ms ease,
-    transform 420ms ease;
+  opacity: 1;
 }
 
-.profile-page.is-ready {
-  opacity: 1;
-  transform: translateY(0);
+.profile-page.is-ready .hero-band,
+.profile-page.is-ready .status-row,
+.profile-page.is-ready .settings-tabs,
+.profile-page.is-ready .settings-panel {
+  animation: rise 560ms ease both;
 }
 
 .hero-band {

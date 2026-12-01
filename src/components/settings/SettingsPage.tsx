@@ -102,9 +102,24 @@ export function SettingsPage() {
       </div>
 
       <div className="settings-body">
-        {tab === "me" ? <MyProfileTab settings={settings} /> : null}
-        {tab === "business" ? <BusinessTab settings={settings} /> : null}
-        {tab === "payments" ? <PaymentsTab settings={settings} /> : null}
+        {tab === "me" ? (
+          <MyProfileTab
+            key={`me-${settings.updatedAt ?? "default"}`}
+            settings={settings}
+          />
+        ) : null}
+        {tab === "business" ? (
+          <BusinessTab
+            key={`business-${settings.updatedAt ?? "default"}`}
+            settings={settings}
+          />
+        ) : null}
+        {tab === "payments" ? (
+          <PaymentsTab
+            key={`payments-${settings.updatedAt ?? "default"}`}
+            settings={settings}
+          />
+        ) : null}
       </div>
     </div>
   );
