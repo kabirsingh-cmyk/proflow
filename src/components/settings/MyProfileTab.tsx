@@ -16,13 +16,25 @@ import {
   type WorkspaceSettings,
 } from "@/lib/settings";
 
-export function MyProfileTab({ settings }: { settings: WorkspaceSettings }) {
-  const [draft, setDraft] = useState({
+type OwnerFields = {
+  ownerName: string;
+  ownerEmail: string;
+  ownerPhone: string;
+  ownerPhotoDataUrl: string | null;
+};
+
+function ownerFromSettings(settings: WorkspaceSettings): OwnerFields {
+  return {
     ownerName: settings.ownerName,
     ownerEmail: settings.ownerEmail,
     ownerPhone: settings.ownerPhone,
     ownerPhotoDataUrl: settings.ownerPhotoDataUrl,
-  });
+  };
+}
+
+export function MyProfileTab({ settings }: { settings: WorkspaceSettings }) {
+  const [draftState, setDraftState] = useState<OwnerFields | null>(null);
+  const draft = draftState ?? ownerFromSettings(settings);
   const [passwordDraft, setPasswordDraft] = useState({
     current: "",
     next: "",
@@ -37,6 +49,10 @@ export function MyProfileTab({ settings }: { settings: WorkspaceSettings }) {
     window.setTimeout(() => setToast(null), 2200);
   }
 
+  function patchDraft(patch: Partial<OwnerFields>) {
+    setDraftState((d) => ({ ...(d ?? ownerFromSettings(settings)), ...patch }));
+  }
+
   function saveProfile() {
     startTransition(() => {
       saveSettings({
@@ -45,6 +61,7 @@ export function MyProfileTab({ settings }: { settings: WorkspaceSettings }) {
         ownerPhone: draft.ownerPhone.trim(),
         ownerPhotoDataUrl: draft.ownerPhotoDataUrl,
       });
+      setDraftState(null);
       flash("Saved.");
     });
   }
@@ -52,7 +69,7 @@ export function MyProfileTab({ settings }: { settings: WorkspaceSettings }) {
   async function onPickPhoto(file: File) {
     try {
       const dataUrl = await readImageAsDataUrl(file);
-      setDraft((d) => ({ ...d, ownerPhotoDataUrl: dataUrl }));
+      patchDraft({ ownerPhotoDataUrl: dataUrl });
     } catch {
       flash("We could not read that file as a photo");
     }
@@ -83,14 +100,14 @@ export function MyProfileTab({ settings }: { settings: WorkspaceSettings }) {
           previewUrl={draft.ownerPhotoDataUrl}
           initials={initialsFromName(draft.ownerName)}
           onPick={onPickPhoto}
-          onRemove={() => setDraft((d) => ({ ...d, ownerPhotoDataUrl: null }))}
+          onRemove={() => patchDraft({ ownerPhotoDataUrl: null })}
         />
         <div className="fields fields-tight">
           <Field label="Name">
             <TextInput
               value={draft.ownerName}
               required
-              onChange={(ownerName) => setDraft((d) => ({ ...d, ownerName }))}
+              onChange={(ownerName) => patchDraft({ ownerName })}
             />
           </Field>
           <Field label="Email" hint="Used to sign in. Teammates see your name on the roster.">
@@ -98,14 +115,14 @@ export function MyProfileTab({ settings }: { settings: WorkspaceSettings }) {
               type="email"
               value={draft.ownerEmail}
               required
-              onChange={(ownerEmail) => setDraft((d) => ({ ...d, ownerEmail }))}
+              onChange={(ownerEmail) => patchDraft({ ownerEmail })}
             />
           </Field>
           <Field label="Phone">
             <TextInput
               type="tel"
               value={draft.ownerPhone}
-              onChange={(ownerPhone) => setDraft((d) => ({ ...d, ownerPhone }))}
+              onChange={(ownerPhone) => patchDraft({ ownerPhone })}
             />
           </Field>
         </div>

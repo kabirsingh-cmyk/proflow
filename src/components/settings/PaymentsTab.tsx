@@ -16,22 +16,21 @@ import {
   type WorkspaceSettings,
 } from "@/lib/settings";
 
-export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
-  const [toast, setToast] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
-  const [venmo, setVenmo] = useState({
-    enabled: settings.venmoEnabled,
-    username: settings.venmoUsername,
-  });
-  const [cashApp, setCashApp] = useState({
-    enabled: settings.cashAppEnabled,
-    tag: settings.cashAppTag,
-  });
-  const [paypal, setPaypal] = useState({
-    enabled: settings.paypalEnabled,
-    handle: settings.paypalHandle,
-  });
-  const [invoiceDraft, setInvoiceDraft] = useState({
+type InvoiceFields = {
+  paymentTerms: PaymentTerms;
+  customDueDays: number;
+  nextInvoiceNumber: number;
+  lateFeeEnabled: boolean;
+  lateFeePercent: number;
+  lateFeeGraceDays: number;
+  showOverdueToCustomers: boolean;
+  requireRatingBeforePay: boolean;
+  tipMode: TipMode;
+  askGoogleReview: boolean;
+};
+
+function invoiceFromSettings(settings: WorkspaceSettings): InvoiceFields {
+  return {
     paymentTerms: settings.paymentTerms,
     customDueDays: settings.customDueDays,
     nextInvoiceNumber: settings.nextInvoiceNumber,
@@ -42,7 +41,38 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
     requireRatingBeforePay: settings.requireRatingBeforePay,
     tipMode: settings.tipMode,
     askGoogleReview: settings.askGoogleReview,
-  });
+  };
+}
+
+export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
+  const [toast, setToast] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const [venmoDraft, setVenmoDraft] = useState<{
+    enabled: boolean;
+    username: string;
+  } | null>(null);
+  const venmo = venmoDraft ?? {
+    enabled: settings.venmoEnabled,
+    username: settings.venmoUsername,
+  };
+  const [cashAppDraft, setCashAppDraft] = useState<{
+    enabled: boolean;
+    tag: string;
+  } | null>(null);
+  const cashApp = cashAppDraft ?? {
+    enabled: settings.cashAppEnabled,
+    tag: settings.cashAppTag,
+  };
+  const [paypalDraft, setPaypalDraft] = useState<{
+    enabled: boolean;
+    handle: string;
+  } | null>(null);
+  const paypal = paypalDraft ?? {
+    enabled: settings.paypalEnabled,
+    handle: settings.paypalHandle,
+  };
+  const [invoiceDraft, setInvoiceDraft] = useState<InvoiceFields | null>(null);
+  const invoice = invoiceDraft ?? invoiceFromSettings(settings);
 
   function flash(message: string) {
     setToast(message);
@@ -51,6 +81,10 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
 
   function cleanHandle(value: string, prefix: string) {
     return value.trim().replace(new RegExp(`^\\${prefix}`), "");
+  }
+
+  function patchInvoice(patch: Partial<InvoiceFields>) {
+    setInvoiceDraft((d) => ({ ...(d ?? invoiceFromSettings(settings)), ...patch }));
   }
 
   return (
@@ -115,6 +149,7 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
                   venmoEnabled: venmo.enabled,
                   venmoUsername: cleanHandle(venmo.username, "@"),
                 });
+                setVenmoDraft(null);
                 flash("Venmo settings updated.");
               });
             }}
@@ -126,13 +161,13 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
         <ToggleRow
           label="Enable Venmo payments"
           checked={venmo.enabled}
-          onChange={(enabled) => setVenmo((d) => ({ ...d, enabled }))}
+          onChange={(enabled) => setVenmoDraft((d) => ({ enabled, username: (d ?? venmo).username }))}
         />
         <Field label="Venmo username" hint="Leading @ is optional.">
           <TextInput
             value={venmo.username}
             placeholder="@greenlinecrew"
-            onChange={(username) => setVenmo((d) => ({ ...d, username }))}
+            onChange={(username) => setVenmoDraft((d) => ({ enabled: (d ?? venmo).enabled, username }))}
           />
         </Field>
         {venmo.enabled && venmo.username ? (
@@ -162,6 +197,7 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
                 cashAppEnabled: cashApp.enabled,
                 cashAppTag: cleanHandle(cashApp.tag, "$"),
               });
+              setCashAppDraft(null);
               flash("Cash App settings updated.");
             }}
           >
@@ -172,13 +208,13 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
         <ToggleRow
           label="Enable Cash App payments"
           checked={cashApp.enabled}
-          onChange={(enabled) => setCashApp((d) => ({ ...d, enabled }))}
+          onChange={(enabled) => setCashAppDraft((d) => ({ enabled, tag: (d ?? cashApp).tag }))}
         />
         <Field label="Cash App $cashtag" hint="Leading $ is optional.">
           <TextInput
             value={cashApp.tag}
             placeholder="$Greenline"
-            onChange={(tag) => setCashApp((d) => ({ ...d, tag }))}
+            onChange={(tag) => setCashAppDraft((d) => ({ enabled: (d ?? cashApp).enabled, tag }))}
           />
         </Field>
         {cashApp.enabled && cashApp.tag ? (
@@ -212,6 +248,7 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
                 paypalEnabled: paypal.enabled,
                 paypalHandle: handle,
               });
+              setPaypalDraft(null);
               flash("PayPal settings updated.");
             }}
           >
@@ -222,13 +259,13 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
         <ToggleRow
           label="Enable PayPal payments"
           checked={paypal.enabled}
-          onChange={(enabled) => setPaypal((d) => ({ ...d, enabled }))}
+          onChange={(enabled) => setPaypalDraft((d) => ({ enabled, handle: (d ?? paypal).handle }))}
         />
         <Field label="PayPal.Me handle">
           <TextInput
             value={paypal.handle}
             placeholder="paypal.me/greenlinecrew"
-            onChange={(handle) => setPaypal((d) => ({ ...d, handle }))}
+            onChange={(handle) => setPaypalDraft((d) => ({ enabled: (d ?? paypal).enabled, handle }))}
           />
         </Field>
         {paypal.enabled && paypal.handle ? (
@@ -251,13 +288,14 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
             className="btn btn-primary"
             onClick={() => {
               if (
-                invoiceDraft.paymentTerms === "custom" &&
-                (invoiceDraft.customDueDays < 1 || invoiceDraft.customDueDays > 180)
+                invoice.paymentTerms === "custom" &&
+                (invoice.customDueDays < 1 || invoice.customDueDays > 180)
               ) {
                 flash("Custom due days must be between 1 and 180");
                 return;
               }
-              saveSettings({ ...invoiceDraft });
+              saveSettings({ ...invoice });
+              setInvoiceDraft(null);
               flash("Invoice settings updated.");
             }}
           >
@@ -268,12 +306,9 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
         <div className="fields fields-tight">
           <Field label="Payment terms">
             <SelectInput
-              value={invoiceDraft.paymentTerms}
+              value={invoice.paymentTerms}
               onChange={(value) =>
-                setInvoiceDraft((d) => ({
-                  ...d,
-                  paymentTerms: value as PaymentTerms,
-                }))
+                patchInvoice({ paymentTerms: value as PaymentTerms })
               }
               options={[
                 { value: "upon_receipt", label: "Upon receipt" },
@@ -284,16 +319,13 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
               ]}
             />
           </Field>
-          {invoiceDraft.paymentTerms === "custom" ? (
+          {invoice.paymentTerms === "custom" ? (
             <Field label="Custom due days">
               <TextInput
                 type="number"
-                value={String(invoiceDraft.customDueDays)}
+                value={String(invoice.customDueDays)}
                 onChange={(value) =>
-                  setInvoiceDraft((d) => ({
-                    ...d,
-                    customDueDays: Number(value) || 0,
-                  }))
+                  patchInvoice({ customDueDays: Number(value) || 0 })
                 }
               />
             </Field>
@@ -301,46 +333,35 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
           <Field label="Next invoice number">
             <TextInput
               type="number"
-              value={String(invoiceDraft.nextInvoiceNumber)}
+              value={String(invoice.nextInvoiceNumber)}
               onChange={(value) =>
-                setInvoiceDraft((d) => ({
-                  ...d,
-                  nextInvoiceNumber: Number(value) || 1,
-                }))
+                patchInvoice({ nextInvoiceNumber: Number(value) || 1 })
               }
             />
           </Field>
         </div>
         <ToggleRow
           label="Charge a late fee automatically"
-          checked={invoiceDraft.lateFeeEnabled}
-          onChange={(lateFeeEnabled) =>
-            setInvoiceDraft((d) => ({ ...d, lateFeeEnabled }))
-          }
+          checked={invoice.lateFeeEnabled}
+          onChange={(lateFeeEnabled) => patchInvoice({ lateFeeEnabled })}
         />
-        {invoiceDraft.lateFeeEnabled ? (
+        {invoice.lateFeeEnabled ? (
           <div className="field-grid-2">
             <Field label="Late fee %">
               <TextInput
                 type="number"
-                value={String(invoiceDraft.lateFeePercent)}
+                value={String(invoice.lateFeePercent)}
                 onChange={(value) =>
-                  setInvoiceDraft((d) => ({
-                    ...d,
-                    lateFeePercent: Number(value) || 0,
-                  }))
+                  patchInvoice({ lateFeePercent: Number(value) || 0 })
                 }
               />
             </Field>
             <Field label="Days after the due date">
               <TextInput
                 type="number"
-                value={String(invoiceDraft.lateFeeGraceDays)}
+                value={String(invoice.lateFeeGraceDays)}
                 onChange={(value) =>
-                  setInvoiceDraft((d) => ({
-                    ...d,
-                    lateFeeGraceDays: Number(value) || 0,
-                  }))
+                  patchInvoice({ lateFeeGraceDays: Number(value) || 0 })
                 }
               />
             </Field>
@@ -348,31 +369,27 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
         ) : null}
         <ToggleRow
           label="Show overdue status to customers"
-          checked={invoiceDraft.showOverdueToCustomers}
+          checked={invoice.showOverdueToCustomers}
           onChange={(showOverdueToCustomers) =>
-            setInvoiceDraft((d) => ({ ...d, showOverdueToCustomers }))
+            patchInvoice({ showOverdueToCustomers })
           }
         />
         <ToggleRow
           label="Require service rating before paying"
-          checked={invoiceDraft.requireRatingBeforePay}
+          checked={invoice.requireRatingBeforePay}
           onChange={(requireRatingBeforePay) =>
-            setInvoiceDraft((d) => ({ ...d, requireRatingBeforePay }))
+            patchInvoice({ requireRatingBeforePay })
           }
         />
         <ToggleRow
           label="Ask happy customers for a Google review"
-          checked={invoiceDraft.askGoogleReview}
-          onChange={(askGoogleReview) =>
-            setInvoiceDraft((d) => ({ ...d, askGoogleReview }))
-          }
+          checked={invoice.askGoogleReview}
+          onChange={(askGoogleReview) => patchInvoice({ askGoogleReview })}
         />
         <Field label="Tips">
           <SelectInput
-            value={invoiceDraft.tipMode}
-            onChange={(value) =>
-              setInvoiceDraft((d) => ({ ...d, tipMode: value as TipMode }))
-            }
+            value={invoice.tipMode}
+            onChange={(value) => patchInvoice({ tipMode: value as TipMode })}
             options={[
               { value: "off", label: "Don't ask for a tip" },
               { value: "suggested", label: "Suggested percentages" },

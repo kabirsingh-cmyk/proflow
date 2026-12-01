@@ -36,26 +36,41 @@ function useTodayIsoDate(): string {
   );
 }
 
-export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
-  const today = useTodayIsoDate();
-  const [toast, setToast] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
-  const [businessDraft, setBusinessDraft] = useState({
+type BusinessFields = {
+  businessName: string;
+  businessAddress: string;
+  businessPhone: string;
+  businessEmail: string;
+  website: string;
+  logoDataUrl: string | null;
+};
+
+type InvoiceFields = {
+  paymentTerms: PaymentTerms;
+  customDueDays: number;
+  nextInvoiceNumber: number;
+  lateFeeEnabled: boolean;
+  lateFeePercent: number;
+  lateFeeGraceDays: number;
+  showOverdueToCustomers: boolean;
+  requireRatingBeforePay: boolean;
+  tipMode: TipMode;
+  askGoogleReview: boolean;
+};
+
+function businessFromSettings(settings: WorkspaceSettings): BusinessFields {
+  return {
     businessName: settings.businessName,
     businessAddress: settings.businessAddress,
     businessPhone: settings.businessPhone,
     businessEmail: settings.businessEmail,
     website: settings.website,
     logoDataUrl: settings.logoDataUrl,
-  });
-  const [tradeToAdd, setTradeToAdd] = useState("");
-  const [licenseDraft, setLicenseDraft] = useState({
-    name: "",
-    number: "",
-    expires: "",
-    details: "",
-  });
-  const [invoiceDraft, setInvoiceDraft] = useState({
+  };
+}
+
+function invoiceFromSettings(settings: WorkspaceSettings): InvoiceFields {
+  return {
     paymentTerms: settings.paymentTerms,
     customDueDays: settings.customDueDays,
     nextInvoiceNumber: settings.nextInvoiceNumber,
@@ -66,10 +81,30 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
     requireRatingBeforePay: settings.requireRatingBeforePay,
     tipMode: settings.tipMode,
     askGoogleReview: settings.askGoogleReview,
+  };
+}
+
+export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
+  const today = useTodayIsoDate();
+  const [toast, setToast] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const [businessDraft, setBusinessDraft] = useState<BusinessFields | null>(null);
+  const business = businessDraft ?? businessFromSettings(settings);
+  const [tradeToAdd, setTradeToAdd] = useState("");
+  const [licenseDraft, setLicenseDraft] = useState({
+    name: "",
+    number: "",
+    expires: "",
+    details: "",
   });
-  const [quoteTerms, setQuoteTerms] = useState(settings.quoteTerms);
-  const [contactSlug, setContactSlug] = useState(settings.contactFormSlug);
-  const [buttonColor, setButtonColor] = useState(settings.contactFormButtonColor);
+  const [invoiceDraft, setInvoiceDraft] = useState<InvoiceFields | null>(null);
+  const invoice = invoiceDraft ?? invoiceFromSettings(settings);
+  const [quoteDraft, setQuoteDraft] = useState<string | null>(null);
+  const quoteTerms = quoteDraft ?? settings.quoteTerms;
+  const [contactSlugDraft, setContactSlugDraft] = useState<string | null>(null);
+  const contactSlug = contactSlugDraft ?? settings.contactFormSlug;
+  const [buttonColorDraft, setButtonColorDraft] = useState<string | null>(null);
+  const buttonColor = buttonColorDraft ?? settings.contactFormButtonColor;
 
   const availableTrades = useMemo(
     () => INDUSTRIES.filter((industry) => !settings.industries.includes(industry)),
@@ -84,9 +119,10 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
   function saveBusiness() {
     startTransition(() => {
       saveSettings({
-        ...businessDraft,
-        website: normalizeWebsite(businessDraft.website),
+        ...business,
+        website: normalizeWebsite(business.website),
       });
+      setBusinessDraft(null);
       flash("Business profile saved");
     });
   }
@@ -94,7 +130,10 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
   async function onPickLogo(file: File) {
     try {
       const dataUrl = await readImageAsDataUrl(file);
-      setBusinessDraft((d) => ({ ...d, logoDataUrl: dataUrl }));
+      setBusinessDraft((d) => ({
+        ...(d ?? businessFromSettings(settings)),
+        logoDataUrl: dataUrl,
+      }));
     } catch {
       flash("Upload a PNG, JPEG, or SVG");
     }
@@ -146,15 +185,24 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
   function saveInvoice() {
     startTransition(() => {
       if (
-        invoiceDraft.paymentTerms === "custom" &&
-        (invoiceDraft.customDueDays < 1 || invoiceDraft.customDueDays > 180)
+        invoice.paymentTerms === "custom" &&
+        (invoice.customDueDays < 1 || invoice.customDueDays > 180)
       ) {
         flash("Custom due days must be between 1 and 180");
         return;
       }
-      saveSettings({ ...invoiceDraft });
+      saveSettings({ ...invoice });
+      setInvoiceDraft(null);
       flash("Invoice settings updated");
     });
+  }
+
+  function patchBusiness(patch: Partial<BusinessFields>) {
+    setBusinessDraft((d) => ({ ...(d ?? businessFromSettings(settings)), ...patch }));
+  }
+
+  function patchInvoice(patch: Partial<InvoiceFields>) {
+    setInvoiceDraft((d) => ({ ...(d ?? invoiceFromSettings(settings)), ...patch }));
   }
 
   return (
@@ -218,12 +266,12 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
         <FilePicker
           label="Choose logo"
           accept="image/png,image/jpeg,image/svg+xml"
-          previewUrl={businessDraft.logoDataUrl}
-          initials={initialsFromName(businessDraft.businessName)}
+          previewUrl={business.logoDataUrl}
+          initials={initialsFromName(business.businessName)}
           variant="logo"
           onPick={onPickLogo}
           onRemove={() => {
-            setBusinessDraft((d) => ({ ...d, logoDataUrl: null }));
+            patchBusiness({ logoDataUrl: null });
             saveSettings({ logoDataUrl: null });
             flash("Logo removed");
           }}
@@ -231,11 +279,9 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
         <div className="fields fields-tight">
           <Field label="Business name">
             <TextInput
-              value={businessDraft.businessName}
+              value={business.businessName}
               required
-              onChange={(businessName) =>
-                setBusinessDraft((d) => ({ ...d, businessName }))
-              }
+              onChange={(businessName) => patchBusiness({ businessName })}
             />
           </Field>
           <Field
@@ -243,28 +289,22 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
             hint="Also biases address suggestions toward your service area."
           >
             <TextInput
-              value={businessDraft.businessAddress}
-              onChange={(businessAddress) =>
-                setBusinessDraft((d) => ({ ...d, businessAddress }))
-              }
+              value={business.businessAddress}
+              onChange={(businessAddress) => patchBusiness({ businessAddress })}
             />
           </Field>
           <Field label="Phone">
             <TextInput
               type="tel"
-              value={businessDraft.businessPhone}
-              onChange={(businessPhone) =>
-                setBusinessDraft((d) => ({ ...d, businessPhone }))
-              }
+              value={business.businessPhone}
+              onChange={(businessPhone) => patchBusiness({ businessPhone })}
             />
           </Field>
           <Field label="Email">
             <TextInput
               type="email"
-              value={businessDraft.businessEmail}
-              onChange={(businessEmail) =>
-                setBusinessDraft((d) => ({ ...d, businessEmail }))
-              }
+              value={business.businessEmail}
+              onChange={(businessEmail) => patchBusiness({ businessEmail })}
             />
           </Field>
           <Field
@@ -272,9 +312,9 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
             hint="Bare domains get https://; tracking params are stripped on save."
           >
             <TextInput
-              value={businessDraft.website}
+              value={business.website}
               placeholder="greenlinecrew.com"
-              onChange={(website) => setBusinessDraft((d) => ({ ...d, website }))}
+              onChange={(website) => patchBusiness({ website })}
             />
           </Field>
         </div>
@@ -424,7 +464,7 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
             <TextInput
               value={contactSlug}
               onChange={(value) =>
-                setContactSlug(value.toLowerCase().replace(/[^a-z0-9-]/g, ""))
+                setContactSlugDraft(value.toLowerCase().replace(/[^a-z0-9-]/g, ""))
               }
             />
           </div>
@@ -435,6 +475,7 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
             className="btn btn-ghost"
             onClick={() => {
               saveSettings({ contactFormSlug: contactSlug || settings.contactFormSlug });
+              setContactSlugDraft(null);
               flash("Form URL saved");
             }}
           >
@@ -556,16 +597,17 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
                   value={buttonColor}
                   onChange={(event) => {
                     const contactFormButtonColor = event.target.value;
-                    setButtonColor(contactFormButtonColor);
+                    setButtonColorDraft(contactFormButtonColor);
                     saveSettings({ contactFormButtonColor });
                   }}
                 />
                 <TextInput
                   value={buttonColor}
                   onChange={(value) => {
-                    setButtonColor(value);
+                    setButtonColorDraft(value);
                     if (/^#[0-9A-Fa-f]{6}$/.test(value)) {
                       saveSettings({ contactFormButtonColor: value });
+                      setButtonColorDraft(null);
                     }
                   }}
                 />
@@ -595,12 +637,9 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
         <div className="fields fields-tight">
           <Field label="Payment terms">
             <SelectInput
-              value={invoiceDraft.paymentTerms}
+              value={invoice.paymentTerms}
               onChange={(value) =>
-                setInvoiceDraft((d) => ({
-                  ...d,
-                  paymentTerms: value as PaymentTerms,
-                }))
+                patchInvoice({ paymentTerms: value as PaymentTerms })
               }
               options={[
                 { value: "upon_receipt", label: "Upon receipt" },
@@ -611,66 +650,52 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
               ]}
             />
           </Field>
-          {invoiceDraft.paymentTerms === "custom" ? (
+          {invoice.paymentTerms === "custom" ? (
             <Field label="Custom due days" hint="1–180 days after send.">
               <TextInput
                 type="number"
-                value={String(invoiceDraft.customDueDays)}
+                value={String(invoice.customDueDays)}
                 onChange={(value) =>
-                  setInvoiceDraft((d) => ({
-                    ...d,
-                    customDueDays: Number(value) || 0,
-                  }))
+                  patchInvoice({ customDueDays: Number(value) || 0 })
                 }
               />
             </Field>
           ) : null}
           <Field
             label="Next invoice number"
-            hint={`Your next invoice will be #${String(invoiceDraft.nextInvoiceNumber).padStart(5, "0")}.`}
+            hint={`Your next invoice will be #${String(invoice.nextInvoiceNumber).padStart(5, "0")}.`}
           >
             <TextInput
               type="number"
-              value={String(invoiceDraft.nextInvoiceNumber)}
+              value={String(invoice.nextInvoiceNumber)}
               onChange={(value) =>
-                setInvoiceDraft((d) => ({
-                  ...d,
-                  nextInvoiceNumber: Number(value) || 1,
-                }))
+                patchInvoice({ nextInvoiceNumber: Number(value) || 1 })
               }
             />
           </Field>
         </div>
         <ToggleRow
           label="Charge a late fee automatically"
-          checked={invoiceDraft.lateFeeEnabled}
-          onChange={(lateFeeEnabled) =>
-            setInvoiceDraft((d) => ({ ...d, lateFeeEnabled }))
-          }
+          checked={invoice.lateFeeEnabled}
+          onChange={(lateFeeEnabled) => patchInvoice({ lateFeeEnabled })}
         />
-        {invoiceDraft.lateFeeEnabled ? (
+        {invoice.lateFeeEnabled ? (
           <div className="field-grid-2">
             <Field label="Late fee %">
               <TextInput
                 type="number"
-                value={String(invoiceDraft.lateFeePercent)}
+                value={String(invoice.lateFeePercent)}
                 onChange={(value) =>
-                  setInvoiceDraft((d) => ({
-                    ...d,
-                    lateFeePercent: Number(value) || 0,
-                  }))
+                  patchInvoice({ lateFeePercent: Number(value) || 0 })
                 }
               />
             </Field>
             <Field label="Days after the due date">
               <TextInput
                 type="number"
-                value={String(invoiceDraft.lateFeeGraceDays)}
+                value={String(invoice.lateFeeGraceDays)}
                 onChange={(value) =>
-                  setInvoiceDraft((d) => ({
-                    ...d,
-                    lateFeeGraceDays: Number(value) || 0,
-                  }))
+                  patchInvoice({ lateFeeGraceDays: Number(value) || 0 })
                 }
               />
             </Field>
@@ -679,32 +704,28 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
         <ToggleRow
           label="Show overdue status to customers"
           description="Customers see the due date and past-due wording."
-          checked={invoiceDraft.showOverdueToCustomers}
+          checked={invoice.showOverdueToCustomers}
           onChange={(showOverdueToCustomers) =>
-            setInvoiceDraft((d) => ({ ...d, showOverdueToCustomers }))
+            patchInvoice({ showOverdueToCustomers })
           }
         />
         <div className="subhead">Reviews</div>
         <ToggleRow
           label="Require service rating before paying"
-          checked={invoiceDraft.requireRatingBeforePay}
+          checked={invoice.requireRatingBeforePay}
           onChange={(requireRatingBeforePay) =>
-            setInvoiceDraft((d) => ({ ...d, requireRatingBeforePay }))
+            patchInvoice({ requireRatingBeforePay })
           }
         />
         <ToggleRow
           label="Ask happy customers for a Google review"
-          checked={invoiceDraft.askGoogleReview}
-          onChange={(askGoogleReview) =>
-            setInvoiceDraft((d) => ({ ...d, askGoogleReview }))
-          }
+          checked={invoice.askGoogleReview}
+          onChange={(askGoogleReview) => patchInvoice({ askGoogleReview })}
         />
         <Field label="Tips">
           <SelectInput
-            value={invoiceDraft.tipMode}
-            onChange={(value) =>
-              setInvoiceDraft((d) => ({ ...d, tipMode: value as TipMode }))
-            }
+            value={invoice.tipMode}
+            onChange={(value) => patchInvoice({ tipMode: value as TipMode })}
             options={[
               { value: "off", label: "Don't ask for a tip" },
               { value: "suggested", label: "Suggested percentages" },
@@ -724,6 +745,7 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
             className="btn btn-primary"
             onClick={() => {
               saveSettings({ quoteTerms });
+              setQuoteDraft(null);
               flash("Quote terms saved");
             }}
           >
@@ -732,7 +754,7 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
         }
       >
         <Field label="Terms">
-          <TextArea value={quoteTerms} onChange={setQuoteTerms} rows={6} />
+          <TextArea value={quoteTerms} onChange={setQuoteDraft} rows={6} />
         </Field>
         <p className="field-hint">
           Sample wording is a starting point, not legal advice — have a
