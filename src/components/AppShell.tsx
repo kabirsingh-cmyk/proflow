@@ -1,0 +1,72 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+const NAV = [
+  { href: "/profile", label: "Profile", ready: true },
+  { href: "#", label: "Schedule", ready: false },
+  { href: "#", label: "Customers", ready: false },
+  { href: "#", label: "Team", ready: false },
+  { href: "#", label: "Invoices", ready: false },
+] as const;
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+
+  return (
+    <div className="app-shell">
+      <div className="atmosphere" aria-hidden="true" />
+      <div className="grain" aria-hidden="true" />
+
+      <aside className="sidebar">
+        <Link href="/profile" className="brand">
+          <span className="brand-mark" aria-hidden="true">
+            ◆
+          </span>
+          <span className="brand-word">Proflow</span>
+        </Link>
+
+        <nav className="nav" aria-label="Primary">
+          {NAV.map((item) => {
+            const active = item.ready && pathname.startsWith(item.href);
+            if (!item.ready) {
+              return (
+                <span key={item.label} className="nav-item nav-item-soon">
+                  <span>{item.label}</span>
+                  <span className="soon">Soon</span>
+                </span>
+              );
+            }
+
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`nav-item${active ? " is-active" : ""}`}
+                aria-current={active ? "page" : undefined}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+
+        <p className="sidebar-note">
+          Field service ops for crews that want the day to run itself.
+        </p>
+      </aside>
+
+      <div className="shell-main">
+        <header className="topbar">
+          <div>
+            <p className="eyebrow">Workspace</p>
+            <p className="topbar-title">Profile &amp; settings</p>
+          </div>
+          <div className="topbar-chip">ProBase parity</div>
+        </header>
+        <main className="content">{children}</main>
+      </div>
+    </div>
+  );
+}
