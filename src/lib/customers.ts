@@ -176,7 +176,7 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
     hasJob: true,
     lastVisitAt: "2026-11-24T18:00:00.000Z",
     nextVisitAt: "2026-12-03T17:00:00.000Z",
-    unpaidCents: 8600,
+    unpaidCents: 13594,
     sites: [
       {
         id: "site-chen-1",

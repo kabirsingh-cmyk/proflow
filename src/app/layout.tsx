@@ -19,7 +19,7 @@ const outfit = Outfit({
 export const metadata: Metadata = {
   title: "Proflow",
   description:
-    "Proflow field service management — profile, customers, and team for 5–30 tech service businesses.",
+    "Proflow field service management — profile, customers, team, and invoices for 5–30 tech service businesses.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

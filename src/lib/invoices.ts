@@ -1,0 +1,677 @@
+import {
+  displayName,
+  getCustomersSnapshot,
+  upsertCustomer,
+  type Customer,
+} from "@/lib/customers";
+import {
+  getSettingsSnapshot,
+  saveSettings,
+  type PaymentTerms,
+} from "@/lib/settings";
+
+export type InvoiceStatus = "draft" | "sent" | "paid" | "overdue" | "void";
+
+export type InvoiceLineItem = {
+  id: string;
+  description: string;
+  quantity: number;
+  /** Unit price in cents. */
+  unitCents: number;
+};
+
+export type Invoice = {
+  id: string;
+  number: number;
+  customerId: string;
+  siteId: string | null;
+  status: InvoiceStatus;
+  /** ISO date YYYY-MM-DD */
+  issueDate: string;
+  /** ISO date YYYY-MM-DD */
+  dueDate: string;
+  lineItems: InvoiceLineItem[];
+  /** Tax rate in basis points (875 = 8.75%). */
+  taxRateBps: number;
+  notes: string;
+  memo: string;
+  sentAt: string | null;
+  paidAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export const INVOICES_STORAGE_KEY = "proflow.invoices.v1";
+export const INVOICES_CHANGE_EVENT = "proflow-invoices-change";
+
+export type InvoicesState = {
+  invoices: Invoice[];
+  updatedAt: string | null;
+};
+
+function id(prefix: string): string {
+  return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function createInvoiceId(prefix = "inv"): string {
+  return id(prefix);
+}
+
+export function createLineId(): string {
+  return id("line");
+}
+
+export function emptyLineItem(): InvoiceLineItem {
+  return {
+    id: createLineId(),
+    description: "",
+    quantity: 1,
+    unitCents: 0,
+  };
+}
+
+export function formatInvoiceNumber(number: number): string {
+  return `#${String(number).padStart(5, "0")}`;
+}
+
+export function lineSubtotalCents(line: InvoiceLineItem): number {
+  const qty = Number.isFinite(line.quantity) ? line.quantity : 0;
+  const unit = Number.isFinite(line.unitCents) ? line.unitCents : 0;
+  return Math.round(qty * unit);
+}
+
+export function invoiceSubtotalCents(invoice: Pick<Invoice, "lineItems">): number {
+  return invoice.lineItems.reduce((sum, line) => sum + lineSubtotalCents(line), 0);
+}
+
+export function invoiceTaxCents(
+  invoice: Pick<Invoice, "lineItems" | "taxRateBps">,
+): number {
+  const subtotal = invoiceSubtotalCents(invoice);
+  const bps = Number.isFinite(invoice.taxRateBps) ? invoice.taxRateBps : 0;
+  return Math.round((subtotal * bps) / 10000);
+}
+
+export function invoiceTotalCents(
+  invoice: Pick<Invoice, "lineItems" | "taxRateBps">,
+): number {
+  return invoiceSubtotalCents(invoice) + invoiceTaxCents(invoice);
+}
+
+export function formatMoney(cents: number): string {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+  }).format(cents / 100);
+}
+
+export function formatTaxRate(bps: number): string {
+  const pct = (bps / 100).toFixed(bps % 100 === 0 ? 0 : 2);
+  return `${pct}%`;
+}
+
+export function formatInvoiceDate(isoDate: string): string {
+  if (!isoDate) return "—";
+  try {
+    const [y, m, d] = isoDate.split("-").map(Number);
+    if (!y || !m || !d) return isoDate;
+    return new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(new Date(Date.UTC(y, m - 1, d)));
+  } catch {
+    return isoDate;
+  }
+}
+
+export function todayIsoDate(timeZone = "America/Los_Angeles"): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+export function addDaysIso(isoDate: string, days: number): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+export function dueDateFromTerms(
+  issueDate: string,
+  terms: PaymentTerms,
+  customDueDays: number,
+): string {
+  switch (terms) {
+    case "upon_receipt":
+      return issueDate;
+    case "net_7":
+      return addDaysIso(issueDate, 7);
+    case "net_15":
+      return addDaysIso(issueDate, 15);
+    case "net_30":
+      return addDaysIso(issueDate, 30);
+    case "custom":
+      return addDaysIso(issueDate, Math.max(1, customDueDays || 1));
+    default:
+      return addDaysIso(issueDate, 7);
+  }
+}
+
+export function termsLabel(terms: PaymentTerms, customDueDays: number): string {
+  switch (terms) {
+    case "upon_receipt":
+      return "Upon receipt";
+    case "net_7":
+      return "Net 7";
+    case "net_15":
+      return "Net 15";
+    case "net_30":
+      return "Net 30";
+    case "custom":
+      return `Net ${customDueDays}`;
+    default:
+      return "Net 7";
+  }
+}
+
+/** Resolve list status, promoting unpaid past-due invoices to overdue. */
+export function effectiveStatus(
+  invoice: Invoice,
+  today = todayIsoDate(),
+): InvoiceStatus {
+  if (invoice.status === "paid" || invoice.status === "void" || invoice.status === "draft") {
+    return invoice.status;
+  }
+  if (invoice.status === "sent" || invoice.status === "overdue") {
+    if (invoice.dueDate < today) return "overdue";
+    return "sent";
+  }
+  return invoice.status;
+}
+
+export function statusLabel(status: InvoiceStatus): string {
+  switch (status) {
+    case "draft":
+      return "Draft";
+    case "sent":
+      return "Sent";
+    case "paid":
+      return "Paid";
+    case "overdue":
+      return "Overdue";
+    case "void":
+      return "Void";
+    default:
+      return status;
+  }
+}
+
+const seedNow = "2026-12-02T18:00:00.000Z";
+
+export const DEFAULT_INVOICES: Invoice[] = [
+  {
+    id: "inv-chen-318",
+    number: 318,
+    customerId: "cus-chen",
+    siteId: "site-chen-1",
+    status: "sent",
+    issueDate: "2026-11-20",
+    dueDate: "2026-11-27",
+    lineItems: [
+      {
+        id: "line-chen-1",
+        description: "Bi-weekly lawn service — Nov 10 & Nov 24",
+        quantity: 2,
+        unitCents: 4500,
+      },
+      {
+        id: "line-chen-2",
+        description: "Leaf cleanup add-on",
+        quantity: 1,
+        unitCents: 3500,
+      },
+    ],
+    taxRateBps: 875,
+    notes: "Maya prefers morning windows.",
+    memo: "Thanks for being a Greenline customer.",
+    sentAt: "2026-11-20T19:10:00.000Z",
+    paidAt: null,
+    createdAt: "2026-11-20T18:00:00.000Z",
+    updatedAt: seedNow,
+  },
+  {
+    id: "inv-ortiz-317",
+    number: 317,
+    customerId: "cus-ortiz",
+    siteId: "site-ortiz-1",
+    status: "paid",
+    issueDate: "2026-11-05",
+    dueDate: "2026-11-12",
+    lineItems: [
+      {
+        id: "line-ortiz-1",
+        description: "Monthly exterior grounds — Telegraph office",
+        quantity: 1,
+        unitCents: 185000,
+      },
+      {
+        id: "line-ortiz-2",
+        description: "Pressure wash entry plaza",
+        quantity: 1,
+        unitCents: 42000,
+      },
+    ],
+    taxRateBps: 1025,
+    notes: "PO #OFG-4421",
+    memo: "Net 7 per facilities agreement.",
+    sentAt: "2026-11-05T17:30:00.000Z",
+    paidAt: "2026-11-10T16:05:00.000Z",
+    createdAt: "2026-11-05T16:00:00.000Z",
+    updatedAt: seedNow,
+  },
+  {
+    id: "inv-ortiz-319",
+    number: 319,
+    customerId: "cus-ortiz",
+    siteId: "site-ortiz-2",
+    status: "draft",
+    issueDate: "2026-12-01",
+    dueDate: "2026-12-08",
+    lineItems: [
+      {
+        id: "line-ortiz-3",
+        description: "Broadway retail — frontage refresh",
+        quantity: 1,
+        unitCents: 96000,
+      },
+      {
+        id: "line-ortiz-4",
+        description: "Dock area debris haul",
+        quantity: 3,
+        unitCents: 7500,
+      },
+    ],
+    taxRateBps: 1025,
+    notes: "Hold until Diego confirms dock hours.",
+    memo: "",
+    sentAt: null,
+    paidAt: null,
+    createdAt: "2026-12-01T20:00:00.000Z",
+    updatedAt: seedNow,
+  },
+  {
+    id: "inv-nguyen-316",
+    number: 316,
+    customerId: "cus-nguyen",
+    siteId: "site-nguyen-1",
+    status: "void",
+    issueDate: "2026-11-28",
+    dueDate: "2026-12-05",
+    lineItems: [
+      {
+        id: "line-nguyen-1",
+        description: "Exterior refresh estimate deposit",
+        quantity: 1,
+        unitCents: 25000,
+      },
+    ],
+    taxRateBps: 925,
+    notes: "Voided — quote not accepted yet.",
+    memo: "",
+    sentAt: null,
+    paidAt: null,
+    createdAt: "2026-11-28T22:00:00.000Z",
+    updatedAt: seedNow,
+  },
+];
+
+let cachedRaw: string | null | undefined;
+let cachedState: InvoicesState = {
+  invoices: DEFAULT_INVOICES,
+  updatedAt: null,
+};
+
+function migrateLine(raw: Record<string, unknown>): InvoiceLineItem {
+  return {
+    id: typeof raw.id === "string" ? raw.id : createLineId(),
+    description: typeof raw.description === "string" ? raw.description : "",
+    quantity: typeof raw.quantity === "number" ? raw.quantity : 1,
+    unitCents: typeof raw.unitCents === "number" ? raw.unitCents : 0,
+  };
+}
+
+function migrateInvoice(raw: Record<string, unknown>): Invoice {
+  const linesRaw = (raw.lineItems ?? []) as Record<string, unknown>[];
+  const statusRaw = raw.status;
+  const status: InvoiceStatus =
+    statusRaw === "draft" ||
+    statusRaw === "sent" ||
+    statusRaw === "paid" ||
+    statusRaw === "overdue" ||
+    statusRaw === "void"
+      ? statusRaw
+      : "draft";
+
+  return {
+    id: typeof raw.id === "string" ? raw.id : createInvoiceId(),
+    number: typeof raw.number === "number" ? raw.number : 1,
+    customerId: typeof raw.customerId === "string" ? raw.customerId : "",
+    siteId: typeof raw.siteId === "string" ? raw.siteId : null,
+    status,
+    issueDate: typeof raw.issueDate === "string" ? raw.issueDate : todayIsoDate(),
+    dueDate: typeof raw.dueDate === "string" ? raw.dueDate : todayIsoDate(),
+    lineItems: linesRaw.length > 0 ? linesRaw.map(migrateLine) : [emptyLineItem()],
+    taxRateBps: typeof raw.taxRateBps === "number" ? raw.taxRateBps : 875,
+    notes: typeof raw.notes === "string" ? raw.notes : "",
+    memo: typeof raw.memo === "string" ? raw.memo : "",
+    sentAt: typeof raw.sentAt === "string" ? raw.sentAt : null,
+    paidAt: typeof raw.paidAt === "string" ? raw.paidAt : null,
+    createdAt:
+      typeof raw.createdAt === "string" ? raw.createdAt : new Date().toISOString(),
+    updatedAt:
+      typeof raw.updatedAt === "string" ? raw.updatedAt : new Date().toISOString(),
+  };
+}
+
+function parseState(raw: string | null): InvoicesState {
+  if (!raw) {
+    return { invoices: DEFAULT_INVOICES, updatedAt: null };
+  }
+  try {
+    const parsed = JSON.parse(raw) as Partial<InvoicesState> & {
+      invoices?: Record<string, unknown>[];
+    };
+    return {
+      invoices: parsed.invoices?.map(migrateInvoice) ?? DEFAULT_INVOICES,
+      updatedAt: parsed.updatedAt ?? null,
+    };
+  } catch {
+    return { invoices: DEFAULT_INVOICES, updatedAt: null };
+  }
+}
+
+export function getInvoicesSnapshot(): InvoicesState {
+  if (typeof window === "undefined") {
+    return { invoices: DEFAULT_INVOICES, updatedAt: null };
+  }
+  const raw = window.localStorage.getItem(INVOICES_STORAGE_KEY);
+  if (raw === cachedRaw) return cachedState;
+  cachedRaw = raw;
+  cachedState = parseState(raw);
+  return cachedState;
+}
+
+export function getServerInvoicesSnapshot(): InvoicesState {
+  return { invoices: DEFAULT_INVOICES, updatedAt: null };
+}
+
+export function subscribeInvoices(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  const handle = () => onStoreChange();
+  window.addEventListener("storage", handle);
+  window.addEventListener(INVOICES_CHANGE_EVENT, handle);
+  return () => {
+    window.removeEventListener("storage", handle);
+    window.removeEventListener(INVOICES_CHANGE_EVENT, handle);
+  };
+}
+
+function syncCustomerUnpaid(invoices: Invoice[]) {
+  if (typeof window === "undefined") return;
+  const { customers } = getCustomersSnapshot();
+  const unpaidByCustomer = new Map<string, number>();
+
+  for (const invoice of invoices) {
+    const status = effectiveStatus(invoice);
+    if (status === "sent" || status === "overdue") {
+      unpaidByCustomer.set(
+        invoice.customerId,
+        (unpaidByCustomer.get(invoice.customerId) ?? 0) + invoiceTotalCents(invoice),
+      );
+    }
+  }
+
+  for (const customer of customers) {
+    const nextUnpaid = unpaidByCustomer.get(customer.id) ?? 0;
+    if (customer.unpaidCents !== nextUnpaid) {
+      upsertCustomer({
+        ...customer,
+        unpaidCents: nextUnpaid,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+  }
+}
+
+function writeState(invoices: Invoice[]): InvoicesState {
+  const next: InvoicesState = {
+    invoices,
+    updatedAt: new Date().toISOString(),
+  };
+  if (typeof window !== "undefined") {
+    const raw = JSON.stringify(next);
+    window.localStorage.setItem(INVOICES_STORAGE_KEY, raw);
+    cachedRaw = raw;
+    cachedState = next;
+    window.dispatchEvent(new Event(INVOICES_CHANGE_EVENT));
+    syncCustomerUnpaid(invoices);
+  }
+  return next;
+}
+
+export function upsertInvoice(invoice: Invoice): InvoicesState {
+  const { invoices } = getInvoicesSnapshot();
+  const index = invoices.findIndex((item) => item.id === invoice.id);
+  const next = [...invoices];
+  if (index >= 0) next[index] = invoice;
+  else next.unshift(invoice);
+  return writeState(next);
+}
+
+export function removeInvoice(invoiceId: string): InvoicesState {
+  const { invoices } = getInvoicesSnapshot();
+  return writeState(invoices.filter((invoice) => invoice.id !== invoiceId));
+}
+
+export function emptyInvoice(partial?: Partial<Invoice>): Invoice {
+  const settings = typeof window !== "undefined" ? getSettingsSnapshot() : null;
+  const issueDate = todayIsoDate(settings?.timezone);
+  const terms = settings?.paymentTerms ?? "net_7";
+  const customDueDays = settings?.customDueDays ?? 45;
+  const now = new Date().toISOString();
+
+  return {
+    id: createInvoiceId(),
+    number: settings?.nextInvoiceNumber ?? 1,
+    customerId: "",
+    siteId: null,
+    status: "draft",
+    issueDate,
+    dueDate: dueDateFromTerms(issueDate, terms, customDueDays),
+    lineItems: [emptyLineItem()],
+    taxRateBps: 875,
+    notes: "",
+    memo: "",
+    sentAt: null,
+    paidAt: null,
+    createdAt: now,
+    updatedAt: now,
+    ...partial,
+  };
+}
+
+/** Allocate the next invoice number from workspace settings when creating. */
+export function allocateInvoiceNumber(): number {
+  const settings = getSettingsSnapshot();
+  const number = settings.nextInvoiceNumber || 1;
+  saveSettings({ nextInvoiceNumber: number + 1 });
+  return number;
+}
+
+export function markInvoiceSent(invoice: Invoice): Invoice {
+  const now = new Date().toISOString();
+  return {
+    ...invoice,
+    status: "sent",
+    sentAt: invoice.sentAt ?? now,
+    paidAt: null,
+    updatedAt: now,
+  };
+}
+
+export function markInvoicePaid(invoice: Invoice): Invoice {
+  const now = new Date().toISOString();
+  return {
+    ...invoice,
+    status: "paid",
+    paidAt: now,
+    updatedAt: now,
+  };
+}
+
+export function markInvoiceVoid(invoice: Invoice): Invoice {
+  return {
+    ...invoice,
+    status: "void",
+    paidAt: null,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export type InvoiceStatusFilter =
+  | "draft"
+  | "sent"
+  | "paid"
+  | "overdue"
+  | "void"
+  | "unpaid";
+
+export type InvoiceSortKey =
+  | "newest"
+  | "oldest"
+  | "due_soon"
+  | "highest"
+  | "lowest"
+  | "number";
+
+export function filterInvoices(
+  invoices: Invoice[],
+  query: string,
+  filters: InvoiceStatusFilter[],
+  sort: InvoiceSortKey,
+  customers: Customer[],
+  today = todayIsoDate(),
+): Invoice[] {
+  const customerById = new Map(customers.map((customer) => [customer.id, customer]));
+  const q = query.trim().toLowerCase();
+
+  let list = invoices.filter((invoice) => {
+    const status = effectiveStatus(invoice, today);
+    const statusOk =
+      filters.length === 0
+        ? status !== "void"
+        : filters.some((filter) => {
+            if (filter === "unpaid") return status === "sent" || status === "overdue";
+            return status === filter;
+          });
+    if (!statusOk) return false;
+    if (!q) return true;
+
+    const customer = customerById.get(invoice.customerId);
+    const site = customer?.sites.find((item) => item.id === invoice.siteId);
+    const haystack = [
+      formatInvoiceNumber(invoice.number),
+      String(invoice.number),
+      customer ? displayName(customer) : "",
+      customer?.companyName ?? "",
+      customer?.email ?? "",
+      site?.name ?? "",
+      site?.line1 ?? "",
+      invoice.memo,
+      invoice.notes,
+      ...invoice.lineItems.map((line) => line.description),
+    ]
+      .join(" ")
+      .toLowerCase();
+
+    return haystack.includes(q);
+  });
+
+  list = [...list].sort((a, b) => {
+    switch (sort) {
+      case "oldest":
+        return a.issueDate.localeCompare(b.issueDate) || a.number - b.number;
+      case "due_soon":
+        return a.dueDate.localeCompare(b.dueDate) || a.number - b.number;
+      case "highest":
+        return invoiceTotalCents(b) - invoiceTotalCents(a);
+      case "lowest":
+        return invoiceTotalCents(a) - invoiceTotalCents(b);
+      case "number":
+        return b.number - a.number;
+      case "newest":
+      default:
+        return b.issueDate.localeCompare(a.issueDate) || b.number - a.number;
+    }
+  });
+
+  return list;
+}
+
+export function arSummary(invoices: Invoice[], today = todayIsoDate()) {
+  let unpaidCents = 0;
+  let overdueCents = 0;
+  let paidCents = 0;
+  let draftCount = 0;
+
+  for (const invoice of invoices) {
+    const status = effectiveStatus(invoice, today);
+    const total = invoiceTotalCents(invoice);
+    if (status === "draft") draftCount += 1;
+    if (status === "sent") unpaidCents += total;
+    if (status === "overdue") {
+      unpaidCents += total;
+      overdueCents += total;
+    }
+    if (status === "paid") paidCents += total;
+  }
+
+  return { unpaidCents, overdueCents, paidCents, draftCount };
+}
+
+export function parseMoneyInput(raw: string): number {
+  const cleaned = raw.replace(/[^0-9.]/g, "");
+  if (!cleaned) return 0;
+  const value = Number.parseFloat(cleaned);
+  if (!Number.isFinite(value)) return 0;
+  return Math.round(value * 100);
+}
+
+export function moneyInputValue(cents: number): string {
+  if (!Number.isFinite(cents) || cents === 0) return "";
+  return (cents / 100).toFixed(2);
+}
+
+export function parseTaxPercentInput(raw: string): number {
+  const cleaned = raw.replace(/[^0-9.]/g, "");
+  if (!cleaned) return 0;
+  const value = Number.parseFloat(cleaned);
+  if (!Number.isFinite(value)) return 0;
+  return Math.round(value * 100);
+}
+
+export function taxPercentInputValue(bps: number): string {
+  if (!Number.isFinite(bps) || bps === 0) return "0";
+  const pct = bps / 100;
+  return Number.isInteger(pct) ? String(pct) : pct.toFixed(2);
+}
