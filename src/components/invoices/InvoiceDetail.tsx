@@ -1,0 +1,383 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import {
+  displayName,
+  getCustomersSnapshot,
+  getServerCustomersSnapshot,
+  siteLabel,
+  subscribeCustomers,
+} from "@/lib/customers";
+import {
+  effectiveStatus,
+  formatInvoiceDate,
+  formatInvoiceNumber,
+  formatMoney,
+  formatTaxRate,
+  getInvoicesSnapshot,
+  getServerInvoicesSnapshot,
+  invoiceSubtotalCents,
+  invoiceTaxCents,
+  invoiceTotalCents,
+  lineSubtotalCents,
+  markInvoicePaid,
+  markInvoiceSent,
+  markInvoiceVoid,
+  statusLabel,
+  subscribeInvoices,
+  upsertInvoice,
+} from "@/lib/invoices";
+import {
+  getServerSettingsSnapshot,
+  getSettingsSnapshot,
+  subscribeSettings,
+} from "@/lib/settings";
+
+export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
+  const invoiceState = useSyncExternalStore(
+    subscribeInvoices,
+    getInvoicesSnapshot,
+    getServerInvoicesSnapshot,
+  );
+  const customerState = useSyncExternalStore(
+    subscribeCustomers,
+    getCustomersSnapshot,
+    getServerCustomersSnapshot,
+  );
+  const settings = useSyncExternalStore(
+    subscribeSettings,
+    getSettingsSnapshot,
+    getServerSettingsSnapshot,
+  );
+
+  const invoice = useMemo(
+    () => invoiceState.invoices.find((item) => item.id === invoiceId) ?? null,
+    [invoiceState.invoices, invoiceId],
+  );
+  const customer = useMemo(
+    () =>
+      invoice
+        ? (customerState.customers.find((item) => item.id === invoice.customerId) ??
+          null)
+        : null,
+    [customerState.customers, invoice],
+  );
+  const site = useMemo(
+    () =>
+      customer && invoice?.siteId
+        ? (customer.sites.find((item) => item.id === invoice.siteId) ?? null)
+        : null,
+    [customer, invoice],
+  );
+
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  if (!invoice) {
+    return (
+      <div className="profile-page settings-page is-ready">
+        <section className="panel settings-panel empty-state">
+          <h2>Invoice not found</h2>
+          <p className="body-copy">It may have been removed from this workspace.</p>
+          <Link href="/invoices" className="btn btn-primary">
+            Back to invoices
+          </Link>
+        </section>
+      </div>
+    );
+  }
+
+  const currentInvoice = invoice;
+  const status = effectiveStatus(currentInvoice);
+  const subtotal = invoiceSubtotalCents(currentInvoice);
+  const tax = invoiceTaxCents(currentInvoice);
+  const total = invoiceTotalCents(currentInvoice);
+
+  function flash(message: string) {
+    if (toastTimerRef.current != null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToast(message);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 2400);
+  }
+
+  function runAction(action: "send" | "paid" | "void" | "pdf") {
+    if (action === "pdf") {
+      flash("PDF / export stub — coming with Stripe pay links.");
+      return;
+    }
+
+    startTransition(() => {
+      let next = currentInvoice;
+      if (action === "send") {
+        next = markInvoiceSent(currentInvoice);
+        flash(
+          customer?.deliveryPreference === "email"
+            ? `Marked sent (email stub → ${customer.email || "no email"})`
+            : `Marked sent (text stub → ${customer?.phone || "no phone"})`,
+        );
+      } else if (action === "paid") {
+        next = markInvoicePaid(currentInvoice);
+        flash("Marked paid (cash / offline stub)");
+      } else {
+        next = markInvoiceVoid(currentInvoice);
+        flash("Invoice voided");
+      }
+      upsertInvoice(next);
+    });
+  }
+
+  return (
+    <div className="profile-page settings-page is-ready">
+      {toast ? <div className="toast">{toast}</div> : null}
+
+      <section className="hero-band">
+        <div>
+          <p className="section-kicker">
+            <Link href="/invoices" className="text-link">
+              Invoices
+            </Link>
+          </p>
+          <h1 className="page-title customer-title">
+            {formatInvoiceNumber(invoice.number)}{" "}
+            <span className={`status-badge status-invoice-${status}`}>
+              {statusLabel(status)}
+            </span>
+          </h1>
+          <p className="page-lede">
+            {customer ? (
+              <>
+                <Link href={`/customers/${customer.id}`} className="text-link">
+                  {displayName(customer)}
+                </Link>
+                {site ? ` · ${siteLabel(site)}` : ""}
+              </>
+            ) : (
+              "Customer missing"
+            )}
+          </p>
+        </div>
+        <div className="hero-actions">
+          {status !== "paid" && status !== "void" ? (
+            <Link href={`/invoices/${invoice.id}/edit`} className="btn btn-ghost">
+              Edit
+            </Link>
+          ) : null}
+          {status === "draft" ? (
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={isPending}
+              onClick={() => runAction("send")}
+            >
+              Send invoice
+            </button>
+          ) : null}
+          {status === "sent" || status === "overdue" ? (
+            <>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={isPending}
+                onClick={() => runAction("send")}
+              >
+                Resend
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={isPending}
+                onClick={() => runAction("paid")}
+              >
+                Mark paid
+              </button>
+            </>
+          ) : null}
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => runAction("pdf")}
+          >
+            Export PDF
+          </button>
+        </div>
+      </section>
+
+      <section className="summary-grid summary-grid-dense invoice-meta-grid">
+        <div className="panel settings-panel">
+          <p className="field-label">Issued</p>
+          <p className="summary-value">{formatInvoiceDate(invoice.issueDate)}</p>
+        </div>
+        <div className="panel settings-panel">
+          <p className="field-label">Due</p>
+          <p className="summary-value">{formatInvoiceDate(invoice.dueDate)}</p>
+        </div>
+        <div className="panel settings-panel">
+          <p className="field-label">From</p>
+          <p className="summary-value">{settings.businessName}</p>
+        </div>
+        <div className="panel settings-panel">
+          <p className="field-label">Total</p>
+          <p className="summary-value">{formatMoney(total)}</p>
+        </div>
+      </section>
+
+      <div className="invoice-detail-grid">
+        <section className="panel settings-panel">
+          <div className="panel-head">
+            <div>
+              <h2>Line items</h2>
+              <p>Services and materials billed on this invoice.</p>
+            </div>
+          </div>
+          <div className="import-table-wrap">
+            <table className="import-table invoice-lines-table">
+              <thead>
+                <tr>
+                  <th>Description</th>
+                  <th>Qty</th>
+                  <th>Unit</th>
+                  <th>Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {invoice.lineItems.map((line) => (
+                  <tr key={line.id}>
+                    <td>{line.description || "—"}</td>
+                    <td>{line.quantity}</td>
+                    <td>{formatMoney(line.unitCents)}</td>
+                    <td>{formatMoney(lineSubtotalCents(line))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <dl className="invoice-totals">
+            <div>
+              <dt>Subtotal</dt>
+              <dd>{formatMoney(subtotal)}</dd>
+            </div>
+            <div>
+              <dt>Tax ({formatTaxRate(invoice.taxRateBps)})</dt>
+              <dd>{formatMoney(tax)}</dd>
+            </div>
+            <div className="invoice-totals-grand">
+              <dt>Total</dt>
+              <dd>{formatMoney(total)}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <div className="invoice-side-stack">
+          <section className="panel settings-panel">
+            <div className="panel-head">
+              <div>
+                <h2>Customer & site</h2>
+                <p>Linked to your Customers book.</p>
+              </div>
+            </div>
+            {customer ? (
+              <dl className="detail-dl">
+                <div>
+                  <dt>Customer</dt>
+                  <dd>
+                    <Link href={`/customers/${customer.id}`} className="text-link">
+                      {displayName(customer)}
+                    </Link>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Type</dt>
+                  <dd>
+                    {customer.customerType === "commercial"
+                      ? "Commercial"
+                      : "Residential"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Bill to</dt>
+                  <dd>
+                    {customer.email || "No email"} · {customer.phone || "No phone"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Site</dt>
+                  <dd>{site ? siteLabel(site) : "No site selected"}</dd>
+                </div>
+                {site?.accessNotes ? (
+                  <div>
+                    <dt>Access</dt>
+                    <dd>{site.accessNotes}</dd>
+                  </div>
+                ) : null}
+              </dl>
+            ) : (
+              <p className="body-copy">Customer record is missing.</p>
+            )}
+          </section>
+
+          <section className="panel settings-panel">
+            <div className="panel-head">
+              <div>
+                <h2>Notes & memo</h2>
+                <p>Internal notes stay in the office; memo can go to the customer.</p>
+              </div>
+            </div>
+            <dl className="detail-dl">
+              <div>
+                <dt>Customer memo</dt>
+                <dd>{invoice.memo.trim() || "—"}</dd>
+              </div>
+              <div>
+                <dt>Internal notes</dt>
+                <dd>{invoice.notes.trim() || "—"}</dd>
+              </div>
+              <div>
+                <dt>Sent</dt>
+                <dd>
+                  {invoice.sentAt
+                    ? new Intl.DateTimeFormat("en-US", {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                        timeZone: "America/Los_Angeles",
+                      }).format(new Date(invoice.sentAt))
+                    : "Not sent"}
+                </dd>
+              </div>
+              <div>
+                <dt>Paid</dt>
+                <dd>
+                  {invoice.paidAt
+                    ? new Intl.DateTimeFormat("en-US", {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                        timeZone: "America/Los_Angeles",
+                      }).format(new Date(invoice.paidAt))
+                    : "Unpaid"}
+                </dd>
+              </div>
+            </dl>
+            {status !== "void" && status !== "paid" ? (
+              <div className="panel-actions" style={{ marginTop: "1rem" }}>
+                <button
+                  type="button"
+                  className="btn btn-danger-ghost"
+                  disabled={isPending}
+                  onClick={() => runAction("void")}
+                >
+                  Void invoice
+                </button>
+              </div>
+            ) : null}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -172,7 +172,7 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
 
   paymentTerms: "net_7",
   customDueDays: 45,
-  nextInvoiceNumber: 318,
+  nextInvoiceNumber: 320,
   lateFeeEnabled: false,
   lateFeePercent: 8,
   lateFeeGraceDays: 0,
