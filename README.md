@@ -1,6 +1,6 @@
 # Proflow
 
-Paid field service management for 5–20 crew businesses.
+Paid field service management for 5–30 tech service businesses (commercial + residential).
 
 ## Stack
 
@@ -19,6 +19,7 @@ Open [http://localhost:3000](http://localhost:3000) — redirects to `/profile`.
 
 - Profile: `/profile` (`#me` / `#business` / `#payments`)
 - Customers: `/customers`, `/customers/new`, `/customers/import`, `/customers/[id]`
+- Team: `/team` (`#roster` / `#crews` / `#roles`), `/team/members/[id]`, `/team/crews/[id]`
 
 ## Scripts
 
@@ -33,6 +34,8 @@ Open [http://localhost:3000](http://localhost:3000) — redirects to `/profile`.
 
 **Profile & settings** — My Profile, Business, Payments (ProBase parity).
 
-**Customers** — list (search/sort/status filters), add/edit, detail (properties, notes, services/visits stubs), CSV import with review.
+**Customers** — list (search/sort/status filters), add/edit, detail (sites, notes), CSV import with review.
+
+**Team** — roster (invite / edit / deactivate / remove), crews (hours, start location, members), built-in roles & permission stubs.
 
 Core loop (schedule → complete → invoice) is still out of scope.
