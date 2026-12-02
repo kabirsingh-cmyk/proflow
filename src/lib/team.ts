@@ -46,11 +46,24 @@ export type Crew = {
   updatedAt: string;
 };
 
+export type MemberHomeAddress = {
+  line1: string;
+  city: string;
+  state: string;
+  zip: string;
+};
+
 export type TeamMember = {
   id: string;
   fullName: string;
+  /** Optional workplace title — Lead tech, Dispatcher, etc. */
+  title: string;
   email: string;
   phone: string;
+  photoDataUrl: string | null;
+  homeAddress: MemberHomeAddress;
+  /** SMS appointment updates consent (set on join in ProBase). */
+  smsOptIn: boolean;
   roleId: BuiltInRoleId;
   status: MemberStatus;
   crewIds: string[];
@@ -67,7 +80,8 @@ export type TeamState = {
   updatedAt: string | null;
 };
 
-export const TEAM_STORAGE_KEY = "proflow.team.v1";
+export const TEAM_STORAGE_KEY = "proflow.team.v2";
+export const TEAM_STORAGE_KEY_LEGACY = "proflow.team.v1";
 export const TEAM_CHANGE_EVENT = "proflow-team-change";
 
 export const CREW_COLORS = [
@@ -222,6 +236,43 @@ export function memberDisplayName(member: Pick<TeamMember, "fullName" | "email">
   return name || member.email || "Unnamed member";
 }
 
+export function memberInitials(member: Pick<TeamMember, "fullName" | "email">): string {
+  const name = member.fullName.trim();
+  if (name) {
+    const parts = name.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return `${parts[0]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toUpperCase();
+    }
+    return name.slice(0, 2).toUpperCase();
+  }
+  return (member.email.trim().slice(0, 2) || "?").toUpperCase();
+}
+
+export function emptyHomeAddress(): MemberHomeAddress {
+  return { line1: "", city: "", state: "", zip: "" };
+}
+
+export function formatHomeAddress(address: MemberHomeAddress): string {
+  const street = address.line1.trim();
+  const region = [
+    address.city.trim(),
+    [address.state.trim(), address.zip.trim()].filter(Boolean).join(" "),
+  ]
+    .filter(Boolean)
+    .join(", ");
+  if (street && region) return `${street} · ${region}`;
+  return street || region || "No home address";
+}
+
+export function hasHomeAddress(address: MemberHomeAddress): boolean {
+  return Boolean(
+    address.line1.trim() ||
+      address.city.trim() ||
+      address.state.trim() ||
+      address.zip.trim(),
+  );
+}
+
 export function formatPhone(raw: string): string {
   const digits = raw.replace(/\D/g, "");
   const ten =
@@ -311,8 +362,17 @@ export const DEFAULT_MEMBERS: TeamMember[] = [
   {
     id: "mem-owner",
     fullName: "Kabir Singh",
+    title: "Owner",
     email: "kabir@proflow.demo",
     phone: "(415) 555-0100",
+    photoDataUrl: null,
+    homeAddress: {
+      line1: "88 Pier Ave",
+      city: "San Francisco",
+      state: "CA",
+      zip: "94111",
+    },
+    smsOptIn: true,
     roleId: "owner",
     status: "active",
     crewIds: ["crew-north"],
@@ -325,8 +385,17 @@ export const DEFAULT_MEMBERS: TeamMember[] = [
   {
     id: "mem-jordan",
     fullName: "Jordan Lee",
+    title: "Office admin",
     email: "jordan@proflow.demo",
     phone: "(415) 555-0142",
+    photoDataUrl: null,
+    homeAddress: {
+      line1: "210 Fell St",
+      city: "San Francisco",
+      state: "CA",
+      zip: "94102",
+    },
+    smsOptIn: true,
     roleId: "admin",
     status: "active",
     crewIds: ["crew-north"],
@@ -339,8 +408,17 @@ export const DEFAULT_MEMBERS: TeamMember[] = [
   {
     id: "mem-alex",
     fullName: "Alex Rivera",
+    title: "Operations manager",
     email: "alex@proflow.demo",
     phone: "(415) 555-0166",
+    photoDataUrl: null,
+    homeAddress: {
+      line1: "900 Market St",
+      city: "San Francisco",
+      state: "CA",
+      zip: "94102",
+    },
+    smsOptIn: true,
     roleId: "manager",
     status: "active",
     crewIds: ["crew-bay"],
@@ -353,22 +431,40 @@ export const DEFAULT_MEMBERS: TeamMember[] = [
   {
     id: "mem-priya",
     fullName: "Priya Nair",
+    title: "North Route lead",
     email: "priya@proflow.demo",
     phone: "(510) 555-0191",
+    photoDataUrl: null,
+    homeAddress: {
+      line1: "1200 Industrial Pkwy",
+      city: "Oakland",
+      state: "CA",
+      zip: "94607",
+    },
+    smsOptIn: true,
     roleId: "crew_chief",
     status: "active",
     crewIds: ["crew-north"],
     invitedAt: "2026-10-01T15:00:00.000Z",
     joinedAt: "2026-10-02T16:00:00.000Z",
-    notes: "North Route lead.",
+    notes: "North Route lead — handles crew check-ins and site access.",
     createdAt: seedAt,
     updatedAt: seedAt,
   },
   {
     id: "mem-diego",
     fullName: "Diego Morales",
+    title: "Field tech",
     email: "diego@proflow.demo",
     phone: "(650) 555-0128",
+    photoDataUrl: null,
+    homeAddress: {
+      line1: "44 Castro St",
+      city: "Mountain View",
+      state: "CA",
+      zip: "94041",
+    },
+    smsOptIn: true,
     roleId: "crew_standard",
     status: "active",
     crewIds: ["crew-bay"],
@@ -381,8 +477,17 @@ export const DEFAULT_MEMBERS: TeamMember[] = [
   {
     id: "mem-sam",
     fullName: "Sam Okonkwo",
+    title: "Field tech",
     email: "sam@proflow.demo",
     phone: "(408) 555-0174",
+    photoDataUrl: null,
+    homeAddress: {
+      line1: "18 University Ave",
+      city: "Palo Alto",
+      state: "CA",
+      zip: "94301",
+    },
+    smsOptIn: false,
     roleId: "crew_standard",
     status: "active",
     crewIds: ["crew-bay"],
@@ -395,8 +500,17 @@ export const DEFAULT_MEMBERS: TeamMember[] = [
   {
     id: "mem-riley",
     fullName: "Riley Chen",
+    title: "Seasonal helper",
     email: "riley@proflow.demo",
     phone: "(415) 555-0133",
+    photoDataUrl: null,
+    homeAddress: {
+      line1: "412 Valencia St",
+      city: "San Francisco",
+      state: "CA",
+      zip: "94103",
+    },
+    smsOptIn: true,
     roleId: "crew_limited",
     status: "active",
     crewIds: ["crew-swing"],
@@ -409,14 +523,18 @@ export const DEFAULT_MEMBERS: TeamMember[] = [
   {
     id: "mem-pending",
     fullName: "Morgan Ellis",
+    title: "",
     email: "morgan@proflow.demo",
     phone: "",
+    photoDataUrl: null,
+    homeAddress: emptyHomeAddress(),
+    smsOptIn: false,
     roleId: "crew_standard",
     status: "pending",
     crewIds: ["crew-swing"],
     invitedAt: "2026-11-28T17:00:00.000Z",
     joinedAt: null,
-    notes: "Invite sent — waiting to accept.",
+    notes: "Invite sent — waiting to accept and finish phone, address, photo.",
     createdAt: seedAt,
     updatedAt: seedAt,
   },
@@ -429,8 +547,12 @@ export function emptyMember(
   return {
     id: id("mem"),
     fullName: "",
+    title: "",
     email: "",
     phone: "",
+    photoDataUrl: null,
+    homeAddress: emptyHomeAddress(),
+    smsOptIn: true,
     roleId: "crew_standard",
     status: "pending",
     crewIds: [],
@@ -460,6 +582,17 @@ export function emptyCrew(existing: Crew[] = []): Crew {
   };
 }
 
+function migrateHomeAddress(raw: unknown): MemberHomeAddress {
+  if (!raw || typeof raw !== "object") return emptyHomeAddress();
+  const address = raw as Record<string, unknown>;
+  return {
+    line1: typeof address.line1 === "string" ? address.line1 : "",
+    city: typeof address.city === "string" ? address.city : "",
+    state: typeof address.state === "string" ? address.state : "",
+    zip: typeof address.zip === "string" ? address.zip : "",
+  };
+}
+
 function migrateMember(raw: Record<string, unknown>): TeamMember {
   const roleId = (
     typeof raw.roleId === "string" && raw.roleId in ROLE_BY_ID
@@ -473,8 +606,13 @@ function migrateMember(raw: Record<string, unknown>): TeamMember {
   return {
     id: typeof raw.id === "string" ? raw.id : id("mem"),
     fullName: typeof raw.fullName === "string" ? raw.fullName : "",
+    title: typeof raw.title === "string" ? raw.title : "",
     email: typeof raw.email === "string" ? raw.email : "",
     phone: typeof raw.phone === "string" ? raw.phone : "",
+    photoDataUrl:
+      typeof raw.photoDataUrl === "string" ? raw.photoDataUrl : null,
+    homeAddress: migrateHomeAddress(raw.homeAddress),
+    smsOptIn: raw.smsOptIn == null ? true : Boolean(raw.smsOptIn),
     roleId,
     status,
     crewIds: Array.isArray(raw.crewIds)
@@ -546,7 +684,9 @@ export function getTeamSnapshot(): TeamState {
   if (typeof window === "undefined") {
     return SERVER_SNAPSHOT;
   }
-  const raw = window.localStorage.getItem(TEAM_STORAGE_KEY);
+  const raw =
+    window.localStorage.getItem(TEAM_STORAGE_KEY) ??
+    window.localStorage.getItem(TEAM_STORAGE_KEY_LEGACY);
   if (raw === cachedRaw) return cachedState;
   cachedRaw = raw;
   cachedState = parseState(raw);

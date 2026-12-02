@@ -19,7 +19,7 @@ Open [http://localhost:3000](http://localhost:3000) — redirects to `/profile`.
 
 - Profile: `/profile` (`#me` / `#business` / `#payments`)
 - Customers: `/customers`, `/customers/new`, `/customers/import`, `/customers/[id]`
-- Team: `/team` (`#roster` / `#crews` / `#roles`), `/team/members/[id]`, `/team/crews/[id]`
+- Team: `/team` (`#roster` / `#crews` / `#roles`), `/team/members/[id]`, `/team/members/[id]/edit`, `/team/crews/[id]`
 
 ## Scripts
 
@@ -36,6 +36,6 @@ Open [http://localhost:3000](http://localhost:3000) — redirects to `/profile`.
 
 **Customers** — list (search/sort/status filters), add/edit, detail (sites, notes), CSV import with review.
 
-**Team** — roster (invite / edit / deactivate / remove), crews (hours, start location, members), built-in roles & permission stubs.
+**Team** — roster (invite / edit / deactivate / remove), full member detail + edit (identity, contact, home address, SMS, crews, role), crews (hours, start location, members), built-in roles & permission stubs.
 
 Core loop (schedule → complete → invoice) is still out of scope.

@@ -2,24 +2,34 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FormEvent, useMemo, useState, useSyncExternalStore, useTransition } from "react";
+import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
 import {
-  BUILT_IN_ROLES,
   crewsForMember,
+  formatHomeAddress,
   formatShortDate,
   getServerTeamSnapshot,
   getTeamSnapshot,
+  hasHomeAddress,
   memberDisplayName,
+  memberInitials,
+  PERMISSION_GROUP_LABELS,
   removeMember,
+  resendInvite,
+  revokeInvite,
   roleLabel,
   roleOf,
   setMemberStatus,
   statusLabel,
   subscribeTeam,
-  upsertMember,
-  type BuiltInRoleId,
-  type TeamMember,
+  type PermissionGroup,
 } from "@/lib/team";
+
+const PERM_PREVIEW: PermissionGroup[] = [
+  "jobs",
+  "customers",
+  "money",
+  "team",
+];
 
 export function MemberDetail({ memberId }: { memberId: string }) {
   const router = useRouter();
@@ -32,7 +42,6 @@ export function MemberDetail({ memberId }: { memberId: string }) {
     () => state.members.find((item) => item.id === memberId) ?? null,
     [state.members, memberId],
   );
-  const [editing, setEditing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -41,7 +50,9 @@ export function MemberDetail({ memberId }: { memberId: string }) {
       <div className="profile-page settings-page is-ready">
         <section className="panel settings-panel empty-state">
           <h2>Member not found</h2>
-          <p className="body-copy">They may have been removed from this workspace.</p>
+          <p className="body-copy">
+            They may have been removed from this workspace.
+          </p>
           <Link href="/team" className="btn btn-primary">
             Back to team
           </Link>
@@ -51,7 +62,8 @@ export function MemberDetail({ memberId }: { memberId: string }) {
   }
 
   const crews = crewsForMember(member, state.crews);
-  const allCrews = roleOf(member.roleId).allCrews;
+  const role = roleOf(member.roleId);
+  const allCrews = role.allCrews;
   const isOwner = member.roleId === "owner";
 
   function flash(message: string) {
@@ -63,43 +75,96 @@ export function MemberDetail({ memberId }: { memberId: string }) {
     <div className="profile-page settings-page is-ready">
       {toast ? <div className="toast">{toast}</div> : null}
 
-      <section className="hero-band">
-        <div>
-          <p className="section-kicker">
-            <Link href="/team" className="text-link">
-              Team
-            </Link>
-          </p>
-          <h1 className="page-title customer-title">
-            {memberDisplayName(member)}{" "}
-            <span className={`status-badge status-${member.status}`}>
-              {statusLabel(member.status)}
-            </span>
-            <span className="status-badge status-role">
-              {roleLabel(member.roleId)}
-            </span>
-          </h1>
-          <p className="page-lede">
-            {member.email || "No email"}
-            {member.phone ? ` · ${member.phone}` : ""}
-          </p>
+      <section className="hero-band member-hero">
+        <div className="member-hero-identity">
+          <div className="member-avatar" aria-hidden="true">
+            {member.photoDataUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={member.photoDataUrl} alt="" />
+            ) : (
+              <span>{memberInitials(member)}</span>
+            )}
+          </div>
+          <div>
+            <p className="section-kicker">
+              <Link href="/team" className="text-link">
+                Team roster
+              </Link>
+            </p>
+            <h1 className="page-title customer-title">
+              {memberDisplayName(member)}{" "}
+              <span className={`status-badge status-${member.status}`}>
+                {statusLabel(member.status)}
+                {isOwner ? " · Locked" : ""}
+              </span>
+              <span className="status-badge status-role">
+                {roleLabel(member.roleId)}
+              </span>
+            </h1>
+            <p className="page-lede">
+              {member.title.trim() || "No title set"}
+              {" · "}
+              {member.email || "No email"}
+              {member.phone ? ` · ${member.phone}` : ""}
+            </p>
+          </div>
         </div>
         <div className="hero-actions">
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => setEditing((value) => !value)}
+          <Link
+            href={`/team/members/${member.id}/edit`}
+            className="btn btn-primary"
           >
-            {editing ? "Cancel edit" : "Edit member"}
-          </button>
+            Edit member
+          </Link>
+          {member.status === "pending" ? (
+            <>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={isPending}
+                onClick={() => {
+                  startTransition(() => {
+                    resendInvite(member.id);
+                    flash("Invitation resent (stub)");
+                  });
+                }}
+              >
+                Resend invite
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost danger-text"
+                disabled={isPending}
+                onClick={() => {
+                  if (!window.confirm("Revoke this invitation?")) return;
+                  startTransition(() => {
+                    revokeInvite(member.id);
+                    flash("Invite revoked");
+                    router.push("/team");
+                  });
+                }}
+              >
+                Revoke invite
+              </button>
+            </>
+          ) : null}
           {!isOwner && member.status === "active" ? (
             <button
               type="button"
               className="btn btn-ghost"
+              disabled={isPending}
               onClick={() => {
-                setMemberStatus(member.id, "deactivated");
-                flash("Member deactivated");
-                setEditing(false);
+                if (
+                  !window.confirm(
+                    `Deactivate ${memberDisplayName(member)}? They lose access and drop from every crew.`,
+                  )
+                ) {
+                  return;
+                }
+                startTransition(() => {
+                  setMemberStatus(member.id, "deactivated");
+                  flash("Member deactivated");
+                });
               }}
             >
               Deactivate
@@ -109,9 +174,12 @@ export function MemberDetail({ memberId }: { memberId: string }) {
             <button
               type="button"
               className="btn btn-primary"
+              disabled={isPending}
               onClick={() => {
-                setMemberStatus(member.id, "active");
-                flash("Member reactivated — re-add crews if needed");
+                startTransition(() => {
+                  setMemberStatus(member.id, "active");
+                  flash("Reactivated — re-add crews if needed");
+                });
               }}
             >
               Reactivate
@@ -120,20 +188,42 @@ export function MemberDetail({ memberId }: { memberId: string }) {
         </div>
       </section>
 
+      {member.status === "pending" ? (
+        <section className="panel settings-panel member-pending-banner">
+          <div className="panel-head">
+            <h2>Pending invitation</h2>
+            <p>
+              Invited {formatShortDate(member.invitedAt)}. They still need to
+              accept and finish phone, home address, and photo — same join path
+              as ProBase.
+            </p>
+          </div>
+        </section>
+      ) : null}
+
+      {member.status === "deactivated" ? (
+        <section className="panel settings-panel member-pending-banner">
+          <div className="panel-head">
+            <h2>Access turned off</h2>
+            <p>
+              This person is signed out of the workspace. History stays; crew
+              assignments were cleared and must be set again after reactivate.
+            </p>
+          </div>
+        </section>
+      ) : null}
+
       <section className="panel settings-panel summary-grid">
         <div>
           <p className="field-label">Role</p>
           <p className="summary-value">{roleLabel(member.roleId)}</p>
+          <p className="customer-meta">
+            {allCrews ? "All crews" : "Assigned crews only"}
+          </p>
         </div>
         <div>
-          <p className="field-label">Crews</p>
-          <p className="summary-value">
-            {allCrews
-              ? "All crews"
-              : crews.length
-                ? crews.map((crew) => crew.name).join(", ")
-                : "None"}
-          </p>
+          <p className="field-label">Status</p>
+          <p className="summary-value">{statusLabel(member.status)}</p>
         </div>
         <div>
           <p className="field-label">Invited</p>
@@ -145,210 +235,207 @@ export function MemberDetail({ memberId }: { memberId: string }) {
         </div>
       </section>
 
-      {editing ? (
-        <MemberEditForm
-          member={member}
-          crews={state.crews}
-          isPending={isPending}
-          onSave={(next) => {
-            startTransition(() => {
-              upsertMember(next);
-              setEditing(false);
-              flash("Member saved");
-            });
-          }}
-          onRemove={() => {
-            if (isOwner) return;
-            if (!window.confirm(`Remove ${memberDisplayName(member)} from the team?`)) {
-              return;
-            }
-            startTransition(() => {
-              removeMember(member.id);
-              flash("Member removed");
-              router.push("/team");
-            });
-          }}
-        />
-      ) : (
+      <div className="member-detail-grid">
         <section className="panel settings-panel">
           <div className="panel-head">
-            <h2>Notes</h2>
-            <p>Office context for this person — vertical-agnostic.</p>
-          </div>
-          <p className="body-copy">
-            {member.notes.trim() || "No notes yet."}
-          </p>
-          {allCrews ? (
-            <p className="field-hint" style={{ marginTop: "1rem" }}>
-              Managers, admins, and owners see all crews by role — individual
-              crew assignment is for field roles.
+            <h2>Identity &amp; contact</h2>
+            <p>
+              Profile fields the tech finishes on join — editable here for the
+              office.
             </p>
-          ) : (
-            <ul className="crew-mini-list">
-              {crews.map((crew) => (
-                <li key={crew.id}>
-                  <Link href={`/team/crews/${crew.id}`} className="text-link">
+          </div>
+          <dl className="detail-dl">
+            <div>
+              <dt>Full name</dt>
+              <dd>{member.fullName.trim() || "—"}</dd>
+            </div>
+            <div>
+              <dt>Title</dt>
+              <dd>{member.title.trim() || "—"}</dd>
+            </div>
+            <div>
+              <dt>Email</dt>
+              <dd>{member.email.trim() || "—"}</dd>
+            </div>
+            <div>
+              <dt>Phone</dt>
+              <dd>{member.phone.trim() || "—"}</dd>
+            </div>
+            <div>
+              <dt>Home address</dt>
+              <dd>
+                {hasHomeAddress(member.homeAddress)
+                  ? formatHomeAddress(member.homeAddress)
+                  : "—"}
+              </dd>
+            </div>
+            <div>
+              <dt>SMS updates</dt>
+              <dd>{member.smsOptIn ? "Opted in" : "Opted out"}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section className="panel settings-panel">
+          <div className="panel-head">
+            <h2>Role access</h2>
+            <p>{role.description}</p>
+          </div>
+          <div className="permission-preview">
+            {PERM_PREVIEW.map((group) => {
+              const items = role.permissions[group];
+              return (
+                <div key={group} className="permission-card">
+                  <h3>{PERMISSION_GROUP_LABELS[group]}</h3>
+                  {items.length === 0 ? (
+                    <p className="customer-meta">No access</p>
+                  ) : (
+                    <ul className="permission-list">
+                      {items.slice(0, 3).map((item) => (
+                        <li key={item}>
+                          <span className="perm-switch" aria-hidden="true" />
+                          {item}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <p className="field-hint" style={{ marginTop: "0.85rem" }}>
+            Full matrix lives on{" "}
+            <Link href="/team#roles" className="text-link">
+              Roles &amp; permissions
+            </Link>
+            .
+          </p>
+        </section>
+      </div>
+
+      <section className="panel settings-panel">
+        <div className="panel-head panel-head-spread">
+          <div>
+            <h2>Crew assignment</h2>
+            <p>
+              Who they ride with on the day board. Managers and up span all
+              crews by role.
+            </p>
+          </div>
+          <Link href="/team#crews" className="btn btn-ghost">
+            Manage crews
+          </Link>
+        </div>
+        {allCrews ? (
+          <div className="stack-list">
+            <div className="stack-item">
+              <div>
+                <p className="link-title">All crews</p>
+                <p className="link-sub">
+                  {state.crews.map((crew) => crew.name).join(" · ") ||
+                    "No crews in workspace yet"}
+                </p>
+              </div>
+            </div>
+          </div>
+        ) : crews.length === 0 ? (
+          <p className="body-copy">
+            No crew assigned yet.{" "}
+            <Link href={`/team/members/${member.id}/edit`} className="text-link">
+              Edit member
+            </Link>{" "}
+            to pick one.
+          </p>
+        ) : (
+          <ul className="crew-card-grid">
+            {crews.map((crew) => (
+              <li key={crew.id}>
+                <Link href={`/team/crews/${crew.id}`} className="crew-card">
+                  <div className="crew-card-top">
                     <span
-                      className="crew-swatch crew-swatch-inline"
+                      className="crew-swatch"
                       style={{ background: crew.color }}
                       aria-hidden="true"
                     />
-                    {crew.name}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
-    </div>
-  );
-}
-
-function MemberEditForm({
-  member,
-  crews,
-  isPending,
-  onSave,
-  onRemove,
-}: {
-  member: TeamMember;
-  crews: ReturnType<typeof getTeamSnapshot>["crews"];
-  isPending: boolean;
-  onSave: (member: TeamMember) => void;
-  onRemove: () => void;
-}) {
-  const [draft, setDraft] = useState(member);
-  const isOwner = member.roleId === "owner";
-  const inviteRoles = BUILT_IN_ROLES.filter((role) =>
-    isOwner ? true : role.id !== "owner",
-  );
-
-  function toggleCrew(crewId: string) {
-    setDraft((current) => ({
-      ...current,
-      crewIds: current.crewIds.includes(crewId)
-        ? current.crewIds.filter((id) => id !== crewId)
-        : [...current.crewIds, crewId],
-    }));
-  }
-
-  function onSubmit(event: FormEvent) {
-    event.preventDefault();
-    onSave(draft);
-  }
-
-  return (
-    <section className="panel settings-panel">
-      <div className="panel-head">
-        <h2>Edit member</h2>
-        <p>Role and crew changes apply immediately in this workspace.</p>
-      </div>
-      <form className="invite-form" onSubmit={onSubmit}>
-        <label className="field">
-          <span className="field-label">Full name</span>
-          <input
-            className="field-control"
-            value={draft.fullName}
-            onChange={(event) =>
-              setDraft((current) => ({ ...current, fullName: event.target.value }))
-            }
-          />
-        </label>
-        <label className="field">
-          <span className="field-label">Email</span>
-          <input
-            className="field-control"
-            type="email"
-            required
-            value={draft.email}
-            onChange={(event) =>
-              setDraft((current) => ({ ...current, email: event.target.value }))
-            }
-          />
-        </label>
-        <label className="field">
-          <span className="field-label">Phone</span>
-          <input
-            className="field-control"
-            value={draft.phone}
-            onChange={(event) =>
-              setDraft((current) => ({ ...current, phone: event.target.value }))
-            }
-          />
-        </label>
-        <label className="field">
-          <span className="field-label">Role</span>
-          <select
-            className="field-control"
-            value={draft.roleId}
-            disabled={isOwner}
-            onChange={(event) =>
-              setDraft((current) => ({
-                ...current,
-                roleId: event.target.value as BuiltInRoleId,
-              }))
-            }
-          >
-            {inviteRoles.map((role) => (
-              <option key={role.id} value={role.id}>
-                {role.name}
-              </option>
+                    <div>
+                      <p className="customer-name">{crew.name}</p>
+                      <p className="customer-meta">
+                        {crew.startLocation || "No start address"}
+                      </p>
+                    </div>
+                  </div>
+                </Link>
+              </li>
             ))}
-          </select>
-        </label>
-        <div className="field">
-          <span className="field-label">Crews</span>
-          <div className="chip-row">
-            {crews.map((crew) => (
-              <button
-                key={crew.id}
-                type="button"
-                className={`chip${draft.crewIds.includes(crew.id) ? " is-selected" : ""}`}
-                onClick={() => toggleCrew(crew.id)}
-                disabled={roleOf(draft.roleId).allCrews}
-              >
-                <span
-                  className="crew-swatch crew-swatch-inline"
-                  style={{ background: crew.color }}
-                  aria-hidden="true"
-                />
-                {crew.name}
-              </button>
-            ))}
-          </div>
-          {roleOf(draft.roleId).allCrews ? (
-            <span className="field-hint">
-              This role always spans all crews.
-            </span>
-          ) : null}
+          </ul>
+        )}
+      </section>
+
+      <section className="panel settings-panel">
+        <div className="panel-head">
+          <h2>Office notes</h2>
+          <p>Vertical-agnostic context for dispatch — not trade-specific.</p>
         </div>
-        <label className="field">
-          <span className="field-label">Notes</span>
-          <textarea
-            className="field-control"
-            rows={3}
-            value={draft.notes}
-            onChange={(event) =>
-              setDraft((current) => ({ ...current, notes: event.target.value }))
-            }
-          />
-        </label>
-        <div className="hero-actions">
-          <button type="submit" className="btn btn-primary" disabled={isPending}>
-            Save member
-          </button>
-          {!isOwner ? (
+        <p className="body-copy">{member.notes.trim() || "No notes yet."}</p>
+      </section>
+
+      {!isOwner ? (
+        <section className="panel settings-panel danger-panel">
+          <div className="panel-head">
+            <h2>Danger zone</h2>
+            <p>
+              Deactivate pauses access. Remove deletes the roster row (history
+              stubs stay local until jobs ship).
+            </p>
+          </div>
+          <div className="hero-actions">
+            {member.status !== "deactivated" && member.status !== "pending" ? (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  if (
+                    !window.confirm(
+                      `Deactivate ${memberDisplayName(member)}?`,
+                    )
+                  ) {
+                    return;
+                  }
+                  setMemberStatus(member.id, "deactivated");
+                  flash("Member deactivated");
+                }}
+              >
+                Deactivate member
+              </button>
+            ) : null}
             <button
               type="button"
               className="btn btn-ghost danger-text"
-              onClick={onRemove}
+              onClick={() => {
+                if (
+                  !window.confirm(
+                    `Remove ${memberDisplayName(member)} from the team permanently?`,
+                  )
+                ) {
+                  return;
+                }
+                removeMember(member.id);
+                flash("Member removed");
+                router.push("/team");
+              }}
             >
               Remove from team
             </button>
-          ) : null}
-        </div>
-      </form>
-    </section>
+          </div>
+        </section>
+      ) : (
+        <section className="panel settings-panel">
+          <p className="field-hint">
+            Owner is protected — cannot be demoted, deactivated, or removed.
+            Ownership transfer is out of scope for this MVP.
+          </p>
+        </section>
+      )}
+    </div>
   );
 }

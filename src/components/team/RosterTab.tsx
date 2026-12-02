@@ -156,6 +156,7 @@ export function RosterTab({ state }: { state: TeamState }) {
                         </span>
                       </div>
                       <p className="customer-meta">
+                        {member.title.trim() ? `${member.title} · ` : ""}
                         {member.email || "No email"}
                         {member.phone ? ` · ${member.phone}` : ""}
                       </p>
