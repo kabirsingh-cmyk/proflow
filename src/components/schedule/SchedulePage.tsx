@@ -2,8 +2,13 @@
 
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
+import { AddStopSheet } from "@/components/schedule/AddStopSheet";
+import { DayMap, pinsFromJobs } from "@/components/schedule/DayMap";
+import { DispatchModal } from "@/components/schedule/DispatchModal";
 import { JobCard } from "@/components/schedule/JobCard";
+import { ReorderSheet } from "@/components/schedule/ReorderSheet";
 import {
+  displayName,
   getCustomersSnapshot,
   getServerCustomersSnapshot,
   subscribeCustomers,
@@ -11,14 +16,24 @@ import {
 import {
   STATUS_LABELS,
   addDaysIso,
+  addMonthsIso,
   daySummary,
   filterJobs,
   formatDayHeading,
   formatDayShort,
+  formatMoney,
+  formatMonthHeading,
+  formatTime,
+  formatWeekRange,
+  isGhostStatus,
   jobsByCrew,
+  minutesFromMidnight,
+  monthMatrix,
   moveJobInDay,
   todayIsoDate,
   weekDates,
+  weekRevenue,
+  type Job,
   type ScheduleFilter,
   type ScheduleView,
   getScheduleSnapshot,
@@ -37,12 +52,16 @@ const FILTER_OPTIONS: { value: ScheduleFilter; label: string }[] = [
   { value: "in_progress", label: "In progress" },
   { value: "done", label: "Done" },
   { value: "cancelled", label: "Cancelled" },
+  { value: "rescheduled", label: "Rescheduled" },
   { value: "unassigned", label: "Unassigned" },
+  { value: "on_demand", label: "On demand" },
   { value: "high_priority", label: "High priority" },
   { value: "overdue", label: "Overdue" },
   { value: "commercial", label: "Commercial" },
   { value: "residential", label: "Residential" },
 ];
+
+const WEEK_HOURS = Array.from({ length: 13 }, (_, i) => i + 7); // 7–19
 
 export function SchedulePage() {
   const schedule = useSyncExternalStore(
@@ -72,6 +91,11 @@ export function SchedulePage() {
   const [filters, setFilters] = useState<ScheduleFilter[]>([]);
   const [crewId, setCrewId] = useState<string>("");
   const [assigneeId, setAssigneeId] = useState<string>("");
+  const [showCancelled, setShowCancelled] = useState(false);
+  const [satellite, setSatellite] = useState(false);
+  const [reorderOpen, setReorderOpen] = useState(false);
+  const [addStopOpen, setAddStopOpen] = useState(false);
+  const [dispatchOpen, setDispatchOpen] = useState(false);
 
   const customerById = useMemo(
     () => new Map(customers.customers.map((c) => [c.id, c])),
@@ -87,56 +111,49 @@ export function SchedulePage() {
   );
 
   const week = useMemo(() => weekDates(focusDate), [focusDate]);
+  const month = useMemo(() => monthMatrix(focusDate), [focusDate]);
+  const monthPrefix = focusDate.slice(0, 7);
 
-  const visible = useMemo(
-    () =>
-      filterJobs(schedule.jobs, {
-        date: view === "day" ? focusDate : null,
-        dates: view === "week" ? week : null,
-        query,
-        filters,
-        crewId: crewId || null,
-        assigneeId: assigneeId || null,
-        customers: customers.customers,
-      }),
-    [
-      schedule.jobs,
-      view,
-      focusDate,
-      week,
-      query,
-      filters,
-      crewId,
-      assigneeId,
-      customers.customers,
-    ],
-  );
+  const filterOpts = {
+    query,
+    filters,
+    crewId: crewId || null,
+    assigneeId: assigneeId || null,
+    customers: customers.customers,
+    showCancelledRescheduled: showCancelled,
+  };
 
   const dayJobs = useMemo(
+    () => filterJobs(schedule.jobs, { ...filterOpts, date: focusDate }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [schedule.jobs, focusDate, query, filters, crewId, assigneeId, customers.customers, showCancelled],
+  );
+
+  const weekJobs = useMemo(
+    () => filterJobs(schedule.jobs, { ...filterOpts, dates: week }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [schedule.jobs, week, query, filters, crewId, assigneeId, customers.customers, showCancelled],
+  );
+
+  const monthJobs = useMemo(
     () =>
       filterJobs(schedule.jobs, {
-        date: focusDate,
-        query,
-        filters,
-        crewId: crewId || null,
-        assigneeId: assigneeId || null,
-        customers: customers.customers,
+        ...filterOpts,
+        dates: month.flat().filter((d): d is string => Boolean(d)),
       }),
-    [
-      schedule.jobs,
-      focusDate,
-      query,
-      filters,
-      crewId,
-      assigneeId,
-      customers.customers,
-    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [schedule.jobs, month, query, filters, crewId, assigneeId, customers.customers, showCancelled],
   );
 
   const summary = useMemo(() => daySummary(dayJobs), [dayJobs]);
+  const revenue = useMemo(() => weekRevenue(weekJobs), [weekJobs]);
   const columns = useMemo(
-    () => jobsByCrew(dayJobs, team.crews),
-    [dayJobs, team.crews],
+    () => jobsByCrew(dayJobs.filter((j) => !isGhostStatus(j.status) || showCancelled), team.crews),
+    [dayJobs, team.crews, showCancelled],
+  );
+  const ghostLane = useMemo(
+    () => dayJobs.filter((job) => isGhostStatus(job.status)),
+    [dayJobs],
   );
 
   const activeMembers = useMemo(
@@ -147,6 +164,20 @@ export function SchedulePage() {
     [team.members],
   );
 
+  function labelFor(job: Job) {
+    if (job.kind === "stop") return job.title;
+    const customer = job.customerId
+      ? customerById.get(job.customerId)
+      : undefined;
+    return customer ? `${job.title} · ${displayName(customer)}` : job.title;
+  }
+
+  const mapPins = useMemo(
+    () => pinsFromJobs(dayJobs, labelFor),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dayJobs, customerById],
+  );
+
   function toggleFilter(value: ScheduleFilter) {
     setFilters((current) =>
       current.includes(value)
@@ -155,13 +186,18 @@ export function SchedulePage() {
     );
   }
 
-  function shiftDay(delta: number) {
-    setFocusDate((current) => addDaysIso(current, delta));
+  function shift(delta: number) {
+    if (view === "day") setFocusDate((d) => addDaysIso(d, delta));
+    else if (view === "week") setFocusDate((d) => addDaysIso(d, delta * 7));
+    else setFocusDate((d) => addMonthsIso(d, delta));
   }
 
-  function shiftWeek(delta: number) {
-    setFocusDate((current) => addDaysIso(current, delta * 7));
-  }
+  const dateLabel =
+    view === "day"
+      ? formatDayHeading(focusDate)
+      : view === "week"
+        ? formatWeekRange(focusDate)
+        : formatMonthHeading(focusDate);
 
   return (
     <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
@@ -170,16 +206,23 @@ export function SchedulePage() {
           <p className="section-kicker">Dispatch</p>
           <h1 className="page-title">Schedule</h1>
           <p className="page-lede">
-            Day board and week calendar for crews — assign techs, link sites,
-            and move stops through scheduled → en route → done.
+            Month · Week · Day with map progress, reorder, non-service stops,
+            Dispatch, and a job wizard — denser than a thin calendar shell.
           </p>
         </div>
         <div className="hero-actions">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => setDispatchOpen(true)}
+          >
+            Dispatch
+          </button>
           <Link
             href={`/schedule/new?date=${encodeURIComponent(focusDate)}`}
             className="btn btn-primary"
           >
-            New job
+            + Add Job
           </Link>
         </div>
       </section>
@@ -188,57 +231,38 @@ export function SchedulePage() {
         <span>
           <strong>{summary.total}</strong> on board
         </span>
-        <span>
-          <strong>{summary.scheduled}</strong> scheduled
-        </span>
-        <span>
-          <strong>{summary.enRoute + summary.inProgress}</strong> live
-        </span>
-        <span>
-          <strong>{summary.done}</strong> done
-        </span>
+        <span className="saved-pill">{summary.completedOf}</span>
         <span>
           <strong>{summary.unassigned}</strong> unassigned
         </span>
+        {summary.onDemand > 0 ? (
+          <span className="edit-pill">{summary.onDemand} on-demand</span>
+        ) : null}
         {summary.highPriority > 0 ? (
-          <span className="saved-pill">
-            {summary.highPriority} high priority
-          </span>
+          <span className="saved-pill">{summary.highPriority} high priority</span>
         ) : null}
       </div>
 
       <div className="panel settings-panel schedule-toolbar">
         <div className="schedule-view-toggle" role="tablist" aria-label="View">
-          <button
-            type="button"
-            className={`settings-tab${view === "day" ? " is-active" : ""}`}
-            onClick={() => setView("day")}
-          >
-            Day board
-          </button>
-          <button
-            type="button"
-            className={`settings-tab${view === "week" ? " is-active" : ""}`}
-            onClick={() => setView("week")}
-          >
-            Week
-          </button>
+          {(["month", "week", "day"] as ScheduleView[]).map((id) => (
+            <button
+              key={id}
+              type="button"
+              className={`settings-tab${view === id ? " is-active" : ""}`}
+              onClick={() => setView(id)}
+            >
+              {id === "month" ? "Month" : id === "week" ? "Week" : "Day"}
+            </button>
+          ))}
         </div>
 
         <div className="schedule-date-nav">
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => (view === "day" ? shiftDay(-1) : shiftWeek(-1))}
-          >
+          <button type="button" className="btn btn-ghost" onClick={() => shift(-1)}>
             ←
           </button>
           <div className="schedule-date-label">
-            <strong>
-              {view === "day"
-                ? formatDayHeading(focusDate)
-                : `Week of ${formatDayShort(week[0])}`}
-            </strong>
+            <strong>{dateLabel}</strong>
             <button
               type="button"
               className="btn btn-ghost btn-tiny"
@@ -247,11 +271,7 @@ export function SchedulePage() {
               Today
             </button>
           </div>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => (view === "day" ? shiftDay(1) : shiftWeek(1))}
-          >
+          <button type="button" className="btn btn-ghost" onClick={() => shift(1)}>
             →
           </button>
           <input
@@ -261,6 +281,14 @@ export function SchedulePage() {
             onChange={(event) => setFocusDate(event.target.value)}
             aria-label="Jump to date"
           />
+          <button
+            type="button"
+            className={`btn btn-ghost btn-tiny${showCancelled ? " is-selected" : ""}`}
+            onClick={() => setShowCancelled((v) => !v)}
+            title="Show cancelled & rescheduled"
+          >
+            Cancelled &amp; rescheduled
+          </button>
         </div>
 
         <div className="schedule-filters-row">
@@ -332,168 +360,340 @@ export function SchedulePage() {
       </div>
 
       {view === "day" ? (
-        <div className="day-board">
-          {columns.map(({ crew, jobs }) => (
-            <section
-              key={crew?.id || "unassigned"}
-              className="panel settings-panel crew-column"
-            >
+        <>
+          <div className="day-ops-bar panel settings-panel">
+            <div className="day-ops-actions">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setReorderOpen(true)}
+              >
+                Reorder stops
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setAddStopOpen(true)}
+              >
+                + Add stop
+              </button>
+              <Link
+                href={`/schedule/new?date=${encodeURIComponent(focusDate)}`}
+                className="btn btn-ghost"
+              >
+                + Add Job
+              </Link>
+            </div>
+            <p className="day-progress">{summary.completedOf}</p>
+          </div>
+
+          <div className="day-split">
+            <div className="day-board">
+              {columns.map(({ crew, jobs }) => (
+                <section
+                  key={crew?.id || "unassigned"}
+                  className="panel settings-panel crew-column"
+                >
+                  <header className="crew-column-head">
+                    <div>
+                      <p className="section-kicker">
+                        {crew ? "Crew" : "Needs assign"}
+                      </p>
+                      <h2 className="crew-column-title">
+                        {crew ? (
+                          <>
+                            <span
+                              className="crew-swatch"
+                              style={{ background: crew.color }}
+                              aria-hidden
+                            />
+                            {crew.name}
+                          </>
+                        ) : (
+                          "Unassigned"
+                        )}
+                      </h2>
+                    </div>
+                    <span className="crew-column-count">
+                      {jobs.length} stop{jobs.length === 1 ? "" : "s"}
+                    </span>
+                  </header>
+                  {crew?.workStart ? (
+                    <p className="crew-column-hours">
+                      Window {crew.workStart}–{crew.workEnd}
+                    </p>
+                  ) : null}
+                  <div className="crew-column-jobs">
+                    {jobs.length === 0 ? (
+                      <p className="empty-column">No stops for this crew today.</p>
+                    ) : (
+                      jobs.map((job, index) => (
+                        <JobCard
+                          key={job.id}
+                          job={job}
+                          customer={
+                            job.customerId
+                              ? customerById.get(job.customerId)
+                              : undefined
+                          }
+                          crew={job.crewId ? crewById.get(job.crewId) : undefined}
+                          assignee={
+                            job.assigneeId
+                              ? memberById.get(job.assigneeId)
+                              : undefined
+                          }
+                          onMoveUp={
+                            index > 0 && !isGhostStatus(job.status)
+                              ? () => moveJobInDay(job.id, -1)
+                              : undefined
+                          }
+                          onMoveDown={
+                            index < jobs.length - 1 && !isGhostStatus(job.status)
+                              ? () => moveJobInDay(job.id, 1)
+                              : undefined
+                          }
+                        />
+                      ))
+                    )}
+                  </div>
+                </section>
+              ))}
+            </div>
+
+            <aside className="panel settings-panel day-map-panel">
+              <header className="panel-head panel-head-spread">
+                <div>
+                  <p className="section-kicker">Map</p>
+                  <h2 className="panel-title">Stops</h2>
+                </div>
+                <button
+                  type="button"
+                  className={`btn btn-ghost btn-tiny${satellite ? " is-selected" : ""}`}
+                  onClick={() => setSatellite((v) => !v)}
+                >
+                  Satellite
+                </button>
+              </header>
+              <DayMap pins={mapPins} satellite={satellite} />
+              <p className="field-hint" style={{ marginTop: "0.75rem" }}>
+                {mapPins.length} pin{mapPins.length === 1 ? "" : "s"} · stylized
+                Bay Area route (OSM-grade SDK later)
+              </p>
+            </aside>
+          </div>
+
+          {showCancelled && ghostLane.length > 0 ? (
+            <section className="panel settings-panel ghost-lane">
               <header className="crew-column-head">
                 <div>
-                  <p className="section-kicker">
-                    {crew ? "Crew" : "Needs assign"}
-                  </p>
-                  <h2 className="crew-column-title">
-                    {crew ? (
-                      <>
-                        <span
-                          className="crew-swatch"
-                          style={{ background: crew.color }}
-                          aria-hidden
-                        />
-                        {crew.name}
-                      </>
-                    ) : (
-                      "Unassigned"
-                    )}
-                  </h2>
+                  <p className="section-kicker">Lane</p>
+                  <h2 className="crew-column-title">Cancelled &amp; rescheduled</h2>
                 </div>
-                <span className="crew-column-count">
-                  {jobs.length} stop{jobs.length === 1 ? "" : "s"}
-                </span>
+                <span className="crew-column-count">{ghostLane.length}</span>
               </header>
-              {crew?.workStart ? (
-                <p className="crew-column-hours">
-                  Window {crew.workStart}–{crew.workEnd}
-                  {crew.startLocation
-                    ? ` · start ${crew.startLocation.split(",")[0]}`
-                    : ""}
-                </p>
-              ) : null}
-              <div className="crew-column-jobs">
-                {jobs.length === 0 ? (
-                  <p className="empty-column">No stops for this crew today.</p>
-                ) : (
-                  jobs.map((job, index) => (
-                    <JobCard
-                      key={job.id}
-                      job={job}
-                      customer={
-                        job.customerId
-                          ? customerById.get(job.customerId)
-                          : undefined
-                      }
-                      crew={job.crewId ? crewById.get(job.crewId) : undefined}
-                      assignee={
-                        job.assigneeId
-                          ? memberById.get(job.assigneeId)
-                          : undefined
-                      }
-                      onMoveUp={
-                        index > 0
-                          ? () => moveJobInDay(job.id, -1)
-                          : undefined
-                      }
-                      onMoveDown={
-                        index < jobs.length - 1
-                          ? () => moveJobInDay(job.id, 1)
-                          : undefined
-                      }
-                    />
-                  ))
-                )}
+              <div className="ghost-lane-grid">
+                {ghostLane.map((job) => (
+                  <JobCard
+                    key={job.id}
+                    job={job}
+                    customer={
+                      job.customerId
+                        ? customerById.get(job.customerId)
+                        : undefined
+                    }
+                    crew={job.crewId ? crewById.get(job.crewId) : undefined}
+                    assignee={
+                      job.assigneeId
+                        ? memberById.get(job.assigneeId)
+                        : undefined
+                    }
+                  />
+                ))}
               </div>
             </section>
-          ))}
-        </div>
-      ) : (
-        <div className="week-board">
-          {week.map((date) => {
-            const jobs = visible.filter((job) => job.date === date);
-            const isFocus = date === focusDate;
-            const isToday = date === todayIsoDate();
-            return (
-              <section
-                key={date}
-                className={`panel settings-panel week-day${isFocus ? " is-focus" : ""}${isToday ? " is-today" : ""}`}
-              >
-                <header className="week-day-head">
+          ) : null}
+        </>
+      ) : null}
+
+      {view === "week" ? (
+        <>
+          <div className="week-revenue panel settings-panel">
+            <span>
+              <strong className="rev-done">{formatMoney(revenue.doneCents)}</strong>{" "}
+              Done
+            </span>
+            <span>
+              <strong className="rev-sched">
+                {formatMoney(revenue.scheduledCents)}
+              </strong>{" "}
+              Scheduled
+            </span>
+            <span className="field-hint">
+              Week rollup from job price stubs
+            </span>
+          </div>
+          <div className="week-grid-wrap panel settings-panel">
+            <div className="week-grid">
+              <div className="week-grid-corner" />
+              {week.map((date) => {
+                const count = weekJobs.filter((j) => j.date === date).length;
+                const isToday = date === todayIsoDate();
+                return (
                   <button
+                    key={date}
                     type="button"
-                    className="week-day-jump"
+                    className={`week-grid-dayhead${isToday ? " is-today" : ""}`}
                     onClick={() => {
                       setFocusDate(date);
                       setView("day");
                     }}
                   >
-                    <span className="week-day-name">{formatDayShort(date)}</span>
-                    <span className="week-day-count">{jobs.length}</span>
+                    <span>{formatDayShort(date)}</span>
+                    <span className="week-day-count">{count}</span>
                   </button>
-                  <Link
-                    href={`/schedule/new?date=${encodeURIComponent(date)}`}
-                    className="btn btn-ghost btn-tiny"
-                  >
-                    +
-                  </Link>
-                </header>
-                <div className="week-day-jobs">
-                  {jobs.length === 0 ? (
-                    <p className="empty-column">Open</p>
-                  ) : (
-                    jobs.map((job) => (
-                      <JobCard
-                        key={job.id}
-                        job={job}
-                        customer={
-                          job.customerId
-                            ? customerById.get(job.customerId)
-                            : undefined
-                        }
-                        crew={job.crewId ? crewById.get(job.crewId) : undefined}
-                        assignee={
-                          job.assigneeId
-                            ? memberById.get(job.assigneeId)
-                            : undefined
-                        }
-                        compact
-                      />
-                    ))
-                  )}
+                );
+              })}
+              {WEEK_HOURS.map((hour) => (
+                <div key={`row-${hour}`} className="week-grid-row">
+                  <div className="week-grid-time">
+                    {hour > 12 ? hour - 12 : hour}
+                    {hour >= 12 ? " PM" : " AM"}
+                  </div>
+                  {week.map((date) => {
+                    const cellJobs = weekJobs.filter((job) => {
+                      if (job.date !== date) return false;
+                      const m = minutesFromMidnight(job.startTime);
+                      return m >= hour * 60 && m < (hour + 1) * 60;
+                    });
+                    return (
+                      <div key={`${date}-${hour}`} className="week-grid-cell">
+                        {cellJobs.map((job) => {
+                          const crew = job.crewId
+                            ? crewById.get(job.crewId)
+                            : undefined;
+                          return (
+                            <Link
+                              key={job.id}
+                              href={`/schedule/${job.id}`}
+                              className={`week-block ${statusToneClass(job)}`}
+                              style={{
+                                borderLeftColor: crew?.color || "#94a3b8",
+                              }}
+                              title={labelFor(job)}
+                            >
+                              <strong>{formatTime(job.startTime)}</strong>
+                              <span>{job.title}</span>
+                            </Link>
+                          );
+                        })}
+                        {!cellJobs.length ? (
+                          <Link
+                            href={`/schedule/new?date=${encodeURIComponent(date)}`}
+                            className="week-cell-add"
+                            aria-label={`Add job ${date} ${hour}:00`}
+                          >
+                            +
+                          </Link>
+                        ) : null}
+                      </div>
+                    );
+                  })}
                 </div>
-              </section>
+              ))}
+            </div>
+          </div>
+        </>
+      ) : null}
+
+      {view === "month" ? (
+        <div className="month-grid panel settings-panel">
+          {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
+            <div key={d} className="month-dow">
+              {d}
+            </div>
+          ))}
+          {month.flat().map((date, index) => {
+            if (!date) return <div key={`empty-${index}`} className="month-cell" />;
+            const inMonth = date.startsWith(monthPrefix);
+            const jobs = monthJobs.filter((job) => job.date === date);
+            const isToday = date === todayIsoDate();
+            return (
+              <button
+                key={date}
+                type="button"
+                className={`month-cell${inMonth ? "" : " is-outside"}${isToday ? " is-today" : ""}`}
+                onClick={() => {
+                  setFocusDate(date);
+                  setView("day");
+                }}
+              >
+                <span className="month-cell-num">{Number(date.slice(8))}</span>
+                <div className="month-bars">
+                  {jobs.slice(0, 3).map((job) => {
+                    const crew = job.crewId
+                      ? crewById.get(job.crewId)
+                      : undefined;
+                    return (
+                      <span
+                        key={job.id}
+                        className={`month-bar ${isGhostStatus(job.status) ? "is-ghost" : ""}`}
+                        style={{ background: crew?.color || "#7a8f86" }}
+                        title={job.title}
+                      >
+                        {job.title}
+                      </span>
+                    );
+                  })}
+                  {jobs.length > 3 ? (
+                    <span className="month-more">+{jobs.length - 3} more</span>
+                  ) : null}
+                </div>
+              </button>
             );
           })}
-        </div>
-      )}
-
-      {visible.length === 0 ? (
-        <div className="panel settings-panel empty-schedule">
-          <p className="section-kicker">Nothing matched</p>
-          <h2 className="page-title" style={{ fontSize: "1.8rem" }}>
-            No jobs in this view
-          </h2>
-          <p className="page-lede">
-            Clear filters or schedule a new stop for{" "}
-            {formatDayHeading(focusDate)}.
-          </p>
-          <Link
-            href={`/schedule/new?date=${encodeURIComponent(focusDate)}`}
-            className="btn btn-primary"
-          >
-            New job
-          </Link>
         </div>
       ) : null}
 
       <p className="schedule-footnote">
-        Status labels:{" "}
+        Status:{" "}
         {(Object.keys(STATUS_LABELS) as (keyof typeof STATUS_LABELS)[])
           .map((key) => STATUS_LABELS[key])
           .join(" · ")}
-        . Customer names resolve from{" "}
-        <Link href="/customers">Customers</Link>; techs from{" "}
+        . Customers from <Link href="/customers">Customers</Link>; techs from{" "}
         <Link href="/team">Team</Link>.
       </p>
+
+      {reorderOpen ? (
+        <ReorderSheet
+          date={focusDate}
+          jobs={dayJobs}
+          labelFor={labelFor}
+          onClose={() => setReorderOpen(false)}
+        />
+      ) : null}
+      {addStopOpen ? (
+        <AddStopSheet
+          date={focusDate}
+          crewId={crewId || null}
+          onClose={() => setAddStopOpen(false)}
+        />
+      ) : null}
+      {dispatchOpen ? (
+        <DispatchModal
+          onClose={() => setDispatchOpen(false)}
+          onNewJob={() => {
+            setDispatchOpen(false);
+            window.location.href = `/schedule/new?date=${encodeURIComponent(focusDate)}`;
+          }}
+        />
+      ) : null}
     </div>
   );
+}
+
+function statusToneClass(job: Job): string {
+  if (isGhostStatus(job.status)) return "is-ghost";
+  if (job.status === "done") return "is-done";
+  if (job.status === "en_route" || job.status === "in_progress") return "is-live";
+  return "is-sched";
 }

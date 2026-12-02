@@ -5,6 +5,7 @@ import {
   STATUS_LABELS,
   formatDuration,
   formatTime,
+  isGhostStatus,
   priorityTone,
   statusTone,
   type Job,
@@ -33,12 +34,23 @@ export function JobCard({
   onMoveDown,
 }: Props) {
   const site = customer?.sites.find((item) => item.id === job.siteId);
-  const customerLabel = customer ? displayName(customer) : "No customer";
-  const siteText = site ? siteLabel(site) : "No site";
+  const customerLabel =
+    job.kind === "stop"
+      ? "Non-service stop"
+      : customer
+        ? displayName(customer)
+        : "No customer";
+  const siteText =
+    job.kind === "stop"
+      ? job.address || "No address"
+      : site
+        ? siteLabel(site)
+        : "No site";
+  const ghost = isGhostStatus(job.status);
 
   return (
     <article
-      className={`job-card ${statusTone(job.status)} ${priorityTone(job.priority)}${compact ? " is-compact" : ""}`}
+      className={`job-card ${statusTone(job.status)} ${priorityTone(job.priority)}${compact ? " is-compact" : ""}${job.kind === "stop" ? " is-stop" : ""}${ghost ? " is-ghost" : ""}`}
     >
       <div className="job-card-top">
         <div className="job-card-time">
@@ -46,11 +58,12 @@ export function JobCard({
           <span>{formatDuration(job.durationMinutes)}</span>
         </div>
         <div className="job-card-badges">
-          {(job.priority === "high" || job.priority === "urgent") && (
+          {job.onDemand ? <span className="job-prio prio-urgent">On demand</span> : null}
+          {(job.priority === "high" || job.priority === "urgent") && !job.onDemand ? (
             <span className={`job-prio ${priorityTone(job.priority)}`}>
               {job.priority}
             </span>
-          )}
+          ) : null}
           <span className={`job-status ${statusTone(job.status)}`}>
             {STATUS_LABELS[job.status]}
           </span>
@@ -66,7 +79,10 @@ export function JobCard({
 
       <div className="job-card-meta">
         {crew ? (
-          <span className="job-crew-chip" style={{ ["--crew-color" as string]: crew.color }}>
+          <span
+            className="job-crew-chip"
+            style={{ ["--crew-color" as string]: crew.color }}
+          >
             {crew.name}
           </span>
         ) : (
@@ -79,7 +95,7 @@ export function JobCard({
         )}
       </div>
 
-      {(onMoveUp || onMoveDown) && (
+      {(onMoveUp || onMoveDown) && !ghost ? (
         <div className="job-card-reorder">
           <button
             type="button"
@@ -100,7 +116,7 @@ export function JobCard({
             ↓
           </button>
         </div>
-      )}
+      ) : null}
     </article>
   );
 }

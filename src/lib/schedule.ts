@@ -18,19 +18,31 @@ export type JobStatus =
   | "en_route"
   | "in_progress"
   | "done"
-  | "cancelled";
+  | "cancelled"
+  | "rescheduled";
 
 export type JobPriority = "normal" | "high" | "urgent";
 
-export type RecurrenceKind = "one_off" | "weekly" | "biweekly" | "monthly";
+export type RecurrenceKind =
+  | "one_off"
+  | "weekly"
+  | "biweekly"
+  | "monthly"
+  | "on_demand";
+
+export type JobKind = "job" | "stop";
 
 export type Job = {
   id: string;
+  /** Service job vs non-service route stop (lunch, yard, dump). */
+  kind: JobKind;
   title: string;
   /** Service / work description shown on the board. */
   service: string;
   customerId: string | null;
   siteId: string | null;
+  /** Freeform address for non-service stops (or override). */
+  address: string;
   crewId: string | null;
   /** Primary assigned tech; optional when only a crew is set. */
   assigneeId: string | null;
@@ -47,6 +59,14 @@ export type Job = {
   sortOrder: number;
   /** Drive-time estimate minutes — stub for optimize later. */
   driveMinutes: number | null;
+  /** Stub lat/lng for day map pins (Bay Area seeds). */
+  lat: number | null;
+  lng: number | null;
+  /** Optional price for week revenue strip. */
+  priceCents: number | null;
+  onDemand: boolean;
+  /** Prior date when status is rescheduled. */
+  rescheduledFrom: string | null;
   notes: string;
   internalNotes: string;
   /** Access / arrival notes copied or overridden from site. */
@@ -61,7 +81,7 @@ export type ScheduleState = {
   updatedAt: string | null;
 };
 
-export type ScheduleView = "day" | "week";
+export type ScheduleView = "day" | "week" | "month";
 
 export type ScheduleFilter =
   | "scheduled"
@@ -69,13 +89,16 @@ export type ScheduleFilter =
   | "in_progress"
   | "done"
   | "cancelled"
+  | "rescheduled"
   | "unassigned"
   | "high_priority"
   | "overdue"
+  | "on_demand"
   | "residential"
   | "commercial";
 
-export const SCHEDULE_STORAGE_KEY = "proflow.schedule.v1";
+export const SCHEDULE_STORAGE_KEY = "proflow.schedule.v2";
+export const SCHEDULE_STORAGE_KEY_LEGACY = "proflow.schedule.v1";
 export const SCHEDULE_CHANGE_EVENT = "proflow-schedule-change";
 export const SCHEDULE_TZ = "America/Los_Angeles";
 
@@ -85,6 +108,7 @@ export const STATUS_LABELS: Record<JobStatus, string> = {
   in_progress: "In progress",
   done: "Done",
   cancelled: "Cancelled",
+  rescheduled: "Rescheduled",
 };
 
 export const PRIORITY_LABELS: Record<JobPriority, string> = {
@@ -98,6 +122,15 @@ export const RECURRENCE_LABELS: Record<RecurrenceKind, string> = {
   weekly: "Weekly",
   biweekly: "Biweekly",
   monthly: "Monthly",
+  on_demand: "On demand",
+};
+
+/** Approximate Bay Area pins for day map (site id → lat/lng). */
+export const SITE_COORDS: Record<string, { lat: number; lng: number }> = {
+  "site-chen-1": { lat: 37.7649, lng: -122.4218 },
+  "site-ortiz-1": { lat: 37.8271, lng: -122.2668 },
+  "site-ortiz-2": { lat: 37.8032, lng: -122.2712 },
+  "site-nguyen-1": { lat: 37.4529, lng: -122.1817 },
 };
 
 function id(prefix: string): string {
@@ -212,10 +245,12 @@ export function emptyJob(partial?: Partial<Job>): Job {
   const now = new Date().toISOString();
   return {
     id: createJobId(),
+    kind: "job",
     title: "",
     service: "",
     customerId: null,
     siteId: null,
+    address: "",
     crewId: null,
     assigneeId: null,
     date: todayIsoDate(),
@@ -226,6 +261,11 @@ export function emptyJob(partial?: Partial<Job>): Job {
     recurrence: "one_off",
     sortOrder: 100,
     driveMinutes: null,
+    lat: null,
+    lng: null,
+    priceCents: null,
+    onDemand: false,
+    rescheduledFrom: null,
     notes: "",
     internalNotes: "",
     accessNotes: "",
@@ -239,15 +279,29 @@ export function emptyJob(partial?: Partial<Job>): Job {
 const seedAt = "2026-12-02T18:00:00.000Z";
 
 function jobSeed(
-  partial: Omit<Job, "createdAt" | "updatedAt" | "completedAt"> &
-    Partial<Pick<Job, "createdAt" | "updatedAt" | "completedAt">>,
+  partial: Partial<Job> & Pick<Job, "id" | "title" | "date" | "startTime">,
 ): Job {
-  return {
+  const base = emptyJob({
+    kind: "job",
+    onDemand: false,
+    rescheduledFrom: null,
+    address: "",
+    lat: null,
+    lng: null,
+    priceCents: null,
     createdAt: seedAt,
     updatedAt: seedAt,
     completedAt: null,
     ...partial,
-  };
+  });
+  if (base.siteId && (base.lat == null || base.lng == null)) {
+    const coords = SITE_COORDS[base.siteId];
+    if (coords) {
+      base.lat = coords.lat;
+      base.lng = coords.lng;
+    }
+  }
+  return base;
 }
 
 /** Dense seed covering day board + week — linked to Customers + Team seeds. */
@@ -255,6 +309,7 @@ export const DEFAULT_JOBS: Job[] = [
   jobSeed({
     id: "job-chen-mow",
     title: "Weekly lawn + edge",
+    priceCents: 12500,
     service: "Lawn Care",
     customerId: "cus-chen",
     siteId: "site-chen-1",
@@ -275,6 +330,7 @@ export const DEFAULT_JOBS: Job[] = [
   jobSeed({
     id: "job-ortiz-telegraph",
     title: "Lobby + corridor refresh",
+    priceCents: 48000,
     service: "Property Maintenance",
     customerId: "cus-ortiz",
     siteId: "site-ortiz-1",
@@ -295,6 +351,7 @@ export const DEFAULT_JOBS: Job[] = [
   jobSeed({
     id: "job-ortiz-broadway",
     title: "Retail frontage wash",
+    priceCents: 26000,
     service: "Exterior wash",
     customerId: "cus-ortiz",
     siteId: "site-ortiz-2",
@@ -315,6 +372,7 @@ export const DEFAULT_JOBS: Job[] = [
   jobSeed({
     id: "job-unassigned-estimate",
     title: "Exterior refresh estimate",
+    priceCents: 0,
     service: "Assessment",
     customerId: "cus-nguyen",
     siteId: "site-nguyen-1",
@@ -335,6 +393,7 @@ export const DEFAULT_JOBS: Job[] = [
   jobSeed({
     id: "job-chen-done",
     title: "Irrigation check",
+    priceCents: 14000,
     service: "Irrigation",
     customerId: "cus-chen",
     siteId: "site-chen-1",
@@ -356,6 +415,7 @@ export const DEFAULT_JOBS: Job[] = [
   jobSeed({
     id: "job-north-pm",
     title: "PM round — North yard",
+    priceCents: 62000,
     service: "Preventive maintenance",
     customerId: "cus-ortiz",
     siteId: "site-ortiz-1",
@@ -376,6 +436,7 @@ export const DEFAULT_JOBS: Job[] = [
   jobSeed({
     id: "job-bay-clinic",
     title: "Menlo campus walkthrough",
+    priceCents: 35000,
     service: "Facilities walk",
     customerId: "cus-nguyen",
     siteId: "site-nguyen-1",
@@ -396,6 +457,7 @@ export const DEFAULT_JOBS: Job[] = [
   jobSeed({
     id: "job-swing-chen",
     title: "Evening trim touch-up",
+    priceCents: 8500,
     service: "Lawn Care",
     customerId: "cus-chen",
     siteId: "site-chen-1",
@@ -416,6 +478,7 @@ export const DEFAULT_JOBS: Job[] = [
   jobSeed({
     id: "job-thu-ortiz",
     title: "Broadway spot clean",
+    priceCents: 16000,
     service: "Janitorial",
     customerId: "cus-ortiz",
     siteId: "site-ortiz-2",
@@ -436,6 +499,7 @@ export const DEFAULT_JOBS: Job[] = [
   jobSeed({
     id: "job-fri-unassigned",
     title: "Emergency HVAC triage",
+    priceCents: 42000,
     service: "HVAC",
     customerId: "cus-ortiz",
     siteId: "site-ortiz-1",
@@ -469,8 +533,99 @@ export const DEFAULT_JOBS: Job[] = [
     recurrence: "one_off",
     sortOrder: 90,
     driveMinutes: 18,
-    notes: "Customer rescheduled — keep for history.",
+    priceCents: 18000,
+    notes: "Customer asked to cancel — keep for history.",
     internalNotes: "Do not invoice.",
+    accessNotes: "",
+  }),
+  jobSeed({
+    id: "job-resched-chen",
+    title: "Hedge reshape (moved)",
+    service: "Lawn Care",
+    customerId: "cus-chen",
+    siteId: "site-chen-1",
+    crewId: "crew-north",
+    assigneeId: "mem-jordan",
+    date: "2026-12-02",
+    startTime: "11:00",
+    durationMinutes: 60,
+    status: "rescheduled",
+    priority: "normal",
+    recurrence: "one_off",
+    sortOrder: 25,
+    driveMinutes: 18,
+    priceCents: 9500,
+    rescheduledFrom: "2026-11-28",
+    notes: "Moved from Fri Nov 28 — rain delay.",
+    internalNotes: "",
+    accessNotes: "",
+  }),
+  jobSeed({
+    id: "stop-lunch-bay",
+    kind: "stop",
+    title: "Lunch break",
+    service: "",
+    customerId: null,
+    siteId: null,
+    address: "88 Pier Ave, San Francisco, CA 94111",
+    crewId: "crew-bay",
+    assigneeId: "mem-alex",
+    date: "2026-12-02",
+    startTime: "12:00",
+    durationMinutes: 30,
+    status: "scheduled",
+    priority: "normal",
+    recurrence: "one_off",
+    sortOrder: 28,
+    driveMinutes: 0,
+    lat: 37.7955,
+    lng: -122.3937,
+    priceCents: null,
+    notes: "Non-service stop",
+    internalNotes: "",
+    accessNotes: "",
+  }),
+  jobSeed({
+    id: "job-ondemand-snow",
+    title: "On-demand lot clear",
+    service: "Snow / ice response",
+    customerId: "cus-ortiz",
+    siteId: "site-ortiz-2",
+    crewId: null,
+    assigneeId: null,
+    date: "2026-12-02",
+    startTime: "06:00",
+    durationMinutes: 90,
+    status: "scheduled",
+    priority: "urgent",
+    recurrence: "on_demand",
+    sortOrder: 5,
+    driveMinutes: null,
+    priceCents: 32000,
+    onDemand: true,
+    notes: "Waiting for Dispatch — storm callback.",
+    internalNotes: "On-demand frequency; pick up in Dispatch modal.",
+    accessNotes: "Dock hours 7a–3p. Frontage work only.",
+  }),
+  jobSeed({
+    id: "job-sat-chen",
+    title: "Saturday edge tidy",
+    service: "Lawn Care",
+    customerId: "cus-chen",
+    siteId: "site-chen-1",
+    crewId: "crew-swing",
+    assigneeId: "mem-riley",
+    date: "2026-12-06",
+    startTime: "09:00",
+    durationMinutes: 45,
+    status: "scheduled",
+    priority: "normal",
+    recurrence: "one_off",
+    sortOrder: 10,
+    driveMinutes: 18,
+    priceCents: 7500,
+    notes: "",
+    internalNotes: "",
     accessNotes: "",
   }),
 ];
@@ -486,7 +641,14 @@ let cachedState: ScheduleState = SERVER_SNAPSHOT;
 function migrateJob(raw: Record<string, unknown>): Job | null {
   if (typeof raw.id !== "string") return null;
   const status = (
-    ["scheduled", "en_route", "in_progress", "done", "cancelled"] as const
+    [
+      "scheduled",
+      "en_route",
+      "in_progress",
+      "done",
+      "cancelled",
+      "rescheduled",
+    ] as const
   ).includes(raw.status as JobStatus)
     ? (raw.status as JobStatus)
     : "scheduled";
@@ -496,17 +658,34 @@ function migrateJob(raw: Record<string, unknown>): Job | null {
     ? (raw.priority as JobPriority)
     : "normal";
   const recurrence = (
-    ["one_off", "weekly", "biweekly", "monthly"] as const
+    ["one_off", "weekly", "biweekly", "monthly", "on_demand"] as const
   ).includes(raw.recurrence as RecurrenceKind)
     ? (raw.recurrence as RecurrenceKind)
     : "one_off";
+  const kind: JobKind = raw.kind === "stop" ? "stop" : "job";
+  const siteId = typeof raw.siteId === "string" ? raw.siteId : null;
+  const coords = siteId ? SITE_COORDS[siteId] : undefined;
+  const lat =
+    typeof raw.lat === "number"
+      ? raw.lat
+      : coords
+        ? coords.lat
+        : null;
+  const lng =
+    typeof raw.lng === "number"
+      ? raw.lng
+      : coords
+        ? coords.lng
+        : null;
 
   return {
     id: raw.id,
+    kind,
     title: typeof raw.title === "string" ? raw.title : "Untitled job",
     service: typeof raw.service === "string" ? raw.service : "",
     customerId: typeof raw.customerId === "string" ? raw.customerId : null,
-    siteId: typeof raw.siteId === "string" ? raw.siteId : null,
+    siteId,
+    address: typeof raw.address === "string" ? raw.address : "",
     crewId: typeof raw.crewId === "string" ? raw.crewId : null,
     assigneeId: typeof raw.assigneeId === "string" ? raw.assigneeId : null,
     date:
@@ -528,6 +707,13 @@ function migrateJob(raw: Record<string, unknown>): Job | null {
       typeof raw.sortOrder === "number" ? raw.sortOrder : 100,
     driveMinutes:
       typeof raw.driveMinutes === "number" ? raw.driveMinutes : null,
+    lat,
+    lng,
+    priceCents:
+      typeof raw.priceCents === "number" ? raw.priceCents : null,
+    onDemand: Boolean(raw.onDemand) || recurrence === "on_demand",
+    rescheduledFrom:
+      typeof raw.rescheduledFrom === "string" ? raw.rescheduledFrom : null,
     notes: typeof raw.notes === "string" ? raw.notes : "",
     internalNotes: typeof raw.internalNotes === "string" ? raw.internalNotes : "",
     accessNotes: typeof raw.accessNotes === "string" ? raw.accessNotes : "",
@@ -568,7 +754,9 @@ function readStorage(): ScheduleState {
   if (typeof window === "undefined") {
     return SERVER_SNAPSHOT;
   }
-  const raw = window.localStorage.getItem(SCHEDULE_STORAGE_KEY);
+  const raw =
+    window.localStorage.getItem(SCHEDULE_STORAGE_KEY) ??
+    window.localStorage.getItem(SCHEDULE_STORAGE_KEY_LEGACY);
   if (raw === cachedRaw && cachedRaw !== undefined) {
     return cachedState;
   }
@@ -675,7 +863,12 @@ export function moveJobInDay(jobId: string, direction: -1 | 1): ScheduleState {
   const job = state.jobs.find((item) => item.id === jobId);
   if (!job) return state;
   const dayJobs = state.jobs
-    .filter((item) => item.date === job.date && item.status !== "cancelled")
+    .filter(
+      (item) =>
+        item.date === job.date &&
+        item.status !== "cancelled" &&
+        item.status !== "rescheduled",
+    )
     .sort(compareJobs);
   const index = dayJobs.findIndex((item) => item.id === jobId);
   const swapWith = index + direction;
@@ -694,23 +887,170 @@ export function compareJobs(a: Job, b: Job): number {
 }
 
 export function isOverdue(job: Job, today = todayIsoDate()): boolean {
-  if (job.status === "done" || job.status === "cancelled") return false;
+  if (
+    job.status === "done" ||
+    job.status === "cancelled" ||
+    job.status === "rescheduled"
+  ) {
+    return false;
+  }
   return job.date < today;
 }
 
+export function isGhostStatus(status: JobStatus): boolean {
+  return status === "cancelled" || status === "rescheduled";
+}
+
 export function daySummary(jobs: Job[]) {
-  const active = jobs.filter((job) => job.status !== "cancelled");
+  const active = jobs.filter((job) => !isGhostStatus(job.status));
+  const done = active.filter((job) => job.status === "done").length;
   return {
     total: active.length,
     scheduled: active.filter((job) => job.status === "scheduled").length,
     enRoute: active.filter((job) => job.status === "en_route").length,
     inProgress: active.filter((job) => job.status === "in_progress").length,
-    done: active.filter((job) => job.status === "done").length,
+    done,
     unassigned: active.filter((job) => !job.crewId && !job.assigneeId).length,
     highPriority: active.filter(
       (job) => job.priority === "high" || job.priority === "urgent",
     ).length,
+    completedOf: `${done} of ${active.length} stops completed`,
+    ghosts: jobs.filter((job) => isGhostStatus(job.status)).length,
+    onDemand: active.filter((job) => job.onDemand).length,
   };
+}
+
+export function weekRevenue(jobs: Job[]) {
+  const countable = jobs.filter((job) => job.kind === "job" && !isGhostStatus(job.status));
+  const doneCents = countable
+    .filter((job) => job.status === "done")
+    .reduce((sum, job) => sum + (job.priceCents || 0), 0);
+  const scheduledCents = countable
+    .filter((job) => job.status !== "done")
+    .reduce((sum, job) => sum + (job.priceCents || 0), 0);
+  return { doneCents, scheduledCents, totalCents: doneCents + scheduledCents };
+}
+
+export function formatMoney(cents: number): string {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+  }).format(cents / 100);
+}
+
+export function monthMatrix(isoDate: string): (string | null)[][] {
+  const [y, m] = isoDate.split("-").map(Number);
+  const first = new Date(Date.UTC(y, m - 1, 1));
+  const startDow = first.getUTCDay();
+  const mondayOffset = startDow === 0 ? -6 : 1 - startDow;
+  const start = new Date(Date.UTC(y, m - 1, 1 + mondayOffset));
+  const weeks: (string | null)[][] = [];
+  for (let w = 0; w < 6; w++) {
+    const row: (string | null)[] = [];
+    for (let d = 0; d < 7; d++) {
+      const cell = new Date(start);
+      cell.setUTCDate(start.getUTCDate() + w * 7 + d);
+      const iso = cell.toISOString().slice(0, 10);
+      row.push(iso.startsWith(`${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}`) ? iso : iso);
+    }
+    weeks.push(row);
+  }
+  // Keep 6 weeks always; mark out-of-month as null for styling via caller checking month
+  return weeks.map((row) =>
+    row.map((iso) => {
+      if (!iso) return null;
+      const belongs = iso.slice(0, 7) === `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}`;
+      return belongs ? iso : iso; // still return iso; UI dims out-of-month
+    }),
+  );
+}
+
+export function formatMonthHeading(isoDate: string): string {
+  const [y, m] = isoDate.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(y, m - 1, 1)));
+}
+
+export function formatWeekRange(isoDate: string): string {
+  const days = weekDates(isoDate);
+  const a = formatDayShort(days[0]);
+  const b = formatDayShort(days[6]);
+  return `${a} – ${b}`;
+}
+
+export function minutesFromMidnight(hhmm: string): number {
+  if (!/^\d{2}:\d{2}$/.test(hhmm)) return 0;
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+}
+
+export function addMonthsIso(isoDate: string, months: number): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1 + months, d));
+  return date.toISOString().slice(0, 10);
+}
+
+export function onDemandJobs(jobs: Job[]): Job[] {
+  return jobs
+    .filter(
+      (job) =>
+        job.kind === "job" &&
+        (job.onDemand || job.recurrence === "on_demand") &&
+        !isGhostStatus(job.status) &&
+        job.status !== "done",
+    )
+    .sort(compareJobs);
+}
+
+export function dispatchJobs(
+  jobIds: string[],
+  opts: { date: string; crewId?: string | null },
+): ScheduleState {
+  const state = readStorage();
+  const now = new Date().toISOString();
+  const idSet = new Set(jobIds);
+  const jobs = state.jobs.map((job) => {
+    if (!idSet.has(job.id)) return job;
+    return {
+      ...job,
+      date: opts.date,
+      crewId: opts.crewId ?? job.crewId,
+      status: "scheduled" as JobStatus,
+      sortOrder: sortOrderForStartTime(opts.date, job.startTime || "08:00", job.id, state.jobs),
+      updatedAt: now,
+    };
+  });
+  return writeStorage({ ...state, jobs });
+}
+
+export function createNonServiceStop(input: {
+  title: string;
+  address: string;
+  durationMinutes: number;
+  date: string;
+  startTime?: string;
+  crewId?: string | null;
+}): Job {
+  const startTime = input.startTime || "12:00";
+  const job = emptyJob({
+    kind: "stop",
+    title: input.title.trim() || "Stop",
+    address: input.address.trim(),
+    durationMinutes: Math.max(5, input.durationMinutes || 30),
+    date: input.date,
+    startTime,
+    crewId: input.crewId || null,
+    sortOrder: sortOrderForStartTime(input.date, startTime),
+    service: "",
+    customerId: null,
+    siteId: null,
+  });
+  upsertJob(job);
+  return job;
 }
 
 export function filterJobs(
@@ -723,12 +1063,15 @@ export function filterJobs(
     crewId?: string | null;
     assigneeId?: string | null;
     customers?: Customer[];
+    /** When true, keep cancelled + rescheduled on the board / calendar. */
+    showCancelledRescheduled?: boolean;
   },
 ): Job[] {
   const query = (opts.query || "").trim().toLowerCase();
   const filters = opts.filters || [];
   const customers = opts.customers || getCustomersSnapshot().customers;
   const customerById = new Map(customers.map((c) => [c.id, c]));
+  const showGhosts = Boolean(opts.showCancelledRescheduled);
 
   let result = jobs.slice();
 
@@ -755,6 +1098,7 @@ export function filterJobs(
       const hay = [
         job.title,
         job.service,
+        job.address,
         job.notes,
         job.internalNotes,
         customer ? displayName(customer) : "",
@@ -778,6 +1122,7 @@ export function filterJobs(
           case "in_progress":
           case "done":
           case "cancelled":
+          case "rescheduled":
             return job.status === filter;
           case "unassigned":
             return !job.crewId && !job.assigneeId;
@@ -785,6 +1130,8 @@ export function filterJobs(
             return job.priority === "high" || job.priority === "urgent";
           case "overdue":
             return isOverdue(job);
+          case "on_demand":
+            return job.onDemand || job.recurrence === "on_demand";
           case "residential":
             return customer?.customerType === "residential";
           case "commercial":
@@ -794,9 +1141,10 @@ export function filterJobs(
         }
       });
     });
-  } else {
-    // Default board hides cancelled unless explicitly filtered.
-    result = result.filter((job) => job.status !== "cancelled");
+  } else if (!showGhosts) {
+    result = result.filter(
+      (job) => job.status !== "cancelled" && job.status !== "rescheduled",
+    );
   }
 
   return result.sort(compareJobs);
@@ -886,6 +1234,7 @@ export function sortOrderForStartTime(
       (job) =>
         job.date === date &&
         job.status !== "cancelled" &&
+        job.status !== "rescheduled" &&
         job.id !== excludeId,
     )
     .sort(compareJobs);
@@ -913,6 +1262,8 @@ export function statusTone(status: JobStatus): string {
       return "tone-done";
     case "cancelled":
       return "tone-cancelled";
+    case "rescheduled":
+      return "tone-rescheduled";
     default:
       return "";
   }

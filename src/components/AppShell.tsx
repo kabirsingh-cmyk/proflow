@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
+import { DispatchModal } from "@/components/schedule/DispatchModal";
+import { QuickCreate } from "@/components/schedule/QuickCreate";
 
 const NAV = [
   { href: "/profile", label: "Profile", ready: true },
@@ -13,6 +16,7 @@ const NAV = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const [dispatchOpen, setDispatchOpen] = useState(false);
 
   return (
     <div className="app-shell">
@@ -50,6 +54,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             );
           })}
+          <button
+            type="button"
+            className="nav-item nav-item-button"
+            onClick={() => setDispatchOpen(true)}
+          >
+            Dispatch
+          </button>
         </nav>
 
         <p className="sidebar-note">
@@ -87,6 +98,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
         <main className="content">{children}</main>
       </div>
+
+      <QuickCreate />
+
+      {dispatchOpen ? (
+        <DispatchModal
+          onClose={() => setDispatchOpen(false)}
+          onNewJob={() => {
+            setDispatchOpen(false);
+            window.location.href = "/schedule/new";
+          }}
+        />
+      ) : null}
     </div>
   );
 }

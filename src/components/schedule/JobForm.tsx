@@ -346,6 +346,19 @@ export function JobForm({ initial, mode, defaultDate }: Props) {
             </select>
           </label>
           <label className="field">
+            <span className="field-label">Kind</span>
+            <select
+              className="field-control"
+              value={job.kind}
+              onChange={(event) =>
+                update("kind", event.target.value as Job["kind"])
+              }
+            >
+              <option value="job">Service job</option>
+              <option value="stop">Non-service stop</option>
+            </select>
+          </label>
+          <label className="field">
             <span className="field-label">Priority</span>
             <select
               className="field-control"
@@ -377,6 +390,35 @@ export function JobForm({ initial, mode, defaultDate }: Props) {
                   </option>
                 ),
               )}
+            </select>
+          </label>
+        </div>
+
+        <div className="form-grid-2">
+          <label className="field">
+            <span className="field-label">Address (stops / override)</span>
+            <input
+              className="field-control"
+              value={job.address}
+              onChange={(event) => update("address", event.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span className="field-label">On demand</span>
+            <select
+              className="field-control"
+              value={job.onDemand ? "yes" : "no"}
+              onChange={(event) => {
+                const on = event.target.value === "yes";
+                setJob((current) => ({
+                  ...current,
+                  onDemand: on,
+                  recurrence: on ? "on_demand" : current.recurrence === "on_demand" ? "one_off" : current.recurrence,
+                }));
+              }}
+            >
+              <option value="no">No</option>
+              <option value="yes">Yes — Dispatch pool</option>
             </select>
           </label>
         </div>

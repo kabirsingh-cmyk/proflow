@@ -42,6 +42,8 @@ const STATUS_FLOW: JobStatus[] = [
   "done",
 ];
 
+const EXTRA_STATUSES: JobStatus[] = ["cancelled", "rescheduled"];
+
 type Props = {
   jobId: string;
 };
@@ -242,13 +244,16 @@ export function JobDetail({ jobId }: Props) {
                   {STATUS_LABELS[status]}
                 </button>
               ))}
-              <button
-                type="button"
-                className="btn btn-danger-ghost btn-tiny"
-                onClick={() => markStatus("cancelled")}
-              >
-                Cancel job
-              </button>
+              {EXTRA_STATUSES.map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  className={`btn btn-danger-ghost btn-tiny${job.status === status ? " is-selected" : ""}`}
+                  onClick={() => markStatus(status)}
+                >
+                  {STATUS_LABELS[status]}
+                </button>
+              ))}
             </div>
           </div>
         </section>
