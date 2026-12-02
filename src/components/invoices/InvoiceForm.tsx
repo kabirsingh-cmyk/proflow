@@ -350,7 +350,7 @@ export function InvoiceForm({
           ))}
         </div>
 
-        <div className="form-grid-2" style={{ marginTop: "1rem" }}>
+        <div className="invoice-tax-totals">
           <label className="field">
             <span className="field-label">Tax rate (%)</span>
             <input

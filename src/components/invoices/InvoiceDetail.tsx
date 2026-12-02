@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import {
   displayName,
   getCustomersSnapshot,
@@ -72,6 +72,7 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
   );
 
   const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
   const [isPending, startTransition] = useTransition();
 
   if (!invoice) {
@@ -95,8 +96,14 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
   const total = invoiceTotalCents(currentInvoice);
 
   function flash(message: string) {
+    if (toastTimerRef.current != null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
     setToast(message);
-    window.setTimeout(() => setToast(null), 2400);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 2400);
   }
 
   function runAction(action: "send" | "paid" | "void" | "pdf") {

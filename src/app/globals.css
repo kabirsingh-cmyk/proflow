@@ -1664,10 +1664,19 @@ textarea.field-control {
   font-weight: 650;
 }
 
+.invoice-tax-totals {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) minmax(0, 18rem);
+  gap: 1rem;
+  align-items: start;
+  justify-content: space-between;
+  margin-top: 1rem;
+}
+
 .invoice-form-totals {
   display: grid;
   gap: 0.4rem;
-  align-content: end;
+  align-content: start;
   padding: 0.85rem 1rem;
   border-radius: 0.9rem;
   background: rgba(255, 255, 255, 0.55);
@@ -1694,7 +1703,8 @@ textarea.field-control {
 
 @media (max-width: 960px) {
   .invoice-detail-grid,
-  .invoice-line-row {
+  .invoice-line-row,
+  .invoice-tax-totals {
     grid-template-columns: 1fr;
   }
 

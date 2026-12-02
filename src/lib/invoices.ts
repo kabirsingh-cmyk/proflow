@@ -335,11 +335,13 @@ export const DEFAULT_INVOICES: Invoice[] = [
   },
 ];
 
-let cachedRaw: string | null | undefined;
-let cachedState: InvoicesState = {
+const SERVER_SNAPSHOT: InvoicesState = {
   invoices: DEFAULT_INVOICES,
   updatedAt: null,
 };
+
+let cachedRaw: string | null | undefined;
+let cachedState: InvoicesState = SERVER_SNAPSHOT;
 
 function migrateLine(raw: Record<string, unknown>): InvoiceLineItem {
   return {
@@ -402,7 +404,7 @@ function parseState(raw: string | null): InvoicesState {
 
 export function getInvoicesSnapshot(): InvoicesState {
   if (typeof window === "undefined") {
-    return { invoices: DEFAULT_INVOICES, updatedAt: null };
+    return SERVER_SNAPSHOT;
   }
   const raw = window.localStorage.getItem(INVOICES_STORAGE_KEY);
   if (raw === cachedRaw) return cachedState;
@@ -412,7 +414,7 @@ export function getInvoicesSnapshot(): InvoicesState {
 }
 
 export function getServerInvoicesSnapshot(): InvoicesState {
-  return { invoices: DEFAULT_INVOICES, updatedAt: null };
+  return SERVER_SNAPSHOT;
 }
 
 export function subscribeInvoices(onStoreChange: () => void): () => void {
