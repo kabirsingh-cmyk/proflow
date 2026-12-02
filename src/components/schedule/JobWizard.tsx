@@ -1,0 +1,557 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
+import {
+  displayName,
+  getCustomersSnapshot,
+  getServerCustomersSnapshot,
+  siteLabel,
+  subscribeCustomers,
+  type Customer,
+} from "@/lib/customers";
+import {
+  RECURRENCE_LABELS,
+  SITE_COORDS,
+  emptyJob,
+  sortOrderForStartTime,
+  todayIsoDate,
+  upsertJob,
+  type Job,
+  type RecurrenceKind,
+} from "@/lib/schedule";
+import {
+  getServerTeamSnapshot,
+  getTeamSnapshot,
+  subscribeTeam,
+} from "@/lib/team";
+
+const STEPS = [
+  "Customer",
+  "Site",
+  "Service",
+  "Schedule",
+  "Confirm",
+] as const;
+
+const SERVICE_PRESETS = [
+  { name: "Lawn Care", duration: 60, priceCents: 12500 },
+  { name: "Property Maintenance", duration: 120, priceCents: 48000 },
+  { name: "HVAC", duration: 90, priceCents: 32000 },
+  { name: "Facilities walk", duration: 90, priceCents: 35000 },
+  { name: "Assessment", duration: 60, priceCents: 0 },
+  { name: "Custom service", duration: 60, priceCents: null },
+];
+
+type Props = {
+  defaultDate?: string;
+};
+
+export function JobWizard({ defaultDate }: Props) {
+  const router = useRouter();
+  const customersState = useSyncExternalStore(
+    subscribeCustomers,
+    getCustomersSnapshot,
+    getServerCustomersSnapshot,
+  );
+  const teamState = useSyncExternalStore(
+    subscribeTeam,
+    getTeamSnapshot,
+    getServerTeamSnapshot,
+  );
+  const hydrated = useSyncExternalStore(
+    () => () => undefined,
+    () => true,
+    () => false,
+  );
+
+  const [step, setStep] = useState(0);
+  const [customerQuery, setCustomerQuery] = useState("");
+  const [customerId, setCustomerId] = useState<string | null>(null);
+  const [siteId, setSiteId] = useState<string | null>(null);
+  const [service, setService] = useState("Lawn Care");
+  const [title, setTitle] = useState("Weekly lawn + edge");
+  const [durationMinutes, setDurationMinutes] = useState(60);
+  const [priceCents, setPriceCents] = useState<number | null>(12500);
+  const [date, setDate] = useState(defaultDate || todayIsoDate());
+  const [startTime, setStartTime] = useState("09:00");
+  const [crewId, setCrewId] = useState<string>("");
+  const [assigneeId, setAssigneeId] = useState<string>("");
+  const [recurrence, setRecurrence] = useState<RecurrenceKind>("one_off");
+  const [onDemand, setOnDemand] = useState(false);
+  const [notes, setNotes] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const customers = useMemo(
+    () =>
+      customersState.customers
+        .filter((customer) => !customer.archived)
+        .sort((a, b) => displayName(a).localeCompare(displayName(b))),
+    [customersState.customers],
+  );
+
+  const filteredCustomers = useMemo(() => {
+    const q = customerQuery.trim().toLowerCase();
+    if (!q) return customers;
+    return customers.filter((customer) => {
+      const hay = [
+        displayName(customer),
+        customer.phone,
+        customer.email,
+        ...customer.sites.map((site) => siteLabel(site)),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [customers, customerQuery]);
+
+  const selectedCustomer: Customer | undefined = customers.find(
+    (customer) => customer.id === customerId,
+  );
+
+  const activeMembers = useMemo(
+    () =>
+      teamState.members
+        .filter((member) => member.status === "active")
+        .sort((a, b) => a.fullName.localeCompare(b.fullName)),
+    [teamState.members],
+  );
+
+  const crewMembers = useMemo(() => {
+    if (!crewId) return activeMembers;
+    const crew = teamState.crews.find((item) => item.id === crewId);
+    if (!crew) return activeMembers;
+    const inCrew = activeMembers.filter((member) =>
+      crew.memberIds.includes(member.id),
+    );
+    return inCrew.length ? inCrew : activeMembers;
+  }, [activeMembers, crewId, teamState.crews]);
+
+  function pickCustomer(id: string) {
+    setCustomerId(id);
+    const customer = customers.find((item) => item.id === id);
+    setSiteId(customer?.sites[0]?.id || null);
+    setError(null);
+    setStep(1);
+  }
+
+  function pickService(preset: (typeof SERVICE_PRESETS)[number]) {
+    setService(preset.name === "Custom service" ? "" : preset.name);
+    setTitle(
+      preset.name === "Custom service"
+        ? ""
+        : preset.name === "Assessment"
+          ? "Property assessment"
+          : `${preset.name} visit`,
+    );
+    setDurationMinutes(preset.duration);
+    setPriceCents(preset.priceCents);
+  }
+
+  function next() {
+    setError(null);
+    if (step === 0 && !customerId) {
+      setError("Pick a customer.");
+      return;
+    }
+    if (step === 1 && !siteId) {
+      setError("Pick a site / property.");
+      return;
+    }
+    if (step === 2 && (!title.trim() || !service.trim())) {
+      setError("Name the job and service.");
+      return;
+    }
+    if (step === 3 && (!date || !startTime)) {
+      setError("Set date and start time.");
+      return;
+    }
+    setStep((current) => Math.min(STEPS.length - 1, current + 1));
+  }
+
+  function back() {
+    setError(null);
+    setStep((current) => Math.max(0, current - 1));
+  }
+
+  function create() {
+    if (!customerId || !siteId || !title.trim()) {
+      setError("Finish customer, site, and title.");
+      return;
+    }
+    setSaving(true);
+    const site = selectedCustomer?.sites.find((item) => item.id === siteId);
+    const coords = SITE_COORDS[siteId];
+    const job: Job = emptyJob({
+      kind: "job",
+      title: title.trim(),
+      service: service.trim(),
+      customerId,
+      siteId,
+      address: site ? [site.line1, site.city, site.state].filter(Boolean).join(", ") : "",
+      accessNotes: site?.accessNotes || "",
+      crewId: crewId || null,
+      assigneeId: assigneeId || null,
+      date,
+      startTime,
+      durationMinutes: Math.max(15, durationMinutes),
+      priceCents,
+      recurrence: onDemand ? "on_demand" : recurrence,
+      onDemand,
+      lat: coords?.lat ?? null,
+      lng: coords?.lng ?? null,
+      notes: notes.trim(),
+      sortOrder: sortOrderForStartTime(date, startTime),
+    });
+    upsertJob(job);
+    setSaving(false);
+    router.push(`/schedule/${job.id}`);
+  }
+
+  return (
+    <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
+      <section className="hero-band">
+        <div>
+          <p className="section-kicker">
+            Step {step + 1} of {STEPS.length}
+          </p>
+          <h1 className="page-title">Schedule a job</h1>
+          <p className="page-lede">
+            Wizard path: customer → site → service &amp; duration → schedule →
+            confirm. Denser than a single form — closer to ProBase create.
+          </p>
+        </div>
+        <div className="hero-actions">
+          <Link href="/schedule" className="btn btn-ghost">
+            Cancel
+          </Link>
+        </div>
+      </section>
+
+      <div className="wizard-steps" role="list">
+        {STEPS.map((label, index) => (
+          <button
+            key={label}
+            type="button"
+            className={`wizard-step${index === step ? " is-active" : ""}${index < step ? " is-done" : ""}`}
+            onClick={() => index <= step && setStep(index)}
+          >
+            <span>{index + 1}</span>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <section className="panel settings-panel job-form">
+        {step === 0 ? (
+          <>
+            <h2 className="panel-title">Who&apos;s this for?</h2>
+            <label className="field">
+              <span className="field-label">Search customers</span>
+              <input
+                className="field-control"
+                value={customerQuery}
+                placeholder="Name, email, phone, or address"
+                onChange={(event) => setCustomerQuery(event.target.value)}
+              />
+            </label>
+            <ul className="wizard-pick-list">
+              {filteredCustomers.map((customer) => (
+                <li key={customer.id}>
+                  <button
+                    type="button"
+                    className={`wizard-pick${customerId === customer.id ? " is-selected" : ""}`}
+                    onClick={() => pickCustomer(customer.id)}
+                  >
+                    <strong>{displayName(customer)}</strong>
+                    <span>
+                      {customer.phone || customer.email || "No contact"}
+                      {customer.sites[0]
+                        ? ` · ${siteLabel(customer.sites[0])}`
+                        : ""}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <Link href="/customers/new" className="btn btn-ghost">
+              New customer
+            </Link>
+          </>
+        ) : null}
+
+        {step === 1 ? (
+          <>
+            <h2 className="panel-title">Which site?</h2>
+            <p className="field-hint">
+              For {selectedCustomer ? displayName(selectedCustomer) : "…"}{" "}
+              <button type="button" className="text-link" onClick={() => setStep(0)}>
+                Change
+              </button>
+            </p>
+            <ul className="wizard-pick-list">
+              {selectedCustomer?.sites.map((site) => (
+                <li key={site.id}>
+                  <button
+                    type="button"
+                    className={`wizard-pick${siteId === site.id ? " is-selected" : ""}`}
+                    onClick={() => {
+                      setSiteId(site.id);
+                      setError(null);
+                    }}
+                  >
+                    <strong>{site.name || "Site"}</strong>
+                    <span>{siteLabel(site)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {!selectedCustomer?.sites.length ? (
+              <p className="form-error">This customer has no sites yet.</p>
+            ) : null}
+          </>
+        ) : null}
+
+        {step === 2 ? (
+          <>
+            <h2 className="panel-title">Service &amp; duration</h2>
+            <div className="chip-row" style={{ marginBottom: "1rem" }}>
+              {SERVICE_PRESETS.map((preset) => (
+                <button
+                  key={preset.name}
+                  type="button"
+                  className={`chip${service === preset.name || (preset.name === "Custom service" && !SERVICE_PRESETS.slice(0, -1).some((p) => p.name === service)) ? " is-selected" : ""}`}
+                  onClick={() => pickService(preset)}
+                >
+                  {preset.name}
+                </button>
+              ))}
+            </div>
+            <div className="form-grid-2">
+              <label className="field">
+                <span className="field-label">Title</span>
+                <input
+                  className="field-control"
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">Service</span>
+                <input
+                  className="field-control"
+                  value={service}
+                  onChange={(event) => setService(event.target.value)}
+                />
+              </label>
+            </div>
+            <div className="form-grid-2">
+              <label className="field">
+                <span className="field-label">Duration (minutes)</span>
+                <input
+                  type="number"
+                  min={15}
+                  step={15}
+                  className="field-control"
+                  value={durationMinutes}
+                  onChange={(event) =>
+                    setDurationMinutes(Number(event.target.value) || 60)
+                  }
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">Price (cents stub)</span>
+                <input
+                  type="number"
+                  min={0}
+                  className="field-control"
+                  value={priceCents ?? ""}
+                  placeholder="Optional"
+                  onChange={(event) =>
+                    setPriceCents(
+                      event.target.value === ""
+                        ? null
+                        : Number(event.target.value) || 0,
+                    )
+                  }
+                />
+              </label>
+            </div>
+          </>
+        ) : null}
+
+        {step === 3 ? (
+          <>
+            <h2 className="panel-title">When &amp; who</h2>
+            <div className="form-grid-3">
+              <label className="field">
+                <span className="field-label">Date</span>
+                <input
+                  type="date"
+                  className="field-control"
+                  value={date}
+                  onChange={(event) => setDate(event.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">Start time</span>
+                <input
+                  type="time"
+                  className="field-control"
+                  value={startTime}
+                  onChange={(event) => setStartTime(event.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">Frequency</span>
+                <select
+                  className="field-control"
+                  value={onDemand ? "on_demand" : recurrence}
+                  onChange={(event) => {
+                    const value = event.target.value as RecurrenceKind;
+                    if (value === "on_demand") {
+                      setOnDemand(true);
+                      setRecurrence("on_demand");
+                    } else {
+                      setOnDemand(false);
+                      setRecurrence(value);
+                    }
+                  }}
+                >
+                  {(Object.keys(RECURRENCE_LABELS) as RecurrenceKind[]).map(
+                    (kind) => (
+                      <option key={kind} value={kind}>
+                        {RECURRENCE_LABELS[kind]}
+                      </option>
+                    ),
+                  )}
+                </select>
+              </label>
+            </div>
+            <div className="form-grid-2">
+              <label className="field">
+                <span className="field-label">Crew</span>
+                <select
+                  className="field-control"
+                  value={crewId}
+                  onChange={(event) => {
+                    setCrewId(event.target.value);
+                    setAssigneeId("");
+                  }}
+                >
+                  <option value="">Decide later</option>
+                  {teamState.crews.map((crew) => (
+                    <option key={crew.id} value={crew.id}>
+                      {crew.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span className="field-label">Tech</span>
+                <select
+                  className="field-control"
+                  value={assigneeId}
+                  onChange={(event) => setAssigneeId(event.target.value)}
+                >
+                  <option value="">Unassigned</option>
+                  {crewMembers.map((member) => (
+                    <option key={member.id} value={member.id}>
+                      {member.fullName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <label className="field">
+              <span className="field-label">Notes</span>
+              <textarea
+                className="field-control field-textarea"
+                rows={3}
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+              />
+            </label>
+          </>
+        ) : null}
+
+        {step === 4 ? (
+          <>
+            <h2 className="panel-title">Confirm</h2>
+            <dl className="detail-dl">
+              <div>
+                <dt>Customer</dt>
+                <dd>
+                  {selectedCustomer ? displayName(selectedCustomer) : "—"}
+                </dd>
+              </div>
+              <div>
+                <dt>Site</dt>
+                <dd>
+                  {selectedCustomer?.sites.find((s) => s.id === siteId)
+                    ? siteLabel(
+                        selectedCustomer.sites.find((s) => s.id === siteId)!,
+                      )
+                    : "—"}
+                </dd>
+              </div>
+              <div>
+                <dt>Job</dt>
+                <dd>
+                  {title} · {service} · {durationMinutes}m
+                </dd>
+              </div>
+              <div>
+                <dt>When</dt>
+                <dd>
+                  {date} · {startTime} ·{" "}
+                  {onDemand
+                    ? "On demand"
+                    : RECURRENCE_LABELS[recurrence]}
+                </dd>
+              </div>
+              <div>
+                <dt>Assignment</dt>
+                <dd>
+                  {crewId
+                    ? teamState.crews.find((c) => c.id === crewId)?.name
+                    : "Decide later"}
+                  {assigneeId
+                    ? ` · ${activeMembers.find((m) => m.id === assigneeId)?.fullName}`
+                    : ""}
+                </dd>
+              </div>
+            </dl>
+          </>
+        ) : null}
+
+        {error ? <p className="form-error">{error}</p> : null}
+
+        <div className="panel-actions form-actions">
+          {step > 0 ? (
+            <button type="button" className="btn btn-ghost" onClick={back}>
+              Back
+            </button>
+          ) : null}
+          {step < STEPS.length - 1 ? (
+            <button type="button" className="btn btn-primary" onClick={next}>
+              Continue
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={saving}
+              onClick={create}
+            >
+              {saving ? "Creating…" : "Create job"}
+            </button>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
