@@ -1485,6 +1485,463 @@ textarea.field-control {
   flex: 1;
 }
 
+/* —— Schedule / dispatch —— */
+.schedule-toolbar {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.schedule-view-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.schedule-date-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.schedule-date-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 12rem;
+}
+
+.schedule-date-label strong {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  letter-spacing: -0.03em;
+}
+
+.schedule-date-picker {
+  width: auto;
+  min-width: 10rem;
+}
+
+.schedule-filters-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 0.8fr));
+  gap: 0.85rem;
+}
+
+.schedule-summary {
+  margin-bottom: 0.85rem;
+}
+
+.day-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.crew-column {
+  min-height: 12rem;
+}
+
+.crew-column-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.35rem;
+}
+
+.crew-column-title {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  letter-spacing: -0.03em;
+}
+
+.crew-column-count {
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.crew-column-hours {
+  margin: 0 0 0.85rem;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+
+.crew-column-jobs {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.week-board {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.65rem;
+  align-items: start;
+}
+
+.week-day {
+  min-height: 14rem;
+  padding: 0.85rem;
+}
+
+.week-day.is-today {
+  border-color: rgba(31, 122, 104, 0.45);
+}
+
+.week-day.is-focus {
+  box-shadow: 0 0 0 2px rgba(214, 255, 63, 0.55);
+}
+
+.week-day-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  margin-bottom: 0.65rem;
+}
+
+.week-day-jump {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+}
+
+.week-day-name {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.week-day-count {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+}
+
+.week-day-jobs {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.job-card {
+  position: relative;
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.95rem;
+  background: rgba(255, 255, 255, 0.72);
+  border-left-width: 4px;
+  transition:
+    transform 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.job-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 28px rgba(12, 31, 28, 0.08);
+}
+
+.job-card.tone-scheduled {
+  border-left-color: #2f6fed;
+}
+
+.job-card.tone-en-route {
+  border-left-color: #c45c26;
+}
+
+.job-card.tone-progress {
+  border-left-color: #1f7a68;
+}
+
+.job-card.tone-done {
+  border-left-color: #5a7a6c;
+  opacity: 0.88;
+}
+
+.job-card.tone-cancelled {
+  border-left-color: #9a9a9a;
+  opacity: 0.7;
+}
+
+.job-card.prio-urgent {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 230, 210, 0.65),
+    rgba(255, 255, 255, 0.75)
+  );
+}
+
+.job-card.prio-high {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 244, 214, 0.55),
+    rgba(255, 255, 255, 0.75)
+  );
+}
+
+.job-card.is-compact {
+  padding: 0.65rem;
+  gap: 0.3rem;
+}
+
+.job-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.job-card-time {
+  display: grid;
+  gap: 0.1rem;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+
+.job-card-time strong {
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+
+.job-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  justify-content: flex-end;
+}
+
+.job-card-body {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.job-card-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.job-card-service,
+.job-card-customer,
+.job-card-site {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--ink-soft);
+  line-height: 1.35;
+}
+
+.job-card-customer {
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.job-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.15rem;
+}
+
+.job-crew-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--crew-color, #94a3b8) 22%, white);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.job-crew-chip.is-unassigned {
+  background: #efe6d8;
+  color: #5c3d12;
+}
+
+.job-assignee {
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+}
+
+.job-card-reorder {
+  display: flex;
+  gap: 0.35rem;
+  margin-top: 0.2rem;
+}
+
+.job-status,
+.job-prio {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.job-status.tone-scheduled {
+  background: #dce8ff;
+  color: #1d3f7a;
+}
+
+.job-status.tone-en-route {
+  background: #ffe0c2;
+  color: #7a3b00;
+}
+
+.job-status.tone-progress {
+  background: var(--teal-soft);
+  color: #0f4b3d;
+}
+
+.job-status.tone-done {
+  background: #e4e7e5;
+  color: #4a5551;
+}
+
+.job-status.tone-cancelled {
+  background: #f0e0de;
+  color: #7a1f16;
+}
+
+.job-prio.prio-urgent {
+  background: #ffd4c4;
+  color: #7a1f16;
+}
+
+.job-prio.prio-high {
+  background: #ffe8b5;
+  color: #6b3d00;
+}
+
+.job-prio.prio-normal {
+  background: #e8eee9;
+  color: #3d524a;
+}
+
+.job-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.job-detail-wide {
+  grid-column: 1 / -1;
+}
+
+.job-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.panel-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  letter-spacing: -0.03em;
+}
+
+.btn-tiny {
+  padding: 0.35rem 0.65rem;
+  font-size: 0.82rem;
+  border-radius: 0.65rem;
+}
+
+.btn.is-selected {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--accent);
+}
+
+.is-muted {
+  color: var(--ink-soft);
+}
+
+.inline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--teal);
+  font-weight: 560;
+}
+
+.inline-link:hover {
+  text-decoration: underline;
+}
+
+.pre-wrap {
+  white-space: pre-wrap;
+}
+
+.form-actions {
+  margin-top: 0.35rem;
+}
+
+.danger-zone {
+  border-color: rgba(122, 31, 22, 0.22);
+}
+
+.status-actions {
+  margin-top: 1.1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--line);
+}
+
+.empty-column {
+  margin: 0;
+  padding: 0.75rem 0;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+
+.empty-schedule {
+  margin-top: 1rem;
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+}
+
+.schedule-footnote {
+  margin: 1.25rem 0 0;
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+}
+
+.schedule-footnote a {
+  color: var(--teal);
+  font-weight: 560;
+}
+
+@media (max-width: 1100px) {
+  .week-board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 960px) {
   .field-grid-2 {
     grid-template-columns: 1fr;
@@ -1531,7 +1988,14 @@ textarea.field-control {
   .permission-preview,
   .member-detail-grid,
   .form-grid-2,
-  .form-grid-3 {
+  .form-grid-3,
+  .job-detail-grid,
+  .schedule-filters-row,
+  .week-board {
+    grid-template-columns: 1fr;
+  }
+
+  .day-board {
     grid-template-columns: 1fr;
   }
 

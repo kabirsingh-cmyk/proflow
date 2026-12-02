@@ -1,0 +1,106 @@
+"use client";
+
+import Link from "next/link";
+import {
+  STATUS_LABELS,
+  formatDuration,
+  formatTime,
+  priorityTone,
+  statusTone,
+  type Job,
+} from "@/lib/schedule";
+import type { Customer } from "@/lib/customers";
+import { displayName, siteLabel } from "@/lib/customers";
+import type { Crew, TeamMember } from "@/lib/team";
+
+type Props = {
+  job: Job;
+  customer?: Customer;
+  crew?: Crew;
+  assignee?: TeamMember;
+  compact?: boolean;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
+};
+
+export function JobCard({
+  job,
+  customer,
+  crew,
+  assignee,
+  compact = false,
+  onMoveUp,
+  onMoveDown,
+}: Props) {
+  const site = customer?.sites.find((item) => item.id === job.siteId);
+  const customerLabel = customer ? displayName(customer) : "No customer";
+  const siteText = site ? siteLabel(site) : "No site";
+
+  return (
+    <article
+      className={`job-card ${statusTone(job.status)} ${priorityTone(job.priority)}${compact ? " is-compact" : ""}`}
+    >
+      <div className="job-card-top">
+        <div className="job-card-time">
+          <strong>{formatTime(job.startTime)}</strong>
+          <span>{formatDuration(job.durationMinutes)}</span>
+        </div>
+        <div className="job-card-badges">
+          {(job.priority === "high" || job.priority === "urgent") && (
+            <span className={`job-prio ${priorityTone(job.priority)}`}>
+              {job.priority}
+            </span>
+          )}
+          <span className={`job-status ${statusTone(job.status)}`}>
+            {STATUS_LABELS[job.status]}
+          </span>
+        </div>
+      </div>
+
+      <Link href={`/schedule/${job.id}`} className="job-card-body">
+        <h3 className="job-card-title">{job.title || "Untitled job"}</h3>
+        {job.service ? <p className="job-card-service">{job.service}</p> : null}
+        <p className="job-card-customer">{customerLabel}</p>
+        {!compact ? <p className="job-card-site">{siteText}</p> : null}
+      </Link>
+
+      <div className="job-card-meta">
+        {crew ? (
+          <span className="job-crew-chip" style={{ ["--crew-color" as string]: crew.color }}>
+            {crew.name}
+          </span>
+        ) : (
+          <span className="job-crew-chip is-unassigned">Unassigned crew</span>
+        )}
+        {assignee ? (
+          <span className="job-assignee">{assignee.fullName}</span>
+        ) : (
+          <span className="job-assignee is-muted">No tech</span>
+        )}
+      </div>
+
+      {(onMoveUp || onMoveDown) && (
+        <div className="job-card-reorder">
+          <button
+            type="button"
+            className="btn btn-ghost btn-tiny"
+            onClick={onMoveUp}
+            disabled={!onMoveUp}
+            aria-label="Move earlier in route"
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-tiny"
+            onClick={onMoveDown}
+            disabled={!onMoveDown}
+            aria-label="Move later in route"
+          >
+            ↓
+          </button>
+        </div>
+      )}
+    </article>
+  );
+}
