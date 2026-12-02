@@ -160,6 +160,14 @@ export function RosterTab({ state }: { state: TeamState }) {
                         {member.email || "No email"}
                         {member.phone ? ` · ${member.phone}` : ""}
                       </p>
+                      {member.skills.length > 0 ? (
+                        <p className="customer-meta customer-tags-preview">
+                          {member.skills.slice(0, 4).join(" · ")}
+                          {member.skills.length > 4
+                            ? ` · +${member.skills.length - 4}`
+                            : ""}
+                        </p>
+                      ) : null}
                       <p className="customer-meta">
                         {allCrews
                           ? "All crews"

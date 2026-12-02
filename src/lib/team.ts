@@ -53,6 +53,37 @@ export type MemberHomeAddress = {
   zip: string;
 };
 
+export type PreferredContact = "call" | "text" | "email";
+export type EmploymentType = "w2" | "1099" | "owner" | "other";
+export type EmploymentStatus = "full_time" | "part_time" | "seasonal" | "on_call";
+export type PreferredShift = "morning" | "day" | "evening" | "flexible";
+export type PayType = "hourly" | "salary" | "piece" | "none";
+export type ActivityKind =
+  | "joined"
+  | "invite_sent"
+  | "role_change"
+  | "crew_change"
+  | "deactivated"
+  | "reactivated"
+  | "completed_visit"
+  | "note"
+  | "other";
+
+export type MemberCredential = {
+  id: string;
+  name: string;
+  number: string;
+  expires: string;
+  details: string;
+};
+
+export type MemberActivity = {
+  id: string;
+  at: string;
+  kind: ActivityKind;
+  summary: string;
+};
+
 export type TeamMember = {
   id: string;
   fullName: string;
@@ -60,10 +91,31 @@ export type TeamMember = {
   title: string;
   email: string;
   phone: string;
+  secondaryPhone: string;
+  preferredContact: PreferredContact;
   photoDataUrl: string | null;
   homeAddress: MemberHomeAddress;
   /** SMS appointment updates consent (set on join in ProBase). */
   smsOptIn: boolean;
+  employeeId: string;
+  employmentType: EmploymentType;
+  employmentStatus: EmploymentStatus;
+  hireDate: string | null;
+  skills: string[];
+  credentials: MemberCredential[];
+  availabilityDays: WorkDay[];
+  preferredShift: PreferredShift;
+  maxJobsPerDay: number | null;
+  payType: PayType;
+  /** Cents — hourly rate or annual salary depending on payType. */
+  payRateCents: number | null;
+  payNotes: string;
+  vehicleLabel: string;
+  equipmentNotes: string;
+  emergencyName: string;
+  emergencyPhone: string;
+  emergencyRelation: string;
+  activity: MemberActivity[];
   roleId: BuiltInRoleId;
   status: MemberStatus;
   crewIds: string[];
@@ -80,9 +132,57 @@ export type TeamState = {
   updatedAt: string | null;
 };
 
-export const TEAM_STORAGE_KEY = "proflow.team.v2";
-export const TEAM_STORAGE_KEY_LEGACY = "proflow.team.v1";
+export const TEAM_STORAGE_KEY = "proflow.team.v3";
+export const TEAM_STORAGE_KEY_LEGACY = "proflow.team.v2";
+export const TEAM_STORAGE_KEY_LEGACY_V1 = "proflow.team.v1";
 export const TEAM_CHANGE_EVENT = "proflow-team-change";
+
+export const SKILL_SUGGESTIONS = [
+  "HVAC",
+  "Electrical",
+  "Plumbing",
+  "Facilities",
+  "Commercial",
+  "Residential",
+  "Preventive maintenance",
+  "Installs",
+  "Diagnostics",
+  "Dispatch",
+] as const;
+
+export const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
+  w2: "W-2 employee",
+  "1099": "1099 contractor",
+  owner: "Owner",
+  other: "Other",
+};
+
+export const EMPLOYMENT_STATUS_LABELS: Record<EmploymentStatus, string> = {
+  full_time: "Full-time",
+  part_time: "Part-time",
+  seasonal: "Seasonal",
+  on_call: "On-call",
+};
+
+export const SHIFT_LABELS: Record<PreferredShift, string> = {
+  morning: "Morning",
+  day: "Day",
+  evening: "Evening",
+  flexible: "Flexible",
+};
+
+export const PAY_TYPE_LABELS: Record<PayType, string> = {
+  hourly: "Hourly",
+  salary: "Salary",
+  piece: "Piece / job",
+  none: "Not tracked",
+};
+
+export const CONTACT_PREF_LABELS: Record<PreferredContact, string> = {
+  call: "Prefers calls",
+  text: "Prefers texts",
+  email: "Prefers email",
+};
 
 export const CREW_COLORS = [
   "#1f7a68",
@@ -287,6 +387,67 @@ export function statusLabel(status: MemberStatus): string {
   return "Active";
 }
 
+export function uniqueSkills(skills: string[]): string[] {
+  const seen = new Set<string>();
+  const next: string[] = [];
+  for (const skill of skills) {
+    const cleaned = skill.trim();
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    next.push(cleaned);
+  }
+  return next;
+}
+
+export function emptyCredential(): MemberCredential {
+  return {
+    id: id("cred"),
+    name: "",
+    number: "",
+    expires: "",
+    details: "",
+  };
+}
+
+export function formatPay(member: Pick<TeamMember, "payType" | "payRateCents">): string {
+  if (member.payType === "none" || member.payRateCents == null) return "Not tracked";
+  const amount = member.payRateCents / 100;
+  const money = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: member.payType === "hourly" ? 2 : 0,
+  }).format(amount);
+  if (member.payType === "hourly") return `${money}/hr`;
+  if (member.payType === "salary") return `${money}/yr`;
+  if (member.payType === "piece") return `${money}/job`;
+  return money;
+}
+
+export function activityKindLabel(kind: ActivityKind): string {
+  switch (kind) {
+    case "joined":
+      return "Joined";
+    case "invite_sent":
+      return "Invite";
+    case "role_change":
+      return "Role";
+    case "crew_change":
+      return "Crew";
+    case "deactivated":
+      return "Deactivated";
+    case "reactivated":
+      return "Reactivated";
+    case "completed_visit":
+      return "Visit";
+    case "note":
+      return "Note";
+    default:
+      return "Update";
+  }
+}
+
 const DAY_LABELS = ["S", "M", "T", "W", "T", "F", "S"] as const;
 
 export function workDaysLabel(days: WorkDay[]): string {
@@ -358,13 +519,26 @@ export const DEFAULT_CREWS: Crew[] = [
   },
 ];
 
+function memberSeed(
+  partial: Omit<TeamMember, "createdAt" | "updatedAt"> &
+    Partial<Pick<TeamMember, "createdAt" | "updatedAt">>,
+): TeamMember {
+  return {
+    createdAt: seedAt,
+    updatedAt: seedAt,
+    ...partial,
+  };
+}
+
 export const DEFAULT_MEMBERS: TeamMember[] = [
-  {
+  memberSeed({
     id: "mem-owner",
     fullName: "Kabir Singh",
     title: "Owner",
     email: "kabir@proflow.demo",
     phone: "(415) 555-0100",
+    secondaryPhone: "(415) 555-0199",
+    preferredContact: "email",
     photoDataUrl: null,
     homeAddress: {
       line1: "88 Pier Ave",
@@ -373,21 +547,54 @@ export const DEFAULT_MEMBERS: TeamMember[] = [
       zip: "94111",
     },
     smsOptIn: true,
+    employeeId: "PF-001",
+    employmentType: "owner",
+    employmentStatus: "full_time",
+    hireDate: "2026-09-01",
+    skills: ["Dispatch", "Commercial", "Facilities"],
+    credentials: [
+      {
+        id: "cred-owner-biz",
+        name: "Business license",
+        number: "BL-88241",
+        expires: "2027-12-31",
+        details: "City of SF",
+      },
+    ],
+    availabilityDays: [1, 2, 3, 4, 5],
+    preferredShift: "day",
+    maxJobsPerDay: null,
+    payType: "none",
+    payRateCents: null,
+    payNotes: "Owner draw — not field payroll",
+    vehicleLabel: "Office / float",
+    equipmentNotes: "Laptop + Stripe terminal in office",
+    emergencyName: "Asha Singh",
+    emergencyPhone: "(415) 555-0111",
+    emergencyRelation: "Spouse",
+    activity: [
+      {
+        id: "act-owner-1",
+        at: "2026-09-01T16:00:00.000Z",
+        kind: "joined",
+        summary: "Created the Proflow workspace",
+      },
+    ],
     roleId: "owner",
     status: "active",
     crewIds: ["crew-north"],
     invitedAt: null,
     joinedAt: "2026-09-01T16:00:00.000Z",
     notes: "Business owner — seed profile aligned with workspace settings.",
-    createdAt: seedAt,
-    updatedAt: seedAt,
-  },
-  {
+  }),
+  memberSeed({
     id: "mem-jordan",
     fullName: "Jordan Lee",
     title: "Office admin",
     email: "jordan@proflow.demo",
     phone: "(415) 555-0142",
+    secondaryPhone: "",
+    preferredContact: "email",
     photoDataUrl: null,
     homeAddress: {
       line1: "210 Fell St",
@@ -396,21 +603,52 @@ export const DEFAULT_MEMBERS: TeamMember[] = [
       zip: "94102",
     },
     smsOptIn: true,
+    employeeId: "PF-002",
+    employmentType: "w2",
+    employmentStatus: "full_time",
+    hireDate: "2026-09-05",
+    skills: ["Dispatch", "Commercial", "Residential"],
+    credentials: [],
+    availabilityDays: [1, 2, 3, 4, 5],
+    preferredShift: "day",
+    maxJobsPerDay: null,
+    payType: "salary",
+    payRateCents: 7800000,
+    payNotes: "Office salary; OT not typical",
+    vehicleLabel: "",
+    equipmentNotes: "Desk phone + shared dispatch map",
+    emergencyName: "Casey Lee",
+    emergencyPhone: "(415) 555-0140",
+    emergencyRelation: "Sibling",
+    activity: [
+      {
+        id: "act-jordan-1",
+        at: "2026-09-04T16:00:00.000Z",
+        kind: "invite_sent",
+        summary: "Invited as Admin",
+      },
+      {
+        id: "act-jordan-2",
+        at: "2026-09-05T18:00:00.000Z",
+        kind: "joined",
+        summary: "Accepted invite and finished profile",
+      },
+    ],
     roleId: "admin",
     status: "active",
     crewIds: ["crew-north"],
     invitedAt: "2026-09-04T16:00:00.000Z",
     joinedAt: "2026-09-05T18:00:00.000Z",
     notes: "Runs office + dispatch for commercial accounts.",
-    createdAt: seedAt,
-    updatedAt: seedAt,
-  },
-  {
+  }),
+  memberSeed({
     id: "mem-alex",
     fullName: "Alex Rivera",
     title: "Operations manager",
     email: "alex@proflow.demo",
     phone: "(415) 555-0166",
+    secondaryPhone: "(415) 555-0167",
+    preferredContact: "call",
     photoDataUrl: null,
     homeAddress: {
       line1: "900 Market St",
@@ -419,21 +657,60 @@ export const DEFAULT_MEMBERS: TeamMember[] = [
       zip: "94102",
     },
     smsOptIn: true,
+    employeeId: "PF-003",
+    employmentType: "w2",
+    employmentStatus: "full_time",
+    hireDate: "2026-09-11",
+    skills: ["Facilities", "Commercial", "Preventive maintenance", "Dispatch"],
+    credentials: [
+      {
+        id: "cred-alex-cpr",
+        name: "CPR / First Aid",
+        number: "CPR-4412",
+        expires: "2027-06-01",
+        details: "Red Cross",
+      },
+    ],
+    availabilityDays: [1, 2, 3, 4, 5],
+    preferredShift: "flexible",
+    maxJobsPerDay: 8,
+    payType: "salary",
+    payRateCents: 9200000,
+    payNotes: "",
+    vehicleLabel: "Van 3 · Ford Transit",
+    equipmentNotes: "Tablet + ladder rack",
+    emergencyName: "M. Rivera",
+    emergencyPhone: "(415) 555-0160",
+    emergencyRelation: "Partner",
+    activity: [
+      {
+        id: "act-alex-1",
+        at: "2026-09-11T17:30:00.000Z",
+        kind: "joined",
+        summary: "Joined as Manager",
+      },
+      {
+        id: "act-alex-2",
+        at: "2026-11-18T19:00:00.000Z",
+        kind: "crew_change",
+        summary: "Assigned to Bay Facilities lead oversight",
+      },
+    ],
     roleId: "manager",
     status: "active",
     crewIds: ["crew-bay"],
     invitedAt: "2026-09-10T16:00:00.000Z",
     joinedAt: "2026-09-11T17:30:00.000Z",
     notes: "Cross-crew manager for facilities jobs.",
-    createdAt: seedAt,
-    updatedAt: seedAt,
-  },
-  {
+  }),
+  memberSeed({
     id: "mem-priya",
     fullName: "Priya Nair",
     title: "North Route lead",
     email: "priya@proflow.demo",
     phone: "(510) 555-0191",
+    secondaryPhone: "(510) 555-0192",
+    preferredContact: "text",
     photoDataUrl: null,
     homeAddress: {
       line1: "1200 Industrial Pkwy",
@@ -442,21 +719,101 @@ export const DEFAULT_MEMBERS: TeamMember[] = [
       zip: "94607",
     },
     smsOptIn: true,
+    employeeId: "PF-014",
+    employmentType: "w2",
+    employmentStatus: "full_time",
+    hireDate: "2026-10-02",
+    skills: [
+      "HVAC",
+      "Electrical",
+      "Commercial",
+      "Residential",
+      "Diagnostics",
+      "Installs",
+    ],
+    credentials: [
+      {
+        id: "cred-priya-epa",
+        name: "EPA 608 Universal",
+        number: "EPA-608-9921",
+        expires: "2028-03-15",
+        details: "Active",
+      },
+      {
+        id: "cred-priya-dl",
+        name: "Class C license",
+        number: "CA-D-441902",
+        expires: "2029-01-01",
+        details: "Clean MVR as of Oct 2026",
+      },
+      {
+        id: "cred-priya-ins",
+        name: "Liability cert on file",
+        number: "GL-22091",
+        expires: "2027-09-30",
+        details: "Vendor COI copy in Drive",
+      },
+    ],
+    availabilityDays: [1, 2, 3, 4, 5],
+    preferredShift: "morning",
+    maxJobsPerDay: 6,
+    payType: "hourly",
+    payRateCents: 4250,
+    payNotes: "Lead premium +$3 after 90 days",
+    vehicleLabel: "Van 1 · Sprinter · #N-14",
+    equipmentNotes:
+      "Recovery machine, manometers, stocked fittings kit, ladder, PPE tote",
+    emergencyName: "Raj Nair",
+    emergencyPhone: "(510) 555-0188",
+    emergencyRelation: "Spouse",
+    activity: [
+      {
+        id: "act-priya-1",
+        at: "2026-10-01T15:00:00.000Z",
+        kind: "invite_sent",
+        summary: "Invited as Crew Chief",
+      },
+      {
+        id: "act-priya-2",
+        at: "2026-10-02T16:00:00.000Z",
+        kind: "joined",
+        summary: "Accepted invite · North Route",
+      },
+      {
+        id: "act-priya-3",
+        at: "2026-11-12T22:10:00.000Z",
+        kind: "completed_visit",
+        summary: "Completed Ortiz Facilities — rooftop RTU #3 (stub)",
+      },
+      {
+        id: "act-priya-4",
+        at: "2026-11-28T18:40:00.000Z",
+        kind: "completed_visit",
+        summary: "Completed Bayview Clinics — filter change route (stub)",
+      },
+      {
+        id: "act-priya-5",
+        at: "2026-12-01T17:00:00.000Z",
+        kind: "note",
+        summary: "Office: confirmed dock badge renewed for Port jobs",
+      },
+    ],
     roleId: "crew_chief",
     status: "active",
     crewIds: ["crew-north"],
     invitedAt: "2026-10-01T15:00:00.000Z",
     joinedAt: "2026-10-02T16:00:00.000Z",
-    notes: "North Route lead — handles crew check-ins and site access.",
-    createdAt: seedAt,
-    updatedAt: seedAt,
-  },
-  {
+    notes:
+      "North Route lead — handles crew check-ins, site access, and commercial dock badges.",
+  }),
+  memberSeed({
     id: "mem-diego",
     fullName: "Diego Morales",
     title: "Field tech",
     email: "diego@proflow.demo",
     phone: "(650) 555-0128",
+    secondaryPhone: "",
+    preferredContact: "text",
     photoDataUrl: null,
     homeAddress: {
       line1: "44 Castro St",
@@ -465,21 +822,60 @@ export const DEFAULT_MEMBERS: TeamMember[] = [
       zip: "94041",
     },
     smsOptIn: true,
+    employeeId: "PF-021",
+    employmentType: "w2",
+    employmentStatus: "full_time",
+    hireDate: "2026-10-09",
+    skills: ["Plumbing", "Facilities", "Commercial", "Preventive maintenance"],
+    credentials: [
+      {
+        id: "cred-diego-plumb",
+        name: "Plumbing apprentice card",
+        number: "PA-1182",
+        expires: "2027-08-01",
+        details: "",
+      },
+    ],
+    availabilityDays: [1, 2, 3, 4, 5],
+    preferredShift: "day",
+    maxJobsPerDay: 7,
+    payType: "hourly",
+    payRateCents: 3600,
+    payNotes: "",
+    vehicleLabel: "Van 2 · ProMaster · #B-07",
+    equipmentNotes: "Snake, camera reel, wet vac",
+    emergencyName: "L. Morales",
+    emergencyPhone: "(650) 555-0120",
+    emergencyRelation: "Parent",
+    activity: [
+      {
+        id: "act-diego-1",
+        at: "2026-10-09T19:00:00.000Z",
+        kind: "joined",
+        summary: "Joined Bay Facilities",
+      },
+      {
+        id: "act-diego-2",
+        at: "2026-11-20T21:00:00.000Z",
+        kind: "completed_visit",
+        summary: "Completed commercial restroom rebuild punch (stub)",
+      },
+    ],
     roleId: "crew_standard",
     status: "active",
     crewIds: ["crew-bay"],
     invitedAt: "2026-10-08T15:00:00.000Z",
     joinedAt: "2026-10-09T19:00:00.000Z",
     notes: "",
-    createdAt: seedAt,
-    updatedAt: seedAt,
-  },
-  {
+  }),
+  memberSeed({
     id: "mem-sam",
     fullName: "Sam Okonkwo",
     title: "Field tech",
     email: "sam@proflow.demo",
     phone: "(408) 555-0174",
+    secondaryPhone: "",
+    preferredContact: "call",
     photoDataUrl: null,
     homeAddress: {
       line1: "18 University Ave",
@@ -488,21 +884,46 @@ export const DEFAULT_MEMBERS: TeamMember[] = [
       zip: "94301",
     },
     smsOptIn: false,
+    employeeId: "PF-022",
+    employmentType: "w2",
+    employmentStatus: "full_time",
+    hireDate: "2026-10-13",
+    skills: ["Electrical", "Installs", "Commercial", "Residential"],
+    credentials: [],
+    availabilityDays: [1, 2, 3, 4, 5],
+    preferredShift: "day",
+    maxJobsPerDay: 6,
+    payType: "hourly",
+    payRateCents: 3800,
+    payNotes: "",
+    vehicleLabel: "Van 4 · Transit · #B-11",
+    equipmentNotes: "Meter kit, fish tape, PPE",
+    emergencyName: "Ada Okonkwo",
+    emergencyPhone: "(408) 555-0170",
+    emergencyRelation: "Spouse",
+    activity: [
+      {
+        id: "act-sam-1",
+        at: "2026-10-13T18:20:00.000Z",
+        kind: "joined",
+        summary: "Joined Bay Facilities",
+      },
+    ],
     roleId: "crew_standard",
     status: "active",
     crewIds: ["crew-bay"],
     invitedAt: "2026-10-12T15:00:00.000Z",
     joinedAt: "2026-10-13T18:20:00.000Z",
     notes: "",
-    createdAt: seedAt,
-    updatedAt: seedAt,
-  },
-  {
+  }),
+  memberSeed({
     id: "mem-riley",
     fullName: "Riley Chen",
     title: "Seasonal helper",
     email: "riley@proflow.demo",
     phone: "(415) 555-0133",
+    secondaryPhone: "",
+    preferredContact: "text",
     photoDataUrl: null,
     homeAddress: {
       line1: "412 Valencia St",
@@ -511,33 +932,81 @@ export const DEFAULT_MEMBERS: TeamMember[] = [
       zip: "94103",
     },
     smsOptIn: true,
+    employeeId: "PF-031",
+    employmentType: "1099",
+    employmentStatus: "seasonal",
+    hireDate: "2026-11-03",
+    skills: ["Residential", "Installs"],
+    credentials: [],
+    availabilityDays: [1, 2, 3, 4, 5, 6],
+    preferredShift: "evening",
+    maxJobsPerDay: 4,
+    payType: "hourly",
+    payRateCents: 2800,
+    payNotes: "Seasonal through March",
+    vehicleLabel: "Rides with Swing Shift van",
+    equipmentNotes: "Shared kit — no personal van",
+    emergencyName: "Pat Chen",
+    emergencyPhone: "(415) 555-0130",
+    emergencyRelation: "Parent",
+    activity: [
+      {
+        id: "act-riley-1",
+        at: "2026-11-03T17:00:00.000Z",
+        kind: "joined",
+        summary: "Joined as Limited · Swing Shift",
+      },
+    ],
     roleId: "crew_limited",
     status: "active",
     crewIds: ["crew-swing"],
     invitedAt: "2026-11-02T16:00:00.000Z",
     joinedAt: "2026-11-03T17:00:00.000Z",
     notes: "Seasonal helper — limited contact visibility.",
-    createdAt: seedAt,
-    updatedAt: seedAt,
-  },
-  {
+  }),
+  memberSeed({
     id: "mem-pending",
     fullName: "Morgan Ellis",
     title: "",
     email: "morgan@proflow.demo",
     phone: "",
+    secondaryPhone: "",
+    preferredContact: "text",
     photoDataUrl: null,
     homeAddress: emptyHomeAddress(),
     smsOptIn: false,
+    employeeId: "",
+    employmentType: "w2",
+    employmentStatus: "full_time",
+    hireDate: null,
+    skills: ["HVAC"],
+    credentials: [],
+    availabilityDays: [1, 2, 3, 4, 5],
+    preferredShift: "flexible",
+    maxJobsPerDay: 5,
+    payType: "hourly",
+    payRateCents: 3400,
+    payNotes: "Offer pending accept",
+    vehicleLabel: "",
+    equipmentNotes: "",
+    emergencyName: "",
+    emergencyPhone: "",
+    emergencyRelation: "",
+    activity: [
+      {
+        id: "act-pending-1",
+        at: "2026-11-28T17:00:00.000Z",
+        kind: "invite_sent",
+        summary: "Invite sent · Crew Member · Standard · Swing Shift",
+      },
+    ],
     roleId: "crew_standard",
     status: "pending",
     crewIds: ["crew-swing"],
     invitedAt: "2026-11-28T17:00:00.000Z",
     joinedAt: null,
     notes: "Invite sent — waiting to accept and finish phone, address, photo.",
-    createdAt: seedAt,
-    updatedAt: seedAt,
-  },
+  }),
 ];
 
 export function emptyMember(
@@ -550,9 +1019,36 @@ export function emptyMember(
     title: "",
     email: "",
     phone: "",
+    secondaryPhone: "",
+    preferredContact: "text",
     photoDataUrl: null,
     homeAddress: emptyHomeAddress(),
     smsOptIn: true,
+    employeeId: "",
+    employmentType: "w2",
+    employmentStatus: "full_time",
+    hireDate: null,
+    skills: [],
+    credentials: [],
+    availabilityDays: [1, 2, 3, 4, 5],
+    preferredShift: "day",
+    maxJobsPerDay: 6,
+    payType: "hourly",
+    payRateCents: null,
+    payNotes: "",
+    vehicleLabel: "",
+    equipmentNotes: "",
+    emergencyName: "",
+    emergencyPhone: "",
+    emergencyRelation: "",
+    activity: [
+      {
+        id: id("act"),
+        at: now,
+        kind: "invite_sent",
+        summary: "Invitation created",
+      },
+    ],
     roleId: "crew_standard",
     status: "pending",
     crewIds: [],
@@ -593,6 +1089,45 @@ function migrateHomeAddress(raw: unknown): MemberHomeAddress {
   };
 }
 
+function migrateCredentials(raw: unknown): MemberCredential[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item) => {
+    const cred = (item ?? {}) as Record<string, unknown>;
+    return {
+      id: typeof cred.id === "string" ? cred.id : id("cred"),
+      name: typeof cred.name === "string" ? cred.name : "",
+      number: typeof cred.number === "string" ? cred.number : "",
+      expires: typeof cred.expires === "string" ? cred.expires : "",
+      details: typeof cred.details === "string" ? cred.details : "",
+    };
+  });
+}
+
+function migrateActivity(raw: unknown): MemberActivity[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item) => {
+    const act = (item ?? {}) as Record<string, unknown>;
+    const kind = (
+      typeof act.kind === "string" ? act.kind : "other"
+    ) as ActivityKind;
+    return {
+      id: typeof act.id === "string" ? act.id : id("act"),
+      at:
+        typeof act.at === "string" ? act.at : new Date().toISOString(),
+      kind,
+      summary: typeof act.summary === "string" ? act.summary : "",
+    };
+  });
+}
+
+function migrateWorkDays(raw: unknown, fallback: WorkDay[]): WorkDay[] {
+  if (!Array.isArray(raw)) return fallback;
+  const days = raw
+    .map((day) => Number(day))
+    .filter((day): day is WorkDay => day >= 0 && day <= 6);
+  return days.length ? days : fallback;
+}
+
 function migrateMember(raw: Record<string, unknown>): TeamMember {
   const roleId = (
     typeof raw.roleId === "string" && raw.roleId in ROLE_BY_ID
@@ -603,16 +1138,81 @@ function migrateMember(raw: Record<string, unknown>): TeamMember {
     raw.status === "pending" || raw.status === "deactivated"
       ? raw.status
       : "active";
+  const preferredContact: PreferredContact =
+    raw.preferredContact === "call" ||
+    raw.preferredContact === "text" ||
+    raw.preferredContact === "email"
+      ? raw.preferredContact
+      : "text";
+  const employmentType: EmploymentType =
+    raw.employmentType === "w2" ||
+    raw.employmentType === "1099" ||
+    raw.employmentType === "owner" ||
+    raw.employmentType === "other"
+      ? raw.employmentType
+      : "w2";
+  const employmentStatus: EmploymentStatus =
+    raw.employmentStatus === "full_time" ||
+    raw.employmentStatus === "part_time" ||
+    raw.employmentStatus === "seasonal" ||
+    raw.employmentStatus === "on_call"
+      ? raw.employmentStatus
+      : "full_time";
+  const preferredShift: PreferredShift =
+    raw.preferredShift === "morning" ||
+    raw.preferredShift === "day" ||
+    raw.preferredShift === "evening" ||
+    raw.preferredShift === "flexible"
+      ? raw.preferredShift
+      : "day";
+  const payType: PayType =
+    raw.payType === "hourly" ||
+    raw.payType === "salary" ||
+    raw.payType === "piece" ||
+    raw.payType === "none"
+      ? raw.payType
+      : "none";
   return {
     id: typeof raw.id === "string" ? raw.id : id("mem"),
     fullName: typeof raw.fullName === "string" ? raw.fullName : "",
     title: typeof raw.title === "string" ? raw.title : "",
     email: typeof raw.email === "string" ? raw.email : "",
     phone: typeof raw.phone === "string" ? raw.phone : "",
+    secondaryPhone:
+      typeof raw.secondaryPhone === "string" ? raw.secondaryPhone : "",
+    preferredContact,
     photoDataUrl:
       typeof raw.photoDataUrl === "string" ? raw.photoDataUrl : null,
     homeAddress: migrateHomeAddress(raw.homeAddress),
     smsOptIn: raw.smsOptIn == null ? true : Boolean(raw.smsOptIn),
+    employeeId: typeof raw.employeeId === "string" ? raw.employeeId : "",
+    employmentType,
+    employmentStatus,
+    hireDate: typeof raw.hireDate === "string" ? raw.hireDate : null,
+    skills: Array.isArray(raw.skills)
+      ? uniqueSkills(
+          raw.skills.filter((item): item is string => typeof item === "string"),
+        )
+      : [],
+    credentials: migrateCredentials(raw.credentials),
+    availabilityDays: migrateWorkDays(raw.availabilityDays, [1, 2, 3, 4, 5]),
+    preferredShift,
+    maxJobsPerDay:
+      typeof raw.maxJobsPerDay === "number" ? raw.maxJobsPerDay : null,
+    payType,
+    payRateCents:
+      typeof raw.payRateCents === "number" ? raw.payRateCents : null,
+    payNotes: typeof raw.payNotes === "string" ? raw.payNotes : "",
+    vehicleLabel: typeof raw.vehicleLabel === "string" ? raw.vehicleLabel : "",
+    equipmentNotes:
+      typeof raw.equipmentNotes === "string" ? raw.equipmentNotes : "",
+    emergencyName:
+      typeof raw.emergencyName === "string" ? raw.emergencyName : "",
+    emergencyPhone:
+      typeof raw.emergencyPhone === "string" ? raw.emergencyPhone : "",
+    emergencyRelation:
+      typeof raw.emergencyRelation === "string" ? raw.emergencyRelation : "",
+    activity: migrateActivity(raw.activity),
     roleId,
     status,
     crewIds: Array.isArray(raw.crewIds)
@@ -686,7 +1286,8 @@ export function getTeamSnapshot(): TeamState {
   }
   const raw =
     window.localStorage.getItem(TEAM_STORAGE_KEY) ??
-    window.localStorage.getItem(TEAM_STORAGE_KEY_LEGACY);
+    window.localStorage.getItem(TEAM_STORAGE_KEY_LEGACY) ??
+    window.localStorage.getItem(TEAM_STORAGE_KEY_LEGACY_V1);
   if (raw === cachedRaw) return cachedState;
   cachedRaw = raw;
   cachedState = parseState(raw);
@@ -766,8 +1367,11 @@ export function upsertMember(member: TeamMember): TeamState {
   const nextMember: TeamMember = {
     ...member,
     phone: formatPhone(member.phone),
+    secondaryPhone: formatPhone(member.secondaryPhone),
+    emergencyPhone: formatPhone(member.emergencyPhone),
     email: member.email.trim().toLowerCase(),
     fullName: member.fullName.trim(),
+    skills: uniqueSkills(member.skills),
     updatedAt: new Date().toISOString(),
   };
   if (index >= 0) members[index] = nextMember;

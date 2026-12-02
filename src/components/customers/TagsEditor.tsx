@@ -1,16 +1,18 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { KeyboardEvent, useState } from "react";
 import { uniqueTags } from "@/lib/customers";
 
 export function TagsEditor({
   tags,
   suggestions,
   onChange,
+  placeholder = "Add a tag",
 }: {
   tags: string[];
   suggestions: string[];
   onChange: (tags: string[]) => void;
+  placeholder?: string;
 }) {
   const [draft, setDraft] = useState("");
   const available = suggestions.filter(
@@ -24,10 +26,15 @@ export function TagsEditor({
     setDraft("");
   }
 
-  function onSubmit(event: FormEvent) {
-    event.preventDefault();
+  function addDraft() {
     if (!draft.trim()) return;
     addTag(draft);
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    addDraft();
   }
 
   return (
@@ -62,17 +69,18 @@ export function TagsEditor({
           ))}
         </div>
       ) : null}
-      <form className="inline-add" onSubmit={onSubmit}>
+      <div className="inline-add">
         <input
           className="field-control"
           value={draft}
-          placeholder="Add a tag"
+          placeholder={placeholder}
           onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={onKeyDown}
         />
-        <button type="submit" className="btn btn-ghost">
+        <button type="button" className="btn btn-ghost" onClick={addDraft}>
           Add
         </button>
-      </form>
+      </div>
     </div>
   );
 }

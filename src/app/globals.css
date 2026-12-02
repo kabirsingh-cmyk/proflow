@@ -1426,6 +1426,65 @@ textarea.field-control {
   gap: 0.85rem;
 }
 
+.summary-grid-dense {
+  margin-bottom: 1rem;
+}
+
+.status-employment {
+  background: #efe6d8;
+  color: #5c3d12;
+}
+
+.activity-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.activity-row {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--line);
+}
+
+.activity-list li:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.member-edit-stack {
+  display: grid;
+  gap: 1rem;
+}
+
+.cred-editor-list {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.cred-editor-card {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.inline-add {
+  display: flex;
+  gap: 0.55rem;
+  align-items: center;
+}
+
+.inline-add .field-control {
+  flex: 1;
+}
+
 @media (max-width: 960px) {
   .field-grid-2 {
     grid-template-columns: 1fr;
