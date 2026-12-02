@@ -1,17 +1,25 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
+import { FormEvent, useMemo, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { TagsEditor } from "@/components/customers/TagsEditor";
 import {
   emptyCustomer,
-  emptyProperty,
+  emptySite,
   formatPhone,
+  mergeSuggestedTags,
+  suggestedTagsFor,
   upsertCustomer,
   type ContactPreference,
   type Customer,
+  type CustomerType,
   type DeliveryPreference,
-  type LawnSize,
 } from "@/lib/customers";
+import {
+  getServerSettingsSnapshot,
+  getSettingsSnapshot,
+  subscribeSettings,
+} from "@/lib/settings";
 
 export function CustomerForm({
   initial,
@@ -21,35 +29,61 @@ export function CustomerForm({
   mode: "create" | "edit";
 }) {
   const router = useRouter();
+  const settings = useSyncExternalStore(
+    subscribeSettings,
+    getSettingsSnapshot,
+    getServerSettingsSnapshot,
+  );
+  const industries = settings.industries;
+
   const [draft, setDraft] = useState<Customer>(
     initial ?? {
-      ...emptyCustomer(),
-      properties: [emptyProperty(true)],
+      ...emptyCustomer(industries),
+      sites: [emptySite(true)],
     },
   );
-  const [includeProperty, setIncludeProperty] = useState(
-    (initial?.properties.length ?? 1) > 0,
-  );
+  const [includeSite, setIncludeSite] = useState((initial?.sites.length ?? 1) > 0);
   const [customerNote, setCustomerNote] = useState("");
-  const [propertyNote, setPropertyNote] = useState(
-    initial?.properties[0]?.note ?? "",
-  );
+  const [siteNote, setSiteNote] = useState(initial?.sites[0]?.note ?? "");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const property = draft.properties[0] ?? emptyProperty(true);
+  const site = draft.sites[0] ?? emptySite(true);
+  const suggestions = useMemo(
+    () => suggestedTagsFor(draft.customerType, industries),
+    [draft.customerType, industries],
+  );
 
-  function patchProperty(patch: Partial<typeof property>) {
+  function patchSite(patch: Partial<typeof site>) {
     setDraft((current) => ({
       ...current,
-      properties: [{ ...property, ...patch }],
+      sites: [{ ...site, ...patch }],
+    }));
+  }
+
+  function setCustomerType(customerType: CustomerType) {
+    setDraft((current) => ({
+      ...current,
+      customerType,
+      deliveryPreference:
+        customerType === "commercial" ? "email" : current.deliveryPreference,
+      tags: mergeSuggestedTags(
+        current.tags.filter(
+          (tag) => tag !== "Residential" && tag !== "Commercial",
+        ),
+        suggestedTagsFor(customerType, industries),
+      ),
     }));
   }
 
   function onSubmit(event: FormEvent, createAnother: boolean) {
     event.preventDefault();
-    if (!draft.firstName.trim() && !draft.lastName.trim()) {
-      setError("Enter at least a first or last name.");
+    if (
+      !draft.companyName.trim() &&
+      !draft.firstName.trim() &&
+      !draft.lastName.trim()
+    ) {
+      setError("Enter a company name or at least a first or last name.");
       return;
     }
 
@@ -57,26 +91,30 @@ export function CustomerForm({
       const now = new Date().toISOString();
       const next: Customer = {
         ...draft,
+        companyName: draft.companyName.trim(),
         firstName: draft.firstName.trim(),
         lastName: draft.lastName.trim(),
         phone: formatPhone(draft.phone),
         email: draft.email.trim(),
+        tags: draft.tags,
         updatedAt: now,
         createdAt: mode === "create" ? now : draft.createdAt,
-        properties: includeProperty
+        sites: includeSite
           ? [
               {
-                ...property,
-                note: propertyNote.trim(),
-                line1: property.line1.trim(),
-                line2: property.line2.trim(),
-                city: property.city.trim(),
-                state: property.state.trim(),
-                zip: property.zip.trim(),
+                ...site,
+                note: siteNote.trim(),
+                name: site.name.trim(),
+                line1: site.line1.trim(),
+                line2: site.line2.trim(),
+                city: site.city.trim(),
+                state: site.state.trim(),
+                zip: site.zip.trim(),
+                accessNotes: site.accessNotes.trim(),
               },
             ]
           : mode === "edit"
-            ? draft.properties
+            ? draft.sites
             : [],
         notes:
           mode === "create" && customerNote.trim()
@@ -86,7 +124,7 @@ export function CustomerForm({
                   body: customerNote.trim(),
                   createdAt: now,
                   scope: "customer",
-                  propertyId: null,
+                  siteId: null,
                 },
               ]
             : draft.notes,
@@ -94,10 +132,10 @@ export function CustomerForm({
 
       upsertCustomer(next);
       if (createAnother) {
-        setDraft({ ...emptyCustomer(), properties: [emptyProperty(true)] });
+        setDraft({ ...emptyCustomer(industries), sites: [emptySite(true)] });
         setCustomerNote("");
-        setPropertyNote("");
-        setIncludeProperty(true);
+        setSiteNote("");
+        setIncludeSite(true);
         setError(null);
         return;
       }
@@ -111,13 +149,50 @@ export function CustomerForm({
         <div className="panel-head panel-head-spread">
           <div>
             <h2>{mode === "create" ? "Add customer" : "Edit customer"}</h2>
-            <p>Name required · phone and email optional.</p>
+            <p>Company and/or contact name · phone and email optional.</p>
           </div>
         </div>
         {error ? <p className="form-error">{error}</p> : null}
+
+        <div className="field">
+          <span className="field-label">Customer type</span>
+          <div className="choice-row">
+            {(
+              [
+                ["commercial", "Commercial"],
+                ["residential", "Residential"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                className={`choice-pill${draft.customerType === value ? " is-selected" : ""}`}
+                onClick={() => setCustomerType(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <label className="field">
+          <span className="field-label">Company / account</span>
+          <input
+            className="field-control"
+            value={draft.companyName}
+            placeholder="Ortiz Facilities Group"
+            onChange={(event) =>
+              setDraft((current) => ({
+                ...current,
+                companyName: event.target.value,
+              }))
+            }
+          />
+        </label>
+
         <div className="field-grid-2">
           <label className="field">
-            <span className="field-label">First name</span>
+            <span className="field-label">Contact first name</span>
             <input
               className="field-control"
               value={draft.firstName}
@@ -130,7 +205,7 @@ export function CustomerForm({
             />
           </label>
           <label className="field">
-            <span className="field-label">Last name</span>
+            <span className="field-label">Contact last name</span>
             <input
               className="field-control"
               value={draft.lastName}
@@ -215,44 +290,66 @@ export function CustomerForm({
             </select>
           </label>
         </div>
+
+        <div className="field">
+          <span className="field-label">Tags</span>
+          <p className="field-hint">
+            Auto-suggested from customer type and your business industries —
+            edit freely.
+          </p>
+          <TagsEditor
+            tags={draft.tags}
+            suggestions={suggestions}
+            onChange={(tags) => setDraft((current) => ({ ...current, tags }))}
+          />
+        </div>
       </section>
 
       {mode === "create" ? (
         <section className="panel settings-panel">
           <div className="toggle-row" style={{ borderTop: "none", paddingTop: 0 }}>
             <div>
-              <p className="toggle-label">Also create a property</p>
+              <p className="toggle-label">Also create a site</p>
               <p className="toggle-desc">
-                Most customers need an address so you can schedule work.
+                Job location — home, facility, campus, or jobsite.
               </p>
             </div>
             <button
               type="button"
               role="switch"
-              aria-checked={includeProperty}
-              className={`toggle${includeProperty ? " is-on" : ""}`}
-              onClick={() => setIncludeProperty((value) => !value)}
+              aria-checked={includeSite}
+              className={`toggle${includeSite ? " is-on" : ""}`}
+              onClick={() => setIncludeSite((value) => !value)}
             >
-              <span className="toggle-knob">{includeProperty ? "✓" : "✕"}</span>
+              <span className="toggle-knob">{includeSite ? "✓" : "✕"}</span>
             </button>
           </div>
 
-          {includeProperty ? (
+          {includeSite ? (
             <div className="fields fields-tight">
+              <label className="field">
+                <span className="field-label">Site name</span>
+                <input
+                  className="field-control"
+                  value={site.name}
+                  placeholder="HQ · Building A · Home"
+                  onChange={(event) => patchSite({ name: event.target.value })}
+                />
+              </label>
               <label className="field">
                 <span className="field-label">Address line 1</span>
                 <input
                   className="field-control"
-                  value={property.line1}
-                  onChange={(event) => patchProperty({ line1: event.target.value })}
+                  value={site.line1}
+                  onChange={(event) => patchSite({ line1: event.target.value })}
                 />
               </label>
               <label className="field">
                 <span className="field-label">Address line 2</span>
                 <input
                   className="field-control"
-                  value={property.line2}
-                  onChange={(event) => patchProperty({ line2: event.target.value })}
+                  value={site.line2}
+                  onChange={(event) => patchSite({ line2: event.target.value })}
                 />
               </label>
               <div className="field-grid-2">
@@ -260,119 +357,206 @@ export function CustomerForm({
                   <span className="field-label">City</span>
                   <input
                     className="field-control"
-                    value={property.city}
-                    onChange={(event) => patchProperty({ city: event.target.value })}
+                    value={site.city}
+                    onChange={(event) => patchSite({ city: event.target.value })}
                   />
                 </label>
                 <label className="field">
                   <span className="field-label">State</span>
                   <input
                     className="field-control"
-                    value={property.state}
-                    onChange={(event) => patchProperty({ state: event.target.value })}
+                    value={site.state}
+                    onChange={(event) => patchSite({ state: event.target.value })}
                   />
                 </label>
               </div>
-              <div className="field-grid-2">
-                <label className="field">
-                  <span className="field-label">ZIP</span>
-                  <input
-                    className="field-control"
-                    value={property.zip}
-                    onChange={(event) => patchProperty({ zip: event.target.value })}
-                  />
-                </label>
-                <label className="field">
-                  <span className="field-label">Lawn size</span>
-                  <select
-                    className="field-control"
-                    value={property.lawnSize ?? ""}
-                    onChange={(event) =>
-                      patchProperty({
-                        lawnSize: (event.target.value || null) as LawnSize,
-                      })
-                    }
-                  >
-                    <option value="">Not set</option>
-                    <option value="small">Small</option>
-                    <option value="medium">Medium</option>
-                    <option value="large">Large</option>
-                  </select>
-                </label>
-              </div>
-              <div className="toggle-row">
-                <div>
-                  <p className="toggle-label">Locked gate</p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  className={`toggle${property.lockedGate ? " is-on" : ""}`}
-                  aria-checked={property.lockedGate}
-                  onClick={() =>
-                    patchProperty({ lockedGate: !property.lockedGate })
-                  }
-                >
-                  <span className="toggle-knob">
-                    {property.lockedGate ? "✓" : "✕"}
-                  </span>
-                </button>
-              </div>
-              {property.lockedGate ? (
-                <label className="field">
-                  <span className="field-label">Gate code / access</span>
-                  <input
-                    className="field-control"
-                    value={property.gateNotes}
-                    onChange={(event) =>
-                      patchProperty({ gateNotes: event.target.value })
-                    }
-                  />
-                </label>
-              ) : null}
-              <div className="toggle-row">
-                <div>
-                  <p className="toggle-label">Dog on property</p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  className={`toggle${property.dogOnProperty ? " is-on" : ""}`}
-                  aria-checked={property.dogOnProperty}
-                  onClick={() =>
-                    patchProperty({ dogOnProperty: !property.dogOnProperty })
-                  }
-                >
-                  <span className="toggle-knob">
-                    {property.dogOnProperty ? "✓" : "✕"}
-                  </span>
-                </button>
-              </div>
-              {property.dogOnProperty ? (
-                <label className="field">
-                  <span className="field-label">Dog notes</span>
-                  <input
-                    className="field-control"
-                    value={property.dogNotes}
-                    onChange={(event) =>
-                      patchProperty({ dogNotes: event.target.value })
-                    }
-                  />
-                </label>
-              ) : null}
               <label className="field">
-                <span className="field-label">Note about this property</span>
+                <span className="field-label">ZIP</span>
+                <input
+                  className="field-control"
+                  value={site.zip}
+                  onChange={(event) => patchSite({ zip: event.target.value })}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">Access &amp; hazards</span>
                 <textarea
                   className="field-control field-textarea"
                   rows={3}
-                  value={propertyNote}
-                  onChange={(event) => setPropertyNote(event.target.value)}
+                  value={site.accessNotes}
+                  placeholder="Gate codes, dock hours, pets, PPE, who to check in with…"
+                  onChange={(event) =>
+                    patchSite({ accessNotes: event.target.value })
+                  }
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">Note about this site</span>
+                <textarea
+                  className="field-control field-textarea"
+                  rows={3}
+                  value={siteNote}
+                  onChange={(event) => setSiteNote(event.target.value)}
                 />
               </label>
             </div>
           ) : null}
         </section>
-      ) : null}
+      ) : (
+        <section className="panel settings-panel">
+          <div className="panel-head panel-head-spread">
+            <div>
+              <h2>Sites</h2>
+              <p>Edit existing job locations or add another.</p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() =>
+                setDraft((current) => ({
+                  ...current,
+                  sites: [...current.sites, emptySite(current.sites.length === 0)],
+                }))
+              }
+            >
+              + Add site
+            </button>
+          </div>
+          {draft.sites.length === 0 ? (
+            <p className="body-copy">No sites yet.</p>
+          ) : (
+            <div className="stack-list">
+              {draft.sites.map((item, index) => (
+                <div key={item.id} className="stack-item property-card">
+                  <div className="fields fields-tight" style={{ width: "100%" }}>
+                    <label className="field">
+                      <span className="field-label">Site name</span>
+                      <input
+                        className="field-control"
+                        value={item.name}
+                        onChange={(event) =>
+                          setDraft((current) => ({
+                            ...current,
+                            sites: current.sites.map((siteItem, siteIndex) =>
+                              siteIndex === index
+                                ? { ...siteItem, name: event.target.value }
+                                : siteItem,
+                            ),
+                          }))
+                        }
+                      />
+                    </label>
+                    <label className="field">
+                      <span className="field-label">Address line 1</span>
+                      <input
+                        className="field-control"
+                        value={item.line1}
+                        onChange={(event) =>
+                          setDraft((current) => ({
+                            ...current,
+                            sites: current.sites.map((siteItem, siteIndex) =>
+                              siteIndex === index
+                                ? { ...siteItem, line1: event.target.value }
+                                : siteItem,
+                            ),
+                          }))
+                        }
+                      />
+                    </label>
+                    <div className="field-grid-2">
+                      <label className="field">
+                        <span className="field-label">City</span>
+                        <input
+                          className="field-control"
+                          value={item.city}
+                          onChange={(event) =>
+                            setDraft((current) => ({
+                              ...current,
+                              sites: current.sites.map((siteItem, siteIndex) =>
+                                siteIndex === index
+                                  ? { ...siteItem, city: event.target.value }
+                                  : siteItem,
+                              ),
+                            }))
+                          }
+                        />
+                      </label>
+                      <label className="field">
+                        <span className="field-label">State / ZIP</span>
+                        <div className="field-grid-2">
+                          <input
+                            className="field-control"
+                            value={item.state}
+                            placeholder="CA"
+                            onChange={(event) =>
+                              setDraft((current) => ({
+                                ...current,
+                                sites: current.sites.map((siteItem, siteIndex) =>
+                                  siteIndex === index
+                                    ? { ...siteItem, state: event.target.value }
+                                    : siteItem,
+                                ),
+                              }))
+                            }
+                          />
+                          <input
+                            className="field-control"
+                            value={item.zip}
+                            placeholder="94103"
+                            onChange={(event) =>
+                              setDraft((current) => ({
+                                ...current,
+                                sites: current.sites.map((siteItem, siteIndex) =>
+                                  siteIndex === index
+                                    ? { ...siteItem, zip: event.target.value }
+                                    : siteItem,
+                                ),
+                              }))
+                            }
+                          />
+                        </div>
+                      </label>
+                    </div>
+                    <label className="field">
+                      <span className="field-label">Access &amp; hazards</span>
+                      <textarea
+                        className="field-control field-textarea"
+                        rows={2}
+                        value={item.accessNotes}
+                        onChange={(event) =>
+                          setDraft((current) => ({
+                            ...current,
+                            sites: current.sites.map((siteItem, siteIndex) =>
+                              siteIndex === index
+                                ? {
+                                    ...siteItem,
+                                    accessNotes: event.target.value,
+                                  }
+                                : siteItem,
+                            ),
+                          }))
+                        }
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() =>
+                        setDraft((current) => ({
+                          ...current,
+                          sites: current.sites.filter((_, siteIndex) => siteIndex !== index),
+                        }))
+                      }
+                    >
+                      Remove site
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {mode === "create" ? (
         <section className="panel settings-panel">
@@ -393,7 +577,9 @@ export function CustomerForm({
         <button
           type="button"
           className="btn btn-ghost"
-          onClick={() => router.push(mode === "edit" ? `/customers/${draft.id}` : "/customers")}
+          onClick={() =>
+            router.push(mode === "edit" ? `/customers/${draft.id}` : "/customers")
+          }
         >
           Cancel
         </button>
@@ -408,7 +594,11 @@ export function CustomerForm({
           </button>
         ) : null}
         <button type="submit" className="btn btn-primary" disabled={isPending}>
-          {isPending ? "Saving…" : mode === "create" ? "Save customer" : "Save changes"}
+          {isPending
+            ? "Saving…"
+            : mode === "create"
+              ? "Save customer"
+              : "Save changes"}
         </button>
       </div>
     </form>

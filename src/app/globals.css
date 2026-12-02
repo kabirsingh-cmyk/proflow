@@ -721,6 +721,33 @@ select {
   color: var(--ink-soft);
 }
 
+.status-commercial {
+  background: #dce8ff;
+  color: #1d3f7a;
+}
+
+.status-residential {
+  background: #e6f3ea;
+  color: #1f5a38;
+}
+
+.tags-editor {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.tags-editor .chip-row {
+  flex-wrap: wrap;
+}
+
+.detail-tags {
+  margin-top: 0.75rem;
+}
+
+.customer-tags-preview {
+  opacity: 0.9;
+}
+
 .empty-state {
   text-align: left;
 }

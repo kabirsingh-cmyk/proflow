@@ -48,7 +48,9 @@ export default function EditCustomerPage({
             </Link>
           </p>
           <h1 className="page-title">Edit customer</h1>
-          <p className="page-lede">Update contact details and delivery preference.</p>
+          <p className="page-lede">
+            Update company, type, tags, and delivery preference.
+          </p>
         </div>
       </section>
       <CustomerForm mode="edit" initial={customer} />

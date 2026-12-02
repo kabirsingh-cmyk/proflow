@@ -9,7 +9,7 @@ import {
   formatShortDate,
   getCustomersSnapshot,
   getServerCustomersSnapshot,
-  propertyLabel,
+  siteLabel,
   statusOf,
   subscribeCustomers,
   type SortKey,
@@ -27,6 +27,8 @@ const SORT_OPTIONS: { value: SortKey; label: string }[] = [
 const FILTER_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: "lead", label: "Lead" },
   { value: "active", label: "Active" },
+  { value: "commercial", label: "Commercial" },
+  { value: "residential", label: "Residential" },
   { value: "archived", label: "Archived" },
   { value: "from_import", label: "From an import" },
 ];
@@ -66,8 +68,8 @@ export function CustomersList() {
           <p className="section-kicker">Book of business</p>
           <h1 className="page-title">Customers</h1>
           <p className="page-lede">
-            Search, filter, and open a customer. Add one by hand or import a CSV —
-            properties, notes, and status match ProBase’s CRM surface.
+            Companies and contacts with sites, tags, and visit stubs — built for
+            field crews, not just homeowners.
           </p>
         </div>
         <div className="hero-actions">
@@ -86,7 +88,7 @@ export function CustomersList() {
           <input
             className="field-control"
             value={query}
-            placeholder="Name, phone, email, address…"
+            placeholder="Company, contact, phone, site…"
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
@@ -105,7 +107,7 @@ export function CustomersList() {
           </select>
         </label>
         <div className="field">
-          <span className="field-label">Statuses</span>
+          <span className="field-label">Filters</span>
           <div className="chip-row">
             {FILTER_OPTIONS.map((option) => (
               <button
@@ -155,7 +157,7 @@ export function CustomersList() {
           <ul className="customer-rows">
             {visible.map((customer) => {
               const status = statusOf(customer);
-              const matchedProperty = customer.properties[0];
+              const matchedSite = customer.sites[0];
               return (
                 <li key={customer.id}>
                   <Link href={`/customers/${customer.id}`} className="customer-row">
@@ -171,20 +173,35 @@ export function CustomersList() {
                               ? "Active"
                               : "Lead"}
                         </span>
+                        <span
+                          className={`status-badge status-${customer.customerType}`}
+                        >
+                          {customer.customerType === "commercial"
+                            ? "Commercial"
+                            : "Residential"}
+                        </span>
                         {customer.fromImport ? (
                           <span className="status-badge status-import">Import</span>
                         ) : null}
                       </div>
-                      {matchedProperty ? (
+                      {matchedSite ? (
                         <p className="customer-meta">
-                          {propertyLabel(matchedProperty)}
-                          {customer.properties.length > 1
-                            ? ` · +${customer.properties.length - 1} more`
+                          {siteLabel(matchedSite)}
+                          {customer.sites.length > 1
+                            ? ` · +${customer.sites.length - 1} more`
                             : ""}
                         </p>
                       ) : (
-                        <p className="customer-meta">No property yet</p>
+                        <p className="customer-meta">No site yet</p>
                       )}
+                      {customer.tags.length > 0 ? (
+                        <p className="customer-meta customer-tags-preview">
+                          {customer.tags.slice(0, 3).join(" · ")}
+                          {customer.tags.length > 3
+                            ? ` · +${customer.tags.length - 3}`
+                            : ""}
+                        </p>
+                      ) : null}
                       {customer.unpaidCents > 0 ? (
                         <p className="customer-unpaid">
                           Unpaid {formatMoney(customer.unpaidCents)}

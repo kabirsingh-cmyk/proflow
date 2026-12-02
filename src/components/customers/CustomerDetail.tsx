@@ -10,7 +10,7 @@ import {
   formatShortDate,
   getCustomersSnapshot,
   getServerCustomersSnapshot,
-  propertyLabel,
+  siteLabel,
   statusOf,
   subscribeCustomers,
   upsertCustomer,
@@ -65,7 +65,7 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
             body: noteBody.trim(),
             createdAt: new Date().toISOString(),
             scope: "customer",
-            propertyId: null,
+            siteId: null,
           },
           ...customer!.notes,
         ],
@@ -94,11 +94,23 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
             >
               {customer.archived ? "Archived" : status === "active" ? "Active" : "Lead"}
             </span>
+            <span className={`status-badge status-${customer.customerType}`}>
+              {customer.customerType === "commercial" ? "Commercial" : "Residential"}
+            </span>
           </h1>
           <p className="page-lede">
             {customer.phone || "No phone"} · {customer.email || "No email"} · Invoices{" "}
             {customer.deliveryPreference === "email" ? "by email" : "by text"}
           </p>
+          {customer.tags.length > 0 ? (
+            <div className="chip-row detail-tags">
+              {customer.tags.map((tag) => (
+                <span key={tag} className="chip is-selected">
+                  {tag}
+                </span>
+              ))}
+            </div>
+          ) : null}
         </div>
         <div className="hero-actions">
           <Link href={`/customers/${customer.id}/edit`} className="btn btn-ghost">
@@ -149,34 +161,23 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
       <section className="panel settings-panel">
         <div className="panel-head panel-head-spread">
           <div>
-            <h2>Properties</h2>
-            <p>Service addresses and access details.</p>
+            <h2>Sites</h2>
+            <p>Job locations — home, facility, campus, or jobsite.</p>
           </div>
         </div>
-        {customer.properties.length === 0 ? (
-          <p className="body-copy">No properties yet — add one when you edit.</p>
+        {customer.sites.length === 0 ? (
+          <p className="body-copy">No sites yet — add one when you edit.</p>
         ) : (
           <div className="stack-list">
-            {customer.properties.map((property) => (
-              <div key={property.id} className="stack-item property-card">
+            {customer.sites.map((site) => (
+              <div key={site.id} className="stack-item property-card">
                 <div>
                   <p className="link-title">
-                    {propertyLabel(property)}
-                    {property.isBilling ? (
-                      <span className="badge">Billing</span>
-                    ) : null}
+                    {siteLabel(site)}
+                    {site.isBilling ? <span className="badge">Billing</span> : null}
                   </p>
                   <p className="link-sub">
-                    {[
-                      property.lockedGate
-                        ? `Locked gate${property.gateNotes ? `: ${property.gateNotes}` : ""}`
-                        : null,
-                      property.dogOnProperty
-                        ? `Dog${property.dogNotes ? `: ${property.dogNotes}` : ""}`
-                        : null,
-                      property.lawnSize ? `Lawn ${property.lawnSize}` : null,
-                      property.note || null,
-                    ]
+                    {[site.accessNotes || null, site.note || null]
                       .filter(Boolean)
                       .join(" · ") || "No access notes"}
                   </p>
@@ -191,7 +192,7 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
         <div className="panel-head">
           <div>
             <h2>Notes</h2>
-            <p>Anything worth remembering about the person or the job.</p>
+            <p>Anything worth remembering about the account or the job.</p>
           </div>
         </div>
         <form className="note-form" onSubmit={addNote}>

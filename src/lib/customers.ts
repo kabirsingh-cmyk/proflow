@@ -1,7 +1,7 @@
 export type CustomerStatus = "lead" | "active";
+export type CustomerType = "residential" | "commercial";
 export type ContactPreference = "calls" | "text" | "none" | null;
 export type DeliveryPreference = "text" | "email";
-export type LawnSize = "small" | "medium" | "large" | null;
 export type SortKey =
   | "next_visit"
   | "last_visit"
@@ -9,8 +9,10 @@ export type SortKey =
   | "z_a"
   | "highest_unpaid";
 
-export type Property = {
+/** Service / job location — vertical-agnostic (home, facility, campus, etc.). */
+export type Site = {
   id: string;
+  name: string;
   line1: string;
   line2: string;
   city: string;
@@ -18,11 +20,8 @@ export type Property = {
   zip: string;
   country: string;
   isBilling: boolean;
-  lockedGate: boolean;
-  gateNotes: string;
-  dogOnProperty: boolean;
-  dogNotes: string;
-  lawnSize: LawnSize;
+  /** Freeform access, hazards, codes, pets, dock hours — not trade-specific fields. */
+  accessNotes: string;
   note: string;
 };
 
@@ -30,18 +29,21 @@ export type CustomerNote = {
   id: string;
   body: string;
   createdAt: string;
-  scope: "customer" | "property";
-  propertyId: string | null;
+  scope: "customer" | "site";
+  siteId: string | null;
 };
 
 export type Customer = {
   id: string;
+  companyName: string;
+  customerType: CustomerType;
   firstName: string;
   lastName: string;
   phone: string;
   email: string;
   contactPreference: ContactPreference;
   deliveryPreference: DeliveryPreference;
+  tags: string[];
   archived: boolean;
   fromImport: boolean;
   /** Stub until jobs ship — drives Lead vs Active. */
@@ -49,13 +51,13 @@ export type Customer = {
   lastVisitAt: string | null;
   nextVisitAt: string | null;
   unpaidCents: number;
-  properties: Property[];
+  sites: Site[];
   notes: CustomerNote[];
   createdAt: string;
   updatedAt: string;
 };
 
-export const CUSTOMERS_STORAGE_KEY = "proflow.customers.v1";
+export const CUSTOMERS_STORAGE_KEY = "proflow.customers.v2";
 export const CUSTOMERS_CHANGE_EVENT = "proflow-customers-change";
 
 export type CustomersState = {
@@ -71,9 +73,16 @@ export function createId(prefix: string): string {
   return id(prefix);
 }
 
+export function personName(customer: Pick<Customer, "firstName" | "lastName">): string {
+  return `${customer.firstName} ${customer.lastName}`.trim();
+}
+
 export function displayName(customer: Customer): string {
-  const name = `${customer.firstName} ${customer.lastName}`.trim();
-  return name || "Unnamed customer";
+  const person = personName(customer);
+  const company = customer.companyName.trim();
+  if (company && person) return `${company} · ${person}`;
+  if (company) return company;
+  return person || "Unnamed customer";
 }
 
 export function statusOf(customer: Customer): CustomerStatus {
@@ -108,12 +117,44 @@ export function formatShortDate(iso: string | null): string {
   }
 }
 
-export function propertyLabel(property: Property): string {
-  const street = [property.line1, property.line2].filter(Boolean).join(", ");
-  const cityLine = [property.city, property.state, property.zip]
-    .filter(Boolean)
-    .join(" ");
-  return [street, cityLine].filter(Boolean).join(" · ") || "No address";
+export function siteLabel(site: Site): string {
+  const title = site.name.trim();
+  const street = [site.line1, site.line2].filter(Boolean).join(", ");
+  const cityLine = [site.city, site.state, site.zip].filter(Boolean).join(" ");
+  const address = [street, cityLine].filter(Boolean).join(" · ");
+  if (title && address) return `${title} · ${address}`;
+  return title || address || "No address";
+}
+
+/** Tags suggested from customer type + the workspace's industries. */
+export function suggestedTagsFor(
+  customerType: CustomerType,
+  industries: string[] = [],
+): string[] {
+  const typeTag = customerType === "commercial" ? "Commercial" : "Residential";
+  const industryTags = industries.slice(0, 6);
+  return uniqueTags([typeTag, ...industryTags]);
+}
+
+export function mergeSuggestedTags(
+  existing: string[],
+  suggested: string[],
+): string[] {
+  return uniqueTags([...existing, ...suggested]);
+}
+
+export function uniqueTags(tags: string[]): string[] {
+  const seen = new Set<string>();
+  const next: string[] = [];
+  for (const tag of tags) {
+    const cleaned = tag.trim();
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    next.push(cleaned);
+  }
+  return next;
 }
 
 const seedNow = "2026-12-01T20:00:00.000Z";
@@ -121,21 +162,25 @@ const seedNow = "2026-12-01T20:00:00.000Z";
 export const DEFAULT_CUSTOMERS: Customer[] = [
   {
     id: "cus-chen",
+    companyName: "",
+    customerType: "residential",
     firstName: "Maya",
     lastName: "Chen",
     phone: "(415) 555-0188",
     email: "maya.chen@email.com",
     contactPreference: "text",
     deliveryPreference: "text",
+    tags: ["Residential", "Lawn Care"],
     archived: false,
     fromImport: false,
     hasJob: true,
     lastVisitAt: "2026-11-24T18:00:00.000Z",
     nextVisitAt: "2026-12-03T17:00:00.000Z",
     unpaidCents: 8600,
-    properties: [
+    sites: [
       {
-        id: "prop-chen-1",
+        id: "site-chen-1",
+        name: "Home",
         line1: "412 Valencia St",
         line2: "",
         city: "San Francisco",
@@ -143,21 +188,17 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
         zip: "94103",
         country: "US",
         isBilling: true,
-        lockedGate: false,
-        gateNotes: "",
-        dogOnProperty: true,
-        dogNotes: "Friendly lab named Nori",
-        lawnSize: "medium",
-        note: "Park on side street",
+        accessNotes: "Side-street parking. Friendly dog (Nori) in yard.",
+        note: "",
       },
     ],
     notes: [
       {
         id: "note-chen-1",
-        body: "Prefers morning windows. Referred by Greenline neighbor.",
+        body: "Prefers morning windows. Referred by a neighbor.",
         createdAt: "2026-10-12T16:00:00.000Z",
         scope: "customer",
-        propertyId: null,
+        siteId: null,
       },
     ],
     createdAt: "2026-10-12T16:00:00.000Z",
@@ -165,21 +206,25 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
   },
   {
     id: "cus-ortiz",
+    companyName: "Ortiz Facilities Group",
+    customerType: "commercial",
     firstName: "Diego",
     lastName: "Ortiz",
     phone: "(510) 555-0144",
-    email: "diego@ortizhomes.com",
+    email: "diego@ortizfacilities.com",
     contactPreference: "calls",
     deliveryPreference: "email",
+    tags: ["Commercial", "Property Maintenance"],
     archived: false,
     fromImport: true,
     hasJob: true,
     lastVisitAt: "2026-11-10T19:00:00.000Z",
     nextVisitAt: "2026-12-08T18:00:00.000Z",
     unpaidCents: 0,
-    properties: [
+    sites: [
       {
-        id: "prop-ortiz-1",
+        id: "site-ortiz-1",
+        name: "Telegraph office",
         line1: "88 Telegraph Ave",
         line2: "Unit B",
         city: "Oakland",
@@ -187,15 +232,12 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
         zip: "94609",
         country: "US",
         isBilling: true,
-        lockedGate: true,
-        gateNotes: "Code 4421#",
-        dogOnProperty: false,
-        dogNotes: "",
-        lawnSize: "large",
+        accessNotes: "Lobby after 6pm — code 4421#",
         note: "",
       },
       {
-        id: "prop-ortiz-2",
+        id: "site-ortiz-2",
+        name: "Broadway retail",
         line1: "1200 Broadway",
         line2: "",
         city: "Oakland",
@@ -203,12 +245,8 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
         zip: "94612",
         country: "US",
         isBilling: false,
-        lockedGate: false,
-        gateNotes: "",
-        dogOnProperty: false,
-        dogNotes: "",
-        lawnSize: "small",
-        note: "Commercial frontage only",
+        accessNotes: "Dock hours 7a–3p. Frontage work only.",
+        note: "",
       },
     ],
     notes: [],
@@ -217,21 +255,25 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
   },
   {
     id: "cus-nguyen",
+    companyName: "Bayview Clinics",
+    customerType: "commercial",
     firstName: "Linh",
     lastName: "Nguyen",
     phone: "(650) 555-0190",
-    email: "",
+    email: "linh@bayviewclinics.com",
     contactPreference: null,
-    deliveryPreference: "text",
+    deliveryPreference: "email",
+    tags: ["Commercial", "Lead"],
     archived: false,
     fromImport: false,
     hasJob: false,
     lastVisitAt: null,
     nextVisitAt: null,
     unpaidCents: 0,
-    properties: [
+    sites: [
       {
-        id: "prop-nguyen-1",
+        id: "site-nguyen-1",
+        name: "Menlo campus",
         line1: "77 Willow Rd",
         line2: "",
         city: "Menlo Park",
@@ -239,12 +281,8 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
         zip: "94025",
         country: "US",
         isBilling: true,
-        lockedGate: false,
-        gateNotes: "",
-        dogOnProperty: false,
-        dogNotes: "",
-        lawnSize: "medium",
-        note: "Contact form lead — wants quote for leaf cleanup",
+        accessNotes: "Check in at facilities desk.",
+        note: "Wants quote for exterior refresh",
       },
     ],
     notes: [
@@ -253,7 +291,7 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
         body: "Came in through contact form. Flexible on day.",
         createdAt: "2026-11-28T21:00:00.000Z",
         scope: "customer",
-        propertyId: null,
+        siteId: null,
       },
     ],
     createdAt: "2026-11-28T21:00:00.000Z",
@@ -267,14 +305,98 @@ let cachedState: CustomersState = {
   updatedAt: null,
 };
 
+function migrateSite(raw: Record<string, unknown>): Site {
+  const accessParts = [
+    typeof raw.accessNotes === "string" ? raw.accessNotes : "",
+    raw.lockedGate && typeof raw.gateNotes === "string"
+      ? `Gate: ${raw.gateNotes}`
+      : raw.lockedGate
+        ? "Locked gate"
+        : "",
+    raw.dogOnProperty && typeof raw.dogNotes === "string"
+      ? `Dog: ${raw.dogNotes}`
+      : raw.dogOnProperty
+        ? "Dog on site"
+        : "",
+    typeof raw.lawnSize === "string" && raw.lawnSize
+      ? `Lawn size: ${raw.lawnSize}`
+      : "",
+  ].filter(Boolean);
+
+  return {
+    id: typeof raw.id === "string" ? raw.id : id("site"),
+    name: typeof raw.name === "string" ? raw.name : "",
+    line1: typeof raw.line1 === "string" ? raw.line1 : "",
+    line2: typeof raw.line2 === "string" ? raw.line2 : "",
+    city: typeof raw.city === "string" ? raw.city : "",
+    state: typeof raw.state === "string" ? raw.state : "",
+    zip: typeof raw.zip === "string" ? raw.zip : "",
+    country: typeof raw.country === "string" ? raw.country : "US",
+    isBilling: Boolean(raw.isBilling),
+    accessNotes: accessParts.join(" · "),
+    note: typeof raw.note === "string" ? raw.note : "",
+  };
+}
+
+function migrateCustomer(raw: Record<string, unknown>): Customer {
+  const sitesRaw = (raw.sites ?? raw.properties ?? []) as Record<string, unknown>[];
+  const notesRaw = (raw.notes ?? []) as Record<string, unknown>[];
+  const customerType: CustomerType =
+    raw.customerType === "commercial" ? "commercial" : "residential";
+
+  return {
+    id: typeof raw.id === "string" ? raw.id : id("cus"),
+    companyName: typeof raw.companyName === "string" ? raw.companyName : "",
+    customerType,
+    firstName: typeof raw.firstName === "string" ? raw.firstName : "",
+    lastName: typeof raw.lastName === "string" ? raw.lastName : "",
+    phone: typeof raw.phone === "string" ? raw.phone : "",
+    email: typeof raw.email === "string" ? raw.email : "",
+    contactPreference: (raw.contactPreference as ContactPreference) ?? null,
+    deliveryPreference:
+      raw.deliveryPreference === "email" ? "email" : "text",
+    tags: Array.isArray(raw.tags)
+      ? uniqueTags(raw.tags.filter((tag): tag is string => typeof tag === "string"))
+      : suggestedTagsFor(customerType),
+    archived: Boolean(raw.archived),
+    fromImport: Boolean(raw.fromImport),
+    hasJob: Boolean(raw.hasJob),
+    lastVisitAt: typeof raw.lastVisitAt === "string" ? raw.lastVisitAt : null,
+    nextVisitAt: typeof raw.nextVisitAt === "string" ? raw.nextVisitAt : null,
+    unpaidCents: typeof raw.unpaidCents === "number" ? raw.unpaidCents : 0,
+    sites: sitesRaw.map(migrateSite),
+    notes: notesRaw.map((note) => ({
+      id: typeof note.id === "string" ? note.id : id("note"),
+      body: typeof note.body === "string" ? note.body : "",
+      createdAt:
+        typeof note.createdAt === "string"
+          ? note.createdAt
+          : new Date().toISOString(),
+      scope: note.scope === "site" || note.scope === "property" ? "site" : "customer",
+      siteId:
+        typeof note.siteId === "string"
+          ? note.siteId
+          : typeof note.propertyId === "string"
+            ? note.propertyId
+            : null,
+    })),
+    createdAt:
+      typeof raw.createdAt === "string" ? raw.createdAt : new Date().toISOString(),
+    updatedAt:
+      typeof raw.updatedAt === "string" ? raw.updatedAt : new Date().toISOString(),
+  };
+}
+
 function parseState(raw: string | null): CustomersState {
   if (!raw) {
     return { customers: DEFAULT_CUSTOMERS, updatedAt: null };
   }
   try {
-    const parsed = JSON.parse(raw) as Partial<CustomersState>;
+    const parsed = JSON.parse(raw) as Partial<CustomersState> & {
+      customers?: Record<string, unknown>[];
+    };
     return {
-      customers: parsed.customers ?? DEFAULT_CUSTOMERS,
+      customers: parsed.customers?.map(migrateCustomer) ?? DEFAULT_CUSTOMERS,
       updatedAt: parsed.updatedAt ?? null,
     };
   } catch {
@@ -286,7 +408,9 @@ export function getCustomersSnapshot(): CustomersState {
   if (typeof window === "undefined") {
     return { customers: DEFAULT_CUSTOMERS, updatedAt: null };
   }
-  const raw = window.localStorage.getItem(CUSTOMERS_STORAGE_KEY);
+  const raw =
+    window.localStorage.getItem(CUSTOMERS_STORAGE_KEY) ??
+    window.localStorage.getItem("proflow.customers.v1");
   if (raw === cachedRaw) return cachedState;
   cachedRaw = raw;
   cachedState = parseState(raw);
@@ -348,9 +472,10 @@ export function addCustomersBulk(newCustomers: Customer[]): CustomersState {
   return writeState([...newCustomers, ...customers]);
 }
 
-export function emptyProperty(isBilling = true): Property {
+export function emptySite(isBilling = true): Site {
   return {
-    id: id("prop"),
+    id: id("site"),
+    name: "",
     line1: "",
     line2: "",
     city: "",
@@ -358,39 +483,45 @@ export function emptyProperty(isBilling = true): Property {
     zip: "",
     country: "US",
     isBilling,
-    lockedGate: false,
-    gateNotes: "",
-    dogOnProperty: false,
-    dogNotes: "",
-    lawnSize: null,
+    accessNotes: "",
     note: "",
   };
 }
 
-export function emptyCustomer(): Customer {
+export function emptyCustomer(industries: string[] = []): Customer {
   const now = new Date().toISOString();
+  const customerType: CustomerType = "commercial";
   return {
     id: id("cus"),
+    companyName: "",
+    customerType,
     firstName: "",
     lastName: "",
     phone: "",
     email: "",
     contactPreference: null,
-    deliveryPreference: "text",
+    deliveryPreference: "email",
+    tags: suggestedTagsFor(customerType, industries),
     archived: false,
     fromImport: false,
     hasJob: false,
     lastVisitAt: null,
     nextVisitAt: null,
     unpaidCents: 0,
-    properties: [],
+    sites: [],
     notes: [],
     createdAt: now,
     updatedAt: now,
   };
 }
 
-export type StatusFilter = "lead" | "active" | "archived" | "from_import";
+export type StatusFilter =
+  | "lead"
+  | "active"
+  | "archived"
+  | "from_import"
+  | "residential"
+  | "commercial";
 
 export function filterCustomers(
   customers: Customer[],
@@ -410,6 +541,10 @@ export function filterCustomers(
               return !customer.archived && status === "active";
             if (filter === "archived") return customer.archived;
             if (filter === "from_import") return customer.fromImport;
+            if (filter === "residential")
+              return !customer.archived && customer.customerType === "residential";
+            if (filter === "commercial")
+              return !customer.archived && customer.customerType === "commercial";
             return false;
           });
 
@@ -417,18 +552,21 @@ export function filterCustomers(
     if (!q) return true;
 
     const haystack = [
+      customer.companyName,
       customer.firstName,
       customer.lastName,
       displayName(customer),
       customer.phone,
       customer.email,
-      ...customer.properties.flatMap((property) => [
-        property.line1,
-        property.line2,
-        property.city,
-        property.state,
-        property.zip,
-        propertyLabel(property),
+      ...customer.tags,
+      ...customer.sites.flatMap((site) => [
+        site.name,
+        site.line1,
+        site.line2,
+        site.city,
+        site.state,
+        site.zip,
+        siteLabel(site),
       ]),
     ]
       .join(" ")
@@ -463,6 +601,8 @@ export function filterCustomers(
 }
 
 export type CsvRow = {
+  companyName: string;
+  customerType: CustomerType;
   firstName: string;
   lastName: string;
   phone: string;
@@ -504,6 +644,13 @@ function normalizeHeader(value: string): string {
 }
 
 const HEADER_MAP: Record<string, keyof CsvRow> = {
+  company: "companyName",
+  companyname: "companyName",
+  business: "companyName",
+  businessname: "companyName",
+  account: "companyName",
+  type: "customerType",
+  customertype: "customerType",
   firstname: "firstName",
   first: "firstName",
   lastname: "lastName",
@@ -543,10 +690,14 @@ export function parseCustomerCsv(text: string): {
     if (key && !indexMap.has(key)) indexMap.set(key, index);
   });
 
-  if (!indexMap.has("firstName") && !indexMap.has("lastName")) {
+  if (
+    !indexMap.has("firstName") &&
+    !indexMap.has("lastName") &&
+    !indexMap.has("companyName")
+  ) {
     return {
       rows: [],
-      errors: ["Need at least a first name or last name column"],
+      errors: ["Need a company, first name, or last name column"],
     };
   }
 
@@ -566,11 +717,17 @@ export function parseCustomerCsv(text: string): {
       firstName = parts[0] ?? "";
       lastName = parts.slice(1).join(" ");
     }
-    if (!firstName && !lastName) {
-      errors.push(`Row ${i + 1}: missing name`);
+    const companyName = get("companyName");
+    if (!firstName && !lastName && !companyName) {
+      errors.push(`Row ${i + 1}: missing company or name`);
       continue;
     }
+    const typeRaw = get("customerType").toLowerCase();
+    const customerType: CustomerType =
+      typeRaw.startsWith("res") ? "residential" : "commercial";
     rows.push({
+      companyName,
+      customerType,
       firstName,
       lastName,
       phone: formatPhone(get("phone")),
@@ -585,30 +742,38 @@ export function parseCustomerCsv(text: string): {
   return { rows, errors };
 }
 
-export function csvRowsToCustomers(rows: CsvRow[]): Customer[] {
+export function csvRowsToCustomers(
+  rows: CsvRow[],
+  industries: string[] = [],
+): Customer[] {
   const now = new Date().toISOString();
   return rows.map((row) => {
-    const customer = emptyCustomer();
+    const customer = emptyCustomer(industries);
+    customer.companyName = row.companyName;
+    customer.customerType = row.customerType;
     customer.firstName = row.firstName;
     customer.lastName = row.lastName;
     customer.phone = row.phone;
     customer.email = row.email;
+    customer.tags = suggestedTagsFor(row.customerType, industries);
+    customer.deliveryPreference =
+      row.customerType === "commercial" ? "email" : "text";
     customer.fromImport = true;
     customer.createdAt = now;
     customer.updatedAt = now;
     if (row.line1 || row.city || row.state || row.zip) {
-      const property = emptyProperty(true);
-      property.line1 = row.line1;
-      property.city = row.city;
-      property.state = row.state;
-      property.zip = row.zip;
-      customer.properties = [property];
+      const site = emptySite(true);
+      site.line1 = row.line1;
+      site.city = row.city;
+      site.state = row.state;
+      site.zip = row.zip;
+      customer.sites = [site];
     }
     return customer;
   });
 }
 
-export const SAMPLE_CSV = `first_name,last_name,phone,email,address,city,state,zip
-Jordan,Lee,(415) 555-0177,jordan.lee@email.com,900 Market St,San Francisco,CA,94102
-Sam,Patel,(408) 555-0112,sam@patel.co,12 Castro St,Mountain View,CA,94041
+export const SAMPLE_CSV = `company,type,first_name,last_name,phone,email,address,city,state,zip
+Bay HVAC Partners,commercial,Jordan,Lee,(415) 555-0177,jordan@bayhvac.com,900 Market St,San Francisco,CA,94102
+,residential,Sam,Patel,(408) 555-0112,sam@patel.co,12 Castro St,Mountain View,CA,94041
 `;

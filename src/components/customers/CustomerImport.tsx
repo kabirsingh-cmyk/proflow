@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChangeEvent, useState, useTransition } from "react";
+import { ChangeEvent, useState, useSyncExternalStore, useTransition } from "react";
 import {
   SAMPLE_CSV,
   addCustomersBulk,
@@ -10,9 +10,19 @@ import {
   parseCustomerCsv,
   type CsvRow,
 } from "@/lib/customers";
+import {
+  getServerSettingsSnapshot,
+  getSettingsSnapshot,
+  subscribeSettings,
+} from "@/lib/settings";
 
 export function CustomerImport() {
   const router = useRouter();
+  const settings = useSyncExternalStore(
+    subscribeSettings,
+    getSettingsSnapshot,
+    getServerSettingsSnapshot,
+  );
   const [rows, setRows] = useState<CsvRow[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
   const [fileName, setFileName] = useState<string | null>(null);
@@ -39,7 +49,7 @@ export function CustomerImport() {
   function importRows() {
     if (rows.length === 0) return;
     startTransition(() => {
-      addCustomersBulk(csvRowsToCustomers(rows));
+      addCustomersBulk(csvRowsToCustomers(rows, settings.industries));
       router.push("/customers");
     });
   }
@@ -55,8 +65,8 @@ export function CustomerImport() {
           </p>
           <h1 className="page-title">Import customers</h1>
           <p className="page-lede">
-            Upload a CSV with name, phone, email, and address columns. Thin
-            parser for MVP — mapping is automatic from common headers.
+            Upload a CSV with company, type, contact, and address columns. Tags
+            auto-fill from type plus your business industries.
           </p>
         </div>
       </section>
@@ -66,8 +76,8 @@ export function CustomerImport() {
           <div>
             <h2>Upload CSV</h2>
             <p>
-              Expected headers: first_name, last_name, phone, email, address,
-              city, state, zip.
+              Expected headers: company, type, first_name, last_name, phone,
+              email, address, city, state, zip.
             </p>
           </div>
         </div>
@@ -117,7 +127,9 @@ export function CustomerImport() {
             <table className="import-table">
               <thead>
                 <tr>
-                  <th>Name</th>
+                  <th>Company</th>
+                  <th>Type</th>
+                  <th>Contact</th>
                   <th>Phone</th>
                   <th>Email</th>
                   <th>Address</th>
@@ -125,9 +137,16 @@ export function CustomerImport() {
               </thead>
               <tbody>
                 {rows.map((row, index) => (
-                  <tr key={`${row.firstName}-${row.lastName}-${index}`}>
+                  <tr key={`${row.companyName}-${row.firstName}-${row.lastName}-${index}`}>
+                    <td>{row.companyName || "—"}</td>
                     <td>
-                      {row.firstName} {row.lastName}
+                      {row.customerType === "commercial"
+                        ? "Commercial"
+                        : "Residential"}
+                    </td>
+                    <td>
+                      {[row.firstName, row.lastName].filter(Boolean).join(" ") ||
+                        "—"}
                     </td>
                     <td>{row.phone || "—"}</td>
                     <td>{row.email || "—"}</td>
