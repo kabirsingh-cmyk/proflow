@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, Outfit } from "next/font/google";
+import { Suspense } from "react";
 import { AppShell } from "@/components/AppShell";
 import "./globals.css";
 
@@ -16,9 +17,9 @@ const outfit = Outfit({
 });
 
 export const metadata: Metadata = {
-  title: "Proflow — Profile & settings",
+  title: "Proflow",
   description:
-    "Proflow field service management — My Profile, Business settings, and Payments with ProBase feature parity.",
+    "Proflow field service management — profile, settings, and customers for 5–20 crew service businesses.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -28,7 +29,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${bricolage.variable} ${outfit.variable} h-full antialiased`}
     >
       <body className="min-h-full">
-        <AppShell>{children}</AppShell>
+        <Suspense fallback={<div className="app-shell min-h-full" />}>
+          <AppShell>{children}</AppShell>
+        </Suspense>
       </body>
     </html>
   );

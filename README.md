@@ -1,6 +1,6 @@
 # Proflow
 
-Paid field service management for 5–20 crew businesses. First UI slice: **Profile & settings** with ProBase feature parity.
+Paid field service management for 5–20 crew businesses.
 
 ## Stack
 
@@ -17,7 +17,8 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000) — redirects to `/profile`.
 
-Tabs (hash): `#me` My Profile · `#business` Business · `#payments` Payments.
+- Profile: `/profile` (`#me` / `#business` / `#payments`)
+- Customers: `/customers`, `/customers/new`, `/customers/import`, `/customers/[id]`
 
 ## Scripts
 
@@ -28,19 +29,10 @@ Tabs (hash): `#me` My Profile · `#business` Business · `#payments` Payments.
 | `npm start` | Serve production build |
 | `npm run lint` | ESLint |
 
-## What’s in this MVP
+## What’s in the app so far
 
-Surfaces mirrored from ProBase **My Profile**, **Business → Settings**, and **Business → Payments**:
+**Profile & settings** — My Profile, Business, Payments (ProBase parity).
 
-- Owner photo/name/email/phone, password, 2FA stub, sessions, delete account, maps preference
-- SMS + push notification toggles
-- Business logo/name/address/phone/email/website
-- Licenses / certifications / insurance
-- Manage Industries (full trade catalog)
-- Contact form controls (enable, URL, Google reviews, share link/QR/embed, button color)
-- Invoice settings (terms, next number, late fee, overdue visibility, ratings, tips, Google review ask)
-- Quote terms, scheduling (timezone, overdue-at, drive buffer, auto-optimize, portal visits)
-- Materials / customer messages / message templates / export / delete business stubs
-- Stripe Connect stub + Venmo / Cash App / PayPal payment links
+**Customers** — list (search/sort/status filters), add/edit, detail (properties, notes, services/visits stubs), CSV import with review.
 
-Core loop (schedule → complete → invoice) is intentionally out of scope for this PR.
+Core loop (schedule → complete → invoice) is still out of scope.

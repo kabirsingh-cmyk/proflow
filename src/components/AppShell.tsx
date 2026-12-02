@@ -5,8 +5,8 @@ import { usePathname } from "next/navigation";
 
 const NAV = [
   { href: "/profile", label: "Profile", ready: true },
+  { href: "/customers", label: "Customers", ready: true },
   { href: "#", label: "Schedule", ready: false },
-  { href: "#", label: "Customers", ready: false },
   { href: "#", label: "Team", ready: false },
   { href: "#", label: "Invoices", ready: false },
 ] as const;
@@ -61,9 +61,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <header className="topbar">
           <div>
             <p className="eyebrow">Workspace</p>
-            <p className="topbar-title">Profile &amp; settings</p>
+            <p className="topbar-title">
+              {pathname.startsWith("/customers")
+                ? "Customers"
+                : "Profile & settings"}
+            </p>
           </div>
-          <div className="topbar-chip">ProBase parity</div>
+          <div className="topbar-chip">
+            {pathname.startsWith("/customers") ? "CRM slice" : "ProBase parity"}
+          </div>
         </header>
         <main className="content">{children}</main>
       </div>
