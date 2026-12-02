@@ -1030,6 +1030,461 @@ select {
   }
 }
 
+/* —— Team / crews —— */
+.status-pending {
+  background: #ffe7b8;
+  color: #7a4a00;
+}
+
+.status-role {
+  background: rgba(31, 122, 104, 0.14);
+  color: #0f4b3d;
+}
+
+.status-owner {
+  background: rgba(12, 31, 28, 0.12);
+  color: var(--ink);
+}
+
+.pending-invite-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.pending-invite-card {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: flex-start;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.pending-invite-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.crew-card-grid {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.crew-card {
+  display: grid;
+  gap: 0.55rem;
+  padding: 1rem 1.05rem;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.58);
+  transition: transform 160ms ease, border-color 160ms ease;
+}
+
+.crew-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(31, 122, 104, 0.35);
+}
+
+.crew-card-top {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.crew-swatch {
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 999px;
+  flex-shrink: 0;
+  margin-top: 0.35rem;
+  box-shadow: inset 0 0 0 1px rgba(12, 31, 28, 0.12);
+}
+
+.crew-swatch-inline {
+  display: inline-block;
+  width: 0.65rem;
+  height: 0.65rem;
+  margin-right: 0.35rem;
+  margin-top: 0;
+  vertical-align: middle;
+}
+
+.crew-swatch-title {
+  display: inline-block;
+  width: 0.95rem;
+  height: 0.95rem;
+  margin-right: 0.35rem;
+  margin-top: 0;
+  vertical-align: middle;
+}
+
+.crew-warn {
+  margin: 0;
+  color: #7a4a00;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.roles-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.15fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.role-row {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.role-row.is-selected {
+  background: rgba(183, 228, 214, 0.35);
+  border-radius: 12px;
+  padding-left: 0.65rem;
+  padding-right: 0.65rem;
+}
+
+.roles-hint {
+  margin-top: 1rem;
+}
+
+.permission-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.permission-card {
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.permission-card h3 {
+  margin: 0 0 0.55rem;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  letter-spacing: -0.02em;
+}
+
+.permission-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+
+.permission-list li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+
+.perm-switch {
+  width: 1.55rem;
+  height: 0.9rem;
+  margin-top: 0.15rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--teal) 55%, #d5e3dc 55%);
+  flex-shrink: 0;
+  box-shadow: inset 0 0 0 1px rgba(12, 31, 28, 0.12);
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: rgba(12, 31, 28, 0.42);
+  backdrop-filter: blur(6px);
+}
+
+.modal-panel {
+  width: min(560px, 100%);
+  max-height: min(88vh, 840px);
+  overflow: auto;
+  padding: 1.25rem 1.3rem 1.4rem;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), #eef5f1);
+  box-shadow: var(--shadow-soft);
+  animation: rise 220ms ease;
+}
+
+.invite-form {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.color-chip {
+  width: 1.65rem;
+  height: 1.65rem;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(12, 31, 28, 0.15);
+}
+
+.color-chip.is-selected {
+  border-color: var(--ink);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.day-chip {
+  min-width: 2.2rem;
+  justify-content: center;
+}
+
+.member-picker {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.member-pick {
+  display: flex;
+  gap: 0.7rem;
+  align-items: flex-start;
+  width: 100%;
+  padding: 0.7rem 0.8rem;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.55);
+  text-align: left;
+  cursor: pointer;
+}
+
+.member-pick.is-selected {
+  border-color: rgba(31, 122, 104, 0.45);
+  background: rgba(183, 228, 214, 0.35);
+}
+
+.member-pick-check {
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 0.35rem;
+  border: 1px solid var(--line);
+  background: white;
+  color: var(--teal);
+  font-size: 0.8rem;
+  flex-shrink: 0;
+}
+
+.member-pick.is-selected .member-pick-check {
+  background: var(--teal);
+  border-color: var(--teal);
+  color: white;
+}
+
+.crew-mini-list {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.danger-text {
+  color: #7a1f16 !important;
+}
+
+textarea.field-control {
+  resize: vertical;
+  min-height: 5rem;
+}
+
+.member-hero {
+  align-items: flex-start;
+}
+
+.member-hero-identity {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.member-avatar {
+  display: grid;
+  place-items: center;
+  width: 4.25rem;
+  height: 4.25rem;
+  border-radius: 1.15rem;
+  background: linear-gradient(145deg, var(--ink), #1f7a68);
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.2rem;
+  letter-spacing: -0.02em;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: var(--shadow-soft);
+}
+
+.member-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.member-avatar-lg {
+  width: 5.5rem;
+  height: 5.5rem;
+  font-size: 1.45rem;
+}
+
+.member-photo-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+}
+
+.file-btn {
+  cursor: pointer;
+}
+
+.member-pending-banner {
+  border-color: rgba(196, 92, 38, 0.28);
+  background: rgba(255, 231, 184, 0.35);
+}
+
+.member-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.detail-dl {
+  margin: 0;
+  display: grid;
+  gap: 0.85rem;
+}
+
+.detail-dl > div {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.detail-dl dt {
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.detail-dl dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  letter-spacing: -0.02em;
+}
+
+.permission-preview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.danger-panel {
+  border-color: rgba(122, 31, 22, 0.22);
+}
+
+.form-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.summary-grid-dense {
+  margin-bottom: 1rem;
+}
+
+.status-employment {
+  background: #efe6d8;
+  color: #5c3d12;
+}
+
+.activity-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.activity-row {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--line);
+}
+
+.activity-list li:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.member-edit-stack {
+  display: grid;
+  gap: 1rem;
+}
+
+.cred-editor-list {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.cred-editor-card {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.inline-add {
+  display: flex;
+  gap: 0.55rem;
+  align-items: center;
+}
+
+.inline-add .field-control {
+  flex: 1;
+}
+
 @media (max-width: 960px) {
   .field-grid-2 {
     grid-template-columns: 1fr;
@@ -1068,6 +1523,28 @@ select {
   .topbar {
     padding-left: 1.1rem;
     padding-right: 1.1rem;
+  }
+
+  .crew-card-grid,
+  .roles-layout,
+  .permission-grid,
+  .permission-preview,
+  .member-detail-grid,
+  .form-grid-2,
+  .form-grid-3 {
+    grid-template-columns: 1fr;
+  }
+
+  .member-hero-identity {
+    flex-direction: column;
+  }
+
+  .pending-invite-card {
+    flex-direction: column;
+  }
+
+  .pending-invite-actions {
+    justify-content: flex-start;
   }
 }
 

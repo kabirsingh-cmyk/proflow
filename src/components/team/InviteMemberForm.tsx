@@ -1,0 +1,147 @@
+"use client";
+
+import { FormEvent, useState, useTransition } from "react";
+import {
+  BUILT_IN_ROLES,
+  inviteMember,
+  type BuiltInRoleId,
+  type Crew,
+} from "@/lib/team";
+
+export function InviteMemberForm({
+  crews,
+  onClose,
+}: {
+  crews: Crew[];
+  onClose: () => void;
+}) {
+  const [email, setEmail] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [roleId, setRoleId] = useState<BuiltInRoleId>("crew_standard");
+  const [crewIds, setCrewIds] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  const inviteRoles = BUILT_IN_ROLES.filter((role) => role.id !== "owner");
+
+  function toggleCrew(crewId: string) {
+    setCrewIds((current) =>
+      current.includes(crewId)
+        ? current.filter((id) => id !== crewId)
+        : [...current, crewId],
+    );
+  }
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!email.trim()) {
+      setError("Email is required");
+      return;
+    }
+    startTransition(() => {
+      inviteMember({
+        email,
+        fullName,
+        roleId,
+        crewIds,
+      });
+      onClose();
+    });
+  }
+
+  return (
+    <div className="modal-backdrop" role="presentation" onClick={onClose}>
+      <div
+        className="modal-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="invite-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="panel-head panel-head-spread">
+          <div>
+            <h2 id="invite-title">Invite team member</h2>
+            <p>
+              Sends a stub invite locally. They&apos;ll finish phone and photo
+              when auth ships.
+            </p>
+          </div>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            Close
+          </button>
+        </div>
+
+        <form className="invite-form" onSubmit={onSubmit}>
+          <label className="field">
+            <span className="field-label">Email</span>
+            <input
+              className="field-control"
+              type="email"
+              required
+              value={email}
+              placeholder="tech@yourcompany.com"
+              onChange={(event) => setEmail(event.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span className="field-label">Full name</span>
+            <input
+              className="field-control"
+              value={fullName}
+              placeholder="Optional — they can set it later"
+              onChange={(event) => setFullName(event.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span className="field-label">Role</span>
+            <select
+              className="field-control"
+              value={roleId}
+              onChange={(event) =>
+                setRoleId(event.target.value as BuiltInRoleId)
+              }
+            >
+              {inviteRoles.map((role) => (
+                <option key={role.id} value={role.id}>
+                  {role.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="field">
+            <span className="field-label">Crews</span>
+            <div className="chip-row">
+              {crews.map((crew) => (
+                <button
+                  key={crew.id}
+                  type="button"
+                  className={`chip${crewIds.includes(crew.id) ? " is-selected" : ""}`}
+                  onClick={() => toggleCrew(crew.id)}
+                >
+                  <span
+                    className="crew-swatch crew-swatch-inline"
+                    style={{ background: crew.color }}
+                    aria-hidden="true"
+                  />
+                  {crew.name}
+                </button>
+              ))}
+            </div>
+            <span className="field-hint">
+              Optional now — you can assign crews after they join.
+            </span>
+          </div>
+          {error ? <p className="form-error">{error}</p> : null}
+          <div className="hero-actions">
+            <button type="submit" className="btn btn-primary" disabled={isPending}>
+              {isPending ? "Sending…" : "Send invite"}
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={onClose}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
