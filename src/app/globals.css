@@ -938,11 +938,47 @@ select {
 }
 
 .site-editor-sheet {
-  width: min(40rem, 100%);
+  width: min(42rem, 100%);
+  max-height: min(94vh, 58rem);
+  padding: 0.9rem 1.05rem 0.95rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.site-editor-sheet .modal-head {
+  margin-bottom: 0.65rem;
+  flex-shrink: 0;
 }
 
 .site-editor-form {
-  gap: 0.7rem;
+  gap: 0.5rem;
+  overflow: auto;
+  padding-right: 0.15rem;
+  flex: 1;
+  min-height: 0;
+}
+
+.site-editor-form .field-control,
+.site-editor-form .field-textarea {
+  padding-top: 0.42rem;
+  padding-bottom: 0.42rem;
+}
+
+.site-editor-form .field-textarea {
+  min-height: 2.45rem;
+}
+
+.site-editor-actions {
+  position: sticky;
+  bottom: 0;
+  padding-top: 0.55rem;
+  margin-top: 0.15rem;
+  background: linear-gradient(
+    180deg,
+    rgba(238, 245, 241, 0),
+    rgba(238, 245, 241, 0.95) 28%,
+    #eef5f1 55%
+  );
 }
 
 .site-editor-sub {
@@ -961,6 +997,12 @@ select {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.65rem;
+}
+
+.field-grid-4 {
+  display: grid;
+  grid-template-columns: 1.4fr 0.7fr 0.8fr 0.7fr;
+  gap: 0.55rem;
 }
 
 .site-role-row {
@@ -1070,6 +1112,7 @@ select {
   }
 
   .field-grid-3,
+  .field-grid-4,
   .site-role-row,
   .site-access-toggles,
   .site-editor-top {

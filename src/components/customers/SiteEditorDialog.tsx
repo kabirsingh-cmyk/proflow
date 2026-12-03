@@ -154,7 +154,7 @@ export function SiteEditorDialog({
             />
           </label>
 
-          <div className="field-grid-3">
+          <div className="field-grid-4">
             <label className="field">
               <span className="field-label">City</span>
               <input
@@ -179,16 +179,15 @@ export function SiteEditorDialog({
                 onChange={(event) => patch({ zip: event.target.value })}
               />
             </label>
+            <label className="field">
+              <span className="field-label">Country</span>
+              <input
+                className="field-control"
+                value={draft.country}
+                onChange={(event) => patch({ country: event.target.value })}
+              />
+            </label>
           </div>
-
-          <label className="field">
-            <span className="field-label">Country</span>
-            <input
-              className="field-control"
-              value={draft.country}
-              onChange={(event) => patch({ country: event.target.value })}
-            />
-          </label>
 
           <div className="site-role-row">
             <label className="check-row">
