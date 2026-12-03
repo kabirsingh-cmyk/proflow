@@ -18,7 +18,13 @@ import {
   RECURRENCE_LABELS,
   SITE_COORDS,
   emptyJob,
+  formatTime,
+  getScheduleSnapshot,
+  getServerScheduleSnapshot,
+  isGhostStatus,
   sortOrderForStartTime,
+  suggestStartTime,
+  subscribeSchedule,
   todayIsoDate,
   upsertJob,
   type Job,
@@ -62,6 +68,11 @@ export function JobWizard({ defaultDate }: Props) {
     subscribeTeam,
     getTeamSnapshot,
     getServerTeamSnapshot,
+  );
+  const schedule = useSyncExternalStore(
+    subscribeSchedule,
+    getScheduleSnapshot,
+    getServerScheduleSnapshot,
   );
   const hydrated = useSyncExternalStore(
     () => () => undefined,
@@ -132,6 +143,29 @@ export function JobWizard({ defaultDate }: Props) {
     );
     return inCrew.length ? inCrew : activeMembers;
   }, [activeMembers, crewId, teamState.crews]);
+
+  const selectedCrew = useMemo(
+    () => teamState.crews.find((crew) => crew.id === crewId),
+    [teamState.crews, crewId],
+  );
+
+  const crewDayJobs = useMemo(
+    () =>
+      schedule.jobs
+        .filter(
+          (job) =>
+            job.date === date &&
+            !isGhostStatus(job.status) &&
+            (crewId ? job.crewId === crewId : true),
+        )
+        .sort((a, b) => a.startTime.localeCompare(b.startTime)),
+    [schedule.jobs, date, crewId],
+  );
+
+  const suggestion = useMemo(
+    () => suggestStartTime(crewDayJobs, selectedCrew),
+    [crewDayJobs, selectedCrew],
+  );
 
   function pickCustomer(id: string) {
     setCustomerId(id);
@@ -468,6 +502,59 @@ export function JobWizard({ defaultDate }: Props) {
                 </select>
               </label>
             </div>
+
+            <div className="crew-day-coach panel settings-panel">
+              <div className="crew-day-coach-head">
+                <p className="field-label">
+                  {selectedCrew
+                    ? `${selectedCrew.name}'s day`
+                    : "Day occupancy"}
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-tiny"
+                  onClick={() => setStartTime(suggestion.time)}
+                >
+                  Use suggested
+                </button>
+              </div>
+              <p className="suggest-time-line">{suggestion.label}</p>
+              {suggestion.routeNote ? (
+                <p className="field-hint route-coach-note">
+                  {suggestion.routeNote}
+                </p>
+              ) : selectedCrew?.startLocation ? (
+                <p className="field-hint route-coach-note">
+                  Route from {selectedCrew.startLocation}
+                </p>
+              ) : (
+                <p className="field-hint route-coach-note">
+                  Pick a crew to see start-address route coaching.
+                </p>
+              )}
+              <div className="day-occupancy">
+                {crewDayJobs.length === 0 ? (
+                  <p className="body-copy">Nothing else booked this day{crewId ? " for this crew" : ""}.</p>
+                ) : (
+                  <ul className="occupancy-list">
+                    {crewDayJobs.map((job) => (
+                      <li key={job.id}>
+                        <strong>{formatTime(job.startTime)}</strong>
+                        <span>
+                          {job.kind === "assessment"
+                            ? "Assessment"
+                            : job.kind === "stop"
+                              ? "Stop"
+                              : "Job"}{" "}
+                          · {job.title}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+
             <label className="field">
               <span className="field-label">Notes</span>
               <textarea

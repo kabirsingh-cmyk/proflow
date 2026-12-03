@@ -2049,10 +2049,20 @@ textarea.field-control {
   color: var(--ink-soft);
 }
 
+.job-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  margin-top: 0.35rem;
+}
+
 .job-card-reorder {
   display: flex;
   gap: 0.35rem;
-  margin-top: 0.2rem;
+  margin-top: 0;
+  margin-left: auto;
 }
 
 .job-status,
@@ -2330,11 +2340,23 @@ textarea.field-control {
   gap: 0.5rem;
 }
 
+.day-progress-block {
+  display: grid;
+  gap: 0.15rem;
+  text-align: right;
+}
+
 .day-progress {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 650;
   letter-spacing: -0.02em;
+}
+
+.day-planned-finish {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
 }
 
 .day-split {
@@ -2579,6 +2601,13 @@ textarea.field-control {
   opacity: 0;
   color: var(--teal);
   font-size: 1.1rem;
+  appearance: none;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  width: 100%;
+  padding: 0;
+  font: inherit;
 }
 
 .week-grid-cell:hover .week-cell-add {
@@ -3168,6 +3197,40 @@ textarea.field-control {
   border: 1px dashed rgba(12, 31, 28, 0.2);
   background: rgba(255, 255, 255, 0.4);
   margin-bottom: 1rem;
+}
+
+.crew-day-coach {
+  margin: 0.85rem 0 1rem;
+  padding: 0.85rem 1rem;
+}
+
+.crew-day-coach-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.35rem;
+}
+
+.crew-day-coach .day-occupancy {
+  margin-bottom: 0;
+  margin-top: 0.55rem;
+}
+
+.suggest-time-line {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--teal);
+}
+
+.route-coach-note {
+  margin: 0.25rem 0 0;
+}
+
+.dispatch-service-chips {
+  margin-bottom: 0.5rem;
 }
 
 .occupancy-list {

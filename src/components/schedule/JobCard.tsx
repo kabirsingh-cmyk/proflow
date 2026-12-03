@@ -22,6 +22,7 @@ type Props = {
   compact?: boolean;
   onMoveUp?: () => void;
   onMoveDown?: () => void;
+  onComplete?: () => void;
 };
 
 export function JobCard({
@@ -32,6 +33,7 @@ export function JobCard({
   compact = false,
   onMoveUp,
   onMoveDown,
+  onComplete,
 }: Props) {
   const site = customer?.sites.find((item) => item.id === job.siteId);
   const customerLabel =
@@ -48,6 +50,11 @@ export function JobCard({
         : "No site";
   const ghost = isGhostStatus(job.status);
   const isAssessment = job.kind === "assessment";
+  const canComplete =
+    Boolean(onComplete) &&
+    !ghost &&
+    job.status !== "done" &&
+    job.kind !== "stop";
 
   return (
     <article
@@ -62,8 +69,12 @@ export function JobCard({
           {isAssessment ? (
             <span className="job-prio prio-assessment">Assessment</span>
           ) : null}
-          {job.onDemand ? <span className="job-prio prio-urgent">On demand</span> : null}
-          {(job.priority === "high" || job.priority === "urgent") && !job.onDemand && !isAssessment ? (
+          {job.onDemand ? (
+            <span className="job-prio prio-urgent">On demand</span>
+          ) : null}
+          {(job.priority === "high" || job.priority === "urgent") &&
+          !job.onDemand &&
+          !isAssessment ? (
             <span className={`job-prio ${priorityTone(job.priority)}`}>
               {job.priority}
             </span>
@@ -103,26 +114,39 @@ export function JobCard({
         )}
       </div>
 
-      {(onMoveUp || onMoveDown) && !ghost ? (
-        <div className="job-card-reorder">
-          <button
-            type="button"
-            className="btn btn-ghost btn-tiny"
-            onClick={onMoveUp}
-            disabled={!onMoveUp}
-            aria-label="Move earlier in route"
-          >
-            ↑
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-tiny"
-            onClick={onMoveDown}
-            disabled={!onMoveDown}
-            aria-label="Move later in route"
-          >
-            ↓
-          </button>
+      {(canComplete || onMoveUp || onMoveDown) && !ghost ? (
+        <div className="job-card-actions">
+          {canComplete ? (
+            <button
+              type="button"
+              className="btn btn-primary btn-tiny"
+              onClick={onComplete}
+            >
+              Complete
+            </button>
+          ) : null}
+          {(onMoveUp || onMoveDown) && !ghost ? (
+            <div className="job-card-reorder">
+              <button
+                type="button"
+                className="btn btn-ghost btn-tiny"
+                onClick={onMoveUp}
+                disabled={!onMoveUp}
+                aria-label="Move earlier in route"
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-tiny"
+                onClick={onMoveDown}
+                disabled={!onMoveDown}
+                aria-label="Move later in route"
+              >
+                ↓
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </article>

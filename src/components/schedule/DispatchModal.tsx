@@ -51,19 +51,29 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
   const [selected, setSelected] = useState<string[]>([]);
   const [visitDate, setVisitDate] = useState(() => todayIsoDate());
   const [crewId, setCrewId] = useState("");
-  const [step, setStep] = useState<"pick" | "done">("pick");
+  const [step, setStep] = useState<"services" | "pick" | "done">("services");
   const [dispatched, setDispatched] = useState(0);
   const [query, setQuery] = useState("");
+  const [serviceFilter, setServiceFilter] = useState<string>("");
 
   const customerById = useMemo(
     () => new Map(customers.customers.map((c) => [c.id, c])),
     [customers.customers],
   );
 
+  const services = useMemo(() => {
+    const set = new Set<string>();
+    for (const job of pool) {
+      if (job.service.trim()) set.add(job.service.trim());
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [pool]);
+
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return pool;
     return pool.filter((job) => {
+      if (serviceFilter && job.service.trim() !== serviceFilter) return false;
+      if (!q) return true;
       const customer = job.customerId
         ? customerById.get(job.customerId)
         : undefined;
@@ -72,7 +82,7 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [pool, query, customerById]);
+  }, [pool, query, customerById, serviceFilter]);
 
   function toggle(id: string) {
     setSelected((current) =>
@@ -90,6 +100,15 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
     setDispatched(selected.length);
     setStep("done");
   }
+
+  function resetToPick() {
+    setSelected([]);
+    setQuery("");
+    setServiceFilter("");
+    setStep(services.length > 1 ? "services" : "pick");
+  }
+
+  const pickStep = step === "pick" || (step === "services" && services.length <= 1);
 
   return (
     <div className="modal-backdrop" role="presentation" onClick={onClose}>
@@ -120,12 +139,16 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
               Visits landed on {visitDate}
               {crewId
                 ? ` for ${team.crews.find((c) => c.id === crewId)?.name || "crew"}`
-                : " (crew unassigned — assign from the day board)"}.
+                : " (crew unassigned — assign from the day board)"}
+              .
             </p>
             <div className="panel-actions">
               <Link href="/schedule" className="btn btn-primary" onClick={onClose}>
                 Open day board
               </Link>
+              <button type="button" className="btn btn-ghost" onClick={resetToPick}>
+                Dispatch more
+              </button>
               <button type="button" className="btn btn-ghost" onClick={onClose}>
                 Done
               </button>
@@ -157,8 +180,77 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
               </button>
             </div>
           </div>
-        ) : (
+        ) : step === "services" && services.length > 1 ? (
           <>
+            <p className="field-hint" style={{ marginBottom: "0.75rem" }}>
+              Pick services to narrow the on-demand pool, then choose jobs.
+            </p>
+            <div className="chip-row dispatch-service-chips">
+              <button
+                type="button"
+                className={`chip${serviceFilter === "" ? " is-selected" : ""}`}
+                onClick={() => {
+                  setServiceFilter("");
+                  setStep("pick");
+                }}
+              >
+                All services ({pool.length})
+              </button>
+              {services.map((service) => {
+                const count = pool.filter((j) => j.service.trim() === service).length;
+                return (
+                  <button
+                    key={service}
+                    type="button"
+                    className={`chip${serviceFilter === service ? " is-selected" : ""}`}
+                    onClick={() => {
+                      setServiceFilter(service);
+                      setStep("pick");
+                    }}
+                  >
+                    {service} ({count})
+                  </button>
+                );
+              })}
+            </div>
+            <div className="panel-actions form-actions">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setStep("pick")}
+              >
+                Continue
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  onClose();
+                  onNewJob?.();
+                }}
+              >
+                + New Job
+              </button>
+            </div>
+          </>
+        ) : pickStep ? (
+          <>
+            {services.length > 1 ? (
+              <div className="chip-row dispatch-service-chips" style={{ marginBottom: "0.75rem" }}>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-tiny"
+                  onClick={() => setStep("services")}
+                >
+                  ← Services
+                </button>
+                {serviceFilter ? (
+                  <span className="chip is-selected">{serviceFilter}</span>
+                ) : (
+                  <span className="field-hint">All services</span>
+                )}
+              </div>
+            ) : null}
             <div className="form-grid-3">
               <label className="field">
                 <span className="field-label">Visit date</span>
@@ -230,6 +322,7 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
                         <p className="field-hint">
                           {customer ? displayName(customer) : "No customer"}
                           {site ? ` · ${siteLabel(site)}` : ""}
+                          {` · ${job.service}`}
                           {` · ${formatTime(job.startTime)}`}
                           {job.priceCents != null
                             ? ` · ${formatMoney(job.priceCents)}`
@@ -242,6 +335,10 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
                 );
               })}
             </ul>
+
+            {!visible.length ? (
+              <p className="field-hint">No on-demand jobs match this filter.</p>
+            ) : null}
 
             <div className="panel-actions form-actions">
               <button
@@ -265,7 +362,7 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
               </button>
             </div>
           </>
-        )}
+        ) : null}
       </div>
     </div>
   );

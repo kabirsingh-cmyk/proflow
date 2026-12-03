@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { DispatchModal } from "@/components/schedule/DispatchModal";
+import { IntentChooser } from "@/components/schedule/IntentChooser";
 import { QuickCreate } from "@/components/schedule/QuickCreate";
 
 const NAV = [
@@ -19,6 +20,7 @@ const NAV = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [dispatchOpen, setDispatchOpen] = useState(false);
+  const [intentOpen, setIntentOpen] = useState(false);
 
   return (
     <div className="app-shell">
@@ -116,9 +118,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           onClose={() => setDispatchOpen(false)}
           onNewJob={() => {
             setDispatchOpen(false);
-            window.location.href = "/schedule/new";
+            setIntentOpen(true);
           }}
         />
+      ) : null}
+      {intentOpen ? (
+        <IntentChooser onClose={() => setIntentOpen(false)} />
       ) : null}
     </div>
   );

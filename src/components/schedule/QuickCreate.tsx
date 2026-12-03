@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { DispatchModal } from "@/components/schedule/DispatchModal";
+import { IntentChooser } from "@/components/schedule/IntentChooser";
 
 type Sheet = "menu" | "intent" | "dispatch" | null;
 
@@ -21,7 +22,11 @@ export function QuickCreate() {
       </button>
 
       {sheet === "menu" ? (
-        <div className="modal-backdrop" role="presentation" onClick={() => setSheet(null)}>
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={() => setSheet(null)}
+        >
           <div
             className="modal-sheet quick-create-sheet"
             role="dialog"
@@ -80,84 +85,10 @@ export function QuickCreate() {
       ) : null}
 
       {sheet === "intent" ? (
-        <div className="modal-backdrop" role="presentation" onClick={() => setSheet(null)}>
-          <div
-            className="modal-sheet"
-            role="dialog"
-            aria-labelledby="intent-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <header className="modal-head">
-              <div>
-                <p className="section-kicker">New Job</p>
-                <h2 id="intent-title" className="panel-title">
-                  What would you like to do?
-                </h2>
-              </div>
-              <button
-                type="button"
-                className="btn btn-ghost btn-tiny"
-                onClick={() => setSheet(null)}
-              >
-                Close
-              </button>
-            </header>
-            <p className="field-hint intent-lede">
-              Schedule work you&apos;ve priced, visit the property first, or send
-              a quote.
-            </p>
-            <div className="intent-list">
-              <Link
-                href="/schedule/new"
-                className="intent-card intent-job"
-                onClick={() => setSheet(null)}
-              >
-                <span className="intent-icon" aria-hidden>
-                  ▣
-                </span>
-                <strong>Schedule a Job</strong>
-                <span>
-                  I have a price and just need to schedule the work.
-                </span>
-              </Link>
-              <Link
-                href="/assessments/new"
-                className="intent-card intent-visit"
-                onClick={() => setSheet(null)}
-              >
-                <span className="intent-icon" aria-hidden>
-                  ⌕
-                </span>
-                <strong>Visit the Property First</strong>
-                <span>
-                  I need to see the property — or get photos from the customer —
-                  before pricing.
-                </span>
-              </Link>
-              <Link
-                href="/quotes/new"
-                className="intent-card intent-quote"
-                onClick={() => setSheet(null)}
-              >
-                <span className="intent-icon" aria-hidden>
-                  $
-                </span>
-                <strong>Send a Quote</strong>
-                <span>
-                  I&apos;m ready to send the customer a quote for them to approve
-                  the work.
-                </span>
-              </Link>
-            </div>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => setSheet("menu")}
-            >
-              Back
-            </button>
-          </div>
-        </div>
+        <IntentChooser
+          onClose={() => setSheet(null)}
+          onBack={() => setSheet("menu")}
+        />
       ) : null}
 
       {sheet === "dispatch" ? (
