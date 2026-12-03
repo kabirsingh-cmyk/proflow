@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { AskForPhotos } from "@/components/assessments/AskForPhotos";
 
 type Props = {
@@ -6,5 +7,9 @@ type Props = {
 
 export default async function AskForPhotosRoute({ params }: Props) {
   const { id } = await params;
-  return <AskForPhotos assessmentId={id} />;
+  return (
+    <Suspense fallback={<div className="profile-page settings-page is-ready" />}>
+      <AskForPhotos assessmentId={id} />
+    </Suspense>
+  );
 }

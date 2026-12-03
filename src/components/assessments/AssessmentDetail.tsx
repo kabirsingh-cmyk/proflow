@@ -18,6 +18,7 @@ import {
   displayName,
   getCustomersSnapshot,
   getServerCustomersSnapshot,
+  personName,
   siteLabel,
   subscribeCustomers,
 } from "@/lib/customers";
@@ -325,7 +326,7 @@ export function AssessmentDetail({ assessmentId }: Props) {
           >
             <header className="modal-head">
               <h2 id="confirm-visit-title" className="panel-title">
-                Confirm with {displayName(customer).split("·")[0].trim()}?
+                Confirm with {personName(customer) || displayName(customer)}?
               </h2>
               <button
                 type="button"
@@ -339,7 +340,7 @@ export function AssessmentDetail({ assessmentId }: Props) {
               Optional SMS stub — copy the confirmation or skip for now.
             </p>
             <pre className="sms-preview">
-              {`Hi ${displayName(customer).split(" ")[0]} — you're booked for an assessment${
+              {`Hi ${(personName(customer).split(" ")[0] || "there")} — you're booked for an assessment${
                 assessment.visitDate
                   ? ` on ${formatDayHeading(assessment.visitDate)}`
                   : ""
@@ -354,7 +355,7 @@ export function AssessmentDetail({ assessmentId }: Props) {
                 type="button"
                 className="btn btn-primary"
                 onClick={async () => {
-                  const text = `Hi ${displayName(customer).split(" ")[0]} — you're booked for an assessment${
+                  const text = `Hi ${(personName(customer).split(" ")[0] || "there")} — you're booked for an assessment${
                     assessment.visitDate
                       ? ` on ${formatDayHeading(assessment.visitDate)}`
                       : ""
