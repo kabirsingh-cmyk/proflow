@@ -9,17 +9,41 @@ export type SortKey =
   | "z_a"
   | "highest_unpaid";
 
+/** Typed nickname — ProBase bakes type into the name; Proflow keeps it separate. */
+export type SiteKind =
+  | "residence"
+  | "condo"
+  | "rental"
+  | "commercial"
+  | "retail"
+  | "other";
+
+export const SITE_KINDS: { value: SiteKind; label: string }[] = [
+  { value: "residence", label: "Residence" },
+  { value: "condo", label: "Condo" },
+  { value: "rental", label: "Rental" },
+  { value: "commercial", label: "Commercial" },
+  { value: "retail", label: "Retail" },
+  { value: "other", label: "Other" },
+];
+
 /** Service / job location — vertical-agnostic (home, facility, campus, etc.). */
 export type Site = {
   id: string;
   name: string;
+  kind: SiteKind;
   line1: string;
   line2: string;
   city: string;
   state: string;
   zip: string;
   country: string;
+  /** Default site for wizards / list previews. Only one per customer. */
+  isPrimary: boolean;
+  /** Billing address for invoices. Only one per customer. */
   isBilling: boolean;
+  lockedGate: boolean;
+  dogOnSite: boolean;
   /** Freeform access, hazards, codes, pets, dock hours — not trade-specific fields. */
   accessNotes: string;
   note: string;
@@ -117,13 +141,120 @@ export function formatShortDate(iso: string | null): string {
   }
 }
 
-export function siteLabel(site: Site): string {
-  const title = site.name.trim();
+export function siteKindLabel(kind: SiteKind): string {
+  return SITE_KINDS.find((item) => item.value === kind)?.label ?? "Other";
+}
+
+export function siteTitle(site: Site): string {
+  const name = site.name.trim() || "Untitled site";
+  if (site.kind === "other") return name;
+  return `${name} — ${siteKindLabel(site.kind)}`;
+}
+
+export function siteAddress(site: Site): string {
   const street = [site.line1, site.line2].filter(Boolean).join(", ");
   const cityLine = [site.city, site.state, site.zip].filter(Boolean).join(" ");
-  const address = [street, cityLine].filter(Boolean).join(" · ");
-  if (title && address) return `${title} · ${address}`;
+  return [street, cityLine].filter(Boolean).join(", ") || "No address";
+}
+
+export function siteLabel(site: Site): string {
+  const title = siteTitle(site);
+  const address = siteAddress(site);
+  if (title && address && address !== "No address") return `${title} · ${address}`;
   return title || address || "No address";
+}
+
+export function primarySite(sites: Site[]): Site | null {
+  if (sites.length === 0) return null;
+  return sites.find((site) => site.isPrimary) ?? sites[0] ?? null;
+}
+
+export function billingSite(sites: Site[]): Site | null {
+  if (sites.length === 0) return null;
+  return sites.find((site) => site.isBilling) ?? primarySite(sites);
+}
+
+/** Ensure exactly one primary and one billing when sites exist. */
+export function normalizeSiteRoles(sites: Site[]): Site[] {
+  if (sites.length === 0) return sites;
+  let primaryIndex = sites.findIndex((site) => site.isPrimary);
+  if (primaryIndex < 0) primaryIndex = 0;
+  let billingIndex = sites.findIndex((site) => site.isBilling);
+  if (billingIndex < 0) billingIndex = primaryIndex;
+  return sites.map((site, index) => ({
+    ...site,
+    isPrimary: index === primaryIndex,
+    isBilling: index === billingIndex,
+  }));
+}
+
+export function reorderSites(
+  sites: Site[],
+  fromIndex: number,
+  toIndex: number,
+): Site[] {
+  if (
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= sites.length ||
+    toIndex >= sites.length ||
+    fromIndex === toIndex
+  ) {
+    return sites;
+  }
+  const next = [...sites];
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  return next;
+}
+
+export function setSiteAsPrimary(sites: Site[], siteId: string): Site[] {
+  if (!sites.some((site) => site.id === siteId)) return sites;
+  return sites.map((site) => ({
+    ...site,
+    isPrimary: site.id === siteId,
+  }));
+}
+
+export function setSiteAsBilling(sites: Site[], siteId: string): Site[] {
+  if (!sites.some((site) => site.id === siteId)) return sites;
+  return sites.map((site) => ({
+    ...site,
+    isBilling: site.id === siteId,
+  }));
+}
+
+export function inferSiteKind(raw: {
+  name?: string;
+  kind?: unknown;
+  customerType?: CustomerType;
+}): SiteKind {
+  if (
+    typeof raw.kind === "string" &&
+    SITE_KINDS.some((item) => item.value === raw.kind)
+  ) {
+    return raw.kind as SiteKind;
+  }
+  const name = (raw.name ?? "").toLowerCase();
+  if (/\bcondo\b|\bapartment\b|\bapt\b/.test(name)) return "condo";
+  if (/\brental\b|\blease\b/.test(name)) return "rental";
+  if (/\bretail\b|\bstorefront\b|\bshop\b/.test(name)) return "retail";
+  if (/\boffice\b|\bcommercial\b|\bcampus\b|\bfacilit/.test(name)) {
+    return "commercial";
+  }
+  if (/\bhome\b|\bresidence\b|\bhouse\b|\bprimary\b/.test(name)) {
+    return "residence";
+  }
+  return raw.customerType === "commercial" ? "commercial" : "residence";
+}
+
+export function siteAccessSummary(site: Site): string {
+  const bits = [
+    site.lockedGate ? "Locked gate" : null,
+    site.dogOnSite ? "Dog on site" : null,
+    site.accessNotes.trim() || null,
+  ].filter(Boolean);
+  return bits.join(" · ");
 }
 
 /** Tags suggested from customer type + the workspace's industries. */
@@ -180,15 +311,36 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
     sites: [
       {
         id: "site-chen-1",
-        name: "Home",
+        name: "Primary Residence",
+        kind: "residence",
         line1: "412 Valencia St",
         line2: "",
         city: "San Francisco",
         state: "CA",
         zip: "94103",
         country: "US",
+        isPrimary: true,
         isBilling: true,
+        lockedGate: false,
+        dogOnSite: true,
         accessNotes: "Side-street parking. Friendly dog (Nori) in yard.",
+        note: "",
+      },
+      {
+        id: "site-chen-2",
+        name: "Mission Condo",
+        kind: "condo",
+        line1: "888 Capp St",
+        line2: "Unit 4B",
+        city: "San Francisco",
+        state: "CA",
+        zip: "94110",
+        country: "US",
+        isPrimary: false,
+        isBilling: false,
+        lockedGate: true,
+        dogOnSite: false,
+        accessNotes: "Callbox #412. Elevator freight only after 9a.",
         note: "",
       },
     ],
@@ -224,29 +376,54 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
     sites: [
       {
         id: "site-ortiz-1",
-        name: "Telegraph office",
+        name: "Telegraph Office",
+        kind: "commercial",
         line1: "88 Telegraph Ave",
         line2: "Unit B",
         city: "Oakland",
         state: "CA",
         zip: "94609",
         country: "US",
+        isPrimary: true,
         isBilling: true,
+        lockedGate: true,
+        dogOnSite: false,
         accessNotes: "Lobby after 6pm — code 4421#",
         note: "",
       },
       {
         id: "site-ortiz-2",
-        name: "Broadway retail",
+        name: "Broadway Frontage",
+        kind: "retail",
         line1: "1200 Broadway",
         line2: "",
         city: "Oakland",
         state: "CA",
         zip: "94612",
         country: "US",
+        isPrimary: false,
         isBilling: false,
+        lockedGate: false,
+        dogOnSite: false,
         accessNotes: "Dock hours 7a–3p. Frontage work only.",
         note: "",
+      },
+      {
+        id: "site-ortiz-3",
+        name: "Lake Merritt Rental",
+        kind: "rental",
+        line1: "401 Lakeside Dr",
+        line2: "",
+        city: "Oakland",
+        state: "CA",
+        zip: "94612",
+        country: "US",
+        isPrimary: false,
+        isBilling: false,
+        lockedGate: false,
+        dogOnSite: true,
+        accessNotes: "Tenant dogs in courtyard — knock first.",
+        note: "Quarterly exterior wash",
       },
     ],
     notes: [],
@@ -273,16 +450,37 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
     sites: [
       {
         id: "site-nguyen-1",
-        name: "Menlo campus",
+        name: "Menlo Campus",
+        kind: "commercial",
         line1: "77 Willow Rd",
         line2: "",
         city: "Menlo Park",
         state: "CA",
         zip: "94025",
         country: "US",
+        isPrimary: true,
         isBilling: true,
+        lockedGate: false,
+        dogOnSite: false,
         accessNotes: "Check in at facilities desk.",
         note: "Wants quote for exterior refresh",
+      },
+      {
+        id: "site-nguyen-2",
+        name: "Redwood Retail Wing",
+        kind: "retail",
+        line1: "900 El Camino Real",
+        line2: "Suite 12",
+        city: "Redwood City",
+        state: "CA",
+        zip: "94063",
+        country: "US",
+        isPrimary: false,
+        isBilling: false,
+        lockedGate: true,
+        dogOnSite: false,
+        accessNotes: "Service alley gate — ask for Linh.",
+        note: "",
       },
     ],
     notes: [
@@ -305,41 +503,49 @@ let cachedState: CustomersState = {
   updatedAt: null,
 };
 
-function migrateSite(raw: Record<string, unknown>): Site {
-  const accessParts = [
+function migrateSite(
+  raw: Record<string, unknown>,
+  customerType: CustomerType,
+  index: number,
+): Site {
+  const name = typeof raw.name === "string" ? raw.name : "";
+  const lockedGate = Boolean(raw.lockedGate);
+  const dogOnSite = Boolean(raw.dogOnSite ?? raw.dogOnProperty);
+  const leftoverAccess = [
     typeof raw.accessNotes === "string" ? raw.accessNotes : "",
-    raw.lockedGate && typeof raw.gateNotes === "string"
-      ? `Gate: ${raw.gateNotes}`
-      : raw.lockedGate
-        ? "Locked gate"
-        : "",
-    raw.dogOnProperty && typeof raw.dogNotes === "string"
-      ? `Dog: ${raw.dogNotes}`
-      : raw.dogOnProperty
-        ? "Dog on site"
-        : "",
+    lockedGate && typeof raw.gateNotes === "string" ? `Gate: ${raw.gateNotes}` : "",
+    dogOnSite && typeof raw.dogNotes === "string" ? `Dog: ${raw.dogNotes}` : "",
     typeof raw.lawnSize === "string" && raw.lawnSize
       ? `Lawn size: ${raw.lawnSize}`
       : "",
-  ].filter(Boolean);
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return {
     id: typeof raw.id === "string" ? raw.id : id("site"),
-    name: typeof raw.name === "string" ? raw.name : "",
+    name,
+    kind: inferSiteKind({ name, kind: raw.kind, customerType }),
     line1: typeof raw.line1 === "string" ? raw.line1 : "",
     line2: typeof raw.line2 === "string" ? raw.line2 : "",
     city: typeof raw.city === "string" ? raw.city : "",
     state: typeof raw.state === "string" ? raw.state : "",
     zip: typeof raw.zip === "string" ? raw.zip : "",
     country: typeof raw.country === "string" ? raw.country : "US",
-    isBilling: Boolean(raw.isBilling),
-    accessNotes: accessParts.join(" · "),
+    isPrimary: Boolean(raw.isPrimary) || index === 0,
+    isBilling: Boolean(raw.isBilling) || index === 0,
+    lockedGate,
+    dogOnSite,
+    accessNotes: leftoverAccess,
     note: typeof raw.note === "string" ? raw.note : "",
   };
 }
 
 function migrateCustomer(raw: Record<string, unknown>): Customer {
-  const sitesRaw = (raw.sites ?? raw.properties ?? []) as Record<string, unknown>[];
+  const sitesRaw = (raw.sites ?? raw.properties ?? []) as Record<
+    string,
+    unknown
+  >[];
   const notesRaw = (raw.notes ?? []) as Record<string, unknown>[];
   const customerType: CustomerType =
     raw.customerType === "commercial" ? "commercial" : "residential";
@@ -364,7 +570,9 @@ function migrateCustomer(raw: Record<string, unknown>): Customer {
     lastVisitAt: typeof raw.lastVisitAt === "string" ? raw.lastVisitAt : null,
     nextVisitAt: typeof raw.nextVisitAt === "string" ? raw.nextVisitAt : null,
     unpaidCents: typeof raw.unpaidCents === "number" ? raw.unpaidCents : 0,
-    sites: sitesRaw.map(migrateSite),
+    sites: normalizeSiteRoles(
+      sitesRaw.map((site, index) => migrateSite(site, customerType, index)),
+    ),
     notes: notesRaw.map((note) => ({
       id: typeof note.id === "string" ? note.id : id("note"),
       body: typeof note.body === "string" ? note.body : "",
@@ -449,10 +657,14 @@ function writeState(customers: Customer[]): CustomersState {
 
 export function upsertCustomer(customer: Customer): CustomersState {
   const { customers } = getCustomersSnapshot();
-  const index = customers.findIndex((item) => item.id === customer.id);
+  const normalized: Customer = {
+    ...customer,
+    sites: normalizeSiteRoles(customer.sites),
+  };
+  const index = customers.findIndex((item) => item.id === normalized.id);
   const next = [...customers];
-  if (index >= 0) next[index] = customer;
-  else next.unshift(customer);
+  if (index >= 0) next[index] = normalized;
+  else next.unshift(normalized);
   return writeState(next);
 }
 
@@ -472,17 +684,29 @@ export function addCustomersBulk(newCustomers: Customer[]): CustomersState {
   return writeState([...newCustomers, ...customers]);
 }
 
-export function emptySite(isBilling = true): Site {
+export function emptySite(
+  options: {
+    isBilling?: boolean;
+    isPrimary?: boolean;
+    kind?: SiteKind;
+  } = {},
+): Site {
+  const isBilling = options.isBilling ?? true;
+  const isPrimary = options.isPrimary ?? isBilling;
   return {
     id: id("site"),
     name: "",
+    kind: options.kind ?? "residence",
     line1: "",
     line2: "",
     city: "",
     state: "",
     zip: "",
     country: "US",
+    isPrimary,
     isBilling,
+    lockedGate: false,
+    dogOnSite: false,
     accessNotes: "",
     note: "",
   };
@@ -561,12 +785,15 @@ export function filterCustomers(
       ...customer.tags,
       ...customer.sites.flatMap((site) => [
         site.name,
+        siteKindLabel(site.kind),
         site.line1,
         site.line2,
         site.city,
         site.state,
         site.zip,
         siteLabel(site),
+        site.lockedGate ? "locked gate" : "",
+        site.dogOnSite ? "dog" : "",
       ]),
     ]
       .join(" ")
@@ -762,7 +989,11 @@ export function csvRowsToCustomers(
     customer.createdAt = now;
     customer.updatedAt = now;
     if (row.line1 || row.city || row.state || row.zip) {
-      const site = emptySite(true);
+      const site = emptySite({
+        isBilling: true,
+        isPrimary: true,
+        kind: row.customerType === "commercial" ? "commercial" : "residence",
+      });
       site.line1 = row.line1;
       site.city = row.city;
       site.state = row.state;

@@ -3,11 +3,14 @@
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
+import { SitePickerList } from "@/components/customers/SitePickerList";
 import {
   displayName,
   getCustomersSnapshot,
   getServerCustomersSnapshot,
+  primarySite,
   siteLabel,
+  siteTitle,
   subscribeCustomers,
   type Customer,
 } from "@/lib/customers";
@@ -133,7 +136,7 @@ export function JobWizard({ defaultDate }: Props) {
   function pickCustomer(id: string) {
     setCustomerId(id);
     const customer = customers.find((item) => item.id === id);
-    setSiteId(customer?.sites[0]?.id || null);
+    setSiteId(primarySite(customer?.sites ?? [])?.id || null);
     setError(null);
     setStep(1);
   }
@@ -269,9 +272,9 @@ export function JobWizard({ defaultDate }: Props) {
                     <strong>{displayName(customer)}</strong>
                     <span>
                       {customer.phone || customer.email || "No contact"}
-                      {customer.sites[0]
-                        ? ` · ${siteLabel(customer.sites[0])}`
-                        : ""}
+                      {customer.sites.length
+                        ? ` · ${customer.sites.length} site${customer.sites.length === 1 ? "" : "s"} · ${siteTitle(primarySite(customer.sites)!)}`
+                        : " · No sites yet"}
                     </span>
                   </button>
                 </li>
@@ -287,30 +290,29 @@ export function JobWizard({ defaultDate }: Props) {
           <>
             <h2 className="panel-title">Which site?</h2>
             <p className="field-hint">
-              For {selectedCustomer ? displayName(selectedCustomer) : "…"}{" "}
+              For {selectedCustomer ? displayName(selectedCustomer) : "…"}
+              {selectedCustomer?.sites.length
+                ? ` · ${selectedCustomer.sites.length} site${selectedCustomer.sites.length === 1 ? "" : "s"}`
+                : ""}{" "}
               <button type="button" className="text-link" onClick={() => setStep(0)}>
                 Change
               </button>
             </p>
-            <ul className="wizard-pick-list">
-              {selectedCustomer?.sites.map((site) => (
-                <li key={site.id}>
-                  <button
-                    type="button"
-                    className={`wizard-pick${siteId === site.id ? " is-selected" : ""}`}
-                    onClick={() => {
-                      setSiteId(site.id);
-                      setError(null);
-                    }}
-                  >
-                    <strong>{site.name || "Site"}</strong>
-                    <span>{siteLabel(site)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {!selectedCustomer?.sites.length ? (
-              <p className="form-error">This customer has no sites yet.</p>
+            <SitePickerList
+              sites={selectedCustomer?.sites ?? []}
+              selectedId={siteId}
+              onSelect={(id) => {
+                setSiteId(id);
+                setError(null);
+              }}
+            />
+            {selectedCustomer ? (
+              <Link
+                href={`/customers/${selectedCustomer.id}`}
+                className="btn btn-ghost"
+              >
+                Manage sites
+              </Link>
             ) : null}
           </>
         ) : null}

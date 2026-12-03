@@ -2,18 +2,28 @@
 
 import { FormEvent, useMemo, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { SiteEditorDialog } from "@/components/customers/SiteEditorDialog";
 import { TagsEditor } from "@/components/customers/TagsEditor";
 import {
   emptyCustomer,
   emptySite,
   formatPhone,
   mergeSuggestedTags,
+  normalizeSiteRoles,
+  reorderSites,
+  setSiteAsBilling,
+  setSiteAsPrimary,
+  siteAccessSummary,
+  siteAddress,
+  siteKindLabel,
+  siteTitle,
   suggestedTagsFor,
   upsertCustomer,
   type ContactPreference,
   type Customer,
   type CustomerType,
   type DeliveryPreference,
+  type Site,
 } from "@/lib/customers";
 import {
   getServerSettingsSnapshot,
@@ -39,25 +49,30 @@ export function CustomerForm({
   const [draft, setDraft] = useState<Customer>(
     initial ?? {
       ...emptyCustomer(industries),
-      sites: [emptySite(true)],
+      sites: [emptySite({ isBilling: true, isPrimary: true })],
     },
   );
   const [includeSite, setIncludeSite] = useState((initial?.sites.length ?? 1) > 0);
   const [customerNote, setCustomerNote] = useState("");
-  const [siteNote, setSiteNote] = useState(initial?.sites[0]?.note ?? "");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingSiteId, setEditingSiteId] = useState<string | null>(null);
 
-  const site = draft.sites[0] ?? emptySite(true);
+  const createSite = draft.sites[0] ?? emptySite({ isBilling: true, isPrimary: true });
   const suggestions = useMemo(
     () => suggestedTagsFor(draft.customerType, industries),
     [draft.customerType, industries],
   );
+  const editingSite =
+    editingSiteId == null
+      ? null
+      : (draft.sites.find((site) => site.id === editingSiteId) ?? null);
 
-  function patchSite(patch: Partial<typeof site>) {
+  function patchCreateSite(patch: Partial<Site>) {
     setDraft((current) => ({
       ...current,
-      sites: [{ ...site, ...patch }],
+      sites: [{ ...createSite, ...patch }],
     }));
   }
 
@@ -76,6 +91,48 @@ export function CustomerForm({
     }));
   }
 
+  function openCreateSite() {
+    setEditingSiteId(null);
+    setEditorOpen(true);
+  }
+
+  function openEditSite(siteId: string) {
+    setEditingSiteId(siteId);
+    setEditorOpen(true);
+  }
+
+  function applySites(sites: Site[]) {
+    setDraft((current) => ({
+      ...current,
+      sites: normalizeSiteRoles(sites),
+    }));
+  }
+
+  function handleSaveSite(site: Site) {
+    const exists = draft.sites.some((item) => item.id === site.id);
+    let nextSites = exists
+      ? draft.sites.map((item) => (item.id === site.id ? site : item))
+      : [...draft.sites, site];
+    if (site.isPrimary) nextSites = setSiteAsPrimary(nextSites, site.id);
+    if (site.isBilling) nextSites = setSiteAsBilling(nextSites, site.id);
+    applySites(nextSites);
+    setEditorOpen(false);
+    setEditingSiteId(null);
+  }
+
+  function handleDeleteSite() {
+    if (!editingSiteId) return;
+    applySites(draft.sites.filter((site) => site.id !== editingSiteId));
+    setEditorOpen(false);
+    setEditingSiteId(null);
+  }
+
+  function moveSite(index: number, direction: -1 | 1) {
+    const target = index + direction;
+    if (target < 0 || target >= draft.sites.length) return;
+    applySites(reorderSites(draft.sites, index, target));
+  }
+
   function onSubmit(event: FormEvent, createAnother: boolean) {
     event.preventDefault();
     if (
@@ -89,6 +146,24 @@ export function CustomerForm({
 
     startTransition(() => {
       const now = new Date().toISOString();
+      const sitesForCreate = includeSite
+        ? normalizeSiteRoles([
+            {
+              ...createSite,
+              name: createSite.name.trim() || siteKindLabel(createSite.kind),
+              line1: createSite.line1.trim(),
+              line2: createSite.line2.trim(),
+              city: createSite.city.trim(),
+              state: createSite.state.trim(),
+              zip: createSite.zip.trim(),
+              accessNotes: createSite.accessNotes.trim(),
+              note: createSite.note.trim(),
+              isPrimary: true,
+              isBilling: true,
+            },
+          ])
+        : [];
+
       const next: Customer = {
         ...draft,
         companyName: draft.companyName.trim(),
@@ -99,23 +174,10 @@ export function CustomerForm({
         tags: draft.tags,
         updatedAt: now,
         createdAt: mode === "create" ? now : draft.createdAt,
-        sites: includeSite
-          ? [
-              {
-                ...site,
-                note: siteNote.trim(),
-                name: site.name.trim(),
-                line1: site.line1.trim(),
-                line2: site.line2.trim(),
-                city: site.city.trim(),
-                state: site.state.trim(),
-                zip: site.zip.trim(),
-                accessNotes: site.accessNotes.trim(),
-              },
-            ]
-          : mode === "edit"
-            ? draft.sites
-            : [],
+        sites:
+          mode === "create"
+            ? sitesForCreate
+            : normalizeSiteRoles(draft.sites),
         notes:
           mode === "create" && customerNote.trim()
             ? [
@@ -132,9 +194,11 @@ export function CustomerForm({
 
       upsertCustomer(next);
       if (createAnother) {
-        setDraft({ ...emptyCustomer(industries), sites: [emptySite(true)] });
+        setDraft({
+          ...emptyCustomer(industries),
+          sites: [emptySite({ isBilling: true, isPrimary: true })],
+        });
         setCustomerNote("");
-        setSiteNote("");
         setIncludeSite(true);
         setError(null);
         return;
@@ -311,7 +375,8 @@ export function CustomerForm({
             <div>
               <p className="toggle-label">Also create a site</p>
               <p className="toggle-desc">
-                Job location — home, facility, campus, or jobsite.
+                Job location with typed nickname — Residence, Condo, Rental,
+                Commercial, or Retail.
               </p>
             </div>
             <button
@@ -326,77 +391,132 @@ export function CustomerForm({
           </div>
 
           {includeSite ? (
-            <div className="fields fields-tight">
+            <div className="fields fields-tight site-create-inline">
+              <div className="field">
+                <span className="field-label">Type</span>
+                <div className="chip-row site-kind-row">
+                  {(
+                    [
+                      "residence",
+                      "condo",
+                      "rental",
+                      "commercial",
+                      "retail",
+                      "other",
+                    ] as const
+                  ).map((kind) => (
+                    <button
+                      key={kind}
+                      type="button"
+                      className={`chip${createSite.kind === kind ? " is-selected" : ""}`}
+                      onClick={() => patchCreateSite({ kind })}
+                    >
+                      {siteKindLabel(kind)}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <label className="field">
-                <span className="field-label">Site name</span>
+                <span className="field-label">Nickname</span>
                 <input
                   className="field-control"
-                  value={site.name}
-                  placeholder="HQ · Building A · Home"
-                  onChange={(event) => patchSite({ name: event.target.value })}
+                  value={createSite.name}
+                  placeholder="Primary Residence · HQ · Unit B"
+                  onChange={(event) =>
+                    patchCreateSite({ name: event.target.value })
+                  }
                 />
               </label>
               <label className="field">
                 <span className="field-label">Address line 1</span>
                 <input
                   className="field-control"
-                  value={site.line1}
-                  onChange={(event) => patchSite({ line1: event.target.value })}
+                  value={createSite.line1}
+                  onChange={(event) =>
+                    patchCreateSite({ line1: event.target.value })
+                  }
                 />
               </label>
-              <label className="field">
-                <span className="field-label">Address line 2</span>
-                <input
-                  className="field-control"
-                  value={site.line2}
-                  onChange={(event) => patchSite({ line2: event.target.value })}
-                />
-              </label>
-              <div className="field-grid-2">
+              <div className="field-grid-3">
                 <label className="field">
                   <span className="field-label">City</span>
                   <input
                     className="field-control"
-                    value={site.city}
-                    onChange={(event) => patchSite({ city: event.target.value })}
+                    value={createSite.city}
+                    onChange={(event) =>
+                      patchCreateSite({ city: event.target.value })
+                    }
                   />
                 </label>
                 <label className="field">
                   <span className="field-label">State</span>
                   <input
                     className="field-control"
-                    value={site.state}
-                    onChange={(event) => patchSite({ state: event.target.value })}
+                    value={createSite.state}
+                    onChange={(event) =>
+                      patchCreateSite({ state: event.target.value })
+                    }
+                  />
+                </label>
+                <label className="field">
+                  <span className="field-label">ZIP</span>
+                  <input
+                    className="field-control"
+                    value={createSite.zip}
+                    onChange={(event) =>
+                      patchCreateSite({ zip: event.target.value })
+                    }
                   />
                 </label>
               </div>
-              <label className="field">
-                <span className="field-label">ZIP</span>
-                <input
-                  className="field-control"
-                  value={site.zip}
-                  onChange={(event) => patchSite({ zip: event.target.value })}
-                />
-              </label>
+              <div className="site-access-toggles">
+                <div className="toggle-row site-toggle">
+                  <div>
+                    <p className="toggle-label">Locked gate</p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={createSite.lockedGate}
+                    className={`toggle${createSite.lockedGate ? " is-on" : ""}`}
+                    onClick={() =>
+                      patchCreateSite({ lockedGate: !createSite.lockedGate })
+                    }
+                  >
+                    <span className="toggle-knob">
+                      {createSite.lockedGate ? "✓" : "✕"}
+                    </span>
+                  </button>
+                </div>
+                <div className="toggle-row site-toggle">
+                  <div>
+                    <p className="toggle-label">Dog on site</p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={createSite.dogOnSite}
+                    className={`toggle${createSite.dogOnSite ? " is-on" : ""}`}
+                    onClick={() =>
+                      patchCreateSite({ dogOnSite: !createSite.dogOnSite })
+                    }
+                  >
+                    <span className="toggle-knob">
+                      {createSite.dogOnSite ? "✓" : "✕"}
+                    </span>
+                  </button>
+                </div>
+              </div>
               <label className="field">
                 <span className="field-label">Access &amp; hazards</span>
                 <textarea
                   className="field-control field-textarea"
-                  rows={3}
-                  value={site.accessNotes}
-                  placeholder="Gate codes, dock hours, pets, PPE, who to check in with…"
+                  rows={2}
+                  value={createSite.accessNotes}
+                  placeholder="Gate codes, dock hours, pets, PPE…"
                   onChange={(event) =>
-                    patchSite({ accessNotes: event.target.value })
+                    patchCreateSite({ accessNotes: event.target.value })
                   }
-                />
-              </label>
-              <label className="field">
-                <span className="field-label">Note about this site</span>
-                <textarea
-                  className="field-control field-textarea"
-                  rows={3}
-                  value={siteNote}
-                  onChange={(event) => setSiteNote(event.target.value)}
                 />
               </label>
             </div>
@@ -406,18 +526,15 @@ export function CustomerForm({
         <section className="panel settings-panel">
           <div className="panel-head panel-head-spread">
             <div>
-              <h2>Sites</h2>
-              <p>Edit existing job locations or add another.</p>
+              <h2>
+                Sites <span className="count-pill">{draft.sites.length}</span>
+              </h2>
+              <p>Add, edit, reorder, or set primary / billing.</p>
             </div>
             <button
               type="button"
-              className="btn btn-ghost"
-              onClick={() =>
-                setDraft((current) => ({
-                  ...current,
-                  sites: [...current.sites, emptySite(current.sites.length === 0)],
-                }))
-              }
+              className="btn btn-primary"
+              onClick={openCreateSite}
             >
               + Add site
             </button>
@@ -425,130 +542,52 @@ export function CustomerForm({
           {draft.sites.length === 0 ? (
             <p className="body-copy">No sites yet.</p>
           ) : (
-            <div className="stack-list">
+            <div className="stack-list site-stack">
               {draft.sites.map((item, index) => (
-                <div key={item.id} className="stack-item property-card">
-                  <div className="fields fields-tight" style={{ width: "100%" }}>
-                    <label className="field">
-                      <span className="field-label">Site name</span>
-                      <input
-                        className="field-control"
-                        value={item.name}
-                        onChange={(event) =>
-                          setDraft((current) => ({
-                            ...current,
-                            sites: current.sites.map((siteItem, siteIndex) =>
-                              siteIndex === index
-                                ? { ...siteItem, name: event.target.value }
-                                : siteItem,
-                            ),
-                          }))
-                        }
-                      />
-                    </label>
-                    <label className="field">
-                      <span className="field-label">Address line 1</span>
-                      <input
-                        className="field-control"
-                        value={item.line1}
-                        onChange={(event) =>
-                          setDraft((current) => ({
-                            ...current,
-                            sites: current.sites.map((siteItem, siteIndex) =>
-                              siteIndex === index
-                                ? { ...siteItem, line1: event.target.value }
-                                : siteItem,
-                            ),
-                          }))
-                        }
-                      />
-                    </label>
-                    <div className="field-grid-2">
-                      <label className="field">
-                        <span className="field-label">City</span>
-                        <input
-                          className="field-control"
-                          value={item.city}
-                          onChange={(event) =>
-                            setDraft((current) => ({
-                              ...current,
-                              sites: current.sites.map((siteItem, siteIndex) =>
-                                siteIndex === index
-                                  ? { ...siteItem, city: event.target.value }
-                                  : siteItem,
-                              ),
-                            }))
-                          }
-                        />
-                      </label>
-                      <label className="field">
-                        <span className="field-label">State / ZIP</span>
-                        <div className="field-grid-2">
-                          <input
-                            className="field-control"
-                            value={item.state}
-                            placeholder="CA"
-                            onChange={(event) =>
-                              setDraft((current) => ({
-                                ...current,
-                                sites: current.sites.map((siteItem, siteIndex) =>
-                                  siteIndex === index
-                                    ? { ...siteItem, state: event.target.value }
-                                    : siteItem,
-                                ),
-                              }))
-                            }
-                          />
-                          <input
-                            className="field-control"
-                            value={item.zip}
-                            placeholder="94103"
-                            onChange={(event) =>
-                              setDraft((current) => ({
-                                ...current,
-                                sites: current.sites.map((siteItem, siteIndex) =>
-                                  siteIndex === index
-                                    ? { ...siteItem, zip: event.target.value }
-                                    : siteItem,
-                                ),
-                              }))
-                            }
-                          />
-                        </div>
-                      </label>
+                <div key={item.id} className="stack-item site-card">
+                  <div className="site-card-main">
+                    <div className="site-card-title-row">
+                      <p className="link-title">{siteTitle(item)}</p>
+                      <div className="site-badge-row">
+                        {item.isPrimary ? (
+                          <span className="badge">Primary</span>
+                        ) : null}
+                        {item.isBilling ? (
+                          <span className="badge badge-billing">Billing</span>
+                        ) : null}
+                        <span className="badge badge-kind">
+                          {siteKindLabel(item.kind)}
+                        </span>
+                      </div>
                     </div>
-                    <label className="field">
-                      <span className="field-label">Access &amp; hazards</span>
-                      <textarea
-                        className="field-control field-textarea"
-                        rows={2}
-                        value={item.accessNotes}
-                        onChange={(event) =>
-                          setDraft((current) => ({
-                            ...current,
-                            sites: current.sites.map((siteItem, siteIndex) =>
-                              siteIndex === index
-                                ? {
-                                    ...siteItem,
-                                    accessNotes: event.target.value,
-                                  }
-                                : siteItem,
-                            ),
-                          }))
-                        }
-                      />
-                    </label>
+                    <p className="link-sub">{siteAddress(item)}</p>
+                    <p className="link-sub">
+                      {siteAccessSummary(item) || "No access flags"}
+                    </p>
+                  </div>
+                  <div className="site-card-actions">
                     <button
                       type="button"
-                      className="text-link"
-                      onClick={() =>
-                        setDraft((current) => ({
-                          ...current,
-                          sites: current.sites.filter((_, siteIndex) => siteIndex !== index),
-                        }))
-                      }
+                      className="btn btn-ghost btn-compact"
+                      disabled={index === 0}
+                      onClick={() => moveSite(index, -1)}
                     >
-                      Remove site
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-compact"
+                      disabled={index === draft.sites.length - 1}
+                      onClick={() => moveSite(index, 1)}
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-compact"
+                      onClick={() => openEditSite(item.id)}
+                    >
+                      Edit
                     </button>
                   </div>
                 </div>
@@ -601,6 +640,26 @@ export function CustomerForm({
               : "Save changes"}
         </button>
       </div>
+
+      {mode === "edit" ? (
+        <SiteEditorDialog
+          open={editorOpen}
+          mode={editingSite ? "edit" : "create"}
+          initial={editingSite}
+          createDefaults={{
+            isPrimary: draft.sites.length === 0,
+            isBilling: draft.sites.length === 0,
+            kind:
+              draft.customerType === "commercial" ? "commercial" : "residence",
+          }}
+          onClose={() => {
+            setEditorOpen(false);
+            setEditingSiteId(null);
+          }}
+          onSave={handleSaveSite}
+          onDelete={editingSite ? handleDeleteSite : undefined}
+        />
+      ) : null}
     </form>
   );
 }
