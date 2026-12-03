@@ -12,6 +12,7 @@ const NAV = [
   { href: "/team", label: "Team", ready: true },
   { href: "/schedule", label: "Schedule", ready: true },
   { href: "/assessments", label: "Assessments", ready: true },
+  { href: "/quotes", label: "Quotes", ready: true },
   { href: "/invoices", label: "Invoices", ready: true },
 ] as const;
 
@@ -82,9 +83,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     ? "Schedule"
                     : pathname.startsWith("/assessments")
                       ? "Assessments"
-                      : pathname.startsWith("/invoices")
-                        ? "Invoices"
-                        : "Profile & settings"}
+                      : pathname.startsWith("/quotes")
+                        ? "Quotes"
+                        : pathname.startsWith("/invoices")
+                          ? "Invoices"
+                          : "Profile & settings"}
             </p>
           </div>
           <div className="topbar-chip">
@@ -96,9 +99,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   ? "Dispatch slice"
                   : pathname.startsWith("/assessments")
                     ? "Visit slice"
-                    : pathname.startsWith("/invoices")
-                      ? "AR slice"
-                      : "ProBase parity"}
+                    : pathname.startsWith("/quotes")
+                      ? "Quote slice"
+                      : pathname.startsWith("/invoices")
+                        ? "AR slice"
+                        : "ProBase parity"}
           </div>
         </header>
         <main className="content">{children}</main>

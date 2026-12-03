@@ -53,9 +53,13 @@ export function QuickCreate() {
               >
                 New Job
               </button>
-              <button type="button" className="quick-create-item is-disabled" disabled>
-                New Quote <span className="soon">Soon</span>
-              </button>
+              <Link
+                href="/quotes/new"
+                className="quick-create-item"
+                onClick={() => setSheet(null)}
+              >
+                New Quote
+              </Link>
               <Link
                 href="/assessments/new"
                 className="quick-create-item"
@@ -100,7 +104,7 @@ export function QuickCreate() {
             </header>
             <p className="field-hint intent-lede">
               Schedule work you&apos;ve priced, visit the property first, or send
-              a quote when that surface ships.
+              a quote.
             </p>
             <div className="intent-list">
               <Link
@@ -130,13 +134,20 @@ export function QuickCreate() {
                   before pricing.
                 </span>
               </Link>
-              <button type="button" className="intent-card is-disabled" disabled>
+              <Link
+                href="/quotes/new"
+                className="intent-card intent-quote"
+                onClick={() => setSheet(null)}
+              >
                 <span className="intent-icon" aria-hidden>
                   $
                 </span>
                 <strong>Send a Quote</strong>
-                <span>Quote draft editor — soon (reuse path, not rebuilt here).</span>
-              </button>
+                <span>
+                  I&apos;m ready to send the customer a quote for them to approve
+                  the work.
+                </span>
+              </Link>
             </div>
             <button
               type="button"
