@@ -169,7 +169,8 @@ export function SchedulePage() {
     const customer = job.customerId
       ? customerById.get(job.customerId)
       : undefined;
-    return customer ? `${job.title} · ${displayName(customer)}` : job.title;
+    const title = job.kind === "assessment" ? "Assessment" : job.title;
+    return customer ? `${title} · ${displayName(customer)}` : title;
   }
 
   const mapPins = useMemo(
@@ -582,7 +583,11 @@ export function SchedulePage() {
                               title={labelFor(job)}
                             >
                               <strong>{formatTime(job.startTime)}</strong>
-                              <span>{job.title}</span>
+                              <span>
+                                {job.kind === "assessment"
+                                  ? "Assessment"
+                                  : job.title}
+                              </span>
                             </Link>
                           );
                         })}
@@ -638,9 +643,11 @@ export function SchedulePage() {
                         key={job.id}
                         className={`month-bar ${isGhostStatus(job.status) ? "is-ghost" : ""}`}
                         style={{ background: crew?.color || "#7a8f86" }}
-                        title={job.title}
+                        title={
+                          job.kind === "assessment" ? "Assessment" : job.title
+                        }
                       >
-                        {job.title}
+                        {job.kind === "assessment" ? "Assessment" : job.title}
                       </span>
                     );
                   })}

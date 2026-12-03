@@ -56,9 +56,13 @@ export function QuickCreate() {
               <button type="button" className="quick-create-item is-disabled" disabled>
                 New Quote <span className="soon">Soon</span>
               </button>
-              <button type="button" className="quick-create-item is-disabled" disabled>
-                New Assessment <span className="soon">Soon</span>
-              </button>
+              <Link
+                href="/assessments/new"
+                className="quick-create-item"
+                onClick={() => setSheet(null)}
+              >
+                New Assessment
+              </Link>
               <button
                 type="button"
                 className="quick-create-item"
@@ -94,22 +98,44 @@ export function QuickCreate() {
                 Close
               </button>
             </header>
+            <p className="field-hint intent-lede">
+              Schedule work you&apos;ve priced, visit the property first, or send
+              a quote when that surface ships.
+            </p>
             <div className="intent-list">
               <Link
                 href="/schedule/new"
-                className="intent-card"
+                className="intent-card intent-job"
                 onClick={() => setSheet(null)}
               >
+                <span className="intent-icon" aria-hidden>
+                  ▣
+                </span>
                 <strong>Schedule a Job</strong>
-                <span>Priced work on the calendar — customer, site, duration, crew.</span>
+                <span>
+                  I have a price and just need to schedule the work.
+                </span>
+              </Link>
+              <Link
+                href="/assessments/new"
+                className="intent-card intent-visit"
+                onClick={() => setSheet(null)}
+              >
+                <span className="intent-icon" aria-hidden>
+                  ⌕
+                </span>
+                <strong>Visit the Property First</strong>
+                <span>
+                  I need to see the property — or get photos from the customer —
+                  before pricing.
+                </span>
               </Link>
               <button type="button" className="intent-card is-disabled" disabled>
-                <strong>Visit the Property First</strong>
-                <span>Assessment flow — soon.</span>
-              </button>
-              <button type="button" className="intent-card is-disabled" disabled>
+                <span className="intent-icon" aria-hidden>
+                  $
+                </span>
                 <strong>Send a Quote</strong>
-                <span>Quote flow — soon.</span>
+                <span>Quote draft editor — soon (reuse path, not rebuilt here).</span>
               </button>
             </div>
             <button

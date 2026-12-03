@@ -147,8 +147,16 @@ export function JobDetail({ jobId }: Props) {
     <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
       <section className="hero-band">
         <div>
-          <p className="section-kicker">Appointment</p>
-          <h1 className="page-title">{job.title}</h1>
+          <p className="section-kicker">
+            {job.kind === "assessment"
+              ? "Assessment"
+              : job.kind === "stop"
+                ? "Stop"
+                : "Appointment"}
+          </p>
+          <h1 className="page-title">
+            {job.kind === "assessment" ? "Assessment" : job.title}
+          </h1>
           <p className="page-lede">
             {formatDayHeading(job.date)} · {formatTime(job.startTime)}–
             {formatTime(endTime(job.startTime, job.durationMinutes))} ·{" "}
