@@ -11,11 +11,14 @@ import {
   VISIT_DURATIONS,
   type Assessment,
 } from "@/lib/assessments";
+import { SitePickerList } from "@/components/customers/SitePickerList";
 import {
   displayName,
   getCustomersSnapshot,
   getServerCustomersSnapshot,
+  primarySite,
   siteLabel,
+  siteTitle,
   subscribeCustomers,
   type Customer,
 } from "@/lib/customers";
@@ -114,7 +117,7 @@ export function AssessmentWizard({ defaultDate }: Props) {
   function pickCustomer(id: string) {
     setCustomerId(id);
     const customer = customers.find((item) => item.id === id);
-    setSiteId(customer?.sites[0]?.id || null);
+    setSiteId(primarySite(customer?.sites ?? [])?.id || null);
     setError(null);
     setStep(1);
   }
@@ -252,8 +255,8 @@ export function AssessmentWizard({ defaultDate }: Props) {
                       <strong>{displayName(customer)}</strong>
                       <span>
                         {customer.phone || customer.email || "No contact"}
-                        {customer.sites[0]
-                          ? ` · ${customer.sites.length} site${customer.sites.length === 1 ? "" : "s"} · ${siteLabel(customer.sites[0])}`
+                        {customer.sites.length
+                          ? ` · ${customer.sites.length} site${customer.sites.length === 1 ? "" : "s"} · ${siteTitle(primarySite(customer.sites)!)}`
                           : " · No sites yet"}
                       </span>
                     </button>
@@ -287,35 +290,21 @@ export function AssessmentWizard({ defaultDate }: Props) {
                   to visit or photograph.
                 </p>
                 <Link
-                  href={`/customers/${selectedCustomer?.id}/edit`}
+                  href={`/customers/${selectedCustomer?.id}`}
                   className="btn btn-primary"
                 >
                   Add a site on the customer
                 </Link>
               </div>
             ) : (
-              <ul className="wizard-pick-list">
-                {selectedCustomer.sites.map((site) => (
-                  <li key={site.id}>
-                    <button
-                      type="button"
-                      className={`wizard-pick${siteId === site.id ? " is-selected" : ""}`}
-                      onClick={() => {
-                        setSiteId(site.id);
-                        setError(null);
-                      }}
-                    >
-                      <strong>{site.name || "Site"}</strong>
-                      <span>
-                        {siteLabel(site)}
-                        {site.accessNotes
-                          ? ` · ${site.accessNotes.slice(0, 72)}${site.accessNotes.length > 72 ? "…" : ""}`
-                          : ""}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <SitePickerList
+                sites={selectedCustomer.sites}
+                selectedId={siteId}
+                onSelect={(id) => {
+                  setSiteId(id);
+                  setError(null);
+                }}
+              />
             )}
             {selectedCustomer ? (
               <div className="panel-actions form-actions">
@@ -323,7 +312,7 @@ export function AssessmentWizard({ defaultDate }: Props) {
                   href={`/customers/${selectedCustomer.id}`}
                   className="btn btn-ghost"
                 >
-                  Open customer sites
+                  Manage sites
                 </Link>
                 <button
                   type="button"

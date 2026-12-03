@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useMemo, useState, useSyncExternalStore, useTransition } from "react";
+import { SiteEditorDialog } from "@/components/customers/SiteEditorDialog";
 import {
   archiveCustomer,
   createId,
@@ -10,11 +11,19 @@ import {
   formatShortDate,
   getCustomersSnapshot,
   getServerCustomersSnapshot,
-  siteLabel,
+  normalizeSiteRoles,
+  reorderSites,
+  setSiteAsBilling,
+  setSiteAsPrimary,
+  siteAccessSummary,
+  siteAddress,
+  siteKindLabel,
+  siteTitle,
   statusOf,
   subscribeCustomers,
   upsertCustomer,
   type Customer,
+  type Site,
 } from "@/lib/customers";
 
 export function CustomerDetail({ customerId }: { customerId: string }) {
@@ -30,6 +39,8 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
   const [noteBody, setNoteBody] = useState("");
   const [toast, setToast] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingSiteId, setEditingSiteId] = useState<string | null>(null);
 
   if (!customer) {
     return (
@@ -46,10 +57,66 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
   }
 
   const status = statusOf(customer);
+  const editingSite =
+    editingSiteId == null
+      ? null
+      : (customer.sites.find((site) => site.id === editingSiteId) ?? null);
 
   function flash(message: string) {
     setToast(message);
     window.setTimeout(() => setToast(null), 2200);
+  }
+
+  function saveSites(sites: Site[], message: string) {
+    startTransition(() => {
+      upsertCustomer({
+        ...customer!,
+        sites: normalizeSiteRoles(sites),
+        updatedAt: new Date().toISOString(),
+      });
+      flash(message);
+    });
+  }
+
+  function openCreateSite() {
+    setEditingSiteId(null);
+    setEditorOpen(true);
+  }
+
+  function openEditSite(siteId: string) {
+    setEditingSiteId(siteId);
+    setEditorOpen(true);
+  }
+
+  function handleSaveSite(site: Site) {
+    const exists = customer!.sites.some((item) => item.id === site.id);
+    let nextSites: Site[];
+    if (exists) {
+      nextSites = customer!.sites.map((item) =>
+        item.id === site.id ? site : item,
+      );
+    } else {
+      nextSites = [...customer!.sites, site];
+    }
+    if (site.isPrimary) nextSites = setSiteAsPrimary(nextSites, site.id);
+    if (site.isBilling) nextSites = setSiteAsBilling(nextSites, site.id);
+    saveSites(nextSites, exists ? "Site updated" : "Site added");
+    setEditorOpen(false);
+    setEditingSiteId(null);
+  }
+
+  function handleDeleteSite() {
+    if (!editingSiteId) return;
+    const nextSites = customer!.sites.filter((site) => site.id !== editingSiteId);
+    saveSites(nextSites, "Site removed");
+    setEditorOpen(false);
+    setEditingSiteId(null);
+  }
+
+  function moveSite(index: number, direction: -1 | 1) {
+    const target = index + direction;
+    if (target < 0 || target >= customer!.sites.length) return;
+    saveSites(reorderSites(customer!.sites, index, target), "Sites reordered");
   }
 
   function addNote(event: FormEvent) {
@@ -101,6 +168,9 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
           <p className="page-lede">
             {customer.phone || "No phone"} · {customer.email || "No email"} · Invoices{" "}
             {customer.deliveryPreference === "email" ? "by email" : "by text"}
+            {customer.sites.length > 0
+              ? ` · ${customer.sites.length} site${customer.sites.length === 1 ? "" : "s"}`
+              : ""}
           </p>
           {customer.tags.length > 0 ? (
             <div className="chip-row detail-tags">
@@ -147,13 +217,14 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
           <p className="summary-value">{formatShortDate(customer.lastVisitAt)}</p>
         </div>
         <div>
-          <p className="field-label">Contact preference</p>
+          <p className="field-label">Sites</p>
           <p className="summary-value">
-            {customer.contactPreference === "calls"
-              ? "Prefers calls"
-              : customer.contactPreference === "text"
-                ? "Prefers text"
-                : "No preference"}
+            {customer.sites.length === 0
+              ? "None yet"
+              : `${customer.sites.length} · ${customer.sites
+                  .slice(0, 2)
+                  .map((site) => siteKindLabel(site.kind))
+                  .join(", ")}${customer.sites.length > 2 ? "…" : ""}`}
           </p>
         </div>
       </section>
@@ -161,29 +232,109 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
       <section className="panel settings-panel">
         <div className="panel-head panel-head-spread">
           <div>
-            <h2>Sites</h2>
-            <p>Job locations — home, facility, campus, or jobsite.</p>
+            <h2>
+              Sites{" "}
+              <span className="count-pill">{customer.sites.length}</span>
+            </h2>
+            <p>
+              Typed nicknames, primary / billing roles, reorder — denser than
+              ProBase properties.
+            </p>
           </div>
+          <button type="button" className="btn btn-primary" onClick={openCreateSite}>
+            + Add site
+          </button>
         </div>
         {customer.sites.length === 0 ? (
-          <p className="body-copy">No sites yet — add one when you edit.</p>
+          <p className="body-copy">
+            No sites yet — add a Residence, Condo, Rental, Commercial, or Retail
+            location.
+          </p>
         ) : (
-          <div className="stack-list">
-            {customer.sites.map((site) => (
-              <div key={site.id} className="stack-item property-card">
-                <div>
-                  <p className="link-title">
-                    {siteLabel(site)}
-                    {site.isBilling ? <span className="badge">Billing</span> : null}
-                  </p>
-                  <p className="link-sub">
-                    {[site.accessNotes || null, site.note || null]
-                      .filter(Boolean)
-                      .join(" · ") || "No access notes"}
-                  </p>
+          <div className="stack-list site-stack">
+            {customer.sites.map((site, index) => {
+              const access = siteAccessSummary(site);
+              return (
+                <div key={site.id} className="stack-item site-card">
+                  <div className="site-card-main">
+                    <div className="site-card-title-row">
+                      <p className="link-title">{siteTitle(site)}</p>
+                      <div className="site-badge-row">
+                        {site.isPrimary ? (
+                          <span className="badge">Primary</span>
+                        ) : null}
+                        {site.isBilling ? (
+                          <span className="badge badge-billing">Billing</span>
+                        ) : null}
+                        <span className="badge badge-kind">
+                          {siteKindLabel(site.kind)}
+                        </span>
+                      </div>
+                    </div>
+                    <p className="link-sub">{siteAddress(site)}</p>
+                    <p className="link-sub site-access-line">
+                      {access || "No access flags"}
+                      {site.note ? ` · ${site.note}` : ""}
+                    </p>
+                  </div>
+                  <div className="site-card-actions">
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-compact"
+                      disabled={index === 0}
+                      onClick={() => moveSite(index, -1)}
+                      aria-label="Move site up"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-compact"
+                      disabled={index === customer.sites.length - 1}
+                      onClick={() => moveSite(index, 1)}
+                      aria-label="Move site down"
+                    >
+                      ↓
+                    </button>
+                    {!site.isPrimary ? (
+                      <button
+                        type="button"
+                        className="text-link"
+                        onClick={() =>
+                          saveSites(
+                            setSiteAsPrimary(customer.sites, site.id),
+                            "Primary site updated",
+                          )
+                        }
+                      >
+                        Make primary
+                      </button>
+                    ) : null}
+                    {!site.isBilling ? (
+                      <button
+                        type="button"
+                        className="text-link"
+                        onClick={() =>
+                          saveSites(
+                            setSiteAsBilling(customer.sites, site.id),
+                            "Billing site updated",
+                          )
+                        }
+                      >
+                        Set billing
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-compact"
+                      onClick={() => openEditSite(site.id)}
+                    >
+                      Edit
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
@@ -236,10 +387,7 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
             <h2>Assessments</h2>
             <p>Visit the property first — photos or on-site — before pricing.</p>
           </div>
-          <Link
-            href={`/assessments/new`}
-            className="btn btn-ghost"
-          >
+          <Link href={`/assessments/new`} className="btn btn-ghost">
             + Visit property
           </Link>
         </div>
@@ -287,6 +435,24 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
           </div>
         </div>
       </section>
+
+      <SiteEditorDialog
+        open={editorOpen}
+        mode={editingSite ? "edit" : "create"}
+        initial={editingSite}
+        createDefaults={{
+          isPrimary: customer.sites.length === 0,
+          isBilling: customer.sites.length === 0,
+          kind:
+            customer.customerType === "commercial" ? "commercial" : "residence",
+        }}
+        onClose={() => {
+          setEditorOpen(false);
+          setEditingSiteId(null);
+        }}
+        onSave={handleSaveSite}
+        onDelete={editingSite ? handleDeleteSite : undefined}
+      />
     </div>
   );
 }

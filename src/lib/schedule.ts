@@ -128,9 +128,12 @@ export const RECURRENCE_LABELS: Record<RecurrenceKind, string> = {
 /** Approximate Bay Area pins for day map (site id → lat/lng). */
 export const SITE_COORDS: Record<string, { lat: number; lng: number }> = {
   "site-chen-1": { lat: 37.7649, lng: -122.4218 },
+  "site-chen-2": { lat: 37.7565, lng: -122.4182 },
   "site-ortiz-1": { lat: 37.8271, lng: -122.2668 },
   "site-ortiz-2": { lat: 37.8032, lng: -122.2712 },
+  "site-ortiz-3": { lat: 37.8066, lng: -122.259 },
   "site-nguyen-1": { lat: 37.4529, lng: -122.1817 },
+  "site-nguyen-2": { lat: 37.4852, lng: -122.2364 },
 };
 
 function id(prefix: string): string {

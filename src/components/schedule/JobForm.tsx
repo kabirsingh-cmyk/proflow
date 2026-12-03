@@ -7,7 +7,7 @@ import {
   displayName,
   getCustomersSnapshot,
   getServerCustomersSnapshot,
-  siteLabel,
+  siteTitle,
   subscribeCustomers,
   type Customer,
 } from "@/lib/customers";
@@ -101,7 +101,8 @@ export function JobForm({ initial, mode, defaultDate }: Props) {
 
   function onCustomerChange(customerId: string) {
     const customer = customers.find((item) => item.id === customerId);
-    const firstSite = customer?.sites[0];
+    const firstSite =
+      customer?.sites.find((site) => site.isPrimary) ?? customer?.sites[0];
     setJob((current) => ({
       ...current,
       customerId: customerId || null,
@@ -249,7 +250,9 @@ export function JobForm({ initial, mode, defaultDate }: Props) {
               </option>
               {selectedCustomer?.sites.map((site) => (
                 <option key={site.id} value={site.id}>
-                  {siteLabel(site)}
+                  {siteTitle(site)}
+                  {site.isPrimary ? " · Primary" : ""}
+                  {site.isBilling ? " · Billing" : ""}
                 </option>
               ))}
             </select>

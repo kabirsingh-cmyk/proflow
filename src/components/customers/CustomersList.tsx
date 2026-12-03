@@ -9,7 +9,10 @@ import {
   formatShortDate,
   getCustomersSnapshot,
   getServerCustomersSnapshot,
-  siteLabel,
+  primarySite,
+  siteAddress,
+  siteKindLabel,
+  siteTitle,
   statusOf,
   subscribeCustomers,
   type SortKey,
@@ -157,7 +160,11 @@ export function CustomersList() {
           <ul className="customer-rows">
             {visible.map((customer) => {
               const status = statusOf(customer);
-              const matchedSite = customer.sites[0];
+              const matchedSite = primarySite(customer.sites);
+              const kindPreview = customer.sites
+                .slice(0, 3)
+                .map((site) => siteKindLabel(site.kind))
+                .join(" · ");
               return (
                 <li key={customer.id}>
                   <Link href={`/customers/${customer.id}`} className="customer-row">
@@ -180,17 +187,31 @@ export function CustomersList() {
                             ? "Commercial"
                             : "Residential"}
                         </span>
+                        {customer.sites.length > 0 ? (
+                          <span className="status-badge status-sites">
+                            {customer.sites.length} site
+                            {customer.sites.length === 1 ? "" : "s"}
+                          </span>
+                        ) : null}
                         {customer.fromImport ? (
                           <span className="status-badge status-import">Import</span>
                         ) : null}
                       </div>
                       {matchedSite ? (
-                        <p className="customer-meta">
-                          {siteLabel(matchedSite)}
-                          {customer.sites.length > 1
-                            ? ` · +${customer.sites.length - 1} more`
-                            : ""}
-                        </p>
+                        <>
+                          <p className="customer-meta">
+                            {siteTitle(matchedSite)}
+                            {matchedSite.isPrimary ? " · Primary" : ""}
+                            {matchedSite.isBilling ? " · Billing" : ""}
+                            {customer.sites.length > 1
+                              ? ` · +${customer.sites.length - 1} more`
+                              : ""}
+                          </p>
+                          <p className="customer-meta customer-site-address">
+                            {siteAddress(matchedSite)}
+                            {kindPreview ? ` · ${kindPreview}` : ""}
+                          </p>
+                        </>
                       ) : (
                         <p className="customer-meta">No site yet</p>
                       )}

@@ -721,6 +721,11 @@ select {
   color: var(--ink-soft);
 }
 
+.status-sites {
+  background: rgba(12, 31, 28, 0.1);
+  color: var(--ink);
+}
+
 .status-commercial {
   background: #dce8ff;
   color: #1d3f7a;
@@ -849,6 +854,266 @@ select {
 .badge-warn {
   background: #ffe0c2;
   color: #7a3b00;
+}
+
+.badge-billing {
+  background: #dce8ff;
+  color: #1d3f7a;
+}
+
+.badge-kind {
+  background: rgba(12, 31, 28, 0.08);
+  color: var(--ink-soft);
+}
+
+.count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.4rem;
+  margin-left: 0.35rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(12, 31, 28, 0.08);
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.site-stack {
+  gap: 0.45rem;
+}
+
+.site-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.85rem;
+  padding: 0.75rem 0.85rem;
+}
+
+.site-card-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.site-card-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.55rem;
+}
+
+.site-badge-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.site-badge-row .badge {
+  margin-left: 0;
+}
+
+.site-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem 0.55rem;
+  flex-shrink: 0;
+}
+
+.btn-compact {
+  padding: 0.35rem 0.55rem;
+  min-width: 2rem;
+}
+
+.site-access-line {
+  margin-top: 0.15rem;
+}
+
+.customer-site-address {
+  opacity: 0.9;
+}
+
+.site-editor-sheet {
+  width: min(42rem, 100%);
+  max-height: min(94vh, 58rem);
+  padding: 0.9rem 1.05rem 0.95rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.site-editor-sheet .modal-head {
+  margin-bottom: 0.65rem;
+  flex-shrink: 0;
+}
+
+.site-editor-form {
+  gap: 0.5rem;
+  overflow: auto;
+  padding-right: 0.15rem;
+  flex: 1;
+  min-height: 0;
+}
+
+.site-editor-form .field-control,
+.site-editor-form .field-textarea {
+  padding-top: 0.42rem;
+  padding-bottom: 0.42rem;
+}
+
+.site-editor-form .field-textarea {
+  min-height: 2.45rem;
+}
+
+.site-editor-actions {
+  position: sticky;
+  bottom: 0;
+  justify-content: space-between;
+  padding-top: 0.55rem;
+  margin-top: 0.15rem;
+  background: linear-gradient(
+    180deg,
+    rgba(238, 245, 241, 0),
+    rgba(238, 245, 241, 0.95) 28%,
+    #eef5f1 55%
+  );
+}
+
+.site-editor-sub {
+  margin: 0.2rem 0 0;
+}
+
+.site-editor-top {
+  align-items: start;
+}
+
+.site-kind-row {
+  flex-wrap: wrap;
+}
+
+.field-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.field-grid-4 {
+  display: grid;
+  grid-template-columns: 1.4fr 0.7fr 0.8fr 0.7fr;
+  gap: 0.55rem;
+}
+
+.site-role-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  font-size: 0.92rem;
+}
+
+.check-row input {
+  margin-top: 0.2rem;
+}
+
+.check-row strong {
+  display: block;
+}
+
+.check-row .field-hint {
+  display: block;
+  margin: 0.1rem 0 0;
+}
+
+.site-access-block {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.65rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.site-access-toggles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.site-toggle {
+  margin: 0;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.danger-link {
+  color: #7a1f1f;
+}
+
+.site-pick-list {
+  gap: 0.4rem;
+}
+
+.site-pick {
+  gap: 0.2rem;
+  padding: 0.7rem 0.8rem;
+}
+
+.site-pick-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.6rem;
+}
+
+.site-pick-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.site-pick-badges .badge {
+  margin-left: 0;
+}
+
+.site-pick-access {
+  font-size: 0.8rem !important;
+}
+
+.site-create-inline {
+  margin-top: 0.75rem;
+}
+
+@media (max-width: 720px) {
+  .site-card {
+    flex-direction: column;
+  }
+
+  .site-card-actions {
+    justify-content: flex-start;
+  }
+
+  .field-grid-3,
+  .field-grid-4,
+  .site-role-row,
+  .site-access-toggles,
+  .site-editor-top {
+    grid-template-columns: 1fr;
+  }
 }
 
 .body-copy {
