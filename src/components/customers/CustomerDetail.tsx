@@ -233,16 +233,34 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
       <section className="panel settings-panel">
         <div className="panel-head panel-head-spread">
           <div>
+            <h2>Assessments</h2>
+            <p>Visit the property first — photos or on-site — before pricing.</p>
+          </div>
+          <Link
+            href={`/assessments/new`}
+            className="btn btn-ghost"
+          >
+            + Visit property
+          </Link>
+        </div>
+        <p className="body-copy">
+          Assessments attach to a site above.{" "}
+          <Link href="/assessments" className="text-link">
+            Open assessments
+          </Link>{" "}
+          to find Waiting on customer vs Visit scheduled.
+        </p>
+      </section>
+
+      <section className="panel settings-panel">
+        <div className="panel-head panel-head-spread">
+          <div>
             <h2>Services</h2>
             <p>Service history lands with the catalog + jobs MVP.</p>
           </div>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => flash("Job wizard ships with schedule MVP")}
-          >
+          <Link href="/schedule/new" className="btn btn-ghost">
             + Add service
-          </button>
+          </Link>
         </div>
         <p className="body-copy">
           {customer.hasJob

@@ -30,7 +30,7 @@ export type RecurrenceKind =
   | "monthly"
   | "on_demand";
 
-export type JobKind = "job" | "stop";
+export type JobKind = "job" | "stop" | "assessment";
 
 export type Job = {
   id: string;
@@ -662,7 +662,12 @@ function migrateJob(raw: Record<string, unknown>): Job | null {
   ).includes(raw.recurrence as RecurrenceKind)
     ? (raw.recurrence as RecurrenceKind)
     : "one_off";
-  const kind: JobKind = raw.kind === "stop" ? "stop" : "job";
+  const kind: JobKind =
+    raw.kind === "stop"
+      ? "stop"
+      : raw.kind === "assessment"
+        ? "assessment"
+        : "job";
   const siteId = typeof raw.siteId === "string" ? raw.siteId : null;
   const coords = siteId ? SITE_COORDS[siteId] : undefined;
   const lat =

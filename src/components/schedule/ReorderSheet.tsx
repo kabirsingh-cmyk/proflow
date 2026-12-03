@@ -84,7 +84,11 @@ export function ReorderSheet({ date, jobs, labelFor, onClose }: Props) {
                     <strong>{labelFor(job)}</strong>
                     <p className="field-hint">
                       {formatTime(job.startTime)}
-                      {job.kind === "stop" ? " · Non-service stop" : ""}
+                      {job.kind === "stop"
+                        ? " · Non-service stop"
+                        : job.kind === "assessment"
+                          ? " · Assessment"
+                          : ""}
                     </p>
                   </div>
                   <div className="reorder-actions">

@@ -47,10 +47,11 @@ export function JobCard({
         ? siteLabel(site)
         : "No site";
   const ghost = isGhostStatus(job.status);
+  const isAssessment = job.kind === "assessment";
 
   return (
     <article
-      className={`job-card ${statusTone(job.status)} ${priorityTone(job.priority)}${compact ? " is-compact" : ""}${job.kind === "stop" ? " is-stop" : ""}${ghost ? " is-ghost" : ""}`}
+      className={`job-card ${statusTone(job.status)} ${priorityTone(job.priority)}${compact ? " is-compact" : ""}${job.kind === "stop" ? " is-stop" : ""}${isAssessment ? " is-assessment" : ""}${ghost ? " is-ghost" : ""}`}
     >
       <div className="job-card-top">
         <div className="job-card-time">
@@ -58,8 +59,11 @@ export function JobCard({
           <span>{formatDuration(job.durationMinutes)}</span>
         </div>
         <div className="job-card-badges">
+          {isAssessment ? (
+            <span className="job-prio prio-assessment">Assessment</span>
+          ) : null}
           {job.onDemand ? <span className="job-prio prio-urgent">On demand</span> : null}
-          {(job.priority === "high" || job.priority === "urgent") && !job.onDemand ? (
+          {(job.priority === "high" || job.priority === "urgent") && !job.onDemand && !isAssessment ? (
             <span className={`job-prio ${priorityTone(job.priority)}`}>
               {job.priority}
             </span>
@@ -71,8 +75,12 @@ export function JobCard({
       </div>
 
       <Link href={`/schedule/${job.id}`} className="job-card-body">
-        <h3 className="job-card-title">{job.title || "Untitled job"}</h3>
-        {job.service ? <p className="job-card-service">{job.service}</p> : null}
+        <h3 className="job-card-title">
+          {isAssessment ? "Assessment" : job.title || "Untitled job"}
+        </h3>
+        {!isAssessment && job.service ? (
+          <p className="job-card-service">{job.service}</p>
+        ) : null}
         <p className="job-card-customer">{customerLabel}</p>
         {!compact ? <p className="job-card-site">{siteText}</p> : null}
       </Link>

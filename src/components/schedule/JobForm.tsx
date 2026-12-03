@@ -356,6 +356,7 @@ export function JobForm({ initial, mode, defaultDate }: Props) {
             >
               <option value="job">Service job</option>
               <option value="stop">Non-service stop</option>
+              <option value="assessment">Assessment</option>
             </select>
           </label>
           <label className="field">
