@@ -4,6 +4,7 @@ import Link from "next/link";
 import {
   STATUS_LABELS,
   formatDuration,
+  formatOnSiteClock,
   formatTime,
   isGhostStatus,
   priorityTone,
@@ -20,6 +21,8 @@ type Props = {
   crew?: Crew;
   assignee?: TeamMember;
   compact?: boolean;
+  /** 1-based stop index on the day ops list. */
+  stopIndex?: number;
   onMoveUp?: () => void;
   onMoveDown?: () => void;
   onComplete?: () => void;
@@ -31,6 +34,7 @@ export function JobCard({
   crew,
   assignee,
   compact = false,
+  stopIndex,
   onMoveUp,
   onMoveDown,
   onComplete,
@@ -55,20 +59,31 @@ export function JobCard({
     !ghost &&
     job.status !== "done" &&
     job.kind !== "stop";
+  const isLive =
+    job.status === "in_progress" || job.status === "paused";
 
   return (
     <article
-      className={`job-card ${statusTone(job.status)} ${priorityTone(job.priority)}${compact ? " is-compact" : ""}${job.kind === "stop" ? " is-stop" : ""}${isAssessment ? " is-assessment" : ""}${ghost ? " is-ghost" : ""}`}
+      className={`job-card ${statusTone(job.status)} ${priorityTone(job.priority)}${compact ? " is-compact" : ""}${job.kind === "stop" ? " is-stop" : ""}${isAssessment ? " is-assessment" : ""}${ghost ? " is-ghost" : ""}${isLive ? " is-live-stop" : ""}`}
     >
       <div className="job-card-top">
         <div className="job-card-time">
-          <strong>{formatTime(job.startTime)}</strong>
-          <span>{formatDuration(job.durationMinutes)}</span>
+          {typeof stopIndex === "number" ? (
+            <span className="job-stop-index" aria-label={`Stop ${stopIndex}`}>
+              {stopIndex}
+            </span>
+          ) : null}
+          <div className="job-card-time-text">
+            <strong>{formatTime(job.startTime)}</strong>
+            <span>{formatDuration(job.durationMinutes)}</span>
+          </div>
         </div>
         <div className="job-card-badges">
           {isAssessment ? (
             <span className="job-prio prio-assessment">Assessment</span>
-          ) : null}
+          ) : (
+            <span className="job-prio prio-job-kind">Job</span>
+          )}
           {job.onDemand ? (
             <span className="job-prio prio-urgent">On demand</span>
           ) : null}
@@ -94,6 +109,13 @@ export function JobCard({
         ) : null}
         <p className="job-card-customer">{customerLabel}</p>
         {!compact ? <p className="job-card-site">{siteText}</p> : null}
+        {isLive ? (
+          <p className="job-card-onsite">
+            {job.status === "paused" ? "PAUSED" : "ON SITE"} ·{" "}
+            {formatOnSiteClock(job.onSiteAccumulatedMs || 0)}
+            {job.status === "in_progress" ? "+" : ""}
+          </p>
+        ) : null}
       </Link>
 
       <div className="job-card-meta">
@@ -125,6 +147,9 @@ export function JobCard({
               Complete
             </button>
           ) : null}
+          <Link href={`/schedule/${job.id}`} className="btn btn-ghost btn-tiny">
+            Open
+          </Link>
           {(onMoveUp || onMoveDown) && !ghost ? (
             <div className="job-card-reorder">
               <button

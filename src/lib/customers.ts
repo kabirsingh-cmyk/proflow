@@ -497,11 +497,13 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
   },
 ];
 
-let cachedRaw: string | null | undefined;
-let cachedState: CustomersState = {
+const SERVER_CUSTOMERS_SNAPSHOT: CustomersState = {
   customers: DEFAULT_CUSTOMERS,
   updatedAt: null,
 };
+
+let cachedRaw: string | null | undefined;
+let cachedState: CustomersState = SERVER_CUSTOMERS_SNAPSHOT;
 
 function migrateSite(
   raw: Record<string, unknown>,
@@ -614,7 +616,7 @@ function parseState(raw: string | null): CustomersState {
 
 export function getCustomersSnapshot(): CustomersState {
   if (typeof window === "undefined") {
-    return { customers: DEFAULT_CUSTOMERS, updatedAt: null };
+    return SERVER_CUSTOMERS_SNAPSHOT;
   }
   const raw =
     window.localStorage.getItem(CUSTOMERS_STORAGE_KEY) ??
@@ -626,7 +628,7 @@ export function getCustomersSnapshot(): CustomersState {
 }
 
 export function getServerCustomersSnapshot(): CustomersState {
-  return { customers: DEFAULT_CUSTOMERS, updatedAt: null };
+  return SERVER_CUSTOMERS_SNAPSHOT;
 }
 
 export function subscribeCustomers(onStoreChange: () => void): () => void {
