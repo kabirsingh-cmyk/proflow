@@ -54,7 +54,8 @@ export type AssessmentsState = {
   updatedAt: string | null;
 };
 
-export const ASSESSMENTS_STORAGE_KEY = "proflow.assessments.v1";
+export const ASSESSMENTS_STORAGE_KEY = "proflow.assessments.v2";
+export const ASSESSMENTS_STORAGE_KEY_LEGACY = "proflow.assessments.v1";
 export const ASSESSMENTS_CHANGE_EVENT = "proflow-assessments-change";
 
 export const ASSESSMENT_STATUS_LABELS: Record<AssessmentStatus, string> = {
@@ -116,6 +117,20 @@ export const DEFAULT_ASSESSMENTS: Assessment[] = [
       "Can you send a few pictures of the exterior facade and the roof edge?",
     photoLinkToken: "lnk-nguyen-demo",
     photoLinkCreatedAt: seedAt,
+    createdAt: seedAt,
+    updatedAt: seedAt,
+  }),
+  emptyAssessment({
+    id: "asm-nguyen-onsite",
+    customerId: "cus-nguyen",
+    siteId: "site-nguyen-2",
+    status: "visit_scheduled",
+    method: "onsite",
+    visitJobId: "job-asm-nguyen-onsite",
+    visitDate: "2026-12-03",
+    visitStartTime: "09:00",
+    visitDurationMinutes: 30,
+    notes: "Seeded on-site Assessment linked to schedule stop.",
     createdAt: seedAt,
     updatedAt: seedAt,
   }),
@@ -217,6 +232,7 @@ function readStorage(): AssessmentsState {
   if (typeof window === "undefined") {
     return SERVER_SNAPSHOT;
   }
+  // Fresh v2 defaults when absent so visit_scheduled seed appears for densify.
   const raw = window.localStorage.getItem(ASSESSMENTS_STORAGE_KEY);
   if (raw === cachedRaw && cachedRaw !== undefined) {
     return cachedState;

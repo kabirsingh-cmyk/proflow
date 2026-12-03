@@ -5,6 +5,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import { AddStopSheet } from "@/components/schedule/AddStopSheet";
 import { DayMap, pinsFromJobs } from "@/components/schedule/DayMap";
 import { DispatchModal } from "@/components/schedule/DispatchModal";
+import { IntentChooser } from "@/components/schedule/IntentChooser";
 import { JobCard } from "@/components/schedule/JobCard";
 import { ReorderSheet } from "@/components/schedule/ReorderSheet";
 import {
@@ -30,6 +31,8 @@ import {
   minutesFromMidnight,
   monthMatrix,
   moveJobInDay,
+  plannedFinishTime,
+  setJobStatus,
   todayIsoDate,
   weekDates,
   weekRevenue,
@@ -96,6 +99,8 @@ export function SchedulePage() {
   const [reorderOpen, setReorderOpen] = useState(false);
   const [addStopOpen, setAddStopOpen] = useState(false);
   const [dispatchOpen, setDispatchOpen] = useState(false);
+  const [intentOpen, setIntentOpen] = useState(false);
+  const [intentDate, setIntentDate] = useState<string | undefined>(undefined);
 
   const customerById = useMemo(
     () => new Map(customers.customers.map((c) => [c.id, c])),
@@ -147,6 +152,10 @@ export function SchedulePage() {
 
   const summary = useMemo(() => daySummary(dayJobs), [dayJobs]);
   const revenue = useMemo(() => weekRevenue(weekJobs), [weekJobs]);
+  const plannedFinish = useMemo(
+    () => plannedFinishTime(dayJobs.filter((job) => !isGhostStatus(job.status))),
+    [dayJobs],
+  );
   const columns = useMemo(
     () => jobsByCrew(dayJobs.filter((j) => !isGhostStatus(j.status) || showCancelled), team.crews),
     [dayJobs, team.crews, showCancelled],
@@ -155,6 +164,11 @@ export function SchedulePage() {
     () => dayJobs.filter((job) => isGhostStatus(job.status)),
     [dayJobs],
   );
+
+  function openIntent(date?: string) {
+    setIntentDate(date || focusDate);
+    setIntentOpen(true);
+  }
 
   const activeMembers = useMemo(
     () =>
@@ -207,8 +221,9 @@ export function SchedulePage() {
           <p className="section-kicker">Dispatch</p>
           <h1 className="page-title">Schedule</h1>
           <p className="page-lede">
-            Month · Week · Day with map progress, reorder, non-service stops,
-            Dispatch, and a job wizard — denser than a thin calendar shell.
+            Month · Week · Day with multi-stop routes, revenue rollup, Dispatch
+            pool, Visit/Quote intents, and route coaching — denser than a thin
+            calendar shell.
           </p>
         </div>
         <div className="hero-actions">
@@ -219,12 +234,13 @@ export function SchedulePage() {
           >
             Dispatch
           </button>
-          <Link
-            href={`/schedule/new?date=${encodeURIComponent(focusDate)}`}
+          <button
+            type="button"
             className="btn btn-primary"
+            onClick={() => openIntent(focusDate)}
           >
             + Add Job
-          </Link>
+          </button>
         </div>
       </section>
 
@@ -378,14 +394,22 @@ export function SchedulePage() {
               >
                 + Add stop
               </button>
-              <Link
-                href={`/schedule/new?date=${encodeURIComponent(focusDate)}`}
+              <button
+                type="button"
                 className="btn btn-ghost"
+                onClick={() => openIntent(focusDate)}
               >
                 + Add Job
-              </Link>
+              </button>
             </div>
-            <p className="day-progress">{summary.completedOf}</p>
+            <div className="day-progress-block">
+              <p className="day-progress">{summary.completedOf}</p>
+              {plannedFinish ? (
+                <p className="day-planned-finish">
+                  Planned finish {formatTime(plannedFinish)}
+                </p>
+              ) : null}
+            </div>
           </div>
 
           <div className="day-split">
@@ -441,6 +465,13 @@ export function SchedulePage() {
                           assignee={
                             job.assigneeId
                               ? memberById.get(job.assigneeId)
+                              : undefined
+                          }
+                          onComplete={
+                            !isGhostStatus(job.status) &&
+                            job.status !== "done" &&
+                            job.kind !== "stop"
+                              ? () => setJobStatus(job.id, "done")
                               : undefined
                           }
                           onMoveUp={
@@ -519,18 +550,16 @@ export function SchedulePage() {
       {view === "week" ? (
         <>
           <div className="week-revenue panel settings-panel">
-            <span>
-              <strong className="rev-done">{formatMoney(revenue.doneCents)}</strong>{" "}
-              Done
+            <span className="rev-done">
+              <strong>
+                {revenue.doneCount} done · {formatMoney(revenue.doneCents)}
+              </strong>
             </span>
-            <span>
-              <strong className="rev-sched">
-                {formatMoney(revenue.scheduledCents)}
-              </strong>{" "}
-              Scheduled
-            </span>
-            <span className="field-hint">
-              Week rollup from job price stubs
+            <span className="rev-sched">
+              <strong>
+                {revenue.scheduledCount} scheduled ·{" "}
+                {formatMoney(revenue.scheduledCents)} projected
+              </strong>
             </span>
           </div>
           <div className="week-grid-wrap panel settings-panel">
@@ -592,13 +621,14 @@ export function SchedulePage() {
                           );
                         })}
                         {!cellJobs.length ? (
-                          <Link
-                            href={`/schedule/new?date=${encodeURIComponent(date)}`}
+                          <button
+                            type="button"
                             className="week-cell-add"
                             aria-label={`Add job ${date} ${hour}:00`}
+                            onClick={() => openIntent(date)}
                           >
                             +
-                          </Link>
+                          </button>
                         ) : null}
                       </div>
                     );
@@ -690,8 +720,14 @@ export function SchedulePage() {
           onClose={() => setDispatchOpen(false)}
           onNewJob={() => {
             setDispatchOpen(false);
-            window.location.href = `/schedule/new?date=${encodeURIComponent(focusDate)}`;
+            openIntent(focusDate);
           }}
+        />
+      ) : null}
+      {intentOpen ? (
+        <IntentChooser
+          date={intentDate}
+          onClose={() => setIntentOpen(false)}
         />
       ) : null}
     </div>

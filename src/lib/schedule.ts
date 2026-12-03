@@ -97,8 +97,9 @@ export type ScheduleFilter =
   | "residential"
   | "commercial";
 
-export const SCHEDULE_STORAGE_KEY = "proflow.schedule.v2";
-export const SCHEDULE_STORAGE_KEY_LEGACY = "proflow.schedule.v1";
+export const SCHEDULE_STORAGE_KEY = "proflow.schedule.v3";
+export const SCHEDULE_STORAGE_KEY_LEGACY = "proflow.schedule.v2";
+export const SCHEDULE_STORAGE_KEY_LEGACY_V1 = "proflow.schedule.v1";
 export const SCHEDULE_CHANGE_EVENT = "proflow-schedule-change";
 export const SCHEDULE_TZ = "America/Los_Angeles";
 
@@ -631,6 +632,263 @@ export const DEFAULT_JOBS: Job[] = [
     internalNotes: "",
     accessNotes: "",
   }),
+  // Assessment stop (Visit property) — mirrors Muse Dec 3 sample
+  jobSeed({
+    id: "job-asm-nguyen-onsite",
+    kind: "assessment",
+    title: "Assessment",
+    service: "Assessment",
+    customerId: "cus-nguyen",
+    siteId: "site-nguyen-2",
+    crewId: "crew-bay",
+    assigneeId: "mem-sam",
+    date: "2026-12-03",
+    startTime: "09:00",
+    durationMinutes: 30,
+    status: "scheduled",
+    priority: "normal",
+    recurrence: "one_off",
+    sortOrder: 5,
+    driveMinutes: 28,
+    priceCents: null,
+    notes: "On-site visit before pricing exterior refresh.",
+    internalNotes: "Seeded from Visit property densify.",
+    accessNotes: "Check in at facilities desk.",
+  }),
+  // Second on-demand for Dispatch multi-select demo
+  jobSeed({
+    id: "job-ondemand-gutter",
+    title: "Storm gutter flush",
+    service: "Gutter clean",
+    customerId: "cus-chen",
+    siteId: "site-chen-2",
+    crewId: null,
+    assigneeId: null,
+    date: "2026-12-02",
+    startTime: "06:30",
+    durationMinutes: 60,
+    status: "scheduled",
+    priority: "high",
+    recurrence: "on_demand",
+    sortOrder: 6,
+    driveMinutes: null,
+    priceCents: 18500,
+    onDemand: true,
+    notes: "Callback after overnight rain — waiting on Dispatch.",
+    internalNotes: "Second on-demand seed for Dispatch pool.",
+    accessNotes: "Side gate latch sticks — lift then push.",
+  }),
+  // Muse-parity Mon–Fri Dec 7–11 · 2 stops/day
+  jobSeed({
+    id: "job-muse-mon-a",
+    title: "Sprinkler winterization",
+    service: "Irrigation",
+    customerId: "cus-chen",
+    siteId: "site-chen-1",
+    crewId: "crew-north",
+    assigneeId: "mem-jordan",
+    date: "2026-12-07",
+    startTime: "09:00",
+    durationMinutes: 90,
+    status: "scheduled",
+    priority: "normal",
+    recurrence: "one_off",
+    sortOrder: 10,
+    driveMinutes: 18,
+    priceCents: 21000,
+    notes: "",
+    internalNotes: "",
+    accessNotes: "Side-street parking. Friendly dog (Nori) in yard.",
+  }),
+  jobSeed({
+    id: "job-muse-mon-b",
+    title: "HVAC tune-up",
+    service: "HVAC",
+    customerId: "cus-ortiz",
+    siteId: "site-ortiz-1",
+    crewId: "crew-north",
+    assigneeId: "mem-priya",
+    date: "2026-12-07",
+    startTime: "12:00",
+    durationMinutes: 60,
+    status: "scheduled",
+    priority: "normal",
+    recurrence: "one_off",
+    sortOrder: 20,
+    driveMinutes: 22,
+    priceCents: 18500,
+    notes: "",
+    internalNotes: "",
+    accessNotes: "Lobby after 6pm — code 4421#",
+  }),
+  jobSeed({
+    id: "job-muse-tue-a",
+    title: "Facade wash",
+    service: "Exterior wash",
+    customerId: "cus-ortiz",
+    siteId: "site-ortiz-2",
+    crewId: "crew-bay",
+    assigneeId: "mem-alex",
+    date: "2026-12-08",
+    startTime: "08:30",
+    durationMinutes: 75,
+    status: "scheduled",
+    priority: "normal",
+    recurrence: "one_off",
+    sortOrder: 10,
+    driveMinutes: 14,
+    priceCents: 24000,
+    notes: "",
+    internalNotes: "",
+    accessNotes: "Dock hours 7a–3p. Frontage work only.",
+  }),
+  jobSeed({
+    id: "job-muse-tue-b",
+    title: "Roof edge check",
+    service: "Assessment",
+    customerId: "cus-nguyen",
+    siteId: "site-nguyen-1",
+    crewId: "crew-bay",
+    assigneeId: "mem-diego",
+    date: "2026-12-08",
+    startTime: "11:00",
+    durationMinutes: 45,
+    status: "scheduled",
+    priority: "high",
+    recurrence: "one_off",
+    sortOrder: 20,
+    driveMinutes: 35,
+    priceCents: 0,
+    notes: "Follow-up after photo ask.",
+    internalNotes: "",
+    accessNotes: "Check in at facilities desk.",
+  }),
+  jobSeed({
+    id: "job-muse-wed-a",
+    title: "Lobby glass detail",
+    service: "Property Maintenance",
+    customerId: "cus-ortiz",
+    siteId: "site-ortiz-1",
+    crewId: "crew-north",
+    assigneeId: "mem-jordan",
+    date: "2026-12-09",
+    startTime: "09:00",
+    durationMinutes: 90,
+    status: "scheduled",
+    priority: "normal",
+    recurrence: "biweekly",
+    sortOrder: 10,
+    driveMinutes: 25,
+    priceCents: 28000,
+    notes: "",
+    internalNotes: "",
+    accessNotes: "Lobby after 6pm — code 4421#",
+  }),
+  jobSeed({
+    id: "job-muse-wed-b",
+    title: "Hedge reshape",
+    service: "Lawn Care",
+    customerId: "cus-chen",
+    siteId: "site-chen-1",
+    crewId: "crew-north",
+    assigneeId: "mem-priya",
+    date: "2026-12-09",
+    startTime: "13:00",
+    durationMinutes: 60,
+    status: "scheduled",
+    priority: "normal",
+    recurrence: "one_off",
+    sortOrder: 20,
+    driveMinutes: 18,
+    priceCents: 12500,
+    notes: "",
+    internalNotes: "",
+    accessNotes: "Side-street parking. Friendly dog (Nori) in yard.",
+  }),
+  jobSeed({
+    id: "job-muse-thu-a",
+    title: "Retail spot clean",
+    service: "Janitorial",
+    customerId: "cus-ortiz",
+    siteId: "site-ortiz-2",
+    crewId: "crew-bay",
+    assigneeId: "mem-sam",
+    date: "2026-12-10",
+    startTime: "08:00",
+    durationMinutes: 60,
+    status: "scheduled",
+    priority: "normal",
+    recurrence: "weekly",
+    sortOrder: 10,
+    driveMinutes: 12,
+    priceCents: 16000,
+    notes: "",
+    internalNotes: "",
+    accessNotes: "Dock hours 7a–3p. Frontage work only.",
+  }),
+  jobSeed({
+    id: "job-muse-thu-b",
+    title: "Irrigation zone repair",
+    service: "Irrigation",
+    customerId: "cus-chen",
+    siteId: "site-chen-2",
+    crewId: "crew-bay",
+    assigneeId: "mem-alex",
+    date: "2026-12-10",
+    startTime: "10:30",
+    durationMinutes: 75,
+    status: "scheduled",
+    priority: "high",
+    recurrence: "one_off",
+    sortOrder: 20,
+    driveMinutes: 20,
+    priceCents: 19500,
+    notes: "Zone 3 valve from earlier punch list.",
+    internalNotes: "",
+    accessNotes: "Side gate latch sticks — lift then push.",
+  }),
+  jobSeed({
+    id: "job-muse-fri-a",
+    title: "Campus punch list",
+    service: "Facilities walk",
+    customerId: "cus-nguyen",
+    siteId: "site-nguyen-1",
+    crewId: "crew-north",
+    assigneeId: "mem-jordan",
+    date: "2026-12-11",
+    startTime: "09:30",
+    durationMinutes: 90,
+    status: "scheduled",
+    priority: "normal",
+    recurrence: "one_off",
+    sortOrder: 10,
+    driveMinutes: 35,
+    priceCents: 35000,
+    notes: "",
+    internalNotes: "",
+    accessNotes: "Check in at facilities desk.",
+  }),
+  jobSeed({
+    id: "job-muse-fri-b",
+    title: "Evening trim touch-up",
+    service: "Lawn Care",
+    customerId: "cus-chen",
+    siteId: "site-chen-1",
+    crewId: "crew-swing",
+    assigneeId: "mem-riley",
+    date: "2026-12-11",
+    startTime: "15:30",
+    durationMinutes: 45,
+    status: "scheduled",
+    priority: "normal",
+    recurrence: "one_off",
+    sortOrder: 20,
+    driveMinutes: 18,
+    priceCents: 8500,
+    notes: "",
+    internalNotes: "",
+    accessNotes: "Side-street parking. Friendly dog (Nori) in yard.",
+  }),
 ];
 
 const SERVER_SNAPSHOT: ScheduleState = {
@@ -762,9 +1020,9 @@ function readStorage(): ScheduleState {
   if (typeof window === "undefined") {
     return SERVER_SNAPSHOT;
   }
-  const raw =
-    window.localStorage.getItem(SCHEDULE_STORAGE_KEY) ??
-    window.localStorage.getItem(SCHEDULE_STORAGE_KEY_LEGACY);
+  // v3 densify seeds are additive; start fresh when v3 is absent so Dec 7–11
+  // + Assessment / dual on-demand show without stale v2 books masking them.
+  const raw = window.localStorage.getItem(SCHEDULE_STORAGE_KEY);
   if (raw === cachedRaw && cachedRaw !== undefined) {
     return cachedState;
   }
@@ -929,14 +1187,95 @@ export function daySummary(jobs: Job[]) {
 }
 
 export function weekRevenue(jobs: Job[]) {
-  const countable = jobs.filter((job) => job.kind === "job" && !isGhostStatus(job.status));
-  const doneCents = countable
-    .filter((job) => job.status === "done")
-    .reduce((sum, job) => sum + (job.priceCents || 0), 0);
-  const scheduledCents = countable
-    .filter((job) => job.status !== "done")
-    .reduce((sum, job) => sum + (job.priceCents || 0), 0);
-  return { doneCents, scheduledCents, totalCents: doneCents + scheduledCents };
+  /** Money rollup is jobs only; Assessments stay $0 and out of projected. */
+  const countable = jobs.filter(
+    (job) => job.kind === "job" && !isGhostStatus(job.status),
+  );
+  const done = countable.filter((job) => job.status === "done");
+  const scheduled = countable.filter((job) => job.status !== "done");
+  const doneCents = done.reduce((sum, job) => sum + (job.priceCents || 0), 0);
+  const scheduledCents = scheduled.reduce(
+    (sum, job) => sum + (job.priceCents || 0),
+    0,
+  );
+  return {
+    doneCount: done.length,
+    scheduledCount: scheduled.length,
+    doneCents,
+    scheduledCents,
+    totalCents: doneCents + scheduledCents,
+  };
+}
+
+/** Latest active stop end time on a day (for “Planned finish”). */
+export function plannedFinishTime(jobs: Job[]): string | null {
+  const active = jobs.filter((job) => !isGhostStatus(job.status));
+  if (!active.length) return null;
+  let latest = -1;
+  let end = "";
+  for (const job of active) {
+    const finish = endTime(job.startTime, job.durationMinutes);
+    const mins = minutesFromMidnight(finish);
+    if (mins >= latest) {
+      latest = mins;
+      end = finish;
+    }
+  }
+  return end || null;
+}
+
+export type SuggestStartResult = {
+  time: string;
+  label: string;
+  routeNote: string | null;
+};
+
+/** Crew-day suggested start — free at workStart, else after last stop + drive. */
+export function suggestStartTime(
+  dayJobs: Job[],
+  crew:
+    | { workStart?: string; startLocation?: string }
+    | null
+    | undefined,
+  excludeJobId?: string | null,
+): SuggestStartResult {
+  const workStart =
+    crew?.workStart && /^\d{2}:\d{2}$/.test(crew.workStart)
+      ? crew.workStart
+      : "08:00";
+  const routeNote =
+    crew && !(crew.startLocation || "").trim()
+      ? "No route to work from yet — add a crew start address."
+      : null;
+
+  const active = dayJobs
+    .filter(
+      (job) =>
+        !isGhostStatus(job.status) &&
+        job.status !== "done" &&
+        job.id !== excludeJobId,
+    )
+    .sort(
+      (a, b) =>
+        minutesFromMidnight(a.startTime) - minutesFromMidnight(b.startTime),
+    );
+
+  if (!active.length) {
+    return {
+      time: workStart,
+      label: `Suggested (crew start): ${formatTime(workStart)}`,
+      routeNote,
+    };
+  }
+
+  const last = active[active.length - 1];
+  const buffer = Math.max(0, last.driveMinutes ?? 15);
+  const after = endTime(last.startTime, last.durationMinutes + buffer);
+  return {
+    time: after,
+    label: `Suggested after last stop: ${formatTime(after)}`,
+    routeNote,
+  };
 }
 
 export function formatMoney(cents: number): string {
