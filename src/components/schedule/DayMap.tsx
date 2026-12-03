@@ -94,7 +94,9 @@ export function pinsFromJobs(
       tone:
         job.status === "done"
           ? "pin-done"
-          : job.status === "en_route" || job.status === "in_progress"
+          : job.status === "en_route" ||
+              job.status === "in_progress" ||
+              job.status === "paused"
             ? "pin-live"
             : "pin-scheduled",
       order: index + 1,

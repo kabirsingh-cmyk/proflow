@@ -25,6 +25,18 @@ import {
   type Customer,
   type Site,
 } from "@/lib/customers";
+import {
+  STATUS_LABELS,
+  compareJobs,
+  formatDayShort,
+  formatTime,
+  isGhostStatus,
+  statusTone,
+  todayIsoDate,
+  getScheduleSnapshot,
+  getServerScheduleSnapshot,
+  subscribeSchedule,
+} from "@/lib/schedule";
 
 export function CustomerDetail({ customerId }: { customerId: string }) {
   const state = useSyncExternalStore(
@@ -32,10 +44,32 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
     getCustomersSnapshot,
     getServerCustomersSnapshot,
   );
+  const schedule = useSyncExternalStore(
+    subscribeSchedule,
+    getScheduleSnapshot,
+    getServerScheduleSnapshot,
+  );
   const customer = useMemo(
     () => state.customers.find((item) => item.id === customerId) ?? null,
     [state.customers, customerId],
   );
+  const upcomingJobs = useMemo(() => {
+    const today = todayIsoDate();
+    return schedule.jobs
+      .filter(
+        (job) =>
+          job.customerId === customerId &&
+          !isGhostStatus(job.status) &&
+          job.status !== "done" &&
+          job.date >= today,
+      )
+      .sort((a, b) =>
+        a.date === b.date
+          ? compareJobs(a, b)
+          : a.date.localeCompare(b.date),
+      )
+      .slice(0, 5);
+  }, [schedule.jobs, customerId]);
   const [noteBody, setNoteBody] = useState("");
   const [toast, setToast] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -418,22 +452,53 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
       </section>
 
       <section className="panel settings-panel">
-        <div className="panel-head">
+        <div className="panel-head panel-head-spread">
           <div>
             <h2>Visits</h2>
-            <p>Upcoming and past visits will list here once scheduling ships.</p>
+            <p>Upcoming scheduled work — open into visit execution.</p>
           </div>
+          <Link href="/jobs" className="btn btn-ghost">
+            All jobs
+          </Link>
         </div>
         <div className="summary-grid">
           <div>
-            <p className="field-label">Upcoming</p>
-            <p className="summary-value">{formatShortDate(customer.nextVisitAt)}</p>
+            <p className="field-label">Next visit</p>
+            <p className="summary-value">
+              {upcomingJobs[0]
+                ? `${formatDayShort(upcomingJobs[0].date)} · ${formatTime(upcomingJobs[0].startTime)}`
+                : formatShortDate(customer.nextVisitAt)}
+            </p>
           </div>
           <div>
             <p className="field-label">Last completed</p>
             <p className="summary-value">{formatShortDate(customer.lastVisitAt)}</p>
           </div>
         </div>
+        {upcomingJobs.length ? (
+          <ul className="customer-upcoming-jobs">
+            {upcomingJobs.map((job) => (
+              <li key={job.id}>
+                <Link href={`/schedule/${job.id}`} className="customer-upcoming-link">
+                  <span>
+                    <strong>
+                      {job.kind === "assessment" ? "Assessment" : job.title}
+                    </strong>
+                    <small>
+                      {formatDayShort(job.date)} · {formatTime(job.startTime)}
+                      {job.service ? ` · ${job.service}` : ""}
+                    </small>
+                  </span>
+                  <span className={`job-status ${statusTone(job.status)}`}>
+                    {STATUS_LABELS[job.status]}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="body-copy">No upcoming visits on the schedule.</p>
+        )}
       </section>
 
       <SiteEditorDialog

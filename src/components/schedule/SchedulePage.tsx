@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AddStopSheet } from "@/components/schedule/AddStopSheet";
 import { DayMap, pinsFromJobs } from "@/components/schedule/DayMap";
 import { DispatchModal } from "@/components/schedule/DispatchModal";
@@ -49,10 +50,16 @@ import {
   subscribeTeam,
 } from "@/lib/team";
 
+function parseView(raw: string | null): ScheduleView {
+  if (raw === "week" || raw === "month" || raw === "day") return raw;
+  return "day";
+}
+
 const FILTER_OPTIONS: { value: ScheduleFilter; label: string }[] = [
   { value: "scheduled", label: "Scheduled" },
   { value: "en_route", label: "En route" },
-  { value: "in_progress", label: "In progress" },
+  { value: "in_progress", label: "Working" },
+  { value: "paused", label: "Paused" },
   { value: "done", label: "Done" },
   { value: "cancelled", label: "Cancelled" },
   { value: "rescheduled", label: "Rescheduled" },
@@ -67,6 +74,8 @@ const FILTER_OPTIONS: { value: ScheduleFilter; label: string }[] = [
 const WEEK_HOURS = Array.from({ length: 13 }, (_, i) => i + 7); // 7–19
 
 export function SchedulePage() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const schedule = useSyncExternalStore(
     subscribeSchedule,
     getScheduleSnapshot,
@@ -88,9 +97,13 @@ export function SchedulePage() {
     () => false,
   );
 
-  const [view, setView] = useState<ScheduleView>("day");
-  const [focusDate, setFocusDate] = useState(() => todayIsoDate());
-  const [query, setQuery] = useState("");
+  const urlDate = searchParams.get("date");
+  const urlView = parseView(searchParams.get("view"));
+  const [view, setViewState] = useState<ScheduleView>(urlView);
+  const [focusDate, setFocusDateState] = useState(() =>
+    urlDate && /^\d{4}-\d{2}-\d{2}$/.test(urlDate) ? urlDate : todayIsoDate(),
+  );
+  const [query, setQuery] = useState(() => searchParams.get("search") || "");
   const [filters, setFilters] = useState<ScheduleFilter[]>([]);
   const [crewId, setCrewId] = useState<string>("");
   const [assigneeId, setAssigneeId] = useState<string>("");
@@ -101,6 +114,27 @@ export function SchedulePage() {
   const [dispatchOpen, setDispatchOpen] = useState(false);
   const [intentOpen, setIntentOpen] = useState(false);
   const [intentDate, setIntentDate] = useState<string | undefined>(undefined);
+
+  function syncUrl(nextView: ScheduleView, nextDate: string, nextQuery = query) {
+    const params = new URLSearchParams();
+    params.set("view", nextView);
+    params.set("date", nextDate);
+    if (nextQuery.trim()) params.set("search", nextQuery.trim());
+    router.replace(`/schedule?${params.toString()}`, { scroll: false });
+  }
+
+  function setView(next: ScheduleView) {
+    setViewState(next);
+    syncUrl(next, focusDate);
+  }
+
+  function setFocusDate(next: string | ((prev: string) => string)) {
+    setFocusDateState((prev) => {
+      const value = typeof next === "function" ? next(prev) : next;
+      syncUrl(view, value);
+      return value;
+    });
+  }
 
   const customerById = useMemo(
     () => new Map(customers.customers.map((c) => [c.id, c])),
@@ -249,6 +283,11 @@ export function SchedulePage() {
           <strong>{summary.total}</strong> on board
         </span>
         <span className="saved-pill">{summary.completedOf}</span>
+        {summary.live > 0 ? (
+          <span className="saved-pill">
+            {summary.inProgress} working · {summary.paused} paused
+          </span>
+        ) : null}
         <span>
           <strong>{summary.unassigned}</strong> unassigned
         </span>
@@ -258,6 +297,9 @@ export function SchedulePage() {
         {summary.highPriority > 0 ? (
           <span className="saved-pill">{summary.highPriority} high priority</span>
         ) : null}
+        <Link href="/jobs" className="text-link">
+          All jobs →
+        </Link>
       </div>
 
       <div className="panel settings-panel schedule-toolbar">
@@ -456,6 +498,7 @@ export function SchedulePage() {
                         <JobCard
                           key={job.id}
                           job={job}
+                          stopIndex={index + 1}
                           customer={
                             job.customerId
                               ? customerById.get(job.customerId)
@@ -737,6 +780,12 @@ export function SchedulePage() {
 function statusToneClass(job: Job): string {
   if (isGhostStatus(job.status)) return "is-ghost";
   if (job.status === "done") return "is-done";
-  if (job.status === "en_route" || job.status === "in_progress") return "is-live";
+  if (
+    job.status === "en_route" ||
+    job.status === "in_progress" ||
+    job.status === "paused"
+  ) {
+    return "is-live";
+  }
   return "is-sched";
 }

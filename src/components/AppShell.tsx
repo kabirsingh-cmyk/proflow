@@ -12,6 +12,7 @@ const NAV = [
   { href: "/customers", label: "Customers", ready: true },
   { href: "/team", label: "Team", ready: true },
   { href: "/schedule", label: "Schedule", ready: true },
+  { href: "/jobs", label: "Jobs", ready: true },
   { href: "/assessments", label: "Assessments", ready: true },
   { href: "/quotes", label: "Quotes", ready: true },
   { href: "/invoices", label: "Invoices", ready: true },
@@ -83,13 +84,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   ? "Team"
                   : pathname.startsWith("/schedule")
                     ? "Schedule"
-                    : pathname.startsWith("/assessments")
-                      ? "Assessments"
-                      : pathname.startsWith("/quotes")
-                        ? "Quotes"
-                        : pathname.startsWith("/invoices")
-                          ? "Invoices"
-                          : "Profile & settings"}
+                    : pathname.startsWith("/jobs")
+                      ? "Jobs"
+                      : pathname.startsWith("/assessments")
+                        ? "Assessments"
+                        : pathname.startsWith("/quotes")
+                          ? "Quotes"
+                          : pathname.startsWith("/invoices")
+                            ? "Invoices"
+                            : "Profile & settings"}
             </p>
           </div>
           <div className="topbar-chip">
@@ -99,13 +102,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 ? "Crew slice"
                 : pathname.startsWith("/schedule")
                   ? "Dispatch slice"
-                  : pathname.startsWith("/assessments")
-                    ? "Visit slice"
-                    : pathname.startsWith("/quotes")
-                      ? "Quote slice"
-                      : pathname.startsWith("/invoices")
-                        ? "AR slice"
-                        : "ProBase parity"}
+                  : pathname.startsWith("/jobs")
+                    ? "Ops list"
+                    : pathname.startsWith("/assessments")
+                      ? "Visit slice"
+                      : pathname.startsWith("/quotes")
+                        ? "Quote slice"
+                        : pathname.startsWith("/invoices")
+                          ? "AR slice"
+                          : "ProBase parity"}
           </div>
         </header>
         <main className="content">{children}</main>

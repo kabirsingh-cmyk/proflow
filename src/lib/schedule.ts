@@ -17,6 +17,7 @@ export type JobStatus =
   | "scheduled"
   | "en_route"
   | "in_progress"
+  | "paused"
   | "done"
   | "cancelled"
   | "rescheduled";
@@ -31,6 +32,25 @@ export type RecurrenceKind =
   | "on_demand";
 
 export type JobKind = "job" | "stop" | "assessment";
+
+export type VisitPhotoStub = {
+  id: string;
+  label: string;
+  createdAt: string;
+};
+
+export type VisitChecklistItem = {
+  id: string;
+  label: string;
+  done: boolean;
+};
+
+export type VisitCharge = {
+  id: string;
+  label: string;
+  amountCents: number;
+  kind: "charge" | "discount";
+};
 
 export type Job = {
   id: string;
@@ -71,6 +91,20 @@ export type Job = {
   internalNotes: string;
   /** Access / arrival notes copied or overridden from site. */
   accessNotes: string;
+  /** Visit started (ISO) — segment clock for ON SITE timer. */
+  startedAt: string | null;
+  /** When paused — ON SITE clock frozen. */
+  pausedAt: string | null;
+  /** Accumulated on-site ms from prior Working segments. */
+  onSiteAccumulatedMs: number;
+  /** Crew-only visit pad (Complete modal private notes). */
+  visitNotes: string;
+  /** Customer-facing service report notes. */
+  customerReportNotes: string;
+  checklistItems: VisitChecklistItem[];
+  charges: VisitCharge[];
+  beforePhotos: VisitPhotoStub[];
+  afterPhotos: VisitPhotoStub[];
   completedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -87,6 +121,7 @@ export type ScheduleFilter =
   | "scheduled"
   | "en_route"
   | "in_progress"
+  | "paused"
   | "done"
   | "cancelled"
   | "rescheduled"
@@ -106,7 +141,8 @@ export const SCHEDULE_TZ = "America/Los_Angeles";
 export const STATUS_LABELS: Record<JobStatus, string> = {
   scheduled: "Scheduled",
   en_route: "En route",
-  in_progress: "In progress",
+  in_progress: "Working",
+  paused: "Paused",
   done: "Done",
   cancelled: "Cancelled",
   rescheduled: "Rescheduled",
@@ -245,6 +281,13 @@ export function mapsUrlForSite(site: Site | null | undefined): string | null {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
 }
 
+export function defaultVisitChecklist(): VisitChecklistItem[] {
+  return [
+    { id: "check-before", label: "Before photos", done: false },
+    { id: "check-after", label: "After photos", done: false },
+  ];
+}
+
 export function emptyJob(partial?: Partial<Job>): Job {
   const now = new Date().toISOString();
   return {
@@ -273,6 +316,15 @@ export function emptyJob(partial?: Partial<Job>): Job {
     notes: "",
     internalNotes: "",
     accessNotes: "",
+    startedAt: null,
+    pausedAt: null,
+    onSiteAccumulatedMs: 0,
+    visitNotes: "",
+    customerReportNotes: "",
+    checklistItems: defaultVisitChecklist(),
+    charges: [],
+    beforePhotos: [],
+    afterPhotos: [],
     completedAt: null,
     createdAt: now,
     updatedAt: now,
@@ -899,6 +951,67 @@ const SERVER_SNAPSHOT: ScheduleState = {
 let cachedRaw: string | null | undefined;
 let cachedState: ScheduleState = SERVER_SNAPSHOT;
 
+function migrateChecklist(raw: unknown): VisitChecklistItem[] {
+  if (!Array.isArray(raw) || !raw.length) return defaultVisitChecklist();
+  const items = raw
+    .map((item, index) => {
+      if (!item || typeof item !== "object") return null;
+      const row = item as Record<string, unknown>;
+      const label = typeof row.label === "string" ? row.label.trim() : "";
+      if (!label) return null;
+      return {
+        id:
+          typeof row.id === "string"
+            ? row.id
+            : `check-migrated-${index}`,
+        label,
+        done: Boolean(row.done),
+      } satisfies VisitChecklistItem;
+    })
+    .filter((item): item is VisitChecklistItem => Boolean(item));
+  return items.length ? items : defaultVisitChecklist();
+}
+
+function migrateCharges(raw: unknown): VisitCharge[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item, index) => {
+      if (!item || typeof item !== "object") return null;
+      const row = item as Record<string, unknown>;
+      const label = typeof row.label === "string" ? row.label.trim() : "";
+      if (!label) return null;
+      const amountCents =
+        typeof row.amountCents === "number" ? Math.round(row.amountCents) : 0;
+      return {
+        id: typeof row.id === "string" ? row.id : `charge-${index}`,
+        label,
+        amountCents,
+        kind: row.kind === "discount" ? "discount" : "charge",
+      } satisfies VisitCharge;
+    })
+    .filter((item): item is VisitCharge => Boolean(item));
+}
+
+function migratePhotos(raw: unknown): VisitPhotoStub[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item, index) => {
+      if (!item || typeof item !== "object") return null;
+      const row = item as Record<string, unknown>;
+      const label = typeof row.label === "string" ? row.label.trim() : "";
+      if (!label) return null;
+      return {
+        id: typeof row.id === "string" ? row.id : `photo-${index}`,
+        label,
+        createdAt:
+          typeof row.createdAt === "string"
+            ? row.createdAt
+            : new Date().toISOString(),
+      } satisfies VisitPhotoStub;
+    })
+    .filter((item): item is VisitPhotoStub => Boolean(item));
+}
+
 function migrateJob(raw: Record<string, unknown>): Job | null {
   if (typeof raw.id !== "string") return null;
   const status = (
@@ -906,6 +1019,7 @@ function migrateJob(raw: Record<string, unknown>): Job | null {
       "scheduled",
       "en_route",
       "in_progress",
+      "paused",
       "done",
       "cancelled",
       "rescheduled",
@@ -983,6 +1097,21 @@ function migrateJob(raw: Record<string, unknown>): Job | null {
     notes: typeof raw.notes === "string" ? raw.notes : "",
     internalNotes: typeof raw.internalNotes === "string" ? raw.internalNotes : "",
     accessNotes: typeof raw.accessNotes === "string" ? raw.accessNotes : "",
+    startedAt: typeof raw.startedAt === "string" ? raw.startedAt : null,
+    pausedAt: typeof raw.pausedAt === "string" ? raw.pausedAt : null,
+    onSiteAccumulatedMs:
+      typeof raw.onSiteAccumulatedMs === "number" && raw.onSiteAccumulatedMs > 0
+        ? Math.round(raw.onSiteAccumulatedMs)
+        : 0,
+    visitNotes: typeof raw.visitNotes === "string" ? raw.visitNotes : "",
+    customerReportNotes:
+      typeof raw.customerReportNotes === "string"
+        ? raw.customerReportNotes
+        : "",
+    checklistItems: migrateChecklist(raw.checklistItems),
+    charges: migrateCharges(raw.charges),
+    beforePhotos: migratePhotos(raw.beforePhotos),
+    afterPhotos: migratePhotos(raw.afterPhotos),
     completedAt: typeof raw.completedAt === "string" ? raw.completedAt : null,
     createdAt: typeof raw.createdAt === "string" ? raw.createdAt : seedAt,
     updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : seedAt,
@@ -1093,17 +1222,211 @@ export function getJob(jobId: string): Job | undefined {
 
 export function setJobStatus(jobId: string, status: JobStatus): ScheduleState {
   const state = readStorage();
-  const now = new Date().toISOString();
+  const nowIso = new Date().toISOString();
+  const jobs = state.jobs.map((job) => {
+    if (job.id !== jobId) return job;
+    if (status === "in_progress") {
+      return {
+        ...job,
+        status,
+        startedAt: job.startedAt || nowIso,
+        pausedAt: null,
+        completedAt: null,
+        updatedAt: nowIso,
+      };
+    }
+    if (status === "paused") {
+      const elapsed = onSiteElapsedMs(job, Date.now());
+      return {
+        ...job,
+        status,
+        onSiteAccumulatedMs: elapsed,
+        startedAt: job.startedAt,
+        pausedAt: nowIso,
+        completedAt: null,
+        updatedAt: nowIso,
+      };
+    }
+    if (status === "done") {
+      const elapsed = onSiteElapsedMs(job, Date.now());
+      return {
+        ...job,
+        status,
+        onSiteAccumulatedMs: elapsed,
+        pausedAt: null,
+        completedAt: nowIso,
+        updatedAt: nowIso,
+      };
+    }
+    if (status === "scheduled" || status === "en_route") {
+      return {
+        ...job,
+        status,
+        completedAt: null,
+        updatedAt: nowIso,
+      };
+    }
+    return {
+      ...job,
+      status,
+      completedAt:
+        status === "cancelled" ? job.completedAt : null,
+      updatedAt: nowIso,
+    };
+  });
+  return writeStorage({ ...state, jobs });
+}
+
+/** Live ON SITE milliseconds (accumulated + current Working segment). */
+export function onSiteElapsedMs(job: Job, nowMs = Date.now()): number {
+  let total = Math.max(0, job.onSiteAccumulatedMs || 0);
+  if (job.status === "in_progress" && job.startedAt) {
+    const started = Date.parse(job.startedAt);
+    if (!Number.isNaN(started) && nowMs > started) {
+      // When resuming, startedAt is the current segment start and accumulated
+      // already holds prior segments — add only the open segment.
+      // When first started without prior pause, accumulated is 0.
+      const openSegment = nowMs - started;
+      // If we never paused, startedAt is first start and accumulated is 0.
+      // After resume, pauseVisit folds open segment into accumulated and resets
+      // startedAt — so always add open segment on top of accumulated.
+      total = (job.onSiteAccumulatedMs || 0) + Math.max(0, openSegment);
+    }
+  }
+  return total;
+}
+
+export function formatOnSiteClock(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+export function formatWallTimeIso(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  try {
+    return new Intl.DateTimeFormat("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+      timeZone: SCHEDULE_TZ,
+    }).format(new Date(iso));
+  } catch {
+    return "—";
+  }
+}
+
+export function startVisit(jobId: string): ScheduleState {
+  const state = readStorage();
+  const nowIso = new Date().toISOString();
   const jobs = state.jobs.map((job) => {
     if (job.id !== jobId) return job;
     return {
       ...job,
-      status,
-      completedAt: status === "done" ? now : status === "cancelled" ? job.completedAt : null,
-      updatedAt: now,
+      status: "in_progress" as JobStatus,
+      startedAt: nowIso,
+      pausedAt: null,
+      onSiteAccumulatedMs: 0,
+      completedAt: null,
+      updatedAt: nowIso,
     };
   });
   return writeStorage({ ...state, jobs });
+}
+
+export function pauseVisit(jobId: string): ScheduleState {
+  return setJobStatus(jobId, "paused");
+}
+
+export function resumeVisit(jobId: string): ScheduleState {
+  const state = readStorage();
+  const nowIso = new Date().toISOString();
+  const jobs = state.jobs.map((job) => {
+    if (job.id !== jobId) return job;
+    const elapsed = onSiteElapsedMs(job, Date.now());
+    return {
+      ...job,
+      status: "in_progress" as JobStatus,
+      onSiteAccumulatedMs: elapsed,
+      startedAt: nowIso,
+      pausedAt: null,
+      completedAt: null,
+      updatedAt: nowIso,
+    };
+  });
+  return writeStorage({ ...state, jobs });
+}
+
+export function completeVisit(
+  jobId: string,
+  opts?: { visitNotes?: string; customerReportNotes?: string },
+): ScheduleState {
+  const state = readStorage();
+  const nowIso = new Date().toISOString();
+  const jobs = state.jobs.map((job) => {
+    if (job.id !== jobId) return job;
+    const elapsed = onSiteElapsedMs(job, Date.now());
+    return {
+      ...job,
+      status: "done" as JobStatus,
+      onSiteAccumulatedMs: elapsed,
+      pausedAt: null,
+      completedAt: nowIso,
+      visitNotes:
+        opts?.visitNotes !== undefined ? opts.visitNotes : job.visitNotes,
+      customerReportNotes:
+        opts?.customerReportNotes !== undefined
+          ? opts.customerReportNotes
+          : job.customerReportNotes,
+      updatedAt: nowIso,
+    };
+  });
+  return writeStorage({ ...state, jobs });
+}
+
+export function cancelThisVisit(jobId: string): ScheduleState {
+  return setJobStatus(jobId, "cancelled");
+}
+
+export function markEnRoute(jobId: string): ScheduleState {
+  return setJobStatus(jobId, "en_route");
+}
+
+export function updateVisitFields(
+  jobId: string,
+  patch: Partial<
+    Pick<
+      Job,
+      | "visitNotes"
+      | "customerReportNotes"
+      | "notes"
+      | "internalNotes"
+      | "checklistItems"
+      | "charges"
+      | "beforePhotos"
+      | "afterPhotos"
+    >
+  >,
+): ScheduleState {
+  const state = readStorage();
+  const nowIso = new Date().toISOString();
+  const jobs = state.jobs.map((job) => {
+    if (job.id !== jobId) return job;
+    return { ...job, ...patch, updatedAt: nowIso };
+  });
+  return writeStorage({ ...state, jobs });
+}
+
+export function chargesTotalCents(job: Job): number {
+  return (job.charges || []).reduce((sum, charge) => {
+    if (charge.kind === "discount") return sum - Math.abs(charge.amountCents);
+    return sum + charge.amountCents;
+  }, 0);
 }
 
 export function reorderJobsOnDay(
@@ -1175,6 +1498,7 @@ export function daySummary(jobs: Job[]) {
     scheduled: active.filter((job) => job.status === "scheduled").length,
     enRoute: active.filter((job) => job.status === "en_route").length,
     inProgress: active.filter((job) => job.status === "in_progress").length,
+    paused: active.filter((job) => job.status === "paused").length,
     done,
     unassigned: active.filter((job) => !job.crewId && !job.assigneeId).length,
     highPriority: active.filter(
@@ -1183,6 +1507,10 @@ export function daySummary(jobs: Job[]) {
     completedOf: `${done} of ${active.length} stops completed`,
     ghosts: jobs.filter((job) => isGhostStatus(job.status)).length,
     onDemand: active.filter((job) => job.onDemand).length,
+    live:
+      active.filter(
+        (job) => job.status === "in_progress" || job.status === "paused",
+      ).length,
   };
 }
 
@@ -1467,6 +1795,7 @@ export function filterJobs(
           case "scheduled":
           case "en_route":
           case "in_progress":
+          case "paused":
           case "done":
           case "cancelled":
           case "rescheduled":
@@ -1605,6 +1934,8 @@ export function statusTone(status: JobStatus): string {
       return "tone-en-route";
     case "in_progress":
       return "tone-progress";
+    case "paused":
+      return "tone-paused";
     case "done":
       return "tone-done";
     case "cancelled":
