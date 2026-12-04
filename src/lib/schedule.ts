@@ -153,6 +153,16 @@ export const SCHEDULE_STORAGE_KEY_LEGACY_V0 = "proflow.schedule.v1";
 export const SCHEDULE_CHANGE_EVENT = "proflow-schedule-change";
 export const SCHEDULE_TZ = "America/Los_Angeles";
 
+/** Day-of Dispatch board densify (Dec 4) — upserted into already-seeded orgs. */
+export const DAY_OF_BOARD_SEED_IDS = [
+  "job-thu-ortiz",
+  "job-thu-chen-mow",
+  "job-thu-pool-hvac",
+  "job-thu-solo-casey",
+  "job-thu-nguyen-walk",
+  "job-thu-working-priya",
+] as const;
+
 export const STATUS_LABELS: Record<JobStatus, string> = {
   scheduled: "Scheduled",
   en_route: "En route",
@@ -1230,6 +1240,11 @@ const SERVER_SNAPSHOT: ScheduleState = {
   jobs: DEFAULT_JOBS,
   updatedAt: null,
 };
+
+export function dayOfBoardSeedJobs(): Job[] {
+  const idSet = new Set<string>(DAY_OF_BOARD_SEED_IDS);
+  return DEFAULT_JOBS.filter((job) => idSet.has(job.id));
+}
 
 function migrateChecklist(raw: unknown): VisitChecklistItem[] {
   if (!Array.isArray(raw) || !raw.length) return defaultVisitChecklist();
