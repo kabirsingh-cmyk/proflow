@@ -5,7 +5,7 @@ import {
   writeOAuthState,
   writeTokenBundle,
 } from "@/lib/quickbooks/connection";
-import { isIntuitConfigured } from "@/lib/quickbooks/env";
+import { isIntuitConfigured, missingIntuitEnvKeys } from "@/lib/quickbooks/env";
 import { buildAuthorizeUrl } from "@/lib/quickbooks/oauth";
 
 export async function GET(request: NextRequest) {
@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
     demo?: boolean;
   };
 
-  if (body.demo || !isIntuitConfigured()) {
+  if (body.demo) {
     const bundle = createDemoBundle();
     await writeTokenBundle(bundle);
     return NextResponse.json({
@@ -41,6 +41,19 @@ export async function POST(request: NextRequest) {
       companyName: bundle.companyName,
       realmId: bundle.realmId,
     });
+  }
+
+  if (!isIntuitConfigured()) {
+    return NextResponse.json(
+      {
+        ok: false,
+        mode: "live" as const,
+        error:
+          "QuickBooks live connect is not configured in this environment yet.",
+        missingEnv: missingIntuitEnvKeys(),
+      },
+      { status: 400 },
+    );
   }
 
   const state = randomBytes(24).toString("hex");

@@ -61,6 +61,8 @@ export function QuickBooksPanel({
 }) {
   const [toast, setToast] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [statusLoading, setStatusLoading] = useState(true);
+  const [statusError, setStatusError] = useState<string | null>(null);
   const meta = useSyncExternalStore(
     subscribeQuickBooksMeta,
     readClientQuickBooksMeta,
@@ -74,24 +76,44 @@ export function QuickBooksPanel({
 
   const refreshStatus = useCallback(() => {
     startTransition(async () => {
-      const res = await fetch("/api/integrations/quickbooks/status");
-      const json = (await res.json()) as StatusResponse;
-      const local = readClientQuickBooksMeta();
-      const next: ClientQuickBooksMeta = {
-        ...local,
-        connected: Boolean(json.connected || local.connected),
-        mode: json.mode ?? local.mode,
-        realmId: json.realmId ?? local.realmId,
-        companyName: json.companyName ?? local.companyName,
-        environment: json.environment ?? local.environment,
-        connectedAt: json.connectedAt ?? local.connectedAt,
-        configured: Boolean(json.configured),
-        missingEnv: json.missingEnv ?? [],
-        lastSyncAt: local.lastSyncAt,
-        lastSyncCustomers: local.lastSyncCustomers,
-        lastSyncInvoices: local.lastSyncInvoices,
-      };
-      writeClientQuickBooksMeta(next);
+      setStatusLoading(true);
+      setStatusError(null);
+      try {
+        const res = await fetch("/api/integrations/quickbooks/status", {
+          cache: "no-store",
+        });
+        const contentType = res.headers.get("content-type") || "";
+        if (!res.ok || !contentType.includes("application/json")) {
+          throw new Error(
+            "Could not read QuickBooks status. Refresh this page, then try Connect again.",
+          );
+        }
+        const json = (await res.json()) as StatusResponse;
+        const local = readClientQuickBooksMeta();
+        const next: ClientQuickBooksMeta = {
+          ...local,
+          connected: Boolean(json.connected || local.connected),
+          mode: json.mode ?? local.mode,
+          realmId: json.realmId ?? local.realmId,
+          companyName: json.companyName ?? local.companyName,
+          environment: json.environment ?? local.environment,
+          connectedAt: json.connectedAt ?? local.connectedAt,
+          configured: Boolean(json.configured),
+          missingEnv: json.missingEnv ?? [],
+          lastSyncAt: local.lastSyncAt,
+          lastSyncCustomers: local.lastSyncCustomers,
+          lastSyncInvoices: local.lastSyncInvoices,
+        };
+        writeClientQuickBooksMeta(next);
+      } catch (error) {
+        setStatusError(
+          error instanceof Error
+            ? error.message
+            : "QuickBooks status check failed.",
+        );
+      } finally {
+        setStatusLoading(false);
+      }
     });
   }, []);
 
@@ -139,9 +161,14 @@ export function QuickBooksPanel({
         mode?: string;
         authorizeUrl?: string;
         redirectTo?: string;
+        error?: string;
+        missingEnv?: string[];
       };
       if (!json.ok) {
-        flash("Could not start QuickBooks OAuth");
+        const missing = json.missingEnv?.length
+          ? ` Missing: ${json.missingEnv.join(", ")}`
+          : "";
+        flash((json.error || "Could not start QuickBooks OAuth") + missing);
         return;
       }
       if (json.authorizeUrl) {
@@ -189,6 +216,14 @@ export function QuickBooksPanel({
   }
 
   const connected = meta.connected;
+  const connectDisabled = isPending || connected || statusLoading;
+  const disabledReason = connected
+    ? "QuickBooks is already connected."
+    : statusLoading
+      ? "Checking connector status…"
+      : isPending
+        ? "Request in progress…"
+        : null;
 
   return (
     <div className={`qb-panel${variant === "page" ? " qb-panel-page" : ""}`}>
@@ -262,12 +297,12 @@ export function QuickBooksPanel({
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={isPending || !meta.configured}
+                  disabled={connectDisabled}
                   onClick={() => connect(false)}
                   title={
-                    meta.configured
-                      ? "Open Intuit OAuth"
-                      : "Needs INTUIT_CLIENT_ID / SECRET / REDIRECT_URI"
+                    connectDisabled
+                      ? disabledReason || "Connect is temporarily unavailable"
+                      : "Open Intuit OAuth"
                   }
                 >
                   Connect QuickBooks
@@ -280,10 +315,21 @@ export function QuickBooksPanel({
                 >
                   Connect demo books
                 </button>
+                {disabledReason ? (
+                  <p className="field-hint integration-warn" role="status">
+                    {disabledReason}
+                  </p>
+                ) : null}
               </>
             )}
           </div>
         </div>
+
+        {statusError ? (
+          <p className="field-hint integration-warn" role="alert">
+            {statusError}
+          </p>
+        ) : null}
 
         <div className="qb-sync-stats" aria-live="polite">
           <div>
