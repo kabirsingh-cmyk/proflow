@@ -5866,7 +5866,7 @@ textarea.field-control {
   }
 }
 
-/* —— Integrations / Google reviews —— */
+/* —— Integrations / Google reviews + QuickBooks —— */
 .btn-link {
   appearance: none;
   border: none;
@@ -5880,7 +5880,8 @@ textarea.field-control {
   text-underline-offset: 2px;
 }
 
-.integrations-tab .integration-hero {
+.integrations-tab .integration-hero,
+.qb-panel .integration-hero {
   display: flex;
   flex-wrap: wrap;
   gap: 1rem 1.5rem;
@@ -5931,6 +5932,14 @@ textarea.field-control {
   border-radius: 0.85rem;
   background: rgba(255, 255, 255, 0.55);
   border: 1px solid var(--line);
+}
+
+.integration-endpoint-list {
+  margin: 0.35rem 0 0.5rem;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.84rem;
 }
 
 .integration-warn {
@@ -6163,6 +6172,63 @@ textarea.field-control {
   justify-items: start;
 }
 
+.qb-page .qb-page-hero {
+  position: relative;
+  overflow: hidden;
+  animation: qb-rise 480ms ease;
+}
+
+.qb-orb {
+  width: 7.5rem;
+  height: 7.5rem;
+  border-radius: 40% 60% 55% 45%;
+  background:
+    radial-gradient(circle at 30% 30%, rgba(214, 255, 63, 0.95), transparent 55%),
+    radial-gradient(circle at 70% 65%, rgba(31, 122, 104, 0.55), transparent 60%),
+    linear-gradient(145deg, rgba(183, 228, 214, 0.9), rgba(12, 31, 28, 0.08));
+  box-shadow: var(--shadow-soft);
+  animation: qb-orb 7s ease-in-out infinite;
+  flex: 0 0 auto;
+}
+
+.qb-sync-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0.35rem 0 1rem;
+}
+
+.qb-sync-stats > div {
+  padding: 0.75rem 0.85rem;
+  border-radius: calc(var(--radius) - 6px);
+  border: 1px solid var(--line);
+  background:
+    linear-gradient(165deg, rgba(255, 255, 255, 0.72), rgba(183, 228, 214, 0.28));
+}
+
+.qb-stat-value {
+  margin: 0.15rem 0 0;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 650;
+}
+
+.qb-invoice-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  background:
+    linear-gradient(120deg, rgba(214, 255, 63, 0.18), rgba(183, 228, 214, 0.4));
+  animation: qb-rise 420ms ease;
+}
+
+.qb-panel {
+  animation: qb-rise 420ms ease;
+}
+
 @keyframes google-rise {
   from {
     opacity: 0;
@@ -6194,6 +6260,29 @@ textarea.field-control {
   }
 }
 
+@keyframes qb-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes qb-orb {
+  0%,
+  100% {
+    transform: rotate(0deg) scale(1);
+    border-radius: 40% 60% 55% 45%;
+  }
+  50% {
+    transform: rotate(8deg) scale(1.04);
+    border-radius: 55% 45% 40% 60%;
+  }
+}
+
 @media (max-width: 900px) {
   .reviews-summary-grid {
     grid-template-columns: 1fr;
@@ -6201,8 +6290,13 @@ textarea.field-control {
 }
 
 @media (max-width: 720px) {
-  .integrations-tab .integration-hero {
+  .integrations-tab .integration-hero,
+  .qb-panel .integration-hero {
     flex-direction: column;
+  }
+
+  .qb-sync-stats {
+    grid-template-columns: 1fr;
   }
 
   .google-search-row {
@@ -6226,7 +6320,11 @@ textarea.field-control {
   .review-row,
   .google-sheet,
   .google-sheet-backdrop,
-  .google-listing {
+  .google-listing,
+  .qb-page .qb-page-hero,
+  .qb-orb,
+  .qb-panel,
+  .qb-invoice-banner {
     animation: none !important;
     transition: none !important;
     transform: none !important;

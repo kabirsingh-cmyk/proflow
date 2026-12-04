@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { GoogleConnectSheet } from "@/components/integrations/GoogleConnectSheet";
+import { QuickBooksPanel } from "@/components/integrations/QuickBooksPanel";
 import { SectionCard, Toast } from "@/components/settings/ui";
 import {
   applySyncedReviews,
@@ -308,14 +309,31 @@ export function IntegrationsTab() {
         </div>
       </SectionCard>
 
+      <QuickBooksPanel variant="settings" />
+
+      <SectionCard
+        id="accounting-later"
+        title="Other accounting"
+        description="Xero and Sage stay later in the backlog — same thin sync shape once QuickBooks lands."
+      >
+        <ul className="integration-endpoint-list">
+          <li>
+            <strong>Xero</strong> — later
+          </li>
+          <li>
+            <strong>Sage</strong> — later
+          </li>
+        </ul>
+      </SectionCard>
+
       <SectionCard
         id="receptionists"
-        title="AI receptionists"
-        description="Plug-in voice/chat agents call into Proflow — we don’t rebuild the receptionist inside FSM. GetBecca ships in a separate PR."
+        title="AI receptionists & marketplaces"
+        description="Plug-in voice/chat agents and lead marketplaces call into Proflow — GetBecca ships in a separate PR. Priority stays: receptionists → marketplaces → accounting → payments → reputation."
       >
         <p className="field-hint">
           Business phone on file: <strong>{settings.businessPhone || "—"}</strong>.
-          Used to boost matching listings when you search.
+          Used to boost matching listings when you search Google Business.
         </p>
       </SectionCard>
 

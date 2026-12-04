@@ -75,7 +75,7 @@ export function SettingsPage() {
           <p className="page-lede">
             Full ProBase parity for My Profile, Business, Payments, and Integrations —
             owner, business, industries, licenses, contact form, scheduling, invoice
-            defaults, payment apps, and Google Business reviews.
+            defaults, payment apps, Google Business reviews, and QuickBooks connect.
           </p>
         </div>
       </section>
