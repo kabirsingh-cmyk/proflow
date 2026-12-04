@@ -2044,6 +2044,11 @@ textarea.field-control {
   color: #5c3d12;
 }
 
+.job-crew-chip.is-solo {
+  background: rgba(122, 74, 0, 0.14);
+  color: #7a4a00;
+}
+
 .job-assignee {
   font-size: 0.78rem;
   color: var(--ink-soft);
