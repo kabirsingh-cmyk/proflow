@@ -45,6 +45,13 @@ export function QuickCreate() {
             </header>
             <div className="quick-create-list">
               <Link
+                href="/intake"
+                className="quick-create-item"
+                onClick={() => setSheet(null)}
+              >
+                Intake request
+              </Link>
+              <Link
                 href="/customers/new"
                 className="quick-create-item"
                 onClick={() => setSheet(null)}
