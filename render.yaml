@@ -1,0 +1,30 @@
+# Proflow — Render workers only (Next.js stays on Vercel).
+# Blueprint: project "Proflow" / production / background worker "proflow-worker".
+# Secrets use sync: false — paste in Render Dashboard after first apply.
+
+projects:
+  - name: Proflow
+    environments:
+      - name: production
+        services:
+          - type: worker
+            name: proflow-worker
+            runtime: node
+            region: oregon
+            plan: starter
+            rootDir: workers
+            buildCommand: npm ci
+            startCommand: npm start
+            maxShutdownDelaySeconds: 30
+            autoDeployTrigger: commit
+            buildFilter:
+              paths:
+                - workers/**
+                - render.yaml
+            envVars:
+              - key: NODE_ENV
+                value: production
+              - key: SUPABASE_URL
+                sync: false
+              - key: SUPABASE_SERVICE_ROLE_KEY
+                sync: false

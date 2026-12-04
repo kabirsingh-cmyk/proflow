@@ -46,4 +46,15 @@ Multi-tenant via `organizations` + `organization_members` with RLS. Domain table
 
 Schema: `supabase/migrations/20261204000000_proflow_multiuser.sql`.
 
-Deferred: Render workers, Resend/Twilio, OpenRouter, live map/ETA, QuickBooks/Xero.
+## Background workers (Render)
+
+Next.js stays on Vercel. Async workers deploy from [`render.yaml`](./render.yaml) → project **Proflow** / service **proflow-worker** (`workers/`).
+
+Paste in the Render Dashboard (never commit):
+
+- `SUPABASE_URL`
+- `SUPABASE_SERVICE_ROLE_KEY`
+
+See [`workers/README.md`](./workers/README.md).
+
+Deferred: Resend/Twilio notify, OpenRouter, live map/ETA, QuickBooks/Xero.
