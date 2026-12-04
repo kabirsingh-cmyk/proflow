@@ -510,24 +510,37 @@ export type EnsureWorkspaceOptions = {
   requireJoin?: boolean;
 };
 
+function activateLocalPreview(error: string | null = null) {
+  // Preserve in-memory mutations if the dispatcher already touched the board
+  // before auth/org finished booting.
+  const keep = Boolean(state.updatedAt);
+
+  setState({
+    ready: true,
+    loading: false,
+    error,
+    orgId: null,
+    orgName: null,
+    orgSlug: null,
+    userId: null,
+    userEmail: null,
+    customers: keep ? state.customers : DEFAULT_CUSTOMERS,
+    members: keep ? state.members : DEFAULT_MEMBERS,
+    crews: keep ? state.crews : DEFAULT_CREWS,
+    jobs: keep ? state.jobs : DEFAULT_JOBS,
+    quotes: keep ? state.quotes : DEFAULT_QUOTES,
+    invoices: keep ? state.invoices : DEFAULT_INVOICES,
+    assessments: keep ? state.assessments : DEFAULT_ASSESSMENTS,
+    settings: keep ? state.settings : DEFAULT_SETTINGS,
+  });
+  emitWorkspaceReady();
+}
+
 export async function ensureWorkspace(
   options: EnsureWorkspaceOptions = {},
 ): Promise<WorkspaceState> {
   if (!isSupabaseConfigured()) {
-    setState({
-      ready: true,
-      loading: false,
-      error: "Supabase env vars are missing",
-      customers: DEFAULT_CUSTOMERS,
-      members: DEFAULT_MEMBERS,
-      crews: DEFAULT_CREWS,
-      jobs: DEFAULT_JOBS,
-      quotes: DEFAULT_QUOTES,
-      invoices: DEFAULT_INVOICES,
-      assessments: DEFAULT_ASSESSMENTS,
-      settings: DEFAULT_SETTINGS,
-    });
-    emitWorkspaceReady();
+    activateLocalPreview("Supabase env vars are missing");
     return state;
   }
 
@@ -547,13 +560,8 @@ export async function ensureWorkspace(
       if (userError) throw userError;
       const user = userData.user;
       if (!user) {
-        setState({
-          ready: false,
-          loading: false,
-          error: null,
-          orgId: null,
-          userId: null,
-        });
+        // Signed-out but env present: still allow a mutable day board locally.
+        activateLocalPreview(null);
         return;
       }
 

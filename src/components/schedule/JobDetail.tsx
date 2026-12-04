@@ -232,7 +232,7 @@ export function JobDetail({ jobId }: Props) {
 
   function onDelete() {
     if (!job) return;
-    if (!window.confirm("Delete this job permanently from localStorage?"))
+    if (!window.confirm("Delete this job permanently from the org schedule?"))
       return;
     deleteJob(job.id);
     router.push("/schedule");

@@ -237,8 +237,8 @@ export function AssignSheet({
         ) : null}
 
         <p className="field-hint">
-          No live map / ETA / GPS in this shell — routing backends later. Assign
-          is localStorage only.
+          Assign writes through the org workspace (Supabase when signed in). No
+          map / ETA / notify in this slice.
         </p>
 
         <div className="panel-actions form-actions">

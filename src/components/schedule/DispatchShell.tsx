@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import { AssignSheet } from "@/components/schedule/AssignSheet";
 import { JobCard } from "@/components/schedule/JobCard";
 import {
@@ -9,12 +10,21 @@ import {
   subscribeCustomers,
   type Customer,
 } from "@/lib/customers";
+import { createOrOpenInvoiceForJob } from "@/lib/invoices";
 import {
   conflictsForJob,
+  completeVisit,
+  daySummary,
   dispatchLanes,
   formatDuration,
+  formatDayHeading,
   loadLevelLabel,
+  markEnRoute,
+  pauseVisit,
+  resumeVisit,
+  startVisit,
   type DispatchLane,
+  type Job,
   getScheduleSnapshot,
   getServerScheduleSnapshot,
   subscribeSchedule,
@@ -29,6 +39,10 @@ import {
   type Crew,
   type TeamMember,
 } from "@/lib/team";
+import {
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 type Props = {
   date: string;
@@ -36,6 +50,7 @@ type Props = {
 };
 
 export function DispatchShell({ date, onOpenOnDemand }: Props) {
+  const router = useRouter();
   const schedule = useSyncExternalStore(
     subscribeSchedule,
     getScheduleSnapshot,
@@ -50,6 +65,11 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
     subscribeTeam,
     getTeamSnapshot,
     getServerTeamSnapshot,
+  );
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getWorkspaceState,
   );
 
   const [selected, setSelected] = useState<string[]>([]);
@@ -88,6 +108,8 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
     [schedule.jobs, date],
   );
 
+  const summary = useMemo(() => daySummary(dayJobs), [dayJobs]);
+
   const selectedJobs = useMemo(
     () => dayJobs.filter((job) => selected.includes(job.id)),
     [dayJobs, selected],
@@ -121,21 +143,38 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
     setSelected(lane.jobs.map((job) => job.id));
   }
 
+  function completeFromBoard(job: Job) {
+    completeVisit(job.id);
+    if (job.kind === "job" && job.customerId) {
+      const result = createOrOpenInvoiceForJob(job.id);
+      if (result.ok) {
+        router.push(`/invoices/${result.invoice.id}`);
+      }
+    }
+  }
+
   return (
     <div className="dispatch-shell">
       <div className="dispatch-shell-banner panel settings-panel">
         <div>
-          <p className="section-kicker">Dispatch shell</p>
-          <h2 className="panel-title">Multi-crew + solo assign</h2>
+          <p className="section-kicker">Day-of board</p>
+          <h2 className="panel-title">{formatDayHeading(date)}</h2>
           <p className="page-lede dispatch-shell-lede">
-            Unassigned pool on the left; crew and solo-tech lanes with load
-            bars and overlap / double-book warnings. No live map, ETA, or GPS
-            here — backends later.
+            Assign jobs to crews or solo techs, then run the visit loop on the
+            board — En route → Arrive → Pause/Resume → Complete. Shared across
+            your org when signed in (Supabase Auth + RLS). No map / ETA /
+            notify in this slice.
           </p>
         </div>
         <div className="dispatch-shell-stats">
           <span>
+            <strong>{summary.total}</strong> on board
+          </span>
+          <span>
             <strong>{poolCount}</strong> unassigned
+          </span>
+          <span>
+            <strong>{summary.live}</strong> live
           </span>
           <span>
             <strong>{team.crews.length}</strong> crews
@@ -150,6 +189,11 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
             </span>
           ) : (
             <span className="saved-pill">No lane conflicts</span>
+          )}
+          {workspace.orgId ? (
+            <span className="saved-pill">Org synced</span>
+          ) : (
+            <span className="edit-pill">Local preview</span>
           )}
         </div>
       </div>
@@ -184,7 +228,8 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
         </div>
         <p className="field-hint">
           Select stops from any lane, then assign to a <strong>crew</strong> or{" "}
-          <strong>solo tech</strong>. Conflicts block until you confirm.
+          <strong>solo tech</strong>. Status buttons on each card match the job
+          loop — conflicts block assign until you confirm.
         </p>
       </div>
 
@@ -199,6 +244,11 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
             memberById={memberById}
             onToggle={toggle}
             onSelectLane={() => selectLane(lane)}
+            onEnRoute={(job) => markEnRoute(job.id)}
+            onStart={(job) => startVisit(job.id)}
+            onPause={(job) => pauseVisit(job.id)}
+            onResume={(job) => resumeVisit(job.id)}
+            onComplete={completeFromBoard}
           />
         ))}
       </div>
@@ -227,6 +277,11 @@ function DispatchLaneColumn({
   memberById,
   onToggle,
   onSelectLane,
+  onEnRoute,
+  onStart,
+  onPause,
+  onResume,
+  onComplete,
 }: {
   lane: DispatchLane;
   selected: string[];
@@ -235,6 +290,11 @@ function DispatchLaneColumn({
   memberById: Map<string, TeamMember>;
   onToggle: (jobId: string) => void;
   onSelectLane: () => void;
+  onEnRoute: (job: Job) => void;
+  onStart: (job: Job) => void;
+  onPause: (job: Job) => void;
+  onResume: (job: Job) => void;
+  onComplete: (job: Job) => void;
 }) {
   const uniqueConflictKeys = new Set(
     lane.conflicts.map((warning) =>
@@ -379,6 +439,21 @@ function DispatchLaneColumn({
                       job.assigneeId
                         ? memberById.get(job.assigneeId)
                         : undefined
+                    }
+                    onEnRoute={
+                      job.kind !== "stop" ? () => onEnRoute(job) : undefined
+                    }
+                    onStart={
+                      job.kind !== "stop" ? () => onStart(job) : undefined
+                    }
+                    onPause={
+                      job.kind !== "stop" ? () => onPause(job) : undefined
+                    }
+                    onResume={
+                      job.kind !== "stop" ? () => onResume(job) : undefined
+                    }
+                    onComplete={
+                      job.kind !== "stop" ? () => onComplete(job) : undefined
                     }
                   />
                 </div>

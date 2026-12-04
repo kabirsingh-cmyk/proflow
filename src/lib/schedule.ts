@@ -571,14 +571,121 @@ export const DEFAULT_JOBS: Job[] = [
     date: "2026-12-04",
     startTime: "08:30",
     durationMinutes: 60,
-    status: "scheduled",
+    status: "en_route",
     priority: "normal",
     recurrence: "weekly",
     sortOrder: 10,
     driveMinutes: 12,
     notes: "",
-    internalNotes: "",
+    internalNotes: "Day-of board seed — already en route.",
     accessNotes: "Dock hours 7a–3p. Frontage work only.",
+  }),
+  jobSeed({
+    id: "job-thu-chen-mow",
+    title: "Weekly lawn + edge",
+    priceCents: 12500,
+    service: "Lawn Care",
+    customerId: "cus-chen",
+    siteId: "site-chen-1",
+    crewId: "crew-north",
+    assigneeId: "mem-jordan",
+    date: "2026-12-04",
+    startTime: "09:00",
+    durationMinutes: 75,
+    status: "scheduled",
+    priority: "normal",
+    recurrence: "weekly",
+    sortOrder: 20,
+    driveMinutes: 18,
+    notes: "Morning window preferred.",
+    internalNotes: "Day-of board — North crew.",
+    accessNotes: "Side-street parking. Friendly dog (Nori) in yard.",
+  }),
+  jobSeed({
+    id: "job-thu-pool-hvac",
+    title: "Lobby HVAC triage",
+    priceCents: 28000,
+    service: "HVAC",
+    customerId: "cus-ortiz",
+    siteId: "site-ortiz-1",
+    crewId: null,
+    assigneeId: null,
+    date: "2026-12-04",
+    startTime: "10:30",
+    durationMinutes: 90,
+    status: "scheduled",
+    priority: "urgent",
+    recurrence: "one_off",
+    sortOrder: 30,
+    driveMinutes: null,
+    notes: "Waiting in unassigned pool — assign before noon.",
+    internalNotes: "Day-of board unassigned seed.",
+    accessNotes: "Lobby after 6pm — code 4421#",
+  }),
+  jobSeed({
+    id: "job-thu-solo-casey",
+    title: "Thermostat swap",
+    priceCents: 14500,
+    service: "HVAC",
+    customerId: "cus-chen",
+    siteId: "site-chen-2",
+    crewId: null,
+    assigneeId: "mem-casey",
+    date: "2026-12-04",
+    startTime: "11:00",
+    durationMinutes: 45,
+    status: "scheduled",
+    priority: "high",
+    recurrence: "one_off",
+    sortOrder: 35,
+    driveMinutes: 16,
+    notes: "Solo lane — Casey.",
+    internalNotes: "Day-of board solo seed.",
+    accessNotes: "Side gate latch sticks — lift then push.",
+  }),
+  jobSeed({
+    id: "job-thu-nguyen-walk",
+    title: "Campus punch list",
+    priceCents: 32000,
+    service: "Facilities walk",
+    customerId: "cus-nguyen",
+    siteId: "site-nguyen-1",
+    crewId: "crew-bay",
+    assigneeId: "mem-diego",
+    date: "2026-12-04",
+    startTime: "13:00",
+    durationMinutes: 90,
+    status: "scheduled",
+    priority: "normal",
+    recurrence: "one_off",
+    sortOrder: 40,
+    driveMinutes: 35,
+    notes: "Afternoon Bay Facilities stop.",
+    internalNotes: "Day-of board seed.",
+    accessNotes: "Check in at facilities desk.",
+  }),
+  jobSeed({
+    id: "job-thu-working-priya",
+    title: "Irrigation zone repair",
+    priceCents: 19500,
+    service: "Irrigation",
+    customerId: "cus-chen",
+    siteId: "site-chen-2",
+    crewId: "crew-north",
+    assigneeId: "mem-priya",
+    date: "2026-12-04",
+    startTime: "08:00",
+    durationMinutes: 60,
+    status: "in_progress",
+    priority: "high",
+    recurrence: "one_off",
+    sortOrder: 5,
+    driveMinutes: 20,
+    startedAt: "2026-12-04T16:05:00.000Z",
+    onSiteAccumulatedMs: 0,
+    notes: "Zone 3 valve — live Working demo on day-of board.",
+    internalNotes: "Day-of board in_progress seed.",
+    accessNotes: "Side gate latch sticks — lift then push.",
   }),
   jobSeed({
     id: "job-fri-unassigned",
@@ -1331,20 +1438,25 @@ function readStorage(): ScheduleState {
     return SERVER_SNAPSHOT;
   }
   const ws = getWorkspaceState();
-  if (ws.ready) {
-    if (
-      cachedScheduleSnapshot &&
-      cachedScheduleUpdatedAt === ws.updatedAt &&
-      cachedJobsRef === ws.jobs
-    ) {
-      return cachedScheduleSnapshot;
-    }
-    cachedScheduleUpdatedAt = ws.updatedAt;
-    cachedJobsRef = ws.jobs;
-    cachedScheduleSnapshot = { jobs: ws.jobs, updatedAt: ws.updatedAt };
+  // Ready org/local-preview, or optimistic writes before boot finishes.
+  if (!ws.ready && !ws.updatedAt) {
+    return SERVER_SNAPSHOT;
+  }
+  // Honor empty arrays after a real write; only fall back to seeds when the
+  // workspace is ready but still holding the initial empty boot array.
+  const useJobs =
+    ws.updatedAt || ws.jobs.length > 0 ? ws.jobs : DEFAULT_JOBS;
+  if (
+    cachedScheduleSnapshot &&
+    cachedScheduleUpdatedAt === ws.updatedAt &&
+    cachedJobsRef === useJobs
+  ) {
     return cachedScheduleSnapshot;
   }
-  return SERVER_SNAPSHOT;
+  cachedScheduleUpdatedAt = ws.updatedAt;
+  cachedJobsRef = useJobs;
+  cachedScheduleSnapshot = { jobs: useJobs, updatedAt: ws.updatedAt };
+  return cachedScheduleSnapshot;
 }
 
 function writeStorage(state: ScheduleState): ScheduleState {

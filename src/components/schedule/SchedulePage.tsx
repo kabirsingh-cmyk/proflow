@@ -32,10 +32,14 @@ import {
   formatWeekRange,
   isGhostStatus,
   jobsByCrew,
+  markEnRoute,
   minutesFromMidnight,
   monthMatrix,
   moveJobInDay,
+  pauseVisit,
   plannedFinishTime,
+  resumeVisit,
+  startVisit,
   todayIsoDate,
   weekDates,
   weekRevenue,
@@ -272,9 +276,9 @@ export function SchedulePage() {
           <p className="section-kicker">Dispatch</p>
           <h1 className="page-title">Schedule</h1>
           <p className="page-lede">
-            Month · Week · Day · Dispatch board with multi-crew + solo assign,
-            conflict warnings, and load lanes — denser than a thin calendar
-            shell. No live map / ETA / GPS in Dispatch.
+            Month · Week · Day · Dispatch board — assign to crews/solos, run
+            status on the board, shared via org auth. No map / ETA / notify in
+            this slice.
           </p>
         </div>
         <div className="hero-actions">
@@ -531,7 +535,12 @@ export function SchedulePage() {
                     {jobs.length === 0 ? (
                       <p className="empty-column">No stops for this crew today.</p>
                     ) : (
-                      jobs.map((job, index) => (
+                      jobs.map((job, index) => {
+                        const canRunLoop =
+                          !isGhostStatus(job.status) &&
+                          job.status !== "done" &&
+                          job.kind !== "stop";
+                        return (
                         <JobCard
                           key={job.id}
                           job={job}
@@ -547,10 +556,22 @@ export function SchedulePage() {
                               ? memberById.get(job.assigneeId)
                               : undefined
                           }
+                          onEnRoute={
+                            canRunLoop
+                              ? () => markEnRoute(job.id)
+                              : undefined
+                          }
+                          onStart={
+                            canRunLoop ? () => startVisit(job.id) : undefined
+                          }
+                          onPause={
+                            canRunLoop ? () => pauseVisit(job.id) : undefined
+                          }
+                          onResume={
+                            canRunLoop ? () => resumeVisit(job.id) : undefined
+                          }
                           onComplete={
-                            !isGhostStatus(job.status) &&
-                            job.status !== "done" &&
-                            job.kind !== "stop"
+                            canRunLoop
                               ? () => completeFromBoard(job)
                               : undefined
                           }
@@ -565,7 +586,8 @@ export function SchedulePage() {
                               : undefined
                           }
                         />
-                      ))
+                        );
+                      })
                     )}
                   </div>
                 </section>

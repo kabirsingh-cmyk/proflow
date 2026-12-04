@@ -2063,6 +2063,23 @@ textarea.field-control {
   margin-top: 0.35rem;
 }
 
+.job-card-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.job-card.is-compact .job-card-status-actions {
+  gap: 0.28rem;
+}
+
+.job-card.is-compact .job-card-actions {
+  margin-top: 0.45rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--line);
+}
+
 .job-card-reorder {
   display: flex;
   gap: 0.35rem;
