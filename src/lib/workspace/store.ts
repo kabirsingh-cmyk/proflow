@@ -19,6 +19,7 @@ import {
 import { DEFAULT_QUOTES, QUOTES_STORAGE_KEY, type Quote } from "@/lib/quotes";
 import {
   DEFAULT_JOBS,
+  dayOfBoardSeedJobs,
   SCHEDULE_STORAGE_KEY,
   SCHEDULE_STORAGE_KEY_LEGACY,
   SCHEDULE_STORAGE_KEY_LEGACY_V0,
@@ -510,24 +511,70 @@ export type EnsureWorkspaceOptions = {
   requireJoin?: boolean;
 };
 
+/**
+ * Insert Dec 4 day-of board seeds that are missing from this org.
+ * Job ids are globally unique — skip any id already owned by another org.
+ */
+async function ensureDayOfBoardJobs(
+  orgId: string,
+  existing: Job[],
+): Promise<Job[]> {
+  const have = new Set(existing.map((job) => job.id));
+  const candidates = dayOfBoardSeedJobs().filter((job) => !have.has(job.id));
+  if (!candidates.length) return existing;
+
+  const sb = client();
+  const added: Job[] = [];
+  for (const job of candidates) {
+    const { data: taken, error: lookupError } = await sb
+      .from("jobs")
+      .select("id, organization_id")
+      .eq("id", job.id)
+      .maybeSingle();
+    if (lookupError) continue;
+    if (taken && String((taken as { organization_id: string }).organization_id) !== orgId) {
+      continue;
+    }
+    const { error } = await sb
+      .from("jobs")
+      .upsert(jobToRow(job, orgId), { onConflict: "id" });
+    if (!error) added.push(job);
+  }
+  if (!added.length) return existing;
+  return [...existing, ...added];
+}
+
+function activateLocalPreview(error: string | null = null) {
+  // Preserve in-memory mutations if the dispatcher already touched the board
+  // before auth/org finished booting.
+  const keep = Boolean(state.updatedAt);
+
+  setState({
+    ready: true,
+    loading: false,
+    error,
+    orgId: null,
+    orgName: null,
+    orgSlug: null,
+    userId: null,
+    userEmail: null,
+    customers: keep ? state.customers : DEFAULT_CUSTOMERS,
+    members: keep ? state.members : DEFAULT_MEMBERS,
+    crews: keep ? state.crews : DEFAULT_CREWS,
+    jobs: keep ? state.jobs : DEFAULT_JOBS,
+    quotes: keep ? state.quotes : DEFAULT_QUOTES,
+    invoices: keep ? state.invoices : DEFAULT_INVOICES,
+    assessments: keep ? state.assessments : DEFAULT_ASSESSMENTS,
+    settings: keep ? state.settings : DEFAULT_SETTINGS,
+  });
+  emitWorkspaceReady();
+}
+
 export async function ensureWorkspace(
   options: EnsureWorkspaceOptions = {},
 ): Promise<WorkspaceState> {
   if (!isSupabaseConfigured()) {
-    setState({
-      ready: true,
-      loading: false,
-      error: "Supabase env vars are missing",
-      customers: DEFAULT_CUSTOMERS,
-      members: DEFAULT_MEMBERS,
-      crews: DEFAULT_CREWS,
-      jobs: DEFAULT_JOBS,
-      quotes: DEFAULT_QUOTES,
-      invoices: DEFAULT_INVOICES,
-      assessments: DEFAULT_ASSESSMENTS,
-      settings: DEFAULT_SETTINGS,
-    });
-    emitWorkspaceReady();
+    activateLocalPreview("Supabase env vars are missing");
     return state;
   }
 
@@ -547,13 +594,8 @@ export async function ensureWorkspace(
       if (userError) throw userError;
       const user = userData.user;
       if (!user) {
-        setState({
-          ready: false,
-          loading: false,
-          error: null,
-          orgId: null,
-          userId: null,
-        });
+        // Signed-out but env present: still allow a mutable day board locally.
+        activateLocalPreview(null);
         return;
       }
 
@@ -616,6 +658,12 @@ export async function ensureWorkspace(
         const seed = gatherSeedOrMigrate();
         await persistSeed(organizationId, seed);
         domain = await loadDomain(organizationId);
+      } else if (domain.jobs.length > 0) {
+        // Orgs seeded before day-of densify lack Dec 4 board jobs.
+        domain = {
+          ...domain,
+          jobs: await ensureDayOfBoardJobs(organizationId, domain.jobs),
+        };
       }
 
       setState({

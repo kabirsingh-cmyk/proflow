@@ -25,7 +25,15 @@ type Props = {
   stopIndex?: number;
   onMoveUp?: () => void;
   onMoveDown?: () => void;
+  /** Job-loop status moves — Scheduled → En route → Working → Pause/Resume → Complete. */
+  onEnRoute?: () => void;
+  onStart?: () => void;
+  onPause?: () => void;
+  onResume?: () => void;
   onComplete?: () => void;
+  /** Dispatch board: open assign / rebalance for this stop. */
+  onAssign?: () => void;
+  assignLabel?: string;
 };
 
 export function JobCard({
@@ -37,7 +45,13 @@ export function JobCard({
   stopIndex,
   onMoveUp,
   onMoveDown,
+  onEnRoute,
+  onStart,
+  onPause,
+  onResume,
   onComplete,
+  onAssign,
+  assignLabel = "Assign",
 }: Props) {
   const site = customer?.sites.find((item) => item.id === job.siteId);
   const customerLabel =
@@ -54,11 +68,32 @@ export function JobCard({
         : "No site";
   const ghost = isGhostStatus(job.status);
   const isAssessment = job.kind === "assessment";
+  const serviceable = !ghost && job.kind !== "stop" && job.status !== "done";
+  const canEnRoute =
+    Boolean(onEnRoute) && serviceable && job.status === "scheduled";
+  const canStart =
+    Boolean(onStart) &&
+    serviceable &&
+    (job.status === "scheduled" || job.status === "en_route");
+  const canPause =
+    Boolean(onPause) && serviceable && job.status === "in_progress";
+  const canResume =
+    Boolean(onResume) && serviceable && job.status === "paused";
   const canComplete =
     Boolean(onComplete) &&
-    !ghost &&
-    job.status !== "done" &&
-    job.kind !== "stop";
+    serviceable &&
+    (job.status === "scheduled" ||
+      job.status === "en_route" ||
+      job.status === "in_progress" ||
+      job.status === "paused");
+  const canAssign = Boolean(onAssign) && !ghost && job.status !== "done";
+  const hasStatusActions =
+    canAssign ||
+    canEnRoute ||
+    canStart ||
+    canPause ||
+    canResume ||
+    canComplete;
   const isLive =
     job.status === "in_progress" || job.status === "paused";
 
@@ -138,20 +173,67 @@ export function JobCard({
         )}
       </div>
 
-      {(canComplete || onMoveUp || onMoveDown) && !ghost ? (
+      {(hasStatusActions || onMoveUp || onMoveDown) && !ghost ? (
         <div className="job-card-actions">
-          {canComplete ? (
-            <button
-              type="button"
-              className="btn btn-primary btn-tiny"
-              onClick={onComplete}
-            >
-              Complete
-            </button>
-          ) : null}
-          <Link href={`/schedule/${job.id}`} className="btn btn-ghost btn-tiny">
-            Open
-          </Link>
+          <div className="job-card-status-actions">
+            {canAssign ? (
+              <button
+                type="button"
+                className="btn btn-primary btn-tiny job-card-assign"
+                onClick={onAssign}
+              >
+                {assignLabel}
+              </button>
+            ) : null}
+            {canEnRoute ? (
+              <button
+                type="button"
+                className="btn btn-ghost btn-tiny"
+                onClick={onEnRoute}
+              >
+                En route
+              </button>
+            ) : null}
+            {canStart ? (
+              <button
+                type="button"
+                className={`btn btn-tiny${canAssign ? " btn-ghost" : " btn-primary"}`}
+                onClick={onStart}
+              >
+                {job.status === "en_route" ? "Arrive" : "Start"}
+              </button>
+            ) : null}
+            {canPause ? (
+              <button
+                type="button"
+                className="btn btn-ghost btn-tiny"
+                onClick={onPause}
+              >
+                Pause
+              </button>
+            ) : null}
+            {canResume ? (
+              <button
+                type="button"
+                className={`btn btn-tiny${canAssign ? " btn-ghost" : " btn-primary"}`}
+                onClick={onResume}
+              >
+                Resume
+              </button>
+            ) : null}
+            {canComplete ? (
+              <button
+                type="button"
+                className={`btn btn-tiny${canAssign || canStart || canResume ? " btn-ghost" : " btn-primary"}`}
+                onClick={onComplete}
+              >
+                Complete
+              </button>
+            ) : null}
+            <Link href={`/schedule/${job.id}`} className="btn btn-ghost btn-tiny">
+              Open
+            </Link>
+          </div>
           {(onMoveUp || onMoveDown) && !ghost ? (
             <div className="job-card-reorder">
               <button

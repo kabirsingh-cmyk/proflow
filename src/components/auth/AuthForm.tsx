@@ -15,6 +15,12 @@ function humanizeAuthError(message: string): string {
   if (lower.includes("workspace not found")) {
     return "That workspace code was not found. Check the join code and try again.";
   }
+  if (
+    lower.includes("email logins are disabled") ||
+    lower.includes("email_provider_disabled")
+  ) {
+    return "Email sign-in is turned off for this project. In Supabase → Authentication → Sign In / Providers, enable Email.";
+  }
   if (lower.includes("invalid login")) {
     return "Email or password is incorrect.";
   }
