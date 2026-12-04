@@ -67,7 +67,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
       const safeNext =
         nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")
           ? nextPath
-          : "/schedule";
+          : "/";
 
       if (mode === "signup") {
         if (joinSlug) {

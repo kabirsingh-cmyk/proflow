@@ -5,7 +5,6 @@ import { getSupabaseAnonKey, getSupabaseUrl } from "@/lib/supabase/env";
 const PUBLIC_PREFIXES = ["/login", "/signup", "/auth"];
 
 function isPublicPath(pathname: string): boolean {
-  if (pathname === "/") return true;
   if (
     pathname.startsWith("/assessments/") &&
     pathname.includes("/customer-upload")
@@ -69,7 +68,7 @@ export async function updateSession(request: NextRequest) {
     const target =
       next && next.startsWith("/") && !next.startsWith("//")
         ? next
-        : "/schedule";
+        : "/";
     // Parse path + search from `next` (URL.pathname alone drops ?query).
     const redirectUrl = new URL(target, request.nextUrl.origin);
     redirectUrl.hash = "";

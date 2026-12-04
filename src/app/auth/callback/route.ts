@@ -5,8 +5,8 @@ import { getRequestOrigin } from "@/lib/supabase/origin";
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const code = searchParams.get("code");
-  const nextRaw = searchParams.get("next") ?? "/schedule";
-  const next = nextRaw.startsWith("/") ? nextRaw : "/schedule";
+  const nextRaw = searchParams.get("next") ?? "/";
+  const next = nextRaw.startsWith("/") ? nextRaw : "/";
   const origin = getRequestOrigin(request);
 
   if (code) {
