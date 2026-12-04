@@ -14,6 +14,7 @@ Copy `.env.example` → `.env.local` and set:
 
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- Optional Google reviews: `GOOGLE_PLACES_API_KEY` (Places search + featured reviews). Optional OAuth: `GOOGLE_OAUTH_CLIENT_ID` + `GOOGLE_OAUTH_CLIENT_SECRET` (Business Profile `business.manage`). Demo listings work without these.
 
 Never put the service role key in the Next app.
 
@@ -28,7 +29,8 @@ Open [http://localhost:3000](http://localhost:3000) — unauthenticated users la
 
 - Auth: `/login`, `/signup` (optional join code = org slug). Confirm-email links return via `/auth/callback`.
 - Supabase Auth → URL configuration should allow your Vercel production/preview origins and `http://localhost:3000/**`.
-- Profile: `/profile`
+- Profile: `/profile` (Integrations tab → Google Business Profile)
+- Reviews: `/reviews` (list + Sync now)
 - Customers / Team / Schedule / Jobs / Assessments / Quotes / Invoices
 
 ## Scripts

@@ -146,6 +146,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           label: "Invoices",
           match: (path) => path.startsWith("/invoices"),
         },
+        {
+          kind: "link",
+          href: "/reviews",
+          label: "Reviews",
+          match: (path) => path.startsWith("/reviews"),
+        },
       ],
     },
     {
@@ -200,7 +206,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                   ? "Quotes"
                   : pathname.startsWith("/invoices")
                     ? "Invoices"
-                    : "Profile & settings";
+                    : pathname.startsWith("/reviews")
+                      ? "Reviews"
+                      : "Profile & settings";
 
   const topbarChip = isHome
     ? "Dispatch pulse"
@@ -222,7 +230,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                   ? "Quotes"
                   : pathname.startsWith("/invoices")
                     ? "AR"
-                    : "Settings";
+                    : pathname.startsWith("/reviews")
+                      ? "Reputation"
+                      : "Settings";
 
   function renderItem(item: NavItem) {
     if (item.kind === "action") {
