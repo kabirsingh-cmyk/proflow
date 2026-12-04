@@ -57,4 +57,20 @@ Paste in the Render Dashboard (never commit):
 
 See [`workers/README.md`](./workers/README.md).
 
+## Becca / agent dispatch API
+
+External AI receptionists (GetBecca + third parties) connect as a **plug-in** — Proflow does not rebuild the receptionist.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/agent/v1/dispatch/board?date=YYYY-MM-DD` | Day board lanes + jobs |
+| `POST` | `/api/agent/v1/dispatch/assign` | Assign / rebalance / unassign |
+| `POST` | `/api/agent/v1/dispatch/status` | Job-loop status |
+| `GET/POST` | `/api/agent/v1/keys` | Mint / list org API keys |
+
+Auth: `Authorization: Bearer pf_becca_…`
+
+- **Demo (always on):** `pf_becca_demo_local` mutates an in-memory Dec 4 board — run `bash scripts/becca-mock.sh` or open `/integrations/becca`.
+- **Live org:** Profile → **Integrations** → Connect Becca (stores hashed keys; RPCs in `supabase/migrations/20261204120000_becca_agent_api.sql`).
+
 Deferred: Resend/Twilio notify, OpenRouter, live map/ETA, QuickBooks/Xero.

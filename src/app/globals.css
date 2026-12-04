@@ -5415,3 +5415,246 @@ textarea.field-control {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/* —— Integrations / Becca connector —— */
+.integrations-tab .integration-hero {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.5rem;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 1.1rem;
+}
+
+.integration-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 0 0.45rem;
+  font-weight: 620;
+}
+
+.integration-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 999px;
+  background: rgba(12, 31, 28, 0.28);
+}
+
+.integration-dot.is-on {
+  background: var(--teal);
+  box-shadow: 0 0 0 4px rgba(31, 122, 104, 0.18);
+}
+
+.integration-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.integration-secret {
+  margin: 0.85rem 0 1rem;
+  padding: 0.9rem 1rem;
+  border-radius: calc(var(--radius) - 4px);
+  border: 1px dashed rgba(12, 31, 28, 0.22);
+  background: linear-gradient(135deg, rgba(214, 255, 63, 0.22), rgba(183, 228, 214, 0.35));
+  animation: becca-reveal 320ms ease;
+}
+
+.integration-key {
+  display: block;
+  margin: 0.35rem 0 0.65rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.65rem;
+  background: rgba(255, 255, 255, 0.72);
+  font-size: 0.86rem;
+  word-break: break-all;
+}
+
+.integration-endpoints {
+  margin: 0.75rem 0 1rem;
+}
+
+.integration-endpoint-list {
+  margin: 0.35rem 0 0.5rem;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.84rem;
+}
+
+.integration-demo-chip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0.75rem 0;
+  padding: 0.65rem 0.8rem;
+  border-radius: 0.85rem;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid var(--line);
+}
+
+.integration-key-list {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.integration-key-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.7rem 0.85rem;
+  border-radius: 0.85rem;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.48);
+}
+
+.integration-key-list .field-hint {
+  display: block;
+}
+
+.integration-warn {
+  color: var(--warn);
+}
+
+.becca-mock {
+  display: grid;
+  gap: 1.1rem;
+  animation: becca-rise 420ms ease;
+}
+
+.becca-mock .hero-band {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: flex-end;
+}
+
+.becca-mock-controls .form-actions {
+  margin-top: 0.85rem;
+}
+
+.becca-lane-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.85rem;
+}
+
+.becca-lane {
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) - 2px);
+  background: rgba(255, 255, 255, 0.55);
+  overflow: hidden;
+}
+
+.becca-lane header {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.65rem 0.8rem;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(214, 255, 63, 0.18), transparent);
+}
+
+.becca-lane ul {
+  list-style: none;
+  margin: 0;
+  padding: 0.55rem;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.becca-lane li {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.55rem 0.6rem;
+  border-radius: 0.7rem;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(12, 31, 28, 0.08);
+}
+
+.becca-lane li span {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+
+.becca-job-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.becca-log {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.becca-log li {
+  border-radius: 0.85rem;
+  border: 1px solid var(--line);
+  background: rgba(12, 31, 28, 0.04);
+  overflow: hidden;
+}
+
+.becca-log li.is-ok {
+  border-color: rgba(31, 122, 104, 0.35);
+}
+
+.becca-log li.is-bad {
+  border-color: rgba(196, 92, 38, 0.45);
+}
+
+.becca-log-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 0.85rem;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.82rem;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.becca-log pre {
+  margin: 0;
+  padding: 0.75rem;
+  max-height: 220px;
+  overflow: auto;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+@keyframes becca-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes becca-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .integrations-tab .integration-hero {
+    flex-direction: column;
+  }
+}

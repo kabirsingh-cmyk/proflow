@@ -2,13 +2,17 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseAnonKey, getSupabaseUrl } from "@/lib/supabase/env";
 
-const PUBLIC_PREFIXES = ["/login", "/signup", "/auth"];
+const PUBLIC_PREFIXES = ["/login", "/signup", "/auth", "/api/agent"];
 
 function isPublicPath(pathname: string): boolean {
   if (
     pathname.startsWith("/assessments/") &&
     pathname.includes("/customer-upload")
   ) {
+    return true;
+  }
+  // Becca mock playground is callable without a human session (uses Bearer key).
+  if (pathname === "/integrations/becca" || pathname.startsWith("/integrations/becca/")) {
     return true;
   }
   return PUBLIC_PREFIXES.some(
