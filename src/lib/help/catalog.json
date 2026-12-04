@@ -1,0 +1,1185 @@
+{
+  "sections": [
+    {
+      "id": "getting-started",
+      "label": "Getting started",
+      "blurb": "Account setup, Home, navigation, catalog, and first customer.",
+      "articles": [
+        {
+          "slug": "getting-started/creating-your-account",
+          "title": "Creating your account",
+          "description": "Get started with Proflow by setting up your business account"
+        },
+        {
+          "slug": "getting-started/onboarding",
+          "title": "Getting started with onboarding",
+          "description": "Complete your account setup with the onboarding wizard"
+        },
+        {
+          "slug": "getting-started/exploring-a-demo",
+          "title": "Exploring a demo account",
+          "description": "Try a fully-loaded sample Proflow account before you add your own work"
+        },
+        {
+          "slug": "getting-started/text-message-notifications",
+          "title": "Text message notifications",
+          "description": "Choose which text messages Proflow sends you and change your preference at any time"
+        },
+        {
+          "slug": "getting-started/push-notifications",
+          "title": "Push notifications",
+          "description": "Turn on phone alerts from Proflow, and what to do when they stop arriving"
+        },
+        {
+          "slug": "getting-started/updates",
+          "title": "Updates",
+          "description": "The bell, the Updates drawer, and how Proflow tells you something needs your attention"
+        },
+        {
+          "slug": "getting-started/homebase",
+          "title": "Home",
+          "description": "Your daily command center for field work"
+        },
+        {
+          "slug": "getting-started/navigation",
+          "title": "Getting around Proflow",
+          "description": "Find your way around the navigation drawer, the mobile app bar, and the bottom bar"
+        },
+        {
+          "slug": "getting-started/quick-actions",
+          "title": "Quick Actions",
+          "description": "Use the floating action button for fast access to common tasks"
+        },
+        {
+          "slug": "getting-started/service-catalog",
+          "title": "Managing your service catalog",
+          "description": "Create and manage reusable service templates"
+        },
+        {
+          "slug": "getting-started/material-library",
+          "title": "Material library",
+          "description": "Keep one list of the materials your crews use \u2014 rock salt, brine, ice melt \u2014 and set how much each job normally takes"
+        },
+        {
+          "slug": "getting-started/industries",
+          "title": "Industries (trades)",
+          "description": "Tag your services by trade so Proflow tailors your catalog and job-completion fields"
+        },
+        {
+          "slug": "getting-started/creating-jobs",
+          "title": "Creating jobs",
+          "description": "Create confirmed work with a multi-step wizard for customers, properties, and services"
+        },
+        {
+          "slug": "getting-started/adding-crews",
+          "title": "Adding your crews",
+          "description": "Set up your work crews for scheduling and routing"
+        },
+        {
+          "slug": "getting-started/settings",
+          "title": "Business Profile",
+          "description": "Configure your business profile, timezone, and scheduling preferences"
+        },
+        {
+          "slug": "getting-started/exporting-your-records",
+          "title": "Exporting your records",
+          "description": "Download your accounting ledger or your customer book as a CSV file"
+        },
+        {
+          "slug": "getting-started/maps-preference",
+          "title": "Choosing your maps app",
+          "description": "Pick whether directions and address links open in Google Maps or Apple Maps"
+        },
+        {
+          "slug": "getting-started/your-first-customer",
+          "title": "Adding your first customer",
+          "description": "Add a customer and set up their first property"
+        }
+      ]
+    },
+    {
+      "id": "marketplace",
+      "label": "Marketplace",
+      "blurb": "Connect marketplaces, claim jobs, sync customers and payouts.",
+      "articles": [
+        {
+          "slug": "marketplace/connecting-accounts",
+          "title": "Connecting a marketplace account",
+          "description": "Connect your marketplace accounts to sync customers and jobs into Proflow"
+        },
+        {
+          "slug": "marketplace/how-syncing-works",
+          "title": "How marketplace syncing works",
+          "description": "When marketplace customers, jobs, and payouts refresh in Proflow \u2014 and how to pull the latest right now"
+        },
+        {
+          "slug": "marketplace/claiming-jobs",
+          "title": "Available to claim",
+          "description": "See marketplace jobs waiting to be claimed right from Home"
+        },
+        {
+          "slug": "marketplace/marketplace-jobs",
+          "title": "Marketplace jobs",
+          "description": "Working a LawnStarter, Lawn Love, or Home Gnome job from your Proflow schedule"
+        },
+        {
+          "slug": "marketplace/marketplace-customers",
+          "title": "Marketplace customers",
+          "description": "How marketplace customers, properties, and services look in Proflow"
+        },
+        {
+          "slug": "marketplace/payouts",
+          "title": "Marketplace earnings & payouts",
+          "description": "See what a connected marketplace owes you and what it has already deposited"
+        }
+      ]
+    },
+    {
+      "id": "customers",
+      "label": "Customers",
+      "blurb": "CRM, properties, assessments, quotes, texts, and the customer portal.",
+      "articles": [
+        {
+          "slug": "customers/adding-customers",
+          "title": "Adding new customers",
+          "description": "Create customer profiles"
+        },
+        {
+          "slug": "customers/contact-form",
+          "title": "Your contact form",
+          "description": "Let customers request your services, pick a day and send photos from a shareable, branded form"
+        },
+        {
+          "slug": "customers/importing-customers",
+          "title": "Importing customers in bulk",
+          "description": "Bring your existing customer list into Proflow from a CSV, PDF, text file, or photo, then set up their services and visits"
+        },
+        {
+          "slug": "customers/customer-status",
+          "title": "Understanding customer status",
+          "description": "Track customer engagement with automatic status indicators"
+        },
+        {
+          "slug": "customers/properties-and-addresses",
+          "title": "Customer properties & addresses",
+          "description": "Manage property locations"
+        },
+        {
+          "slug": "customers/managing-services",
+          "title": "Managing customer services",
+          "description": "View, edit, and manage services for your customers"
+        },
+        {
+          "slug": "customers/adding-notes",
+          "title": "Adding customer notes",
+          "description": "Track important information with customer and property notes"
+        },
+        {
+          "slug": "customers/texting-customers",
+          "title": "Texting your customers",
+          "description": "How the Send text button works \u2014 Proflow sends the text from its own number, led by your business name"
+        },
+        {
+          "slug": "customers/message-templates",
+          "title": "Message templates",
+          "description": "Change the default wording of the texts Proflow writes for your customers \u2014 once, in one place"
+        },
+        {
+          "slug": "customers/customer-history",
+          "title": "Viewing customer information",
+          "description": "View customer details, properties, work, visits, and billing"
+        },
+        {
+          "slug": "customers/archiving-customers",
+          "title": "Archiving customers",
+          "description": "Hide customers you no longer work with while keeping their full history"
+        },
+        {
+          "slug": "customers/service-reports",
+          "title": "The customer's service report",
+          "description": "The page your customer opens after a visit \u2014 what you did, the photos, and a rating"
+        },
+        {
+          "slug": "customers/customer-portal",
+          "title": "Customer payment portal",
+          "description": "Give customers access to view their invoices and pay online"
+        },
+        {
+          "slug": "customers/assessments",
+          "title": "Working assessments",
+          "description": "Track leads that need a look before you can price them \u2014 photo requests, on-site visits, and turning the answer into a quote"
+        },
+        {
+          "slug": "customers/creating-quotes",
+          "title": "Creating quotes",
+          "description": "Start a quote for a customer and property, then add the services you are quoting"
+        },
+        {
+          "slug": "customers/managing-quotes",
+          "title": "Managing quotes",
+          "description": "Send quotes, track the answer, and turn a yes into a job"
+        }
+      ]
+    },
+    {
+      "id": "scheduling",
+      "label": "Scheduling",
+      "blurb": "Plan the day, appointments, recurring work, dispatch, and calendars.",
+      "articles": [
+        {
+          "slug": "scheduling/plan-your-day",
+          "title": "Plan your day",
+          "description": "How Home and the Day view tell you what to fix before your crews roll out"
+        },
+        {
+          "slug": "scheduling/creating-appointments",
+          "title": "Creating appointments",
+          "description": "Schedule work for your customers"
+        },
+        {
+          "slug": "scheduling/future-visits",
+          "title": "How recurring visits are scheduled",
+          "description": "Recurring services pre-schedule their whole chain of future visits"
+        },
+        {
+          "slug": "scheduling/repeating-on-chosen-days",
+          "title": "Repeating on chosen days",
+          "description": "Schedule a job on set days of the week or month \u2014 Mondays and Thursdays, every other week, or the 1st and 3rd Friday \u2014 and stop it after a number of visits"
+        },
+        {
+          "slug": "scheduling/on-demand-jobs",
+          "title": "On-demand jobs",
+          "description": "Set up jobs with no fixed schedule, like snow removal or callbacks, and add visits only when the work is needed"
+        },
+        {
+          "slug": "scheduling/contracts",
+          "title": "Season contracts",
+          "description": "Sell an on-demand job for one total price over a season, collect it in one payment or in monthly payments, and cap how many visits it includes"
+        },
+        {
+          "slug": "scheduling/dispatch",
+          "title": "Dispatch",
+          "description": "Add a visit to many on-demand jobs in one tap, then text the customers"
+        },
+        {
+          "slug": "scheduling/weekly-schedule",
+          "title": "Weekly calendar",
+          "description": "View and manage a whole week of appointments on a time grid"
+        },
+        {
+          "slug": "scheduling/month-view",
+          "title": "Month view",
+          "description": "See a whole month of appointments on one grid"
+        },
+        {
+          "slug": "scheduling/rescheduling-jobs",
+          "title": "Rescheduling appointments",
+          "description": "Move a visit to a different date and let the customer know"
+        },
+        {
+          "slug": "scheduling/overdue-jobs",
+          "title": "Overdue jobs",
+          "description": "Identify and resolve jobs that are past their scheduled date"
+        },
+        {
+          "slug": "scheduling/jobs-without-assigned-crew",
+          "title": "Jobs that need a crew",
+          "description": "Find scheduled jobs with no crew picked yet, and hand them out one at a time or all at once"
+        },
+        {
+          "slug": "scheduling/route-planning",
+          "title": "Planning routes",
+          "description": "The tools Proflow gives you for getting your crews around the day efficiently"
+        }
+      ]
+    },
+    {
+      "id": "routes",
+      "label": "Routes & visits",
+      "blurb": "Run the visit, timing, completion, notes, photos, and routing tools.",
+      "articles": [
+        {
+          "slug": "routes/daily-crew-schedules",
+          "title": "Daily crew schedules",
+          "description": "View and manage today's appointments"
+        },
+        {
+          "slug": "routes/visit-page",
+          "title": "The visit page",
+          "description": "The one screen you work a job from \u2014 timer, checklists, charges and notes"
+        },
+        {
+          "slug": "routes/timing-a-visit",
+          "title": "Timing a visit",
+          "description": "Start, pause and resume the clock so you know how long the work really took"
+        },
+        {
+          "slug": "routes/completing-jobs",
+          "title": "Completing a visit",
+          "description": "Finish the work, review what the customer will see, and mark the visit done"
+        },
+        {
+          "slug": "routes/sending-service-reports",
+          "title": "Sending the service report",
+          "description": "Tell the customer what you did \u2014 with photos, and the bill if it is due"
+        },
+        {
+          "slug": "routes/visit-charges",
+          "title": "Charges and discounts on a visit",
+          "description": "Bill for the extra work or materials you did on one visit, or take money off just that visit"
+        },
+        {
+          "slug": "routes/cancelling-visits",
+          "title": "Cancelling a visit",
+          "description": "Call off one visit \u2014 or the whole job \u2014 and decide what happens to the work already on it"
+        },
+        {
+          "slug": "routes/job-notes-and-photos",
+          "title": "Notes and photos on a visit",
+          "description": "The notes pad, the Notes tab, and where a visit\u2019s photos live"
+        },
+        {
+          "slug": "routes/service-records",
+          "title": "Service records",
+          "description": "Document detailed information about completed work"
+        },
+        {
+          "slug": "routes/snow-visits",
+          "title": "Snow visits",
+          "description": "Record snow depth and the materials you used on each snow removal visit, and show them to the customer on their service report"
+        },
+        {
+          "slug": "routes/pinning-visit-times",
+          "title": "Pinning a visit's time",
+          "description": "Lock a visit to the time the customer needs so routing never moves it"
+        },
+        {
+          "slug": "routes/reordering-routes",
+          "title": "Reordering stops",
+          "description": "Manually drag and drop appointment stops into your preferred order"
+        },
+        {
+          "slug": "routes/optimizing-routes",
+          "title": "Route optimization",
+          "description": "Let Proflow work out the most efficient driving order, then review it before it's applied"
+        },
+        {
+          "slug": "routes/rebalancing-the-day",
+          "title": "Rebalancing the day",
+          "description": "Move work between crews so one day isn't overloaded while another is light"
+        }
+      ]
+    },
+    {
+      "id": "checklists",
+      "label": "Checklists",
+      "blurb": "Build and complete in-job forms for every visit.",
+      "articles": [
+        {
+          "slug": "checklists/overview",
+          "title": "Checklists overview",
+          "description": "Reusable in-job forms that capture the same details on every visit"
+        },
+        {
+          "slug": "checklists/building-checklists",
+          "title": "Building checklists",
+          "description": "Create your own in-job forms with the checklist builder"
+        },
+        {
+          "slug": "checklists/system-checklists",
+          "title": "Proflow system checklists",
+          "description": "Ready-made checklist templates that match your industry"
+        },
+        {
+          "slug": "checklists/completing-checklists",
+          "title": "Completing checklists on a job",
+          "description": "Fill out checklists in the field and share the results with customers"
+        }
+      ]
+    },
+    {
+      "id": "team",
+      "label": "Team",
+      "blurb": "Roster, invites, roles, and permissions.",
+      "articles": [
+        {
+          "slug": "team/team-roster",
+          "title": "Your team roster",
+          "description": "See everyone on your team, their role, their crews, and their account status in one place"
+        },
+        {
+          "slug": "team/inviting-members",
+          "title": "Inviting team members",
+          "description": "Invite people to your team by email, set their role and crews, and manage pending invitations"
+        },
+        {
+          "slug": "team/roles-and-permissions",
+          "title": "Roles & permissions",
+          "description": "Control what each person on your team can see and do with built-in and custom roles"
+        }
+      ]
+    },
+    {
+      "id": "billing",
+      "label": "Billing & money",
+      "blurb": "Invoices, payments, reports, Stripe, tips, and reviews.",
+      "articles": [
+        {
+          "slug": "billing/how-billing-works",
+          "title": "How billing works",
+          "description": "Understand billing line items, invoices, and customer balances"
+        },
+        {
+          "slug": "billing/money-overview",
+          "title": "Money overview",
+          "description": "See what needs your attention, what you have been paid, and what is unpaid \u2014 all on one screen"
+        },
+        {
+          "slug": "billing/invoices",
+          "title": "Managing invoices",
+          "description": "Find, read, edit, archive, and delete invoices"
+        },
+        {
+          "slug": "billing/sending-payment-links",
+          "title": "Sending invoices and reminders",
+          "description": "Send an invoice by text, email, or print, follow up with a reminder, and see whether it arrived"
+        },
+        {
+          "slug": "billing/sending-invoices-in-batch",
+          "title": "Sending invoices in a batch",
+          "description": "Send every open draft in one go and see which ones were delivered"
+        },
+        {
+          "slug": "billing/printing-invoices",
+          "title": "Invoice PDFs and printing",
+          "description": "Get any invoice as a PDF you can save, share or print, with your branding, a Bill-to block, and a Pay-online QR code"
+        },
+        {
+          "slug": "billing/tracking-payments",
+          "title": "Recording payments",
+          "description": "Record cash, check, and other payments, see every payment in one list, and handle edits and refunds"
+        },
+        {
+          "slug": "billing/customer-balances",
+          "title": "Customer balances",
+          "description": "See what a customer owes and everything they've been billed and paid"
+        },
+        {
+          "slug": "billing/business-reports",
+          "title": "Business reports",
+          "description": "See what came in, how many jobs you did, and how it compares with the period before"
+        },
+        {
+          "slug": "billing/payment-terms",
+          "title": "Payment terms and due dates",
+          "description": "Choose when invoices are due, set your next invoice number, add an automatic late fee, and decide whether customers see the due date and past-due wording"
+        },
+        {
+          "slug": "billing/one-time-vs-subscription",
+          "title": "Per-service vs subscription billing",
+          "description": "Understand billing types"
+        },
+        {
+          "slug": "billing/stripe-setup",
+          "title": "Setting up payment processing",
+          "description": "Connect Stripe to accept credit card payments online"
+        },
+        {
+          "slug": "billing/payment-apps",
+          "title": "Venmo, Cash App and PayPal",
+          "description": "Let customers pay you on Venmo, Cash App or PayPal with a QR code and Pay button on their invoice"
+        },
+        {
+          "slug": "billing/tips",
+          "title": "Tips and gratuity",
+          "description": "Choose how customers are asked for a tip \u2014 suggested percentages, a custom amount, or not at all"
+        },
+        {
+          "slug": "billing/service-ratings",
+          "title": "Service ratings",
+          "description": "How customers rate your service \u2014 on their service report and on the screen in front of an invoice"
+        },
+        {
+          "slug": "billing/google-reviews",
+          "title": "Google reviews",
+          "description": "Connect your Google Business Profile, ask happy customers for a Google review, hear privately from unhappy ones, and read every review in one place"
+        }
+      ]
+    },
+    {
+      "id": "support",
+      "label": "Support",
+      "blurb": "FAQs, troubleshooting, and how to reach us.",
+      "articles": [
+        {
+          "slug": "support/common-questions",
+          "title": "Common questions",
+          "description": "Answers to frequently asked questions"
+        },
+        {
+          "slug": "support/troubleshooting",
+          "title": "Troubleshooting",
+          "description": "Solve common issues"
+        },
+        {
+          "slug": "support/contact-support",
+          "title": "Contact support",
+          "description": "Get help from the Proflow team"
+        }
+      ]
+    }
+  ],
+  "articles": [
+    {
+      "slug": "getting-started/creating-your-account",
+      "section": "getting-started",
+      "title": "Creating your account",
+      "description": "Get started with Proflow by setting up your business account",
+      "path": "content/help/getting-started/creating-your-account.md"
+    },
+    {
+      "slug": "getting-started/onboarding",
+      "section": "getting-started",
+      "title": "Getting started with onboarding",
+      "description": "Complete your account setup with the onboarding wizard",
+      "path": "content/help/getting-started/onboarding.md"
+    },
+    {
+      "slug": "getting-started/exploring-a-demo",
+      "section": "getting-started",
+      "title": "Exploring a demo account",
+      "description": "Try a fully-loaded sample Proflow account before you add your own work",
+      "path": "content/help/getting-started/exploring-a-demo.md"
+    },
+    {
+      "slug": "getting-started/text-message-notifications",
+      "section": "getting-started",
+      "title": "Text message notifications",
+      "description": "Choose which text messages Proflow sends you and change your preference at any time",
+      "path": "content/help/getting-started/text-message-notifications.md"
+    },
+    {
+      "slug": "getting-started/push-notifications",
+      "section": "getting-started",
+      "title": "Push notifications",
+      "description": "Turn on phone alerts from Proflow, and what to do when they stop arriving",
+      "path": "content/help/getting-started/push-notifications.md"
+    },
+    {
+      "slug": "getting-started/updates",
+      "section": "getting-started",
+      "title": "Updates",
+      "description": "The bell, the Updates drawer, and how Proflow tells you something needs your attention",
+      "path": "content/help/getting-started/updates.md"
+    },
+    {
+      "slug": "getting-started/homebase",
+      "section": "getting-started",
+      "title": "Home",
+      "description": "Your daily command center for field work",
+      "path": "content/help/getting-started/homebase.md"
+    },
+    {
+      "slug": "getting-started/navigation",
+      "section": "getting-started",
+      "title": "Getting around Proflow",
+      "description": "Find your way around the navigation drawer, the mobile app bar, and the bottom bar",
+      "path": "content/help/getting-started/navigation.md"
+    },
+    {
+      "slug": "getting-started/quick-actions",
+      "section": "getting-started",
+      "title": "Quick Actions",
+      "description": "Use the floating action button for fast access to common tasks",
+      "path": "content/help/getting-started/quick-actions.md"
+    },
+    {
+      "slug": "getting-started/service-catalog",
+      "section": "getting-started",
+      "title": "Managing your service catalog",
+      "description": "Create and manage reusable service templates",
+      "path": "content/help/getting-started/service-catalog.md"
+    },
+    {
+      "slug": "getting-started/material-library",
+      "section": "getting-started",
+      "title": "Material library",
+      "description": "Keep one list of the materials your crews use \u2014 rock salt, brine, ice melt \u2014 and set how much each job normally takes",
+      "path": "content/help/getting-started/material-library.md"
+    },
+    {
+      "slug": "getting-started/industries",
+      "section": "getting-started",
+      "title": "Industries (trades)",
+      "description": "Tag your services by trade so Proflow tailors your catalog and job-completion fields",
+      "path": "content/help/getting-started/industries.md"
+    },
+    {
+      "slug": "getting-started/creating-jobs",
+      "section": "getting-started",
+      "title": "Creating jobs",
+      "description": "Create confirmed work with a multi-step wizard for customers, properties, and services",
+      "path": "content/help/getting-started/creating-jobs.md"
+    },
+    {
+      "slug": "getting-started/adding-crews",
+      "section": "getting-started",
+      "title": "Adding your crews",
+      "description": "Set up your work crews for scheduling and routing",
+      "path": "content/help/getting-started/adding-crews.md"
+    },
+    {
+      "slug": "getting-started/settings",
+      "section": "getting-started",
+      "title": "Business Profile",
+      "description": "Configure your business profile, timezone, and scheduling preferences",
+      "path": "content/help/getting-started/settings.md"
+    },
+    {
+      "slug": "getting-started/exporting-your-records",
+      "section": "getting-started",
+      "title": "Exporting your records",
+      "description": "Download your accounting ledger or your customer book as a CSV file",
+      "path": "content/help/getting-started/exporting-your-records.md"
+    },
+    {
+      "slug": "getting-started/maps-preference",
+      "section": "getting-started",
+      "title": "Choosing your maps app",
+      "description": "Pick whether directions and address links open in Google Maps or Apple Maps",
+      "path": "content/help/getting-started/maps-preference.md"
+    },
+    {
+      "slug": "getting-started/your-first-customer",
+      "section": "getting-started",
+      "title": "Adding your first customer",
+      "description": "Add a customer and set up their first property",
+      "path": "content/help/getting-started/your-first-customer.md"
+    },
+    {
+      "slug": "marketplace/connecting-accounts",
+      "section": "marketplace",
+      "title": "Connecting a marketplace account",
+      "description": "Connect your marketplace accounts to sync customers and jobs into Proflow",
+      "path": "content/help/marketplace/connecting-accounts.md"
+    },
+    {
+      "slug": "marketplace/how-syncing-works",
+      "section": "marketplace",
+      "title": "How marketplace syncing works",
+      "description": "When marketplace customers, jobs, and payouts refresh in Proflow \u2014 and how to pull the latest right now",
+      "path": "content/help/marketplace/how-syncing-works.md"
+    },
+    {
+      "slug": "marketplace/claiming-jobs",
+      "section": "marketplace",
+      "title": "Available to claim",
+      "description": "See marketplace jobs waiting to be claimed right from Home",
+      "path": "content/help/marketplace/claiming-jobs.md"
+    },
+    {
+      "slug": "marketplace/marketplace-jobs",
+      "section": "marketplace",
+      "title": "Marketplace jobs",
+      "description": "Working a LawnStarter, Lawn Love, or Home Gnome job from your Proflow schedule",
+      "path": "content/help/marketplace/marketplace-jobs.md"
+    },
+    {
+      "slug": "marketplace/marketplace-customers",
+      "section": "marketplace",
+      "title": "Marketplace customers",
+      "description": "How marketplace customers, properties, and services look in Proflow",
+      "path": "content/help/marketplace/marketplace-customers.md"
+    },
+    {
+      "slug": "marketplace/payouts",
+      "section": "marketplace",
+      "title": "Marketplace earnings & payouts",
+      "description": "See what a connected marketplace owes you and what it has already deposited",
+      "path": "content/help/marketplace/payouts.md"
+    },
+    {
+      "slug": "customers/adding-customers",
+      "section": "customers",
+      "title": "Adding new customers",
+      "description": "Create customer profiles",
+      "path": "content/help/customers/adding-customers.md"
+    },
+    {
+      "slug": "customers/contact-form",
+      "section": "customers",
+      "title": "Your contact form",
+      "description": "Let customers request your services, pick a day and send photos from a shareable, branded form",
+      "path": "content/help/customers/contact-form.md"
+    },
+    {
+      "slug": "customers/importing-customers",
+      "section": "customers",
+      "title": "Importing customers in bulk",
+      "description": "Bring your existing customer list into Proflow from a CSV, PDF, text file, or photo, then set up their services and visits",
+      "path": "content/help/customers/importing-customers.md"
+    },
+    {
+      "slug": "customers/customer-status",
+      "section": "customers",
+      "title": "Understanding customer status",
+      "description": "Track customer engagement with automatic status indicators",
+      "path": "content/help/customers/customer-status.md"
+    },
+    {
+      "slug": "customers/properties-and-addresses",
+      "section": "customers",
+      "title": "Customer properties & addresses",
+      "description": "Manage property locations",
+      "path": "content/help/customers/properties-and-addresses.md"
+    },
+    {
+      "slug": "customers/managing-services",
+      "section": "customers",
+      "title": "Managing customer services",
+      "description": "View, edit, and manage services for your customers",
+      "path": "content/help/customers/managing-services.md"
+    },
+    {
+      "slug": "customers/adding-notes",
+      "section": "customers",
+      "title": "Adding customer notes",
+      "description": "Track important information with customer and property notes",
+      "path": "content/help/customers/adding-notes.md"
+    },
+    {
+      "slug": "customers/texting-customers",
+      "section": "customers",
+      "title": "Texting your customers",
+      "description": "How the Send text button works \u2014 Proflow sends the text from its own number, led by your business name",
+      "path": "content/help/customers/texting-customers.md"
+    },
+    {
+      "slug": "customers/message-templates",
+      "section": "customers",
+      "title": "Message templates",
+      "description": "Change the default wording of the texts Proflow writes for your customers \u2014 once, in one place",
+      "path": "content/help/customers/message-templates.md"
+    },
+    {
+      "slug": "customers/customer-history",
+      "section": "customers",
+      "title": "Viewing customer information",
+      "description": "View customer details, properties, work, visits, and billing",
+      "path": "content/help/customers/customer-history.md"
+    },
+    {
+      "slug": "customers/archiving-customers",
+      "section": "customers",
+      "title": "Archiving customers",
+      "description": "Hide customers you no longer work with while keeping their full history",
+      "path": "content/help/customers/archiving-customers.md"
+    },
+    {
+      "slug": "customers/service-reports",
+      "section": "customers",
+      "title": "The customer's service report",
+      "description": "The page your customer opens after a visit \u2014 what you did, the photos, and a rating",
+      "path": "content/help/customers/service-reports.md"
+    },
+    {
+      "slug": "customers/customer-portal",
+      "section": "customers",
+      "title": "Customer payment portal",
+      "description": "Give customers access to view their invoices and pay online",
+      "path": "content/help/customers/customer-portal.md"
+    },
+    {
+      "slug": "customers/assessments",
+      "section": "customers",
+      "title": "Working assessments",
+      "description": "Track leads that need a look before you can price them \u2014 photo requests, on-site visits, and turning the answer into a quote",
+      "path": "content/help/customers/assessments.md"
+    },
+    {
+      "slug": "customers/creating-quotes",
+      "section": "customers",
+      "title": "Creating quotes",
+      "description": "Start a quote for a customer and property, then add the services you are quoting",
+      "path": "content/help/customers/creating-quotes.md"
+    },
+    {
+      "slug": "customers/managing-quotes",
+      "section": "customers",
+      "title": "Managing quotes",
+      "description": "Send quotes, track the answer, and turn a yes into a job",
+      "path": "content/help/customers/managing-quotes.md"
+    },
+    {
+      "slug": "scheduling/plan-your-day",
+      "section": "scheduling",
+      "title": "Plan your day",
+      "description": "How Home and the Day view tell you what to fix before your crews roll out",
+      "path": "content/help/scheduling/plan-your-day.md"
+    },
+    {
+      "slug": "scheduling/creating-appointments",
+      "section": "scheduling",
+      "title": "Creating appointments",
+      "description": "Schedule work for your customers",
+      "path": "content/help/scheduling/creating-appointments.md"
+    },
+    {
+      "slug": "scheduling/future-visits",
+      "section": "scheduling",
+      "title": "How recurring visits are scheduled",
+      "description": "Recurring services pre-schedule their whole chain of future visits",
+      "path": "content/help/scheduling/future-visits.md"
+    },
+    {
+      "slug": "scheduling/repeating-on-chosen-days",
+      "section": "scheduling",
+      "title": "Repeating on chosen days",
+      "description": "Schedule a job on set days of the week or month \u2014 Mondays and Thursdays, every other week, or the 1st and 3rd Friday \u2014 and stop it after a number of visits",
+      "path": "content/help/scheduling/repeating-on-chosen-days.md"
+    },
+    {
+      "slug": "scheduling/on-demand-jobs",
+      "section": "scheduling",
+      "title": "On-demand jobs",
+      "description": "Set up jobs with no fixed schedule, like snow removal or callbacks, and add visits only when the work is needed",
+      "path": "content/help/scheduling/on-demand-jobs.md"
+    },
+    {
+      "slug": "scheduling/contracts",
+      "section": "scheduling",
+      "title": "Season contracts",
+      "description": "Sell an on-demand job for one total price over a season, collect it in one payment or in monthly payments, and cap how many visits it includes",
+      "path": "content/help/scheduling/contracts.md"
+    },
+    {
+      "slug": "scheduling/dispatch",
+      "section": "scheduling",
+      "title": "Dispatch",
+      "description": "Add a visit to many on-demand jobs in one tap, then text the customers",
+      "path": "content/help/scheduling/dispatch.md"
+    },
+    {
+      "slug": "scheduling/weekly-schedule",
+      "section": "scheduling",
+      "title": "Weekly calendar",
+      "description": "View and manage a whole week of appointments on a time grid",
+      "path": "content/help/scheduling/weekly-schedule.md"
+    },
+    {
+      "slug": "scheduling/month-view",
+      "section": "scheduling",
+      "title": "Month view",
+      "description": "See a whole month of appointments on one grid",
+      "path": "content/help/scheduling/month-view.md"
+    },
+    {
+      "slug": "scheduling/rescheduling-jobs",
+      "section": "scheduling",
+      "title": "Rescheduling appointments",
+      "description": "Move a visit to a different date and let the customer know",
+      "path": "content/help/scheduling/rescheduling-jobs.md"
+    },
+    {
+      "slug": "scheduling/overdue-jobs",
+      "section": "scheduling",
+      "title": "Overdue jobs",
+      "description": "Identify and resolve jobs that are past their scheduled date",
+      "path": "content/help/scheduling/overdue-jobs.md"
+    },
+    {
+      "slug": "scheduling/jobs-without-assigned-crew",
+      "section": "scheduling",
+      "title": "Jobs that need a crew",
+      "description": "Find scheduled jobs with no crew picked yet, and hand them out one at a time or all at once",
+      "path": "content/help/scheduling/jobs-without-assigned-crew.md"
+    },
+    {
+      "slug": "scheduling/route-planning",
+      "section": "scheduling",
+      "title": "Planning routes",
+      "description": "The tools Proflow gives you for getting your crews around the day efficiently",
+      "path": "content/help/scheduling/route-planning.md"
+    },
+    {
+      "slug": "routes/daily-crew-schedules",
+      "section": "routes",
+      "title": "Daily crew schedules",
+      "description": "View and manage today's appointments",
+      "path": "content/help/routes/daily-crew-schedules.md"
+    },
+    {
+      "slug": "routes/visit-page",
+      "section": "routes",
+      "title": "The visit page",
+      "description": "The one screen you work a job from \u2014 timer, checklists, charges and notes",
+      "path": "content/help/routes/visit-page.md"
+    },
+    {
+      "slug": "routes/timing-a-visit",
+      "section": "routes",
+      "title": "Timing a visit",
+      "description": "Start, pause and resume the clock so you know how long the work really took",
+      "path": "content/help/routes/timing-a-visit.md"
+    },
+    {
+      "slug": "routes/completing-jobs",
+      "section": "routes",
+      "title": "Completing a visit",
+      "description": "Finish the work, review what the customer will see, and mark the visit done",
+      "path": "content/help/routes/completing-jobs.md"
+    },
+    {
+      "slug": "routes/sending-service-reports",
+      "section": "routes",
+      "title": "Sending the service report",
+      "description": "Tell the customer what you did \u2014 with photos, and the bill if it is due",
+      "path": "content/help/routes/sending-service-reports.md"
+    },
+    {
+      "slug": "routes/visit-charges",
+      "section": "routes",
+      "title": "Charges and discounts on a visit",
+      "description": "Bill for the extra work or materials you did on one visit, or take money off just that visit",
+      "path": "content/help/routes/visit-charges.md"
+    },
+    {
+      "slug": "routes/cancelling-visits",
+      "section": "routes",
+      "title": "Cancelling a visit",
+      "description": "Call off one visit \u2014 or the whole job \u2014 and decide what happens to the work already on it",
+      "path": "content/help/routes/cancelling-visits.md"
+    },
+    {
+      "slug": "routes/job-notes-and-photos",
+      "section": "routes",
+      "title": "Notes and photos on a visit",
+      "description": "The notes pad, the Notes tab, and where a visit\u2019s photos live",
+      "path": "content/help/routes/job-notes-and-photos.md"
+    },
+    {
+      "slug": "routes/service-records",
+      "section": "routes",
+      "title": "Service records",
+      "description": "Document detailed information about completed work",
+      "path": "content/help/routes/service-records.md"
+    },
+    {
+      "slug": "routes/snow-visits",
+      "section": "routes",
+      "title": "Snow visits",
+      "description": "Record snow depth and the materials you used on each snow removal visit, and show them to the customer on their service report",
+      "path": "content/help/routes/snow-visits.md"
+    },
+    {
+      "slug": "routes/pinning-visit-times",
+      "section": "routes",
+      "title": "Pinning a visit's time",
+      "description": "Lock a visit to the time the customer needs so routing never moves it",
+      "path": "content/help/routes/pinning-visit-times.md"
+    },
+    {
+      "slug": "routes/reordering-routes",
+      "section": "routes",
+      "title": "Reordering stops",
+      "description": "Manually drag and drop appointment stops into your preferred order",
+      "path": "content/help/routes/reordering-routes.md"
+    },
+    {
+      "slug": "routes/optimizing-routes",
+      "section": "routes",
+      "title": "Route optimization",
+      "description": "Let Proflow work out the most efficient driving order, then review it before it's applied",
+      "path": "content/help/routes/optimizing-routes.md"
+    },
+    {
+      "slug": "routes/rebalancing-the-day",
+      "section": "routes",
+      "title": "Rebalancing the day",
+      "description": "Move work between crews so one day isn't overloaded while another is light",
+      "path": "content/help/routes/rebalancing-the-day.md"
+    },
+    {
+      "slug": "checklists/overview",
+      "section": "checklists",
+      "title": "Checklists overview",
+      "description": "Reusable in-job forms that capture the same details on every visit",
+      "path": "content/help/checklists/overview.md"
+    },
+    {
+      "slug": "checklists/building-checklists",
+      "section": "checklists",
+      "title": "Building checklists",
+      "description": "Create your own in-job forms with the checklist builder",
+      "path": "content/help/checklists/building-checklists.md"
+    },
+    {
+      "slug": "checklists/system-checklists",
+      "section": "checklists",
+      "title": "Proflow system checklists",
+      "description": "Ready-made checklist templates that match your industry",
+      "path": "content/help/checklists/system-checklists.md"
+    },
+    {
+      "slug": "checklists/completing-checklists",
+      "section": "checklists",
+      "title": "Completing checklists on a job",
+      "description": "Fill out checklists in the field and share the results with customers",
+      "path": "content/help/checklists/completing-checklists.md"
+    },
+    {
+      "slug": "team/team-roster",
+      "section": "team",
+      "title": "Your team roster",
+      "description": "See everyone on your team, their role, their crews, and their account status in one place",
+      "path": "content/help/team/team-roster.md"
+    },
+    {
+      "slug": "team/inviting-members",
+      "section": "team",
+      "title": "Inviting team members",
+      "description": "Invite people to your team by email, set their role and crews, and manage pending invitations",
+      "path": "content/help/team/inviting-members.md"
+    },
+    {
+      "slug": "team/roles-and-permissions",
+      "section": "team",
+      "title": "Roles & permissions",
+      "description": "Control what each person on your team can see and do with built-in and custom roles",
+      "path": "content/help/team/roles-and-permissions.md"
+    },
+    {
+      "slug": "billing/how-billing-works",
+      "section": "billing",
+      "title": "How billing works",
+      "description": "Understand billing line items, invoices, and customer balances",
+      "path": "content/help/billing/how-billing-works.md"
+    },
+    {
+      "slug": "billing/money-overview",
+      "section": "billing",
+      "title": "Money overview",
+      "description": "See what needs your attention, what you have been paid, and what is unpaid \u2014 all on one screen",
+      "path": "content/help/billing/money-overview.md"
+    },
+    {
+      "slug": "billing/invoices",
+      "section": "billing",
+      "title": "Managing invoices",
+      "description": "Find, read, edit, archive, and delete invoices",
+      "path": "content/help/billing/invoices.md"
+    },
+    {
+      "slug": "billing/sending-payment-links",
+      "section": "billing",
+      "title": "Sending invoices and reminders",
+      "description": "Send an invoice by text, email, or print, follow up with a reminder, and see whether it arrived",
+      "path": "content/help/billing/sending-payment-links.md"
+    },
+    {
+      "slug": "billing/sending-invoices-in-batch",
+      "section": "billing",
+      "title": "Sending invoices in a batch",
+      "description": "Send every open draft in one go and see which ones were delivered",
+      "path": "content/help/billing/sending-invoices-in-batch.md"
+    },
+    {
+      "slug": "billing/printing-invoices",
+      "section": "billing",
+      "title": "Invoice PDFs and printing",
+      "description": "Get any invoice as a PDF you can save, share or print, with your branding, a Bill-to block, and a Pay-online QR code",
+      "path": "content/help/billing/printing-invoices.md"
+    },
+    {
+      "slug": "billing/tracking-payments",
+      "section": "billing",
+      "title": "Recording payments",
+      "description": "Record cash, check, and other payments, see every payment in one list, and handle edits and refunds",
+      "path": "content/help/billing/tracking-payments.md"
+    },
+    {
+      "slug": "billing/customer-balances",
+      "section": "billing",
+      "title": "Customer balances",
+      "description": "See what a customer owes and everything they've been billed and paid",
+      "path": "content/help/billing/customer-balances.md"
+    },
+    {
+      "slug": "billing/business-reports",
+      "section": "billing",
+      "title": "Business reports",
+      "description": "See what came in, how many jobs you did, and how it compares with the period before",
+      "path": "content/help/billing/business-reports.md"
+    },
+    {
+      "slug": "billing/payment-terms",
+      "section": "billing",
+      "title": "Payment terms and due dates",
+      "description": "Choose when invoices are due, set your next invoice number, add an automatic late fee, and decide whether customers see the due date and past-due wording",
+      "path": "content/help/billing/payment-terms.md"
+    },
+    {
+      "slug": "billing/one-time-vs-subscription",
+      "section": "billing",
+      "title": "Per-service vs subscription billing",
+      "description": "Understand billing types",
+      "path": "content/help/billing/one-time-vs-subscription.md"
+    },
+    {
+      "slug": "billing/stripe-setup",
+      "section": "billing",
+      "title": "Setting up payment processing",
+      "description": "Connect Stripe to accept credit card payments online",
+      "path": "content/help/billing/stripe-setup.md"
+    },
+    {
+      "slug": "billing/payment-apps",
+      "section": "billing",
+      "title": "Venmo, Cash App and PayPal",
+      "description": "Let customers pay you on Venmo, Cash App or PayPal with a QR code and Pay button on their invoice",
+      "path": "content/help/billing/payment-apps.md"
+    },
+    {
+      "slug": "billing/tips",
+      "section": "billing",
+      "title": "Tips and gratuity",
+      "description": "Choose how customers are asked for a tip \u2014 suggested percentages, a custom amount, or not at all",
+      "path": "content/help/billing/tips.md"
+    },
+    {
+      "slug": "billing/service-ratings",
+      "section": "billing",
+      "title": "Service ratings",
+      "description": "How customers rate your service \u2014 on their service report and on the screen in front of an invoice",
+      "path": "content/help/billing/service-ratings.md"
+    },
+    {
+      "slug": "billing/google-reviews",
+      "section": "billing",
+      "title": "Google reviews",
+      "description": "Connect your Google Business Profile, ask happy customers for a Google review, hear privately from unhappy ones, and read every review in one place",
+      "path": "content/help/billing/google-reviews.md"
+    },
+    {
+      "slug": "support/common-questions",
+      "section": "support",
+      "title": "Common questions",
+      "description": "Answers to frequently asked questions",
+      "path": "content/help/support/common-questions.md"
+    },
+    {
+      "slug": "support/troubleshooting",
+      "section": "support",
+      "title": "Troubleshooting",
+      "description": "Solve common issues",
+      "path": "content/help/support/troubleshooting.md"
+    },
+    {
+      "slug": "support/contact-support",
+      "section": "support",
+      "title": "Contact support",
+      "description": "Get help from the Proflow team",
+      "path": "content/help/support/contact-support.md"
+    }
+  ]
+}
