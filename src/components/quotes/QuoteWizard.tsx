@@ -116,8 +116,8 @@ export function QuoteWizard() {
           </p>
           <h1 className="page-title">New quote</h1>
           <p className="page-lede">
-            Two steps — customer, then property — then the draft editor. Denser
-            than ProBase: services, deposit, validity, and send live here.
+            Two steps — customer, then property — then the dense editor:
+            line items, tax/deposit, SMS/email send, accept, convert-to-job.
           </p>
         </div>
         <div className="hero-actions">

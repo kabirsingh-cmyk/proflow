@@ -1,15 +1,26 @@
-/** Quotes — Send a Quote create intent (customer + site → draft editor). */
+/** Quotes — denser than ProBase: line items, send channels, convert-to-job. */
 
 import {
   displayName,
   getCustomersSnapshot,
+  siteAddress,
   type Customer,
 } from "@/lib/customers";
 import {
   formatMoney,
+  formatTaxRate,
   moneyInputValue,
   parseMoneyInput,
+  parseTaxPercentInput,
+  taxPercentInputValue,
 } from "@/lib/invoices";
+import {
+  SITE_COORDS,
+  emptyJob,
+  sortOrderForStartTime,
+  upsertJob,
+  type Job,
+} from "@/lib/schedule";
 import { getSettingsSnapshot } from "@/lib/settings";
 
 export type QuoteStatus =
@@ -19,6 +30,8 @@ export type QuoteStatus =
   | "declined"
   | "expired"
   | "void";
+
+export type QuoteSendChannel = "sms" | "email";
 
 export type QuoteService = {
   id: string;
@@ -57,6 +70,10 @@ export type Quote = {
   depositCents: number;
   /** Tax rate in basis points (875 = 8.75%). */
   taxRateBps: number;
+  /** Last send channel stub (SMS vs email). */
+  sentVia: QuoteSendChannel | null;
+  /** Job created from Convert to job (when set). */
+  convertedJobId: string | null;
   sentAt: string | null;
   acceptedAt: string | null;
   declinedAt: string | null;
@@ -80,6 +97,11 @@ export const QUOTE_STATUS_LABELS: Record<QuoteStatus, string> = {
   declined: "Declined",
   expired: "Expired",
   void: "Void",
+};
+
+export const QUOTE_SEND_LABELS: Record<QuoteSendChannel, string> = {
+  sms: "SMS",
+  email: "Email",
 };
 
 function id(prefix: string): string {
@@ -241,6 +263,8 @@ export const DEFAULT_QUOTES: Quote[] = [
     validUntil: "2027-01-01",
     depositCents: 0,
     taxRateBps: 875,
+    sentVia: null,
+    convertedJobId: null,
     sentAt: null,
     acceptedAt: null,
     declinedAt: null,
@@ -280,12 +304,14 @@ export const DEFAULT_QUOTES: Quote[] = [
     validUntil: "2026-12-31",
     depositCents: 75000,
     taxRateBps: 925,
+    sentVia: "email",
+    convertedJobId: null,
     sentAt: "2026-11-28T18:30:00.000Z",
     acceptedAt: null,
     declinedAt: null,
     activity: [
       activity("Created", "2026-11-28T17:00:00.000Z"),
-      activity("Sent to customer", "2026-11-28T18:30:00.000Z"),
+      activity("Sent by email (stub)", "2026-11-28T18:30:00.000Z"),
     ],
     createdAt: "2026-11-28T17:00:00.000Z",
     updatedAt: "2026-11-28T18:30:00.000Z",
@@ -313,12 +339,14 @@ export const DEFAULT_QUOTES: Quote[] = [
     validUntil: "2026-12-15",
     depositCents: 25000,
     taxRateBps: 1025,
+    sentVia: "sms",
+    convertedJobId: null,
     sentAt: "2026-11-22T16:00:00.000Z",
     acceptedAt: "2026-11-24T14:10:00.000Z",
     declinedAt: null,
     activity: [
       activity("Created", "2026-11-22T15:00:00.000Z"),
-      activity("Sent to customer", "2026-11-22T16:00:00.000Z"),
+      activity("Sent by SMS (stub)", "2026-11-22T16:00:00.000Z"),
       activity("Accepted", "2026-11-24T14:10:00.000Z"),
     ],
     createdAt: "2026-11-22T15:00:00.000Z",
@@ -385,6 +413,10 @@ function migrateQuote(raw: Record<string, unknown>): Quote {
     validUntil: typeof raw.validUntil === "string" ? raw.validUntil : null,
     depositCents: typeof raw.depositCents === "number" ? raw.depositCents : 0,
     taxRateBps: typeof raw.taxRateBps === "number" ? raw.taxRateBps : 875,
+    sentVia:
+      raw.sentVia === "sms" || raw.sentVia === "email" ? raw.sentVia : null,
+    convertedJobId:
+      typeof raw.convertedJobId === "string" ? raw.convertedJobId : null,
     sentAt: typeof raw.sentAt === "string" ? raw.sentAt : null,
     acceptedAt: typeof raw.acceptedAt === "string" ? raw.acceptedAt : null,
     declinedAt: typeof raw.declinedAt === "string" ? raw.declinedAt : null,
@@ -501,6 +533,8 @@ export function emptyQuote(partial?: Partial<Quote>): Quote {
     validUntil: addDaysIso(today, 30),
     depositCents: 0,
     taxRateBps: 875,
+    sentVia: null,
+    convertedJobId: null,
     sentAt: null,
     acceptedAt: null,
     declinedAt: null,
@@ -533,18 +567,83 @@ export function appendActivity(quote: Quote, label: string): Quote {
   };
 }
 
-export function markQuoteSent(quote: Quote): Quote {
+export function markQuoteSent(
+  quote: Quote,
+  via: QuoteSendChannel = "email",
+): Quote {
   const now = new Date().toISOString();
   return appendActivity(
     {
       ...quote,
       status: "sent",
       sentAt: quote.sentAt ?? now,
+      sentVia: via,
       declinedAt: null,
       acceptedAt: null,
     },
-    "Sent to customer",
+    via === "sms" ? "Sent by SMS (stub)" : "Sent by email (stub)",
   );
+}
+
+/** Create a schedule job from an accepted quote and link it back. */
+export function convertQuoteToJob(quote: Quote): { quote: Quote; job: Job } {
+  const customer = getCustomersSnapshot().customers.find(
+    (item) => item.id === quote.customerId,
+  );
+  const site = customer?.sites.find((item) => item.id === quote.siteId);
+  const serviceNames = quote.services
+    .map((service) => service.name.trim())
+    .filter(Boolean);
+  const title =
+    quote.title && quote.title !== "New quote"
+      ? quote.title
+      : serviceNames[0] || "Quoted work";
+  const date = todayIsoDate();
+  const startTime = "09:00";
+  const coords = quote.siteId ? SITE_COORDS[quote.siteId] : undefined;
+  const lineNotes = quote.services
+    .map((service) => {
+      const amount = formatMoney(serviceSubtotalCents(service));
+      const note = service.scheduleNote ? ` · ${service.scheduleNote}` : "";
+      return `${service.name || "Service"}: ${amount}${note}`;
+    })
+    .join("\n");
+
+  const job = emptyJob({
+    kind: "job",
+    title,
+    service: serviceNames[0] || "Quoted service",
+    customerId: quote.customerId || null,
+    siteId: quote.siteId || null,
+    address: site ? siteAddress(site) : "",
+    accessNotes: site?.accessNotes || "",
+    date,
+    startTime,
+    durationMinutes: Math.max(60, quote.services.length * 60),
+    priceCents: quoteTotalCents(quote),
+    notes: quote.customerMessage,
+    internalNotes: [
+      quote.privateNotes,
+      `From ${formatQuoteNumber(quote.number)}`,
+      lineNotes,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    lat: coords?.lat ?? null,
+    lng: coords?.lng ?? null,
+    sortOrder: sortOrderForStartTime(date, startTime),
+  });
+  upsertJob(job);
+
+  const next = appendActivity(
+    {
+      ...quote,
+      convertedJobId: job.id,
+    },
+    `Converted to job`,
+  );
+  upsertQuote(next);
+  return { quote: next, job };
 }
 
 export function markQuoteAccepted(quote: Quote): Quote {
@@ -686,7 +785,14 @@ export function quotePipelineSummary(quotes: Quote[], today = todayIsoDate()) {
   return { openCents, draftCount, sentCount, acceptedCents };
 }
 
-export { formatMoney, moneyInputValue, parseMoneyInput };
+export {
+  formatMoney,
+  formatTaxRate,
+  moneyInputValue,
+  parseMoneyInput,
+  parseTaxPercentInput,
+  taxPercentInputValue,
+};
 
 /** First name helper for “Add a message for {name}”. */
 export function customerFirstName(customer: Customer | null | undefined): string {

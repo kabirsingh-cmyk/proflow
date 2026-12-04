@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
   useTransition,
+  type ChangeEvent,
+  type FocusEvent,
 } from "react";
 import {
   displayName,
@@ -19,6 +22,7 @@ import {
 } from "@/lib/customers";
 import {
   appendActivity,
+  convertQuoteToJob,
   createServiceId,
   customerFirstName,
   effectiveStatus,
@@ -27,12 +31,14 @@ import {
   formatMoney,
   formatQuoteDate,
   formatQuoteNumber,
+  formatTaxRate,
   markQuoteAccepted,
   markQuoteDeclined,
   markQuoteSent,
   markQuoteVoid,
   moneyInputValue,
   parseMoneyInput,
+  parseTaxPercentInput,
   quoteSubtotalCents,
   quoteTaxCents,
   quoteTotalCents,
@@ -41,12 +47,15 @@ import {
   getQuotesSnapshot,
   getServerQuotesSnapshot,
   subscribeQuotes,
+  taxPercentInputValue,
   upsertQuote,
   type Quote,
+  type QuoteSendChannel,
   type QuoteService,
 } from "@/lib/quotes";
 
 export function QuoteDetail({ quoteId }: { quoteId: string }) {
+  const router = useRouter();
   const quoteState = useSyncExternalStore(
     subscribeQuotes,
     getQuotesSnapshot,
@@ -79,13 +88,39 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
     [customer, quote],
   );
 
-  const [editing, setEditing] = useState(false);
   const [showTerms, setShowTerms] = useState(false);
-  const [messageOpen, setMessageOpen] = useState(false);
-  const [notesOpen, setNotesOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [moneyDrafts, setMoneyDrafts] = useState<Record<string, string>>({});
   const toastTimerRef = useRef<number | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  function moneyField(
+    key: string,
+    cents: number,
+    commit: (nextCents: number) => void,
+  ) {
+    return {
+      value: moneyDrafts[key] ?? moneyInputValue(cents),
+      onFocus: () => {
+        setMoneyDrafts((drafts) => ({
+          ...drafts,
+          [key]: drafts[key] ?? moneyInputValue(cents),
+        }));
+      },
+      onChange: (event: ChangeEvent<HTMLInputElement>) => {
+        const value = event.target.value;
+        setMoneyDrafts((drafts) => ({ ...drafts, [key]: value }));
+      },
+      onBlur: (event: FocusEvent<HTMLInputElement>) => {
+        commit(parseMoneyInput(event.target.value));
+        setMoneyDrafts((drafts) => {
+          const next = { ...drafts };
+          delete next[key];
+          return next;
+        });
+      },
+    };
+  }
 
   if (!quote) {
     return (
@@ -110,6 +145,8 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
   const tax = quoteTaxCents(current);
   const total = quoteTotalCents(current);
   const locked = status === "accepted" || status === "void";
+  const preferred: QuoteSendChannel =
+    customer?.deliveryPreference === "email" ? "email" : "sms";
 
   function flash(message: string) {
     if (toastTimerRef.current != null) {
@@ -147,16 +184,14 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
   function addService() {
     const next = emptyService({
       id: createServiceId(),
-      name: "Service",
+      name: "",
     });
     save(
       appendActivity(
         { ...current, services: [...current.services, next] },
         "Added service",
       ),
-      "Service added",
     );
-    setEditing(true);
   }
 
   function removeService(serviceId: string) {
@@ -165,23 +200,26 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
     });
   }
 
-  function runAction(
-    action: "send" | "accept" | "decline" | "void" | "job",
-  ) {
+  function sendVia(channel: QuoteSendChannel) {
     startTransition(() => {
-      if (action === "job") {
-        flash("Convert to job stub — schedule wizard wiring next.");
-        return;
-      }
+      const next = markQuoteSent(current, channel);
+      upsertQuote(next);
+      const target =
+        channel === "email"
+          ? customer?.email || "no email"
+          : customer?.phone || "no phone";
+      flash(
+        channel === "email"
+          ? `Email stub → ${target}`
+          : `SMS stub → ${target}`,
+      );
+    });
+  }
+
+  function runStatus(action: "accept" | "decline" | "void") {
+    startTransition(() => {
       let next = current;
-      if (action === "send") {
-        next = markQuoteSent(current);
-        flash(
-          customer?.deliveryPreference === "email"
-            ? `Marked sent (email stub → ${customer.email || "no email"})`
-            : `Marked sent (text stub → ${customer?.phone || "no phone"})`,
-        );
-      } else if (action === "accept") {
+      if (action === "accept") {
         next = markQuoteAccepted(current);
         flash("Quote accepted");
       } else if (action === "decline") {
@@ -192,6 +230,14 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
         flash("Quote voided");
       }
       upsertQuote(next);
+    });
+  }
+
+  function convertToJob() {
+    startTransition(() => {
+      const { job } = convertQuoteToJob(current);
+      flash("Job created from quote");
+      router.push(`/schedule/${job.id}`);
     });
   }
 
@@ -206,12 +252,23 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
               Quotes
             </Link>
           </p>
-          <h1 className="page-title customer-title">
-            {current.title || "New quote"}{" "}
+          <div className="quote-title-row">
+            {locked ? (
+              <h1 className="page-title customer-title">
+                {current.title || "Quote"}
+              </h1>
+            ) : (
+              <input
+                className="page-title customer-title quote-title-input"
+                value={current.title}
+                aria-label="Quote title"
+                onChange={(event) => patch({ title: event.target.value })}
+              />
+            )}
             <span className={`status-badge status-quote-${status}`}>
               {statusLabel(status)}
             </span>
-          </h1>
+          </div>
           <p className="page-lede">
             {formatQuoteNumber(current.number)}
             {customer ? (
@@ -225,57 +282,68 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
               " · Customer missing"
             )}
             {site ? ` · ${siteTitle(site)}` : ""}
+            {current.sentVia ? ` · Last send ${current.sentVia.toUpperCase()}` : ""}
           </p>
         </div>
-        <div className="hero-actions">
-          {!locked ? (
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => setEditing((value) => !value)}
-            >
-              {editing ? "Done editing" : "Edit"}
-            </button>
-          ) : null}
-          {status === "draft" ? (
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={isPending || current.services.length === 0}
-              onClick={() => runAction("send")}
-            >
-              Send quote
-            </button>
+        <div className="hero-actions quote-hero-actions">
+          {status === "draft" || status === "sent" || status === "expired" ? (
+            <div className="quote-send-group" role="group" aria-label="Send quote">
+              <button
+                type="button"
+                className={`btn ${preferred === "sms" ? "btn-primary" : "btn-ghost"}`}
+                disabled={isPending || current.services.length === 0}
+                onClick={() => sendVia("sms")}
+              >
+                {status === "draft" ? "Send SMS" : "Resend SMS"}
+              </button>
+              <button
+                type="button"
+                className={`btn ${preferred === "email" ? "btn-primary" : "btn-ghost"}`}
+                disabled={isPending || current.services.length === 0}
+                onClick={() => sendVia("email")}
+              >
+                {status === "draft" ? "Send email" : "Resend email"}
+              </button>
+            </div>
           ) : null}
           {status === "sent" || status === "expired" ? (
             <>
               <button
                 type="button"
-                className="btn btn-ghost"
+                className="btn btn-primary"
                 disabled={isPending}
-                onClick={() => runAction("send")}
+                onClick={() => runStatus("accept")}
               >
-                Resend
+                Accept
               </button>
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn btn-ghost"
                 disabled={isPending}
-                onClick={() => runAction("accept")}
+                onClick={() => runStatus("decline")}
               >
-                Mark accepted
+                Decline
               </button>
             </>
           ) : null}
           {status === "accepted" ? (
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={isPending}
-              onClick={() => runAction("job")}
-            >
-              Convert to job
-            </button>
+            current.convertedJobId ? (
+              <Link
+                href={`/schedule/${current.convertedJobId}`}
+                className="btn btn-primary"
+              >
+                Open job
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={isPending}
+                onClick={convertToJob}
+              >
+                Convert to job
+              </button>
+            )
           ) : null}
         </div>
       </section>
@@ -286,26 +354,49 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
           <p className="summary-value">{formatMoney(total)}</p>
         </div>
         <div className="panel settings-panel">
-          <p className="field-label">Deposit</p>
-          <p className="summary-value">
-            {formatMoney(current.depositCents)}
-          </p>
+          <label className="field quote-strip-field">
+            <span className="field-label">Deposit ($)</span>
+            <input
+              className="field-control"
+              disabled={locked}
+              inputMode="decimal"
+              {...moneyField("deposit", current.depositCents, (depositCents) =>
+                patch({ depositCents }),
+              )}
+            />
+          </label>
         </div>
         <div className="panel settings-panel">
-          <p className="field-label">Valid until</p>
-          <p className="summary-value">
-            {current.validUntil
-              ? formatQuoteDate(current.validUntil)
-              : "—"}
-          </p>
+          <label className="field quote-strip-field">
+            <span className="field-label">Tax (%)</span>
+            <input
+              className="field-control"
+              disabled={locked}
+              inputMode="decimal"
+              value={taxPercentInputValue(current.taxRateBps)}
+              onChange={(event) =>
+                patch({ taxRateBps: parseTaxPercentInput(event.target.value) })
+              }
+            />
+          </label>
         </div>
         <div className="panel settings-panel">
-          <p className="field-label">Services</p>
-          <p className="summary-value">{current.services.length}</p>
+          <label className="field quote-strip-field">
+            <span className="field-label">Valid until</span>
+            <input
+              className="field-control"
+              type="date"
+              disabled={locked}
+              value={current.validUntil ?? ""}
+              onChange={(event) =>
+                patch({ validUntil: event.target.value || null })
+              }
+            />
+          </label>
         </div>
       </section>
 
-      <div className="quote-detail-grid">
+      <div className="quote-detail-grid quote-detail-grid-dense">
         <section className="panel settings-panel quote-party-card">
           <div className="quote-party-head">
             <div>
@@ -335,143 +426,149 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
             <div className="quote-contact-row">
               <span>{customer.phone || "No phone"}</span>
               <span>{customer.email || "No email"}</span>
+              <span>
+                Prefers{" "}
+                {customer.deliveryPreference === "email" ? "email" : "text"}
+              </span>
             </div>
           ) : null}
         </section>
 
-        <section className="panel settings-panel">
+        <section className="panel settings-panel quote-lines-panel">
           <div className="quote-section-head">
             <h2 className="panel-title">
-              {current.services.length === 0
-                ? "No services yet"
-                : `Services (${current.services.length})`}
+              Line items
+              {current.services.length > 0
+                ? ` (${current.services.length})`
+                : ""}
             </h2>
             {!locked ? (
-              <button
-                type="button"
-                className="text-link"
-                onClick={addService}
-              >
-                +{" "}
-                {current.services.length === 0
-                  ? "Add your first service"
-                  : "Add service"}
+              <button type="button" className="text-link" onClick={addService}>
+                + Add service
               </button>
             ) : null}
           </div>
+
           {current.services.length === 0 ? (
-            <p className="field-hint">
-              Add what you&apos;re quoting for. Each service keeps its own
-              price, schedule note, and extras — denser than a single lump sum.
-            </p>
+            <div className="empty-inline quote-empty-lines">
+              <p className="field-hint">
+                ProBase stops at empty services. Add priced lines with qty,
+                unit, and schedule notes — totals update live.
+              </p>
+              {!locked ? (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={addService}
+                >
+                  Add first service
+                </button>
+              ) : null}
+            </div>
           ) : (
-            <ul className="quote-service-list">
-              {current.services.map((service) => (
-                <li key={service.id} className="quote-service-card">
-                  {editing && !locked ? (
-                    <div className="quote-service-editor">
-                      <label className="field">
-                        <span className="field-label">Name</span>
-                        <input
-                          className="field-control"
-                          value={service.name}
-                          onChange={(event) =>
-                            updateService(service.id, {
-                              name: event.target.value,
-                            })
-                          }
-                        />
-                      </label>
-                      <label className="field">
-                        <span className="field-label">Description</span>
-                        <textarea
-                          className="field-control"
-                          rows={2}
-                          value={service.description}
-                          onChange={(event) =>
-                            updateService(service.id, {
-                              description: event.target.value,
-                            })
-                          }
-                        />
-                      </label>
-                      <div className="quote-service-math">
-                        <label className="field">
-                          <span className="field-label">Qty</span>
-                          <input
-                            className="field-control"
-                            type="number"
-                            min={0}
-                            step={1}
-                            value={service.quantity}
-                            onChange={(event) =>
-                              updateService(service.id, {
-                                quantity: Number(event.target.value) || 0,
-                              })
-                            }
-                          />
-                        </label>
-                        <label className="field">
-                          <span className="field-label">Unit ($)</span>
-                          <input
-                            className="field-control"
-                            value={moneyInputValue(service.unitCents)}
-                            onChange={(event) =>
-                              updateService(service.id, {
-                                unitCents: parseMoneyInput(event.target.value),
-                              })
-                            }
-                          />
-                        </label>
-                        <div className="field">
-                          <span className="field-label">Line</span>
-                          <p className="summary-value summary-value-sm">
-                            {formatMoney(serviceSubtotalCents(service))}
-                          </p>
-                        </div>
-                      </div>
-                      <label className="field">
-                        <span className="field-label">Schedule / visit note</span>
-                        <input
-                          className="field-control"
-                          value={service.scheduleNote}
-                          placeholder="e.g. 2-day window · morning starts"
-                          onChange={(event) =>
-                            updateService(service.id, {
-                              scheduleNote: event.target.value,
-                            })
-                          }
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-tiny"
-                        onClick={() => removeService(service.id)}
-                      >
-                        Remove service
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="quote-service-top">
-                        <strong>{service.name || "Untitled service"}</strong>
-                        <span>{formatMoney(serviceSubtotalCents(service))}</span>
-                      </div>
-                      {service.description ? (
-                        <p className="body-copy">{service.description}</p>
+            <div className="quote-line-editor">
+              {current.services.map((service, index) => (
+                <div key={service.id} className="quote-line-row">
+                  <label className="field quote-line-name">
+                    <span className="field-label">
+                      {index === 0 ? "Service" : "\u00a0"}
+                    </span>
+                    <input
+                      className="field-control"
+                      disabled={locked}
+                      value={service.name}
+                      placeholder="Service name"
+                      onChange={(event) =>
+                        updateService(service.id, { name: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="field quote-line-qty">
+                    <span className="field-label">
+                      {index === 0 ? "Qty" : "\u00a0"}
+                    </span>
+                    <input
+                      className="field-control"
+                      type="number"
+                      min={0}
+                      step={1}
+                      disabled={locked}
+                      value={service.quantity}
+                      onChange={(event) =>
+                        updateService(service.id, {
+                          quantity: Number(event.target.value) || 0,
+                        })
+                      }
+                    />
+                  </label>
+                  <label className="field quote-line-unit">
+                    <span className="field-label">
+                      {index === 0 ? "Unit ($)" : "\u00a0"}
+                    </span>
+                    <input
+                      className="field-control"
+                      disabled={locked}
+                      inputMode="decimal"
+                      {...moneyField(
+                        `unit-${service.id}`,
+                        service.unitCents,
+                        (unitCents) => updateService(service.id, { unitCents }),
+                      )}
+                    />
+                  </label>
+                  <div className="field quote-line-total">
+                    <span className="field-label">
+                      {index === 0 ? "Line" : "\u00a0"}
+                    </span>
+                    <div className="field-value quote-line-amount">
+                      {formatMoney(serviceSubtotalCents(service))}
+                      {!locked ? (
+                        <button
+                          type="button"
+                          className="quote-line-x"
+                          aria-label={`Remove ${service.name || "service"}`}
+                          onClick={() => removeService(service.id)}
+                        >
+                          ×
+                        </button>
                       ) : null}
-                      <p className="quote-service-meta">
-                        Qty {service.quantity} ·{" "}
-                        {formatMoney(service.unitCents)} each
-                        {service.scheduleNote
-                          ? ` · ${service.scheduleNote}`
-                          : ""}
-                      </p>
-                    </>
-                  )}
-                </li>
+                    </div>
+                  </div>
+                  <label className="field quote-line-desc">
+                    <span className="field-label">
+                      {index === 0 ? "Description" : "\u00a0"}
+                    </span>
+                    <input
+                      className="field-control"
+                      disabled={locked}
+                      value={service.description}
+                      placeholder="Scope / materials"
+                      onChange={(event) =>
+                        updateService(service.id, {
+                          description: event.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                  <label className="field quote-line-schedule">
+                    <span className="field-label">
+                      {index === 0 ? "Schedule note" : "\u00a0"}
+                    </span>
+                    <input
+                      className="field-control"
+                      disabled={locked}
+                      value={service.scheduleNote}
+                      placeholder="e.g. 2-day · mornings"
+                      onChange={(event) =>
+                        updateService(service.id, {
+                          scheduleNote: event.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                </div>
               ))}
-            </ul>
+            </div>
           )}
 
           <div className="invoice-totals quote-totals">
@@ -480,9 +577,15 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
               <dd>{formatMoney(subtotal)}</dd>
             </div>
             <div>
-              <dt>Tax</dt>
+              <dt>Tax ({formatTaxRate(current.taxRateBps)})</dt>
               <dd>{formatMoney(tax)}</dd>
             </div>
+            {current.depositCents > 0 ? (
+              <div>
+                <dt>Deposit due</dt>
+                <dd>{formatMoney(current.depositCents)}</dd>
+              </div>
+            ) : null}
             <div className="invoice-totals-grand">
               <dt>Total</dt>
               <dd>{formatMoney(total)}</dd>
@@ -493,72 +596,42 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
 
       <div className="quote-extra-grid">
         <section className="panel settings-panel">
-          <div className="quote-section-head">
-            <h2 className="panel-title">Customer message</h2>
-            {!messageOpen && !current.customerMessage && !locked ? (
-              <button
-                type="button"
-                className="text-link"
-                onClick={() => setMessageOpen(true)}
-              >
-                + Add a message for {firstName}
-              </button>
-            ) : null}
-          </div>
-          {messageOpen || current.customerMessage || editing ? (
-            <label className="field">
-              <span className="field-label">Shown on the quote</span>
-              <textarea
-                className="field-control"
-                rows={3}
-                disabled={locked}
-                value={current.customerMessage}
-                placeholder={`Add a message for ${firstName}`}
-                onChange={(event) =>
-                  patch({ customerMessage: event.target.value })
-                }
-              />
-            </label>
-          ) : (
-            <p className="field-hint">No customer-facing message yet.</p>
-          )}
+          <h2 className="panel-title">Message for {firstName}</h2>
+          <label className="field">
+            <span className="field-label">Shown on the quote</span>
+            <textarea
+              className="field-control"
+              rows={3}
+              disabled={locked}
+              value={current.customerMessage}
+              placeholder={`Add a message for ${firstName}`}
+              onChange={(event) =>
+                patch({ customerMessage: event.target.value })
+              }
+            />
+          </label>
         </section>
 
         <section className="panel settings-panel">
-          <div className="quote-section-head">
-            <h2 className="panel-title">Private notes</h2>
-            {!notesOpen && !current.privateNotes && !locked ? (
-              <button
-                type="button"
-                className="text-link"
-                onClick={() => setNotesOpen(true)}
-              >
-                + Add private notes
-              </button>
-            ) : null}
-          </div>
-          {notesOpen || current.privateNotes || editing ? (
-            <label className="field">
-              <span className="field-label">Internal only</span>
-              <textarea
-                className="field-control"
-                rows={3}
-                disabled={locked}
-                value={current.privateNotes}
-                placeholder="Crew constraints, deposit expectations…"
-                onChange={(event) =>
-                  patch({ privateNotes: event.target.value })
-                }
-              />
-            </label>
-          ) : (
-            <p className="field-hint">No private notes.</p>
-          )}
+          <h2 className="panel-title">Private notes</h2>
+          <label className="field">
+            <span className="field-label">Internal only</span>
+            <textarea
+              className="field-control"
+              rows={3}
+              disabled={locked}
+              value={current.privateNotes}
+              placeholder="Crew constraints, deposit expectations…"
+              onChange={(event) =>
+                patch({ privateNotes: event.target.value })
+              }
+            />
+          </label>
         </section>
       </div>
 
       <section className="panel settings-panel quote-meta-panel">
-        <div className="quote-meta-row">
+        <div className="quote-meta-row quote-meta-row-dense">
           <div>
             <p className="field-label">Terms</p>
             <button
@@ -569,44 +642,21 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
               {showTerms ? "Hide" : "Show"}
             </button>
           </div>
-          {editing && !locked ? (
-            <div className="quote-meta-edit">
-              <label className="field">
-                <span className="field-label">Valid until</span>
-                <input
-                  className="field-control"
-                  type="date"
-                  value={current.validUntil ?? ""}
-                  onChange={(event) =>
-                    patch({ validUntil: event.target.value || null })
-                  }
-                />
-              </label>
-              <label className="field">
-                <span className="field-label">Deposit ($)</span>
-                <input
-                  className="field-control"
-                  value={moneyInputValue(current.depositCents)}
-                  onChange={(event) =>
-                    patch({
-                      depositCents: parseMoneyInput(event.target.value),
-                    })
-                  }
-                />
-              </label>
-              <label className="field">
-                <span className="field-label">Title</span>
-                <input
-                  className="field-control"
-                  value={current.title}
-                  onChange={(event) => patch({ title: event.target.value })}
-                />
-              </label>
-            </div>
-          ) : null}
+          <p className="quote-meta-aside">
+            Valid{" "}
+            {current.validUntil
+              ? formatQuoteDate(current.validUntil)
+              : "—"}
+            {current.depositCents > 0
+              ? ` · Deposit ${formatMoney(current.depositCents)}`
+              : ""}
+            {current.convertedJobId ? " · Linked job" : ""}
+          </p>
         </div>
         {showTerms ? (
-          editing && !locked ? (
+          locked ? (
+            <p className="body-copy quote-terms-copy">{current.terms}</p>
+          ) : (
             <label className="field">
               <span className="field-label">Quote terms</span>
               <textarea
@@ -616,8 +666,6 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
                 onChange={(event) => patch({ terms: event.target.value })}
               />
             </label>
-          ) : (
-            <p className="body-copy quote-terms-copy">{current.terms}</p>
           )
         ) : null}
       </section>
@@ -632,37 +680,15 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
             </li>
           ))}
         </ul>
-        {!locked && status !== "draft" ? (
-          <div className="panel-actions form-actions">
-            {status === "sent" || status === "expired" ? (
-              <button
-                type="button"
-                className="btn btn-ghost"
-                disabled={isPending}
-                onClick={() => runAction("decline")}
-              >
-                Mark declined
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="btn btn-ghost"
-              disabled={isPending}
-              onClick={() => runAction("void")}
-            >
-              Void quote
-            </button>
-          </div>
-        ) : null}
-        {status === "draft" ? (
+        {!locked ? (
           <div className="panel-actions form-actions">
             <button
               type="button"
               className="btn btn-ghost"
               disabled={isPending}
-              onClick={() => runAction("void")}
+              onClick={() => runStatus("void")}
             >
-              Void draft
+              {status === "draft" ? "Void draft" : "Void quote"}
             </button>
           </div>
         ) : null}

@@ -103,8 +103,8 @@ export function QuotesList() {
           <p className="section-kicker">Pipeline</p>
           <h1 className="page-title">Quotes</h1>
           <p className="page-lede">
-            Send priced work for approval — customer + property first, then a
-            dense draft with services, deposit, and validity.
+            Pipeline denser than ProBase — services, tax, deposit, SMS/email
+            send stubs, accept/decline, convert-to-job.
           </p>
         </div>
         <div className="hero-actions">
@@ -131,7 +131,7 @@ export function QuotesList() {
           <p className="summary-value">{summary.sentCount}</p>
         </div>
         <div className="panel settings-panel">
-          <p className="field-label">Accepted (seed)</p>
+          <p className="field-label">Accepted $</p>
           <p className="summary-value">
             {formatMoney(summary.acceptedCents)}
           </p>
@@ -232,11 +232,18 @@ export function QuotesList() {
                         {site ? ` · ${siteTitle(site)}` : ""}
                       </p>
                       <p className="quote-card-meta">
-                        {quote.services.length} service
+                        {quote.services.length} line
                         {quote.services.length === 1 ? "" : "s"}
+                        {quote.depositCents > 0
+                          ? ` · Dep ${formatMoney(quote.depositCents)}`
+                          : ""}
                         {quote.validUntil
                           ? ` · Valid ${formatQuoteDate(quote.validUntil)}`
                           : ""}
+                        {quote.sentVia
+                          ? ` · ${quote.sentVia.toUpperCase()}`
+                          : ""}
+                        {quote.convertedJobId ? " · Job linked" : ""}
                       </p>
                     </div>
                     <div className="quote-card-amount">
