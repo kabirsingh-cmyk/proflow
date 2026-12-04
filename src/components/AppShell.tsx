@@ -186,7 +186,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 ? "Quotes"
                 : pathname.startsWith("/invoices")
                   ? "Invoices"
-                  : "Profile & settings";
+                  : pathname.startsWith("/integrations")
+                    ? "Integrations"
+                    : "Profile & settings";
 
   const topbarChip = isHome
     ? "Dispatch pulse"
@@ -206,7 +208,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 ? "Quotes"
                 : pathname.startsWith("/invoices")
                   ? "AR"
-                  : "Settings";
+                  : pathname.startsWith("/integrations")
+                    ? "Becca"
+                    : "Settings";
 
   function renderItem(item: NavItem) {
     if (item.kind === "action") {
