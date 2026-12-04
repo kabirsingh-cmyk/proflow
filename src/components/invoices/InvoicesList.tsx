@@ -24,6 +24,11 @@ import {
   type InvoiceSortKey,
   type InvoiceStatusFilter,
 } from "@/lib/invoices";
+import {
+  getServerQuickBooksMeta,
+  readClientQuickBooksMeta,
+  subscribeQuickBooksMeta,
+} from "@/lib/quickbooks/client-meta";
 
 const SORT_OPTIONS: { value: InvoiceSortKey; label: string }[] = [
   { value: "newest", label: "Newest" },
@@ -59,12 +64,23 @@ export function InvoicesList() {
     () => true,
     () => false,
   );
+  const qbMeta = useSyncExternalStore(
+    subscribeQuickBooksMeta,
+    readClientQuickBooksMeta,
+    getServerQuickBooksMeta,
+  );
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<InvoiceSortKey>("newest");
   const [filters, setFilters] = useState<InvoiceStatusFilter[]>([]);
 
   const summary = useMemo(
     () => arSummary(invoiceState.invoices),
+    [invoiceState.invoices],
+  );
+  const qbInvoiceCount = useMemo(
+    () =>
+      invoiceState.invoices.filter((invoice) => invoice.id.startsWith("qb-inv-"))
+        .length,
     [invoiceState.invoices],
   );
 
@@ -110,6 +126,33 @@ export function InvoicesList() {
           </Link>
         </div>
       </section>
+
+      {qbMeta.connected ? (
+        <div className="qb-invoice-banner panel settings-panel" role="status">
+          <div>
+            <p className="link-title">
+              QuickBooks {qbMeta.mode === "demo" ? "demo" : "live"} ·{" "}
+              {qbMeta.companyName || "connected"}
+            </p>
+            <p className="link-sub">
+              {qbInvoiceCount} synced invoice
+              {qbInvoiceCount === 1 ? "" : "s"} in this list
+              {qbMeta.lastSyncAt
+                ? ` · last sync ${new Intl.DateTimeFormat("en-US", {
+                    timeZone: "America/Los_Angeles",
+                    month: "short",
+                    day: "numeric",
+                    hour: "numeric",
+                    minute: "2-digit",
+                  }).format(new Date(qbMeta.lastSyncAt))} PT`
+                : " · sync from Integrations when ready"}
+            </p>
+          </div>
+          <Link href="/integrations/quickbooks" className="btn btn-ghost btn-tiny">
+            Manage sync
+          </Link>
+        </div>
+      ) : null}
 
       <section className="summary-grid summary-grid-dense" aria-label="AR summary">
         <div className="panel settings-panel">
