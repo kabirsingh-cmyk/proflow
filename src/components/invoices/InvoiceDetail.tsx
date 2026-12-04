@@ -29,6 +29,14 @@ import {
   upsertInvoice,
 } from "@/lib/invoices";
 import {
+  formatDayHeading,
+  formatTime,
+  getJob,
+  getScheduleSnapshot,
+  getServerScheduleSnapshot,
+  subscribeSchedule,
+} from "@/lib/schedule";
+import {
   getServerSettingsSnapshot,
   getSettingsSnapshot,
   subscribeSettings,
@@ -44,6 +52,11 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
     subscribeCustomers,
     getCustomersSnapshot,
     getServerCustomersSnapshot,
+  );
+  const scheduleState = useSyncExternalStore(
+    subscribeSchedule,
+    getScheduleSnapshot,
+    getServerScheduleSnapshot,
   );
   const settings = useSyncExternalStore(
     subscribeSettings,
@@ -70,6 +83,14 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
         : null,
     [customer, invoice],
   );
+  const linkedJob = useMemo(() => {
+    if (!invoice?.jobId) return null;
+    return (
+      scheduleState.jobs.find((item) => item.id === invoice.jobId) ??
+      getJob(invoice.jobId) ??
+      null
+    );
+  }, [invoice, scheduleState.jobs]);
 
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -319,6 +340,57 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
               </dl>
             ) : (
               <p className="body-copy">Customer record is missing.</p>
+            )}
+          </section>
+
+          <section className="panel settings-panel">
+            <div className="panel-head">
+              <div>
+                <h2>Linked job</h2>
+                <p>Visit that drafted this invoice.</p>
+              </div>
+            </div>
+            {linkedJob ? (
+              <dl className="detail-dl">
+                <div>
+                  <dt>Job</dt>
+                  <dd>
+                    <Link
+                      href={`/schedule/${linkedJob.id}`}
+                      className="text-link"
+                    >
+                      {linkedJob.title}
+                    </Link>
+                  </dd>
+                </div>
+                <div>
+                  <dt>When</dt>
+                  <dd>
+                    {formatDayHeading(linkedJob.date)} ·{" "}
+                    {formatTime(linkedJob.startTime)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Service</dt>
+                  <dd>{linkedJob.service || "—"}</dd>
+                </div>
+                <div>
+                  <dt>Visit</dt>
+                  <dd>
+                    <Link
+                      href={`/schedule/${linkedJob.id}`}
+                      className="btn btn-ghost btn-tiny"
+                    >
+                      Open visit
+                    </Link>
+                  </dd>
+                </div>
+              </dl>
+            ) : (
+              <p className="body-copy">
+                Manual invoice — no visit linked. Complete a visit to auto-attach
+                labor + charges.
+              </p>
             )}
           </section>
 

@@ -47,6 +47,17 @@ import {
   subscribeSchedule,
 } from "@/lib/schedule";
 import {
+  createOrOpenInvoiceForJob,
+  formatInvoiceNumber,
+  formatMoney as formatInvoiceMoney,
+  effectiveStatus,
+  statusLabel as invoiceStatusLabel,
+  getInvoicesSnapshot,
+  getServerInvoicesSnapshot,
+  invoiceTotalCents,
+  subscribeInvoices,
+} from "@/lib/invoices";
+import {
   getServerTeamSnapshot,
   getTeamSnapshot,
   subscribeTeam,
@@ -74,6 +85,11 @@ export function JobDetail({ jobId }: Props) {
     subscribeTeam,
     getTeamSnapshot,
     getServerTeamSnapshot,
+  );
+  const invoices = useSyncExternalStore(
+    subscribeInvoices,
+    getInvoicesSnapshot,
+    getServerInvoicesSnapshot,
   );
   const hydrated = useSyncExternalStore(
     () => () => undefined,
@@ -172,7 +188,38 @@ export function JobDetail({ jobId }: Props) {
       customerReportNotes: reportNotes,
     });
     setCompleteOpen(false);
+
+    if (job.kind === "job" && job.customerId) {
+      const result = createOrOpenInvoiceForJob(job.id);
+      if (result.ok) {
+        flash(
+          result.created
+            ? `Visit done · invoice ${formatInvoiceNumber(result.invoice.number)} drafted`
+            : `Visit done · opening ${formatInvoiceNumber(result.invoice.number)}`,
+        );
+        router.push(`/invoices/${result.invoice.id}`);
+        return;
+      }
+      flash(result.reason || "Visit completed.");
+      return;
+    }
+
     flash("Visit completed.");
+  }
+
+  function openLinkedInvoice() {
+    if (!job) return;
+    const result = createOrOpenInvoiceForJob(job.id);
+    if (!result.ok) {
+      flash(result.reason || "Cannot invoice this visit.");
+      return;
+    }
+    flash(
+      result.created
+        ? `Drafted ${formatInvoiceNumber(result.invoice.number)}`
+        : `Opening ${formatInvoiceNumber(result.invoice.number)}`,
+    );
+    router.push(`/invoices/${result.invoice.id}`);
   }
 
   function onCancelVisit() {
@@ -305,6 +352,13 @@ export function JobDetail({ jobId }: Props) {
   const scheduleHref = `/schedule?view=day&date=${encodeURIComponent(job.date)}`;
   const checklistDone = (job.checklistItems || []).filter((i) => i.done).length;
   const checklistTotal = (job.checklistItems || []).length;
+  const linkedInvoice =
+    (job.invoiceId
+      ? invoices.invoices.find((item) => item.id === job.invoiceId)
+      : undefined) ||
+    invoices.invoices.find((item) => item.jobId === job.id) ||
+    null;
+  const canInvoice = job.kind === "job" && Boolean(job.customerId);
 
   return (
     <div
@@ -526,9 +580,21 @@ export function JobDetail({ jobId }: Props) {
 
         {isDone ? (
           <div className="visit-cta-row">
-            <Link href={scheduleHref} className="btn btn-primary visit-cta-main">
-              Back to day board
-            </Link>
+            {canInvoice ? (
+              <button
+                type="button"
+                className="btn btn-primary visit-cta-main"
+                onClick={openLinkedInvoice}
+              >
+                {linkedInvoice
+                  ? `Open invoice ${formatInvoiceNumber(linkedInvoice.number)}`
+                  : "Create invoice"}
+              </button>
+            ) : (
+              <Link href={scheduleHref} className="btn btn-primary visit-cta-main">
+                Back to day board
+              </Link>
+            )}
             <button
               type="button"
               className="btn btn-ghost visit-more-btn"
@@ -564,6 +630,13 @@ export function JobDetail({ jobId }: Props) {
             <Link href={scheduleHref}>Open day schedule</Link>
             {customer ? (
               <Link href={`/customers/${customer.id}`}>Open customer</Link>
+            ) : null}
+            {canInvoice ? (
+              <button type="button" onClick={openLinkedInvoice}>
+                {linkedInvoice
+                  ? `Invoice ${formatInvoiceNumber(linkedInvoice.number)}`
+                  : "Create / open invoice"}
+              </button>
             ) : null}
             {!isDone && job.status !== "cancelled" ? (
               <button type="button" className="is-danger" onClick={onCancelVisit}>
@@ -752,7 +825,64 @@ export function JobDetail({ jobId }: Props) {
                 ))}
               </ul>
             )}
+            {!isDone ? (
+              <p className="field-hint" style={{ marginTop: "0.65rem" }}>
+                Completing drafts an invoice with on-site labor + these charges.
+              </p>
+            ) : null}
           </section>
+
+          {canInvoice ? (
+            <section className="panel settings-panel visit-dense-panel visit-invoice-panel">
+              <header className="panel-head panel-head-spread">
+                <div>
+                  <p className="section-kicker">Invoice</p>
+                  <h2 className="panel-title">
+                    {linkedInvoice
+                      ? formatInvoiceNumber(linkedInvoice.number)
+                      : "Not linked yet"}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-tiny"
+                  onClick={openLinkedInvoice}
+                >
+                  {linkedInvoice ? "Open" : "Create"}
+                </button>
+              </header>
+              {linkedInvoice ? (
+                <dl className="detail-dl visit-detail-dl">
+                  <div>
+                    <dt>Status</dt>
+                    <dd>
+                      <span
+                        className={`status-badge status-invoice-${effectiveStatus(linkedInvoice)}`}
+                      >
+                        {invoiceStatusLabel(effectiveStatus(linkedInvoice))}
+                      </span>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Total</dt>
+                    <dd>{formatInvoiceMoney(invoiceTotalCents(linkedInvoice))}</dd>
+                  </div>
+                  <div>
+                    <dt>Customer / site</dt>
+                    <dd>
+                      {customer ? displayName(customer) : "—"}
+                      {site ? ` · ${siteLabel(site)}` : ""}
+                    </dd>
+                  </div>
+                </dl>
+              ) : (
+                <p className="field-hint">
+                  Complete the visit (or create now) to draft AR from labor +
+                  charges — denser than ProBase’s post-complete hop.
+                </p>
+              )}
+            </section>
+          ) : null}
         </div>
       ) : null}
 
@@ -950,12 +1080,21 @@ export function JobDetail({ jobId }: Props) {
               </div>
             </div>
 
+            {canInvoice ? (
+              <p className="visit-complete-invoice-hint">
+                Next: draft invoice with on-site labor
+                {chargeTotal ? ` + ${formatMoney(Math.abs(chargeTotal))} charges` : ""}{" "}
+                → {customerName}
+                {site ? ` · ${siteLabel(site)}` : ""}.
+              </p>
+            ) : null}
+
             <button
               type="button"
               className="btn btn-primary visit-cta-main"
               onClick={confirmComplete}
             >
-              Complete visit
+              {canInvoice ? "Complete & open invoice" : "Complete visit"}
             </button>
           </div>
         </div>

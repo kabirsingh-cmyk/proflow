@@ -16,10 +16,12 @@ import {
   getServerCustomersSnapshot,
   subscribeCustomers,
 } from "@/lib/customers";
+import { createOrOpenInvoiceForJob } from "@/lib/invoices";
 import {
   STATUS_LABELS,
   addDaysIso,
   addMonthsIso,
+  completeVisit,
   daySummary,
   filterJobs,
   formatDayHeading,
@@ -34,7 +36,6 @@ import {
   monthMatrix,
   moveJobInDay,
   plannedFinishTime,
-  setJobStatus,
   todayIsoDate,
   weekDates,
   weekRevenue,
@@ -137,6 +138,18 @@ export function SchedulePage() {
       syncUrl(view, value);
       return value;
     });
+  }
+
+  function completeFromBoard(job: Job) {
+    completeVisit(job.id);
+    if (job.kind === "job" && job.customerId) {
+      const result = createOrOpenInvoiceForJob(job.id);
+      if (result.ok) {
+        router.push(`/invoices/${result.invoice.id}`);
+        return;
+      }
+    }
+    // Assessments / missing customer — stay on board after mark done.
   }
 
   const customerById = useMemo(
@@ -538,7 +551,7 @@ export function SchedulePage() {
                             !isGhostStatus(job.status) &&
                             job.status !== "done" &&
                             job.kind !== "stop"
-                              ? () => setJobStatus(job.id, "done")
+                              ? () => completeFromBoard(job)
                               : undefined
                           }
                           onMoveUp={

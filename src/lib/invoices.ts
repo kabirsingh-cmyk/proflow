@@ -5,6 +5,12 @@ import {
   type Customer,
 } from "@/lib/customers";
 import {
+  formatOnSiteClock,
+  getJob,
+  upsertJob,
+  type Job,
+} from "@/lib/schedule";
+import {
   getSettingsSnapshot,
   saveSettings,
   type PaymentTerms,
@@ -25,6 +31,8 @@ export type Invoice = {
   number: number;
   customerId: string;
   siteId: string | null;
+  /** Linked visit/job when created from Complete visit. */
+  jobId: string | null;
   status: InvoiceStatus;
   /** ISO date YYYY-MM-DD */
   issueDate: string;
@@ -40,6 +48,9 @@ export type Invoice = {
   createdAt: string;
   updatedAt: string;
 };
+
+/** Default billable labor rate when Completing a visit ($95/hr). */
+export const DEFAULT_LABOR_RATE_CENTS = 9500;
 
 export const INVOICES_STORAGE_KEY = "proflow.invoices.v1";
 export const INVOICES_CHANGE_EVENT = "proflow-invoices-change";
@@ -224,6 +235,7 @@ export const DEFAULT_INVOICES: Invoice[] = [
     number: 318,
     customerId: "cus-chen",
     siteId: "site-chen-1",
+    jobId: null,
     status: "sent",
     issueDate: "2026-11-20",
     dueDate: "2026-11-27",
@@ -254,6 +266,7 @@ export const DEFAULT_INVOICES: Invoice[] = [
     number: 317,
     customerId: "cus-ortiz",
     siteId: "site-ortiz-1",
+    jobId: null,
     status: "paid",
     issueDate: "2026-11-05",
     dueDate: "2026-11-12",
@@ -284,6 +297,7 @@ export const DEFAULT_INVOICES: Invoice[] = [
     number: 319,
     customerId: "cus-ortiz",
     siteId: "site-ortiz-2",
+    jobId: null,
     status: "draft",
     issueDate: "2026-12-01",
     dueDate: "2026-12-08",
@@ -310,10 +324,42 @@ export const DEFAULT_INVOICES: Invoice[] = [
     updatedAt: seedNow,
   },
   {
+    id: "inv-chen-320",
+    number: 320,
+    customerId: "cus-chen",
+    siteId: "site-chen-1",
+    jobId: "job-chen-done",
+    status: "draft",
+    issueDate: "2026-12-01",
+    dueDate: "2026-12-08",
+    lineItems: [
+      {
+        id: "line-chen-labor-320",
+        description: "Labor — Irrigation (0.75h @ $95.00/hr)",
+        quantity: 0.75,
+        unitCents: 9500,
+      },
+      {
+        id: "line-chen-chg-320",
+        description: "Zone valve parts",
+        quantity: 1,
+        unitCents: 4500,
+      },
+    ],
+    taxRateBps: 875,
+    notes: "Order replacement valve — Zone 3 stuck.",
+    memo: "Irrigation check completed Dec 1.",
+    sentAt: null,
+    paidAt: null,
+    createdAt: "2026-12-01T19:25:00.000Z",
+    updatedAt: seedNow,
+  },
+  {
     id: "inv-nguyen-316",
     number: 316,
     customerId: "cus-nguyen",
     siteId: "site-nguyen-1",
+    jobId: null,
     status: "void",
     issueDate: "2026-11-28",
     dueDate: "2026-12-05",
@@ -369,6 +415,7 @@ function migrateInvoice(raw: Record<string, unknown>): Invoice {
     number: typeof raw.number === "number" ? raw.number : 1,
     customerId: typeof raw.customerId === "string" ? raw.customerId : "",
     siteId: typeof raw.siteId === "string" ? raw.siteId : null,
+    jobId: typeof raw.jobId === "string" ? raw.jobId : null,
     status,
     issueDate: typeof raw.issueDate === "string" ? raw.issueDate : todayIsoDate(),
     dueDate: typeof raw.dueDate === "string" ? raw.dueDate : todayIsoDate(),
@@ -497,6 +544,7 @@ export function emptyInvoice(partial?: Partial<Invoice>): Invoice {
     number: settings?.nextInvoiceNumber ?? 1,
     customerId: "",
     siteId: null,
+    jobId: null,
     status: "draft",
     issueDate,
     dueDate: dueDateFromTerms(issueDate, terms, customDueDays),
@@ -510,6 +558,162 @@ export function emptyInvoice(partial?: Partial<Invoice>): Invoice {
     updatedAt: now,
     ...partial,
   };
+}
+
+/** Round on-site ms to quarter-hours for labor lines (min 0.25h when any time). */
+export function laborHoursFromMs(ms: number): number {
+  if (!ms || ms <= 0) return 0;
+  const hours = ms / 3_600_000;
+  return Math.max(0.25, Math.round(hours * 4) / 4);
+}
+
+export function buildInvoiceLinesFromJob(
+  job: Job,
+  laborRateCents = DEFAULT_LABOR_RATE_CENTS,
+): InvoiceLineItem[] {
+  const lines: InvoiceLineItem[] = [];
+  const laborHours = laborHoursFromMs(job.onSiteAccumulatedMs || 0);
+
+  if (laborHours > 0) {
+    const serviceLabel = job.service || job.title || "Service";
+    lines.push({
+      id: createLineId(),
+      description: `Labor — ${serviceLabel} (${laborHours}h @ ${formatMoney(laborRateCents)}/hr · ${formatOnSiteClock(job.onSiteAccumulatedMs || 0)} on site)`,
+      quantity: laborHours,
+      unitCents: laborRateCents,
+    });
+  }
+
+  for (const charge of job.charges || []) {
+    if (charge.kind === "discount") {
+      lines.push({
+        id: createLineId(),
+        description: `Discount — ${charge.label}`,
+        quantity: 1,
+        unitCents: -Math.abs(charge.amountCents),
+      });
+    } else {
+      lines.push({
+        id: createLineId(),
+        description: charge.label,
+        quantity: 1,
+        unitCents: Math.abs(charge.amountCents),
+      });
+    }
+  }
+
+  if (lines.length === 0 && job.priceCents && job.priceCents > 0) {
+    lines.push({
+      id: createLineId(),
+      description: job.service || job.title || "Service visit",
+      quantity: 1,
+      unitCents: job.priceCents,
+    });
+  }
+
+  if (lines.length === 0) {
+    lines.push(emptyLineItem());
+  }
+
+  return lines;
+}
+
+export type CreateOrOpenInvoiceResult = {
+  invoice: Invoice;
+  created: boolean;
+  /** False when job cannot be invoiced (stop / assessment / missing customer). */
+  ok: boolean;
+  reason?: string;
+};
+
+/**
+ * After visit Complete (or reopen): find the linked invoice or draft one from
+ * labor + visit charges, linked to job + customer/site.
+ */
+export function createOrOpenInvoiceForJob(
+  jobId: string,
+): CreateOrOpenInvoiceResult {
+  const job = getJob(jobId);
+  if (!job) {
+    return {
+      invoice: emptyInvoice(),
+      created: false,
+      ok: false,
+      reason: "Job not found",
+    };
+  }
+  if (job.kind === "stop") {
+    return {
+      invoice: emptyInvoice(),
+      created: false,
+      ok: false,
+      reason: "Route stops are not billable",
+    };
+  }
+  if (job.kind === "assessment") {
+    return {
+      invoice: emptyInvoice(),
+      created: false,
+      ok: false,
+      reason: "Assessments stay unbilled — convert to a job after quoting",
+    };
+  }
+  if (!job.customerId) {
+    return {
+      invoice: emptyInvoice(),
+      created: false,
+      ok: false,
+      reason: "Add a customer before invoicing",
+    };
+  }
+
+  const { invoices } = getInvoicesSnapshot();
+
+  if (job.invoiceId) {
+    const linked = invoices.find((item) => item.id === job.invoiceId);
+    if (linked && linked.status !== "void") {
+      return { invoice: linked, created: false, ok: true };
+    }
+  }
+
+  const byJob = invoices.find(
+    (item) => item.jobId === jobId && item.status !== "void",
+  );
+  if (byJob) {
+    if (job.invoiceId !== byJob.id) {
+      upsertJob({ ...job, invoiceId: byJob.id });
+    }
+    return { invoice: byJob, created: false, ok: true };
+  }
+
+  const number = allocateInvoiceNumber();
+  const privateNotes = [job.visitNotes, job.internalNotes]
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .filter((value, index, all) => all.indexOf(value) === index)
+    .join("\n");
+  const invoice = emptyInvoice({
+    number,
+    customerId: job.customerId,
+    siteId: job.siteId,
+    jobId: job.id,
+    lineItems: buildInvoiceLinesFromJob(job),
+    notes: privateNotes,
+    memo: job.customerReportNotes || "",
+  });
+  upsertInvoice(invoice);
+  upsertJob({ ...getJob(jobId)!, invoiceId: invoice.id });
+  return { invoice, created: true, ok: true };
+}
+
+export function findInvoiceForJob(jobId: string): Invoice | null {
+  const { invoices } = getInvoicesSnapshot();
+  const job = getJob(jobId);
+  if (job?.invoiceId) {
+    const linked = invoices.find((item) => item.id === job.invoiceId);
+    if (linked) return linked;
+  }
+  return invoices.find((item) => item.jobId === jobId) ?? null;
 }
 
 /** Allocate the next invoice number from workspace settings when creating. */
@@ -591,6 +795,7 @@ export function filterInvoices(
 
     const customer = customerById.get(invoice.customerId);
     const site = customer?.sites.find((item) => item.id === invoice.siteId);
+    const job = invoice.jobId ? getJob(invoice.jobId) : undefined;
     const haystack = [
       formatInvoiceNumber(invoice.number),
       String(invoice.number),
@@ -601,6 +806,9 @@ export function filterInvoices(
       site?.line1 ?? "",
       invoice.memo,
       invoice.notes,
+      job?.title ?? "",
+      job?.service ?? "",
+      invoice.jobId ?? "",
       ...invoice.lineItems.map((line) => line.description),
     ]
       .join(" ")
