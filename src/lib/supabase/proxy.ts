@@ -57,8 +57,10 @@ export async function updateSession(request: NextRequest) {
   if (!user && !isPublicPath(pathname)) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/login";
+    // Keep query string (e.g. ?view=dispatch&date=…) so post-login lands on the board.
+    const nextPath = `${pathname}${request.nextUrl.search}`;
     redirectUrl.search = "";
-    redirectUrl.searchParams.set("next", pathname);
+    redirectUrl.searchParams.set("next", nextPath);
     return copySessionCookies(NextResponse.redirect(redirectUrl));
   }
 
@@ -68,10 +70,9 @@ export async function updateSession(request: NextRequest) {
       next && next.startsWith("/") && !next.startsWith("//")
         ? next
         : "/schedule";
-    const redirectUrl = request.nextUrl.clone();
-    redirectUrl.pathname = target;
-    if (!next) redirectUrl.search = "";
-    else redirectUrl.search = "";
+    // Parse path + search from `next` (URL.pathname alone drops ?query).
+    const redirectUrl = new URL(target, request.nextUrl.origin);
+    redirectUrl.hash = "";
     return copySessionCookies(NextResponse.redirect(redirectUrl));
   }
 
