@@ -164,12 +164,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           label: "Team",
           match: (path) => path.startsWith("/team"),
         },
-        {
-          kind: "link",
-          href: "/profile",
-          label: "Profile",
-          match: (path) => path.startsWith("/profile"),
-        },
       ],
     },
   ];
@@ -267,26 +261,34 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       </nav>
 
       <div className="sidebar-foot">
-        <p className="sidebar-note">
-          {workspace.orgName
-            ? `${workspace.orgName}`
-            : "Field service ops for crews that want the day to run itself."}
-          {workspace.orgSlug ? (
-            <>
-              <br />
-              Join <code>{workspace.orgSlug}</code>
-            </>
-          ) : null}
-        </p>
-        {workspace.userEmail ? (
+        {(workspace.orgName || workspace.orgSlug) && (
+          <p className="sidebar-note">
+            {workspace.orgName}
+            {workspace.orgSlug ? (
+              <>
+                {workspace.orgName ? <br /> : null}
+                Join <code>{workspace.orgSlug}</code>
+              </>
+            ) : null}
+          </p>
+        )}
+        <div className="sidebar-account" aria-label="Account">
+          <Link
+            href="/profile"
+            className={`nav-item${pathname.startsWith("/profile") ? " is-active" : ""}`}
+            aria-current={pathname.startsWith("/profile") ? "page" : undefined}
+            onClick={() => setNavOpen(false)}
+          >
+            Profile
+          </Link>
           <button
             type="button"
             className="nav-item nav-item-button nav-signout"
             onClick={() => void signOut()}
           >
-            Sign out
+            Log out
           </button>
-        ) : null}
+        </div>
       </div>
     </>
   );
