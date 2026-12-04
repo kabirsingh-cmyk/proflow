@@ -383,9 +383,17 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
         />
         <ToggleRow
           label="Ask happy customers for a Google review"
+          description="After a 5-star rating, customers see a Leave a Google review button. Needs a connected Google Business Profile."
           checked={invoice.askGoogleReview}
           onChange={(askGoogleReview) => patchInvoice({ askGoogleReview })}
         />
+        <p className="field-hint">
+          Connect the listing on{" "}
+          <a className="text-link" href="/profile#integrations">
+            Integrations
+          </a>
+          .
+        </p>
         <Field label="Tips">
           <SelectInput
             value={invoice.tipMode}
