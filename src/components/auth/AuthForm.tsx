@@ -1,47 +1,105 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { ensureWorkspace, resetWorkspace } from "@/lib/workspace/store";
 
 type Mode = "login" | "signup";
 
+const JOIN_SLUG_KEY = "proflow.join.slug";
+
+function humanizeAuthError(message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes("workspace not found")) {
+    return "That workspace code was not found. Check the join code and try again.";
+  }
+  if (lower.includes("invalid login")) {
+    return "Email or password is incorrect.";
+  }
+  if (lower.includes("already registered") || lower.includes("already been registered")) {
+    return "That email already has an account. Sign in instead.";
+  }
+  if (lower.includes("email not confirmed")) {
+    return "Confirm your email from the link we sent, then sign in.";
+  }
+  return message;
+}
+
 export function AuthForm({ mode }: { mode: Mode }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [businessName, setBusinessName] = useState("");
   const [fullName, setFullName] = useState("");
   const [workspaceCode, setWorkspaceCode] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const join = searchParams.get("join")?.trim().toLowerCase();
+    if (join) setWorkspaceCode(join);
+
+    const err = searchParams.get("error");
+    if (err === "auth") {
+      setError("Sign-in link expired or failed. Try signing in again.");
+    }
+  }, [searchParams]);
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true);
     setError(null);
+    setInfo(null);
     try {
       const supabase = createClient();
+      const joinSlug = workspaceCode.trim().toLowerCase() || null;
+      const nextPath = searchParams.get("next");
+      const safeNext =
+        nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")
+          ? nextPath
+          : "/schedule";
+
       if (mode === "signup") {
-        const { error: signError } = await supabase.auth.signUp({
+        if (joinSlug) {
+          const { data: exists, error: existsError } = await supabase.rpc(
+            "workspace_slug_exists",
+            { org_slug: joinSlug },
+          );
+          if (existsError) throw existsError;
+          if (!exists) {
+            throw new Error("Workspace not found");
+          }
+          window.localStorage.setItem(JOIN_SLUG_KEY, joinSlug);
+        } else {
+          window.localStorage.removeItem(JOIN_SLUG_KEY);
+        }
+
+        const emailRedirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}`;
+        const { data: signData, error: signError } = await supabase.auth.signUp({
           email: email.trim(),
           password,
           options: {
+            emailRedirectTo,
             data: {
               full_name: fullName.trim(),
               business_name: businessName.trim() || "Proflow workspace",
-              join_slug: workspaceCode.trim().toLowerCase() || null,
+              join_slug: joinSlug,
             },
           },
         });
         if (signError) throw signError;
-        if (workspaceCode.trim()) {
-          window.localStorage.setItem(
-            "proflow.join.slug",
-            workspaceCode.trim().toLowerCase(),
+
+        if (!signData.session) {
+          setInfo(
+            joinSlug
+              ? "Check your email to confirm your account, then sign in — you’ll join that workspace automatically."
+              : "Check your email to confirm your account, then sign in to open your workspace.",
           );
+          return;
         }
       } else {
         const { error: signError } = await supabase.auth.signInWithPassword({
@@ -50,12 +108,23 @@ export function AuthForm({ mode }: { mode: Mode }) {
         });
         if (signError) throw signError;
       }
+
       resetWorkspace();
-      await ensureWorkspace();
-      router.replace("/schedule");
+      const workspace = await ensureWorkspace({
+        preferJoinSlug: joinSlug,
+        requireJoin: Boolean(joinSlug && mode === "signup"),
+      });
+      if (workspace.error) {
+        throw new Error(workspace.error);
+      }
+      router.replace(safeNext);
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Authentication failed");
+      setError(
+        humanizeAuthError(
+          err instanceof Error ? err.message : "Authentication failed",
+        ),
+      );
     } finally {
       setBusy(false);
     }
@@ -98,6 +167,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   onChange={(e) => setBusinessName(e.target.value)}
                   autoComplete="organization"
                   placeholder="Greenline Crew"
+                  disabled={Boolean(workspaceCode.trim())}
                 />
               </label>
               <label className="field">
@@ -133,6 +203,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
             />
           </label>
           {error ? <p className="auth-error">{error}</p> : null}
+          {info ? <p className="auth-info">{info}</p> : null}
           <button type="submit" className="btn-primary" disabled={busy}>
             {busy ? "Working…" : mode === "login" ? "Sign in" : "Create account"}
           </button>
