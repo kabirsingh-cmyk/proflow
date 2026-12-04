@@ -3776,15 +3776,83 @@ textarea.field-control {
 }
 
 .quote-summary-strip {
-  margin-bottom: 0.85rem;
+  margin-bottom: 0.75rem;
+}
+
+.quote-strip-field {
+  margin: 0;
+}
+
+.quote-strip-field .field-control {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  letter-spacing: -0.02em;
+  padding-block: 0.35rem;
+}
+
+.quote-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.65rem;
+  min-width: 0;
+}
+
+.quote-title-row .page-title {
+  margin: 0;
+  min-width: 0;
+  flex: 1 1 14rem;
+}
+
+.quote-title-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  padding: 0;
+  margin: 0;
+}
+
+.quote-title-input:focus {
+  outline: none;
+  box-shadow: inset 0 -1px 0 rgba(12, 31, 28, 0.35);
+}
+
+.hero-band:has(.quote-title-row) {
+  align-items: start;
+}
+
+.hero-band:has(.quote-title-row) > div:first-child {
+  min-width: 0;
+  flex: 1 1 18rem;
+}
+
+.quote-hero-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: min(100%, 26rem);
+}
+
+.quote-send-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
 }
 
 .quote-detail-grid,
 .quote-extra-grid {
   display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  gap: 0.85rem;
-  margin-bottom: 0.85rem;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.quote-detail-grid-dense {
+  align-items: start;
 }
 
 .quote-extra-grid {
@@ -3793,7 +3861,7 @@ textarea.field-control {
 
 .quote-party-card {
   display: grid;
-  gap: 0.65rem;
+  gap: 0.5rem;
   align-content: start;
 }
 
@@ -3806,20 +3874,20 @@ textarea.field-control {
 
 .quote-site-line {
   display: grid;
-  gap: 0.15rem;
+  gap: 0.1rem;
   margin: 0;
 }
 
 .quote-site-line span {
   color: var(--ink-soft);
-  font-size: 0.92rem;
+  font-size: 0.9rem;
 }
 
 .quote-contact-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.65rem 1.1rem;
-  font-size: 0.9rem;
+  gap: 0.45rem 0.95rem;
+  font-size: 0.86rem;
   color: var(--ink-soft);
 }
 
@@ -3828,83 +3896,119 @@ textarea.field-control {
   align-items: baseline;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-bottom: 0.55rem;
+  margin-bottom: 0.45rem;
 }
 
 .quote-section-head .panel-title {
   margin: 0;
 }
 
-.quote-service-list,
+.quote-lines-panel .panel-title {
+  margin: 0;
+}
+
+.quote-empty-lines {
+  margin: 0.35rem 0 0.5rem;
+}
+
+.quote-line-editor {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.quote-line-row {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.6fr)
+    3.6rem
+    minmax(5.5rem, 0.7fr)
+    minmax(5.75rem, 0.65fr);
+  gap: 0.35rem 0.45rem;
+  align-items: end;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.quote-line-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.quote-line-desc {
+  grid-column: 1 / span 2;
+}
+
+.quote-line-schedule {
+  grid-column: 3 / -1;
+}
+
+.quote-line-unit .field-control {
+  min-width: 0;
+}
+
+.quote-line-amount {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  letter-spacing: -0.02em;
+  padding-block: 0.4rem;
+  white-space: nowrap;
+}
+
+.quote-line-x {
+  border: 0;
+  background: transparent;
+  color: #9a3030;
+  cursor: pointer;
+  font-size: 1.15rem;
+  line-height: 1;
+  padding: 0 0.15rem;
+}
+
+.quote-line-x:hover {
+  color: #6d1515;
+}
+
 .quote-card-list,
 .quote-activity-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 0.55rem;
-}
-
-.quote-service-card {
-  padding: 0.75rem 0.85rem;
-  border: 1px solid var(--line);
-  border-radius: 0.85rem;
-  background: rgba(255, 255, 255, 0.55);
-  display: grid;
-  gap: 0.35rem;
-}
-
-.quote-service-top {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.75rem;
-  align-items: baseline;
-}
-
-.quote-service-meta {
-  margin: 0;
-  font-size: 0.86rem;
-  color: var(--ink-soft);
-}
-
-.quote-service-editor {
-  display: grid;
-  gap: 0.55rem;
-}
-
-.quote-service-math {
-  display: grid;
-  grid-template-columns: 4.5rem 1fr auto;
-  gap: 0.55rem;
-  align-items: end;
-}
-
-.summary-value-sm {
-  font-size: 1.05rem;
-  margin: 0.15rem 0 0;
+  gap: 0.45rem;
 }
 
 .quote-totals {
-  margin-top: 0.85rem;
+  margin-top: 0.75rem;
 }
 
 .quote-meta-panel {
-  margin-bottom: 0.85rem;
+  margin-bottom: 0.75rem;
 }
 
 .quote-meta-row {
   display: grid;
-  gap: 0.75rem;
+  gap: 0.55rem;
 }
 
-.quote-meta-edit {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.65rem;
+.quote-meta-row-dense {
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.quote-meta-aside {
+  margin: 0;
+  text-align: right;
+  font-size: 0.88rem;
+  color: var(--ink-soft);
 }
 
 .quote-terms-copy {
-  margin: 0.65rem 0 0;
+  margin: 0.55rem 0 0;
   white-space: pre-wrap;
 }
 
@@ -3912,9 +4016,9 @@ textarea.field-control {
   display: flex;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.45rem 0;
+  padding: 0.35rem 0;
   border-bottom: 1px solid var(--line);
-  font-size: 0.92rem;
+  font-size: 0.9rem;
 }
 
 .quote-activity-list li:last-child {
@@ -3929,11 +4033,11 @@ textarea.field-control {
 .quote-card {
   display: flex;
   justify-content: space-between;
-  gap: 0.85rem;
+  gap: 0.75rem;
   align-items: center;
-  padding: 0.85rem 0.95rem;
+  padding: 0.7rem 0.85rem;
   border: 1px solid var(--line);
-  border-radius: 0.9rem;
+  border-radius: 0.75rem;
   background: rgba(255, 255, 255, 0.6);
   color: inherit;
   text-decoration: none;
@@ -3945,7 +4049,7 @@ textarea.field-control {
 
 .quote-card-main {
   display: grid;
-  gap: 0.2rem;
+  gap: 0.12rem;
   min-width: 0;
 }
 
@@ -3953,28 +4057,28 @@ textarea.field-control {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.45rem 0.65rem;
+  gap: 0.35rem 0.55rem;
 }
 
 .quote-card-meta {
   margin: 0;
-  font-size: 0.86rem;
+  font-size: 0.84rem;
   color: var(--ink-soft);
 }
 
 .quote-card-amount {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.4rem;
   font-family: var(--font-display);
-  font-size: 1.05rem;
+  font-size: 1.02rem;
   letter-spacing: -0.02em;
   white-space: nowrap;
 }
 
 .quote-card-chevron {
   color: var(--ink-soft);
-  font-size: 1.2rem;
+  font-size: 1.15rem;
 }
 
 .status-quote-draft {
@@ -4009,9 +4113,26 @@ textarea.field-control {
   .ask-layout,
   .quote-detail-grid,
   .quote-extra-grid,
-  .quote-meta-edit,
-  .quote-service-math {
+  .quote-meta-row-dense,
+  .quote-line-row {
     grid-template-columns: 1fr;
+  }
+
+  .quote-line-desc,
+  .quote-line-schedule,
+  .quote-line-name,
+  .quote-line-qty,
+  .quote-line-unit,
+  .quote-line-total {
+    grid-column: 1;
+  }
+
+  .quote-hero-actions {
+    max-width: none;
+  }
+
+  .quote-meta-aside {
+    text-align: left;
   }
 
   .assessment-context {
