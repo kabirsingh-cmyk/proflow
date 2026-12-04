@@ -73,7 +73,7 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
   );
 
   const [selected, setSelected] = useState<string[]>([]);
-  const [assignOpen, setAssignOpen] = useState(false);
+  const [assignJobIds, setAssignJobIds] = useState<string[] | null>(null);
 
   const customerById = useMemo(
     () => new Map(customers.customers.map((c) => [c.id, c])),
@@ -110,10 +110,10 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
 
   const summary = useMemo(() => daySummary(dayJobs), [dayJobs]);
 
-  const selectedJobs = useMemo(
-    () => dayJobs.filter((job) => selected.includes(job.id)),
-    [dayJobs, selected],
-  );
+  const assignJobs = useMemo(() => {
+    if (!assignJobIds?.length) return [];
+    return dayJobs.filter((job) => assignJobIds.includes(job.id));
+  }, [dayJobs, assignJobIds]);
 
   const conflictCount = useMemo(
     () =>
@@ -141,6 +141,11 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
 
   function selectLane(lane: DispatchLane) {
     setSelected(lane.jobs.map((job) => job.id));
+  }
+
+  function openAssignFor(jobIds: string[]) {
+    setSelected(jobIds);
+    setAssignJobIds(jobIds);
   }
 
   function completeFromBoard(job: Job) {
@@ -198,13 +203,15 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
         </div>
       </div>
 
-      <div className="dispatch-shell-toolbar panel settings-panel">
+      <div
+        className={`dispatch-shell-toolbar panel settings-panel${selected.length ? " has-selection" : ""}`}
+      >
         <div className="dispatch-shell-toolbar-actions">
           <button
             type="button"
             className="btn btn-primary"
             disabled={!selected.length}
-            onClick={() => setAssignOpen(true)}
+            onClick={() => openAssignFor(selected)}
           >
             Assign / rebalance{selected.length ? ` (${selected.length})` : ""}
           </button>
@@ -227,11 +234,27 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
           ) : null}
         </div>
         <p className="field-hint">
-          Select stops from any lane, then assign to a <strong>crew</strong> or{" "}
-          <strong>solo tech</strong>. Status buttons on each card match the job
-          loop — conflicts block assign until you confirm.
+          Easiest: on a job card click <strong>Assign</strong> (right on the
+          card). Or check boxes, then use <strong>Assign / rebalance</strong>{" "}
+          above the lanes.
         </p>
       </div>
+
+      {selected.length > 0 ? (
+        <div className="dispatch-assign-bar" role="status">
+          <span>
+            <strong>{selected.length}</strong> selected — pick a crew or solo
+            tech
+          </span>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => openAssignFor(selected)}
+          >
+            Assign / rebalance
+          </button>
+        </div>
+      ) : null}
 
       <div className="dispatch-lanes">
         {lanes.map((lane) => (
@@ -244,6 +267,7 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
             memberById={memberById}
             onToggle={toggle}
             onSelectLane={() => selectLane(lane)}
+            onAssignJob={(job) => openAssignFor([job.id])}
             onEnRoute={(job) => markEnRoute(job.id)}
             onStart={(job) => startVisit(job.id)}
             onPause={(job) => pauseVisit(job.id)}
@@ -253,16 +277,19 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
         ))}
       </div>
 
-      {assignOpen && selectedJobs.length > 0 ? (
+      {assignJobs.length > 0 ? (
         <AssignSheet
           date={date}
-          jobs={selectedJobs}
+          jobs={assignJobs}
           dayJobs={dayJobs}
           crews={team.crews}
           soloTechs={solos}
           crewMembers={activeMembers}
-          onClose={() => setAssignOpen(false)}
-          onAssigned={() => setSelected([])}
+          onClose={() => setAssignJobIds(null)}
+          onAssigned={() => {
+            setSelected([]);
+            setAssignJobIds(null);
+          }}
         />
       ) : null}
     </div>
@@ -277,6 +304,7 @@ function DispatchLaneColumn({
   memberById,
   onToggle,
   onSelectLane,
+  onAssignJob,
   onEnRoute,
   onStart,
   onPause,
@@ -290,6 +318,7 @@ function DispatchLaneColumn({
   memberById: Map<string, TeamMember>;
   onToggle: (jobId: string) => void;
   onSelectLane: () => void;
+  onAssignJob: (job: Job) => void;
   onEnRoute: (job: Job) => void;
   onStart: (job: Job) => void;
   onPause: (job: Job) => void;
@@ -439,6 +468,10 @@ function DispatchLaneColumn({
                       job.assigneeId
                         ? memberById.get(job.assigneeId)
                         : undefined
+                    }
+                    onAssign={() => onAssignJob(job)}
+                    assignLabel={
+                      lane.kind === "unassigned" ? "Assign" : "Reassign"
                     }
                     onEnRoute={
                       job.kind !== "stop" ? () => onEnRoute(job) : undefined

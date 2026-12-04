@@ -31,6 +31,9 @@ type Props = {
   onPause?: () => void;
   onResume?: () => void;
   onComplete?: () => void;
+  /** Dispatch board: open assign / rebalance for this stop. */
+  onAssign?: () => void;
+  assignLabel?: string;
 };
 
 export function JobCard({
@@ -47,6 +50,8 @@ export function JobCard({
   onPause,
   onResume,
   onComplete,
+  onAssign,
+  assignLabel = "Assign",
 }: Props) {
   const site = customer?.sites.find((item) => item.id === job.siteId);
   const customerLabel =
@@ -81,8 +86,14 @@ export function JobCard({
       job.status === "en_route" ||
       job.status === "in_progress" ||
       job.status === "paused");
+  const canAssign = Boolean(onAssign) && !ghost && job.status !== "done";
   const hasStatusActions =
-    canEnRoute || canStart || canPause || canResume || canComplete;
+    canAssign ||
+    canEnRoute ||
+    canStart ||
+    canPause ||
+    canResume ||
+    canComplete;
   const isLive =
     job.status === "in_progress" || job.status === "paused";
 
@@ -165,6 +176,15 @@ export function JobCard({
       {(hasStatusActions || onMoveUp || onMoveDown) && !ghost ? (
         <div className="job-card-actions">
           <div className="job-card-status-actions">
+            {canAssign ? (
+              <button
+                type="button"
+                className="btn btn-primary btn-tiny job-card-assign"
+                onClick={onAssign}
+              >
+                {assignLabel}
+              </button>
+            ) : null}
             {canEnRoute ? (
               <button
                 type="button"
@@ -177,7 +197,7 @@ export function JobCard({
             {canStart ? (
               <button
                 type="button"
-                className="btn btn-primary btn-tiny"
+                className={`btn btn-tiny${canAssign ? " btn-ghost" : " btn-primary"}`}
                 onClick={onStart}
               >
                 {job.status === "en_route" ? "Arrive" : "Start"}
@@ -195,7 +215,7 @@ export function JobCard({
             {canResume ? (
               <button
                 type="button"
-                className="btn btn-primary btn-tiny"
+                className={`btn btn-tiny${canAssign ? " btn-ghost" : " btn-primary"}`}
                 onClick={onResume}
               >
                 Resume
@@ -204,7 +224,7 @@ export function JobCard({
             {canComplete ? (
               <button
                 type="button"
-                className={`btn btn-tiny${canStart || canResume ? " btn-ghost" : " btn-primary"}`}
+                className={`btn btn-tiny${canAssign || canStart || canResume ? " btn-ghost" : " btn-primary"}`}
                 onClick={onComplete}
               >
                 Complete
