@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { BusinessTab } from "@/components/settings/BusinessTab";
+import { IntegrationsTab } from "@/components/settings/IntegrationsTab";
 import { MyProfileTab } from "@/components/settings/MyProfileTab";
 import { PaymentsTab } from "@/components/settings/PaymentsTab";
 import {
@@ -15,6 +16,7 @@ const TABS = [
   { id: "me", label: "My Profile" },
   { id: "business", label: "Business" },
   { id: "payments", label: "Payments" },
+  { id: "integrations", label: "Integrations" },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -23,7 +25,10 @@ let hashSensitized = false;
 
 function parseTab(hash: string): TabId {
   const value = hash.replace(/^#/, "");
-  return value === "me" || value === "payments" || value === "business"
+  return value === "me" ||
+    value === "payments" ||
+    value === "business" ||
+    value === "integrations"
     ? value
     : "business";
 }
@@ -68,9 +73,9 @@ export function SettingsPage() {
           <p className="section-kicker">Workspace identity</p>
           <h1 className="page-title">Profile &amp; settings</h1>
           <p className="page-lede">
-            Full ProBase parity for My Profile, Business settings, and Payments —
-            owner, business, industries, licenses, contact form, scheduling,
-            invoice defaults, payment apps, and notifications.
+            Full ProBase parity for My Profile, Business, Payments, and
+            Integrations — owner, business, industries, licenses, contact form,
+            scheduling, invoice defaults, payment apps, and QuickBooks connect.
           </p>
         </div>
       </section>
@@ -120,6 +125,7 @@ export function SettingsPage() {
             settings={settings}
           />
         ) : null}
+        {tab === "integrations" ? <IntegrationsTab key="integrations" /> : null}
       </div>
     </div>
   );
