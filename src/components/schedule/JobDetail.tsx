@@ -284,24 +284,50 @@ export function JobDetail({ jobId }: Props) {
     updateVisitFields(job.id, { charges: [...(job.charges || []), charge] });
   }
 
-  function addPhotoStub(which: "before" | "after") {
+  async function addPhotoStub(which: "before" | "after", file?: File | null) {
     if (!job) return;
-    const stamp = formatWallTimeIso(new Date().toISOString());
-    const stub = {
-      id: createJobId().replace("job", "pic"),
-      label: `${which === "before" ? "Before" : "After"} · ${stamp}`,
-      createdAt: new Date().toISOString(),
-    };
-    if (which === "before") {
-      updateVisitFields(job.id, {
-        beforePhotos: [...(job.beforePhotos || []), stub],
-      });
-    } else {
-      updateVisitFields(job.id, {
-        afterPhotos: [...(job.afterPhotos || []), stub],
-      });
+    try {
+      let stub: {
+        id: string;
+        label: string;
+        createdAt: string;
+        path?: string;
+        url?: string | null;
+      };
+      if (file) {
+        const { uploadVisitPhoto } = await import("@/lib/workspace/store");
+        stub = await uploadVisitPhoto({
+          jobId: job.id,
+          kind: which,
+          file,
+        });
+      } else {
+        const stamp = formatWallTimeIso(new Date().toISOString());
+        stub = {
+          id: createJobId().replace("job", "pic"),
+          label: `${which === "before" ? "Before" : "After"} · ${stamp}`,
+          createdAt: new Date().toISOString(),
+        };
+      }
+      if (which === "before") {
+        updateVisitFields(job.id, {
+          beforePhotos: [...(job.beforePhotos || []), stub],
+        });
+      } else {
+        updateVisitFields(job.id, {
+          afterPhotos: [...(job.afterPhotos || []), stub],
+        });
+      }
+      flash(
+        file
+          ? `${which === "before" ? "Before" : "After"} photo uploaded.`
+          : `${which === "before" ? "Before" : "After"} photo stub added.`,
+      );
+    } catch (error) {
+      flash(
+        error instanceof Error ? error.message : "Could not add photo",
+      );
     }
-    flash(`${which === "before" ? "Before" : "After"} photo stub added.`);
   }
 
   if (!job) {
@@ -704,17 +730,31 @@ export function JobDetail({ jobId }: Props) {
                   ) : (
                     <ul className="visit-photo-list">
                       {(job.beforePhotos || []).map((photo) => (
-                        <li key={photo.id}>{photo.label}</li>
+                        <li key={photo.id}>
+                          {photo.url ? (
+                            <a href={photo.url} target="_blank" rel="noreferrer">
+                              {photo.label}
+                            </a>
+                          ) : (
+                            photo.label
+                          )}
+                        </li>
                       ))}
                     </ul>
                   )}
-                  <button
-                    type="button"
-                    className="text-link"
-                    onClick={() => addPhotoStub("before")}
-                  >
-                    + Add before photo stub
-                  </button>
+                  <label className="text-link visit-photo-upload">
+                    + Upload before photo
+                    <input
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        void addPhotoStub("before", file);
+                        event.target.value = "";
+                      }}
+                    />
+                  </label>
                 </div>
               ) : null}
 
@@ -738,17 +778,31 @@ export function JobDetail({ jobId }: Props) {
                   ) : (
                     <ul className="visit-photo-list">
                       {(job.afterPhotos || []).map((photo) => (
-                        <li key={photo.id}>{photo.label}</li>
+                        <li key={photo.id}>
+                          {photo.url ? (
+                            <a href={photo.url} target="_blank" rel="noreferrer">
+                              {photo.label}
+                            </a>
+                          ) : (
+                            photo.label
+                          )}
+                        </li>
                       ))}
                     </ul>
                   )}
-                  <button
-                    type="button"
-                    className="text-link"
-                    onClick={() => addPhotoStub("after")}
-                  >
-                    + Add after photo stub
-                  </button>
+                  <label className="text-link visit-photo-upload">
+                    + Upload after photo
+                    <input
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        void addPhotoStub("after", file);
+                        event.target.value = "";
+                      }}
+                    />
+                  </label>
                 </div>
               ) : null}
             </div>

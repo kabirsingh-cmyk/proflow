@@ -23,6 +23,13 @@ import {
 } from "@/lib/schedule";
 import { getSettingsSnapshot } from "@/lib/settings";
 
+import {
+  getWorkspaceState,
+  subscribeWorkspace,
+  workspaceDeleteQuote,
+  workspaceUpsertQuote,
+} from "@/lib/workspace/store";
+
 export type QuoteStatus =
   | "draft"
   | "sent"
@@ -359,9 +366,6 @@ const SERVER_SNAPSHOT: QuotesState = {
   updatedAt: null,
 };
 
-let cachedRaw: string | null | undefined;
-let cachedState: QuotesState = SERVER_SNAPSHOT;
-
 function migrateService(raw: Record<string, unknown>): QuoteService {
   return {
     id: typeof raw.id === "string" ? raw.id : createServiceId(),
@@ -452,15 +456,29 @@ function parseState(raw: string | null): QuotesState {
   }
 }
 
+let cachedQuotesSnapshot: QuotesState | null = null;
+let cachedQuotesUpdatedAt: string | null = null;
+let cachedQuotesRef: Quote[] | null = null;
+
 export function getQuotesSnapshot(): QuotesState {
   if (typeof window === "undefined") {
     return SERVER_SNAPSHOT;
   }
-  const raw = window.localStorage.getItem(QUOTES_STORAGE_KEY);
-  if (raw === cachedRaw) return cachedState;
-  cachedRaw = raw;
-  cachedState = parseState(raw);
-  return cachedState;
+  const ws = getWorkspaceState();
+  if (ws.ready) {
+    if (
+      cachedQuotesSnapshot &&
+      cachedQuotesUpdatedAt === ws.updatedAt &&
+      cachedQuotesRef === ws.quotes
+    ) {
+      return cachedQuotesSnapshot;
+    }
+    cachedQuotesUpdatedAt = ws.updatedAt;
+    cachedQuotesRef = ws.quotes;
+    cachedQuotesSnapshot = { quotes: ws.quotes, updatedAt: ws.updatedAt };
+    return cachedQuotesSnapshot;
+  }
+  return SERVER_SNAPSHOT;
 }
 
 export function getServerQuotesSnapshot(): QuotesState {
@@ -468,43 +486,24 @@ export function getServerQuotesSnapshot(): QuotesState {
 }
 
 export function subscribeQuotes(onStoreChange: () => void): () => void {
-  if (typeof window === "undefined") return () => undefined;
-  const handle = () => onStoreChange();
-  window.addEventListener("storage", handle);
-  window.addEventListener(QUOTES_CHANGE_EVENT, handle);
-  return () => {
-    window.removeEventListener("storage", handle);
-    window.removeEventListener(QUOTES_CHANGE_EVENT, handle);
-  };
+  return subscribeWorkspace(onStoreChange);
 }
 
 function writeState(quotes: Quote[]): QuotesState {
-  const next: QuotesState = {
-    quotes,
-    updatedAt: new Date().toISOString(),
-  };
-  if (typeof window !== "undefined") {
-    const raw = JSON.stringify(next);
-    window.localStorage.setItem(QUOTES_STORAGE_KEY, raw);
-    cachedRaw = raw;
-    cachedState = next;
-    window.dispatchEvent(new Event(QUOTES_CHANGE_EVENT));
+  for (const quote of quotes) {
+    workspaceUpsertQuote(quote);
   }
-  return next;
+  return getQuotesSnapshot();
 }
 
 export function upsertQuote(quote: Quote): QuotesState {
-  const { quotes } = getQuotesSnapshot();
-  const index = quotes.findIndex((item) => item.id === quote.id);
-  const next = [...quotes];
-  if (index >= 0) next[index] = quote;
-  else next.unshift(quote);
-  return writeState(next);
+  workspaceUpsertQuote(quote);
+  return getQuotesSnapshot();
 }
 
 export function removeQuote(quoteId: string): QuotesState {
-  const { quotes } = getQuotesSnapshot();
-  return writeState(quotes.filter((quote) => quote.id !== quoteId));
+  workspaceDeleteQuote(quoteId);
+  return getQuotesSnapshot();
 }
 
 export function nextQuoteNumber(): number {

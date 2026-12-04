@@ -1,3 +1,9 @@
+import {
+  getWorkspaceState,
+  subscribeWorkspace,
+  workspaceSaveSettings,
+} from "@/lib/workspace/store";
+
 import type { Industry } from "@/lib/industries";
 
 export type MapsApp = "google" | "apple";
@@ -208,9 +214,6 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
   updatedAt: null,
 };
 
-let cachedRaw: string | null | undefined;
-let cachedSettings: WorkspaceSettings = DEFAULT_SETTINGS;
-
 function parseSettings(raw: string | null): WorkspaceSettings {
   if (!raw) return DEFAULT_SETTINGS;
   try {
@@ -228,11 +231,9 @@ function parseSettings(raw: string | null): WorkspaceSettings {
 
 export function getSettingsSnapshot(): WorkspaceSettings {
   if (typeof window === "undefined") return DEFAULT_SETTINGS;
-  const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
-  if (raw === cachedRaw) return cachedSettings;
-  cachedRaw = raw;
-  cachedSettings = parseSettings(raw);
-  return cachedSettings;
+  const ws = getWorkspaceState();
+  if (ws.ready) return ws.settings;
+  return DEFAULT_SETTINGS;
 }
 
 export function getServerSettingsSnapshot(): WorkspaceSettings {
@@ -240,14 +241,7 @@ export function getServerSettingsSnapshot(): WorkspaceSettings {
 }
 
 export function subscribeSettings(onStoreChange: () => void): () => void {
-  if (typeof window === "undefined") return () => undefined;
-  const handle = () => onStoreChange();
-  window.addEventListener("storage", handle);
-  window.addEventListener(SETTINGS_CHANGE_EVENT, handle);
-  return () => {
-    window.removeEventListener("storage", handle);
-    window.removeEventListener(SETTINGS_CHANGE_EVENT, handle);
-  };
+  return subscribeWorkspace(onStoreChange);
 }
 
 export function saveSettings(
@@ -259,15 +253,7 @@ export function saveSettings(
     ...patch,
     updatedAt: new Date().toISOString(),
   };
-
-  if (typeof window !== "undefined") {
-    const raw = JSON.stringify(next);
-    window.localStorage.setItem(SETTINGS_STORAGE_KEY, raw);
-    cachedRaw = raw;
-    cachedSettings = next;
-    window.dispatchEvent(new Event(SETTINGS_CHANGE_EVENT));
-  }
-
+  workspaceSaveSettings(next);
   return next;
 }
 

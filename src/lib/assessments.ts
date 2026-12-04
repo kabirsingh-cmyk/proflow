@@ -19,6 +19,13 @@ import {
   type Job,
 } from "@/lib/schedule";
 
+import {
+  getWorkspaceState,
+  subscribeWorkspace,
+  workspaceDeleteAssessment,
+  workspaceUpsertAssessment,
+} from "@/lib/workspace/store";
+
 export type AssessmentStatus =
   | "draft"
   | "waiting_on_customer"
@@ -141,9 +148,6 @@ const SERVER_SNAPSHOT: AssessmentsState = {
   updatedAt: null,
 };
 
-let cachedRaw: string | null | undefined;
-let cachedState: AssessmentsState = SERVER_SNAPSHOT;
-
 function migrateAssessment(raw: Record<string, unknown>): Assessment | null {
   if (typeof raw.id !== "string") return null;
   const status = (
@@ -228,33 +232,39 @@ function parseState(raw: string | null): AssessmentsState {
   }
 }
 
+let cachedAssessmentsSnapshot: AssessmentsState | null = null;
+let cachedAssessmentsUpdatedAt: string | null = null;
+let cachedAssessmentsRef: Assessment[] | null = null;
+
 function readStorage(): AssessmentsState {
   if (typeof window === "undefined") {
     return SERVER_SNAPSHOT;
   }
-  // Fresh v2 defaults when absent so visit_scheduled seed appears for densify.
-  const raw = window.localStorage.getItem(ASSESSMENTS_STORAGE_KEY);
-  if (raw === cachedRaw && cachedRaw !== undefined) {
-    return cachedState;
+  const ws = getWorkspaceState();
+  if (ws.ready) {
+    if (
+      cachedAssessmentsSnapshot &&
+      cachedAssessmentsUpdatedAt === ws.updatedAt &&
+      cachedAssessmentsRef === ws.assessments
+    ) {
+      return cachedAssessmentsSnapshot;
+    }
+    cachedAssessmentsUpdatedAt = ws.updatedAt;
+    cachedAssessmentsRef = ws.assessments;
+    cachedAssessmentsSnapshot = {
+      assessments: ws.assessments,
+      updatedAt: ws.updatedAt,
+    };
+    return cachedAssessmentsSnapshot;
   }
-  cachedRaw = raw;
-  cachedState = parseState(raw);
-  return cachedState;
+  return SERVER_SNAPSHOT;
 }
 
 function writeStorage(state: AssessmentsState): AssessmentsState {
-  const next: AssessmentsState = {
-    assessments: state.assessments,
-    updatedAt: new Date().toISOString(),
-  };
-  const raw = JSON.stringify(next);
-  cachedRaw = raw;
-  cachedState = next;
-  if (typeof window !== "undefined") {
-    window.localStorage.setItem(ASSESSMENTS_STORAGE_KEY, raw);
-    window.dispatchEvent(new Event(ASSESSMENTS_CHANGE_EVENT));
+  for (const assessment of state.assessments) {
+    workspaceUpsertAssessment(assessment);
   }
-  return next;
+  return getAssessmentsSnapshot();
 }
 
 export function getAssessmentsSnapshot(): AssessmentsState {
@@ -266,17 +276,7 @@ export function getServerAssessmentsSnapshot(): AssessmentsState {
 }
 
 export function subscribeAssessments(onStoreChange: () => void): () => void {
-  if (typeof window === "undefined") return () => undefined;
-  const handler = () => {
-    cachedRaw = undefined;
-    onStoreChange();
-  };
-  window.addEventListener(ASSESSMENTS_CHANGE_EVENT, handler);
-  window.addEventListener("storage", handler);
-  return () => {
-    window.removeEventListener(ASSESSMENTS_CHANGE_EVENT, handler);
-    window.removeEventListener("storage", handler);
-  };
+  return subscribeWorkspace(onStoreChange);
 }
 
 export function getAssessment(id: string): Assessment | undefined {
@@ -284,24 +284,14 @@ export function getAssessment(id: string): Assessment | undefined {
 }
 
 export function upsertAssessment(assessment: Assessment): AssessmentsState {
-  const state = readStorage();
   const now = new Date().toISOString();
-  const nextItem: Assessment = { ...assessment, updatedAt: now };
-  const exists = state.assessments.some((item) => item.id === assessment.id);
-  const assessments = exists
-    ? state.assessments.map((item) =>
-        item.id === assessment.id ? nextItem : item,
-      )
-    : [...state.assessments, nextItem];
-  return writeStorage({ ...state, assessments });
+  workspaceUpsertAssessment({ ...assessment, updatedAt: now });
+  return getAssessmentsSnapshot();
 }
 
 export function deleteAssessment(id: string): AssessmentsState {
-  const state = readStorage();
-  return writeStorage({
-    ...state,
-    assessments: state.assessments.filter((item) => item.id !== id),
-  });
+  workspaceDeleteAssessment(id);
+  return getAssessmentsSnapshot();
 }
 
 export function assessmentCustomer(

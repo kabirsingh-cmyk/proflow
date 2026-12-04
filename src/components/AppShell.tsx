@@ -2,11 +2,18 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useSyncExternalStore, useState } from "react";
 import { DispatchModal } from "@/components/schedule/DispatchModal";
 import { IntentChooser } from "@/components/schedule/IntentChooser";
 import { QuickCreate } from "@/components/schedule/QuickCreate";
 import { todayIsoDate } from "@/lib/schedule";
+import {
+  getWorkspaceState,
+  resetWorkspace,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 
 const NAV = [
   { href: "/profile", label: "Profile", ready: true },
@@ -25,8 +32,31 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const searchParams = useSearchParams();
   const [dispatchOpen, setDispatchOpen] = useState(false);
   const [intentOpen, setIntentOpen] = useState(false);
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getWorkspaceState,
+  );
   const dispatchActive =
     pathname.startsWith("/schedule") && searchParams.get("view") === "dispatch";
+  const isAuthRoute =
+    pathname.startsWith("/login") ||
+    pathname.startsWith("/signup") ||
+    pathname.startsWith("/auth");
+
+  if (isAuthRoute) {
+    return <>{children}</>;
+  }
+
+  async function signOut() {
+    if (isSupabaseConfigured()) {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+    }
+    resetWorkspace();
+    router.replace("/login");
+    router.refresh();
+  }
 
   return (
     <div className="app-shell">
@@ -79,8 +109,21 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         </nav>
 
         <p className="sidebar-note">
-          Field service ops for crews that want the day to run itself.
+          {workspace.orgName
+            ? `${workspace.orgName} · shared org data`
+            : "Field service ops for crews that want the day to run itself."}
+          {workspace.orgSlug ? (
+            <>
+              <br />
+              Join code: <code>{workspace.orgSlug}</code>
+            </>
+          ) : null}
         </p>
+        {workspace.userEmail ? (
+          <button type="button" className="nav-item nav-item-button" onClick={() => void signOut()}>
+            Sign out
+          </button>
+        ) : null}
       </aside>
 
       <div className="shell-main">

@@ -1,0 +1,2 @@
+-- historical: applied via MCP as proflow_bootstrap_definer / fix_org_helper_recursion / fix_slug
+-- see 20261204000000 for consolidated source of truth for greenfield applies

@@ -1,3 +1,13 @@
+import {
+  getWorkspaceState,
+  subscribeWorkspace,
+  workspaceDeleteCrew,
+  workspaceDeleteMember,
+  workspaceReplaceTeam,
+  workspaceUpsertCrew,
+  workspaceUpsertMember,
+} from "@/lib/workspace/store";
+
 /** Team roster, crews, and role stubs — ProBase-parity surface for 5–30 tech crews. */
 
 export type MemberStatus = "active" | "pending" | "deactivated";
@@ -1439,20 +1449,36 @@ const SERVER_SNAPSHOT: TeamState = {
   updatedAt: null,
 };
 
-let cachedRaw: string | null = null;
-let cachedState: TeamState = SERVER_SNAPSHOT;
+let cachedTeamSnapshot: TeamState | null = null;
+let cachedTeamUpdatedAt: string | null = null;
+let cachedMembersRef: TeamMember[] | null = null;
+let cachedCrewsRef: Crew[] | null = null;
 
 export function getTeamSnapshot(): TeamState {
   if (typeof window === "undefined") {
     return SERVER_SNAPSHOT;
   }
-  // v4 adds solo field techs for Dispatch shell; start fresh when absent
-  // so stale v3 books don't mask Casey / Nova / Theo lanes.
-  const raw = window.localStorage.getItem(TEAM_STORAGE_KEY);
-  if (raw === cachedRaw) return cachedState;
-  cachedRaw = raw;
-  cachedState = parseState(raw);
-  return cachedState;
+  const ws = getWorkspaceState();
+  if (ws.ready) {
+    if (
+      cachedTeamSnapshot &&
+      cachedTeamUpdatedAt === ws.updatedAt &&
+      cachedMembersRef === ws.members &&
+      cachedCrewsRef === ws.crews
+    ) {
+      return cachedTeamSnapshot;
+    }
+    cachedTeamUpdatedAt = ws.updatedAt;
+    cachedMembersRef = ws.members;
+    cachedCrewsRef = ws.crews;
+    cachedTeamSnapshot = {
+      members: ws.members,
+      crews: ws.crews,
+      updatedAt: ws.updatedAt,
+    };
+    return cachedTeamSnapshot;
+  }
+  return SERVER_SNAPSHOT;
 }
 
 export function getServerTeamSnapshot(): TeamState {
@@ -1460,14 +1486,7 @@ export function getServerTeamSnapshot(): TeamState {
 }
 
 export function subscribeTeam(onStoreChange: () => void): () => void {
-  if (typeof window === "undefined") return () => undefined;
-  const handle = () => onStoreChange();
-  window.addEventListener("storage", handle);
-  window.addEventListener(TEAM_CHANGE_EVENT, handle);
-  return () => {
-    window.removeEventListener("storage", handle);
-    window.removeEventListener(TEAM_CHANGE_EVENT, handle);
-  };
+  return subscribeWorkspace(onStoreChange);
 }
 
 function writeState(members: TeamMember[], crews: Crew[]): TeamState {
@@ -1476,13 +1495,7 @@ function writeState(members: TeamMember[], crews: Crew[]): TeamState {
     crews,
     updatedAt: new Date().toISOString(),
   };
-  if (typeof window !== "undefined") {
-    const raw = JSON.stringify(next);
-    window.localStorage.setItem(TEAM_STORAGE_KEY, raw);
-    cachedRaw = raw;
-    cachedState = next;
-    window.dispatchEvent(new Event(TEAM_CHANGE_EVENT));
-  }
+  workspaceReplaceTeam(members, crews);
   return next;
 }
 

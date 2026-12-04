@@ -13,6 +13,14 @@ import {
   type TeamMember,
 } from "@/lib/team";
 
+import {
+  getWorkspaceState,
+  subscribeWorkspace,
+  workspaceDeleteJob,
+  workspaceReplaceJobs,
+  workspaceUpsertJob,
+} from "@/lib/workspace/store";
+
 export type JobStatus =
   | "scheduled"
   | "en_route"
@@ -37,6 +45,10 @@ export type VisitPhotoStub = {
   id: string;
   label: string;
   createdAt: string;
+  /** Supabase Storage object path when uploaded. */
+  path?: string;
+  /** Short-lived signed URL for preview. */
+  url?: string | null;
 };
 
 export type VisitChecklistItem = {
@@ -1112,9 +1124,6 @@ const SERVER_SNAPSHOT: ScheduleState = {
   updatedAt: null,
 };
 
-let cachedRaw: string | null | undefined;
-let cachedState: ScheduleState = SERVER_SNAPSHOT;
-
 function migrateChecklist(raw: unknown): VisitChecklistItem[] {
   if (!Array.isArray(raw) || !raw.length) return defaultVisitChecklist();
   const items = raw
@@ -1158,22 +1167,25 @@ function migrateCharges(raw: unknown): VisitCharge[] {
 
 function migratePhotos(raw: unknown): VisitPhotoStub[] {
   if (!Array.isArray(raw)) return [];
-  return raw
-    .map((item, index) => {
-      if (!item || typeof item !== "object") return null;
-      const row = item as Record<string, unknown>;
-      const label = typeof row.label === "string" ? row.label.trim() : "";
-      if (!label) return null;
-      return {
-        id: typeof row.id === "string" ? row.id : `photo-${index}`,
-        label,
-        createdAt:
-          typeof row.createdAt === "string"
-            ? row.createdAt
-            : new Date().toISOString(),
-      } satisfies VisitPhotoStub;
-    })
-    .filter((item): item is VisitPhotoStub => Boolean(item));
+  const photos: VisitPhotoStub[] = [];
+  raw.forEach((item, index) => {
+    if (!item || typeof item !== "object") return;
+    const row = item as Record<string, unknown>;
+    const label = typeof row.label === "string" ? row.label.trim() : "";
+    if (!label) return;
+    const photo: VisitPhotoStub = {
+      id: typeof row.id === "string" ? row.id : `photo-${index}`,
+      label,
+      createdAt:
+        typeof row.createdAt === "string"
+          ? row.createdAt
+          : new Date().toISOString(),
+    };
+    if (typeof row.path === "string") photo.path = row.path;
+    if (typeof row.url === "string") photo.url = row.url;
+    photos.push(photo);
+  });
+  return photos;
 }
 
 function migrateJob(raw: Record<string, unknown>): Job | null {
@@ -1310,19 +1322,29 @@ function parseState(raw: string | null): ScheduleState {
   }
 }
 
+let cachedScheduleSnapshot: ScheduleState | null = null;
+let cachedScheduleUpdatedAt: string | null = null;
+let cachedJobsRef: Job[] | null = null;
+
 function readStorage(): ScheduleState {
   if (typeof window === "undefined") {
     return SERVER_SNAPSHOT;
   }
-  // v4 Dispatch shell seeds (solo lanes + conflicts); start fresh when absent
-  // so stale v3 books don't mask unassigned pool / overlap demos.
-  const raw = window.localStorage.getItem(SCHEDULE_STORAGE_KEY);
-  if (raw === cachedRaw && cachedRaw !== undefined) {
-    return cachedState;
+  const ws = getWorkspaceState();
+  if (ws.ready) {
+    if (
+      cachedScheduleSnapshot &&
+      cachedScheduleUpdatedAt === ws.updatedAt &&
+      cachedJobsRef === ws.jobs
+    ) {
+      return cachedScheduleSnapshot;
+    }
+    cachedScheduleUpdatedAt = ws.updatedAt;
+    cachedJobsRef = ws.jobs;
+    cachedScheduleSnapshot = { jobs: ws.jobs, updatedAt: ws.updatedAt };
+    return cachedScheduleSnapshot;
   }
-  cachedRaw = raw;
-  cachedState = parseState(raw);
-  return cachedState;
+  return SERVER_SNAPSHOT;
 }
 
 function writeStorage(state: ScheduleState): ScheduleState {
@@ -1330,13 +1352,7 @@ function writeStorage(state: ScheduleState): ScheduleState {
     jobs: state.jobs,
     updatedAt: new Date().toISOString(),
   };
-  const raw = JSON.stringify(next);
-  cachedRaw = raw;
-  cachedState = next;
-  if (typeof window !== "undefined") {
-    window.localStorage.setItem(SCHEDULE_STORAGE_KEY, raw);
-    window.dispatchEvent(new Event(SCHEDULE_CHANGE_EVENT));
-  }
+  workspaceReplaceJobs(state.jobs);
   return next;
 }
 
@@ -1349,36 +1365,19 @@ export function getServerScheduleSnapshot(): ScheduleState {
 }
 
 export function subscribeSchedule(onStoreChange: () => void): () => void {
-  if (typeof window === "undefined") return () => undefined;
-  const handler = () => {
-    cachedRaw = undefined;
-    onStoreChange();
-  };
-  window.addEventListener(SCHEDULE_CHANGE_EVENT, handler);
-  window.addEventListener("storage", handler);
-  return () => {
-    window.removeEventListener(SCHEDULE_CHANGE_EVENT, handler);
-    window.removeEventListener("storage", handler);
-  };
+  return subscribeWorkspace(onStoreChange);
 }
 
 export function upsertJob(job: Job): ScheduleState {
-  const state = readStorage();
   const now = new Date().toISOString();
   const nextJob: Job = { ...job, updatedAt: now };
-  const exists = state.jobs.some((item) => item.id === job.id);
-  const jobs = exists
-    ? state.jobs.map((item) => (item.id === job.id ? nextJob : item))
-    : [...state.jobs, nextJob];
-  return writeStorage({ ...state, jobs });
+  workspaceUpsertJob(nextJob);
+  return getScheduleSnapshot();
 }
 
 export function deleteJob(jobId: string): ScheduleState {
-  const state = readStorage();
-  return writeStorage({
-    ...state,
-    jobs: state.jobs.filter((job) => job.id !== jobId),
-  });
+  workspaceDeleteJob(jobId);
+  return getScheduleSnapshot();
 }
 
 export function getJob(jobId: string): Job | undefined {
