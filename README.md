@@ -26,7 +26,8 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000) — unauthenticated users land on `/login`.
 
-- Auth: `/login`, `/signup` (optional join code = org slug)
+- Auth: `/login`, `/signup` (optional join code = org slug). Confirm-email links return via `/auth/callback`.
+- Supabase Auth → URL configuration should allow your Vercel production/preview origins and `http://localhost:3000/**`.
 - Profile: `/profile`
 - Customers / Team / Schedule / Jobs / Assessments / Quotes / Invoices
 

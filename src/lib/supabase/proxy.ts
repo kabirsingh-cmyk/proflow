@@ -47,26 +47,32 @@ export async function updateSession(request: NextRequest) {
   const user = data?.claims;
   const pathname = request.nextUrl.pathname;
 
+  function copySessionCookies(to: NextResponse) {
+    supabaseResponse.cookies.getAll().forEach((cookie) => {
+      to.cookies.set(cookie.name, cookie.value);
+    });
+    return to;
+  }
+
   if (!user && !isPublicPath(pathname)) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/login";
+    redirectUrl.search = "";
     redirectUrl.searchParams.set("next", pathname);
-    const redirect = NextResponse.redirect(redirectUrl);
-    supabaseResponse.cookies.getAll().forEach((cookie) => {
-      redirect.cookies.set(cookie.name, cookie.value);
-    });
-    return redirect;
+    return copySessionCookies(NextResponse.redirect(redirectUrl));
   }
 
   if (user && (pathname === "/login" || pathname === "/signup")) {
+    const next = request.nextUrl.searchParams.get("next");
+    const target =
+      next && next.startsWith("/") && !next.startsWith("//")
+        ? next
+        : "/schedule";
     const redirectUrl = request.nextUrl.clone();
-    redirectUrl.pathname = "/schedule";
-    redirectUrl.search = "";
-    const redirect = NextResponse.redirect(redirectUrl);
-    supabaseResponse.cookies.getAll().forEach((cookie) => {
-      redirect.cookies.set(cookie.name, cookie.value);
-    });
-    return redirect;
+    redirectUrl.pathname = target;
+    if (!next) redirectUrl.search = "";
+    else redirectUrl.search = "";
+    return copySessionCookies(NextResponse.redirect(redirectUrl));
   }
 
   return supabaseResponse;

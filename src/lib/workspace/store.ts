@@ -500,7 +500,19 @@ function attachRealtime(orgId: string) {
     .subscribe();
 }
 
-export async function ensureWorkspace(): Promise<WorkspaceState> {
+export type EnsureWorkspaceOptions = {
+  /** Prefer this join slug over localStorage / user metadata. */
+  preferJoinSlug?: string | null;
+  /**
+   * When true, a failed join must not fall back to creating a new org.
+   * Used right after signup-with-join-code.
+   */
+  requireJoin?: boolean;
+};
+
+export async function ensureWorkspace(
+  options: EnsureWorkspaceOptions = {},
+): Promise<WorkspaceState> {
   if (!isSupabaseConfigured()) {
     setState({
       ready: true,
@@ -519,7 +531,9 @@ export async function ensureWorkspace(): Promise<WorkspaceState> {
     return state;
   }
 
-  if (state.ready && state.orgId) return state;
+  if (state.ready && state.orgId && !options.requireJoin && !options.preferJoinSlug) {
+    return state;
+  }
   if (bootPromise) {
     await bootPromise;
     return state;
@@ -543,13 +557,18 @@ export async function ensureWorkspace(): Promise<WorkspaceState> {
         return;
       }
 
-      const joinSlug =
-        (typeof window !== "undefined"
+      const metaJoin =
+        typeof user.user_metadata?.join_slug === "string"
+          ? user.user_metadata.join_slug.trim().toLowerCase()
+          : null;
+      const storedJoin =
+        typeof window !== "undefined"
           ? window.localStorage.getItem("proflow.join.slug")
-          : null) ||
-        (typeof user.user_metadata?.join_slug === "string"
-          ? user.user_metadata.join_slug
-          : null);
+          : null;
+      const joinSlug =
+        (options.preferJoinSlug?.trim().toLowerCase() || null) ||
+        storedJoin ||
+        metaJoin;
 
       let organizationId: string | null = null;
       if (joinSlug) {
@@ -557,14 +576,23 @@ export async function ensureWorkspace(): Promise<WorkspaceState> {
           "join_organization",
           { org_slug: joinSlug },
         );
-        if (!joinError && joined) {
+        if (joinError) {
+          if (options.requireJoin || storedJoin || metaJoin) {
+            throw new Error(joinError.message || "Workspace not found");
+          }
+        } else if (joined) {
           organizationId = String(joined);
           if (typeof window !== "undefined") {
             window.localStorage.removeItem("proflow.join.slug");
           }
+        } else if (options.requireJoin) {
+          throw new Error("Workspace not found");
         }
       }
       if (!organizationId) {
+        if (options.requireJoin && joinSlug) {
+          throw new Error("Workspace not found");
+        }
         const { data: orgId, error: bootError } = await sb.rpc(
           "bootstrap_organization",
           {
