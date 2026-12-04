@@ -105,6 +105,8 @@ export type Job = {
   charges: VisitCharge[];
   beforePhotos: VisitPhotoStub[];
   afterPhotos: VisitPhotoStub[];
+  /** Linked invoice when Completing a visit created/opened AR. */
+  invoiceId: string | null;
   completedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -326,6 +328,7 @@ export function emptyJob(partial?: Partial<Job>): Job {
     charges: [],
     beforePhotos: [],
     afterPhotos: [],
+    invoiceId: null,
     completedAt: null,
     createdAt: now,
     updatedAt: now,
@@ -467,6 +470,18 @@ export const DEFAULT_JOBS: Job[] = [
     notes: "Zone 3 skipped — valve stuck.",
     internalNotes: "Order replacement valve.",
     accessNotes: "Side-street parking. Friendly dog (Nori) in yard.",
+    onSiteAccumulatedMs: 45 * 60 * 1000,
+    charges: [
+      {
+        id: "chg-chen-valve",
+        label: "Zone valve parts",
+        amountCents: 4500,
+        kind: "charge",
+      },
+    ],
+    customerReportNotes: "Irrigation check completed Dec 1.",
+    visitNotes: "Order replacement valve — Zone 3 stuck.",
+    invoiceId: "inv-chen-320",
     completedAt: "2026-12-01T19:20:00.000Z",
   }),
   jobSeed({
@@ -1261,6 +1276,7 @@ function migrateJob(raw: Record<string, unknown>): Job | null {
     charges: migrateCharges(raw.charges),
     beforePhotos: migratePhotos(raw.beforePhotos),
     afterPhotos: migratePhotos(raw.afterPhotos),
+    invoiceId: typeof raw.invoiceId === "string" ? raw.invoiceId : null,
     completedAt: typeof raw.completedAt === "string" ? raw.completedAt : null,
     createdAt: typeof raw.createdAt === "string" ? raw.createdAt : seedAt,
     updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : seedAt,

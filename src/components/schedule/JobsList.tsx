@@ -356,6 +356,14 @@ function JobIndexRow({
             Customer
           </Link>
         ) : null}
+        {job.invoiceId ? (
+          <Link
+            href={`/invoices/${job.invoiceId}`}
+            className="btn btn-ghost btn-tiny"
+          >
+            Invoice
+          </Link>
+        ) : null}
         <Link href={`/schedule/${job.id}`} className="btn btn-primary btn-tiny">
           Open visit
         </Link>
