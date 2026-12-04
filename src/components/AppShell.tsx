@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useSyncExternalStore, useState } from "react";
+import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { DispatchModal } from "@/components/schedule/DispatchModal";
 import { IntentChooser } from "@/components/schedule/IntentChooser";
 import { QuickCreate } from "@/components/schedule/QuickCreate";
@@ -15,16 +15,28 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 
-const NAV = [
-  { href: "/profile", label: "Profile", ready: true },
-  { href: "/customers", label: "Customers", ready: true },
-  { href: "/team", label: "Team", ready: true },
-  { href: "/schedule", label: "Schedule", ready: true },
-  { href: "/jobs", label: "Jobs", ready: true },
-  { href: "/assessments", label: "Assessments", ready: true },
-  { href: "/quotes", label: "Quotes", ready: true },
-  { href: "/invoices", label: "Invoices", ready: true },
-] as const;
+type NavLink = {
+  kind: "link";
+  href: string;
+  label: string;
+  match?: (pathname: string, dispatchActive: boolean) => boolean;
+};
+
+type NavAction = {
+  kind: "action";
+  id: string;
+  label: string;
+  active: (pathname: string, dispatchActive: boolean) => boolean;
+  onSelect: () => void;
+};
+
+type NavItem = NavLink | NavAction;
+
+type NavGroup = {
+  id: string;
+  label: string;
+  items: NavItem[];
+};
 
 function AppShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -32,6 +44,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const searchParams = useSearchParams();
   const [dispatchOpen, setDispatchOpen] = useState(false);
   const [intentOpen, setIntentOpen] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
   const workspace = useSyncExternalStore(
     subscribeWorkspace,
     getWorkspaceState,
@@ -39,10 +52,24 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   );
   const dispatchActive =
     pathname.startsWith("/schedule") && searchParams.get("view") === "dispatch";
+  const isHome = pathname === "/";
   const isAuthRoute =
     pathname.startsWith("/login") ||
     pathname.startsWith("/signup") ||
     pathname.startsWith("/auth");
+
+  useEffect(() => {
+    setNavOpen(false);
+  }, [pathname, searchParams]);
+
+  useEffect(() => {
+    if (!navOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setNavOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navOpen]);
 
   if (isAuthRoute) {
     return <>{children}</>;
@@ -58,117 +85,268 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     router.refresh();
   }
 
+  const groups: NavGroup[] = [
+    {
+      id: "today",
+      label: "Today",
+      items: [
+        {
+          kind: "link",
+          href: "/",
+          label: "Home",
+          match: (path) => path === "/",
+        },
+      ],
+    },
+    {
+      id: "day",
+      label: "The day",
+      items: [
+        {
+          kind: "link",
+          href: "/schedule",
+          label: "Schedule",
+          match: (path, dispatch) => path.startsWith("/schedule") && !dispatch,
+        },
+        {
+          kind: "action",
+          id: "dispatch",
+          label: "Dispatch",
+          active: (_path, dispatch) => dispatch,
+          onSelect: () =>
+            router.push(`/schedule?view=dispatch&date=${todayIsoDate()}`),
+        },
+        {
+          kind: "link",
+          href: "/jobs",
+          label: "Jobs",
+          match: (path) => path.startsWith("/jobs"),
+        },
+      ],
+    },
+    {
+      id: "pipeline",
+      label: "Pipeline",
+      items: [
+        {
+          kind: "link",
+          href: "/assessments",
+          label: "Assessments",
+          match: (path) => path.startsWith("/assessments"),
+        },
+        {
+          kind: "link",
+          href: "/quotes",
+          label: "Quotes",
+          match: (path) => path.startsWith("/quotes"),
+        },
+        {
+          kind: "link",
+          href: "/invoices",
+          label: "Invoices",
+          match: (path) => path.startsWith("/invoices"),
+        },
+      ],
+    },
+    {
+      id: "people",
+      label: "People",
+      items: [
+        {
+          kind: "link",
+          href: "/customers",
+          label: "Customers",
+          match: (path) => path.startsWith("/customers"),
+        },
+        {
+          kind: "link",
+          href: "/team",
+          label: "Team",
+          match: (path) => path.startsWith("/team"),
+        },
+      ],
+    },
+  ];
+
+  const topbarTitle = isHome
+    ? "Home"
+    : pathname.startsWith("/customers")
+      ? "Customers"
+      : pathname.startsWith("/team")
+        ? "Team"
+        : pathname.startsWith("/schedule")
+          ? dispatchActive
+            ? "Dispatch"
+            : "Schedule"
+          : pathname.startsWith("/jobs")
+            ? "Jobs"
+            : pathname.startsWith("/assessments")
+              ? "Assessments"
+              : pathname.startsWith("/quotes")
+                ? "Quotes"
+                : pathname.startsWith("/invoices")
+                  ? "Invoices"
+                  : "Profile & settings";
+
+  const topbarChip = isHome
+    ? "Dispatch pulse"
+    : pathname.startsWith("/customers")
+      ? "CRM"
+      : pathname.startsWith("/team")
+        ? "Crew"
+        : pathname.startsWith("/schedule")
+          ? dispatchActive
+            ? "Assign"
+            : "Board"
+          : pathname.startsWith("/jobs")
+            ? "Ops"
+            : pathname.startsWith("/assessments")
+              ? "Visits"
+              : pathname.startsWith("/quotes")
+                ? "Quotes"
+                : pathname.startsWith("/invoices")
+                  ? "AR"
+                  : "Settings";
+
+  function renderItem(item: NavItem) {
+    if (item.kind === "action") {
+      const active = item.active(pathname, dispatchActive);
+      return (
+        <button
+          key={item.id}
+          type="button"
+          className={`nav-item nav-item-button${active ? " is-active" : ""}`}
+          onClick={() => {
+            item.onSelect();
+            setNavOpen(false);
+          }}
+        >
+          {item.label}
+        </button>
+      );
+    }
+
+    const active = item.match
+      ? item.match(pathname, dispatchActive)
+      : pathname.startsWith(item.href);
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        className={`nav-item${active ? " is-active" : ""}`}
+        aria-current={active ? "page" : undefined}
+        onClick={() => setNavOpen(false)}
+      >
+        {item.label}
+      </Link>
+    );
+  }
+
+  const sidebar = (
+    <>
+      <Link href="/" className="brand" onClick={() => setNavOpen(false)}>
+        <span className="brand-mark" aria-hidden="true">
+          ◆
+        </span>
+        <span className="brand-word">Proflow</span>
+      </Link>
+
+      <nav className="nav" aria-label="Primary">
+        {groups.map((group) => (
+          <div key={group.id} className="nav-group">
+            <p className="nav-group-label">{group.label}</p>
+            <div className="nav-group-items">{group.items.map(renderItem)}</div>
+          </div>
+        ))}
+      </nav>
+
+      <div className="sidebar-foot">
+        {(workspace.orgName || workspace.orgSlug) && (
+          <p className="sidebar-note">
+            {workspace.orgName}
+            {workspace.orgSlug ? (
+              <>
+                {workspace.orgName ? <br /> : null}
+                Join <code>{workspace.orgSlug}</code>
+              </>
+            ) : null}
+          </p>
+        )}
+        <div className="sidebar-account" aria-label="Account">
+          <Link
+            href="/profile"
+            className={`nav-item${pathname.startsWith("/profile") ? " is-active" : ""}`}
+            aria-current={pathname.startsWith("/profile") ? "page" : undefined}
+            onClick={() => setNavOpen(false)}
+          >
+            Profile
+          </Link>
+          <button
+            type="button"
+            className="nav-item nav-item-button nav-signout"
+            onClick={() => void signOut()}
+          >
+            Log out
+          </button>
+        </div>
+      </div>
+    </>
+  );
+
   return (
-    <div className="app-shell">
+    <div className={`app-shell${navOpen ? " nav-open" : ""}`}>
       <div className="atmosphere" aria-hidden="true" />
       <div className="grain" aria-hidden="true" />
 
-      <aside className="sidebar">
-        <Link href="/profile" className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            ◆
-          </span>
-          <span className="brand-word">Proflow</span>
-        </Link>
+      <aside className="sidebar sidebar-desktop">{sidebar}</aside>
 
-        <nav className="nav" aria-label="Primary">
-          {NAV.map((item) => {
-            const active =
-              item.ready &&
-              pathname.startsWith(item.href) &&
-              !(item.href === "/schedule" && dispatchActive);
-            if (!item.ready) {
-              return (
-                <span key={item.label} className="nav-item nav-item-soon">
-                  <span>{item.label}</span>
-                  <span className="soon">Soon</span>
-                </span>
-              );
-            }
+      {navOpen ? (
+        <button
+          type="button"
+          className="nav-backdrop"
+          aria-label="Close navigation"
+          onClick={() => setNavOpen(false)}
+        />
+      ) : null}
 
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`nav-item${active ? " is-active" : ""}`}
-                aria-current={active ? "page" : undefined}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
+      <aside
+        id="mobile-nav"
+        className={`sidebar sidebar-drawer${navOpen ? " is-open" : ""}`}
+        aria-hidden={!navOpen}
+      >
+        <div className="sidebar-drawer-head">
+          <p className="sidebar-drawer-title">Menu</p>
           <button
             type="button"
-            className={`nav-item nav-item-button${dispatchActive ? " is-active" : ""}`}
-            onClick={() =>
-              router.push(`/schedule?view=dispatch&date=${todayIsoDate()}`)
-            }
+            className="nav-close"
+            aria-label="Close menu"
+            onClick={() => setNavOpen(false)}
           >
-            Dispatch
+            ✕
           </button>
-        </nav>
-
-        <p className="sidebar-note">
-          {workspace.orgName
-            ? `${workspace.orgName} · shared org data`
-            : "Field service ops for crews that want the day to run itself."}
-          {workspace.orgSlug ? (
-            <>
-              <br />
-              Join code: <code>{workspace.orgSlug}</code>
-            </>
-          ) : null}
-        </p>
-        {workspace.userEmail ? (
-          <button type="button" className="nav-item nav-item-button" onClick={() => void signOut()}>
-            Sign out
-          </button>
-        ) : null}
+        </div>
+        {sidebar}
       </aside>
 
       <div className="shell-main">
         <header className="topbar">
-          <div>
-            <p className="eyebrow">Workspace</p>
-            <p className="topbar-title">
-              {pathname.startsWith("/customers")
-                ? "Customers"
-                : pathname.startsWith("/team")
-                  ? "Team"
-                  : pathname.startsWith("/schedule")
-                    ? dispatchActive
-                      ? "Dispatch"
-                      : "Schedule"
-                    : pathname.startsWith("/jobs")
-                      ? "Jobs"
-                      : pathname.startsWith("/assessments")
-                        ? "Assessments"
-                        : pathname.startsWith("/quotes")
-                          ? "Quotes"
-                          : pathname.startsWith("/invoices")
-                            ? "Invoices"
-                            : "Profile & settings"}
-            </p>
+          <div className="topbar-leading">
+            <button
+              type="button"
+              className="nav-toggle"
+              aria-expanded={navOpen}
+              aria-controls="mobile-nav"
+              onClick={() => setNavOpen((open) => !open)}
+            >
+              <span className="nav-toggle-bars" aria-hidden="true" />
+              Menu
+            </button>
+            <div>
+              <p className="eyebrow">Workspace</p>
+              <p className="topbar-title">{topbarTitle}</p>
+            </div>
           </div>
-          <div className="topbar-chip">
-            {pathname.startsWith("/customers")
-              ? "CRM slice"
-              : pathname.startsWith("/team")
-                ? "Crew slice"
-                : pathname.startsWith("/schedule")
-                  ? dispatchActive
-                    ? "Multi-crew assign"
-                    : "Dispatch slice"
-                  : pathname.startsWith("/jobs")
-                    ? "Ops list"
-                    : pathname.startsWith("/assessments")
-                      ? "Visit slice"
-                      : pathname.startsWith("/quotes")
-                        ? "Quote slice"
-                        : pathname.startsWith("/invoices")
-                          ? "AR slice"
-                          : "ProBase parity"}
-          </div>
+          <div className="topbar-chip">{topbarChip}</div>
         </header>
         <main className="content">{children}</main>
       </div>
