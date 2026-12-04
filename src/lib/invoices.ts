@@ -16,6 +16,13 @@ import {
   type PaymentTerms,
 } from "@/lib/settings";
 
+import {
+  getWorkspaceState,
+  subscribeWorkspace,
+  workspaceDeleteInvoice,
+  workspaceUpsertInvoice,
+} from "@/lib/workspace/store";
+
 export type InvoiceStatus = "draft" | "sent" | "paid" | "overdue" | "void";
 
 export type InvoiceLineItem = {
@@ -386,9 +393,6 @@ const SERVER_SNAPSHOT: InvoicesState = {
   updatedAt: null,
 };
 
-let cachedRaw: string | null | undefined;
-let cachedState: InvoicesState = SERVER_SNAPSHOT;
-
 function migrateLine(raw: Record<string, unknown>): InvoiceLineItem {
   return {
     id: typeof raw.id === "string" ? raw.id : createLineId(),
@@ -449,15 +453,32 @@ function parseState(raw: string | null): InvoicesState {
   }
 }
 
+let cachedInvoicesSnapshot: InvoicesState | null = null;
+let cachedInvoicesUpdatedAt: string | null = null;
+let cachedInvoicesRef: Invoice[] | null = null;
+
 export function getInvoicesSnapshot(): InvoicesState {
   if (typeof window === "undefined") {
     return SERVER_SNAPSHOT;
   }
-  const raw = window.localStorage.getItem(INVOICES_STORAGE_KEY);
-  if (raw === cachedRaw) return cachedState;
-  cachedRaw = raw;
-  cachedState = parseState(raw);
-  return cachedState;
+  const ws = getWorkspaceState();
+  if (ws.ready) {
+    if (
+      cachedInvoicesSnapshot &&
+      cachedInvoicesUpdatedAt === ws.updatedAt &&
+      cachedInvoicesRef === ws.invoices
+    ) {
+      return cachedInvoicesSnapshot;
+    }
+    cachedInvoicesUpdatedAt = ws.updatedAt;
+    cachedInvoicesRef = ws.invoices;
+    cachedInvoicesSnapshot = {
+      invoices: ws.invoices,
+      updatedAt: ws.updatedAt,
+    };
+    return cachedInvoicesSnapshot;
+  }
+  return SERVER_SNAPSHOT;
 }
 
 export function getServerInvoicesSnapshot(): InvoicesState {
@@ -465,14 +486,7 @@ export function getServerInvoicesSnapshot(): InvoicesState {
 }
 
 export function subscribeInvoices(onStoreChange: () => void): () => void {
-  if (typeof window === "undefined") return () => undefined;
-  const handle = () => onStoreChange();
-  window.addEventListener("storage", handle);
-  window.addEventListener(INVOICES_CHANGE_EVENT, handle);
-  return () => {
-    window.removeEventListener("storage", handle);
-    window.removeEventListener(INVOICES_CHANGE_EVENT, handle);
-  };
+  return subscribeWorkspace(onStoreChange);
 }
 
 function syncCustomerUnpaid(invoices: Invoice[]) {
@@ -503,33 +517,31 @@ function syncCustomerUnpaid(invoices: Invoice[]) {
 }
 
 function writeState(invoices: Invoice[]): InvoicesState {
-  const next: InvoicesState = {
-    invoices,
-    updatedAt: new Date().toISOString(),
-  };
+  for (const invoice of invoices) {
+    workspaceUpsertInvoice(invoice);
+  }
   if (typeof window !== "undefined") {
-    const raw = JSON.stringify(next);
-    window.localStorage.setItem(INVOICES_STORAGE_KEY, raw);
-    cachedRaw = raw;
-    cachedState = next;
-    window.dispatchEvent(new Event(INVOICES_CHANGE_EVENT));
     syncCustomerUnpaid(invoices);
   }
-  return next;
+  return getInvoicesSnapshot();
 }
 
 export function upsertInvoice(invoice: Invoice): InvoicesState {
-  const { invoices } = getInvoicesSnapshot();
-  const index = invoices.findIndex((item) => item.id === invoice.id);
-  const next = [...invoices];
-  if (index >= 0) next[index] = invoice;
-  else next.unshift(invoice);
-  return writeState(next);
+  workspaceUpsertInvoice(invoice);
+  const snap = getInvoicesSnapshot();
+  if (typeof window !== "undefined") {
+    syncCustomerUnpaid(snap.invoices);
+  }
+  return snap;
 }
 
 export function removeInvoice(invoiceId: string): InvoicesState {
-  const { invoices } = getInvoicesSnapshot();
-  return writeState(invoices.filter((invoice) => invoice.id !== invoiceId));
+  workspaceDeleteInvoice(invoiceId);
+  const snap = getInvoicesSnapshot();
+  if (typeof window !== "undefined") {
+    syncCustomerUnpaid(snap.invoices);
+  }
+  return snap;
 }
 
 export function emptyInvoice(partial?: Partial<Invoice>): Invoice {

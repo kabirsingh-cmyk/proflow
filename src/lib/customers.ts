@@ -1,3 +1,10 @@
+import {
+  getWorkspaceState,
+  subscribeWorkspace,
+  workspaceReplaceCustomers,
+  workspaceUpsertCustomer,
+} from "@/lib/workspace/store";
+
 export type CustomerStatus = "lead" | "active";
 export type CustomerType = "residential" | "commercial";
 export type ContactPreference = "calls" | "text" | "none" | null;
@@ -502,9 +509,6 @@ const SERVER_CUSTOMERS_SNAPSHOT: CustomersState = {
   updatedAt: null,
 };
 
-let cachedRaw: string | null | undefined;
-let cachedState: CustomersState = SERVER_CUSTOMERS_SNAPSHOT;
-
 function migrateSite(
   raw: Record<string, unknown>,
   customerType: CustomerType,
@@ -614,17 +618,32 @@ function parseState(raw: string | null): CustomersState {
   }
 }
 
+let cachedCustomersSnapshot: CustomersState | null = null;
+let cachedCustomersUpdatedAt: string | null = null;
+let cachedCustomersRef: Customer[] | null = null;
+
 export function getCustomersSnapshot(): CustomersState {
   if (typeof window === "undefined") {
     return SERVER_CUSTOMERS_SNAPSHOT;
   }
-  const raw =
-    window.localStorage.getItem(CUSTOMERS_STORAGE_KEY) ??
-    window.localStorage.getItem("proflow.customers.v1");
-  if (raw === cachedRaw) return cachedState;
-  cachedRaw = raw;
-  cachedState = parseState(raw);
-  return cachedState;
+  const ws = getWorkspaceState();
+  if (ws.ready) {
+    if (
+      cachedCustomersSnapshot &&
+      cachedCustomersUpdatedAt === ws.updatedAt &&
+      cachedCustomersRef === ws.customers
+    ) {
+      return cachedCustomersSnapshot;
+    }
+    cachedCustomersUpdatedAt = ws.updatedAt;
+    cachedCustomersRef = ws.customers;
+    cachedCustomersSnapshot = {
+      customers: ws.customers,
+      updatedAt: ws.updatedAt,
+    };
+    return cachedCustomersSnapshot;
+  }
+  return SERVER_CUSTOMERS_SNAPSHOT;
 }
 
 export function getServerCustomersSnapshot(): CustomersState {
@@ -632,14 +651,7 @@ export function getServerCustomersSnapshot(): CustomersState {
 }
 
 export function subscribeCustomers(onStoreChange: () => void): () => void {
-  if (typeof window === "undefined") return () => undefined;
-  const handle = () => onStoreChange();
-  window.addEventListener("storage", handle);
-  window.addEventListener(CUSTOMERS_CHANGE_EVENT, handle);
-  return () => {
-    window.removeEventListener("storage", handle);
-    window.removeEventListener(CUSTOMERS_CHANGE_EVENT, handle);
-  };
+  return subscribeWorkspace(onStoreChange);
 }
 
 function writeState(customers: Customer[]): CustomersState {
@@ -647,38 +659,27 @@ function writeState(customers: Customer[]): CustomersState {
     customers,
     updatedAt: new Date().toISOString(),
   };
-  if (typeof window !== "undefined") {
-    const raw = JSON.stringify(next);
-    window.localStorage.setItem(CUSTOMERS_STORAGE_KEY, raw);
-    cachedRaw = raw;
-    cachedState = next;
-    window.dispatchEvent(new Event(CUSTOMERS_CHANGE_EVENT));
-  }
+  workspaceReplaceCustomers(customers);
   return next;
 }
 
 export function upsertCustomer(customer: Customer): CustomersState {
-  const { customers } = getCustomersSnapshot();
   const normalized: Customer = {
     ...customer,
     sites: normalizeSiteRoles(customer.sites),
   };
-  const index = customers.findIndex((item) => item.id === normalized.id);
-  const next = [...customers];
-  if (index >= 0) next[index] = normalized;
-  else next.unshift(normalized);
-  return writeState(next);
+  workspaceUpsertCustomer(normalized);
+  return getCustomersSnapshot();
 }
 
 export function archiveCustomer(customerId: string, archived: boolean): CustomersState {
   const { customers } = getCustomersSnapshot();
-  return writeState(
-    customers.map((customer) =>
-      customer.id === customerId
-        ? { ...customer, archived, updatedAt: new Date().toISOString() }
-        : customer,
-    ),
+  const next = customers.map((customer) =>
+    customer.id === customerId
+      ? { ...customer, archived, updatedAt: new Date().toISOString() }
+      : customer,
   );
+  return writeState(next);
 }
 
 export function addCustomersBulk(newCustomers: Customer[]): CustomersState {

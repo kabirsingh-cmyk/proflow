@@ -1,0 +1,646 @@
+import type { Assessment } from "@/lib/assessments";
+import type { Customer, CustomerNote, Site } from "@/lib/customers";
+import type { Invoice } from "@/lib/invoices";
+import type { Quote } from "@/lib/quotes";
+import type { Job } from "@/lib/schedule";
+import type { WorkspaceSettings } from "@/lib/settings";
+import { DEFAULT_SETTINGS } from "@/lib/settings";
+import type { Crew, TeamMember } from "@/lib/team";
+
+type Row = Record<string, unknown>;
+
+function str(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : fallback;
+}
+
+function num(value: unknown, fallback = 0): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+function bool(value: unknown, fallback = false): boolean {
+  return typeof value === "boolean" ? value : fallback;
+}
+
+function iso(value: unknown): string | null {
+  if (typeof value !== "string" || !value) return null;
+  return value;
+}
+
+function dateStr(value: unknown): string | null {
+  if (typeof value !== "string" || !value) return null;
+  return value.slice(0, 10);
+}
+
+export function customerFromRows(
+  row: Row,
+  sites: Site[],
+  notes: CustomerNote[],
+): Customer {
+  return {
+    id: str(row.id),
+    companyName: str(row.company_name),
+    customerType: row.customer_type === "residential" ? "residential" : "commercial",
+    firstName: str(row.first_name),
+    lastName: str(row.last_name),
+    phone: str(row.phone),
+    email: str(row.email),
+    contactPreference:
+      row.contact_preference === "calls" ||
+      row.contact_preference === "text" ||
+      row.contact_preference === "none"
+        ? row.contact_preference
+        : null,
+    deliveryPreference: row.delivery_preference === "text" ? "text" : "email",
+    tags: Array.isArray(row.tags)
+      ? row.tags.filter((t): t is string => typeof t === "string")
+      : [],
+    archived: bool(row.archived),
+    fromImport: bool(row.from_import),
+    hasJob: bool(row.has_job),
+    lastVisitAt: iso(row.last_visit_at),
+    nextVisitAt: iso(row.next_visit_at),
+    unpaidCents: num(row.unpaid_cents),
+    sites,
+    notes,
+    createdAt: str(row.created_at, new Date().toISOString()),
+    updatedAt: str(row.updated_at, new Date().toISOString()),
+  };
+}
+
+export function siteFromRow(row: Row): Site {
+  return {
+    id: str(row.id),
+    name: str(row.name),
+    kind:
+      row.kind === "residence" ||
+      row.kind === "condo" ||
+      row.kind === "rental" ||
+      row.kind === "commercial" ||
+      row.kind === "retail" ||
+      row.kind === "other"
+        ? row.kind
+        : "other",
+    line1: str(row.line1),
+    line2: str(row.line2),
+    city: str(row.city),
+    state: str(row.state),
+    zip: str(row.zip),
+    country: str(row.country, "US"),
+    isPrimary: bool(row.is_primary),
+    isBilling: bool(row.is_billing),
+    lockedGate: bool(row.locked_gate),
+    dogOnSite: bool(row.dog_on_site),
+    accessNotes: str(row.access_notes),
+    note: str(row.note),
+  };
+}
+
+export function noteFromRow(row: Row): CustomerNote {
+  return {
+    id: str(row.id),
+    body: str(row.body),
+    createdAt: str(row.created_at, new Date().toISOString()),
+    scope: row.scope === "site" ? "site" : "customer",
+    siteId: typeof row.site_id === "string" ? row.site_id : null,
+  };
+}
+
+export function customerToRow(customer: Customer, organizationId: string): Row {
+  return {
+    id: customer.id,
+    organization_id: organizationId,
+    company_name: customer.companyName,
+    customer_type: customer.customerType,
+    first_name: customer.firstName,
+    last_name: customer.lastName,
+    phone: customer.phone,
+    email: customer.email,
+    contact_preference: customer.contactPreference,
+    delivery_preference: customer.deliveryPreference,
+    tags: customer.tags,
+    archived: customer.archived,
+    from_import: customer.fromImport,
+    has_job: customer.hasJob,
+    last_visit_at: customer.lastVisitAt,
+    next_visit_at: customer.nextVisitAt,
+    unpaid_cents: customer.unpaidCents,
+    created_at: customer.createdAt,
+    updated_at: customer.updatedAt,
+  };
+}
+
+export function siteToRow(
+  site: Site,
+  customerId: string,
+  organizationId: string,
+  sortIndex: number,
+): Row {
+  return {
+    id: site.id,
+    organization_id: organizationId,
+    customer_id: customerId,
+    name: site.name,
+    kind: site.kind,
+    line1: site.line1,
+    line2: site.line2,
+    city: site.city,
+    state: site.state,
+    zip: site.zip,
+    country: site.country,
+    is_primary: site.isPrimary,
+    is_billing: site.isBilling,
+    locked_gate: site.lockedGate,
+    dog_on_site: site.dogOnSite,
+    access_notes: site.accessNotes,
+    note: site.note,
+    sort_index: sortIndex,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+export function noteToRow(
+  note: CustomerNote,
+  customerId: string,
+  organizationId: string,
+): Row {
+  return {
+    id: note.id,
+    organization_id: organizationId,
+    customer_id: customerId,
+    body: note.body,
+    scope: note.scope,
+    site_id: note.siteId,
+    created_at: note.createdAt,
+  };
+}
+
+export function crewFromRow(row: Row): Crew {
+  return {
+    id: str(row.id),
+    name: str(row.name),
+    color: str(row.color, "#1f7a68"),
+    startLocation: str(row.start_location),
+    endLocation: str(row.end_location),
+    workStart: str(row.work_start, "08:00"),
+    workEnd: str(row.work_end, "17:00"),
+    workDays: Array.isArray(row.work_days)
+      ? row.work_days
+          .map((d) => Number(d))
+          .filter((d): d is 0 | 1 | 2 | 3 | 4 | 5 | 6 => d >= 0 && d <= 6)
+      : [1, 2, 3, 4, 5],
+    memberIds: Array.isArray(row.member_ids)
+      ? row.member_ids.filter((id): id is string => typeof id === "string")
+      : [],
+    createdAt: str(row.created_at, new Date().toISOString()),
+    updatedAt: str(row.updated_at, new Date().toISOString()),
+  };
+}
+
+export function crewToRow(crew: Crew, organizationId: string): Row {
+  return {
+    id: crew.id,
+    organization_id: organizationId,
+    name: crew.name,
+    color: crew.color,
+    start_location: crew.startLocation,
+    end_location: crew.endLocation,
+    work_start: crew.workStart,
+    work_end: crew.workEnd,
+    work_days: crew.workDays,
+    member_ids: crew.memberIds,
+    created_at: crew.createdAt,
+    updated_at: crew.updatedAt,
+  };
+}
+
+export function memberFromRow(row: Row): TeamMember {
+  const home =
+    row.home_address && typeof row.home_address === "object"
+      ? (row.home_address as Record<string, unknown>)
+      : {};
+  return {
+    id: str(row.id),
+    fullName: str(row.full_name),
+    title: str(row.title),
+    email: str(row.email),
+    phone: str(row.phone),
+    secondaryPhone: str(row.secondary_phone),
+    preferredContact:
+      row.preferred_contact === "call" ||
+      row.preferred_contact === "text" ||
+      row.preferred_contact === "email"
+        ? row.preferred_contact
+        : "text",
+    photoDataUrl: typeof row.photo_data_url === "string" ? row.photo_data_url : null,
+    homeAddress: {
+      line1: str(home.line1),
+      city: str(home.city),
+      state: str(home.state),
+      zip: str(home.zip),
+    },
+    smsOptIn: row.sms_opt_in == null ? true : bool(row.sms_opt_in, true),
+    employeeId: str(row.employee_id),
+    employmentType:
+      row.employment_type === "w2" ||
+      row.employment_type === "1099" ||
+      row.employment_type === "owner" ||
+      row.employment_type === "other"
+        ? row.employment_type
+        : "w2",
+    employmentStatus:
+      row.employment_status === "full_time" ||
+      row.employment_status === "part_time" ||
+      row.employment_status === "seasonal" ||
+      row.employment_status === "on_call"
+        ? row.employment_status
+        : "full_time",
+    hireDate: dateStr(row.hire_date),
+    skills: Array.isArray(row.skills)
+      ? row.skills.filter((s): s is string => typeof s === "string")
+      : [],
+    credentials: Array.isArray(row.credentials) ? (row.credentials as TeamMember["credentials"]) : [],
+    availabilityDays: Array.isArray(row.availability_days)
+      ? row.availability_days
+          .map((d) => Number(d))
+          .filter((d): d is 0 | 1 | 2 | 3 | 4 | 5 | 6 => d >= 0 && d <= 6)
+      : [1, 2, 3, 4, 5],
+    preferredShift:
+      row.preferred_shift === "morning" ||
+      row.preferred_shift === "day" ||
+      row.preferred_shift === "evening" ||
+      row.preferred_shift === "flexible"
+        ? row.preferred_shift
+        : "day",
+    maxJobsPerDay:
+      typeof row.max_jobs_per_day === "number" ? row.max_jobs_per_day : null,
+    payType:
+      row.pay_type === "hourly" ||
+      row.pay_type === "salary" ||
+      row.pay_type === "piece" ||
+      row.pay_type === "none"
+        ? row.pay_type
+        : "none",
+    payRateCents: typeof row.pay_rate_cents === "number" ? row.pay_rate_cents : null,
+    payNotes: str(row.pay_notes),
+    vehicleLabel: str(row.vehicle_label),
+    equipmentNotes: str(row.equipment_notes),
+    emergencyName: str(row.emergency_name),
+    emergencyPhone: str(row.emergency_phone),
+    emergencyRelation: str(row.emergency_relation),
+    activity: Array.isArray(row.activity) ? (row.activity as TeamMember["activity"]) : [],
+    roleId:
+      row.role_id === "owner" ||
+      row.role_id === "admin" ||
+      row.role_id === "manager" ||
+      row.role_id === "crew_chief" ||
+      row.role_id === "crew_standard" ||
+      row.role_id === "crew_limited"
+        ? row.role_id
+        : "crew_standard",
+    status:
+      row.status === "pending" || row.status === "deactivated"
+        ? row.status
+        : "active",
+    crewIds: Array.isArray(row.crew_ids)
+      ? row.crew_ids.filter((id): id is string => typeof id === "string")
+      : [],
+    invitedAt: iso(row.invited_at),
+    joinedAt: iso(row.joined_at),
+    notes: str(row.notes),
+    createdAt: str(row.created_at, new Date().toISOString()),
+    updatedAt: str(row.updated_at, new Date().toISOString()),
+  };
+}
+
+export function memberToRow(member: TeamMember, organizationId: string): Row {
+  return {
+    id: member.id,
+    organization_id: organizationId,
+    full_name: member.fullName,
+    title: member.title,
+    email: member.email,
+    phone: member.phone,
+    secondary_phone: member.secondaryPhone,
+    preferred_contact: member.preferredContact,
+    photo_data_url: member.photoDataUrl,
+    home_address: member.homeAddress,
+    sms_opt_in: member.smsOptIn,
+    employee_id: member.employeeId,
+    employment_type: member.employmentType,
+    employment_status: member.employmentStatus,
+    hire_date: member.hireDate,
+    skills: member.skills,
+    credentials: member.credentials,
+    availability_days: member.availabilityDays,
+    preferred_shift: member.preferredShift,
+    max_jobs_per_day: member.maxJobsPerDay,
+    pay_type: member.payType,
+    pay_rate_cents: member.payRateCents,
+    pay_notes: member.payNotes,
+    vehicle_label: member.vehicleLabel,
+    equipment_notes: member.equipmentNotes,
+    emergency_name: member.emergencyName,
+    emergency_phone: member.emergencyPhone,
+    emergency_relation: member.emergencyRelation,
+    activity: member.activity,
+    role_id: member.roleId,
+    status: member.status,
+    crew_ids: member.crewIds,
+    invited_at: member.invitedAt,
+    joined_at: member.joinedAt,
+    notes: member.notes,
+    created_at: member.createdAt,
+    updated_at: member.updatedAt,
+  };
+}
+
+export function jobFromRow(row: Row): Job {
+  return {
+    id: str(row.id),
+    kind:
+      row.kind === "stop" || row.kind === "assessment" ? row.kind : "job",
+    title: str(row.title),
+    service: str(row.service),
+    customerId: typeof row.customer_id === "string" ? row.customer_id : null,
+    siteId: typeof row.site_id === "string" ? row.site_id : null,
+    address: str(row.address),
+    crewId: typeof row.crew_id === "string" ? row.crew_id : null,
+    assigneeId: typeof row.assignee_id === "string" ? row.assignee_id : null,
+    date: dateStr(row.date) || new Date().toISOString().slice(0, 10),
+    startTime: str(row.start_time, "09:00"),
+    durationMinutes: num(row.duration_minutes, 60),
+    status:
+      row.status === "en_route" ||
+      row.status === "in_progress" ||
+      row.status === "paused" ||
+      row.status === "done" ||
+      row.status === "cancelled" ||
+      row.status === "rescheduled"
+        ? row.status
+        : "scheduled",
+    priority:
+      row.priority === "high" || row.priority === "urgent"
+        ? row.priority
+        : "normal",
+    recurrence:
+      row.recurrence === "weekly" ||
+      row.recurrence === "biweekly" ||
+      row.recurrence === "monthly" ||
+      row.recurrence === "on_demand"
+        ? row.recurrence
+        : "one_off",
+    sortOrder: num(row.sort_order, 100),
+    driveMinutes: typeof row.drive_minutes === "number" ? row.drive_minutes : null,
+    lat: typeof row.lat === "number" ? row.lat : null,
+    lng: typeof row.lng === "number" ? row.lng : null,
+    priceCents: typeof row.price_cents === "number" ? row.price_cents : null,
+    onDemand: bool(row.on_demand),
+    rescheduledFrom: dateStr(row.rescheduled_from),
+    notes: str(row.notes),
+    internalNotes: str(row.internal_notes),
+    accessNotes: str(row.access_notes),
+    startedAt: iso(row.started_at),
+    pausedAt: iso(row.paused_at),
+    onSiteAccumulatedMs: num(row.on_site_accumulated_ms),
+    visitNotes: str(row.visit_notes),
+    customerReportNotes: str(row.customer_report_notes),
+    checklistItems: Array.isArray(row.checklist_items)
+      ? (row.checklist_items as Job["checklistItems"])
+      : [],
+    charges: Array.isArray(row.charges) ? (row.charges as Job["charges"]) : [],
+    beforePhotos: Array.isArray(row.before_photos)
+      ? (row.before_photos as Job["beforePhotos"])
+      : [],
+    afterPhotos: Array.isArray(row.after_photos)
+      ? (row.after_photos as Job["afterPhotos"])
+      : [],
+    invoiceId: typeof row.invoice_id === "string" ? row.invoice_id : null,
+    completedAt: iso(row.completed_at),
+    createdAt: str(row.created_at, new Date().toISOString()),
+    updatedAt: str(row.updated_at, new Date().toISOString()),
+  };
+}
+
+export function jobToRow(job: Job, organizationId: string): Row {
+  return {
+    id: job.id,
+    organization_id: organizationId,
+    kind: job.kind,
+    title: job.title,
+    service: job.service,
+    customer_id: job.customerId,
+    site_id: job.siteId,
+    address: job.address,
+    crew_id: job.crewId,
+    assignee_id: job.assigneeId,
+    date: job.date,
+    start_time: job.startTime,
+    duration_minutes: job.durationMinutes,
+    status: job.status,
+    priority: job.priority,
+    recurrence: job.recurrence,
+    sort_order: job.sortOrder,
+    drive_minutes: job.driveMinutes,
+    lat: job.lat,
+    lng: job.lng,
+    price_cents: job.priceCents,
+    on_demand: job.onDemand,
+    rescheduled_from: job.rescheduledFrom,
+    notes: job.notes,
+    internal_notes: job.internalNotes,
+    access_notes: job.accessNotes,
+    started_at: job.startedAt,
+    paused_at: job.pausedAt,
+    on_site_accumulated_ms: job.onSiteAccumulatedMs,
+    visit_notes: job.visitNotes,
+    customer_report_notes: job.customerReportNotes,
+    checklist_items: job.checklistItems,
+    charges: job.charges,
+    before_photos: job.beforePhotos,
+    after_photos: job.afterPhotos,
+    invoice_id: job.invoiceId,
+    completed_at: job.completedAt,
+    created_at: job.createdAt,
+    updated_at: job.updatedAt,
+  };
+}
+
+export function quoteFromRow(row: Row): Quote {
+  return {
+    id: str(row.id),
+    number: num(row.number, 1),
+    customerId: str(row.customer_id),
+    siteId: str(row.site_id),
+    status:
+      row.status === "sent" ||
+      row.status === "accepted" ||
+      row.status === "declined" ||
+      row.status === "expired" ||
+      row.status === "void"
+        ? row.status
+        : "draft",
+    title: str(row.title, "New quote"),
+    services: Array.isArray(row.services) ? (row.services as Quote["services"]) : [],
+    customerMessage: str(row.customer_message),
+    privateNotes: str(row.private_notes),
+    terms: str(row.terms),
+    validUntil: dateStr(row.valid_until),
+    depositCents: num(row.deposit_cents),
+    taxRateBps: num(row.tax_rate_bps, 875),
+    sentVia: row.sent_via === "sms" || row.sent_via === "email" ? row.sent_via : null,
+    convertedJobId:
+      typeof row.converted_job_id === "string" ? row.converted_job_id : null,
+    sentAt: iso(row.sent_at),
+    acceptedAt: iso(row.accepted_at),
+    declinedAt: iso(row.declined_at),
+    activity: Array.isArray(row.activity) ? (row.activity as Quote["activity"]) : [],
+    createdAt: str(row.created_at, new Date().toISOString()),
+    updatedAt: str(row.updated_at, new Date().toISOString()),
+  };
+}
+
+export function quoteToRow(quote: Quote, organizationId: string): Row {
+  return {
+    id: quote.id,
+    organization_id: organizationId,
+    number: quote.number,
+    customer_id: quote.customerId,
+    site_id: quote.siteId,
+    status: quote.status,
+    title: quote.title,
+    services: quote.services,
+    customer_message: quote.customerMessage,
+    private_notes: quote.privateNotes,
+    terms: quote.terms,
+    valid_until: quote.validUntil,
+    deposit_cents: quote.depositCents,
+    tax_rate_bps: quote.taxRateBps,
+    sent_via: quote.sentVia,
+    converted_job_id: quote.convertedJobId,
+    sent_at: quote.sentAt,
+    accepted_at: quote.acceptedAt,
+    declined_at: quote.declinedAt,
+    activity: quote.activity,
+    created_at: quote.createdAt,
+    updated_at: quote.updatedAt,
+  };
+}
+
+export function invoiceFromRow(row: Row): Invoice {
+  return {
+    id: str(row.id),
+    number: num(row.number, 1),
+    customerId: str(row.customer_id),
+    siteId: typeof row.site_id === "string" ? row.site_id : null,
+    jobId: typeof row.job_id === "string" ? row.job_id : null,
+    status:
+      row.status === "sent" ||
+      row.status === "paid" ||
+      row.status === "overdue" ||
+      row.status === "void"
+        ? row.status
+        : "draft",
+    issueDate: dateStr(row.issue_date) || new Date().toISOString().slice(0, 10),
+    dueDate: dateStr(row.due_date) || new Date().toISOString().slice(0, 10),
+    lineItems: Array.isArray(row.line_items)
+      ? (row.line_items as Invoice["lineItems"])
+      : [],
+    taxRateBps: num(row.tax_rate_bps, 875),
+    notes: str(row.notes),
+    memo: str(row.memo),
+    sentAt: iso(row.sent_at),
+    paidAt: iso(row.paid_at),
+    createdAt: str(row.created_at, new Date().toISOString()),
+    updatedAt: str(row.updated_at, new Date().toISOString()),
+  };
+}
+
+export function invoiceToRow(invoice: Invoice, organizationId: string): Row {
+  return {
+    id: invoice.id,
+    organization_id: organizationId,
+    number: invoice.number,
+    customer_id: invoice.customerId,
+    site_id: invoice.siteId,
+    job_id: invoice.jobId,
+    status: invoice.status,
+    issue_date: invoice.issueDate,
+    due_date: invoice.dueDate,
+    line_items: invoice.lineItems,
+    tax_rate_bps: invoice.taxRateBps,
+    notes: invoice.notes,
+    memo: invoice.memo,
+    sent_at: invoice.sentAt,
+    paid_at: invoice.paidAt,
+    created_at: invoice.createdAt,
+    updated_at: invoice.updatedAt,
+  };
+}
+
+export function assessmentFromRow(row: Row): Assessment {
+  return {
+    id: str(row.id),
+    customerId: str(row.customer_id),
+    siteId: str(row.site_id),
+    status:
+      row.status === "waiting_on_customer" ||
+      row.status === "visit_scheduled" ||
+      row.status === "completed" ||
+      row.status === "cancelled"
+        ? row.status
+        : "draft",
+    method: row.method === "photos" || row.method === "onsite" ? row.method : null,
+    photoQuestion: str(row.photo_question),
+    photoLinkToken:
+      typeof row.photo_link_token === "string" ? row.photo_link_token : null,
+    photoLinkCreatedAt: iso(row.photo_link_created_at),
+    visitJobId: typeof row.visit_job_id === "string" ? row.visit_job_id : null,
+    visitDate: dateStr(row.visit_date),
+    visitStartTime:
+      typeof row.visit_start_time === "string" ? row.visit_start_time : null,
+    visitDurationMinutes:
+      typeof row.visit_duration_minutes === "number"
+        ? row.visit_duration_minutes
+        : null,
+    notes: str(row.notes),
+    createdAt: str(row.created_at, new Date().toISOString()),
+    updatedAt: str(row.updated_at, new Date().toISOString()),
+  };
+}
+
+export function assessmentToRow(
+  assessment: Assessment,
+  organizationId: string,
+): Row {
+  return {
+    id: assessment.id,
+    organization_id: organizationId,
+    customer_id: assessment.customerId,
+    site_id: assessment.siteId,
+    status: assessment.status,
+    method: assessment.method,
+    photo_question: assessment.photoQuestion,
+    photo_link_token: assessment.photoLinkToken,
+    photo_link_created_at: assessment.photoLinkCreatedAt,
+    visit_job_id: assessment.visitJobId,
+    visit_date: assessment.visitDate,
+    visit_start_time: assessment.visitStartTime,
+    visit_duration_minutes: assessment.visitDurationMinutes,
+    notes: assessment.notes,
+    created_at: assessment.createdAt,
+    updated_at: assessment.updatedAt,
+  };
+}
+
+export function settingsFromJson(raw: unknown): WorkspaceSettings {
+  if (!raw || typeof raw !== "object") return { ...DEFAULT_SETTINGS };
+  return {
+    ...DEFAULT_SETTINGS,
+    ...(raw as Partial<WorkspaceSettings>),
+    industries:
+      (raw as Partial<WorkspaceSettings>).industries ??
+      DEFAULT_SETTINGS.industries,
+    licenses:
+      (raw as Partial<WorkspaceSettings>).licenses ?? DEFAULT_SETTINGS.licenses,
+  };
+}

@@ -1,0 +1,998 @@
+"use client";
+
+import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
+import { DEFAULT_ASSESSMENTS, type Assessment } from "@/lib/assessments";
+import {
+  ASSESSMENTS_STORAGE_KEY,
+  ASSESSMENTS_STORAGE_KEY_LEGACY,
+} from "@/lib/assessments";
+import {
+  CUSTOMERS_STORAGE_KEY,
+  DEFAULT_CUSTOMERS,
+  type Customer,
+} from "@/lib/customers";
+import {
+  DEFAULT_INVOICES,
+  INVOICES_STORAGE_KEY,
+  type Invoice,
+} from "@/lib/invoices";
+import { DEFAULT_QUOTES, QUOTES_STORAGE_KEY, type Quote } from "@/lib/quotes";
+import {
+  DEFAULT_JOBS,
+  SCHEDULE_STORAGE_KEY,
+  SCHEDULE_STORAGE_KEY_LEGACY,
+  SCHEDULE_STORAGE_KEY_LEGACY_V0,
+  SCHEDULE_STORAGE_KEY_LEGACY_V1,
+  type Job,
+} from "@/lib/schedule";
+import {
+  DEFAULT_SETTINGS,
+  SETTINGS_STORAGE_KEY,
+  type WorkspaceSettings,
+} from "@/lib/settings";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import {
+  DEFAULT_CREWS,
+  DEFAULT_MEMBERS,
+  TEAM_STORAGE_KEY,
+  TEAM_STORAGE_KEY_LEGACY,
+  TEAM_STORAGE_KEY_LEGACY_V0,
+  TEAM_STORAGE_KEY_LEGACY_V1,
+  type Crew,
+  type TeamMember,
+} from "@/lib/team";
+import {
+  emitWorkspaceChange,
+  emitWorkspaceReady,
+  WORKSPACE_CHANGE_EVENT,
+  WORKSPACE_READY_EVENT,
+} from "@/lib/workspace/events";
+import {
+  assessmentFromRow,
+  assessmentToRow,
+  crewFromRow,
+  crewToRow,
+  customerFromRows,
+  customerToRow,
+  invoiceFromRow,
+  invoiceToRow,
+  jobFromRow,
+  jobToRow,
+  memberFromRow,
+  memberToRow,
+  noteFromRow,
+  noteToRow,
+  quoteFromRow,
+  quoteToRow,
+  settingsFromJson,
+  siteFromRow,
+  siteToRow,
+} from "@/lib/workspace/mappers";
+
+export type WorkspaceState = {
+  ready: boolean;
+  loading: boolean;
+  error: string | null;
+  orgId: string | null;
+  orgName: string | null;
+  orgSlug: string | null;
+  userId: string | null;
+  userEmail: string | null;
+  customers: Customer[];
+  members: TeamMember[];
+  crews: Crew[];
+  jobs: Job[];
+  quotes: Quote[];
+  invoices: Invoice[];
+  assessments: Assessment[];
+  settings: WorkspaceSettings;
+  updatedAt: string | null;
+};
+
+const EMPTY: WorkspaceState = {
+  ready: false,
+  loading: false,
+  error: null,
+  orgId: null,
+  orgName: null,
+  orgSlug: null,
+  userId: null,
+  userEmail: null,
+  customers: [],
+  members: [],
+  crews: [],
+  jobs: [],
+  quotes: [],
+  invoices: [],
+  assessments: [],
+  settings: DEFAULT_SETTINGS,
+  updatedAt: null,
+};
+
+let state: WorkspaceState = { ...EMPTY };
+let bootPromise: Promise<void> | null = null;
+let realtimeChannel: RealtimeChannel | null = null;
+let supabaseRef: SupabaseClient | null = null;
+
+const MIGRATE_FLAG = "proflow.supabase.migrated.v1";
+
+function setState(patch: Partial<WorkspaceState>, detail = "all") {
+  state = { ...state, ...patch, updatedAt: new Date().toISOString() };
+  emitWorkspaceChange(detail);
+}
+
+export function getWorkspaceState(): WorkspaceState {
+  return state;
+}
+
+export function subscribeWorkspace(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  const handler = () => onStoreChange();
+  window.addEventListener(WORKSPACE_CHANGE_EVENT, handler);
+  window.addEventListener(WORKSPACE_READY_EVENT, handler);
+  return () => {
+    window.removeEventListener(WORKSPACE_CHANGE_EVENT, handler);
+    window.removeEventListener(WORKSPACE_READY_EVENT, handler);
+  };
+}
+
+function requireOrg(): string {
+  if (!state.orgId) throw new Error("No organization loaded");
+  return state.orgId;
+}
+
+function client(): SupabaseClient {
+  if (!supabaseRef) supabaseRef = createClient();
+  return supabaseRef;
+}
+
+async function loadDomain(orgId: string) {
+  const sb = client();
+  const [
+    customersRes,
+    sitesRes,
+    notesRes,
+    membersRes,
+    crewsRes,
+    jobsRes,
+    quotesRes,
+    invoicesRes,
+    assessmentsRes,
+    orgRes,
+  ] = await Promise.all([
+    sb.from("customers").select("*").eq("organization_id", orgId),
+    sb.from("sites").select("*").eq("organization_id", orgId).order("sort_index"),
+    sb.from("customer_notes").select("*").eq("organization_id", orgId),
+    sb.from("team_members").select("*").eq("organization_id", orgId),
+    sb.from("crews").select("*").eq("organization_id", orgId),
+    sb.from("jobs").select("*").eq("organization_id", orgId),
+    sb.from("quotes").select("*").eq("organization_id", orgId),
+    sb.from("invoices").select("*").eq("organization_id", orgId),
+    sb.from("assessments").select("*").eq("organization_id", orgId),
+    sb.from("organizations").select("id,name,slug,settings,seeded_at").eq("id", orgId).maybeSingle(),
+  ]);
+
+  const firstError =
+    customersRes.error ||
+    sitesRes.error ||
+    notesRes.error ||
+    membersRes.error ||
+    crewsRes.error ||
+    jobsRes.error ||
+    quotesRes.error ||
+    invoicesRes.error ||
+    assessmentsRes.error ||
+    orgRes.error;
+  if (firstError) throw firstError;
+
+  const sitesByCustomer = new Map<string, ReturnType<typeof siteFromRow>[]>();
+  for (const row of sitesRes.data ?? []) {
+    const site = siteFromRow(row as Record<string, unknown>);
+    const customerId = String((row as { customer_id: string }).customer_id);
+    const list = sitesByCustomer.get(customerId) ?? [];
+    list.push(site);
+    sitesByCustomer.set(customerId, list);
+  }
+
+  const notesByCustomer = new Map<string, ReturnType<typeof noteFromRow>[]>();
+  for (const row of notesRes.data ?? []) {
+    const note = noteFromRow(row as Record<string, unknown>);
+    const customerId = String((row as { customer_id: string }).customer_id);
+    const list = notesByCustomer.get(customerId) ?? [];
+    list.push(note);
+    notesByCustomer.set(customerId, list);
+  }
+
+  const customers = (customersRes.data ?? []).map((row) => {
+    const id = String((row as { id: string }).id);
+    return customerFromRows(
+      row as Record<string, unknown>,
+      sitesByCustomer.get(id) ?? [],
+      notesByCustomer.get(id) ?? [],
+    );
+  });
+
+  return {
+    customers,
+    members: (membersRes.data ?? []).map((row) =>
+      memberFromRow(row as Record<string, unknown>),
+    ),
+    crews: (crewsRes.data ?? []).map((row) =>
+      crewFromRow(row as Record<string, unknown>),
+    ),
+    jobs: (jobsRes.data ?? []).map((row) =>
+      jobFromRow(row as Record<string, unknown>),
+    ),
+    quotes: (quotesRes.data ?? []).map((row) =>
+      quoteFromRow(row as Record<string, unknown>),
+    ),
+    invoices: (invoicesRes.data ?? []).map((row) =>
+      invoiceFromRow(row as Record<string, unknown>),
+    ),
+    assessments: (assessmentsRes.data ?? []).map((row) =>
+      assessmentFromRow(row as Record<string, unknown>),
+    ),
+    orgName: (orgRes.data as { name?: string } | null)?.name ?? "Proflow",
+    orgSlug: (orgRes.data as { slug?: string } | null)?.slug ?? null,
+    settings: settingsFromJson(
+      (orgRes.data as { settings?: unknown } | null)?.settings,
+    ),
+    seededAt: (orgRes.data as { seeded_at?: string | null } | null)?.seeded_at ?? null,
+  };
+}
+
+function readLocalPayload<T>(keys: string[]): T | null {
+  if (typeof window === "undefined") return null;
+  for (const key of keys) {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) continue;
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      /* ignore */
+    }
+  }
+  return null;
+}
+
+function gatherSeedOrMigrate(): {
+  customers: Customer[];
+  members: TeamMember[];
+  crews: Crew[];
+  jobs: Job[];
+  quotes: Quote[];
+  invoices: Invoice[];
+  assessments: Assessment[];
+  settings: WorkspaceSettings;
+  fromLocal: boolean;
+} {
+  const migrated =
+    typeof window !== "undefined" &&
+    window.localStorage.getItem(MIGRATE_FLAG) === "1";
+
+  if (!migrated) {
+    const customersLocal = readLocalPayload<{ customers?: Customer[] }>([
+      CUSTOMERS_STORAGE_KEY,
+      "proflow.customers.v1",
+    ]);
+    const teamLocal = readLocalPayload<{
+      members?: TeamMember[];
+      crews?: Crew[];
+    }>([
+      TEAM_STORAGE_KEY,
+      TEAM_STORAGE_KEY_LEGACY,
+      TEAM_STORAGE_KEY_LEGACY_V1,
+      TEAM_STORAGE_KEY_LEGACY_V0,
+    ]);
+    const scheduleLocal = readLocalPayload<{ jobs?: Job[] }>([
+      SCHEDULE_STORAGE_KEY,
+      SCHEDULE_STORAGE_KEY_LEGACY,
+      SCHEDULE_STORAGE_KEY_LEGACY_V1,
+      SCHEDULE_STORAGE_KEY_LEGACY_V0,
+    ]);
+    const quotesLocal = readLocalPayload<{ quotes?: Quote[] }>([
+      QUOTES_STORAGE_KEY,
+    ]);
+    const invoicesLocal = readLocalPayload<{ invoices?: Invoice[] }>([
+      INVOICES_STORAGE_KEY,
+    ]);
+    const assessmentsLocal = readLocalPayload<{ assessments?: Assessment[] }>([
+      ASSESSMENTS_STORAGE_KEY,
+      ASSESSMENTS_STORAGE_KEY_LEGACY,
+    ]);
+    const settingsLocal = readLocalPayload<Partial<WorkspaceSettings>>([
+      SETTINGS_STORAGE_KEY,
+    ]);
+
+    const hasLocal = Boolean(
+      customersLocal?.customers?.length ||
+        teamLocal?.members?.length ||
+        scheduleLocal?.jobs?.length ||
+        quotesLocal?.quotes?.length ||
+        invoicesLocal?.invoices?.length ||
+        assessmentsLocal?.assessments?.length,
+    );
+
+    if (hasLocal) {
+      return {
+        customers: customersLocal?.customers?.length
+          ? customersLocal.customers
+          : DEFAULT_CUSTOMERS,
+        members: teamLocal?.members?.length ? teamLocal.members : DEFAULT_MEMBERS,
+        crews: teamLocal?.crews?.length ? teamLocal.crews : DEFAULT_CREWS,
+        jobs: scheduleLocal?.jobs?.length ? scheduleLocal.jobs : DEFAULT_JOBS,
+        quotes: quotesLocal?.quotes?.length ? quotesLocal.quotes : DEFAULT_QUOTES,
+        invoices: invoicesLocal?.invoices?.length
+          ? invoicesLocal.invoices
+          : DEFAULT_INVOICES,
+        assessments: assessmentsLocal?.assessments?.length
+          ? assessmentsLocal.assessments
+          : DEFAULT_ASSESSMENTS,
+        settings: { ...DEFAULT_SETTINGS, ...settingsLocal },
+        fromLocal: true,
+      };
+    }
+  }
+
+  return {
+    customers: DEFAULT_CUSTOMERS,
+    members: DEFAULT_MEMBERS,
+    crews: DEFAULT_CREWS,
+    jobs: DEFAULT_JOBS,
+    quotes: DEFAULT_QUOTES,
+    invoices: DEFAULT_INVOICES,
+    assessments: DEFAULT_ASSESSMENTS,
+    settings: DEFAULT_SETTINGS,
+    fromLocal: false,
+  };
+}
+
+async function persistSeed(
+  orgId: string,
+  seed: ReturnType<typeof gatherSeedOrMigrate>,
+) {
+  const sb = client();
+
+  const customerRows = seed.customers.map((c) => customerToRow(c, orgId));
+  const siteRows = seed.customers.flatMap((c) =>
+    c.sites.map((site, index) => siteToRow(site, c.id, orgId, index)),
+  );
+  const noteRows = seed.customers.flatMap((c) =>
+    c.notes.map((note) => noteToRow(note, c.id, orgId)),
+  );
+
+  const writes = [
+    customerRows.length
+      ? sb.from("customers").upsert(customerRows, { onConflict: "id" })
+      : null,
+    siteRows.length
+      ? sb.from("sites").upsert(siteRows, { onConflict: "id" })
+      : null,
+    noteRows.length
+      ? sb.from("customer_notes").upsert(noteRows, { onConflict: "id" })
+      : null,
+    seed.members.length
+      ? sb
+          .from("team_members")
+          .upsert(
+            seed.members.map((m) => memberToRow(m, orgId)),
+            { onConflict: "id" },
+          )
+      : null,
+    seed.crews.length
+      ? sb
+          .from("crews")
+          .upsert(
+            seed.crews.map((c) => crewToRow(c, orgId)),
+            { onConflict: "id" },
+          )
+      : null,
+    seed.jobs.length
+      ? sb
+          .from("jobs")
+          .upsert(
+            seed.jobs.map((j) => jobToRow(j, orgId)),
+            { onConflict: "id" },
+          )
+      : null,
+    seed.quotes.length
+      ? sb
+          .from("quotes")
+          .upsert(
+            seed.quotes.map((q) => quoteToRow(q, orgId)),
+            { onConflict: "id" },
+          )
+      : null,
+    seed.invoices.length
+      ? sb
+          .from("invoices")
+          .upsert(
+            seed.invoices.map((i) => invoiceToRow(i, orgId)),
+            { onConflict: "id" },
+          )
+      : null,
+    seed.assessments.length
+      ? sb
+          .from("assessments")
+          .upsert(
+            seed.assessments.map((a) => assessmentToRow(a, orgId)),
+            { onConflict: "id" },
+          )
+      : null,
+    sb
+      .from("organizations")
+      .update({
+        settings: seed.settings,
+        seeded_at: new Date().toISOString(),
+        name: seed.settings.businessName || "Proflow workspace",
+      })
+      .eq("id", orgId),
+  ];
+
+  const results = await Promise.all(writes.filter(Boolean));
+  for (const result of results) {
+    if (result && "error" in result && result.error) throw result.error;
+  }
+
+  if (typeof window !== "undefined") {
+    window.localStorage.setItem(MIGRATE_FLAG, "1");
+    // Drop dual-write — localStorage is no longer the source of truth.
+    [
+      CUSTOMERS_STORAGE_KEY,
+      "proflow.customers.v1",
+      TEAM_STORAGE_KEY,
+      TEAM_STORAGE_KEY_LEGACY,
+      TEAM_STORAGE_KEY_LEGACY_V1,
+      TEAM_STORAGE_KEY_LEGACY_V0,
+      SCHEDULE_STORAGE_KEY,
+      SCHEDULE_STORAGE_KEY_LEGACY,
+      SCHEDULE_STORAGE_KEY_LEGACY_V1,
+      SCHEDULE_STORAGE_KEY_LEGACY_V0,
+      QUOTES_STORAGE_KEY,
+      INVOICES_STORAGE_KEY,
+      ASSESSMENTS_STORAGE_KEY,
+      ASSESSMENTS_STORAGE_KEY_LEGACY,
+      SETTINGS_STORAGE_KEY,
+    ].forEach((key) => window.localStorage.removeItem(key));
+  }
+}
+
+function attachRealtime(orgId: string) {
+  if (realtimeChannel) {
+    void client().removeChannel(realtimeChannel);
+    realtimeChannel = null;
+  }
+  realtimeChannel = client()
+    .channel(`jobs-org-${orgId}`)
+    .on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "jobs",
+        filter: `organization_id=eq.${orgId}`,
+      },
+      (payload) => {
+        if (payload.eventType === "DELETE") {
+          const oldRow = payload.old as { id?: string };
+          if (!oldRow?.id) return;
+          setState(
+            { jobs: state.jobs.filter((job) => job.id !== oldRow.id) },
+            "jobs",
+          );
+          return;
+        }
+        const row = payload.new as Record<string, unknown>;
+        if (!row?.id) return;
+        const next = jobFromRow(row);
+        const exists = state.jobs.some((job) => job.id === next.id);
+        setState(
+          {
+            jobs: exists
+              ? state.jobs.map((job) => (job.id === next.id ? next : job))
+              : [...state.jobs, next],
+          },
+          "jobs",
+        );
+      },
+    )
+    .subscribe();
+}
+
+export async function ensureWorkspace(): Promise<WorkspaceState> {
+  if (!isSupabaseConfigured()) {
+    setState({
+      ready: true,
+      loading: false,
+      error: "Supabase env vars are missing",
+      customers: DEFAULT_CUSTOMERS,
+      members: DEFAULT_MEMBERS,
+      crews: DEFAULT_CREWS,
+      jobs: DEFAULT_JOBS,
+      quotes: DEFAULT_QUOTES,
+      invoices: DEFAULT_INVOICES,
+      assessments: DEFAULT_ASSESSMENTS,
+      settings: DEFAULT_SETTINGS,
+    });
+    emitWorkspaceReady();
+    return state;
+  }
+
+  if (state.ready && state.orgId) return state;
+  if (bootPromise) {
+    await bootPromise;
+    return state;
+  }
+
+  bootPromise = (async () => {
+    setState({ loading: true, error: null });
+    try {
+      const sb = client();
+      const { data: userData, error: userError } = await sb.auth.getUser();
+      if (userError) throw userError;
+      const user = userData.user;
+      if (!user) {
+        setState({
+          ready: false,
+          loading: false,
+          error: null,
+          orgId: null,
+          userId: null,
+        });
+        return;
+      }
+
+      const joinSlug =
+        (typeof window !== "undefined"
+          ? window.localStorage.getItem("proflow.join.slug")
+          : null) ||
+        (typeof user.user_metadata?.join_slug === "string"
+          ? user.user_metadata.join_slug
+          : null);
+
+      let organizationId: string | null = null;
+      if (joinSlug) {
+        const { data: joined, error: joinError } = await sb.rpc(
+          "join_organization",
+          { org_slug: joinSlug },
+        );
+        if (!joinError && joined) {
+          organizationId = String(joined);
+          if (typeof window !== "undefined") {
+            window.localStorage.removeItem("proflow.join.slug");
+          }
+        }
+      }
+      if (!organizationId) {
+        const { data: orgId, error: bootError } = await sb.rpc(
+          "bootstrap_organization",
+          {
+            org_name:
+              user.user_metadata?.business_name ||
+              user.user_metadata?.full_name ||
+              "Proflow workspace",
+          },
+        );
+        if (bootError) throw bootError;
+        organizationId = String(orgId);
+      }
+
+      let domain = await loadDomain(organizationId);
+      const empty =
+        domain.customers.length === 0 &&
+        domain.jobs.length === 0 &&
+        domain.members.length === 0;
+
+      if (empty && !domain.seededAt) {
+        const seed = gatherSeedOrMigrate();
+        await persistSeed(organizationId, seed);
+        domain = await loadDomain(organizationId);
+      }
+
+      setState({
+        ready: true,
+        loading: false,
+        error: null,
+        orgId: organizationId,
+        orgName: domain.orgName,
+        orgSlug: domain.orgSlug,
+        userId: user.id,
+        userEmail: user.email ?? null,
+        customers: domain.customers,
+        members: domain.members,
+        crews: domain.crews,
+        jobs: domain.jobs,
+        quotes: domain.quotes,
+        invoices: domain.invoices,
+        assessments: domain.assessments,
+        settings: domain.settings,
+      });
+      attachRealtime(organizationId);
+      emitWorkspaceReady();
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Failed to load workspace";
+      setState({ ready: false, loading: false, error: message });
+    } finally {
+      bootPromise = null;
+    }
+  })();
+
+  await bootPromise;
+  return state;
+}
+
+export function resetWorkspace() {
+  if (realtimeChannel) {
+    void client().removeChannel(realtimeChannel);
+    realtimeChannel = null;
+  }
+  state = { ...EMPTY };
+  bootPromise = null;
+  emitWorkspaceChange();
+}
+
+async function persistCustomer(customer: Customer) {
+  const orgId = requireOrg();
+  const sb = client();
+  const { error: cErr } = await sb
+    .from("customers")
+    .upsert(customerToRow(customer, orgId), { onConflict: "id" });
+  if (cErr) throw cErr;
+
+  const { error: delSites } = await sb
+    .from("sites")
+    .delete()
+    .eq("customer_id", customer.id)
+    .eq("organization_id", orgId);
+  if (delSites) throw delSites;
+  if (customer.sites.length) {
+    const { error } = await sb.from("sites").upsert(
+      customer.sites.map((site, index) =>
+        siteToRow(site, customer.id, orgId, index),
+      ),
+      { onConflict: "id" },
+    );
+    if (error) throw error;
+  }
+
+  const { error: delNotes } = await sb
+    .from("customer_notes")
+    .delete()
+    .eq("customer_id", customer.id)
+    .eq("organization_id", orgId);
+  if (delNotes) throw delNotes;
+  if (customer.notes.length) {
+    const { error } = await sb.from("customer_notes").upsert(
+      customer.notes.map((note) => noteToRow(note, customer.id, orgId)),
+      { onConflict: "id" },
+    );
+    if (error) throw error;
+  }
+}
+
+function queue(task: () => Promise<void>) {
+  void task().catch((error) => {
+    console.error("[proflow workspace]", error);
+    setState({
+      error: error instanceof Error ? error.message : "Save failed",
+    });
+  });
+}
+
+export function workspaceUpsertCustomer(customer: Customer) {
+  const customers = [...state.customers];
+  const index = customers.findIndex((item) => item.id === customer.id);
+  if (index >= 0) customers[index] = customer;
+  else customers.unshift(customer);
+  setState({ customers }, "customers");
+  if (state.orgId) queue(() => persistCustomer(customer));
+}
+
+export function workspaceReplaceCustomers(customers: Customer[]) {
+  setState({ customers }, "customers");
+  if (!state.orgId) return;
+  queue(async () => {
+    for (const customer of customers) {
+      await persistCustomer(customer);
+    }
+  });
+}
+
+export function workspaceUpsertMember(member: TeamMember) {
+  const members = [...state.members];
+  const index = members.findIndex((item) => item.id === member.id);
+  if (index >= 0) members[index] = member;
+  else members.unshift(member);
+  setState({ members }, "team");
+  if (state.orgId) {
+    const orgId = state.orgId;
+    queue(async () => {
+      const { error } = await client()
+        .from("team_members")
+        .upsert(memberToRow(member, orgId), { onConflict: "id" });
+      if (error) throw error;
+    });
+  }
+}
+
+export function workspaceReplaceTeam(members: TeamMember[], crews: Crew[]) {
+  setState({ members, crews }, "team");
+  if (!state.orgId) return;
+  const orgId = state.orgId;
+  queue(async () => {
+    const sb = client();
+    const { error: mErr } = await sb
+      .from("team_members")
+      .upsert(
+        members.map((member) => memberToRow(member, orgId)),
+        { onConflict: "id" },
+      );
+    if (mErr) throw mErr;
+    const { error: cErr } = await sb
+      .from("crews")
+      .upsert(
+        crews.map((crew) => crewToRow(crew, orgId)),
+        { onConflict: "id" },
+      );
+    if (cErr) throw cErr;
+  });
+}
+
+export function workspaceDeleteMember(memberId: string) {
+  setState(
+    { members: state.members.filter((member) => member.id !== memberId) },
+    "team",
+  );
+  if (!state.orgId) return;
+  const orgId = state.orgId;
+  queue(async () => {
+    const { error } = await client()
+      .from("team_members")
+      .delete()
+      .eq("id", memberId)
+      .eq("organization_id", orgId);
+    if (error) throw error;
+  });
+}
+
+export function workspaceUpsertCrew(crew: Crew) {
+  const crews = [...state.crews];
+  const index = crews.findIndex((item) => item.id === crew.id);
+  if (index >= 0) crews[index] = crew;
+  else crews.unshift(crew);
+  setState({ crews }, "team");
+  if (!state.orgId) return;
+  const orgId = state.orgId;
+  queue(async () => {
+    const { error } = await client()
+      .from("crews")
+      .upsert(crewToRow(crew, orgId), { onConflict: "id" });
+    if (error) throw error;
+  });
+}
+
+export function workspaceDeleteCrew(crewId: string) {
+  setState({ crews: state.crews.filter((crew) => crew.id !== crewId) }, "team");
+  if (!state.orgId) return;
+  const orgId = state.orgId;
+  queue(async () => {
+    const { error } = await client()
+      .from("crews")
+      .delete()
+      .eq("id", crewId)
+      .eq("organization_id", orgId);
+    if (error) throw error;
+  });
+}
+
+export function workspaceUpsertJob(job: Job) {
+  const jobs = [...state.jobs];
+  const index = jobs.findIndex((item) => item.id === job.id);
+  if (index >= 0) jobs[index] = job;
+  else jobs.push(job);
+  setState({ jobs }, "jobs");
+  if (!state.orgId) return;
+  const orgId = state.orgId;
+  queue(async () => {
+    const { error } = await client()
+      .from("jobs")
+      .upsert(jobToRow(job, orgId), { onConflict: "id" });
+    if (error) throw error;
+  });
+}
+
+export function workspaceReplaceJobs(jobs: Job[]) {
+  setState({ jobs }, "jobs");
+  if (!state.orgId) return;
+  const orgId = state.orgId;
+  queue(async () => {
+    const { error } = await client()
+      .from("jobs")
+      .upsert(
+        jobs.map((job) => jobToRow(job, orgId)),
+        { onConflict: "id" },
+      );
+    if (error) throw error;
+  });
+}
+
+export function workspaceDeleteJob(jobId: string) {
+  setState({ jobs: state.jobs.filter((job) => job.id !== jobId) }, "jobs");
+  if (!state.orgId) return;
+  const orgId = state.orgId;
+  queue(async () => {
+    const { error } = await client()
+      .from("jobs")
+      .delete()
+      .eq("id", jobId)
+      .eq("organization_id", orgId);
+    if (error) throw error;
+  });
+}
+
+export function workspaceUpsertQuote(quote: Quote) {
+  const quotes = [...state.quotes];
+  const index = quotes.findIndex((item) => item.id === quote.id);
+  if (index >= 0) quotes[index] = quote;
+  else quotes.unshift(quote);
+  setState({ quotes }, "quotes");
+  if (!state.orgId) return;
+  const orgId = state.orgId;
+  queue(async () => {
+    const { error } = await client()
+      .from("quotes")
+      .upsert(quoteToRow(quote, orgId), { onConflict: "id" });
+    if (error) throw error;
+  });
+}
+
+export function workspaceDeleteQuote(quoteId: string) {
+  setState(
+    { quotes: state.quotes.filter((quote) => quote.id !== quoteId) },
+    "quotes",
+  );
+  if (!state.orgId) return;
+  const orgId = state.orgId;
+  queue(async () => {
+    const { error } = await client()
+      .from("quotes")
+      .delete()
+      .eq("id", quoteId)
+      .eq("organization_id", orgId);
+    if (error) throw error;
+  });
+}
+
+export function workspaceUpsertInvoice(invoice: Invoice) {
+  const invoices = [...state.invoices];
+  const index = invoices.findIndex((item) => item.id === invoice.id);
+  if (index >= 0) invoices[index] = invoice;
+  else invoices.unshift(invoice);
+  setState({ invoices }, "invoices");
+  if (!state.orgId) return;
+  const orgId = state.orgId;
+  queue(async () => {
+    const { error } = await client()
+      .from("invoices")
+      .upsert(invoiceToRow(invoice, orgId), { onConflict: "id" });
+    if (error) throw error;
+  });
+}
+
+export function workspaceDeleteInvoice(invoiceId: string) {
+  setState(
+    {
+      invoices: state.invoices.filter((invoice) => invoice.id !== invoiceId),
+    },
+    "invoices",
+  );
+  if (!state.orgId) return;
+  const orgId = state.orgId;
+  queue(async () => {
+    const { error } = await client()
+      .from("invoices")
+      .delete()
+      .eq("id", invoiceId)
+      .eq("organization_id", orgId);
+    if (error) throw error;
+  });
+}
+
+export function workspaceUpsertAssessment(assessment: Assessment) {
+  const assessments = [...state.assessments];
+  const index = assessments.findIndex((item) => item.id === assessment.id);
+  if (index >= 0) assessments[index] = assessment;
+  else assessments.push(assessment);
+  setState({ assessments }, "assessments");
+  if (!state.orgId) return;
+  const orgId = state.orgId;
+  queue(async () => {
+    const { error } = await client()
+      .from("assessments")
+      .upsert(assessmentToRow(assessment, orgId), { onConflict: "id" });
+    if (error) throw error;
+  });
+}
+
+export function workspaceDeleteAssessment(assessmentId: string) {
+  setState(
+    {
+      assessments: state.assessments.filter(
+        (assessment) => assessment.id !== assessmentId,
+      ),
+    },
+    "assessments",
+  );
+  if (!state.orgId) return;
+  const orgId = state.orgId;
+  queue(async () => {
+    const { error } = await client()
+      .from("assessments")
+      .delete()
+      .eq("id", assessmentId)
+      .eq("organization_id", orgId);
+    if (error) throw error;
+  });
+}
+
+export function workspaceSaveSettings(settings: WorkspaceSettings) {
+  setState({ settings }, "settings");
+  if (!state.orgId) return;
+  const orgId = state.orgId;
+  queue(async () => {
+    const { error } = await client()
+      .from("organizations")
+      .update({ settings, name: settings.businessName || state.orgName })
+      .eq("id", orgId);
+    if (error) throw error;
+  });
+}
+
+export async function uploadVisitPhoto(input: {
+  jobId: string;
+  kind: "before" | "after";
+  file: File;
+}): Promise<{ id: string; label: string; createdAt: string; path: string; url: string | null }> {
+  const orgId = requireOrg();
+  const sb = client();
+  const id = `photo-${Math.random().toString(36).slice(2, 10)}`;
+  const ext = input.file.name.split(".").pop() || "jpg";
+  const path = `${orgId}/${input.jobId}/${input.kind}/${id}.${ext}`;
+  const { error } = await sb.storage.from("visit-photos").upload(path, input.file, {
+    upsert: true,
+    contentType: input.file.type || "image/jpeg",
+  });
+  if (error) throw error;
+  const { data: signed } = await sb.storage
+    .from("visit-photos")
+    .createSignedUrl(path, 60 * 60 * 24 * 7);
+  return {
+    id,
+    label: input.file.name || `${input.kind} photo`,
+    createdAt: new Date().toISOString(),
+    path,
+    url: signed?.signedUrl ?? null,
+  };
+}
+
+export async function uploadInvoicePdfStub(input: {
+  invoiceId: string;
+  blob: Blob;
+}): Promise<string> {
+  const orgId = requireOrg();
+  const sb = client();
+  const path = `${orgId}/${input.invoiceId}.pdf`;
+  const { error } = await sb.storage.from("invoice-pdfs").upload(path, input.blob, {
+    upsert: true,
+    contentType: "application/pdf",
+  });
+  if (error) throw error;
+  await sb
+    .from("invoices")
+    .update({ pdf_path: path })
+    .eq("id", input.invoiceId)
+    .eq("organization_id", orgId);
+  return path;
+}
