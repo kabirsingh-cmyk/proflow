@@ -126,8 +126,10 @@ export function JobCard({
           >
             {crew.name}
           </span>
+        ) : assignee ? (
+          <span className="job-crew-chip is-solo">Solo</span>
         ) : (
-          <span className="job-crew-chip is-unassigned">Unassigned crew</span>
+          <span className="job-crew-chip is-unassigned">Unassigned</span>
         )}
         {assignee ? (
           <span className="job-assignee">{assignee.fullName}</span>

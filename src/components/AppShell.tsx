@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { DispatchModal } from "@/components/schedule/DispatchModal";
 import { IntentChooser } from "@/components/schedule/IntentChooser";
 import { QuickCreate } from "@/components/schedule/QuickCreate";
+import { todayIsoDate } from "@/lib/schedule";
 
 const NAV = [
   { href: "/profile", label: "Profile", ready: true },
@@ -18,10 +19,14 @@ const NAV = [
   { href: "/invoices", label: "Invoices", ready: true },
 ] as const;
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+function AppShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [dispatchOpen, setDispatchOpen] = useState(false);
   const [intentOpen, setIntentOpen] = useState(false);
+  const dispatchActive =
+    pathname.startsWith("/schedule") && searchParams.get("view") === "dispatch";
 
   return (
     <div className="app-shell">
@@ -38,7 +43,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <nav className="nav" aria-label="Primary">
           {NAV.map((item) => {
-            const active = item.ready && pathname.startsWith(item.href);
+            const active =
+              item.ready &&
+              pathname.startsWith(item.href) &&
+              !(item.href === "/schedule" && dispatchActive);
             if (!item.ready) {
               return (
                 <span key={item.label} className="nav-item nav-item-soon">
@@ -61,8 +69,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
           <button
             type="button"
-            className="nav-item nav-item-button"
-            onClick={() => setDispatchOpen(true)}
+            className={`nav-item nav-item-button${dispatchActive ? " is-active" : ""}`}
+            onClick={() =>
+              router.push(`/schedule?view=dispatch&date=${todayIsoDate()}`)
+            }
           >
             Dispatch
           </button>
@@ -83,7 +93,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 : pathname.startsWith("/team")
                   ? "Team"
                   : pathname.startsWith("/schedule")
-                    ? "Schedule"
+                    ? dispatchActive
+                      ? "Dispatch"
+                      : "Schedule"
                     : pathname.startsWith("/jobs")
                       ? "Jobs"
                       : pathname.startsWith("/assessments")
@@ -101,7 +113,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               : pathname.startsWith("/team")
                 ? "Crew slice"
                 : pathname.startsWith("/schedule")
-                  ? "Dispatch slice"
+                  ? dispatchActive
+                    ? "Multi-crew assign"
+                    : "Dispatch slice"
                   : pathname.startsWith("/jobs")
                     ? "Ops list"
                     : pathname.startsWith("/assessments")
@@ -131,5 +145,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <IntentChooser onClose={() => setIntentOpen(false)} />
       ) : null}
     </div>
+  );
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense fallback={<div className="app-shell">{children}</div>}>
+      <AppShellInner>{children}</AppShellInner>
+    </Suspense>
   );
 }

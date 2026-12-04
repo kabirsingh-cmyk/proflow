@@ -16,12 +16,15 @@ import {
   getScheduleSnapshot,
   getServerScheduleSnapshot,
   onDemandJobs,
+  previewAssignConflicts,
   subscribeSchedule,
   todayIsoDate,
 } from "@/lib/schedule";
 import {
   getServerTeamSnapshot,
   getTeamSnapshot,
+  memberDisplayName,
+  soloFieldTechs,
   subscribeTeam,
 } from "@/lib/team";
 
@@ -29,6 +32,8 @@ type Props = {
   onClose: () => void;
   onNewJob?: () => void;
 };
+
+type AssignMode = "crew" | "solo" | "later";
 
 export function DispatchModal({ onClose, onNewJob }: Props) {
   const schedule = useSyncExternalStore(
@@ -48,9 +53,16 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
   );
 
   const pool = useMemo(() => onDemandJobs(schedule.jobs), [schedule.jobs]);
+  const solos = useMemo(
+    () => soloFieldTechs(team.members, team.crews),
+    [team.members, team.crews],
+  );
   const [selected, setSelected] = useState<string[]>([]);
   const [visitDate, setVisitDate] = useState(() => todayIsoDate());
+  const [assignMode, setAssignMode] = useState<AssignMode>("crew");
   const [crewId, setCrewId] = useState("");
+  const [soloId, setSoloId] = useState("");
+  const [force, setForce] = useState(false);
   const [step, setStep] = useState<"services" | "pick" | "done">("services");
   const [dispatched, setDispatched] = useState(0);
   const [query, setQuery] = useState("");
@@ -84,19 +96,70 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
     });
   }, [pool, query, customerById, serviceFilter]);
 
+  const dayJobs = useMemo(
+    () => schedule.jobs.filter((job) => job.date === visitDate),
+    [schedule.jobs, visitDate],
+  );
+
+  const warnings = useMemo(() => {
+    if (!selected.length) return [];
+    if (assignMode === "later") return [];
+    if (assignMode === "crew" && !crewId) return [];
+    if (assignMode === "solo" && !soloId) return [];
+    return previewAssignConflicts(dayJobs, selected, {
+      crewId: assignMode === "crew" ? crewId : null,
+      assigneeId: assignMode === "solo" ? soloId : null,
+    });
+  }, [selected, assignMode, crewId, soloId, dayJobs]);
+
+  const uniqueWarnings = useMemo(() => {
+    const seen = new Set<string>();
+    return warnings.filter((warning) => {
+      const key = [warning.jobId, warning.otherJobId].sort().join(":");
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [warnings]);
+
   function toggle(id: string) {
     setSelected((current) =>
       current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
     );
+    setForce(false);
   }
 
   function selectAll() {
     setSelected(visible.map((job) => job.id));
+    setForce(false);
   }
 
   function runDispatch() {
     if (!selected.length) return;
-    dispatchJobs(selected, { date: visitDate, crewId: crewId || null });
+    if (uniqueWarnings.length && !force) return;
+    if (assignMode === "solo") {
+      if (!soloId) return;
+      dispatchJobs(selected, {
+        date: visitDate,
+        mode: "solo",
+        crewId: null,
+        assigneeId: soloId,
+      });
+    } else if (assignMode === "crew") {
+      dispatchJobs(selected, {
+        date: visitDate,
+        mode: "crew",
+        crewId: crewId || null,
+        assigneeId: null,
+      });
+    } else {
+      dispatchJobs(selected, {
+        date: visitDate,
+        mode: "crew",
+        crewId: null,
+        assigneeId: null,
+      });
+    }
     setDispatched(selected.length);
     setStep("done");
   }
@@ -105,10 +168,29 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
     setSelected([]);
     setQuery("");
     setServiceFilter("");
+    setForce(false);
     setStep(services.length > 1 ? "services" : "pick");
   }
 
   const pickStep = step === "pick" || (step === "services" && services.length <= 1);
+  const canDispatch =
+    selected.length > 0 &&
+    (assignMode === "later" ||
+      (assignMode === "crew" && true) ||
+      (assignMode === "solo" && Boolean(soloId))) &&
+    (uniqueWarnings.length === 0 || force);
+
+  const doneTargetLabel =
+    assignMode === "solo" && soloId
+      ? memberDisplayName(
+          solos.find((member) => member.id === soloId) || {
+            fullName: "Solo tech",
+            email: "",
+          },
+        )
+      : assignMode === "crew" && crewId
+        ? team.crews.find((c) => c.id === crewId)?.name || "crew"
+        : null;
 
   return (
     <div className="modal-backdrop" role="presentation" onClick={onClose}>
@@ -137,14 +219,18 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
             </h3>
             <p className="page-lede">
               Visits landed on {visitDate}
-              {crewId
-                ? ` for ${team.crews.find((c) => c.id === crewId)?.name || "crew"}`
-                : " (crew unassigned — assign from the day board)"}
+              {doneTargetLabel
+                ? ` for ${doneTargetLabel}${assignMode === "solo" ? " (solo)" : ""}`
+                : " (unassigned — finish on Dispatch board)"}
               .
             </p>
             <div className="panel-actions">
-              <Link href="/schedule" className="btn btn-primary" onClick={onClose}>
-                Open day board
+              <Link
+                href={`/schedule?view=dispatch&date=${visitDate}`}
+                className="btn btn-primary"
+                onClick={onClose}
+              >
+                Open Dispatch board
               </Link>
               <button type="button" className="btn btn-ghost" onClick={resetToPick}>
                 Dispatch more
@@ -154,7 +240,8 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
               </button>
             </div>
             <p className="field-hint">
-              SMS notify stub — Text customers sheet ships with messaging.
+              SMS notify stub — Text customers sheet ships with messaging. No
+              live map / ETA / GPS in this shell.
             </p>
           </div>
         ) : pool.length === 0 ? (
@@ -162,12 +249,19 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
             <h3 className="panel-title">One-tap dispatch for unscheduled jobs</h3>
             <p className="page-lede">
               On-demand / storm / callback work lands here. Set a job frequency to
-              On demand, then dispatch visits onto a crew day.
+              On demand, then dispatch visits onto a crew day or solo tech.
             </p>
             <div className="panel-actions">
+              <Link
+                href={`/schedule?view=dispatch&date=${todayIsoDate()}`}
+                className="btn btn-primary"
+                onClick={onClose}
+              >
+                Open Dispatch board
+              </Link>
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn btn-ghost"
                 onClick={() => {
                   onClose();
                   onNewJob?.();
@@ -259,22 +353,25 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
                   className="field-control"
                   value={visitDate}
                   min={todayIsoDate()}
-                  onChange={(event) => setVisitDate(event.target.value)}
+                  onChange={(event) => {
+                    setVisitDate(event.target.value);
+                    setForce(false);
+                  }}
                 />
               </label>
               <label className="field">
-                <span className="field-label">Crew</span>
+                <span className="field-label">Assign to</span>
                 <select
                   className="field-control"
-                  value={crewId}
-                  onChange={(event) => setCrewId(event.target.value)}
+                  value={assignMode}
+                  onChange={(event) => {
+                    setAssignMode(event.target.value as AssignMode);
+                    setForce(false);
+                  }}
                 >
-                  <option value="">Decide later</option>
-                  {team.crews.map((crew) => (
-                    <option key={crew.id} value={crew.id}>
-                      {crew.name}
-                    </option>
-                  ))}
+                  <option value="crew">Crew</option>
+                  <option value="solo">Solo tech</option>
+                  <option value="later">Decide later</option>
                 </select>
               </label>
               <label className="field">
@@ -287,6 +384,76 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
                 />
               </label>
             </div>
+
+            {assignMode === "crew" ? (
+              <label className="field" style={{ marginTop: "0.75rem" }}>
+                <span className="field-label">Crew</span>
+                <select
+                  className="field-control"
+                  value={crewId}
+                  onChange={(event) => {
+                    setCrewId(event.target.value);
+                    setForce(false);
+                  }}
+                >
+                  <option value="">Decide later</option>
+                  {team.crews.map((crew) => (
+                    <option key={crew.id} value={crew.id}>
+                      {crew.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+
+            {assignMode === "solo" ? (
+              <label className="field" style={{ marginTop: "0.75rem" }}>
+                <span className="field-label">Solo tech</span>
+                <select
+                  className="field-control"
+                  value={soloId}
+                  onChange={(event) => {
+                    setSoloId(event.target.value);
+                    setForce(false);
+                  }}
+                >
+                  <option value="">Pick solo tech…</option>
+                  {solos.map((member) => (
+                    <option key={member.id} value={member.id}>
+                      {memberDisplayName(member)}
+                      {member.title ? ` · ${member.title}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+
+            {uniqueWarnings.length > 0 ? (
+              <div className="conflict-panel" role="alert" style={{ marginTop: "0.85rem" }}>
+                <p className="conflict-panel-title">
+                  {uniqueWarnings.length} conflict warning
+                  {uniqueWarnings.length === 1 ? "" : "s"}
+                </p>
+                <ul className="conflict-list">
+                  {uniqueWarnings.map((warning) => (
+                    <li key={`${warning.jobId}-${warning.otherJobId}`}>
+                      <span className={`conflict-chip kind-${warning.kind}`}>
+                        {warning.kind === "double_book" ? "Double-book" : "Overlap"}
+                      </span>
+                      <span>{warning.message}</span>
+                    </li>
+                  ))}
+                </ul>
+                <label className="conflict-force">
+                  <input
+                    type="checkbox"
+                    checked={force}
+                    onChange={(event) => setForce(event.target.checked)}
+                  />
+                  Dispatch anyway
+                </label>
+              </div>
+            ) : null}
 
             <div className="panel-actions" style={{ margin: "0.75rem 0" }}>
               <button type="button" className="btn btn-ghost btn-tiny" onClick={selectAll}>
@@ -344,12 +511,19 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={!selected.length}
+                disabled={!canDispatch}
                 onClick={runDispatch}
               >
                 Dispatch {selected.length || ""} job
                 {selected.length === 1 ? "" : "s"}
               </button>
+              <Link
+                href={`/schedule?view=dispatch&date=${visitDate}`}
+                className="btn btn-ghost"
+                onClick={onClose}
+              >
+                Full Dispatch board
+              </Link>
               <button
                 type="button"
                 className="btn btn-ghost"

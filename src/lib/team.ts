@@ -132,9 +132,10 @@ export type TeamState = {
   updatedAt: string | null;
 };
 
-export const TEAM_STORAGE_KEY = "proflow.team.v3";
-export const TEAM_STORAGE_KEY_LEGACY = "proflow.team.v2";
-export const TEAM_STORAGE_KEY_LEGACY_V1 = "proflow.team.v1";
+export const TEAM_STORAGE_KEY = "proflow.team.v4";
+export const TEAM_STORAGE_KEY_LEGACY = "proflow.team.v3";
+export const TEAM_STORAGE_KEY_LEGACY_V1 = "proflow.team.v2";
+export const TEAM_STORAGE_KEY_LEGACY_V0 = "proflow.team.v1";
 export const TEAM_CHANGE_EVENT = "proflow-team-change";
 
 export const SKILL_SUGGESTIONS = [
@@ -1007,6 +1008,167 @@ export const DEFAULT_MEMBERS: TeamMember[] = [
     joinedAt: null,
     notes: "Invite sent — waiting to accept and finish phone, address, photo.",
   }),
+  // Solo field techs — no crew membership; Dispatch shell lanes
+  memberSeed({
+    id: "mem-casey",
+    fullName: "Casey Holt",
+    title: "Solo tech · HVAC",
+    email: "casey@proflow.demo",
+    phone: "(415) 555-0181",
+    secondaryPhone: "",
+    preferredContact: "text",
+    photoDataUrl: null,
+    homeAddress: {
+      line1: "55 Mission St",
+      city: "San Francisco",
+      state: "CA",
+      zip: "94105",
+    },
+    smsOptIn: true,
+    employeeId: "PF-041",
+    employmentType: "w2",
+    employmentStatus: "full_time",
+    hireDate: "2026-10-20",
+    skills: ["HVAC", "Diagnostics", "Commercial", "Residential"],
+    credentials: [
+      {
+        id: "cred-casey-epa",
+        name: "EPA 608 Universal",
+        number: "EPA-608-7710",
+        expires: "2028-01-15",
+        details: "Active",
+      },
+    ],
+    availabilityDays: [1, 2, 3, 4, 5],
+    preferredShift: "morning",
+    maxJobsPerDay: 5,
+    payType: "hourly",
+    payRateCents: 4100,
+    payNotes: "Solo premium",
+    vehicleLabel: "Van 6 · Transit · #S-02",
+    equipmentNotes: "Solo HVAC kit + recovery machine",
+    emergencyName: "J. Holt",
+    emergencyPhone: "(415) 555-0180",
+    emergencyRelation: "Sibling",
+    activity: [
+      {
+        id: "act-casey-1",
+        at: "2026-10-20T18:00:00.000Z",
+        kind: "joined",
+        summary: "Joined as solo field tech",
+      },
+    ],
+    roleId: "crew_standard",
+    status: "active",
+    crewIds: [],
+    invitedAt: "2026-10-19T16:00:00.000Z",
+    joinedAt: "2026-10-20T18:00:00.000Z",
+    notes: "Runs alone — Dispatch assigns to individual, not a crew.",
+  }),
+  memberSeed({
+    id: "mem-nova",
+    fullName: "Nova Park",
+    title: "Solo tech · Electrical",
+    email: "nova@proflow.demo",
+    phone: "(510) 555-0155",
+    secondaryPhone: "",
+    preferredContact: "call",
+    photoDataUrl: null,
+    homeAddress: {
+      line1: "330 Grand Ave",
+      city: "Oakland",
+      state: "CA",
+      zip: "94610",
+    },
+    smsOptIn: true,
+    employeeId: "PF-042",
+    employmentType: "1099",
+    employmentStatus: "full_time",
+    hireDate: "2026-11-01",
+    skills: ["Electrical", "Installs", "Commercial", "Diagnostics"],
+    credentials: [],
+    availabilityDays: [1, 2, 3, 4, 5],
+    preferredShift: "day",
+    maxJobsPerDay: 6,
+    payType: "hourly",
+    payRateCents: 3950,
+    payNotes: "1099 contractor — solo",
+    vehicleLabel: "Van 7 · ProMaster · #S-05",
+    equipmentNotes: "Meter kit, fish tape, PPE",
+    emergencyName: "S. Park",
+    emergencyPhone: "(510) 555-0150",
+    emergencyRelation: "Partner",
+    activity: [
+      {
+        id: "act-nova-1",
+        at: "2026-11-01T17:30:00.000Z",
+        kind: "joined",
+        summary: "Joined as solo electrical tech",
+      },
+    ],
+    roleId: "crew_standard",
+    status: "active",
+    crewIds: [],
+    invitedAt: "2026-10-30T16:00:00.000Z",
+    joinedAt: "2026-11-01T17:30:00.000Z",
+    notes: "Solo electrical — no crew lane.",
+  }),
+  memberSeed({
+    id: "mem-theo",
+    fullName: "Theo Vargas",
+    title: "Solo tech · Plumbing",
+    email: "theo@proflow.demo",
+    phone: "(650) 555-0198",
+    secondaryPhone: "",
+    preferredContact: "text",
+    photoDataUrl: null,
+    homeAddress: {
+      line1: "12 Castro St",
+      city: "Mountain View",
+      state: "CA",
+      zip: "94041",
+    },
+    smsOptIn: true,
+    employeeId: "PF-043",
+    employmentType: "w2",
+    employmentStatus: "part_time",
+    hireDate: "2026-11-12",
+    skills: ["Plumbing", "Residential", "Facilities"],
+    credentials: [
+      {
+        id: "cred-theo-plumb",
+        name: "Plumbing journeyman",
+        number: "PJ-4401",
+        expires: "2028-06-01",
+        details: "",
+      },
+    ],
+    availabilityDays: [1, 2, 3, 5],
+    preferredShift: "flexible",
+    maxJobsPerDay: 4,
+    payType: "hourly",
+    payRateCents: 3700,
+    payNotes: "Part-time solo",
+    vehicleLabel: "Van 8 · NV200 · #S-09",
+    equipmentNotes: "Snake, camera reel, wet vac",
+    emergencyName: "M. Vargas",
+    emergencyPhone: "(650) 555-0190",
+    emergencyRelation: "Parent",
+    activity: [
+      {
+        id: "act-theo-1",
+        at: "2026-11-12T19:00:00.000Z",
+        kind: "joined",
+        summary: "Joined as solo plumbing tech",
+      },
+    ],
+    roleId: "crew_limited",
+    status: "active",
+    crewIds: [],
+    invitedAt: "2026-11-11T16:00:00.000Z",
+    joinedAt: "2026-11-12T19:00:00.000Z",
+    notes: "Part-time solo plumber for overflow Dispatch.",
+  }),
 ];
 
 export function emptyMember(
@@ -1284,10 +1446,9 @@ export function getTeamSnapshot(): TeamState {
   if (typeof window === "undefined") {
     return SERVER_SNAPSHOT;
   }
-  const raw =
-    window.localStorage.getItem(TEAM_STORAGE_KEY) ??
-    window.localStorage.getItem(TEAM_STORAGE_KEY_LEGACY) ??
-    window.localStorage.getItem(TEAM_STORAGE_KEY_LEGACY_V1);
+  // v4 adds solo field techs for Dispatch shell; start fresh when absent
+  // so stale v3 books don't mask Casey / Nova / Theo lanes.
+  const raw = window.localStorage.getItem(TEAM_STORAGE_KEY);
   if (raw === cachedRaw) return cachedState;
   cachedRaw = raw;
   cachedState = parseState(raw);
@@ -1593,6 +1754,24 @@ export function membersForCrew(
   members: TeamMember[],
 ): TeamMember[] {
   return members.filter((member) => crew.memberIds.includes(member.id));
+}
+
+/** Active field techs with no crew membership — Dispatch solo lanes. */
+export function soloFieldTechs(
+  members: TeamMember[],
+  crews: Crew[],
+): TeamMember[] {
+  const onCrew = new Set(crews.flatMap((crew) => crew.memberIds));
+  return members
+    .filter((member) => {
+      if (member.status !== "active") return false;
+      if (roleOf(member.roleId).allCrews) return false;
+      if (onCrew.has(member.id)) return false;
+      return member.crewIds.length === 0;
+    })
+    .sort((a, b) =>
+      memberDisplayName(a).localeCompare(memberDisplayName(b)),
+    );
 }
 
 export function countByRole(
