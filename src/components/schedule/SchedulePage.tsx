@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { AddStopSheet } from "@/components/schedule/AddStopSheet";
 import { DayMap, pinsFromJobs } from "@/components/schedule/DayMap";
 import { DispatchModal } from "@/components/schedule/DispatchModal";
+import { DispatchShell } from "@/components/schedule/DispatchShell";
 import { IntentChooser } from "@/components/schedule/IntentChooser";
 import { JobCard } from "@/components/schedule/JobCard";
 import { ReorderSheet } from "@/components/schedule/ReorderSheet";
@@ -51,7 +52,9 @@ import {
 } from "@/lib/team";
 
 function parseView(raw: string | null): ScheduleView {
-  if (raw === "week" || raw === "month" || raw === "day") return raw;
+  if (raw === "week" || raw === "month" || raw === "day" || raw === "dispatch") {
+    return raw;
+  }
   return "day";
 }
 
@@ -236,13 +239,14 @@ export function SchedulePage() {
   }
 
   function shift(delta: number) {
-    if (view === "day") setFocusDate((d) => addDaysIso(d, delta));
-    else if (view === "week") setFocusDate((d) => addDaysIso(d, delta * 7));
+    if (view === "day" || view === "dispatch") {
+      setFocusDate((d) => addDaysIso(d, delta));
+    } else if (view === "week") setFocusDate((d) => addDaysIso(d, delta * 7));
     else setFocusDate((d) => addMonthsIso(d, delta));
   }
 
   const dateLabel =
-    view === "day"
+    view === "day" || view === "dispatch"
       ? formatDayHeading(focusDate)
       : view === "week"
         ? formatWeekRange(focusDate)
@@ -255,18 +259,25 @@ export function SchedulePage() {
           <p className="section-kicker">Dispatch</p>
           <h1 className="page-title">Schedule</h1>
           <p className="page-lede">
-            Month · Week · Day with multi-stop routes, revenue rollup, Dispatch
-            pool, Visit/Quote intents, and route coaching — denser than a thin
-            calendar shell.
+            Month · Week · Day · Dispatch board with multi-crew + solo assign,
+            conflict warnings, and load lanes — denser than a thin calendar
+            shell. No live map / ETA / GPS in Dispatch.
           </p>
         </div>
         <div className="hero-actions">
           <button
             type="button"
             className="btn btn-ghost"
+            onClick={() => setView("dispatch")}
+          >
+            Dispatch board
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
             onClick={() => setDispatchOpen(true)}
           >
-            Dispatch
+            On-demand
           </button>
           <button
             type="button"
@@ -304,14 +315,20 @@ export function SchedulePage() {
 
       <div className="panel settings-panel schedule-toolbar">
         <div className="schedule-view-toggle" role="tablist" aria-label="View">
-          {(["month", "week", "day"] as ScheduleView[]).map((id) => (
+          {(["month", "week", "day", "dispatch"] as ScheduleView[]).map((id) => (
             <button
               key={id}
               type="button"
               className={`settings-tab${view === id ? " is-active" : ""}`}
               onClick={() => setView(id)}
             >
-              {id === "month" ? "Month" : id === "week" ? "Week" : "Day"}
+              {id === "month"
+                ? "Month"
+                : id === "week"
+                  ? "Week"
+                  : id === "day"
+                    ? "Day"
+                    : "Dispatch"}
             </button>
           ))}
         </div>
@@ -417,6 +434,13 @@ export function SchedulePage() {
           </div>
         </div>
       </div>
+
+      {view === "dispatch" ? (
+        <DispatchShell
+          date={focusDate}
+          onOpenOnDemand={() => setDispatchOpen(true)}
+        />
+      ) : null}
 
       {view === "day" ? (
         <>

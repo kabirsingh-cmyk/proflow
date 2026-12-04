@@ -115,7 +115,7 @@ export type ScheduleState = {
   updatedAt: string | null;
 };
 
-export type ScheduleView = "day" | "week" | "month";
+export type ScheduleView = "day" | "week" | "month" | "dispatch";
 
 export type ScheduleFilter =
   | "scheduled"
@@ -132,9 +132,10 @@ export type ScheduleFilter =
   | "residential"
   | "commercial";
 
-export const SCHEDULE_STORAGE_KEY = "proflow.schedule.v3";
-export const SCHEDULE_STORAGE_KEY_LEGACY = "proflow.schedule.v2";
-export const SCHEDULE_STORAGE_KEY_LEGACY_V1 = "proflow.schedule.v1";
+export const SCHEDULE_STORAGE_KEY = "proflow.schedule.v4";
+export const SCHEDULE_STORAGE_KEY_LEGACY = "proflow.schedule.v3";
+export const SCHEDULE_STORAGE_KEY_LEGACY_V1 = "proflow.schedule.v2";
+export const SCHEDULE_STORAGE_KEY_LEGACY_V0 = "proflow.schedule.v1";
 export const SCHEDULE_CHANGE_EVENT = "proflow-schedule-change";
 export const SCHEDULE_TZ = "America/Los_Angeles";
 
@@ -941,6 +942,154 @@ export const DEFAULT_JOBS: Job[] = [
     internalNotes: "",
     accessNotes: "Side-street parking. Friendly dog (Nori) in yard.",
   }),
+  // —— Dispatch shell densify (Dec 3): unassigned pool, solo lanes, conflicts ——
+  jobSeed({
+    id: "job-pool-lobby-glass",
+    title: "Lobby glass callback",
+    service: "Property Maintenance",
+    customerId: "cus-ortiz",
+    siteId: "site-ortiz-1",
+    crewId: null,
+    assigneeId: null,
+    date: "2026-12-03",
+    startTime: "10:00",
+    durationMinutes: 60,
+    status: "scheduled",
+    priority: "high",
+    recurrence: "one_off",
+    sortOrder: 40,
+    driveMinutes: null,
+    priceCents: 22000,
+    notes: "Waiting in unassigned pool — assign crew or solo tech.",
+    internalNotes: "Dispatch shell seed.",
+    accessNotes: "Lobby after 6pm — code 4421#",
+  }),
+  jobSeed({
+    id: "job-pool-panel-check",
+    title: "Electrical panel check",
+    service: "Electrical",
+    customerId: "cus-nguyen",
+    siteId: "site-nguyen-1",
+    crewId: null,
+    assigneeId: null,
+    date: "2026-12-03",
+    startTime: "13:30",
+    durationMinutes: 75,
+    status: "scheduled",
+    priority: "normal",
+    recurrence: "one_off",
+    sortOrder: 50,
+    driveMinutes: null,
+    priceCents: 28000,
+    notes: "Unassigned — good solo-tech candidate (Nova).",
+    internalNotes: "Dispatch shell seed.",
+    accessNotes: "Check in at facilities desk.",
+  }),
+  jobSeed({
+    id: "job-solo-casey-rtu",
+    title: "RTU filter swap",
+    service: "HVAC",
+    customerId: "cus-ortiz",
+    siteId: "site-ortiz-3",
+    crewId: null,
+    assigneeId: "mem-casey",
+    date: "2026-12-03",
+    startTime: "08:00",
+    durationMinutes: 90,
+    status: "scheduled",
+    priority: "normal",
+    recurrence: "one_off",
+    sortOrder: 12,
+    driveMinutes: 20,
+    priceCents: 19500,
+    notes: "Solo lane — Casey.",
+    internalNotes: "Dispatch shell solo seed.",
+    accessNotes: "",
+  }),
+  jobSeed({
+    id: "job-solo-casey-overlap",
+    title: "Emergency thermostat swap",
+    service: "HVAC",
+    customerId: "cus-chen",
+    siteId: "site-chen-2",
+    crewId: null,
+    assigneeId: "mem-casey",
+    date: "2026-12-03",
+    startTime: "09:00",
+    durationMinutes: 60,
+    status: "scheduled",
+    priority: "urgent",
+    recurrence: "one_off",
+    sortOrder: 14,
+    driveMinutes: 18,
+    priceCents: 16000,
+    notes: "Overlaps Casey RTU — conflict warning demo.",
+    internalNotes: "Intentional overlap for Dispatch conflict chip.",
+    accessNotes: "Side gate latch sticks — lift then push.",
+  }),
+  jobSeed({
+    id: "job-solo-nova-panel",
+    title: "Breaker label audit",
+    service: "Electrical",
+    customerId: "cus-ortiz",
+    siteId: "site-ortiz-2",
+    crewId: null,
+    assigneeId: "mem-nova",
+    date: "2026-12-03",
+    startTime: "11:00",
+    durationMinutes: 60,
+    status: "scheduled",
+    priority: "normal",
+    recurrence: "one_off",
+    sortOrder: 22,
+    driveMinutes: 16,
+    priceCents: 18000,
+    notes: "Solo lane — Nova.",
+    internalNotes: "Dispatch shell solo seed.",
+    accessNotes: "Dock hours 7a–3p. Frontage work only.",
+  }),
+  jobSeed({
+    id: "job-solo-theo-open",
+    title: "Restroom valve reseat",
+    service: "Plumbing",
+    customerId: "cus-ortiz",
+    siteId: "site-ortiz-1",
+    crewId: null,
+    assigneeId: "mem-theo",
+    date: "2026-12-03",
+    startTime: "14:00",
+    durationMinutes: 45,
+    status: "scheduled",
+    priority: "normal",
+    recurrence: "one_off",
+    sortOrder: 35,
+    driveMinutes: 22,
+    priceCents: 14000,
+    notes: "Solo lane — Theo.",
+    internalNotes: "Dispatch shell solo seed.",
+    accessNotes: "Lobby after 6pm — code 4421#",
+  }),
+  jobSeed({
+    id: "job-north-conflict",
+    title: "Dock badge renew walk",
+    service: "Facilities walk",
+    customerId: "cus-ortiz",
+    siteId: "site-ortiz-1",
+    crewId: "crew-north",
+    assigneeId: "mem-jordan",
+    date: "2026-12-03",
+    startTime: "09:00",
+    durationMinutes: 90,
+    status: "scheduled",
+    priority: "high",
+    recurrence: "one_off",
+    sortOrder: 15,
+    driveMinutes: 25,
+    priceCents: 0,
+    notes: "Overlaps North PM round — crew conflict warning.",
+    internalNotes: "Intentional overlap vs job-north-pm for Dispatch.",
+    accessNotes: "Lobby after 6pm — code 4421#",
+  }),
 ];
 
 const SERVER_SNAPSHOT: ScheduleState = {
@@ -1149,8 +1298,8 @@ function readStorage(): ScheduleState {
   if (typeof window === "undefined") {
     return SERVER_SNAPSHOT;
   }
-  // v3 densify seeds are additive; start fresh when v3 is absent so Dec 7–11
-  // + Assessment / dual on-demand show without stale v2 books masking them.
+  // v4 Dispatch shell seeds (solo lanes + conflicts); start fresh when absent
+  // so stale v3 books don't mask unassigned pool / overlap demos.
   const raw = window.localStorage.getItem(SCHEDULE_STORAGE_KEY);
   if (raw === cachedRaw && cachedRaw !== undefined) {
     return cachedState;
@@ -1683,23 +1832,303 @@ export function onDemandJobs(jobs: Job[]): Job[] {
 
 export function dispatchJobs(
   jobIds: string[],
-  opts: { date: string; crewId?: string | null },
+  opts: {
+    date: string;
+    crewId?: string | null;
+    assigneeId?: string | null;
+    /** crew = keep/set crew; solo = clear crew, set tech; unassign = clear both */
+    mode?: "crew" | "solo" | "unassign";
+  },
 ): ScheduleState {
   const state = readStorage();
   const now = new Date().toISOString();
   const idSet = new Set(jobIds);
+  const mode = opts.mode || (opts.assigneeId && !opts.crewId ? "solo" : "crew");
   const jobs = state.jobs.map((job) => {
     if (!idSet.has(job.id)) return job;
+    let crewId = job.crewId;
+    let assigneeId = job.assigneeId;
+    if (mode === "unassign") {
+      crewId = null;
+      assigneeId = null;
+    } else if (mode === "solo") {
+      crewId = null;
+      assigneeId =
+        opts.assigneeId !== undefined ? opts.assigneeId : job.assigneeId;
+    } else {
+      crewId = opts.crewId !== undefined ? opts.crewId : job.crewId;
+      if (opts.assigneeId !== undefined) assigneeId = opts.assigneeId;
+    }
     return {
       ...job,
       date: opts.date,
-      crewId: opts.crewId ?? job.crewId,
+      crewId,
+      assigneeId,
       status: "scheduled" as JobStatus,
-      sortOrder: sortOrderForStartTime(opts.date, job.startTime || "08:00", job.id, state.jobs),
+      onDemand: false,
+      sortOrder: sortOrderForStartTime(
+        opts.date,
+        job.startTime || "08:00",
+        job.id,
+        state.jobs,
+      ),
       updatedAt: now,
     };
   });
   return writeStorage({ ...state, jobs });
+}
+
+export type ConflictKind = "overlap" | "double_book";
+
+export type ConflictWarning = {
+  jobId: string;
+  otherJobId: string;
+  kind: ConflictKind;
+  lane: "crew" | "assignee";
+  message: string;
+};
+
+export type LaneLoad = {
+  stopCount: number;
+  bookedMinutes: number;
+  capacityMinutes: number;
+  loadPct: number;
+  level: "light" | "steady" | "heavy" | "over";
+};
+
+export type DispatchLane =
+  | {
+      kind: "unassigned";
+      id: "unassigned";
+      jobs: Job[];
+      load: LaneLoad;
+      conflicts: ConflictWarning[];
+    }
+  | {
+      kind: "crew";
+      id: string;
+      crew: Crew;
+      jobs: Job[];
+      load: LaneLoad;
+      conflicts: ConflictWarning[];
+    }
+  | {
+      kind: "solo";
+      id: string;
+      member: TeamMember;
+      jobs: Job[];
+      load: LaneLoad;
+      conflicts: ConflictWarning[];
+    };
+
+export function jobTimeWindow(job: Job): { start: number; end: number } {
+  const start = minutesFromMidnight(job.startTime);
+  return { start, end: start + Math.max(0, job.durationMinutes || 0) };
+}
+
+export function jobsOverlap(a: Job, b: Job): boolean {
+  if (a.id === b.id || a.date !== b.date) return false;
+  if (isGhostStatus(a.status) || isGhostStatus(b.status)) return false;
+  if (a.status === "done" || b.status === "done") return false;
+  const aw = jobTimeWindow(a);
+  const bw = jobTimeWindow(b);
+  return aw.start < bw.end && bw.start < aw.end;
+}
+
+function conflictPair(
+  a: Job,
+  b: Job,
+  lane: "crew" | "assignee",
+): ConflictWarning {
+  const sameAssignee =
+    Boolean(a.assigneeId) && a.assigneeId === b.assigneeId;
+  const kind: ConflictKind = sameAssignee ? "double_book" : "overlap";
+  const label =
+    kind === "double_book"
+      ? "Double-booked tech"
+      : lane === "crew"
+        ? "Crew time overlap"
+        : "Tech time overlap";
+  return {
+    jobId: a.id,
+    otherJobId: b.id,
+    kind,
+    lane,
+    message: `${label}: ${a.title} ↔ ${b.title} (${formatTime(a.startTime)}–${formatTime(endTime(a.startTime, a.durationMinutes))} overlaps ${formatTime(b.startTime)}–${formatTime(endTime(b.startTime, b.durationMinutes))})`,
+  };
+}
+
+/** Pairwise overlap / double-book warnings inside a lane's job list. */
+export function findLaneConflicts(
+  jobs: Job[],
+  lane: "crew" | "assignee" = "crew",
+): ConflictWarning[] {
+  const active = jobs
+    .filter((job) => !isGhostStatus(job.status) && job.status !== "done")
+    .sort(compareJobs);
+  const warnings: ConflictWarning[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < active.length; i++) {
+    for (let j = i + 1; j < active.length; j++) {
+      const a = active[i]!;
+      const b = active[j]!;
+      if (!jobsOverlap(a, b)) continue;
+      const key = [a.id, b.id].sort().join(":");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      warnings.push(conflictPair(a, b, lane));
+      warnings.push(conflictPair(b, a, lane));
+    }
+  }
+  return warnings;
+}
+
+/** Conflicts a set of jobs would create if placed on a target lane. */
+export function previewAssignConflicts(
+  dayJobs: Job[],
+  movingIds: string[],
+  target: { crewId?: string | null; assigneeId?: string | null },
+): ConflictWarning[] {
+  const moving = new Set(movingIds);
+  const candidates = dayJobs.filter((job) => {
+    if (moving.has(job.id)) return true;
+    if (target.crewId && job.crewId === target.crewId) return true;
+    if (target.assigneeId && job.assigneeId === target.assigneeId) return true;
+    return false;
+  });
+  const projected = candidates.map((job) => {
+    if (!moving.has(job.id)) return job;
+    return {
+      ...job,
+      crewId: target.crewId ?? null,
+      assigneeId:
+        target.assigneeId !== undefined ? target.assigneeId : job.assigneeId,
+    };
+  });
+  const lane = target.assigneeId && !target.crewId ? "assignee" : "crew";
+  return findLaneConflicts(projected, lane).filter((warning) =>
+    moving.has(warning.jobId),
+  );
+}
+
+export function laneLoad(
+  jobs: Job[],
+  workStart = "08:00",
+  workEnd = "17:00",
+): LaneLoad {
+  const active = jobs.filter(
+    (job) => !isGhostStatus(job.status) && job.status !== "done",
+  );
+  const bookedMinutes = active.reduce(
+    (sum, job) => sum + Math.max(0, job.durationMinutes || 0),
+    0,
+  );
+  const start = minutesFromMidnight(workStart);
+  const end = minutesFromMidnight(workEnd);
+  const capacityMinutes = Math.max(60, end > start ? end - start : 8 * 60);
+  const loadPct = Math.round((bookedMinutes / capacityMinutes) * 100);
+  let level: LaneLoad["level"] = "light";
+  if (loadPct >= 100) level = "over";
+  else if (loadPct >= 85) level = "heavy";
+  else if (loadPct >= 45) level = "steady";
+  return {
+    stopCount: active.length,
+    bookedMinutes,
+    capacityMinutes,
+    loadPct,
+    level,
+  };
+}
+
+export function unassignedPool(jobs: Job[], date?: string | null): Job[] {
+  return jobs
+    .filter((job) => {
+      if (date && job.date !== date) return false;
+      if (isGhostStatus(job.status) || job.status === "done") return false;
+      return !job.crewId && !job.assigneeId;
+    })
+    .sort(compareJobs);
+}
+
+export function jobsForSoloTech(jobs: Job[], memberId: string, date?: string | null): Job[] {
+  return jobs
+    .filter((job) => {
+      if (date && job.date !== date) return false;
+      if (isGhostStatus(job.status)) return false;
+      return !job.crewId && job.assigneeId === memberId;
+    })
+    .sort(compareJobs);
+}
+
+export function dispatchLanes(
+  jobs: Job[],
+  crews: Crew[],
+  soloTechs: TeamMember[],
+  date: string,
+): DispatchLane[] {
+  const dayJobs = jobs.filter((job) => job.date === date && !isGhostStatus(job.status));
+  const pool = unassignedPool(dayJobs, date);
+  const lanes: DispatchLane[] = [
+    {
+      kind: "unassigned",
+      id: "unassigned",
+      jobs: pool,
+      load: laneLoad(pool, "08:00", "17:00"),
+      conflicts: [],
+    },
+  ];
+
+  for (const crew of crews) {
+    const crewJobs = dayJobs
+      .filter((job) => job.crewId === crew.id)
+      .sort(compareJobs);
+    const conflicts = findLaneConflicts(crewJobs, "crew");
+    lanes.push({
+      kind: "crew",
+      id: crew.id,
+      crew,
+      jobs: crewJobs,
+      load: laneLoad(crewJobs, crew.workStart, crew.workEnd),
+      conflicts,
+    });
+  }
+
+  for (const member of soloTechs) {
+    const soloJobs = jobsForSoloTech(dayJobs, member.id, date);
+    const conflicts = findLaneConflicts(soloJobs, "assignee");
+    const start = "08:00";
+    const end = "17:00";
+    lanes.push({
+      kind: "solo",
+      id: member.id,
+      member,
+      jobs: soloJobs,
+      load: laneLoad(soloJobs, start, end),
+      conflicts,
+    });
+  }
+
+  return lanes;
+}
+
+export function conflictsForJob(
+  warnings: ConflictWarning[],
+  jobId: string,
+): ConflictWarning[] {
+  return warnings.filter((warning) => warning.jobId === jobId);
+}
+
+export function loadLevelLabel(level: LaneLoad["level"]): string {
+  switch (level) {
+    case "over":
+      return "Overbooked";
+    case "heavy":
+      return "Heavy";
+    case "steady":
+      return "Steady";
+    default:
+      return "Light";
+  }
 }
 
 export function createNonServiceStop(input: {
