@@ -96,6 +96,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           label: "Home",
           match: (path) => path === "/",
         },
+        {
+          kind: "link",
+          href: "/intake",
+          label: "Intake",
+          match: (path) => path.startsWith("/intake"),
+        },
       ],
     },
     {
@@ -170,43 +176,47 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
   const topbarTitle = isHome
     ? "Home"
-    : pathname.startsWith("/customers")
-      ? "Customers"
-      : pathname.startsWith("/team")
-        ? "Team"
-        : pathname.startsWith("/schedule")
-          ? dispatchActive
-            ? "Dispatch"
-            : "Schedule"
-          : pathname.startsWith("/jobs")
-            ? "Jobs"
-            : pathname.startsWith("/assessments")
-              ? "Assessments"
-              : pathname.startsWith("/quotes")
-                ? "Quotes"
-                : pathname.startsWith("/invoices")
-                  ? "Invoices"
-                  : "Profile & settings";
+    : pathname.startsWith("/intake")
+      ? "Intake"
+      : pathname.startsWith("/customers")
+        ? "Customers"
+        : pathname.startsWith("/team")
+          ? "Team"
+          : pathname.startsWith("/schedule")
+            ? dispatchActive
+              ? "Dispatch"
+              : "Schedule"
+            : pathname.startsWith("/jobs")
+              ? "Jobs"
+              : pathname.startsWith("/assessments")
+                ? "Assessments"
+                : pathname.startsWith("/quotes")
+                  ? "Quotes"
+                  : pathname.startsWith("/invoices")
+                    ? "Invoices"
+                    : "Profile & settings";
 
   const topbarChip = isHome
     ? "Dispatch pulse"
-    : pathname.startsWith("/customers")
-      ? "CRM"
-      : pathname.startsWith("/team")
-        ? "Crew"
-        : pathname.startsWith("/schedule")
-          ? dispatchActive
-            ? "Assign"
-            : "Board"
-          : pathname.startsWith("/jobs")
-            ? "Ops"
-            : pathname.startsWith("/assessments")
-              ? "Visits"
-              : pathname.startsWith("/quotes")
-                ? "Quotes"
-                : pathname.startsWith("/invoices")
-                  ? "AR"
-                  : "Settings";
+    : pathname.startsWith("/intake")
+      ? "Capture"
+      : pathname.startsWith("/customers")
+        ? "CRM"
+        : pathname.startsWith("/team")
+          ? "Crew"
+          : pathname.startsWith("/schedule")
+            ? dispatchActive
+              ? "Assign"
+              : "Board"
+            : pathname.startsWith("/jobs")
+              ? "Ops"
+              : pathname.startsWith("/assessments")
+                ? "Visits"
+                : pathname.startsWith("/quotes")
+                  ? "Quotes"
+                  : pathname.startsWith("/invoices")
+                    ? "AR"
+                    : "Settings";
 
   function renderItem(item: NavItem) {
     if (item.kind === "action") {

@@ -122,7 +122,10 @@ export function HomePage() {
             dashboard noise.
           </p>
           <div className="hero-actions">
-            <Link href={dispatchHref} className="btn btn-primary">
+            <Link href="/intake" className="btn btn-primary">
+              New intake
+            </Link>
+            <Link href={dispatchHref} className="btn btn-ghost">
               Open dispatch
             </Link>
             <Link href={dayHref} className="btn btn-ghost">
@@ -189,6 +192,10 @@ export function HomePage() {
       </section>
 
       <nav className="home-jump" aria-label="Jump into the loop">
+        <Link href="/intake" className="home-jump-link">
+          <span>Intake</span>
+          <em>Capture</em>
+        </Link>
         <Link href="/jobs" className="home-jump-link">
           <span>Jobs</span>
           <em>All work</em>
