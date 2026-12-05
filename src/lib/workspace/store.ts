@@ -31,6 +31,11 @@ import {
   SETTINGS_STORAGE_KEY,
   type WorkspaceSettings,
 } from "@/lib/settings";
+import {
+  clearSignupMeta,
+  JOIN_SLUG_KEY,
+  readSignupMeta,
+} from "@/lib/auth/pending-signup";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
@@ -599,18 +604,44 @@ export async function ensureWorkspace(
         return;
       }
 
+      const pendingMeta = readSignupMeta();
+      if (
+        pendingMeta &&
+        (pendingMeta.full_name || pendingMeta.business_name)
+      ) {
+        const { error: metaError } = await sb.auth.updateUser({
+          data: {
+            ...(pendingMeta.full_name
+              ? { full_name: pendingMeta.full_name }
+              : {}),
+            ...(pendingMeta.business_name
+              ? { business_name: pendingMeta.business_name }
+              : {}),
+          },
+        });
+        if (!metaError) {
+          // Refresh user so bootstrap sees updated metadata.
+          const refreshed = await sb.auth.getUser();
+          if (refreshed.data.user) {
+            Object.assign(user, refreshed.data.user);
+          }
+        }
+      }
+
       const metaJoin =
         typeof user.user_metadata?.join_slug === "string"
           ? user.user_metadata.join_slug.trim().toLowerCase()
           : null;
       const storedJoin =
         typeof window !== "undefined"
-          ? window.localStorage.getItem("proflow.join.slug")
+          ? window.localStorage.getItem(JOIN_SLUG_KEY)
           : null;
       const joinSlug =
         (options.preferJoinSlug?.trim().toLowerCase() || null) ||
         storedJoin ||
         metaJoin;
+      const requireJoin =
+        Boolean(options.requireJoin) || Boolean(pendingMeta?.require_join);
 
       let organizationId: string | null = null;
       if (joinSlug) {
@@ -619,33 +650,37 @@ export async function ensureWorkspace(
           { org_slug: joinSlug },
         );
         if (joinError) {
-          if (options.requireJoin || storedJoin || metaJoin) {
+          if (requireJoin || storedJoin || metaJoin) {
             throw new Error(joinError.message || "Workspace not found");
           }
         } else if (joined) {
           organizationId = String(joined);
           if (typeof window !== "undefined") {
-            window.localStorage.removeItem("proflow.join.slug");
+            window.localStorage.removeItem(JOIN_SLUG_KEY);
           }
-        } else if (options.requireJoin) {
+          clearSignupMeta();
+        } else if (requireJoin) {
           throw new Error("Workspace not found");
         }
       }
       if (!organizationId) {
-        if (options.requireJoin && joinSlug) {
+        if (requireJoin && joinSlug) {
           throw new Error("Workspace not found");
         }
         const { data: orgId, error: bootError } = await sb.rpc(
           "bootstrap_organization",
           {
             org_name:
+              pendingMeta?.business_name ||
               user.user_metadata?.business_name ||
+              pendingMeta?.full_name ||
               user.user_metadata?.full_name ||
               "Proflow workspace",
           },
         );
         if (bootError) throw bootError;
         organizationId = String(orgId);
+        clearSignupMeta();
       }
 
       let domain = await loadDomain(organizationId);
