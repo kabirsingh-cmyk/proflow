@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import { AddressAutocomplete } from "@/components/places/AddressAutocomplete";
 import {
   SITE_KINDS,
   emptySite,
@@ -9,6 +10,7 @@ import {
   type Site,
   type SiteKind,
 } from "@/lib/customers";
+import type { ResolvedAddress } from "@/lib/google/places";
 
 type Props = {
   open: boolean;
@@ -135,15 +137,33 @@ export function SiteEditorDialog({
             </div>
           </div>
 
-          <label className="field">
-            <span className="field-label">Address line 1</span>
-            <input
-              className="field-control"
-              value={draft.line1}
-              onChange={(event) => patch({ line1: event.target.value })}
-              required
-            />
-          </label>
+          <AddressAutocomplete
+            label="Address line 1"
+            value={draft.line1}
+            required
+            placeholder="Start typing a street address…"
+            onChange={(line1) =>
+              patch({
+                line1,
+                lat: null,
+                lng: null,
+                placeId: null,
+              })
+            }
+            onResolved={(place: ResolvedAddress) =>
+              patch({
+                line1: place.line1 || place.formattedAddress,
+                line2: place.line2 || draft.line2,
+                city: place.city || draft.city,
+                state: place.state || draft.state,
+                zip: place.zip || draft.zip,
+                country: place.country || draft.country || "US",
+                lat: place.lat,
+                lng: place.lng,
+                placeId: place.placeId,
+              })
+            }
+          />
           <label className="field">
             <span className="field-label">Address line 2</span>
             <input
@@ -188,6 +208,11 @@ export function SiteEditorDialog({
               />
             </label>
           </div>
+          {draft.lat != null && draft.lng != null ? (
+            <p className="field-hint">
+              Mapped · {draft.lat.toFixed(4)}, {draft.lng.toFixed(4)}
+            </p>
+          ) : null}
 
           <div className="site-role-row">
             <label className="check-row">

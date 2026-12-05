@@ -9,6 +9,7 @@ import {
   getCustomersSnapshot,
   getServerCustomersSnapshot,
   primarySite,
+  siteCoords,
   siteLabel,
   siteTitle,
   subscribeCustomers,
@@ -221,7 +222,9 @@ export function JobWizard({ defaultDate }: Props) {
     }
     setSaving(true);
     const site = selectedCustomer?.sites.find((item) => item.id === siteId);
-    const coords = SITE_COORDS[siteId];
+    const coords = site
+      ? siteCoords(site, SITE_COORDS)
+      : SITE_COORDS[siteId] ?? null;
     const job: Job = emptyJob({
       kind: "job",
       title: title.trim(),

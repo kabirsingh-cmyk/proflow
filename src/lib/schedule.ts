@@ -133,7 +133,7 @@ export type Job = {
   sortOrder: number;
   /** Drive-time estimate minutes — stub for optimize later. */
   driveMinutes: number | null;
-  /** Stub lat/lng for day map pins (Bay Area seeds). */
+  /** Job pin for day/dispatch map (from site / Places). */
   lat: number | null;
   lng: number | null;
   /** Optional price for week revenue strip. */
@@ -2657,6 +2657,8 @@ export function createNonServiceStop(input: {
   date: string;
   startTime?: string;
   crewId?: string | null;
+  lat?: number | null;
+  lng?: number | null;
 }): Job {
   const startTime = input.startTime || "12:00";
   const job = emptyJob({
@@ -2671,6 +2673,8 @@ export function createNonServiceStop(input: {
     service: "",
     customerId: null,
     siteId: null,
+    lat: input.lat ?? null,
+    lng: input.lng ?? null,
   });
   upsertJob(job);
   return job;

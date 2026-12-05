@@ -4,6 +4,8 @@ import { FormEvent, useMemo, useState, useSyncExternalStore, useTransition } fro
 import { useRouter } from "next/navigation";
 import { SiteEditorDialog } from "@/components/customers/SiteEditorDialog";
 import { TagsEditor } from "@/components/customers/TagsEditor";
+import { AddressAutocomplete } from "@/components/places/AddressAutocomplete";
+import type { ResolvedAddress } from "@/lib/google/places";
 import {
   emptyCustomer,
   emptySite,
@@ -70,10 +72,14 @@ export function CustomerForm({
       : (draft.sites.find((site) => site.id === editingSiteId) ?? null);
 
   function patchCreateSite(patch: Partial<Site>) {
-    setDraft((current) => ({
-      ...current,
-      sites: [{ ...createSite, ...patch }],
-    }));
+    setDraft((current) => {
+      const existing =
+        current.sites[0] ?? emptySite({ isBilling: true, isPrimary: true });
+      return {
+        ...current,
+        sites: [{ ...existing, ...patch }],
+      };
+    });
   }
 
   function setCustomerType(customerType: CustomerType) {
@@ -427,16 +433,32 @@ export function CustomerForm({
                   }
                 />
               </label>
-              <label className="field">
-                <span className="field-label">Address line 1</span>
-                <input
-                  className="field-control"
-                  value={createSite.line1}
-                  onChange={(event) =>
-                    patchCreateSite({ line1: event.target.value })
-                  }
-                />
-              </label>
+              <AddressAutocomplete
+                label="Address line 1"
+                value={createSite.line1}
+                placeholder="Start typing a street address…"
+                onChange={(line1) =>
+                  patchCreateSite({
+                    line1,
+                    lat: null,
+                    lng: null,
+                    placeId: null,
+                  })
+                }
+                onResolved={(place: ResolvedAddress) =>
+                  patchCreateSite({
+                    line1: place.line1 || place.formattedAddress,
+                    line2: place.line2 || undefined,
+                    city: place.city,
+                    state: place.state,
+                    zip: place.zip,
+                    country: place.country || "US",
+                    lat: place.lat,
+                    lng: place.lng,
+                    placeId: place.placeId,
+                  })
+                }
+              />
               <div className="field-grid-3">
                 <label className="field">
                   <span className="field-label">City</span>
@@ -469,6 +491,12 @@ export function CustomerForm({
                   />
                 </label>
               </div>
+              {createSite.lat != null && createSite.lng != null ? (
+                <p className="field-hint">
+                  Mapped · {createSite.lat.toFixed(4)},{" "}
+                  {createSite.lng.toFixed(4)}
+                </p>
+              ) : null}
               <div className="site-access-toggles">
                 <div className="toggle-row site-toggle">
                   <div>

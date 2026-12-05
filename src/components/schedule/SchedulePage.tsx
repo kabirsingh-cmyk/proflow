@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AddStopSheet } from "@/components/schedule/AddStopSheet";
-import { DayMap, pinsFromJobs } from "@/components/schedule/DayMap";
+import { DayMap, mapEngineHint, pinsFromJobs } from "@/components/schedule/DayMap";
 import { DispatchModal } from "@/components/schedule/DispatchModal";
 import { DispatchShell } from "@/components/schedule/DispatchShell";
 import { IntentChooser } from "@/components/schedule/IntentChooser";
@@ -277,8 +277,8 @@ export function SchedulePage() {
           <h1 className="page-title">Schedule</h1>
           <p className="page-lede">
             Month · Week · Day · Dispatch board — assign to crews/solos, run
-            status on the board, shared via org auth. No map / ETA / notify in
-            this slice.
+            status on the board, shared via org auth. Map pins geocoded stops;
+            live tech GPS / ETA / notify is a later layer.
           </p>
         </div>
         <div className="hero-actions">
@@ -610,8 +610,8 @@ export function SchedulePage() {
               </header>
               <DayMap pins={mapPins} satellite={satellite} />
               <p className="field-hint" style={{ marginTop: "0.75rem" }}>
-                {mapPins.length} pin{mapPins.length === 1 ? "" : "s"} · stylized
-                Bay Area route (OSM-grade SDK later)
+                {mapPins.length} pin{mapPins.length === 1 ? "" : "s"} ·{" "}
+                {mapEngineHint()}
               </p>
             </aside>
           </div>
