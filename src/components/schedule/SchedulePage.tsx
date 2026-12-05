@@ -35,9 +35,10 @@ import {
   markEnRoute,
   minutesFromMidnight,
   monthMatrix,
-  moveJobInDay,
+  moveJobInLane,
   pauseVisit,
   plannedFinishTime,
+  removeJobFromRoute,
   resumeVisit,
   startVisit,
   todayIsoDate,
@@ -118,7 +119,13 @@ export function SchedulePage() {
   const [showCancelled, setShowCancelled] = useState(false);
   const [satellite, setSatellite] = useState(false);
   const [reorderOpen, setReorderOpen] = useState(false);
+  const [reorderJobs, setReorderJobs] = useState<Job[] | null>(null);
+  const [reorderCrewId, setReorderCrewId] = useState<string | null>(null);
   const [addStopOpen, setAddStopOpen] = useState(false);
+  const [addStopCrewId, setAddStopCrewId] = useState<string | null>(null);
+  const [addStopAssigneeId, setAddStopAssigneeId] = useState<string | null>(
+    null,
+  );
   const [dispatchOpen, setDispatchOpen] = useState(false);
   const [intentOpen, setIntentOpen] = useState(false);
   const [intentDate, setIntentDate] = useState<string | undefined>(undefined);
@@ -466,14 +473,22 @@ export function SchedulePage() {
               <button
                 type="button"
                 className="btn btn-ghost"
-                onClick={() => setReorderOpen(true)}
+                onClick={() => {
+                  setReorderJobs(null);
+                  setReorderCrewId(crewId || null);
+                  setReorderOpen(true);
+                }}
               >
-                Reorder stops
+                Reorder / Optimize
               </button>
               <button
                 type="button"
                 className="btn btn-ghost"
-                onClick={() => setAddStopOpen(true)}
+                onClick={() => {
+                  setAddStopCrewId(crewId || null);
+                  setAddStopAssigneeId(assigneeId || null);
+                  setAddStopOpen(true);
+                }}
               >
                 + Add stop
               </button>
@@ -492,6 +507,10 @@ export function SchedulePage() {
                   Planned finish {formatTime(plannedFinish)}
                 </p>
               ) : null}
+              <p className="field-hint">
+                Per-crew itinerary: reorder, optimize, add/remove stops. Map pins
+                follow stop order.
+              </p>
             </div>
           </div>
 
@@ -529,8 +548,36 @@ export function SchedulePage() {
                   {crew?.workStart ? (
                     <p className="crew-column-hours">
                       Window {crew.workStart}–{crew.workEnd}
+                      {crew.startLocation
+                        ? ` · Depot ${crew.startLocation}`
+                        : ""}
                     </p>
                   ) : null}
+                  <div className="day-ops-actions crew-route-actions">
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-tiny"
+                      disabled={!jobs.length}
+                      onClick={() => {
+                        setReorderJobs(jobs);
+                        setReorderCrewId(crew?.id || null);
+                        setReorderOpen(true);
+                      }}
+                    >
+                      Reorder / Optimize
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-tiny"
+                      onClick={() => {
+                        setAddStopCrewId(crew?.id || null);
+                        setAddStopAssigneeId(null);
+                        setAddStopOpen(true);
+                      }}
+                    >
+                      + Add stop
+                    </button>
+                  </div>
                   <div className="crew-column-jobs">
                     {jobs.length === 0 ? (
                       <p className="empty-column">No stops for this crew today.</p>
@@ -577,12 +624,17 @@ export function SchedulePage() {
                           }
                           onMoveUp={
                             index > 0 && !isGhostStatus(job.status)
-                              ? () => moveJobInDay(job.id, -1)
+                              ? () => moveJobInLane(job.id, -1)
                               : undefined
                           }
                           onMoveDown={
                             index < jobs.length - 1 && !isGhostStatus(job.status)
-                              ? () => moveJobInDay(job.id, 1)
+                              ? () => moveJobInLane(job.id, 1)
+                              : undefined
+                          }
+                          onRemoveFromRoute={
+                            !isGhostStatus(job.status) && job.status !== "done"
+                              ? () => removeJobFromRoute(job.id)
                               : undefined
                           }
                         />
@@ -805,16 +857,39 @@ export function SchedulePage() {
       {reorderOpen ? (
         <ReorderSheet
           date={focusDate}
-          jobs={dayJobs}
+          jobs={reorderJobs ?? dayJobs}
           labelFor={labelFor}
-          onClose={() => setReorderOpen(false)}
+          crew={
+            reorderCrewId
+              ? crewById.get(reorderCrewId) || null
+              : crewId
+                ? crewById.get(crewId) || null
+                : null
+          }
+          onClose={() => {
+            setReorderOpen(false);
+            setReorderJobs(null);
+            setReorderCrewId(null);
+          }}
         />
       ) : null}
       {addStopOpen ? (
         <AddStopSheet
           date={focusDate}
-          crewId={crewId || null}
-          onClose={() => setAddStopOpen(false)}
+          crewId={addStopCrewId}
+          assigneeId={addStopAssigneeId}
+          laneLabel={
+            addStopCrewId
+              ? crewById.get(addStopCrewId)?.name || null
+              : addStopAssigneeId
+                ? memberById.get(addStopAssigneeId)?.fullName || null
+                : null
+          }
+          onClose={() => {
+            setAddStopOpen(false);
+            setAddStopCrewId(null);
+            setAddStopAssigneeId(null);
+          }}
         />
       ) : null}
       {dispatchOpen ? (

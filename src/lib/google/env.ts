@@ -38,3 +38,11 @@ export function getGoogleMapsBrowserKey(): string | undefined {
 export function isGoogleMapsBrowserConfigured(): boolean {
   return Boolean(getGoogleMapsBrowserKey());
 }
+
+/**
+ * Routes optimize uses the same server key as Places
+ * (GOOGLE_PLACES_API_KEY / GOOGLE_ROUTES_API / google_routes_api).
+ */
+export function isGoogleRoutesConfigured(): boolean {
+  return isGooglePlacesConfigured();
+}

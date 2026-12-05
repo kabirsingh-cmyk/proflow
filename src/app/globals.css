@@ -2489,6 +2489,10 @@ textarea.field-control {
   gap: 0.5rem;
 }
 
+.crew-route-actions {
+  margin: 0.35rem 0 0.65rem;
+}
+
 .day-progress-block {
   display: grid;
   gap: 0.15rem;
@@ -2927,6 +2931,14 @@ textarea.field-control {
   border: 1px solid var(--line);
   border-radius: 0.85rem;
   background: rgba(255, 255, 255, 0.6);
+  cursor: grab;
+}
+
+.reorder-row.is-dragging {
+  opacity: 0.72;
+  border-color: var(--ink);
+  background: rgba(214, 255, 63, 0.18);
+  cursor: grabbing;
 }
 
 .reorder-index {
