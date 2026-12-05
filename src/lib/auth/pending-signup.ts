@@ -1,0 +1,60 @@
+/** Client-only keys for OAuth / phone signup handoff into ensureWorkspace. */
+
+export const JOIN_SLUG_KEY = "proflow.join.slug";
+export const SIGNUP_META_KEY = "proflow.signup.meta";
+
+export type PendingSignupMeta = {
+  full_name?: string;
+  business_name?: string;
+  /** When true, join failure must not create a new org. */
+  require_join?: boolean;
+};
+
+export function stashJoinSlug(slug: string | null) {
+  if (typeof window === "undefined") return;
+  const trimmed = slug?.trim().toLowerCase() || "";
+  if (trimmed) {
+    window.localStorage.setItem(JOIN_SLUG_KEY, trimmed);
+  } else {
+    window.localStorage.removeItem(JOIN_SLUG_KEY);
+  }
+}
+
+export function stashSignupMeta(meta: PendingSignupMeta | null) {
+  if (typeof window === "undefined") return;
+  if (!meta || (!meta.full_name && !meta.business_name && !meta.require_join)) {
+    window.localStorage.removeItem(SIGNUP_META_KEY);
+    return;
+  }
+  window.localStorage.setItem(SIGNUP_META_KEY, JSON.stringify(meta));
+}
+
+export function readSignupMeta(): PendingSignupMeta | null {
+  if (typeof window === "undefined") return null;
+  const raw = window.localStorage.getItem(SIGNUP_META_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as PendingSignupMeta;
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearSignupMeta() {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(SIGNUP_META_KEY);
+}
+
+/** Normalize to E.164 when possible (US 10-digit → +1…). */
+export function normalizePhone(input: string): string {
+  const trimmed = input.trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith("+")) {
+    return `+${trimmed.slice(1).replace(/\D/g, "")}`;
+  }
+  const digits = trimmed.replace(/\D/g, "");
+  if (digits.length === 10) return `+1${digits}`;
+  if (digits.length === 11 && digits.startsWith("1")) return `+${digits}`;
+  return digits ? `+${digits}` : "";
+}
