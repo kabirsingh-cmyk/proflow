@@ -486,18 +486,18 @@ export function AuthForm({ mode }: { mode: Mode }) {
         )}
 
         <div className="auth-divider" role="separator">
-          <span>or continue with</span>
+          <span>or</span>
         </div>
 
         <div className="auth-oauth">
           <button
             type="button"
-            className="auth-oauth-btn"
+            className="auth-oauth-btn auth-oauth-btn-google"
             disabled={busy}
             onClick={() => void onOAuth("google")}
           >
             <GoogleIcon />
-            Google
+            {mode === "login" ? "Sign in with Google" : "Continue with Google"}
           </button>
           <button
             type="button"
@@ -506,7 +506,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
             onClick={() => void onOAuth("azure")}
           >
             <MicrosoftIcon />
-            Microsoft
+            {mode === "login"
+              ? "Sign in with Microsoft"
+              : "Continue with Microsoft"}
           </button>
         </div>
 

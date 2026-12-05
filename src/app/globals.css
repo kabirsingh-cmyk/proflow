@@ -5786,12 +5786,17 @@ textarea.field-control {
   width: 100%;
   border: 1px solid var(--line);
   border-radius: 999px;
-  padding: 0.7rem 1rem;
+  padding: 0.75rem 1rem;
   background: rgba(255, 255, 255, 0.92);
   color: var(--ink);
   font-weight: 600;
   font-size: 0.92rem;
   cursor: pointer;
+}
+
+.auth-oauth-btn-google {
+  border-color: rgba(12, 31, 28, 0.22);
+  box-shadow: 0 1px 0 rgba(12, 31, 28, 0.04);
 }
 
 .auth-oauth-btn:hover:not(:disabled) {
