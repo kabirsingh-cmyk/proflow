@@ -76,6 +76,8 @@ import {
   type JobPartsDraft,
 } from "@/components/inventory/JobPartsPicker";
 import { PartsRequestPanel } from "@/components/parts/PartsRequestPanel";
+import { JobCostPanel } from "@/components/timesheets/JobCostPanel";
+import { ensureTimesheetsHydrated } from "@/lib/timesheets";
 import {
   ensurePartsDemoSeeds,
   getPartsRequestsSnapshot,
@@ -179,6 +181,7 @@ export function JobDetail({ jobId }: Props) {
   useEffect(() => {
     void ensureInventoryHydrated();
     void ensureChecklistsHydrated();
+    void ensureTimesheetsHydrated();
     ensurePartsDemoSeeds();
   }, []);
 
@@ -1063,6 +1066,10 @@ export function JobDetail({ jobId }: Props) {
                 </p>
               )}
             </section>
+          ) : null}
+
+          {job.kind === "job" ? (
+            <JobCostPanel jobId={job.id} compact />
           ) : null}
         </div>
       ) : null}

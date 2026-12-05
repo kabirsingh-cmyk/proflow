@@ -178,6 +178,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           label: "Checklists",
           match: (path) => path.startsWith("/checklists"),
         },
+        {
+          kind: "link",
+          href: "/timesheets",
+          label: "Timesheets",
+          match: (path) => path.startsWith("/timesheets"),
+        },
       ],
     },
     {
@@ -239,7 +245,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                         ? "Parts queue"
                         : pathname.startsWith("/checklists")
                           ? "Checklists"
-                          : "Profile & settings";
+                          : pathname.startsWith("/timesheets")
+                            ? "Timesheets"
+                            : "Profile & settings";
 
   const topbarChip = isHome
     ? "Dispatch pulse"
@@ -267,7 +275,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                         ? "Shop"
                         : pathname.startsWith("/checklists")
                           ? "Forms"
-                          : "Settings";
+                          : pathname.startsWith("/timesheets")
+                            ? "Costing"
+                            : "Settings";
 
   function renderItem(item: NavItem) {
     if (item.kind === "action") {
