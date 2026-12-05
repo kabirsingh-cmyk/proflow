@@ -26,7 +26,6 @@ type InvoiceFields = {
   showOverdueToCustomers: boolean;
   requireRatingBeforePay: boolean;
   tipMode: TipMode;
-  askGoogleReview: boolean;
 };
 
 function invoiceFromSettings(settings: WorkspaceSettings): InvoiceFields {
@@ -40,7 +39,6 @@ function invoiceFromSettings(settings: WorkspaceSettings): InvoiceFields {
     showOverdueToCustomers: settings.showOverdueToCustomers,
     requireRatingBeforePay: settings.requireRatingBeforePay,
     tipMode: settings.tipMode,
-    askGoogleReview: settings.askGoogleReview,
   };
 }
 
@@ -381,19 +379,6 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
             patchInvoice({ requireRatingBeforePay })
           }
         />
-        <ToggleRow
-          label="Ask happy customers for a Google review"
-          description="After a 5-star rating, customers see a Leave a Google review button. Needs a connected Google Business Profile."
-          checked={invoice.askGoogleReview}
-          onChange={(askGoogleReview) => patchInvoice({ askGoogleReview })}
-        />
-        <p className="field-hint">
-          Connect the listing on{" "}
-          <a className="text-link" href="/profile#integrations">
-            Integrations
-          </a>
-          .
-        </p>
         <Field label="Tips">
           <SelectInput
             value={invoice.tipMode}

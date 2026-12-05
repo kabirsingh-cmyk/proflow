@@ -212,7 +212,7 @@ Once Stripe is connected:
 Stripe isn't the only thing on this page. Reading top to bottom, the Payments page holds two groups:
 
 1. **Payment settings** — the **See all the ways you can get paid** row (tagged **New**), then **Credit Card Processing via Stripe** (everything on this page), then **Venmo**, **Cash App** and **PayPal**, optional pay buttons for customers who'd rather not use a card
-2. **Invoice settings** — everything about what an invoice looks like to your customer: when it's due after you send it (**Upon receipt**, **Net 7**, **Net 15**, **Net 30**, or a custom number of days), whether they see the due date and past-due wording, whether happy customers are asked for a Google review, and how they're asked for a tip
+2. **Invoice settings** — everything about what an invoice looks like to your customer: when it's due after you send it (**Upon receipt**, **Net 7**, **Net 15**, **Net 30**, or a custom number of days), whether they see the due date and past-due wording, service rating prompts, and how they're asked for a tip
 
 See [Payment terms and due dates](/help/billing/payment-terms), [Tips and gratuity](/help/billing/tips), [Service ratings](/help/billing/service-ratings), and [Venmo, Cash App and PayPal](/help/billing/payment-apps) for the full walkthroughs.
 

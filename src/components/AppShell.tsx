@@ -154,12 +154,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           label: "Invoices",
           match: (path) => path.startsWith("/invoices"),
         },
-        {
-          kind: "link",
-          href: "/reviews",
-          label: "Reviews",
-          match: (path) => path.startsWith("/reviews"),
-        },
       ],
     },
     {
@@ -233,8 +227,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                   ? "Quotes"
                   : pathname.startsWith("/invoices")
                     ? "Invoices"
-                  : pathname.startsWith("/reviews")
-                    ? "Reviews"
                     : pathname.startsWith("/inventory")
                       ? "Inventory"
                       : pathname.startsWith("/parts-requests")
@@ -261,13 +253,11 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                   ? "Quotes"
                   : pathname.startsWith("/invoices")
                     ? "AR"
-                    : pathname.startsWith("/reviews")
-                      ? "Reputation"
-                      : pathname.startsWith("/inventory")
-                        ? "Stock"
-                        : pathname.startsWith("/parts-requests")
-                          ? "Shop"
-                          : "Settings";
+                    : pathname.startsWith("/inventory")
+                      ? "Stock"
+                      : pathname.startsWith("/parts-requests")
+                        ? "Shop"
+                        : "Settings";
 
   function renderItem(item: NavItem) {
     if (item.kind === "action") {

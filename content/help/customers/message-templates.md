@@ -25,7 +25,7 @@ Tap **Message templates** to open the list.
 The list groups every template by when it's sent:
 
 * **Before the visit** — On my way, Job booked, Visit confirmation, Visit rescheduled, Visit rescheduled (date pending), Assessment scheduled, Photo request, Photo request follow-up, Request received (sent when a customer sends a request from your [request form](/help/customers/contact-form))
-* **After the visit** — Service report (\$0), Service report, Google review request
+* **After the visit** — Service report (\$0), Service report
 * **Quotes** — New quote, Updated quote
 * **Getting paid** — Invoice, Payment reminder, Payment receipt, Customer portal link
 

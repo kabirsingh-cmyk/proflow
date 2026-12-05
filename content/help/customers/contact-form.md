@@ -70,19 +70,6 @@ On the **My services** list, a service you've switched off reads **Not on your r
 >
 > Your service prices are never shown on the request form. The description you write for a service is what customers read under its name, so a short, plain description helps them pick the right thing.
 
-## Showing your Google reviews on the form
-
-If you have a Google Business Profile, you can show your star rating and a featured review at the top of your form. Turn on **Show Google reviews** in the Contact Form card — it saves straight away (**Google reviews show on your form**).
-
-* **Not connected yet?** Tap the connect button under the switch to find your business on Google. See [Google reviews](/help/billing/google-reviews) for how connecting works.
-* **Connected?** The card shows your business as Google names it, with your rating and number of reviews — the same figures customers see on the form. If your profile has no reviews yet, it says **No Google reviews yet** and nothing shows on the form until it does.
-
-![Show Google reviews before a profile is connected](https://mintcdn.com/lawnstarter/uw2Ao3WofAmfou8v/images/proflow/settings/contact-form/04-google-not-connected.png?fit=max&auto=format&n=uw2Ao3WofAmfou8v&q=85&s=9aae0a1b6bb4042594605e802b8b51a4)
-
-![Show Google reviews with a connected profile](https://mintcdn.com/lawnstarter/puos-VTfvTRqz1EC/images/proflow/settings/contact-form/06-google-connected.png?fit=max&auto=format&n=puos-VTfvTRqz1EC&q=85&s=64aaaa510ea3d563bf9e3541d60c7e86)
-
-Turn the switch off any time to hide your reviews from the form (**Google reviews hidden from your form**).
-
 ## Sharing your form
 
 Once the form is turned on, two ways to share it appear in the settings. Both always show your saved, live address:

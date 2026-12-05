@@ -17,7 +17,7 @@ Rating is always **optional**. A customer can carry on to the invoice without pi
 
 > [!NOTE]
 >
-> There is no longer a setting to require a star rating before payment. Every customer sees the rating screen once, and nobody is ever blocked from paying because they didn't rate. The **Reviews** group in **Invoice Settings** now holds only the [Ask happy customers for a Google review](/help/billing/google-reviews#turning-the-request-on-or-off) switch.
+> There is no longer a setting to require a star rating before payment. Every customer sees the rating screen once, and nobody is ever blocked from paying because they didn't rate.
 
 ## The "How was your service?" screen
 
@@ -99,11 +99,8 @@ Use **Preview as customer** on an invoice to see exactly which screen your custo
 A rating you've been left appears in these places:
 
 * On the visit itself, as a card under the header — *\[First name] rated your service 5 stars*, with their comment if they left one
-* In your [updates feed](/help/getting-started/updates#customer-ratings), for everyone whose role can see reviews
+* In your [updates feed](/help/getting-started/updates#customer-ratings), for everyone whose role can see ratings
 * On the customer's [portal home](/help/customers/customer-portal#your-visits), beside the visit — *Aug 28 · Report sent · 5 of 5*
-* On the [Reviews page](/help/billing/google-reviews#the-reviews-page), alongside your Google reviews
-
-With a Google Business Profile connected, 5-star customers can also be asked for a Google review, and 1–3 star customers can tell you privately what went wrong. See [Google reviews](/help/billing/google-reviews).
 
 ![The rating card on a completed visit](https://mintcdn.com/lawnstarter/SjI_g9dCakNI09Hy/images/proflow/visit-rating-card/rated.png?fit=max&auto=format&n=SjI_g9dCakNI09Hy&q=85&s=a8108d3eea30ceafd84fdcf4c7090390)
 
@@ -113,7 +110,6 @@ A rating left on an invoice before service reports existed shows the stars with 
 
 ## Related
 
-* [Google reviews](/help/billing/google-reviews) — turn 5-star ratings into Google reviews
 * [The customer's service report](/help/customers/service-reports) — the other place customers rate you
 * [Tips and gratuity](/help/billing/tips) — what the tip section offers on each screen
 * [Payment terms and due dates](/help/billing/payment-terms) — the Invoice Settings card

@@ -279,9 +279,9 @@ Tap a card to open it in place and see its setups. Tap a setup to go straight to
 | **Get organized** — *Keep your crew and every visit on track.* | **Set up checklists** · **Invite your team** · **Import the rest of your customers** · **Customize your services** |
 | **Get paid on time** — *Choose how customers pay you and when invoices are due.* | **Choose how customers pay you** (card, Venmo, Cash App, PayPal, bank transfer, cash or check) · **Set payment terms and tips** |
 | **Boost my productivity** — *Spend less time driving and planning your day.* | **Turn on route optimization** · **Set where your routes start** · **Choose your maps app** · **Install the app** · **Enable notifications** |
-| **Grow my business** — *Bring in new customers and more 5-star reviews.* | **Turn on your booking link** · **Get more Google reviews** |
+| **Grow my business** — *Bring in new customers.* | **Turn on your booking link** |
 
-You only see the setups that apply to you. Some depend on your role, some on your business — **Invite your team** only appears for businesses with more than one crew, **Import the rest of your customers** doesn't appear if you answered **I don't have customers yet** during sign-up, **Set up checklists** only when your role lets you build checklists, and **Get more Google reviews** only when your role lets you reach business settings.
+You only see the setups that apply to you. Some depend on your role, some on your business — **Invite your team** only appears for businesses with more than one crew, **Import the rest of your customers** doesn't appear if you answered **I don't have customers yet** during sign-up, and **Set up checklists** only when your role lets you build checklists.
 
 ### Recommended for you
 

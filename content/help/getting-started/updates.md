@@ -134,9 +134,9 @@ If that customer later leaves your marketplace book and the sync removes them fr
 
 ![A rating with the customer's comment in the drawer](https://mintcdn.com/lawnstarter/lEWF7jnnvCUtmXSV/images/proflow/updates-drawer/service-rated-with-comment-430.png?fit=max&auto=format&n=lEWF7jnnvCUtmXSV&q=85&s=b362d83a48d0dfa00044a8eea11cec7c)
 
-* **\[First name] left private feedback on their N-star rating.** — after a 1–3 star rating, the customer told you what went wrong in the private box on their report. Their words are the line underneath, and tapping the update opens the visit. See [Google reviews](/help/billing/google-reviews#hearing-privately-from-unhappy-customers).
+* **\[First name] left private feedback on their N-star rating.** — after a 1–3 star rating, the customer told you what went wrong in the private box on their report. Their words are the line underneath, and tapping the update opens the visit.
 
-These go to everyone whose [role](/help/team/roles-and-permissions) lets them see reviews. A visit is only rated once, so you'll only ever get one of these per visit — and it arrives complete, stars and words together, the moment the customer taps **Submit**.
+These go to everyone whose [role](/help/team/roles-and-permissions) lets them see ratings. A visit is only rated once, so you'll only ever get one of these per visit — and it arrives complete, stars and words together, the moment the customer taps **Submit**.
 
 ### Money
 

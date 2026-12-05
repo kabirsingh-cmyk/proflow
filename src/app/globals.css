@@ -5866,7 +5866,7 @@ textarea.field-control {
   }
 }
 
-/* —— Integrations / Google reviews + QuickBooks —— */
+/* —— Integrations / QuickBooks —— */
 .btn-link {
   appearance: none;
   border: none;
@@ -5922,18 +5922,6 @@ textarea.field-control {
   align-items: center;
 }
 
-.integration-demo-chip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.55rem;
-  margin: 0.75rem 0 0;
-  padding: 0.65rem 0.8rem;
-  border-radius: 0.85rem;
-  background: rgba(255, 255, 255, 0.55);
-  border: 1px solid var(--line);
-}
-
 .integration-endpoint-list {
   margin: 0.35rem 0 0.5rem;
   padding-left: 1.1rem;
@@ -5944,232 +5932,6 @@ textarea.field-control {
 
 .integration-warn {
   color: var(--warn);
-}
-
-.google-card {
-  animation: google-rise 420ms ease;
-}
-
-.google-sheet-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: grid;
-  place-items: end center;
-  padding: 1rem;
-  background: rgba(12, 31, 28, 0.42);
-  backdrop-filter: blur(6px);
-  animation: google-fade 220ms ease;
-}
-
-.google-sheet {
-  width: min(560px, 100%);
-  max-height: min(88vh, 760px);
-  overflow: auto;
-  padding: 1.25rem 1.2rem 1.35rem;
-  border-radius: calc(var(--radius) + 4px) calc(var(--radius) + 4px) 0 0;
-  border: 1px solid var(--line);
-  background:
-    linear-gradient(160deg, rgba(255, 255, 255, 0.92), rgba(238, 243, 240, 0.96)),
-    rgba(255, 255, 255, 0.9);
-  box-shadow: var(--shadow-soft);
-  animation: google-sheet-up 280ms ease;
-}
-
-.google-sheet-narrow {
-  place-self: center;
-  border-radius: var(--radius);
-  max-height: none;
-}
-
-.google-sheet-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1rem;
-}
-
-.google-sheet-head h2 {
-  margin: 0.15rem 0 0.35rem;
-  font-family: var(--font-display);
-  font-size: 1.45rem;
-  letter-spacing: -0.03em;
-}
-
-.google-search-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.55rem;
-  margin-bottom: 0.85rem;
-}
-
-.google-listing-list {
-  list-style: none;
-  margin: 0.75rem 0 0;
-  padding: 0;
-  display: grid;
-  gap: 0.55rem;
-}
-
-.google-listing {
-  width: 100%;
-  text-align: left;
-  display: grid;
-  gap: 0.2rem;
-  padding: 0.85rem 0.95rem;
-  border-radius: 0.95rem;
-  border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.7);
-  cursor: pointer;
-  transition: transform 180ms ease, border-color 180ms ease, background 180ms ease;
-}
-
-.google-listing:hover {
-  transform: translateY(-1px);
-  border-color: rgba(31, 122, 104, 0.35);
-  background: rgba(214, 255, 63, 0.18);
-}
-
-.google-listing-name {
-  font-family: var(--font-display);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.google-listing-meta,
-.google-listing-mode {
-  font-size: 0.86rem;
-  color: var(--ink-soft);
-}
-
-.google-listing-mode {
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-weight: 700;
-  color: var(--teal);
-}
-
-.google-empty {
-  margin-top: 0.85rem;
-  padding: 1rem;
-  border-radius: 0.95rem;
-  border: 1px dashed rgba(12, 31, 28, 0.2);
-  background: rgba(255, 255, 255, 0.5);
-  display: grid;
-  gap: 0.55rem;
-}
-
-.google-sheet-foot {
-  margin-top: 1rem;
-}
-
-.reviews-page {
-  display: grid;
-  gap: 1.1rem;
-  animation: google-rise 420ms ease;
-}
-
-.reviews-hero {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 1rem 1.5rem;
-  align-items: end;
-}
-
-.reviews-period {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-
-.reviews-summary-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1rem 1.25rem;
-}
-
-.reviews-stat {
-  margin: 0.15rem 0;
-  font-family: var(--font-display);
-  font-size: 2rem;
-  letter-spacing: -0.04em;
-  line-height: 1;
-}
-
-.reviews-stat span {
-  font-size: 1rem;
-  color: var(--ink-soft);
-}
-
-.reviews-list {
-  list-style: none;
-  margin: 0.75rem 0 0;
-  padding: 0;
-  display: grid;
-  gap: 0.75rem;
-}
-
-.review-row {
-  padding: 0.95rem 1rem;
-  border-radius: 1rem;
-  border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.58);
-  animation: google-rise 360ms ease;
-}
-
-.review-row-top {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.55rem 0.85rem;
-  align-items: center;
-  margin-bottom: 0.35rem;
-}
-
-.review-source {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.15rem 0.5rem;
-  border-radius: 999px;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  background: rgba(12, 31, 28, 0.08);
-}
-
-.review-source.is-google {
-  background: rgba(214, 255, 63, 0.45);
-  color: var(--accent-ink);
-}
-
-.review-stars {
-  color: var(--teal);
-  letter-spacing: 0.08em;
-}
-
-.review-comment {
-  margin: 0.35rem 0 0.55rem;
-}
-
-.review-reply {
-  margin: 0.55rem 0;
-  padding: 0.65rem 0.75rem;
-  border-radius: 0.75rem;
-  background: rgba(183, 228, 214, 0.35);
-  border: 1px solid rgba(31, 122, 104, 0.18);
-}
-
-.review-reply .field-label {
-  display: block;
-  margin-bottom: 0.25rem;
-}
-
-.reviews-empty {
-  display: grid;
-  gap: 0.75rem;
-  justify-items: start;
 }
 
 .qb-page .qb-page-hero {
@@ -6229,37 +5991,6 @@ textarea.field-control {
   animation: qb-rise 420ms ease;
 }
 
-@keyframes google-rise {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes google-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes google-sheet-up {
-  from {
-    opacity: 0;
-    transform: translateY(18px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 @keyframes qb-rise {
   from {
     opacity: 0;
@@ -6283,12 +6014,6 @@ textarea.field-control {
   }
 }
 
-@media (max-width: 900px) {
-  .reviews-summary-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
 @media (max-width: 720px) {
   .integrations-tab .integration-hero,
   .qb-panel .integration-hero {
@@ -6298,29 +6023,9 @@ textarea.field-control {
   .qb-sync-stats {
     grid-template-columns: 1fr;
   }
-
-  .google-search-row {
-    grid-template-columns: 1fr;
-  }
-
-  .google-sheet-backdrop {
-    place-items: end stretch;
-    padding: 0;
-  }
-
-  .google-sheet {
-    width: 100%;
-    border-radius: calc(var(--radius) + 4px) calc(var(--radius) + 4px) 0 0;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .google-card,
-  .reviews-page,
-  .review-row,
-  .google-sheet,
-  .google-sheet-backdrop,
-  .google-listing,
   .qb-page .qb-page-hero,
   .qb-orb,
   .qb-panel,

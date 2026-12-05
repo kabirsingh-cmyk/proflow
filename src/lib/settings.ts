@@ -60,7 +60,6 @@ export type WorkspaceSettings = {
   // Contact form
   contactFormEnabled: boolean;
   contactFormSlug: string;
-  contactFormShowGoogleReviews: boolean;
   contactFormButtonColor: string;
   contactFormServicesShown: number;
   contactFormServicesTotal: number;
@@ -76,7 +75,6 @@ export type WorkspaceSettings = {
   showOverdueToCustomers: boolean;
   requireRatingBeforePay: boolean;
   tipMode: TipMode;
-  askGoogleReview: boolean;
 
   // Quote terms
   quoteTerms: string;
@@ -170,7 +168,6 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
 
   contactFormEnabled: false,
   contactFormSlug: "greenline-crew",
-  contactFormShowGoogleReviews: false,
   contactFormButtonColor: "#18181B",
   contactFormServicesShown: 5,
   contactFormServicesTotal: 6,
@@ -185,7 +182,6 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
   showOverdueToCustomers: false,
   requireRatingBeforePay: false,
   tipMode: "suggested",
-  askGoogleReview: false,
 
   quoteTerms:
     "This quote is valid for 30 days. Work begins after written acceptance. Customer is responsible for site access and any required permits unless otherwise noted.",

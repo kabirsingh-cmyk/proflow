@@ -55,7 +55,6 @@ type InvoiceFields = {
   showOverdueToCustomers: boolean;
   requireRatingBeforePay: boolean;
   tipMode: TipMode;
-  askGoogleReview: boolean;
 };
 
 function businessFromSettings(settings: WorkspaceSettings): BusinessFields {
@@ -80,7 +79,6 @@ function invoiceFromSettings(settings: WorkspaceSettings): InvoiceFields {
     showOverdueToCustomers: settings.showOverdueToCustomers,
     requireRatingBeforePay: settings.requireRatingBeforePay,
     tipMode: settings.tipMode,
-    askGoogleReview: settings.askGoogleReview,
   };
 }
 
@@ -228,7 +226,7 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
           }
         >
           <p className="body-copy">
-            Your customers stay yours. Connect accounting, reviews, and a virtual
+            Your customers stay yours. Connect accounting and a virtual
             receptionist when those slices ship — this page is your workspace
             identity and defaults.
           </p>
@@ -504,19 +502,6 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
         />
         {settings.contactFormEnabled ? (
           <>
-            <ToggleRow
-              label="Show Google reviews"
-              description="Star rating and a featured review at the top of the form."
-              checked={settings.contactFormShowGoogleReviews}
-              onChange={(contactFormShowGoogleReviews) => {
-                saveSettings({ contactFormShowGoogleReviews });
-                flash(
-                  contactFormShowGoogleReviews
-                    ? "Google reviews show on your form"
-                    : "Google reviews hidden from your form",
-                );
-              }}
-            />
             <p className="body-copy">
               {settings.contactFormServicesShown} of {settings.contactFormServicesTotal}{" "}
               services show ·{" "}
@@ -709,18 +694,13 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
             patchInvoice({ showOverdueToCustomers })
           }
         />
-        <div className="subhead">Reviews</div>
+        <div className="subhead">Service ratings</div>
         <ToggleRow
           label="Require service rating before paying"
           checked={invoice.requireRatingBeforePay}
           onChange={(requireRatingBeforePay) =>
             patchInvoice({ requireRatingBeforePay })
           }
-        />
-        <ToggleRow
-          label="Ask happy customers for a Google review"
-          checked={invoice.askGoogleReview}
-          onChange={(askGoogleReview) => patchInvoice({ askGoogleReview })}
         />
         <Field label="Tips">
           <SelectInput

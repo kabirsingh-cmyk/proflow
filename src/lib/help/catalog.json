@@ -498,11 +498,6 @@
           "slug": "billing/service-ratings",
           "title": "Service ratings",
           "description": "How customers rate your service \u2014 on their service report and on the screen in front of an invoice"
-        },
-        {
-          "slug": "billing/google-reviews",
-          "title": "Google reviews",
-          "description": "Connect your Google Business Profile, ask happy customers for a Google review, hear privately from unhappy ones, and read every review in one place"
         }
       ]
     },
@@ -1152,13 +1147,6 @@
       "title": "Service ratings",
       "description": "How customers rate your service \u2014 on their service report and on the screen in front of an invoice",
       "path": "content/help/billing/service-ratings.md"
-    },
-    {
-      "slug": "billing/google-reviews",
-      "section": "billing",
-      "title": "Google reviews",
-      "description": "Connect your Google Business Profile, ask happy customers for a Google review, hear privately from unhappy ones, and read every review in one place",
-      "path": "content/help/billing/google-reviews.md"
     },
     {
       "slug": "support/common-questions",

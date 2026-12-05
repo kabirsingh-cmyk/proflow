@@ -12,8 +12,6 @@ Open **Business** in the sidebar, then **Integrations**.
 
 The page opens with a short line — *Connect the tools you already use to run your business. Link an account once and Proflow keeps its customers and jobs in sync for you* — followed by a **MARKETPLACES** section with one card per marketplace. Each card carries the marketplace's logo, its name, a one-line summary of what connecting it does, and its current status.
 
-A **Reviews** section below the marketplaces holds the **Google Business Profile** card — see [Google reviews](/help/billing/google-reviews).
-
 At the bottom of the page you'll see **More integrations on the way** — a placeholder for the other tools Proflow will connect to in future. There's nothing to do with it today.
 
 > [!NOTE]
