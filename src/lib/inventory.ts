@@ -1,0 +1,1516 @@
+/** Inventory — multi-location ledger (warehouse + trucks), not a SKU spreadsheet. */
+
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import {
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
+
+export type LocationType = "warehouse" | "truck" | "online";
+
+export type InventoryLocation = {
+  id: string;
+  locationType: LocationType;
+  name: string;
+  techMemberId: string | null;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type InventoryItem = {
+  id: string;
+  sku: string;
+  name: string;
+  unit: "ea";
+  category: string;
+  costCents: number;
+  priceCents: number;
+  reorderAt: number;
+  supplierSku: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type InventoryBalance = {
+  locationId: string;
+  itemId: string;
+  qty: number;
+  updatedAt: string;
+};
+
+export type MovementType =
+  | "receive"
+  | "transfer"
+  | "adjust"
+  | "consume"
+  | "count_variance";
+
+export type InventoryMovement = {
+  id: string;
+  movementType: MovementType;
+  itemId: string;
+  fromLocationId: string | null;
+  toLocationId: string | null;
+  qty: number;
+  jobId: string | null;
+  transferId: string | null;
+  countId: string | null;
+  actorName: string;
+  note: string;
+  shortageReason: string;
+  createdAt: string;
+};
+
+export type TransferLine = {
+  itemId: string;
+  qty: number;
+};
+
+export type TransferStatus = "requested" | "fulfilled" | "cancelled";
+
+export type InventoryTransfer = {
+  id: string;
+  status: TransferStatus;
+  fromLocationId: string;
+  toLocationId: string;
+  lines: TransferLine[];
+  note: string;
+  requestedByName: string;
+  fulfilledByName: string;
+  requestedAt: string;
+  fulfilledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CountLine = {
+  itemId: string;
+  systemQty: number;
+  countedQty: number;
+};
+
+export type CountStatus = "draft" | "posted";
+
+export type InventoryCount = {
+  id: string;
+  locationId: string;
+  status: CountStatus;
+  lines: CountLine[];
+  note: string;
+  countedByName: string;
+  postedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type InventoryState = {
+  locations: InventoryLocation[];
+  items: InventoryItem[];
+  balances: InventoryBalance[];
+  movements: InventoryMovement[];
+  transfers: InventoryTransfer[];
+  counts: InventoryCount[];
+  updatedAt: string | null;
+};
+
+export const INVENTORY_STORAGE_KEY = "proflow.inventory.v1";
+export const INVENTORY_CHANGE_EVENT = "proflow-inventory-change";
+
+function id(prefix: string): string {
+  return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function createInventoryId(prefix: string): string {
+  return id(prefix);
+}
+
+function nowIso(): string {
+  return new Date().toISOString();
+}
+
+function loc(
+  partial: Omit<InventoryLocation, "createdAt" | "updatedAt" | "active"> & {
+    active?: boolean;
+    createdAt?: string;
+    updatedAt?: string;
+  },
+): InventoryLocation {
+  const t = partial.createdAt ?? "2026-12-01T16:00:00.000Z";
+  return {
+    active: partial.active ?? true,
+    createdAt: t,
+    updatedAt: partial.updatedAt ?? t,
+    ...partial,
+  };
+}
+
+function item(
+  partial: Omit<InventoryItem, "createdAt" | "updatedAt" | "unit" | "active" | "supplierSku"> & {
+    unit?: "ea";
+    active?: boolean;
+    supplierSku?: string;
+    createdAt?: string;
+    updatedAt?: string;
+  },
+): InventoryItem {
+  const t = partial.createdAt ?? "2026-12-01T16:00:00.000Z";
+  return {
+    unit: "ea",
+    active: partial.active ?? true,
+    supplierSku: partial.supplierSku ?? "",
+    createdAt: t,
+    updatedAt: partial.updatedAt ?? t,
+    ...partial,
+  };
+}
+
+function bal(
+  locationId: string,
+  itemId: string,
+  qty: number,
+): InventoryBalance {
+  return {
+    locationId,
+    itemId,
+    qty,
+    updatedAt: "2026-12-01T16:00:00.000Z",
+  };
+}
+
+export const DEFAULT_LOCATIONS: InventoryLocation[] = [
+  loc({
+    id: "loc-wh",
+    locationType: "warehouse",
+    name: "Main warehouse",
+    techMemberId: null,
+  }),
+  loc({
+    id: "loc-truck-priya",
+    locationType: "truck",
+    name: "Van 1 · Sprinter · #N-14",
+    techMemberId: "mem-priya",
+  }),
+  loc({
+    id: "loc-truck-diego",
+    locationType: "truck",
+    name: "Van 2 · ProMaster · #B-07",
+    techMemberId: "mem-diego",
+  }),
+  loc({
+    id: "loc-truck-casey",
+    locationType: "truck",
+    name: "Van 6 · Transit · #S-02",
+    techMemberId: "mem-casey",
+  }),
+];
+
+export const DEFAULT_ITEMS: InventoryItem[] = [
+  item({
+    id: "item-therm-wifi",
+    sku: "HVAC-TH-WIFI",
+    name: "Wi‑Fi thermostat",
+    category: "HVAC",
+    costCents: 8900,
+    priceCents: 18900,
+    reorderAt: 4,
+    supplierSku: "FER-T900",
+  }),
+  item({
+    id: "item-therm-std",
+    sku: "HVAC-TH-STD",
+    name: "Standard thermostat",
+    category: "HVAC",
+    costCents: 3200,
+    priceCents: 7900,
+    reorderAt: 6,
+    supplierSku: "FER-T100",
+  }),
+  item({
+    id: "item-filter-16",
+    sku: "HVAC-FLT-16",
+    name: "16×25×1 air filter",
+    category: "HVAC",
+    costCents: 450,
+    priceCents: 1800,
+    reorderAt: 24,
+    supplierSku: "SUP-F1625",
+  }),
+  item({
+    id: "item-filter-20",
+    sku: "HVAC-FLT-20",
+    name: "20×25×1 air filter",
+    category: "HVAC",
+    costCents: 520,
+    priceCents: 2000,
+    reorderAt: 18,
+    supplierSku: "SUP-F2025",
+  }),
+  item({
+    id: "item-contactor",
+    sku: "HVAC-CNT-40",
+    name: "40A contactor",
+    category: "HVAC",
+    costCents: 1800,
+    priceCents: 4500,
+    reorderAt: 6,
+    supplierSku: "JOH-C40",
+  }),
+  item({
+    id: "item-capacitor",
+    sku: "HVAC-CAP-45",
+    name: "45/5 µF dual run capacitor",
+    category: "HVAC",
+    costCents: 1400,
+    priceCents: 3800,
+    reorderAt: 8,
+    supplierSku: "JOH-CAP45",
+  }),
+  item({
+    id: "item-pvc-elbow",
+    sku: "PLB-PVC-90",
+    name: "¾″ PVC elbow 90°",
+    category: "Plumbing",
+    costCents: 85,
+    priceCents: 350,
+    reorderAt: 40,
+  }),
+  item({
+    id: "item-ball-valve",
+    sku: "PLB-BV-34",
+    name: "¾″ ball valve",
+    category: "Plumbing",
+    costCents: 620,
+    priceCents: 1800,
+    reorderAt: 12,
+  }),
+  item({
+    id: "item-pex-coupling",
+    sku: "PLB-PEX-C",
+    name: "½″ PEX coupling",
+    category: "Plumbing",
+    costCents: 95,
+    priceCents: 400,
+    reorderAt: 50,
+  }),
+  item({
+    id: "item-wire-nuts",
+    sku: "ELE-WN-R",
+    name: "Wire nut red (pack)",
+    category: "Electrical",
+    costCents: 220,
+    priceCents: 650,
+    reorderAt: 20,
+  }),
+  item({
+    id: "item-romex-stub",
+    sku: "ELE-RM-STUB",
+    name: "Romex stub kit",
+    category: "Electrical",
+    costCents: 1100,
+    priceCents: 2800,
+    reorderAt: 8,
+  }),
+  item({
+    id: "item-silicone",
+    sku: "GEN-SIL-W",
+    name: "White silicone tube",
+    category: "General",
+    costCents: 380,
+    priceCents: 1200,
+    reorderAt: 15,
+  }),
+];
+
+export const DEFAULT_BALANCES: InventoryBalance[] = [
+  bal("loc-wh", "item-therm-wifi", 12),
+  bal("loc-wh", "item-therm-std", 20),
+  bal("loc-wh", "item-filter-16", 80),
+  bal("loc-wh", "item-filter-20", 60),
+  bal("loc-wh", "item-contactor", 18),
+  bal("loc-wh", "item-capacitor", 22),
+  bal("loc-wh", "item-pvc-elbow", 120),
+  bal("loc-wh", "item-ball-valve", 36),
+  bal("loc-wh", "item-pex-coupling", 90),
+  bal("loc-wh", "item-wire-nuts", 48),
+  bal("loc-wh", "item-romex-stub", 14),
+  bal("loc-wh", "item-silicone", 30),
+  bal("loc-truck-priya", "item-therm-wifi", 2),
+  bal("loc-truck-priya", "item-filter-16", 8),
+  bal("loc-truck-priya", "item-capacitor", 3),
+  bal("loc-truck-priya", "item-silicone", 4),
+  bal("loc-truck-diego", "item-therm-std", 3),
+  bal("loc-truck-diego", "item-filter-20", 6),
+  bal("loc-truck-diego", "item-contactor", 2),
+  bal("loc-truck-diego", "item-wire-nuts", 6),
+  bal("loc-truck-casey", "item-therm-wifi", 1),
+  bal("loc-truck-casey", "item-therm-std", 2),
+  bal("loc-truck-casey", "item-filter-16", 4),
+  bal("loc-truck-casey", "item-capacitor", 2),
+];
+
+export const DEFAULT_MOVEMENTS: InventoryMovement[] = [
+  {
+    id: "mov-seed-recv-1",
+    movementType: "receive",
+    itemId: "item-therm-wifi",
+    fromLocationId: null,
+    toLocationId: "loc-wh",
+    qty: 12,
+    jobId: null,
+    transferId: null,
+    countId: null,
+    actorName: "System seed",
+    note: "Opening warehouse stock",
+    shortageReason: "",
+    createdAt: "2026-12-01T16:00:00.000Z",
+  },
+  {
+    id: "mov-seed-xfer-1",
+    movementType: "transfer",
+    itemId: "item-therm-wifi",
+    fromLocationId: "loc-wh",
+    toLocationId: "loc-truck-priya",
+    qty: 2,
+    jobId: null,
+    transferId: null,
+    countId: null,
+    actorName: "System seed",
+    note: "Load Van 1",
+    shortageReason: "",
+    createdAt: "2026-12-02T15:00:00.000Z",
+  },
+  {
+    id: "mov-seed-xfer-2",
+    movementType: "transfer",
+    itemId: "item-therm-wifi",
+    fromLocationId: "loc-wh",
+    toLocationId: "loc-truck-casey",
+    qty: 1,
+    jobId: null,
+    transferId: null,
+    countId: null,
+    actorName: "System seed",
+    note: "Load Van 6",
+    shortageReason: "",
+    createdAt: "2026-12-02T15:05:00.000Z",
+  },
+];
+
+export const DEFAULT_INVENTORY: InventoryState = {
+  locations: DEFAULT_LOCATIONS,
+  items: DEFAULT_ITEMS,
+  balances: DEFAULT_BALANCES,
+  movements: DEFAULT_MOVEMENTS,
+  transfers: [],
+  counts: [],
+  updatedAt: null,
+};
+
+const SERVER_SNAPSHOT: InventoryState = { ...DEFAULT_INVENTORY };
+
+let memoryState: InventoryState = { ...DEFAULT_INVENTORY };
+let cachedRaw: string | null = null;
+let hydratedFromRemote = false;
+let hydratePromise: Promise<void> | null = null;
+
+function cloneDefault(): InventoryState {
+  return {
+    locations: DEFAULT_LOCATIONS.map((l) => ({ ...l })),
+    items: DEFAULT_ITEMS.map((i) => ({ ...i })),
+    balances: DEFAULT_BALANCES.map((b) => ({ ...b })),
+    movements: DEFAULT_MOVEMENTS.map((m) => ({ ...m })),
+    transfers: [],
+    counts: [],
+    updatedAt: null,
+  };
+}
+
+function parseState(raw: string | null): InventoryState {
+  if (!raw) return cloneDefault();
+  try {
+    const parsed = JSON.parse(raw) as Partial<InventoryState>;
+    return {
+      locations: Array.isArray(parsed.locations)
+        ? (parsed.locations as InventoryLocation[])
+        : cloneDefault().locations,
+      items: Array.isArray(parsed.items)
+        ? (parsed.items as InventoryItem[])
+        : cloneDefault().items,
+      balances: Array.isArray(parsed.balances)
+        ? (parsed.balances as InventoryBalance[])
+        : cloneDefault().balances,
+      movements: Array.isArray(parsed.movements)
+        ? (parsed.movements as InventoryMovement[])
+        : cloneDefault().movements,
+      transfers: Array.isArray(parsed.transfers)
+        ? (parsed.transfers as InventoryTransfer[])
+        : [],
+      counts: Array.isArray(parsed.counts)
+        ? (parsed.counts as InventoryCount[])
+        : [],
+      updatedAt: parsed.updatedAt ?? null,
+    };
+  } catch {
+    return cloneDefault();
+  }
+}
+
+function readLocal(): InventoryState {
+  if (typeof window === "undefined") return memoryState;
+  const raw = window.localStorage.getItem(INVENTORY_STORAGE_KEY);
+  if (raw === cachedRaw) return memoryState;
+  cachedRaw = raw;
+  memoryState = parseState(raw);
+  return memoryState;
+}
+
+function writeLocal(next: InventoryState) {
+  memoryState = { ...next, updatedAt: nowIso() };
+  if (typeof window !== "undefined") {
+    const raw = JSON.stringify(memoryState);
+    cachedRaw = raw;
+    window.localStorage.setItem(INVENTORY_STORAGE_KEY, raw);
+    window.dispatchEvent(new Event(INVENTORY_CHANGE_EVENT));
+  }
+}
+
+export function getInventorySnapshot(): InventoryState {
+  if (typeof window === "undefined") return SERVER_SNAPSHOT;
+  return readLocal();
+}
+
+export function getServerInventorySnapshot(): InventoryState {
+  return SERVER_SNAPSHOT;
+}
+
+export function subscribeInventory(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  const handler = () => onStoreChange();
+  window.addEventListener(INVENTORY_CHANGE_EVENT, handler);
+  window.addEventListener("storage", handler);
+  const unsubWs = subscribeWorkspace(() => {
+    void ensureInventoryHydrated();
+    onStoreChange();
+  });
+  return () => {
+    window.removeEventListener(INVENTORY_CHANGE_EVENT, handler);
+    window.removeEventListener("storage", handler);
+    unsubWs();
+  };
+}
+
+/* —— Queries —— */
+
+export function qtyAt(
+  state: InventoryState,
+  locationId: string,
+  itemId: string,
+): number {
+  const row = state.balances.find(
+    (b) => b.locationId === locationId && b.itemId === itemId,
+  );
+  return row?.qty ?? 0;
+}
+
+export function totalQty(state: InventoryState, itemId: string): number {
+  return state.balances
+    .filter((b) => b.itemId === itemId)
+    .reduce((sum, b) => sum + b.qty, 0);
+}
+
+export function warehouseLocation(
+  state: InventoryState,
+): InventoryLocation | undefined {
+  return state.locations.find(
+    (l) => l.locationType === "warehouse" && l.active,
+  );
+}
+
+export function truckForMember(
+  state: InventoryState,
+  memberId: string | null | undefined,
+): InventoryLocation | undefined {
+  if (!memberId) return undefined;
+  return state.locations.find(
+    (l) =>
+      l.locationType === "truck" &&
+      l.active &&
+      l.techMemberId === memberId,
+  );
+}
+
+export function searchItems(
+  state: InventoryState,
+  query: string,
+  opts?: { activeOnly?: boolean },
+): InventoryItem[] {
+  const q = query.trim().toLowerCase();
+  let items = state.items;
+  if (opts?.activeOnly !== false) {
+    items = items.filter((i) => i.active);
+  }
+  if (!q) return [...items].sort((a, b) => a.sku.localeCompare(b.sku));
+  return items
+    .filter(
+      (i) =>
+        i.sku.toLowerCase().includes(q) ||
+        i.name.toLowerCase().includes(q) ||
+        i.category.toLowerCase().includes(q) ||
+        i.supplierSku.toLowerCase().includes(q),
+    )
+    .sort((a, b) => a.sku.localeCompare(b.sku));
+}
+
+export function lowStockItems(state: InventoryState): InventoryItem[] {
+  return state.items.filter((item) => {
+    if (!item.active || item.reorderAt <= 0) return false;
+    return totalQty(state, item.id) <= item.reorderAt;
+  });
+}
+
+export function formatMoney(cents: number): string {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+  }).format(cents / 100);
+}
+
+export function movementLabel(type: MovementType): string {
+  switch (type) {
+    case "receive":
+      return "Receive";
+    case "transfer":
+      return "Transfer";
+    case "adjust":
+      return "Adjust";
+    case "consume":
+      return "Consume";
+    case "count_variance":
+      return "Count variance";
+  }
+}
+
+/* —— Mutations (balance + ledger) —— */
+
+function setBalance(
+  balances: InventoryBalance[],
+  locationId: string,
+  itemId: string,
+  qty: number,
+): InventoryBalance[] {
+  const idx = balances.findIndex(
+    (b) => b.locationId === locationId && b.itemId === itemId,
+  );
+  const row: InventoryBalance = {
+    locationId,
+    itemId,
+    qty,
+    updatedAt: nowIso(),
+  };
+  if (idx >= 0) {
+    const next = [...balances];
+    next[idx] = row;
+    return next;
+  }
+  return [...balances, row];
+}
+
+function applyDelta(
+  balances: InventoryBalance[],
+  locationId: string,
+  itemId: string,
+  delta: number,
+): InventoryBalance[] {
+  const current = balances.find(
+    (b) => b.locationId === locationId && b.itemId === itemId,
+  )?.qty ?? 0;
+  return setBalance(balances, locationId, itemId, current + delta);
+}
+
+export type MutationResult =
+  | { ok: true; state: InventoryState }
+  | { ok: false; reason: string };
+
+export function receiveStock(opts: {
+  itemId: string;
+  toLocationId: string;
+  qty: number;
+  note?: string;
+  actorName?: string;
+}): MutationResult {
+  const state = readLocal();
+  if (opts.qty <= 0) return { ok: false, reason: "Qty must be positive" };
+  const itemRow = state.items.find((i) => i.id === opts.itemId);
+  if (!itemRow) return { ok: false, reason: "Item not found" };
+  const locRow = state.locations.find((l) => l.id === opts.toLocationId);
+  if (!locRow) return { ok: false, reason: "Location not found" };
+
+  const movement: InventoryMovement = {
+    id: createInventoryId("mov"),
+    movementType: "receive",
+    itemId: opts.itemId,
+    fromLocationId: null,
+    toLocationId: opts.toLocationId,
+    qty: opts.qty,
+    jobId: null,
+    transferId: null,
+    countId: null,
+    actorName: opts.actorName || "Ops",
+    note: opts.note || "",
+    shortageReason: "",
+    createdAt: nowIso(),
+  };
+
+  const next: InventoryState = {
+    ...state,
+    balances: applyDelta(
+      state.balances,
+      opts.toLocationId,
+      opts.itemId,
+      opts.qty,
+    ),
+    movements: [movement, ...state.movements],
+  };
+  writeLocal(next);
+  void persistRemote(next, { movements: [movement] });
+  return { ok: true, state: next };
+}
+
+export function adjustStock(opts: {
+  itemId: string;
+  locationId: string;
+  /** Signed delta: + add, − remove. */
+  delta: number;
+  note: string;
+  shortageReason?: string;
+  actorName?: string;
+}): MutationResult {
+  const state = readLocal();
+  if (opts.delta === 0) return { ok: false, reason: "Delta cannot be zero" };
+  if (!opts.note.trim()) return { ok: false, reason: "Note is required" };
+  const itemRow = state.items.find((i) => i.id === opts.itemId);
+  if (!itemRow) return { ok: false, reason: "Item not found" };
+  const locRow = state.locations.find((l) => l.id === opts.locationId);
+  if (!locRow) return { ok: false, reason: "Location not found" };
+
+  const current = qtyAt(state, opts.locationId, opts.itemId);
+  const nextQty = current + opts.delta;
+  if (nextQty < 0 && !opts.shortageReason?.trim()) {
+    return {
+      ok: false,
+      reason: "Shortage override requires a reason (no silent negative)",
+    };
+  }
+
+  const qty = Math.abs(opts.delta);
+  const movement: InventoryMovement = {
+    id: createInventoryId("mov"),
+    movementType: "adjust",
+    itemId: opts.itemId,
+    fromLocationId: opts.delta < 0 ? opts.locationId : null,
+    toLocationId: opts.delta > 0 ? opts.locationId : null,
+    qty,
+    jobId: null,
+    transferId: null,
+    countId: null,
+    actorName: opts.actorName || "Ops",
+    note: opts.note.trim(),
+    shortageReason: nextQty < 0 ? (opts.shortageReason || "").trim() : "",
+    createdAt: nowIso(),
+  };
+
+  const next: InventoryState = {
+    ...state,
+    balances: setBalance(state.balances, opts.locationId, opts.itemId, nextQty),
+    movements: [movement, ...state.movements],
+  };
+  writeLocal(next);
+  void persistRemote(next, { movements: [movement] });
+  return { ok: true, state: next };
+}
+
+export function requestTransfer(opts: {
+  fromLocationId: string;
+  toLocationId: string;
+  lines: TransferLine[];
+  note?: string;
+  requestedByName?: string;
+}): MutationResult {
+  const state = readLocal();
+  if (opts.fromLocationId === opts.toLocationId) {
+    return { ok: false, reason: "From and to must differ" };
+  }
+  const lines = opts.lines.filter((l) => l.qty > 0);
+  if (!lines.length) return { ok: false, reason: "Add at least one line" };
+
+  const transfer: InventoryTransfer = {
+    id: createInventoryId("xfer"),
+    status: "requested",
+    fromLocationId: opts.fromLocationId,
+    toLocationId: opts.toLocationId,
+    lines,
+    note: opts.note || "",
+    requestedByName: opts.requestedByName || "Ops",
+    fulfilledByName: "",
+    requestedAt: nowIso(),
+    fulfilledAt: null,
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+  };
+
+  const next: InventoryState = {
+    ...state,
+    transfers: [transfer, ...state.transfers],
+  };
+  writeLocal(next);
+  void persistRemote(next, { transfers: [transfer] });
+  return { ok: true, state: next };
+}
+
+export function fulfillTransfer(
+  transferId: string,
+  opts?: { fulfilledByName?: string; shortageReason?: string },
+): MutationResult {
+  const state = readLocal();
+  const transfer = state.transfers.find((t) => t.id === transferId);
+  if (!transfer) return { ok: false, reason: "Transfer not found" };
+  if (transfer.status !== "requested") {
+    return { ok: false, reason: "Transfer is not open" };
+  }
+
+  let balances = [...state.balances];
+  const movements: InventoryMovement[] = [];
+
+  for (const line of transfer.lines) {
+    const available = qtyAt(
+      { ...state, balances },
+      transfer.fromLocationId,
+      line.itemId,
+    );
+    if (available < line.qty && !opts?.shortageReason?.trim()) {
+      const itemRow = state.items.find((i) => i.id === line.itemId);
+      return {
+        ok: false,
+        reason: `Shortage on ${itemRow?.sku || line.itemId}: have ${available}, need ${line.qty}. Provide a shortage reason to override.`,
+      };
+    }
+    balances = applyDelta(
+      balances,
+      transfer.fromLocationId,
+      line.itemId,
+      -line.qty,
+    );
+    balances = applyDelta(
+      balances,
+      transfer.toLocationId,
+      line.itemId,
+      line.qty,
+    );
+    movements.push({
+      id: createInventoryId("mov"),
+      movementType: "transfer",
+      itemId: line.itemId,
+      fromLocationId: transfer.fromLocationId,
+      toLocationId: transfer.toLocationId,
+      qty: line.qty,
+      jobId: null,
+      transferId: transfer.id,
+      countId: null,
+      actorName: opts?.fulfilledByName || "Ops",
+      note: transfer.note || "Transfer fulfill",
+      shortageReason:
+        available < line.qty ? (opts?.shortageReason || "").trim() : "",
+      createdAt: nowIso(),
+    });
+  }
+
+  const updated: InventoryTransfer = {
+    ...transfer,
+    status: "fulfilled",
+    fulfilledByName: opts?.fulfilledByName || "Ops",
+    fulfilledAt: nowIso(),
+    updatedAt: nowIso(),
+  };
+
+  const next: InventoryState = {
+    ...state,
+    balances,
+    movements: [...movements, ...state.movements],
+    transfers: state.transfers.map((t) =>
+      t.id === transferId ? updated : t,
+    ),
+  };
+  writeLocal(next);
+  void persistRemote(next, { movements, transfers: [updated] });
+  return { ok: true, state: next };
+}
+
+export function cancelTransfer(transferId: string): MutationResult {
+  const state = readLocal();
+  const transfer = state.transfers.find((t) => t.id === transferId);
+  if (!transfer) return { ok: false, reason: "Transfer not found" };
+  if (transfer.status !== "requested") {
+    return { ok: false, reason: "Only open requests can be cancelled" };
+  }
+  const updated: InventoryTransfer = {
+    ...transfer,
+    status: "cancelled",
+    updatedAt: nowIso(),
+  };
+  const next: InventoryState = {
+    ...state,
+    transfers: state.transfers.map((t) =>
+      t.id === transferId ? updated : t,
+    ),
+  };
+  writeLocal(next);
+  void persistRemote(next, { transfers: [updated] });
+  return { ok: true, state: next };
+}
+
+export function startCount(opts: {
+  locationId: string;
+  itemIds?: string[];
+  countedByName?: string;
+  note?: string;
+}): MutationResult {
+  const state = readLocal();
+  const locRow = state.locations.find((l) => l.id === opts.locationId);
+  if (!locRow) return { ok: false, reason: "Location not found" };
+
+  const itemIds =
+    opts.itemIds?.length
+      ? opts.itemIds
+      : state.balances
+          .filter((b) => b.locationId === opts.locationId)
+          .map((b) => b.itemId);
+
+  const unique = [...new Set(itemIds)];
+  if (!unique.length) {
+    return { ok: false, reason: "No stock lines at this location" };
+  }
+
+  const lines: CountLine[] = unique.map((itemId) => {
+    const systemQty = qtyAt(state, opts.locationId, itemId);
+    return { itemId, systemQty, countedQty: systemQty };
+  });
+
+  const count: InventoryCount = {
+    id: createInventoryId("cnt"),
+    locationId: opts.locationId,
+    status: "draft",
+    lines,
+    note: opts.note || "",
+    countedByName: opts.countedByName || "Ops",
+    postedAt: null,
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+  };
+
+  const next: InventoryState = {
+    ...state,
+    counts: [count, ...state.counts],
+  };
+  writeLocal(next);
+  void persistRemote(next, { counts: [count] });
+  return { ok: true, state: next };
+}
+
+export function updateCountLine(
+  countId: string,
+  itemId: string,
+  countedQty: number,
+): MutationResult {
+  const state = readLocal();
+  const count = state.counts.find((c) => c.id === countId);
+  if (!count) return { ok: false, reason: "Count not found" };
+  if (count.status !== "draft") {
+    return { ok: false, reason: "Count already posted" };
+  }
+  if (countedQty < 0) return { ok: false, reason: "Counted qty cannot be negative" };
+
+  const updated: InventoryCount = {
+    ...count,
+    lines: count.lines.map((line) =>
+      line.itemId === itemId ? { ...line, countedQty } : line,
+    ),
+    updatedAt: nowIso(),
+  };
+  const next: InventoryState = {
+    ...state,
+    counts: state.counts.map((c) => (c.id === countId ? updated : c)),
+  };
+  writeLocal(next);
+  return { ok: true, state: next };
+}
+
+export function postCount(
+  countId: string,
+  opts?: { note?: string },
+): MutationResult {
+  const state = readLocal();
+  const count = state.counts.find((c) => c.id === countId);
+  if (!count) return { ok: false, reason: "Count not found" };
+  if (count.status !== "draft") {
+    return { ok: false, reason: "Count already posted" };
+  }
+
+  let balances = [...state.balances];
+  const movements: InventoryMovement[] = [];
+
+  for (const line of count.lines) {
+    const variance = line.countedQty - line.systemQty;
+    if (variance === 0) continue;
+    balances = setBalance(
+      balances,
+      count.locationId,
+      line.itemId,
+      line.countedQty,
+    );
+    movements.push({
+      id: createInventoryId("mov"),
+      movementType: "count_variance",
+      itemId: line.itemId,
+      fromLocationId: variance < 0 ? count.locationId : null,
+      toLocationId: variance > 0 ? count.locationId : null,
+      qty: Math.abs(variance),
+      jobId: null,
+      transferId: null,
+      countId: count.id,
+      actorName: count.countedByName || "Ops",
+      note:
+        opts?.note ||
+        count.note ||
+        `Cycle count variance (system ${line.systemQty} → counted ${line.countedQty})`,
+      shortageReason: "",
+      createdAt: nowIso(),
+    });
+  }
+
+  const updated: InventoryCount = {
+    ...count,
+    status: "posted",
+    note: opts?.note ?? count.note,
+    postedAt: nowIso(),
+    updatedAt: nowIso(),
+  };
+
+  const next: InventoryState = {
+    ...state,
+    balances,
+    movements: [...movements, ...state.movements],
+    counts: state.counts.map((c) => (c.id === countId ? updated : c)),
+  };
+  writeLocal(next);
+  void persistRemote(next, { movements, counts: [updated] });
+  return { ok: true, state: next };
+}
+
+export type ConsumePartLine = {
+  itemId: string;
+  qty: number;
+  shortageReason?: string;
+};
+
+export type ConsumeOnJobResult =
+  | {
+      ok: true;
+      state: InventoryState;
+      invoiceLines: {
+        description: string;
+        quantity: number;
+        unitCents: number;
+      }[];
+    }
+  | { ok: false; reason: string };
+
+/**
+ * Consume parts from a location (usually tech truck) onto a job.
+ * Shortage requires an explicit reason — never silent negative.
+ */
+export function consumePartsOnJob(opts: {
+  jobId: string;
+  locationId: string;
+  lines: ConsumePartLine[];
+  actorName?: string;
+}): ConsumeOnJobResult {
+  const state = readLocal();
+  if (!opts.lines.length) {
+    return { ok: false, reason: "Pick at least one part" };
+  }
+  const locRow = state.locations.find((l) => l.id === opts.locationId);
+  if (!locRow) return { ok: false, reason: "Location not found" };
+
+  let balances = [...state.balances];
+  const movements: InventoryMovement[] = [];
+  const invoiceLines: {
+    description: string;
+    quantity: number;
+    unitCents: number;
+  }[] = [];
+
+  for (const line of opts.lines) {
+    if (line.qty <= 0) {
+      return { ok: false, reason: "Qty must be positive" };
+    }
+    const itemRow = state.items.find((i) => i.id === line.itemId);
+    if (!itemRow) {
+      return { ok: false, reason: `Item ${line.itemId} not found` };
+    }
+    const available = qtyAt({ ...state, balances }, opts.locationId, line.itemId);
+    if (available < line.qty && !line.shortageReason?.trim()) {
+      return {
+        ok: false,
+        reason: `Shortage on ${itemRow.sku}: truck has ${available}, need ${line.qty}. Enter a shortage reason to override.`,
+      };
+    }
+    balances = applyDelta(balances, opts.locationId, line.itemId, -line.qty);
+    movements.push({
+      id: createInventoryId("mov"),
+      movementType: "consume",
+      itemId: line.itemId,
+      fromLocationId: opts.locationId,
+      toLocationId: null,
+      qty: line.qty,
+      jobId: opts.jobId,
+      transferId: null,
+      countId: null,
+      actorName: opts.actorName || "Tech",
+      note: "Consumed on job complete",
+      shortageReason:
+        available < line.qty ? (line.shortageReason || "").trim() : "",
+      createdAt: nowIso(),
+    });
+    invoiceLines.push({
+      description: `Parts — ${itemRow.name} (${itemRow.sku})`,
+      quantity: line.qty,
+      unitCents: itemRow.priceCents,
+    });
+  }
+
+  const next: InventoryState = {
+    ...state,
+    balances,
+    movements: [...movements, ...state.movements],
+  };
+  writeLocal(next);
+  void persistRemote(next, { movements });
+  return { ok: true, state: next, invoiceLines };
+}
+
+export function upsertItem(partial: Partial<InventoryItem> & { id?: string }): MutationResult {
+  const state = readLocal();
+  const existing = partial.id
+    ? state.items.find((i) => i.id === partial.id)
+    : undefined;
+  const sku = (partial.sku ?? existing?.sku ?? "").trim();
+  const name = (partial.name ?? existing?.name ?? "").trim();
+  if (!sku || !name) return { ok: false, reason: "SKU and name required" };
+  if (
+    state.items.some(
+      (i) => i.sku.toLowerCase() === sku.toLowerCase() && i.id !== existing?.id,
+    )
+  ) {
+    return { ok: false, reason: "SKU already exists" };
+  }
+
+  const row: InventoryItem = {
+    id: existing?.id ?? createInventoryId("item"),
+    sku,
+    name,
+    unit: "ea",
+    category: partial.category ?? existing?.category ?? "",
+    costCents: partial.costCents ?? existing?.costCents ?? 0,
+    priceCents: partial.priceCents ?? existing?.priceCents ?? 0,
+    reorderAt: partial.reorderAt ?? existing?.reorderAt ?? 0,
+    supplierSku: partial.supplierSku ?? existing?.supplierSku ?? "",
+    active: partial.active ?? existing?.active ?? true,
+    createdAt: existing?.createdAt ?? nowIso(),
+    updatedAt: nowIso(),
+  };
+
+  const next: InventoryState = {
+    ...state,
+    items: existing
+      ? state.items.map((i) => (i.id === row.id ? row : i))
+      : [row, ...state.items],
+  };
+  writeLocal(next);
+  void persistRemote(next);
+  return { ok: true, state: next };
+}
+
+/* —— Supabase hydrate / persist —— */
+
+type Row = Record<string, unknown>;
+
+function str(v: unknown, fallback = ""): string {
+  return typeof v === "string" ? v : fallback;
+}
+function num(v: unknown, fallback = 0): number {
+  return typeof v === "number" && Number.isFinite(v) ? v : fallback;
+}
+function bool(v: unknown, fallback = false): boolean {
+  return typeof v === "boolean" ? v : fallback;
+}
+
+function locationFromRow(row: Row): InventoryLocation {
+  const type = row.location_type;
+  return {
+    id: str(row.id),
+    locationType:
+      type === "truck" || type === "online" || type === "warehouse"
+        ? type
+        : "warehouse",
+    name: str(row.name),
+    techMemberId: row.tech_member_id ? str(row.tech_member_id) : null,
+    active: bool(row.active, true),
+    createdAt: str(row.created_at, nowIso()),
+    updatedAt: str(row.updated_at, nowIso()),
+  };
+}
+
+function itemFromRow(row: Row): InventoryItem {
+  return {
+    id: str(row.id),
+    sku: str(row.sku),
+    name: str(row.name),
+    unit: "ea",
+    category: str(row.category),
+    costCents: num(row.cost_cents),
+    priceCents: num(row.price_cents),
+    reorderAt: num(row.reorder_at),
+    supplierSku: str(row.supplier_sku),
+    active: bool(row.active, true),
+    createdAt: str(row.created_at, nowIso()),
+    updatedAt: str(row.updated_at, nowIso()),
+  };
+}
+
+function locationToRow(l: InventoryLocation, orgId: string): Row {
+  return {
+    id: l.id,
+    organization_id: orgId,
+    location_type: l.locationType,
+    name: l.name,
+    tech_member_id: l.techMemberId,
+    active: l.active,
+  };
+}
+
+function itemToRow(i: InventoryItem, orgId: string): Row {
+  return {
+    id: i.id,
+    organization_id: orgId,
+    sku: i.sku,
+    name: i.name,
+    unit: i.unit,
+    category: i.category,
+    cost_cents: i.costCents,
+    price_cents: i.priceCents,
+    reorder_at: i.reorderAt,
+    supplier_sku: i.supplierSku,
+    active: i.active,
+  };
+}
+
+function balanceToRow(b: InventoryBalance, orgId: string): Row {
+  return {
+    organization_id: orgId,
+    location_id: b.locationId,
+    item_id: b.itemId,
+    qty: b.qty,
+  };
+}
+
+function movementToRow(m: InventoryMovement, orgId: string): Row {
+  return {
+    id: m.id,
+    organization_id: orgId,
+    movement_type: m.movementType,
+    item_id: m.itemId,
+    from_location_id: m.fromLocationId,
+    to_location_id: m.toLocationId,
+    qty: m.qty,
+    job_id: m.jobId,
+    transfer_id: m.transferId,
+    count_id: m.countId,
+    actor_name: m.actorName,
+    note: m.note,
+    shortage_reason: m.shortageReason,
+    created_at: m.createdAt,
+  };
+}
+
+function transferToRow(t: InventoryTransfer, orgId: string): Row {
+  return {
+    id: t.id,
+    organization_id: orgId,
+    status: t.status,
+    from_location_id: t.fromLocationId,
+    to_location_id: t.toLocationId,
+    lines: t.lines,
+    note: t.note,
+    requested_by_name: t.requestedByName,
+    fulfilled_by_name: t.fulfilledByName,
+    requested_at: t.requestedAt,
+    fulfilled_at: t.fulfilledAt,
+  };
+}
+
+function countToRow(c: InventoryCount, orgId: string): Row {
+  return {
+    id: c.id,
+    organization_id: orgId,
+    location_id: c.locationId,
+    status: c.status,
+    lines: c.lines,
+    note: c.note,
+    counted_by_name: c.countedByName,
+    posted_at: c.postedAt,
+  };
+}
+
+async function loadRemote(orgId: string): Promise<InventoryState | null> {
+  if (!isSupabaseConfigured()) return null;
+  const sb = createClient();
+  const [
+    locRes,
+    itemRes,
+    balRes,
+    movRes,
+    xferRes,
+    cntRes,
+  ] = await Promise.all([
+    sb.from("inventory_locations").select("*").eq("organization_id", orgId),
+    sb.from("inventory_items").select("*").eq("organization_id", orgId),
+    sb.from("inventory_balances").select("*").eq("organization_id", orgId),
+    sb
+      .from("inventory_movements")
+      .select("*")
+      .eq("organization_id", orgId)
+      .order("created_at", { ascending: false })
+      .limit(500),
+    sb
+      .from("inventory_transfers")
+      .select("*")
+      .eq("organization_id", orgId)
+      .order("requested_at", { ascending: false }),
+    sb
+      .from("inventory_counts")
+      .select("*")
+      .eq("organization_id", orgId)
+      .order("created_at", { ascending: false }),
+  ]);
+
+  if (
+    locRes.error ||
+    itemRes.error ||
+    balRes.error ||
+    movRes.error ||
+    xferRes.error ||
+    cntRes.error
+  ) {
+    return null;
+  }
+
+  if (!(locRes.data?.length || itemRes.data?.length)) {
+    return null;
+  }
+
+  return {
+    locations: (locRes.data ?? []).map((r) => locationFromRow(r as Row)),
+    items: (itemRes.data ?? []).map((r) => itemFromRow(r as Row)),
+    balances: (balRes.data ?? []).map((r) => ({
+      locationId: str((r as Row).location_id),
+      itemId: str((r as Row).item_id),
+      qty: num((r as Row).qty),
+      updatedAt: str((r as Row).updated_at, nowIso()),
+    })),
+    movements: (movRes.data ?? []).map((r) => {
+      const row = r as Row;
+      const mt = str(row.movement_type);
+      return {
+        id: str(row.id),
+        movementType: (
+          [
+            "receive",
+            "transfer",
+            "adjust",
+            "consume",
+            "count_variance",
+          ] as MovementType[]
+        ).includes(mt as MovementType)
+          ? (mt as MovementType)
+          : "adjust",
+        itemId: str(row.item_id),
+        fromLocationId: row.from_location_id ? str(row.from_location_id) : null,
+        toLocationId: row.to_location_id ? str(row.to_location_id) : null,
+        qty: num(row.qty),
+        jobId: row.job_id ? str(row.job_id) : null,
+        transferId: row.transfer_id ? str(row.transfer_id) : null,
+        countId: row.count_id ? str(row.count_id) : null,
+        actorName: str(row.actor_name),
+        note: str(row.note),
+        shortageReason: str(row.shortage_reason),
+        createdAt: str(row.created_at, nowIso()),
+      };
+    }),
+    transfers: (xferRes.data ?? []).map((r) => {
+      const row = r as Row;
+      const status = str(row.status);
+      return {
+        id: str(row.id),
+        status:
+          status === "fulfilled" || status === "cancelled" || status === "requested"
+            ? status
+            : "requested",
+        fromLocationId: str(row.from_location_id),
+        toLocationId: str(row.to_location_id),
+        lines: Array.isArray(row.lines) ? (row.lines as TransferLine[]) : [],
+        note: str(row.note),
+        requestedByName: str(row.requested_by_name),
+        fulfilledByName: str(row.fulfilled_by_name),
+        requestedAt: str(row.requested_at, nowIso()),
+        fulfilledAt: row.fulfilled_at ? str(row.fulfilled_at) : null,
+        createdAt: str(row.created_at, nowIso()),
+        updatedAt: str(row.updated_at, nowIso()),
+      };
+    }),
+    counts: (cntRes.data ?? []).map((r) => {
+      const row = r as Row;
+      const status = str(row.status);
+      return {
+        id: str(row.id),
+        locationId: str(row.location_id),
+        status: status === "posted" ? "posted" : "draft",
+        lines: Array.isArray(row.lines) ? (row.lines as CountLine[]) : [],
+        note: str(row.note),
+        countedByName: str(row.counted_by_name),
+        postedAt: row.posted_at ? str(row.posted_at) : null,
+        createdAt: str(row.created_at, nowIso()),
+        updatedAt: str(row.updated_at, nowIso()),
+      };
+    }),
+    updatedAt: nowIso(),
+  };
+}
+
+async function seedRemote(orgId: string): Promise<void> {
+  if (!isSupabaseConfigured()) return;
+  const sb = createClient();
+  const seed = cloneDefault();
+  await sb
+    .from("inventory_locations")
+    .upsert(
+      seed.locations.map((l) => locationToRow(l, orgId)),
+      { onConflict: "id" },
+    );
+  await sb
+    .from("inventory_items")
+    .upsert(
+      seed.items.map((i) => itemToRow(i, orgId)),
+      { onConflict: "id" },
+    );
+  await sb
+    .from("inventory_balances")
+    .upsert(
+      seed.balances.map((b) => balanceToRow(b, orgId)),
+      { onConflict: "location_id,item_id" },
+    );
+  await sb
+    .from("inventory_movements")
+    .upsert(
+      seed.movements.map((m) => movementToRow(m, orgId)),
+      { onConflict: "id" },
+    );
+}
+
+async function persistRemote(
+  state: InventoryState,
+  patch?: {
+    movements?: InventoryMovement[];
+    transfers?: InventoryTransfer[];
+    counts?: InventoryCount[];
+  },
+) {
+  const ws = getWorkspaceState();
+  if (!ws.orgId || !isSupabaseConfigured()) return;
+  const orgId = ws.orgId;
+  const sb = createClient();
+  try {
+    await Promise.all([
+      sb
+        .from("inventory_locations")
+        .upsert(
+          state.locations.map((l) => locationToRow(l, orgId)),
+          { onConflict: "id" },
+        ),
+      sb
+        .from("inventory_items")
+        .upsert(
+          state.items.map((i) => itemToRow(i, orgId)),
+          { onConflict: "id" },
+        ),
+      sb
+        .from("inventory_balances")
+        .upsert(
+          state.balances.map((b) => balanceToRow(b, orgId)),
+          { onConflict: "location_id,item_id" },
+        ),
+    ]);
+    if (patch?.movements?.length) {
+      await sb
+        .from("inventory_movements")
+        .upsert(
+          patch.movements.map((m) => movementToRow(m, orgId)),
+          { onConflict: "id" },
+        );
+    }
+    if (patch?.transfers?.length) {
+      await sb
+        .from("inventory_transfers")
+        .upsert(
+          patch.transfers.map((t) => transferToRow(t, orgId)),
+          { onConflict: "id" },
+        );
+    }
+    if (patch?.counts?.length) {
+      await sb
+        .from("inventory_counts")
+        .upsert(
+          patch.counts.map((c) => countToRow(c, orgId)),
+          { onConflict: "id" },
+        );
+    }
+  } catch {
+    // Local ledger remains source of truth for offline/demo.
+  }
+}
+
+export async function ensureInventoryHydrated(): Promise<void> {
+  if (typeof window === "undefined") return;
+  const ws = getWorkspaceState();
+  if (!ws.ready || !ws.orgId || !isSupabaseConfigured()) return;
+  if (hydratedFromRemote) return;
+  if (hydratePromise) return hydratePromise;
+
+  hydratePromise = (async () => {
+    const remote = await loadRemote(ws.orgId!);
+    if (remote) {
+      writeLocal(remote);
+      hydratedFromRemote = true;
+      return;
+    }
+    await seedRemote(ws.orgId!);
+    writeLocal(cloneDefault());
+    hydratedFromRemote = true;
+  })().finally(() => {
+    hydratePromise = null;
+  });
+
+  return hydratePromise;
+}

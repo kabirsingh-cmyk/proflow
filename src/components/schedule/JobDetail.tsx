@@ -47,6 +47,7 @@ import {
   subscribeSchedule,
 } from "@/lib/schedule";
 import {
+  createLineId,
   createOrOpenInvoiceForJob,
   formatInvoiceNumber,
   formatMoney as formatInvoiceMoney,
@@ -62,6 +63,17 @@ import {
   getTeamSnapshot,
   subscribeTeam,
 } from "@/lib/team";
+import {
+  consumePartsOnJob,
+  ensureInventoryHydrated,
+  getInventorySnapshot,
+  truckForMember,
+} from "@/lib/inventory";
+import {
+  emptyPartsDraft,
+  JobPartsPicker,
+  type JobPartsDraft,
+} from "@/components/inventory/JobPartsPicker";
 
 type TabId = "visit" | "details" | "notes";
 
@@ -103,6 +115,7 @@ export function JobDetail({ jobId }: Props) {
   const [completeOpen, setCompleteOpen] = useState(false);
   const [privateNotes, setPrivateNotes] = useState("");
   const [reportNotes, setReportNotes] = useState("");
+  const [partsDraft, setPartsDraft] = useState<JobPartsDraft>(emptyPartsDraft());
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [photosOpen, setPhotosOpen] = useState<"before" | "after" | null>(
     "before",
@@ -144,6 +157,10 @@ export function JobDetail({ jobId }: Props) {
     setReportNotes(job.customerReportNotes || "");
   }, [job?.id, job?.visitNotes, job?.internalNotes, job?.customerReportNotes]);
 
+  useEffect(() => {
+    void ensureInventoryHydrated();
+  }, []);
+
   function flash(message: string) {
     setToast(message);
     window.setTimeout(() => setToast(null), 2200);
@@ -177,20 +194,56 @@ export function JobDetail({ jobId }: Props) {
     if (!job) return;
     setPrivateNotes(job.visitNotes || job.internalNotes || "");
     setReportNotes(job.customerReportNotes || "");
+    const inv = getInventorySnapshot();
+    const truck = truckForMember(inv, job.assigneeId);
+    setPartsDraft(emptyPartsDraft(truck?.id || ""));
     setCompleteOpen(true);
     setMoreOpen(false);
   }
 
   function confirmComplete() {
     if (!job) return;
+
+    let partLines:
+      | { id: string; description: string; quantity: number; unitCents: number }[]
+      | undefined;
+
+    if (partsDraft.lines.length) {
+      if (!partsDraft.locationId) {
+        flash("Pick a parts location before completing.");
+        return;
+      }
+      const consume = consumePartsOnJob({
+        jobId: job.id,
+        locationId: partsDraft.locationId,
+        lines: partsDraft.lines.map((line) => ({
+          itemId: line.itemId,
+          qty: line.qty,
+          shortageReason: line.shortageReason,
+        })),
+        actorName: assignee?.fullName || "Tech",
+      });
+      if (!consume.ok) {
+        flash(consume.reason);
+        return;
+      }
+      partLines = consume.invoiceLines.map((line) => ({
+        id: createLineId(),
+        description: line.description,
+        quantity: line.quantity,
+        unitCents: line.unitCents,
+      }));
+    }
+
     completeVisit(job.id, {
       visitNotes: privateNotes,
       customerReportNotes: reportNotes,
     });
     setCompleteOpen(false);
+    setPartsDraft(emptyPartsDraft());
 
     if (job.kind === "job" && job.customerId) {
-      const result = createOrOpenInvoiceForJob(job.id);
+      const result = createOrOpenInvoiceForJob(job.id, { partLines });
       if (result.ok) {
         flash(
           result.created
@@ -204,7 +257,11 @@ export function JobDetail({ jobId }: Props) {
       return;
     }
 
-    flash("Visit completed.");
+    flash(
+      partLines?.length
+        ? "Visit completed · parts consumed."
+        : "Visit completed.",
+    );
   }
 
   function openLinkedInvoice() {
@@ -1114,6 +1171,14 @@ export function JobDetail({ jobId }: Props) {
               AI Assist (stub)
             </button>
 
+            {job.kind === "job" ? (
+              <JobPartsPicker
+                assigneeId={job.assigneeId}
+                value={partsDraft}
+                onChange={setPartsDraft}
+              />
+            ) : null}
+
             <div className="visit-report-preview">
               <p className="section-kicker">What {firstName} will see</p>
               <p className="field-hint">
@@ -1137,7 +1202,10 @@ export function JobDetail({ jobId }: Props) {
             {canInvoice ? (
               <p className="visit-complete-invoice-hint">
                 Next: draft invoice with on-site labor
-                {chargeTotal ? ` + ${formatMoney(Math.abs(chargeTotal))} charges` : ""}{" "}
+                {chargeTotal ? ` + ${formatMoney(Math.abs(chargeTotal))} charges` : ""}
+                {partsDraft.lines.length
+                  ? ` + ${partsDraft.lines.length} part line${partsDraft.lines.length === 1 ? "" : "s"}`
+                  : ""}{" "}
                 → {customerName}
                 {site ? ` · ${siteLabel(site)}` : ""}.
               </p>

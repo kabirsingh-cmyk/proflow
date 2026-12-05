@@ -638,12 +638,35 @@ export type CreateOrOpenInvoiceResult = {
   reason?: string;
 };
 
+function withPartLines(
+  invoice: Invoice,
+  partLines?: InvoiceLineItem[],
+): Invoice {
+  if (!partLines?.length) return invoice;
+  const cleaned = partLines
+    .filter((line) => line.quantity > 0)
+    .map((line) => ({
+      ...line,
+      id: line.id || createLineId(),
+    }));
+  if (!cleaned.length) return invoice;
+  return {
+    ...invoice,
+    lineItems: [...invoice.lineItems, ...cleaned].filter(
+      (line) => line.description.trim() || line.unitCents !== 0,
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 /**
  * After visit Complete (or reopen): find the linked invoice or draft one from
  * labor + visit charges, linked to job + customer/site.
+ * Optional partLines (from inventory consume) are appended.
  */
 export function createOrOpenInvoiceForJob(
   jobId: string,
+  opts?: { partLines?: InvoiceLineItem[] },
 ): CreateOrOpenInvoiceResult {
   const job = getJob(jobId);
   if (!job) {
@@ -680,10 +703,16 @@ export function createOrOpenInvoiceForJob(
   }
 
   const { invoices } = getInvoicesSnapshot();
+  const partLines = opts?.partLines;
 
   if (job.invoiceId) {
     const linked = invoices.find((item) => item.id === job.invoiceId);
     if (linked && linked.status !== "void") {
+      if (partLines?.length) {
+        const updated = withPartLines(linked, partLines);
+        upsertInvoice(updated);
+        return { invoice: updated, created: false, ok: true };
+      }
       return { invoice: linked, created: false, ok: true };
     }
   }
@@ -695,6 +724,11 @@ export function createOrOpenInvoiceForJob(
     if (job.invoiceId !== byJob.id) {
       upsertJob({ ...job, invoiceId: byJob.id });
     }
+    if (partLines?.length) {
+      const updated = withPartLines(byJob, partLines);
+      upsertInvoice(updated);
+      return { invoice: updated, created: false, ok: true };
+    }
     return { invoice: byJob, created: false, ok: true };
   }
 
@@ -704,15 +738,18 @@ export function createOrOpenInvoiceForJob(
     .filter(Boolean)
     .filter((value, index, all) => all.indexOf(value) === index)
     .join("\n");
-  const invoice = emptyInvoice({
-    number,
-    customerId: job.customerId,
-    siteId: job.siteId,
-    jobId: job.id,
-    lineItems: buildInvoiceLinesFromJob(job),
-    notes: privateNotes,
-    memo: job.customerReportNotes || "",
-  });
+  const invoice = withPartLines(
+    emptyInvoice({
+      number,
+      customerId: job.customerId,
+      siteId: job.siteId,
+      jobId: job.id,
+      lineItems: buildInvoiceLinesFromJob(job),
+      notes: privateNotes,
+      memo: job.customerReportNotes || "",
+    }),
+    partLines,
+  );
   upsertInvoice(invoice);
   upsertJob({ ...getJob(jobId)!, invoiceId: invoice.id });
   return { invoice, created: true, ok: true };
