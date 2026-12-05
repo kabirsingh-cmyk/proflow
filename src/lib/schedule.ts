@@ -131,7 +131,7 @@ export type Job = {
   recurrence: RecurrenceKind;
   /** Manual stop order within the day (lower = earlier). */
   sortOrder: number;
-  /** Drive-time estimate minutes — stub for optimize later. */
+  /** Drive-time estimate minutes — filled by optimize when available. */
   driveMinutes: number | null;
   /** Job pin for day/dispatch map (from site / Places). */
   lat: number | null;
@@ -2100,41 +2100,140 @@ export function chargesTotalCents(job: Job): number {
 export function reorderJobsOnDay(
   date: string,
   orderedIds: string[],
+  opts?: {
+    /** Optional drive-minute estimates keyed by job id (from optimize). */
+    driveMinutesById?: Record<string, number | null>;
+  },
 ): ScheduleState {
   const state = readStorage();
   const orderMap = new Map(orderedIds.map((jobId, index) => [jobId, (index + 1) * 10]));
   const now = new Date().toISOString();
+  const driveMap = opts?.driveMinutesById || null;
   const jobs = state.jobs.map((job) => {
     if (job.date !== date || !orderMap.has(job.id)) return job;
-    return {
+    const next: Job = {
       ...job,
       sortOrder: orderMap.get(job.id)!,
+      updatedAt: now,
+    };
+    if (driveMap && Object.prototype.hasOwnProperty.call(driveMap, job.id)) {
+      next.driveMinutes = driveMap[job.id] ?? null;
+    }
+    return next;
+  });
+  return writeStorage({ ...state, jobs });
+}
+
+/** Same calendar day + same crew/solo/unassigned lane. */
+export function sameRouteLane(a: Job, b: Job): boolean {
+  if (a.date !== b.date) return false;
+  if (a.crewId || b.crewId) return a.crewId === b.crewId;
+  return (a.assigneeId || null) === (b.assigneeId || null);
+}
+
+export function jobsOnRouteLane(
+  jobs: Job[],
+  seed: Pick<Job, "date" | "crewId" | "assigneeId">,
+): Job[] {
+  return jobs
+    .filter((item) => {
+      if (item.date !== seed.date) return false;
+      if (isGhostStatus(item.status)) return false;
+      if (seed.crewId) return item.crewId === seed.crewId;
+      if (seed.assigneeId) {
+        return !item.crewId && item.assigneeId === seed.assigneeId;
+      }
+      return !item.crewId && !item.assigneeId;
+    })
+    .sort(compareJobs);
+}
+
+export function moveJobInDay(jobId: string, direction: -1 | 1): ScheduleState {
+  return moveJobInLane(jobId, direction);
+}
+
+/** Reorder within the job's crew/solo/unassigned lane only. */
+export function moveJobInLane(jobId: string, direction: -1 | 1): ScheduleState {
+  const state = readStorage();
+  const job = state.jobs.find((item) => item.id === jobId);
+  if (!job) return state;
+  const laneJobs = jobsOnRouteLane(state.jobs, job);
+  const index = laneJobs.findIndex((item) => item.id === jobId);
+  const swapWith = index + direction;
+  if (index < 0 || swapWith < 0 || swapWith >= laneJobs.length) return state;
+  const ids = laneJobs.map((item) => item.id);
+  const tmp = ids[index]!;
+  ids[index] = ids[swapWith]!;
+  ids[swapWith] = tmp;
+  return reorderJobsOnDay(job.date, ids);
+}
+
+/**
+ * Remove a stop from the tech/crew route without deleting the job.
+ * Non-service stops are deleted (they only exist on the route).
+ */
+export function removeJobFromRoute(jobId: string): ScheduleState {
+  const state = readStorage();
+  const job = state.jobs.find((item) => item.id === jobId);
+  if (!job) return state;
+  if (job.kind === "stop") {
+    return deleteJob(jobId);
+  }
+  const now = new Date().toISOString();
+  const jobs = state.jobs.map((item) => {
+    if (item.id !== jobId) return item;
+    return {
+      ...item,
+      crewId: null,
+      assigneeId: null,
       updatedAt: now,
     };
   });
   return writeStorage({ ...state, jobs });
 }
 
-export function moveJobInDay(jobId: string, direction: -1 | 1): ScheduleState {
+/** Assign existing jobs onto a crew or solo route for a day. */
+export function addJobsToRoute(
+  jobIds: string[],
+  opts: {
+    date: string;
+    crewId?: string | null;
+    assigneeId?: string | null;
+  },
+): ScheduleState {
   const state = readStorage();
-  const job = state.jobs.find((item) => item.id === jobId);
-  if (!job) return state;
-  const dayJobs = state.jobs
-    .filter(
-      (item) =>
-        item.date === job.date &&
-        item.status !== "cancelled" &&
-        item.status !== "rescheduled",
-    )
-    .sort(compareJobs);
-  const index = dayJobs.findIndex((item) => item.id === jobId);
-  const swapWith = index + direction;
-  if (index < 0 || swapWith < 0 || swapWith >= dayJobs.length) return state;
-  const ids = dayJobs.map((item) => item.id);
-  const tmp = ids[index];
-  ids[index] = ids[swapWith];
-  ids[swapWith] = tmp;
-  return reorderJobsOnDay(job.date, ids);
+  const now = new Date().toISOString();
+  const idSet = new Set(jobIds);
+  const mode =
+    opts.assigneeId && !opts.crewId
+      ? "solo"
+      : opts.crewId
+        ? "crew"
+        : "unassign";
+  let appendOrder = nextSortOrderForDate(opts.date, state.jobs);
+  const jobs = state.jobs.map((job) => {
+    if (!idSet.has(job.id)) return job;
+    const sortOrder = appendOrder;
+    appendOrder += 10;
+    return {
+      ...job,
+      date: opts.date,
+      crewId: mode === "solo" || mode === "unassign" ? null : opts.crewId || null,
+      assigneeId:
+        mode === "unassign"
+          ? null
+          : mode === "solo"
+            ? opts.assigneeId || null
+            : opts.assigneeId !== undefined
+              ? opts.assigneeId
+              : job.assigneeId,
+      onDemand: false,
+      status: job.status === "done" ? job.status : ("scheduled" as JobStatus),
+      sortOrder,
+      updatedAt: now,
+    };
+  });
+  return writeStorage({ ...state, jobs });
 }
 
 export function compareJobs(a: Job, b: Job): number {
@@ -2657,10 +2756,13 @@ export function createNonServiceStop(input: {
   date: string;
   startTime?: string;
   crewId?: string | null;
+  assigneeId?: string | null;
   lat?: number | null;
   lng?: number | null;
 }): Job {
   const startTime = input.startTime || "12:00";
+  const crewId = input.crewId || null;
+  const assigneeId = crewId ? input.assigneeId || null : input.assigneeId || null;
   const job = emptyJob({
     kind: "stop",
     title: input.title.trim() || "Stop",
@@ -2668,8 +2770,9 @@ export function createNonServiceStop(input: {
     durationMinutes: Math.max(5, input.durationMinutes || 30),
     date: input.date,
     startTime,
-    crewId: input.crewId || null,
-    sortOrder: sortOrderForStartTime(input.date, startTime),
+    crewId,
+    assigneeId: crewId ? assigneeId : assigneeId,
+    sortOrder: nextSortOrderForDate(input.date),
     service: "",
     customerId: null,
     siteId: null,

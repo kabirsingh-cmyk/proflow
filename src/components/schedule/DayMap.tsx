@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Job } from "@/lib/schedule";
-import { isGhostStatus } from "@/lib/schedule";
+import { compareJobs, isGhostStatus } from "@/lib/schedule";
 
 type Pin = {
   id: string;
@@ -340,6 +340,8 @@ export function pinsFromJobs(
       (job) =>
         !isGhostStatus(job.status) && job.lat != null && job.lng != null,
     )
+    .slice()
+    .sort(compareJobs)
     .map((job, index) => ({
       id: job.id,
       label: labelFor(job),

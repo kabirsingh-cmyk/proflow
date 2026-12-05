@@ -34,6 +34,8 @@ type Props = {
   /** Dispatch board: open assign / rebalance for this stop. */
   onAssign?: () => void;
   assignLabel?: string;
+  /** Remove from this tech/crew route without deleting the job (stops are deleted). */
+  onRemoveFromRoute?: () => void;
 };
 
 export function JobCard({
@@ -52,6 +54,7 @@ export function JobCard({
   onComplete,
   onAssign,
   assignLabel = "Assign",
+  onRemoveFromRoute,
 }: Props) {
   const site = customer?.sites.find((item) => item.id === job.siteId);
   const customerLabel =
@@ -87,13 +90,16 @@ export function JobCard({
       job.status === "in_progress" ||
       job.status === "paused");
   const canAssign = Boolean(onAssign) && !ghost && job.status !== "done";
+  const canRemoveFromRoute =
+    Boolean(onRemoveFromRoute) && !ghost && job.status !== "done";
   const hasStatusActions =
     canAssign ||
     canEnRoute ||
     canStart ||
     canPause ||
     canResume ||
-    canComplete;
+    canComplete ||
+    canRemoveFromRoute;
   const isLive =
     job.status === "in_progress" || job.status === "paused";
 
@@ -233,6 +239,20 @@ export function JobCard({
             <Link href={`/schedule/${job.id}`} className="btn btn-ghost btn-tiny">
               Open
             </Link>
+            {canRemoveFromRoute ? (
+              <button
+                type="button"
+                className="btn btn-ghost btn-tiny"
+                onClick={onRemoveFromRoute}
+                title={
+                  job.kind === "stop"
+                    ? "Delete stop"
+                    : "Remove from route (keeps job)"
+                }
+              >
+                Remove
+              </button>
+            ) : null}
           </div>
           {(onMoveUp || onMoveDown) && !ghost ? (
             <div className="job-card-reorder">

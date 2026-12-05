@@ -2,9 +2,11 @@
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
+import { AddStopSheet } from "@/components/schedule/AddStopSheet";
 import { AssignSheet } from "@/components/schedule/AssignSheet";
 import { DayMap, mapEngineHint, pinsFromJobs } from "@/components/schedule/DayMap";
 import { JobCard } from "@/components/schedule/JobCard";
+import { ReorderSheet } from "@/components/schedule/ReorderSheet";
 import {
   displayName,
   getCustomersSnapshot,
@@ -23,7 +25,9 @@ import {
   isGhostStatus,
   loadLevelLabel,
   markEnRoute,
+  moveJobInLane,
   pauseVisit,
+  removeJobFromRoute,
   resumeVisit,
   startVisit,
   type DispatchLane,
@@ -78,6 +82,10 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
   const [selected, setSelected] = useState<string[]>([]);
   const [assignJobIds, setAssignJobIds] = useState<string[] | null>(null);
   const [satellite, setSatellite] = useState(false);
+  const [routeSheet, setRouteSheet] = useState<{
+    kind: "reorder" | "add";
+    lane: DispatchLane;
+  } | null>(null);
 
   const customerById = useMemo(
     () => new Map(customers.customers.map((c) => [c.id, c])),
@@ -185,10 +193,10 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
           <p className="section-kicker">Day-of board</p>
           <h2 className="panel-title">{formatDayHeading(date)}</h2>
           <p className="page-lede dispatch-shell-lede">
-            Assign jobs to crews or solo techs, then run the visit loop on the
-            board — En route → Arrive → Pause/Resume → Complete. Shared across
-            your org when signed in (Supabase Auth + RLS). Map pins today&apos;s
-            geocoded stops; live tech GPS / ETA is a later layer.
+            Assign jobs to crews or solo techs, build each lane&apos;s day
+            itinerary (reorder / optimize / add stop), then run the visit loop —
+            En route → Arrive → Pause/Resume → Complete. Map pins follow stop
+            order; live tech GPS / ETA is a later layer.
           </p>
         </div>
         <div className="dispatch-shell-stats">
@@ -314,6 +322,11 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
             onPause={(job) => pauseVisit(job.id)}
             onResume={(job) => resumeVisit(job.id)}
             onComplete={completeFromBoard}
+            onReorderRoute={() => setRouteSheet({ kind: "reorder", lane })}
+            onAddStop={() => setRouteSheet({ kind: "add", lane })}
+            onRemoveFromRoute={(job) => removeJobFromRoute(job.id)}
+            onMoveUp={(job) => moveJobInLane(job.id, -1)}
+            onMoveDown={(job) => moveJobInLane(job.id, 1)}
           />
         ))}
       </div>
@@ -331,6 +344,42 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
             setSelected([]);
             setAssignJobIds(null);
           }}
+        />
+      ) : null}
+
+      {routeSheet?.kind === "reorder" ? (
+        <ReorderSheet
+          date={date}
+          jobs={routeSheet.lane.jobs}
+          labelFor={(job) => {
+            const customer = job.customerId
+              ? customerById.get(job.customerId)
+              : undefined;
+            return customer
+              ? `${job.title} · ${displayName(customer)}`
+              : job.title || job.address || "Stop";
+          }}
+          crew={routeSheet.lane.kind === "crew" ? routeSheet.lane.crew : null}
+          onClose={() => setRouteSheet(null)}
+        />
+      ) : null}
+      {routeSheet?.kind === "add" ? (
+        <AddStopSheet
+          date={date}
+          crewId={
+            routeSheet.lane.kind === "crew" ? routeSheet.lane.crew.id : null
+          }
+          assigneeId={
+            routeSheet.lane.kind === "solo" ? routeSheet.lane.member.id : null
+          }
+          laneLabel={
+            routeSheet.lane.kind === "crew"
+              ? routeSheet.lane.crew.name
+              : routeSheet.lane.kind === "solo"
+                ? memberDisplayName(routeSheet.lane.member)
+                : "Unassigned pool"
+          }
+          onClose={() => setRouteSheet(null)}
         />
       ) : null}
     </div>
@@ -351,6 +400,11 @@ function DispatchLaneColumn({
   onPause,
   onResume,
   onComplete,
+  onReorderRoute,
+  onAddStop,
+  onRemoveFromRoute,
+  onMoveUp,
+  onMoveDown,
 }: {
   lane: DispatchLane;
   selected: string[];
@@ -365,6 +419,11 @@ function DispatchLaneColumn({
   onPause: (job: Job) => void;
   onResume: (job: Job) => void;
   onComplete: (job: Job) => void;
+  onReorderRoute: () => void;
+  onAddStop: () => void;
+  onRemoveFromRoute: (job: Job) => void;
+  onMoveUp: (job: Job) => void;
+  onMoveDown: (job: Job) => void;
 }) {
   const uniqueConflictKeys = new Set(
     lane.conflicts.map((warning) =>
@@ -454,6 +513,25 @@ function DispatchLaneColumn({
         >
           Select lane
         </button>
+        {lane.kind !== "unassigned" ? (
+          <>
+            <button
+              type="button"
+              className="btn btn-ghost btn-tiny"
+              onClick={onReorderRoute}
+              disabled={!lane.jobs.length}
+            >
+              Reorder / Optimize
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-tiny"
+              onClick={onAddStop}
+            >
+              + Add stop
+            </button>
+          </>
+        ) : null}
       </div>
 
       <div className="crew-column-jobs">
@@ -464,7 +542,7 @@ function DispatchLaneColumn({
               : "No stops on this lane today."}
           </p>
         ) : (
-          lane.jobs.map((job) => {
+          lane.jobs.map((job, index) => {
             const jobConflicts = conflictsForJob(lane.conflicts, job.id);
             const checked = selected.includes(job.id);
             return (
@@ -499,6 +577,7 @@ function DispatchLaneColumn({
                   <JobCard
                     job={job}
                     compact
+                    stopIndex={index + 1}
                     customer={
                       job.customerId
                         ? customerById.get(job.customerId)
@@ -528,6 +607,22 @@ function DispatchLaneColumn({
                     }
                     onComplete={
                       job.kind !== "stop" ? () => onComplete(job) : undefined
+                    }
+                    onMoveUp={
+                      lane.kind !== "unassigned" && index > 0
+                        ? () => onMoveUp(job)
+                        : undefined
+                    }
+                    onMoveDown={
+                      lane.kind !== "unassigned" &&
+                      index < lane.jobs.length - 1
+                        ? () => onMoveDown(job)
+                        : undefined
+                    }
+                    onRemoveFromRoute={
+                      lane.kind !== "unassigned"
+                        ? () => onRemoveFromRoute(job)
+                        : undefined
                     }
                   />
                 </div>
