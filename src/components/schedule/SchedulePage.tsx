@@ -17,6 +17,10 @@ import {
   getServerCustomersSnapshot,
   subscribeCustomers,
 } from "@/lib/customers";
+import {
+  attachedChecklistsReady,
+  requiredChecklistBlockers,
+} from "@/lib/checklists";
 import { createOrOpenInvoiceForJob } from "@/lib/invoices";
 import {
   STATUS_LABELS,
@@ -153,6 +157,16 @@ export function SchedulePage() {
   }
 
   function completeFromBoard(job: Job) {
+    if (!attachedChecklistsReady(job.attachedChecklists)) {
+      const blockers = requiredChecklistBlockers(job.attachedChecklists);
+      window.alert(
+        blockers[0]
+          ? `Finish required checklist items on the visit first — ${blockers[0]}`
+          : "Finish required checklist items on the visit before Complete.",
+      );
+      router.push(`/schedule/${job.id}`);
+      return;
+    }
     completeVisit(job.id);
     if (job.kind === "job" && job.customerId) {
       const result = createOrOpenInvoiceForJob(job.id);

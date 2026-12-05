@@ -420,6 +420,9 @@ export function jobFromRow(row: Row): Job {
     checklistItems: Array.isArray(row.checklist_items)
       ? (row.checklist_items as Job["checklistItems"])
       : [],
+    attachedChecklists: Array.isArray(row.attached_checklists)
+      ? (row.attached_checklists as Job["attachedChecklists"])
+      : [],
     charges: Array.isArray(row.charges) ? (row.charges as Job["charges"]) : [],
     beforePhotos: Array.isArray(row.before_photos)
       ? (row.before_photos as Job["beforePhotos"])
@@ -490,6 +493,7 @@ export function jobToRow(job: Job, organizationId: string): Row {
     visit_notes: job.visitNotes,
     customer_report_notes: job.customerReportNotes,
     checklist_items: job.checklistItems,
+    attached_checklists: job.attachedChecklists ?? [],
     charges: job.charges,
     before_photos: job.beforePhotos,
     after_photos: job.afterPhotos,

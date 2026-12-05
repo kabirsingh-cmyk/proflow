@@ -1,0 +1,319 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
+import {
+  createChecklistItemId,
+  emptyTemplate,
+  emptyTemplateItem,
+  ensureChecklistsHydrated,
+  getChecklistsSnapshot,
+  getServerChecklistsSnapshot,
+  getTemplate,
+  ITEM_TYPE_LABELS,
+  subscribeChecklists,
+  upsertTemplate,
+  type ChecklistItemType,
+  type ChecklistTemplate,
+  type ChecklistTemplateItem,
+} from "@/lib/checklists";
+
+type Props = {
+  templateId?: string;
+};
+
+const TYPES: ChecklistItemType[] = ["checkbox", "number", "short_text"];
+
+export function ChecklistEditor({ templateId }: Props) {
+  const router = useRouter();
+  const state = useSyncExternalStore(
+    subscribeChecklists,
+    getChecklistsSnapshot,
+    getServerChecklistsSnapshot,
+  );
+  const hydrated = useSyncExternalStore(
+    () => () => undefined,
+    () => true,
+    () => false,
+  );
+  const isNew = !templateId || templateId === "new";
+  const existing = !isNew ? getTemplate(state, templateId) : undefined;
+
+  const [draft, setDraft] = useState<ChecklistTemplate>(() =>
+    isNew ? emptyTemplate() : emptyTemplate(),
+  );
+  const [toast, setToast] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(isNew);
+
+  useEffect(() => {
+    void ensureChecklistsHydrated();
+  }, []);
+
+  useEffect(() => {
+    if (isNew) {
+      setDraft(emptyTemplate());
+      setLoaded(true);
+      return;
+    }
+    if (!hydrated) return;
+    const found = getTemplate(state, templateId);
+    if (found) {
+      setDraft({
+        ...found,
+        items: found.items.map((item) => ({ ...item })),
+      });
+      setLoaded(true);
+    }
+  }, [isNew, templateId, hydrated, state.templates, state]);
+
+  function flash(message: string) {
+    setToast(message);
+    window.setTimeout(() => setToast(null), 2400);
+  }
+
+  function updateItem(itemId: string, patch: Partial<ChecklistTemplateItem>) {
+    setDraft((prev) => ({
+      ...prev,
+      items: prev.items.map((item) =>
+        item.id === itemId ? { ...item, ...patch } : item,
+      ),
+    }));
+  }
+
+  function addItem(type: ChecklistItemType) {
+    setDraft((prev) => ({
+      ...prev,
+      items: [
+        ...prev.items,
+        { ...emptyTemplateItem(type), id: createChecklistItemId() },
+      ],
+    }));
+  }
+
+  function removeItem(itemId: string) {
+    setDraft((prev) => ({
+      ...prev,
+      items: prev.items.filter((item) => item.id !== itemId),
+    }));
+  }
+
+  function moveItem(itemId: string, direction: -1 | 1) {
+    setDraft((prev) => {
+      const index = prev.items.findIndex((item) => item.id === itemId);
+      if (index < 0) return prev;
+      const nextIndex = index + direction;
+      if (nextIndex < 0 || nextIndex >= prev.items.length) return prev;
+      const items = prev.items.slice();
+      const [row] = items.splice(index, 1);
+      items.splice(nextIndex, 0, row!);
+      return { ...prev, items };
+    });
+  }
+
+  function onSave() {
+    const result = upsertTemplate(draft);
+    if (!result.ok) {
+      flash(result.reason);
+      return;
+    }
+    flash("Checklist saved.");
+    router.push(`/checklists/${result.template.id}`);
+  }
+
+  if (!isNew && hydrated && loaded && !existing) {
+    return (
+      <div className="profile-page settings-page checklists-page">
+        <header className="page-hero">
+          <div>
+            <p className="section-kicker">Checklists</p>
+            <h1 className="page-title">Template not found</h1>
+            <p className="page-lede">It may have been archived or removed.</p>
+          </div>
+          <Link href="/checklists" className="btn btn-ghost">
+            ← Library
+          </Link>
+        </header>
+      </div>
+    );
+  }
+
+  return (
+    <div className="profile-page settings-page checklists-page">
+      <header className="page-hero">
+        <div>
+          <p className="section-kicker">Checklists</p>
+          <h1 className="page-title">
+            {isNew ? "New template" : draft.name || "Edit template"}
+          </h1>
+          <p className="page-lede">
+            One template type — mix checkbox, number, and short text items. Works
+            for any trade.
+          </p>
+        </div>
+        <div className="hero-actions">
+          <Link href="/checklists" className="btn btn-ghost">
+            ← Library
+          </Link>
+          <button type="button" className="btn btn-primary" onClick={onSave}>
+            Save
+          </button>
+        </div>
+      </header>
+
+      <section className="panel settings-panel checklist-editor-panel">
+        <label className="field">
+          <span className="field-label">Name</span>
+          <input
+            className="field-control"
+            value={draft.name}
+            onChange={(event) =>
+              setDraft((prev) => ({ ...prev, name: event.target.value }))
+            }
+            placeholder="e.g. Visit safety closeout"
+            autoComplete="off"
+          />
+        </label>
+        <label className="field">
+          <span className="field-label">Description</span>
+          <textarea
+            className="field-control"
+            rows={2}
+            value={draft.description}
+            onChange={(event) =>
+              setDraft((prev) => ({
+                ...prev,
+                description: event.target.value,
+              }))
+            }
+            placeholder="Optional — when crews should use this"
+          />
+        </label>
+        {draft.isSeed ? (
+          <p className="field-hint">
+            Example starter — edit freely; it’s your shop’s copy now.
+          </p>
+        ) : null}
+      </section>
+
+      <section className="panel settings-panel checklist-editor-panel">
+        <header className="panel-head panel-head-spread">
+          <div>
+            <p className="section-kicker">Items</p>
+            <h2 className="panel-title">
+              {draft.items.length} question
+              {draft.items.length === 1 ? "" : "s"}
+            </h2>
+          </div>
+          <div className="panel-actions checklist-add-types">
+            {TYPES.map((type) => (
+              <button
+                key={type}
+                type="button"
+                className="btn btn-ghost btn-tiny"
+                onClick={() => addItem(type)}
+              >
+                + {ITEM_TYPE_LABELS[type]}
+              </button>
+            ))}
+          </div>
+        </header>
+
+        {draft.items.length === 0 ? (
+          <p className="field-hint">Add at least one item.</p>
+        ) : (
+          <ul className="checklist-editor-items">
+            {draft.items.map((item, index) => (
+              <li key={item.id} className="checklist-editor-item">
+                <div className="checklist-editor-item-top">
+                  <span className="checklist-editor-index">{index + 1}</span>
+                  <select
+                    className="field-control checklist-type-select"
+                    value={item.type}
+                    onChange={(event) =>
+                      updateItem(item.id, {
+                        type: event.target.value as ChecklistItemType,
+                      })
+                    }
+                    aria-label="Item type"
+                  >
+                    {TYPES.map((type) => (
+                      <option key={type} value={type}>
+                        {ITEM_TYPE_LABELS[type]}
+                      </option>
+                    ))}
+                  </select>
+                  <label className="checklist-required">
+                    <input
+                      type="checkbox"
+                      checked={item.required}
+                      onChange={(event) =>
+                        updateItem(item.id, { required: event.target.checked })
+                      }
+                    />
+                    Required
+                  </label>
+                  <div className="checklist-editor-move">
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-tiny"
+                      disabled={index === 0}
+                      onClick={() => moveItem(item.id, -1)}
+                      aria-label="Move up"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-tiny"
+                      disabled={index === draft.items.length - 1}
+                      onClick={() => moveItem(item.id, 1)}
+                      aria-label="Move down"
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-tiny"
+                      onClick={() => removeItem(item.id)}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+                <label className="field">
+                  <span className="field-label">Label</span>
+                  <input
+                    className="field-control"
+                    value={item.label}
+                    onChange={(event) =>
+                      updateItem(item.id, { label: event.target.value })
+                    }
+                    placeholder="What should the tech answer?"
+                    autoComplete="off"
+                  />
+                </label>
+                {item.type === "number" ? (
+                  <label className="field">
+                    <span className="field-label">Unit (optional)</span>
+                    <input
+                      className="field-control"
+                      value={item.unit}
+                      onChange={(event) =>
+                        updateItem(item.id, { unit: event.target.value })
+                      }
+                      placeholder="°F, ppm, ea…"
+                      autoComplete="off"
+                    />
+                  </label>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {toast ? <div className="toast">{toast}</div> : null}
+    </div>
+  );
+}
