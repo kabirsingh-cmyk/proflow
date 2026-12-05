@@ -397,6 +397,13 @@ export function jobFromRow(row: Row): Job {
         : "one_off",
     sortOrder: num(row.sort_order, 100),
     driveMinutes: typeof row.drive_minutes === "number" ? row.drive_minutes : null,
+    liveEtaMinutes:
+      typeof row.live_eta_minutes === "number" ? row.live_eta_minutes : null,
+    liveEtaUpdatedAt: iso(row.live_eta_updated_at),
+    liveEtaStatus:
+      row.live_eta_status === "ok" || row.live_eta_status === "unavailable"
+        ? row.live_eta_status
+        : null,
     lat: typeof row.lat === "number" ? row.lat : null,
     lng: typeof row.lng === "number" ? row.lng : null,
     priceCents: typeof row.price_cents === "number" ? row.price_cents : null,
@@ -466,6 +473,9 @@ export function jobToRow(job: Job, organizationId: string): Row {
     recurrence: job.recurrence,
     sort_order: job.sortOrder,
     drive_minutes: job.driveMinutes,
+    live_eta_minutes: job.liveEtaMinutes,
+    live_eta_updated_at: job.liveEtaUpdatedAt,
+    live_eta_status: job.liveEtaStatus,
     lat: job.lat,
     lng: job.lng,
     price_cents: job.priceCents,

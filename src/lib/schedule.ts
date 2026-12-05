@@ -133,6 +133,15 @@ export type Job = {
   sortOrder: number;
   /** Drive-time estimate minutes — filled by optimize when available. */
   driveMinutes: number | null;
+  /**
+   * Live En route ETA minutes from tech browser geolocation → Routes.
+   * Cleared when status leaves en_route.
+   */
+  liveEtaMinutes: number | null;
+  /** ISO timestamp of last live ETA refresh. */
+  liveEtaUpdatedAt: string | null;
+  /** ok when Routes returned an ETA; unavailable when geo/key/HTTPS fails. */
+  liveEtaStatus: "ok" | "unavailable" | null;
   /** Job pin for day/dispatch map (from site / Places). */
   lat: number | null;
   lng: number | null;
@@ -351,6 +360,24 @@ export function formatDuration(minutes: number): string {
   return m ? `${h}h ${m}m` : `${h}h`;
 }
 
+/** Board / visit label for live En route ETA. */
+export function formatLiveEta(job: Pick<
+  Job,
+  "status" | "liveEtaMinutes" | "liveEtaStatus" | "liveEtaUpdatedAt"
+>): string | null {
+  if (job.status !== "en_route") return null;
+  if (job.liveEtaStatus === "unavailable") return "location unavailable";
+  if (
+    job.liveEtaStatus === "ok" &&
+    typeof job.liveEtaMinutes === "number" &&
+    Number.isFinite(job.liveEtaMinutes)
+  ) {
+    const mins = Math.max(0, Math.round(job.liveEtaMinutes));
+    return mins <= 0 ? "ETA now" : `ETA ${mins} min`;
+  }
+  return "ETA updating…";
+}
+
 export function mapsUrlForSite(site: Site | null | undefined): string | null {
   if (!site) return null;
   const q = [site.line1, site.line2, site.city, site.state, site.zip]
@@ -391,6 +418,9 @@ export function emptyJob(partial?: Partial<Job>): Job {
     recurrence: "one_off",
     sortOrder: 100,
     driveMinutes: null,
+    liveEtaMinutes: null,
+    liveEtaUpdatedAt: null,
+    liveEtaStatus: null,
     lat: null,
     lng: null,
     priceCents: null,
@@ -1649,6 +1679,14 @@ function migrateJob(raw: Record<string, unknown>): Job | null {
       typeof raw.sortOrder === "number" ? raw.sortOrder : 100,
     driveMinutes:
       typeof raw.driveMinutes === "number" ? raw.driveMinutes : null,
+    liveEtaMinutes:
+      typeof raw.liveEtaMinutes === "number" ? raw.liveEtaMinutes : null,
+    liveEtaUpdatedAt:
+      typeof raw.liveEtaUpdatedAt === "string" ? raw.liveEtaUpdatedAt : null,
+    liveEtaStatus:
+      raw.liveEtaStatus === "ok" || raw.liveEtaStatus === "unavailable"
+        ? raw.liveEtaStatus
+        : null,
     lat,
     lng,
     priceCents:
@@ -1860,14 +1898,28 @@ export function getJob(jobId: string): Job | undefined {
   return readStorage().jobs.find((job) => job.id === jobId);
 }
 
+function clearedLiveEtaFields(): Pick<
+  Job,
+  "liveEtaMinutes" | "liveEtaUpdatedAt" | "liveEtaStatus"
+> {
+  return {
+    liveEtaMinutes: null,
+    liveEtaUpdatedAt: null,
+    liveEtaStatus: null,
+  };
+}
+
 export function setJobStatus(jobId: string, status: JobStatus): ScheduleState {
   const state = readStorage();
   const nowIso = new Date().toISOString();
   const jobs = state.jobs.map((job) => {
     if (job.id !== jobId) return job;
+    const dropLiveEta =
+      status !== "en_route" ? clearedLiveEtaFields() : ({} as Partial<Job>);
     if (status === "in_progress") {
       return {
         ...job,
+        ...dropLiveEta,
         status,
         startedAt: job.startedAt || nowIso,
         pausedAt: null,
@@ -1879,6 +1931,7 @@ export function setJobStatus(jobId: string, status: JobStatus): ScheduleState {
       const elapsed = onSiteElapsedMs(job, Date.now());
       return {
         ...job,
+        ...dropLiveEta,
         status,
         onSiteAccumulatedMs: elapsed,
         startedAt: job.startedAt,
@@ -1891,6 +1944,7 @@ export function setJobStatus(jobId: string, status: JobStatus): ScheduleState {
       const elapsed = onSiteElapsedMs(job, Date.now());
       return {
         ...job,
+        ...dropLiveEta,
         status,
         onSiteAccumulatedMs: elapsed,
         pausedAt: null,
@@ -1901,6 +1955,7 @@ export function setJobStatus(jobId: string, status: JobStatus): ScheduleState {
     if (status === "scheduled" || status === "en_route") {
       return {
         ...job,
+        ...(status === "scheduled" ? dropLiveEta : {}),
         status,
         completedAt: null,
         updatedAt: nowIso,
@@ -1908,9 +1963,58 @@ export function setJobStatus(jobId: string, status: JobStatus): ScheduleState {
     }
     return {
       ...job,
+      ...dropLiveEta,
       status,
       completedAt:
         status === "cancelled" ? job.completedAt : null,
+      updatedAt: nowIso,
+    };
+  });
+  return writeStorage({ ...state, jobs });
+}
+
+/** Persist a live En route ETA refresh (tech browser → Routes). */
+export function updateJobLiveEta(
+  jobId: string,
+  patch: {
+    liveEtaMinutes: number | null;
+    liveEtaStatus: "ok" | "unavailable";
+  },
+): ScheduleState {
+  const state = readStorage();
+  const nowIso = new Date().toISOString();
+  const jobs = state.jobs.map((job) => {
+    if (job.id !== jobId) return job;
+    if (job.status !== "en_route") return job;
+    return {
+      ...job,
+      liveEtaMinutes:
+        patch.liveEtaStatus === "ok" && typeof patch.liveEtaMinutes === "number"
+          ? Math.max(0, Math.round(patch.liveEtaMinutes))
+          : null,
+      liveEtaStatus: patch.liveEtaStatus,
+      liveEtaUpdatedAt: nowIso,
+      updatedAt: nowIso,
+    };
+  });
+  return writeStorage({ ...state, jobs });
+}
+
+export function clearJobLiveEta(jobId: string): ScheduleState {
+  const state = readStorage();
+  const nowIso = new Date().toISOString();
+  const jobs = state.jobs.map((job) => {
+    if (job.id !== jobId) return job;
+    if (
+      job.liveEtaMinutes == null &&
+      job.liveEtaUpdatedAt == null &&
+      job.liveEtaStatus == null
+    ) {
+      return job;
+    }
+    return {
+      ...job,
+      ...clearedLiveEtaFields(),
       updatedAt: nowIso,
     };
   });

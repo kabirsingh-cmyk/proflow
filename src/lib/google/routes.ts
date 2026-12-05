@@ -336,3 +336,167 @@ export async function optimizeStops(
 export function isGoogleRoutesConfigured(): boolean {
   return isGooglePlacesConfigured();
 }
+
+export type LiveEtaInput = {
+  origin: { lat: number; lng: number };
+  destination: {
+    lat?: number | null;
+    lng?: number | null;
+    address?: string;
+  };
+};
+
+export type LiveEtaResult = {
+  ok: boolean;
+  mode: "routes" | "unavailable";
+  /** Whole minutes (rounded up); null when unavailable. */
+  etaMinutes: number | null;
+  duration: string | null;
+  distanceMeters: number | null;
+  message?: string;
+};
+
+/** Parse Routes API duration strings like "123s" or "1.5s". */
+export function parseDurationSeconds(duration: string | null | undefined): number | null {
+  if (!duration || typeof duration !== "string") return null;
+  const match = duration.trim().match(/^([0-9]+(?:\.[0-9]+)?)s$/i);
+  if (!match) return null;
+  const seconds = Number(match[1]);
+  return Number.isFinite(seconds) ? seconds : null;
+}
+
+export function secondsToEtaMinutes(seconds: number): number {
+  if (!Number.isFinite(seconds) || seconds <= 0) return 0;
+  return Math.max(1, Math.ceil(seconds / 60));
+}
+
+/**
+ * Live drive ETA from tech lat/lng to the next stop via Routes computeRoutes.
+ * Graceful without a server key — returns unavailable (no invented ETA).
+ */
+export async function computeLiveEta(
+  input: LiveEtaInput,
+): Promise<LiveEtaResult> {
+  const originLat = input.origin?.lat;
+  const originLng = input.origin?.lng;
+  if (
+    typeof originLat !== "number" ||
+    typeof originLng !== "number" ||
+    !Number.isFinite(originLat) ||
+    !Number.isFinite(originLng)
+  ) {
+    return {
+      ok: false,
+      mode: "unavailable",
+      etaMinutes: null,
+      duration: null,
+      distanceMeters: null,
+      message: "location unavailable",
+    };
+  }
+
+  const dest = waypointFrom(input.destination);
+  if (!dest) {
+    return {
+      ok: false,
+      mode: "unavailable",
+      etaMinutes: null,
+      duration: null,
+      distanceMeters: null,
+      message: "location unavailable",
+    };
+  }
+
+  const key = getGooglePlacesApiKey();
+  if (!key) {
+    return {
+      ok: false,
+      mode: "unavailable",
+      etaMinutes: null,
+      duration: null,
+      distanceMeters: null,
+      message: "location unavailable",
+    };
+  }
+
+  const body = {
+    origin: {
+      location: {
+        latLng: { latitude: originLat, longitude: originLng },
+      },
+    },
+    destination: dest,
+    travelMode: "DRIVE",
+    routingPreference: "TRAFFIC_AWARE",
+  };
+
+  try {
+    const res = await fetch(
+      "https://routes.googleapis.com/directions/v2:computeRoutes",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Goog-Api-Key": key,
+          "X-Goog-FieldMask": "routes.duration,routes.distanceMeters",
+        },
+        body: JSON.stringify(body),
+      },
+    );
+
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      console.warn("[routes] live ETA failed", res.status, text.slice(0, 300));
+      return {
+        ok: false,
+        mode: "unavailable",
+        etaMinutes: null,
+        duration: null,
+        distanceMeters: null,
+        message: "location unavailable",
+      };
+    }
+
+    const data = (await res.json()) as {
+      routes?: Array<{
+        duration?: string;
+        distanceMeters?: number;
+      }>;
+    };
+    const route = data.routes?.[0];
+    const duration =
+      typeof route?.duration === "string" ? route.duration : null;
+    const seconds = parseDurationSeconds(duration);
+    if (seconds == null) {
+      return {
+        ok: false,
+        mode: "unavailable",
+        etaMinutes: null,
+        duration: null,
+        distanceMeters: null,
+        message: "location unavailable",
+      };
+    }
+
+    return {
+      ok: true,
+      mode: "routes",
+      etaMinutes: secondsToEtaMinutes(seconds),
+      duration,
+      distanceMeters:
+        typeof route?.distanceMeters === "number"
+          ? route.distanceMeters
+          : null,
+    };
+  } catch (err) {
+    console.warn("[routes] live ETA error", err);
+    return {
+      ok: false,
+      mode: "unavailable",
+      etaMinutes: null,
+      duration: null,
+      distanceMeters: null,
+      message: "location unavailable",
+    };
+  }
+}

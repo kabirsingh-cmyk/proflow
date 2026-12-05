@@ -240,8 +240,8 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
               </button>
             </div>
             <p className="field-hint">
-              SMS notify stub — Text customers sheet ships with messaging. No
-              live map / ETA / GPS in this shell.
+              SMS notify stub — Text customers sheet ships with messaging. En
+              route ETA refreshes from the tech browser on the day board.
             </p>
           </div>
         ) : pool.length === 0 ? (

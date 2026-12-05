@@ -196,7 +196,7 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
             Assign jobs to crews or solo techs, build each lane&apos;s day
             itinerary (reorder / optimize / add stop), then run the visit loop —
             En route → Arrive → Pause/Resume → Complete. Map pins follow stop
-            order; live tech GPS / ETA is a later layer.
+            order; En route ETA from the tech browser shows on each card.
           </p>
         </div>
         <div className="dispatch-shell-stats">

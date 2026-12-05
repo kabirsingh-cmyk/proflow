@@ -27,6 +27,7 @@ import {
   endTime,
   formatDayHeading,
   formatDuration,
+  formatLiveEta,
   formatMoney,
   formatOnSiteClock,
   formatTime,
@@ -82,6 +83,11 @@ import {
   linesForRequest,
   markRequestFulfilledOnReturn,
 } from "@/lib/parts-requests";
+import {
+  EnRouteEtaSecureContextNote,
+  EnRouteEtaTracker,
+  LiveEtaBadge,
+} from "@/components/schedule/EnRouteEtaTracker";
 
 type TabId = "visit" | "details" | "notes";
 
@@ -485,10 +491,14 @@ export function JobDetail({ jobId }: Props) {
     null;
   const canInvoice = job.kind === "job" && Boolean(job.customerId);
 
+  const etaLabel = formatLiveEta(job);
+  const isEnRoute = job.status === "en_route";
+
   return (
     <div
       className={`profile-page settings-page visit-exec${hydrated ? " is-ready" : ""}`}
     >
+      {isEnRoute ? <EnRouteEtaTracker job={job} /> : null}
       <nav className="visit-breadcrumb" aria-label="Breadcrumb">
         <Link href="/schedule">Schedule</Link>
         <span aria-hidden>/</span>
@@ -537,7 +547,9 @@ export function JobDetail({ jobId }: Props) {
               ? `Started ${formatWallTimeIso(job.startedAt)} · est. ${formatDuration(job.durationMinutes)}`
               : isDone && job.completedAt
                 ? `Completed ${formatWallTimeIso(job.completedAt)} · ${formatOnSiteClock(elapsedMs)} on site`
-                : slotLabel}
+                : isEnRoute && etaLabel
+                  ? `${slotLabel} · ${etaLabel}`
+                  : slotLabel}
           </p>
         </div>
         <div className="hero-actions visit-exec-nav-actions">
@@ -591,6 +603,21 @@ export function JobDetail({ jobId }: Props) {
         </Link>
       </div>
 
+      {isEnRoute ? (
+        <section className="onsite-hero is-en-route" aria-live="polite">
+          <div className="onsite-hero-label">EN ROUTE</div>
+          <div className="onsite-hero-clock eta-hero-clock">
+            <LiveEtaBadge job={job} />
+          </div>
+          <p className="onsite-hero-meta">
+            Location refreshes about every 45s while this page is open.
+            Arrive when you&apos;re on site to stop tracking.
+          </p>
+          <EnRouteEtaSecureContextNote job={job} />
+          <div className="onsite-hero-pulse" aria-hidden />
+        </section>
+      ) : null}
+
       {(isWorking || isPaused) && (
         <section
           className={`onsite-hero${isPaused ? " is-paused" : " is-live"}`}
@@ -639,7 +666,7 @@ export function JobDetail({ jobId }: Props) {
                 className="btn btn-primary visit-cta-main"
                 onClick={onStart}
               >
-                Start visit
+                {isEnRoute ? "Arrive" : "Start visit"}
               </button>
               <button
                 type="button"
