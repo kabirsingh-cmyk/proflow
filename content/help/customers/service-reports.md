@@ -59,15 +59,6 @@ This is true however the rating was left. A customer who rated the service on an
 
 What you see on your side: a **rating card** on the visit, and an [update](/help/getting-started/updates#customer-ratings) in your feed carrying the stars and the customer's words.
 
-### After a very good or a poor rating
-
-If your business has connected its [Google Business Profile](/help/billing/google-reviews), the locked card can carry one more thing:
-
-* **5 stars** — a **Leave a Google review** button (and **Copy my words** if the customer wrote a comment), unless they've already tapped it on an earlier visit
-* **1–3 stars** — a private **What went wrong?** box they can send to you once. Only your team sees what they write.
-
-See [Google reviews](/help/billing/google-reviews) for details.
-
 ## Paying from the report
 
 If you turned the invoice switch on when sending, the report ends with a bill card:

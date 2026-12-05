@@ -10,7 +10,7 @@ You choose one **default** for the whole business, and you can give any customer
 
 ## Where to find the setting
 
-Click **Business** in the sidebar, then **Payments**. The **Invoice Settings** card sits in the **Invoice settings** group at the bottom of the page, below the Stripe, Venmo, Cash App and PayPal cards. It holds everything about what an invoice looks like to your customer — your payment terms, your [next invoice number](#next-invoice-number), the past-due wording switch, the [Google review request](/help/billing/google-reviews#turning-the-request-on-or-off), and your [tipping options](/help/billing/tips) — all saved together with one **Save** button.
+Click **Business** in the sidebar, then **Payments**. The **Invoice Settings** card sits in the **Invoice settings** group at the bottom of the page, below the Stripe, Venmo, Cash App and PayPal cards. It holds everything about what an invoice looks like to your customer — your payment terms, your [next invoice number](#next-invoice-number), the past-due wording switch, [service ratings](/help/billing/service-ratings), and your [tipping options](/help/billing/tips) — all saved together with one **Save** button.
 
 ![The payment settings page, with Payment settings above Invoice settings](https://mintcdn.com/lawnstarter/-H5Z6-7qiHJGJa0N/images/proflow/billing-settings/01-two-groups.png?fit=max&auto=format&n=-H5Z6-7qiHJGJa0N&q=85&s=7d9239a32f680c53efd8b238283af753)
 

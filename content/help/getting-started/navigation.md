@@ -41,8 +41,7 @@ If you own or help manage the business, a single **Business** item sits below **
 * **Materials** — the materials your crews use, with a unit and an optional price ([learn more](/help/getting-started/material-library)). Only shown to people who can edit your business profile, once the material library has reached your account
 * **Team Roster** — your people, crews, and what each role can do ([learn more](/help/team/team-roster))
 * **Payments** — how customers pay you, invoices, and payment apps like Venmo, Cash App and PayPal ([learn more](/help/billing/stripe-setup))
-* **Reviews** — your Google reviews and ratings ([learn more](/help/billing/google-reviews#the-reviews-page))
-* **Integrations** — connect your Google Business Profile ([learn more](/help/billing/google-reviews)) and, where they're turned on for your account, marketplace accounts that sync customers and jobs into Proflow ([learn more](/help/marketplace/connecting-accounts))
+* **Integrations** — connect accounting (QuickBooks) and, where they're turned on for your account, marketplace accounts that sync customers and jobs into Proflow ([learn more](/help/marketplace/connecting-accounts))
 * **Settings** — your business details, logo, scheduling, and messages ([learn more](/help/getting-started/settings))
 
 **Business** stays highlighted in the drawer on the Business page and on every screen you open from it, so you always know where you are. On a computer, the trail at the top of those screens starts at **Business** — for example **Business › Payments** — so one click takes you back to the list.

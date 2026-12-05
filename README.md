@@ -14,7 +14,7 @@ Copy `.env.example` → `.env.local` and set:
 
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-- Optional Google reviews: `GOOGLE_PLACES_API_KEY` (Places search + featured reviews). Optional OAuth: `GOOGLE_OAUTH_CLIENT_ID` + `GOOGLE_OAUTH_CLIENT_SECRET` (Business Profile `business.manage`). Demo listings work without these.
+- Optional Google Places/Maps: `GOOGLE_PLACES_API_KEY` (or `GOOGLE_MAPS_API_KEY`) for address/job location work.
 - Optional QuickBooks (Kabir’s Intuit app only): `INTUIT_CLIENT_ID`, `INTUIT_CLIENT_SECRET`, `INTUIT_REDIRECT_URI`, `INTUIT_ENVIRONMENT=sandbox|production`
 
 Never put the service role key in the Next app. Demo QuickBooks connect works without Intuit keys.
@@ -30,8 +30,7 @@ Open [http://localhost:3000](http://localhost:3000) — unauthenticated users la
 
 - Auth: `/login`, `/signup` (optional join code = org slug). Confirm-email links return via `/auth/callback`.
 - Supabase Auth → URL configuration should allow your Vercel production/preview origins and `http://localhost:3000/**`.
-- Profile: `/profile` (Integrations tab → Google Business Profile + QuickBooks)
-- Reviews: `/reviews` (list + Sync now)
+- Profile: `/profile` (Integrations tab → QuickBooks)
 - QuickBooks desk: `/integrations/quickbooks`
 - Customers / Team / Schedule / Jobs / Assessments / Quotes / Invoices
 

@@ -159,13 +159,13 @@ The **Contact Form** section lets you turn on a branded **Request service** form
 
 ![Contact Form section in Business Profile settings](https://mintcdn.com/lawnstarter/uw2Ao3WofAmfou8v/images/proflow/settings/contact-form/02-enabled.png?fit=max&auto=format&n=uw2Ao3WofAmfou8v&q=85&s=f3a37aab777ee2d52a0fd3833819cfd0)
 
-From here you can turn the form on or off, show your Google reviews on it, see how many of your services show on it, choose its web address, copy or download its shareable link and QR code, copy the embed code for your own website, and pick its button color. Every control saves on its own — there's no Save button. For the full walkthrough — including what your customers see and how submissions become leads — see [Your contact form](/help/customers/contact-form).
+From here you can turn the form on or off, see how many of your services show on it, choose its web address, copy or download its shareable link and QR code, copy the embed code for your own website, and pick its button color. Every control saves on its own — there's no Save button. For the full walkthrough — including what your customers see and how submissions become leads — see [Your contact form](/help/customers/contact-form).
 
 ## Invoice Settings
 
-An **Invoice Settings** section controls what an invoice looks like to your customer. It sets when an unpaid invoice starts counting as overdue — **Upon receipt**, **Net 7**, **Net 15**, **Net 30**, or **Custom** for your own number of days (1–180) — sets the [number your next invoice will take](/help/billing/payment-terms#next-invoice-number) — handy when you're continuing from another system's numbering — and also controls whether customers see the due date and past-due wording, and how they're asked for a tip. A **Reviews** group inside the section holds the **Ask happy customers for a Google review** switch. Everything saves together with one **Save** button. The same section appears on the **Payments** page, under **Invoice settings**.
+An **Invoice Settings** section controls what an invoice looks like to your customer. It sets when an unpaid invoice starts counting as overdue — **Upon receipt**, **Net 7**, **Net 15**, **Net 30**, or **Custom** for your own number of days (1–180) — sets the [number your next invoice will take](/help/billing/payment-terms#next-invoice-number) — handy when you're continuing from another system's numbering — and also controls whether customers see the due date and past-due wording, service rating prompts, and how they're asked for a tip. Everything saves together with one **Save** button. The same section appears on the **Payments** page, under **Invoice settings**.
 
-See [Payment terms and due dates](/help/billing/payment-terms), [Service ratings](/help/billing/service-ratings), [Google reviews](/help/billing/google-reviews), and [Tips and gratuity](/help/billing/tips).
+See [Payment terms and due dates](/help/billing/payment-terms), [Service ratings](/help/billing/service-ratings), and [Tips and gratuity](/help/billing/tips).
 
 ## Quote terms
 
