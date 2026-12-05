@@ -202,7 +202,7 @@ export function JobDetail({ jobId }: Props) {
   function onEnRoute() {
     if (!job) return;
     markEnRoute(job.id);
-    flash("Marked en route.");
+    flash("Marked en route — on-my-way notify queued (mock).");
   }
 
   function openComplete() {

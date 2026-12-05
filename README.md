@@ -60,5 +60,10 @@ Paste in the Render Dashboard (never commit):
 
 See [`workers/README.md`](./workers/README.md).
 
-Deferred: Resend/Twilio notify, OpenRouter, Xero/Sage.
+Notify bus (visit reminder / en route / invoice due) ships with a **mock/console**
+provider — see Profile → Business → Transactional notify. Resend + Twilio stay
+stubbed until keys land (`RESEND_API_KEY`, `TWILIO_*`; live path gated by
+`NOTIFY_USE_LIVE=1`).
+
+Deferred: live Resend/Twilio sends, OpenRouter, Xero/Sage.
 En route ETA: tech browser geolocation → Routes (~45s while visible).

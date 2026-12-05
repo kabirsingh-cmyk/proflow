@@ -12,6 +12,7 @@ import {
   ToggleRow,
   Toast,
 } from "@/components/settings/ui";
+import { NotifyPanel } from "@/components/settings/NotifyPanel";
 import { INDUSTRIES, LICENSE_SUGGESTIONS, type Industry } from "@/lib/industries";
 import {
   OVERDUE_AT_OPTIONS,
@@ -869,6 +870,8 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
           }}
         />
       </SectionCard>
+
+      <NotifyPanel settings={settings} flash={flash} />
 
       <SectionCard
         id="customer-texts"

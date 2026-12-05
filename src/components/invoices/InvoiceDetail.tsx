@@ -29,6 +29,7 @@ import {
   markInvoiceVoid,
   statusLabel,
   subscribeInvoices,
+  todayIsoDate,
   upsertInvoice,
 } from "@/lib/invoices";
 import {
@@ -141,10 +142,15 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
       let next = currentInvoice;
       if (action === "send") {
         next = markInvoiceSent(currentInvoice);
+        if (next.dueDate <= todayIsoDate()) {
+          void import("@/lib/notify").then(({ notifyInvoiceDue }) =>
+            notifyInvoiceDue(next.id),
+          );
+        }
         flash(
           customer?.deliveryPreference === "email"
-            ? `Marked sent (email stub → ${customer.email || "no email"})`
-            : `Marked sent (text stub → ${customer?.phone || "no phone"})`,
+            ? `Marked sent (notify bus → ${customer.email || "no email"})`
+            : `Marked sent (notify bus → ${customer?.phone || "no phone"})`,
         );
       } else if (action === "paid") {
         next = markInvoicePaid(currentInvoice);

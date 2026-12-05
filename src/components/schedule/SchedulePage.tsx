@@ -286,7 +286,7 @@ export function SchedulePage() {
           <p className="page-lede">
             Month · Week · Day · Dispatch board — assign to crews/solos, run
             status on the board, shared via org auth. Map pins geocoded stops;
-            En route ETA refreshes from the tech browser (~45s). Notify later.
+            En route ETA refreshes from the tech browser (~45s). On-my-way notify uses the mock bus.
           </p>
         </div>
         <div className="hero-actions">

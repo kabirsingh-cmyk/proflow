@@ -2166,7 +2166,12 @@ export function cancelThisVisit(jobId: string): ScheduleState {
 }
 
 export function markEnRoute(jobId: string): ScheduleState {
-  return setJobStatus(jobId, "en_route");
+  const next = setJobStatus(jobId, "en_route");
+  // Fire-and-forget customer on-my-way via notify bus (mock/console until Resend/Twilio).
+  void import("@/lib/notify")
+    .then(({ notifyEnRoute }) => notifyEnRoute(jobId))
+    .catch(() => undefined);
+  return next;
 }
 
 export function updateVisitFields(
