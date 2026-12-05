@@ -155,6 +155,18 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       ],
     },
     {
+      id: "ops",
+      label: "Ops",
+      items: [
+        {
+          kind: "link",
+          href: "/inventory",
+          label: "Inventory",
+          match: (path) => path.startsWith("/inventory"),
+        },
+      ],
+    },
+    {
       id: "people",
       label: "People",
       items: [
@@ -172,6 +184,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         },
       ],
     },
+
     {
       id: "support",
       label: "Support",
@@ -206,8 +219,10 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                   ? "Quotes"
                   : pathname.startsWith("/invoices")
                     ? "Invoices"
-                    : pathname.startsWith("/reviews")
-                      ? "Reviews"
+                  : pathname.startsWith("/reviews")
+                    ? "Reviews"
+                    : pathname.startsWith("/inventory")
+                      ? "Inventory"
                       : "Profile & settings";
 
   const topbarChip = isHome
@@ -232,7 +247,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                     ? "AR"
                     : pathname.startsWith("/reviews")
                       ? "Reputation"
-                      : "Settings";
+                      : pathname.startsWith("/inventory")
+                        ? "Parts"
+                        : "Settings";
 
   function renderItem(item: NavItem) {
     if (item.kind === "action") {
