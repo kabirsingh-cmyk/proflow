@@ -1,6 +1,12 @@
 /** Schedule / jobs — day board + week calendar for 5–30 tech crews. */
 
 import {
+  DEFAULT_CHECKLIST_TEMPLATES,
+  migrateAttachedChecklists,
+  snapshotAttachment,
+  type JobChecklistAttachment,
+} from "@/lib/checklists";
+import {
   displayName,
   getCustomersSnapshot,
   siteLabel,
@@ -20,6 +26,8 @@ import {
   workspaceReplaceJobs,
   workspaceUpsertJob,
 } from "@/lib/workspace/store";
+
+export type { JobChecklistAttachment };
 
 export type JobStatus =
   | "scheduled"
@@ -164,7 +172,10 @@ export type Job = {
   visitNotes: string;
   /** Customer-facing service report notes. */
   customerReportNotes: string;
+  /** Legacy ad-hoc checkbox rows (Before/After stubs). */
   checklistItems: VisitChecklistItem[];
+  /** Template instances snapped onto this visit (answers). */
+  attachedChecklists: JobChecklistAttachment[];
   charges: VisitCharge[];
   beforePhotos: VisitPhotoStub[];
   afterPhotos: VisitPhotoStub[];
@@ -435,6 +446,7 @@ export function emptyJob(partial?: Partial<Job>): Job {
     visitNotes: "",
     customerReportNotes: "",
     checklistItems: defaultVisitChecklist(),
+    attachedChecklists: [],
     charges: [],
     beforePhotos: [],
     afterPhotos: [],
@@ -635,6 +647,15 @@ export function scheduleReturnVisitOnJob(opts: {
     completedAt: null,
     invoiceId: null,
     checklistItems: defaultVisitChecklist(),
+    attachedChecklists: (withVisits.attachedChecklists || []).map((att) => ({
+      ...att,
+      items: att.items.map((item) => ({
+        ...item,
+        checked: false,
+        numberValue: null,
+        textValue: "",
+      })),
+    })),
     charges: [],
     beforePhotos: [],
     afterPhotos: [],
@@ -925,6 +946,10 @@ export const DEFAULT_JOBS: Job[] = [
     notes: "Waiting in unassigned pool — assign before noon.",
     internalNotes: "Day-of board unassigned seed.",
     accessNotes: "Lobby after 6pm — code 4421#",
+    attachedChecklists: [
+      snapshotAttachment(DEFAULT_CHECKLIST_TEMPLATES[0]!),
+      snapshotAttachment(DEFAULT_CHECKLIST_TEMPLATES[1]!),
+    ],
   }),
   jobSeed({
     id: "job-thu-solo-casey",
@@ -1211,6 +1236,10 @@ export const DEFAULT_JOBS: Job[] = [
     notes: "",
     internalNotes: "",
     accessNotes: "Lobby after 6pm — code 4421#",
+    attachedChecklists: [
+      snapshotAttachment(DEFAULT_CHECKLIST_TEMPLATES[0]!),
+      snapshotAttachment(DEFAULT_CHECKLIST_TEMPLATES[2]!),
+    ],
   }),
   jobSeed({
     id: "job-muse-tue-a",
@@ -1709,6 +1738,7 @@ function migrateJob(raw: Record<string, unknown>): Job | null {
         ? raw.customerReportNotes
         : "",
     checklistItems: migrateChecklist(raw.checklistItems),
+    attachedChecklists: migrateAttachedChecklists(raw.attachedChecklists),
     charges: migrateCharges(raw.charges),
     beforePhotos: migratePhotos(raw.beforePhotos),
     afterPhotos: migratePhotos(raw.afterPhotos),
@@ -2184,6 +2214,7 @@ export function updateVisitFields(
       | "notes"
       | "internalNotes"
       | "checklistItems"
+      | "attachedChecklists"
       | "charges"
       | "beforePhotos"
       | "afterPhotos"

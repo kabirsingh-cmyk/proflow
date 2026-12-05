@@ -42,7 +42,6 @@ import {
   updateVisitFields,
   type Job,
   type VisitCharge,
-  type VisitChecklistItem,
   getScheduleSnapshot,
   getServerScheduleSnapshot,
   subscribeSchedule,
@@ -88,6 +87,12 @@ import {
   EnRouteEtaTracker,
   LiveEtaBadge,
 } from "@/components/schedule/EnRouteEtaTracker";
+import { VisitChecklistsPanel } from "@/components/checklists/VisitChecklistsPanel";
+import {
+  attachedChecklistsReady,
+  ensureChecklistsHydrated,
+  requiredChecklistBlockers,
+} from "@/lib/checklists";
 
 type TabId = "visit" | "details" | "notes";
 
@@ -173,6 +178,7 @@ export function JobDetail({ jobId }: Props) {
 
   useEffect(() => {
     void ensureInventoryHydrated();
+    void ensureChecklistsHydrated();
     ensurePartsDemoSeeds();
   }, []);
 
@@ -207,6 +213,13 @@ export function JobDetail({ jobId }: Props) {
 
   function openComplete() {
     if (!job) return;
+    const blockers = requiredChecklistBlockers(job.attachedChecklists);
+    if (blockers.length) {
+      flash(`Finish required checklist items first — ${blockers[0]}`);
+      setTab("visit");
+      setMoreOpen(false);
+      return;
+    }
     setPrivateNotes(job.visitNotes || job.internalNotes || "");
     setReportNotes(job.customerReportNotes || "");
     const inv = getInventorySnapshot();
@@ -241,6 +254,18 @@ export function JobDetail({ jobId }: Props) {
 
   function confirmComplete() {
     if (!job) return;
+
+    if (!attachedChecklistsReady(job.attachedChecklists)) {
+      const blockers = requiredChecklistBlockers(job.attachedChecklists);
+      flash(
+        blockers[0]
+          ? `Finish required checklist items — ${blockers[0]}`
+          : "Finish required checklist items before completing.",
+      );
+      setCompleteOpen(false);
+      setTab("visit");
+      return;
+    }
 
     let partLines:
       | { id: string; description: string; quantity: number; unitCents: number }[]
@@ -347,25 +372,6 @@ export function JobDetail({ jobId }: Props) {
     if (!job) return;
     setPrivateNotes(value);
     updateVisitFields(job.id, { visitNotes: value });
-  }
-
-  function toggleChecklist(itemId: string) {
-    if (!job) return;
-    const checklistItems = (job.checklistItems || []).map((item) =>
-      item.id === itemId ? { ...item, done: !item.done } : item,
-    );
-    updateVisitFields(job.id, { checklistItems });
-  }
-
-  function addChecklist() {
-    if (!job) return;
-    const label = window.prompt("Checklist item for every visit of this job");
-    if (!label?.trim()) return;
-    const checklistItems: VisitChecklistItem[] = [
-      ...(job.checklistItems || []),
-      { id: createJobId().replace("job", "check"), label: label.trim(), done: false },
-    ];
-    updateVisitFields(job.id, { checklistItems });
   }
 
   function addCharge(kind: "charge" | "discount") {
@@ -481,8 +487,6 @@ export function JobDetail({ jobId }: Props) {
     job.status === "scheduled" || job.status === "en_route";
   const chargeTotal = chargesTotalCents(job);
   const scheduleHref = `/schedule?view=day&date=${encodeURIComponent(job.date)}`;
-  const checklistDone = (job.checklistItems || []).filter((i) => i.done).length;
-  const checklistTotal = (job.checklistItems || []).length;
   const linkedInvoice =
     (job.invoiceId
       ? invoices.invoices.find((item) => item.id === job.invoiceId)
@@ -942,33 +946,12 @@ export function JobDetail({ jobId }: Props) {
             </div>
           </section>
 
-          <section className="panel settings-panel visit-dense-panel">
-            <header className="panel-head panel-head-spread">
-              <div>
-                <p className="section-kicker">Checklists</p>
-                <h2 className="panel-title">
-                  {checklistDone} of {checklistTotal} done
-                </h2>
-              </div>
-              <button type="button" className="text-link" onClick={addChecklist}>
-                + Add a checklist
-              </button>
-            </header>
-            <ul className="visit-checklist">
-              {(job.checklistItems || []).map((item) => (
-                <li key={item.id}>
-                  <label className="visit-check-row">
-                    <input
-                      type="checkbox"
-                      checked={item.done}
-                      onChange={() => toggleChecklist(item.id)}
-                    />
-                    <span>{item.label}</span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-          </section>
+          <VisitChecklistsPanel
+            jobId={job.id}
+            attachments={job.attachedChecklists || []}
+            readOnly={isDone}
+            onFlash={flash}
+          />
 
           <section className="panel settings-panel visit-dense-panel">
             <header className="panel-head panel-head-spread">
@@ -1264,6 +1247,16 @@ export function JobDetail({ jobId }: Props) {
                 value={partsDraft}
                 onChange={setPartsDraft}
               />
+            ) : null}
+
+            {(job.attachedChecklists || []).length > 0 ? (
+              <p className="field-hint visit-complete-checklist-hint">
+                Checklists ready —{" "}
+                {(job.attachedChecklists || [])
+                  .map((att) => att.templateName)
+                  .join(", ")}
+                .
+              </p>
             ) : null}
 
             <div className="visit-report-preview">
