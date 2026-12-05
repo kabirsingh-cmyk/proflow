@@ -72,10 +72,14 @@ export function CustomerForm({
       : (draft.sites.find((site) => site.id === editingSiteId) ?? null);
 
   function patchCreateSite(patch: Partial<Site>) {
-    setDraft((current) => ({
-      ...current,
-      sites: [{ ...createSite, ...patch }],
-    }));
+    setDraft((current) => {
+      const existing =
+        current.sites[0] ?? emptySite({ isBilling: true, isPrimary: true });
+      return {
+        ...current,
+        sites: [{ ...existing, ...patch }],
+      };
+    });
   }
 
   function setCustomerType(customerType: CustomerType) {
@@ -444,7 +448,7 @@ export function CustomerForm({
                 onResolved={(place: ResolvedAddress) =>
                   patchCreateSite({
                     line1: place.line1 || place.formattedAddress,
-                    line2: place.line2 || createSite.line2,
+                    line2: place.line2 || undefined,
                     city: place.city,
                     state: place.state,
                     zip: place.zip,

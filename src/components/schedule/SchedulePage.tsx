@@ -277,8 +277,8 @@ export function SchedulePage() {
           <h1 className="page-title">Schedule</h1>
           <p className="page-lede">
             Month · Week · Day · Dispatch board — assign to crews/solos, run
-            status on the board, shared via org auth. No map / ETA / notify in
-            this slice.
+            status on the board, shared via org auth. Map pins geocoded stops;
+            live tech GPS / ETA / notify is a later layer.
           </p>
         </div>
         <div className="hero-actions">

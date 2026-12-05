@@ -1130,7 +1130,7 @@ export function ensurePartsDemoSeeds(): void {
       service: "HVAC Diagnostic",
       customerId: "cus-chen",
       siteId: "site-chen-1",
-      address: "412 Maple Ave, Oakland, CA",
+      address: "412 Valencia St, San Francisco, CA",
       assigneeId: "mem-priya",
       crewId: null,
       date: "2026-12-05",
@@ -1139,6 +1139,8 @@ export function ensurePartsDemoSeeds(): void {
       status: "done",
       priority: "high",
       priceCents: 12900,
+      lat: 37.7649,
+      lng: -122.4218,
       notes: "Customer reports short-cycling since weekend heat.",
       diagnoseNotes:
         "Unit short-cycles; dual run cap swollen. Need 45/5 µF replacement + contactor if scorched.",

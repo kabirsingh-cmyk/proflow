@@ -131,11 +131,9 @@ export function AddressAutocomplete({
         place?: ResolvedAddress;
       };
       if (res.ok && json.ok && json.place) {
+        // Parent onResolved owns the final address + coords. Do not call
+        // onChange afterward — parents often clear lat/lng on every keystroke.
         onResolved(json.place);
-        if (json.place.formattedAddress) {
-          skipFetchRef.current = true;
-          onChange(json.place.formattedAddress);
-        }
       }
     } finally {
       setResolving(false);
