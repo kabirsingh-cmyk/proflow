@@ -4,6 +4,7 @@ import {
   displayName,
   getCustomersSnapshot,
   siteAddress,
+  siteCoords,
   type Customer,
 } from "@/lib/customers";
 import {
@@ -599,7 +600,11 @@ export function convertQuoteToJob(quote: Quote): { quote: Quote; job: Job } {
       : serviceNames[0] || "Quoted work";
   const date = todayIsoDate();
   const startTime = "09:00";
-  const coords = quote.siteId ? SITE_COORDS[quote.siteId] : undefined;
+  const coords = site
+    ? siteCoords(site, SITE_COORDS)
+    : quote.siteId
+      ? SITE_COORDS[quote.siteId]
+      : undefined;
   const lineNotes = quote.services
     .map((service) => {
       const amount = formatMoney(serviceSubtotalCents(service));

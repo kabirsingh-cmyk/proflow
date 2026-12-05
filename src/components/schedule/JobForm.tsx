@@ -3,14 +3,17 @@
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
+import { AddressAutocomplete } from "@/components/places/AddressAutocomplete";
 import {
   displayName,
   getCustomersSnapshot,
   getServerCustomersSnapshot,
+  siteCoords,
   siteTitle,
   subscribeCustomers,
   type Customer,
 } from "@/lib/customers";
+import type { ResolvedAddress } from "@/lib/google/places";
 import {
   PRIORITY_LABELS,
   RECURRENCE_LABELS,
@@ -103,20 +106,34 @@ export function JobForm({ initial, mode, defaultDate }: Props) {
     const customer = customers.find((item) => item.id === customerId);
     const firstSite =
       customer?.sites.find((site) => site.isPrimary) ?? customer?.sites[0];
+    const coords = firstSite ? siteCoords(firstSite) : null;
     setJob((current) => ({
       ...current,
       customerId: customerId || null,
       siteId: firstSite?.id || null,
       accessNotes: firstSite?.accessNotes || current.accessNotes,
+      address: firstSite
+        ? [firstSite.line1, firstSite.city, firstSite.state]
+            .filter(Boolean)
+            .join(", ")
+        : current.address,
+      lat: coords?.lat ?? null,
+      lng: coords?.lng ?? null,
     }));
   }
 
   function onSiteChange(siteId: string) {
     const site = selectedCustomer?.sites.find((item) => item.id === siteId);
+    const coords = site ? siteCoords(site) : null;
     setJob((current) => ({
       ...current,
       siteId: siteId || null,
       accessNotes: site?.accessNotes || "",
+      address: site
+        ? [site.line1, site.city, site.state].filter(Boolean).join(", ")
+        : current.address,
+      lat: coords?.lat ?? null,
+      lng: coords?.lng ?? null,
     }));
   }
 
@@ -399,14 +416,27 @@ export function JobForm({ initial, mode, defaultDate }: Props) {
         </div>
 
         <div className="form-grid-2">
-          <label className="field">
-            <span className="field-label">Address (stops / override)</span>
-            <input
-              className="field-control"
-              value={job.address}
-              onChange={(event) => update("address", event.target.value)}
-            />
-          </label>
+          <AddressAutocomplete
+            label="Address (stops / override)"
+            value={job.address}
+            placeholder="Search or paste an address…"
+            onChange={(address) =>
+              setJob((current) => ({
+                ...current,
+                address,
+                lat: null,
+                lng: null,
+              }))
+            }
+            onResolved={(place: ResolvedAddress) =>
+              setJob((current) => ({
+                ...current,
+                address: place.formattedAddress || place.line1,
+                lat: place.lat,
+                lng: place.lng,
+              }))
+            }
+          />
           <label className="field">
             <span className="field-label">On demand</span>
             <select
@@ -426,6 +456,11 @@ export function JobForm({ initial, mode, defaultDate }: Props) {
             </select>
           </label>
         </div>
+        {job.lat != null && job.lng != null ? (
+          <p className="field-hint">
+            Map pin · {job.lat.toFixed(4)}, {job.lng.toFixed(4)}
+          </p>
+        ) : null}
 
         <div className="form-grid-2">
           <label className="field">

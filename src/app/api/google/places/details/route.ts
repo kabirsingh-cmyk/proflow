@@ -1,0 +1,32 @@
+import { NextResponse } from "next/server";
+import { resolvePlaceAddress } from "@/lib/google/places";
+
+export async function POST(request: Request) {
+  let body: { placeId?: string } = {};
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    return NextResponse.json({ ok: false, error: "Invalid JSON" }, { status: 400 });
+  }
+
+  const placeId = (body.placeId ?? "").trim();
+  if (!placeId) {
+    return NextResponse.json(
+      { ok: false, error: "placeId is required" },
+      { status: 400 },
+    );
+  }
+
+  const resolved = await resolvePlaceAddress(placeId);
+  if (!resolved) {
+    return NextResponse.json(
+      { ok: false, error: "Place not found" },
+      { status: 404 },
+    );
+  }
+
+  return NextResponse.json({
+    ok: true,
+    place: resolved,
+  });
+}

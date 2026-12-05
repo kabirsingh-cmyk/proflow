@@ -3,8 +3,10 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { AssignSheet } from "@/components/schedule/AssignSheet";
+import { DayMap, mapEngineHint, pinsFromJobs } from "@/components/schedule/DayMap";
 import { JobCard } from "@/components/schedule/JobCard";
 import {
+  displayName,
   getCustomersSnapshot,
   getServerCustomersSnapshot,
   subscribeCustomers,
@@ -18,6 +20,7 @@ import {
   dispatchLanes,
   formatDuration,
   formatDayHeading,
+  isGhostStatus,
   loadLevelLabel,
   markEnRoute,
   pauseVisit,
@@ -74,6 +77,7 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
 
   const [selected, setSelected] = useState<string[]>([]);
   const [assignJobIds, setAssignJobIds] = useState<string[] | null>(null);
+  const [satellite, setSatellite] = useState(false);
 
   const customerById = useMemo(
     () => new Map(customers.customers.map((c) => [c.id, c])),
@@ -106,6 +110,22 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
   const dayJobs = useMemo(
     () => schedule.jobs.filter((job) => job.date === date),
     [schedule.jobs, date],
+  );
+
+  const mapPins = useMemo(
+    () =>
+      pinsFromJobs(
+        dayJobs.filter((job) => !isGhostStatus(job.status)),
+        (job) => {
+          const customer = job.customerId
+            ? customerById.get(job.customerId)
+            : undefined;
+          return customer
+            ? `${displayName(customer)} · ${job.title}`
+            : job.title || job.address || "Stop";
+        },
+      ),
+    [dayJobs, customerById],
   );
 
   const summary = useMemo(() => daySummary(dayJobs), [dayJobs]);
@@ -167,8 +187,8 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
           <p className="page-lede dispatch-shell-lede">
             Assign jobs to crews or solo techs, then run the visit loop on the
             board — En route → Arrive → Pause/Resume → Complete. Shared across
-            your org when signed in (Supabase Auth + RLS). No map / ETA /
-            notify in this slice.
+            your org when signed in (Supabase Auth + RLS). Map pins today&apos;s
+            geocoded stops; live tech GPS / ETA is a later layer.
           </p>
         </div>
         <div className="dispatch-shell-stats">
@@ -255,6 +275,27 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
           </button>
         </div>
       ) : null}
+
+      <aside className="panel settings-panel day-map-panel dispatch-day-map">
+        <header className="panel-head panel-head-spread">
+          <div>
+            <p className="section-kicker">Map</p>
+            <h2 className="panel-title">Today&apos;s stops</h2>
+          </div>
+          <button
+            type="button"
+            className={`btn btn-ghost btn-tiny${satellite ? " is-selected" : ""}`}
+            onClick={() => setSatellite((v) => !v)}
+          >
+            Satellite
+          </button>
+        </header>
+        <DayMap pins={mapPins} satellite={satellite} />
+        <p className="field-hint" style={{ marginTop: "0.75rem" }}>
+          {mapPins.length} pin{mapPins.length === 1 ? "" : "s"} ·{" "}
+          {mapEngineHint()}
+        </p>
+      </aside>
 
       <div className="dispatch-lanes">
         {lanes.map((lane) => (

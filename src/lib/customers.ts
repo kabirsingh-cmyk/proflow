@@ -54,6 +54,11 @@ export type Site = {
   /** Freeform access, hazards, codes, pets, dock hours — not trade-specific fields. */
   accessNotes: string;
   note: string;
+  /** Geocoded pin from Places details (null until resolved). */
+  lat: number | null;
+  lng: number | null;
+  /** Google Place ID when resolved via Places autocomplete. */
+  placeId: string | null;
 };
 
 export type CustomerNote = {
@@ -264,6 +269,22 @@ export function siteAccessSummary(site: Site): string {
   return bits.join(" · ");
 }
 
+/** Prefer stored site coords; fall back to seeded SITE_COORDS map by id. */
+export function siteCoords(
+  site: Pick<Site, "id" | "lat" | "lng">,
+  fallback?: Record<string, { lat: number; lng: number }>,
+): { lat: number; lng: number } | null {
+  if (
+    typeof site.lat === "number" &&
+    Number.isFinite(site.lat) &&
+    typeof site.lng === "number" &&
+    Number.isFinite(site.lng)
+  ) {
+    return { lat: site.lat, lng: site.lng };
+  }
+  return fallback?.[site.id] ?? null;
+}
+
 /** Tags suggested from customer type + the workspace's industries. */
 export function suggestedTagsFor(
   customerType: CustomerType,
@@ -332,6 +353,9 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
         dogOnSite: true,
         accessNotes: "Side-street parking. Friendly dog (Nori) in yard.",
         note: "",
+        lat: 37.7649,
+        lng: -122.4218,
+        placeId: null,
       },
       {
         id: "site-chen-2",
@@ -349,6 +373,9 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
         dogOnSite: false,
         accessNotes: "Callbox #412. Elevator freight only after 9a.",
         note: "",
+        lat: 37.7565,
+        lng: -122.4182,
+        placeId: null,
       },
     ],
     notes: [
@@ -397,6 +424,9 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
         dogOnSite: false,
         accessNotes: "Lobby after 6pm — code 4421#",
         note: "",
+        lat: 37.8271,
+        lng: -122.2668,
+        placeId: null,
       },
       {
         id: "site-ortiz-2",
@@ -414,6 +444,9 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
         dogOnSite: false,
         accessNotes: "Dock hours 7a–3p. Frontage work only.",
         note: "",
+        lat: 37.8032,
+        lng: -122.2712,
+        placeId: null,
       },
       {
         id: "site-ortiz-3",
@@ -431,6 +464,9 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
         dogOnSite: true,
         accessNotes: "Tenant dogs in courtyard — knock first.",
         note: "Quarterly exterior wash",
+        lat: 37.8066,
+        lng: -122.259,
+        placeId: null,
       },
     ],
     notes: [],
@@ -471,6 +507,9 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
         dogOnSite: false,
         accessNotes: "Check in at facilities desk.",
         note: "Wants quote for exterior refresh",
+        lat: 37.4529,
+        lng: -122.1817,
+        placeId: null,
       },
       {
         id: "site-nguyen-2",
@@ -488,6 +527,9 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
         dogOnSite: false,
         accessNotes: "Service alley gate — ask for Linh.",
         note: "",
+        lat: 37.4852,
+        lng: -122.2364,
+        placeId: null,
       },
     ],
     notes: [
@@ -544,6 +586,14 @@ function migrateSite(
     dogOnSite,
     accessNotes: leftoverAccess,
     note: typeof raw.note === "string" ? raw.note : "",
+    lat: typeof raw.lat === "number" && Number.isFinite(raw.lat) ? raw.lat : null,
+    lng: typeof raw.lng === "number" && Number.isFinite(raw.lng) ? raw.lng : null,
+    placeId:
+      typeof raw.placeId === "string"
+        ? raw.placeId
+        : typeof raw.place_id === "string"
+          ? raw.place_id
+          : null,
   };
 }
 
@@ -712,6 +762,9 @@ export function emptySite(
     dogOnSite: false,
     accessNotes: "",
     note: "",
+    lat: null,
+    lng: null,
+    placeId: null,
   };
 }
 

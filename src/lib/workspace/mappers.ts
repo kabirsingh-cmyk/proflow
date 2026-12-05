@@ -92,6 +92,9 @@ export function siteFromRow(row: Row): Site {
     dogOnSite: bool(row.dog_on_site),
     accessNotes: str(row.access_notes),
     note: str(row.note),
+    lat: typeof row.lat === "number" && Number.isFinite(row.lat) ? row.lat : null,
+    lng: typeof row.lng === "number" && Number.isFinite(row.lng) ? row.lng : null,
+    placeId: typeof row.place_id === "string" ? row.place_id : null,
   };
 }
 
@@ -153,6 +156,9 @@ export function siteToRow(
     dog_on_site: site.dogOnSite,
     access_notes: site.accessNotes,
     note: site.note,
+    lat: site.lat,
+    lng: site.lng,
+    place_id: site.placeId,
     sort_index: sortIndex,
     updated_at: new Date().toISOString(),
   };

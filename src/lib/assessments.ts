@@ -3,6 +3,7 @@
 import {
   displayName,
   getCustomersSnapshot,
+  siteCoords,
   siteLabel,
   type Customer,
   type Site,
@@ -395,7 +396,11 @@ export function bookOnsiteVisit(input: {
   const { assessment, date, startTime, durationMinutes, crewId } = input;
   const customer = assessmentCustomer(assessment);
   const site = assessmentSite(assessment);
-  const coords = assessment.siteId ? SITE_COORDS[assessment.siteId] : undefined;
+  const coords = site
+    ? siteCoords(site, SITE_COORDS)
+    : assessment.siteId
+      ? SITE_COORDS[assessment.siteId]
+      : undefined;
   const job: Job = emptyJob({
     kind: "assessment",
     title: "Assessment",

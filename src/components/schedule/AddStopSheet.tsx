@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { AddressAutocomplete } from "@/components/places/AddressAutocomplete";
+import type { ResolvedAddress } from "@/lib/google/places";
 import { createNonServiceStop } from "@/lib/schedule";
 
 type Props = {
@@ -12,6 +14,8 @@ type Props = {
 export function AddStopSheet({ date, crewId, onClose }: Props) {
   const [title, setTitle] = useState("Lunch Break");
   const [address, setAddress] = useState("");
+  const [lat, setLat] = useState<number | null>(null);
+  const [lng, setLng] = useState<number | null>(null);
   const [duration, setDuration] = useState(30);
   const [startTime, setStartTime] = useState("12:00");
   const [error, setError] = useState<string | null>(null);
@@ -29,6 +33,8 @@ export function AddStopSheet({ date, crewId, onClose }: Props) {
       date,
       startTime,
       crewId,
+      lat,
+      lng,
     });
     onClose();
   }
@@ -66,15 +72,21 @@ export function AddStopSheet({ date, crewId, onClose }: Props) {
               onChange={(event) => setTitle(event.target.value)}
             />
           </label>
-          <label className="field">
-            <span className="field-label">Address</span>
-            <input
-              className="field-control"
-              value={address}
-              placeholder="Optional"
-              onChange={(event) => setAddress(event.target.value)}
-            />
-          </label>
+          <AddressAutocomplete
+            label="Address"
+            value={address}
+            placeholder="Optional — search or type"
+            onChange={(next) => {
+              setAddress(next);
+              setLat(null);
+              setLng(null);
+            }}
+            onResolved={(place: ResolvedAddress) => {
+              setAddress(place.formattedAddress || place.line1);
+              setLat(place.lat);
+              setLng(place.lng);
+            }}
+          />
           <div className="form-grid-2">
             <label className="field">
               <span className="field-label">Start time</span>

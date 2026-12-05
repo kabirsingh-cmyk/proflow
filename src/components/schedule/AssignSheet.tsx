@@ -238,7 +238,7 @@ export function AssignSheet({
 
         <p className="field-hint">
           Assign writes through the org workspace (Supabase when signed in). No
-          map / ETA / notify in this slice.
+          live tech GPS / ETA / notify later.
         </p>
 
         <div className="panel-actions form-actions">
