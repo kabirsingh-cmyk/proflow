@@ -2,10 +2,13 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { InvoiceLetterhead } from "@/components/invoices/InvoiceLetterhead";
 import {
+  billingSite,
   displayName,
   getCustomersSnapshot,
   getServerCustomersSnapshot,
+  siteAddress,
   siteLabel,
   subscribeCustomers,
 } from "@/lib/customers";
@@ -129,7 +132,8 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
 
   function runAction(action: "send" | "paid" | "void" | "pdf") {
     if (action === "pdf") {
-      flash("PDF / export stub — coming with Stripe pay links.");
+      flash("Opening print / PDF with your business letterhead…");
+      window.setTimeout(() => window.print(), 120);
       return;
     }
 
@@ -153,11 +157,15 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
     });
   }
 
-  return (
-    <div className="profile-page settings-page is-ready">
-      {toast ? <div className="toast">{toast}</div> : null}
+  const billToSite = customer
+    ? (site ?? billingSite(customer.sites))
+    : null;
 
-      <section className="hero-band">
+  return (
+    <div className="profile-page settings-page is-ready invoice-detail-page">
+      {toast ? <div className="toast no-print">{toast}</div> : null}
+
+      <section className="hero-band no-print">
         <div>
           <p className="section-kicker">
             <Link href="/invoices" className="text-link">
@@ -229,7 +237,7 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
         </div>
       </section>
 
-      <section className="summary-grid summary-grid-dense invoice-meta-grid">
+      <section className="summary-grid summary-grid-dense invoice-meta-grid no-print">
         <div className="panel settings-panel">
           <p className="field-label">Issued</p>
           <p className="summary-value">{formatInvoiceDate(invoice.issueDate)}</p>
@@ -238,9 +246,9 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
           <p className="field-label">Due</p>
           <p className="summary-value">{formatInvoiceDate(invoice.dueDate)}</p>
         </div>
-        <div className="panel settings-panel">
+        <div className="panel settings-panel invoice-from-card">
           <p className="field-label">From</p>
-          <p className="summary-value">{settings.businessName}</p>
+          <InvoiceLetterhead settings={settings} compact />
         </div>
         <div className="panel settings-panel">
           <p className="field-label">Total</p>
@@ -249,8 +257,54 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
       </section>
 
       <div className="invoice-detail-grid">
-        <section className="panel settings-panel">
-          <div className="panel-head">
+        <article className="panel settings-panel invoice-document" id="invoice-print-root">
+          <InvoiceLetterhead settings={settings} />
+
+          <div className="invoice-document-head">
+            <div>
+              <p className="invoice-document-kicker">Invoice</p>
+              <h2 className="invoice-document-number">
+                {formatInvoiceNumber(invoice.number)}
+              </h2>
+            </div>
+            <dl className="invoice-document-dates">
+              <div>
+                <dt>Issued</dt>
+                <dd>{formatInvoiceDate(invoice.issueDate)}</dd>
+              </div>
+              <div>
+                <dt>Due</dt>
+                <dd>{formatInvoiceDate(invoice.dueDate)}</dd>
+              </div>
+              <div>
+                <dt>Status</dt>
+                <dd>{statusLabel(status)}</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div className="invoice-document-parties">
+            <div>
+              <p className="field-label">Bill to</p>
+              {customer ? (
+                <div className="invoice-party-block">
+                  <p className="invoice-party-name">{displayName(customer)}</p>
+                  {billToSite ? (
+                    <p className="invoice-brand-line">{siteAddress(billToSite)}</p>
+                  ) : null}
+                  <p className="invoice-brand-line">
+                    {[customer.email.trim(), customer.phone.trim()]
+                      .filter(Boolean)
+                      .join(" · ") || "No contact on file"}
+                  </p>
+                </div>
+              ) : (
+                <p className="body-copy">Customer record is missing.</p>
+              )}
+            </div>
+          </div>
+
+          <div className="panel-head no-print">
             <div>
               <h2>Line items</h2>
               <p>Services and materials billed on this invoice.</p>
@@ -293,9 +347,16 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
               <dd>{formatMoney(total)}</dd>
             </div>
           </dl>
-        </section>
 
-        <div className="invoice-side-stack">
+          {invoice.memo.trim() ? (
+            <div className="invoice-document-memo">
+              <p className="field-label">Memo</p>
+              <p className="body-copy">{invoice.memo.trim()}</p>
+            </div>
+          ) : null}
+        </article>
+
+        <div className="invoice-side-stack no-print">
           <section className="panel settings-panel">
             <div className="panel-head">
               <div>
