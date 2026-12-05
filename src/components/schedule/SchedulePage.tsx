@@ -8,6 +8,7 @@ import { DayMap, mapEngineHint, pinsFromJobs } from "@/components/schedule/DayMa
 import { DispatchModal } from "@/components/schedule/DispatchModal";
 import { DispatchShell } from "@/components/schedule/DispatchShell";
 import { IntentChooser } from "@/components/schedule/IntentChooser";
+import { EnRouteEtaTracker } from "@/components/schedule/EnRouteEtaTracker";
 import { JobCard } from "@/components/schedule/JobCard";
 import { ReorderSheet } from "@/components/schedule/ReorderSheet";
 import {
@@ -285,7 +286,7 @@ export function SchedulePage() {
           <p className="page-lede">
             Month · Week · Day · Dispatch board — assign to crews/solos, run
             status on the board, shared via org auth. Map pins geocoded stops;
-            live tech GPS / ETA / notify is a later layer.
+            En route ETA refreshes from the tech browser (~45s). Notify later.
           </p>
         </div>
         <div className="hero-actions">
@@ -465,6 +466,12 @@ export function SchedulePage() {
           onOpenOnDemand={() => setDispatchOpen(true)}
         />
       ) : null}
+
+      {view === "day"
+        ? dayJobs
+            .filter((job) => job.status === "en_route")
+            .map((job) => <EnRouteEtaTracker key={`eta-${job.id}`} job={job} />)
+        : null}
 
       {view === "day" ? (
         <>

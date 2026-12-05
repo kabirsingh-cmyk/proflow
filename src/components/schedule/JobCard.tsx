@@ -14,6 +14,7 @@ import {
 import type { Customer } from "@/lib/customers";
 import { displayName, siteLabel } from "@/lib/customers";
 import type { Crew, TeamMember } from "@/lib/team";
+import { LiveEtaBadge } from "@/components/schedule/EnRouteEtaTracker";
 
 type Props = {
   job: Job;
@@ -155,6 +156,11 @@ export function JobCard({
             {job.status === "paused" ? "PAUSED" : "ON SITE"} ·{" "}
             {formatOnSiteClock(job.onSiteAccumulatedMs || 0)}
             {job.status === "in_progress" ? "+" : ""}
+          </p>
+        ) : null}
+        {job.status === "en_route" ? (
+          <p className="job-card-eta">
+            <LiveEtaBadge job={job} />
           </p>
         ) : null}
       </Link>

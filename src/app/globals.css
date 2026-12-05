@@ -4592,6 +4592,40 @@ textarea.field-control {
   background: linear-gradient(145deg, #1a1712 0%, #3d3220 55%, #5c4a28 100%);
 }
 
+.onsite-hero.is-en-route {
+  background: linear-gradient(145deg, #0a1624 0%, #163552 52%, #1f5f7a 100%);
+}
+
+.onsite-hero.is-en-route .onsite-hero-label {
+  color: #9ad7ff;
+}
+
+.onsite-hero.is-en-route .onsite-hero-pulse {
+  background: radial-gradient(circle, rgba(154, 215, 255, 0.32), transparent 70%);
+}
+
+.eta-hero-clock {
+  font-size: clamp(1.85rem, 5.5vw, 2.6rem);
+}
+
+.eta-hero-clock .job-live-eta {
+  font-size: inherit;
+  letter-spacing: -0.03em;
+  color: #e8f6ff;
+  font-style: normal;
+}
+
+.eta-hero-clock .job-live-eta.is-unavailable {
+  color: rgba(232, 246, 255, 0.82);
+  font-weight: 600;
+}
+
+.eta-secure-note {
+  margin: 0.45rem 0 0;
+  font-size: 0.8rem;
+  color: rgba(244, 255, 248, 0.72);
+}
+
 .onsite-hero-label {
   font-family: var(--font-display);
   font-size: 0.78rem;
@@ -4961,6 +4995,34 @@ textarea.field-control {
   font-weight: 700;
   letter-spacing: 0.04em;
   color: var(--teal);
+}
+
+.job-card-eta {
+  margin: 0.25rem 0 0;
+}
+
+.job-live-eta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #1a5f8a;
+}
+
+.job-live-eta.is-live {
+  color: #0f4b3d;
+}
+
+.job-live-eta.is-unavailable {
+  color: var(--ink-soft);
+  font-weight: 600;
+  font-style: italic;
+}
+
+.job-card.tone-en-route .job-live-eta.is-live {
+  color: #0b3d6e;
 }
 
 .job-prio.prio-job-kind {

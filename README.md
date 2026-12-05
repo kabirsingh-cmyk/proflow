@@ -60,4 +60,5 @@ Paste in the Render Dashboard (never commit):
 
 See [`workers/README.md`](./workers/README.md).
 
-Deferred: Resend/Twilio notify, OpenRouter, live map/ETA, Xero/Sage.
+Deferred: Resend/Twilio notify, OpenRouter, Xero/Sage.
+En route ETA: tech browser geolocation → Routes (~45s while visible).
