@@ -90,6 +90,10 @@ export type WorkspaceSettings = {
   proflowSendsCustomerMessages: boolean;
   messageTemplatesTotal: number;
   messageTemplatesCustomized: number;
+  /** Transactional notify bus — per-event toggles (mock/console until Resend/Twilio). */
+  notifyVisitReminder: boolean;
+  notifyEnRoute: boolean;
+  notifyInvoiceDue: boolean;
 
   // Materials
   materialsCount: number;
@@ -195,6 +199,9 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
   proflowSendsCustomerMessages: true,
   messageTemplatesTotal: 8,
   messageTemplatesCustomized: 1,
+  notifyVisitReminder: true,
+  notifyEnRoute: true,
+  notifyInvoiceDue: true,
 
   materialsCount: 7,
 
