@@ -2,7 +2,7 @@ import type { Assessment } from "@/lib/assessments";
 import type { Customer, CustomerNote, Site } from "@/lib/customers";
 import type { Invoice } from "@/lib/invoices";
 import type { Quote } from "@/lib/quotes";
-import type { Job } from "@/lib/schedule";
+import { ensureJobVisits, type Job } from "@/lib/schedule";
 import type { WorkspaceSettings } from "@/lib/settings";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
 import type { Crew, TeamMember } from "@/lib/team";
@@ -355,7 +355,7 @@ export function memberToRow(member: TeamMember, organizationId: string): Row {
 }
 
 export function jobFromRow(row: Row): Job {
-  return {
+  return ensureJobVisits({
     id: str(row.id),
     kind:
       row.kind === "stop" || row.kind === "assessment" ? row.kind : "job",
@@ -416,9 +416,28 @@ export function jobFromRow(row: Row): Job {
       : [],
     invoiceId: typeof row.invoice_id === "string" ? row.invoice_id : null,
     completedAt: iso(row.completed_at),
+    workOrderPhase:
+      row.work_order_phase === "parts_running" ||
+      row.work_order_phase === "parts_ready" ||
+      row.work_order_phase === "return_scheduled" ||
+      row.work_order_phase === "completed" ||
+      row.work_order_phase === "cancelled" ||
+      row.work_order_phase === "open"
+        ? row.work_order_phase
+        : "open",
+    currentVisitIndex:
+      typeof row.current_visit_index === "number" && row.current_visit_index >= 1
+        ? Math.min(5, Math.round(row.current_visit_index))
+        : 1,
+    visits: Array.isArray(row.visits) ? (row.visits as Job["visits"]) : [],
+    partsRequestId:
+      typeof row.parts_request_id === "string" ? row.parts_request_id : null,
+    partsQuoteId:
+      typeof row.parts_quote_id === "string" ? row.parts_quote_id : null,
+    diagnoseNotes: str(row.diagnose_notes),
     createdAt: str(row.created_at, new Date().toISOString()),
     updatedAt: str(row.updated_at, new Date().toISOString()),
-  };
+  });
 }
 
 export function jobToRow(job: Job, organizationId: string): Row {
@@ -460,6 +479,12 @@ export function jobToRow(job: Job, organizationId: string): Row {
     after_photos: job.afterPhotos,
     invoice_id: job.invoiceId,
     completed_at: job.completedAt,
+    work_order_phase: job.workOrderPhase ?? "open",
+    current_visit_index: job.currentVisitIndex ?? 1,
+    visits: job.visits ?? [],
+    parts_request_id: job.partsRequestId,
+    parts_quote_id: job.partsQuoteId,
+    diagnose_notes: job.diagnoseNotes ?? "",
     created_at: job.createdAt,
     updated_at: job.updatedAt,
   };

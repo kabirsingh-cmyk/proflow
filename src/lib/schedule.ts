@@ -64,6 +64,48 @@ export type VisitCharge = {
   kind: "charge" | "discount";
 };
 
+/** Work-order lifecycle (same WO across diagnose → parts → return visits). */
+export type WorkOrderPhase =
+  | "open"
+  | "parts_running"
+  | "parts_ready"
+  | "return_scheduled"
+  | "completed"
+  | "cancelled";
+
+export type JobVisitKind = "diagnose" | "repair" | "follow_up";
+
+export type JobVisitOutcome =
+  | "parts_needed"
+  | "repaired"
+  | "cancelled"
+  | null;
+
+export type JobVisit = {
+  /** 1-based slot index; v1 supports up to 5. */
+  index: number;
+  kind: JobVisitKind;
+  status: JobStatus;
+  date: string;
+  startTime: string;
+  durationMinutes: number;
+  completedAt: string | null;
+  outcome: JobVisitOutcome;
+  notes: string;
+  invoiceId: string | null;
+};
+
+export const MAX_JOB_VISITS = 5;
+
+export const WORK_ORDER_PHASE_LABELS: Record<WorkOrderPhase, string> = {
+  open: "Open",
+  parts_running: "Parts running",
+  parts_ready: "Parts ready",
+  return_scheduled: "Return scheduled",
+  completed: "Completed",
+  cancelled: "Cancelled",
+};
+
 export type Job = {
   id: string;
   /** Service job vs non-service route stop (lunch, yard, dump). */
@@ -120,6 +162,18 @@ export type Job = {
   /** Linked invoice when Completing a visit created/opened AR. */
   invoiceId: string | null;
   completedAt: string | null;
+  /** WO phase across multi-visit parts loop (not day-of visit status). */
+  workOrderPhase: WorkOrderPhase;
+  /** Active visit slot (1–5). */
+  currentVisitIndex: number;
+  /** Visit history / slots on this same WO. */
+  visits: JobVisit[];
+  /** Active parts request id when diagnose needs parts. */
+  partsRequestId: string | null;
+  /** Quote auto-created from parts request (must be accepted before return). */
+  partsQuoteId: string | null;
+  /** Tech diagnose notes captured with parts request. */
+  diagnoseNotes: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -315,7 +369,11 @@ export function defaultVisitChecklist(): VisitChecklistItem[] {
 
 export function emptyJob(partial?: Partial<Job>): Job {
   const now = new Date().toISOString();
-  return {
+  const date = partial?.date ?? todayIsoDate();
+  const startTime = partial?.startTime ?? "09:00";
+  const durationMinutes = partial?.durationMinutes ?? 60;
+  const status = partial?.status ?? "scheduled";
+  const base: Job = {
     id: createJobId(),
     kind: "job",
     title: "",
@@ -325,10 +383,10 @@ export function emptyJob(partial?: Partial<Job>): Job {
     address: "",
     crewId: null,
     assigneeId: null,
-    date: todayIsoDate(),
-    startTime: "09:00",
-    durationMinutes: 60,
-    status: "scheduled",
+    date,
+    startTime,
+    durationMinutes,
+    status,
     priority: "normal",
     recurrence: "one_off",
     sortOrder: 100,
@@ -352,10 +410,216 @@ export function emptyJob(partial?: Partial<Job>): Job {
     afterPhotos: [],
     invoiceId: null,
     completedAt: null,
+    workOrderPhase: "open",
+    currentVisitIndex: 1,
+    visits: [],
+    partsRequestId: null,
+    partsQuoteId: null,
+    diagnoseNotes: "",
     createdAt: now,
     updatedAt: now,
     ...partial,
   };
+  return ensureJobVisits(base);
+}
+
+/** Ensure Visit 1 exists from the job's current appointment fields. */
+export function ensureJobVisits(job: Job): Job {
+  if (job.kind !== "job") {
+    return {
+      ...job,
+      visits: job.visits?.length ? job.visits : [],
+      currentVisitIndex: job.currentVisitIndex || 1,
+      workOrderPhase: job.workOrderPhase || "open",
+      partsRequestId: job.partsRequestId ?? null,
+      partsQuoteId: job.partsQuoteId ?? null,
+      diagnoseNotes: job.diagnoseNotes ?? "",
+    };
+  }
+  const visits = Array.isArray(job.visits) ? [...job.visits] : [];
+  if (!visits.length) {
+    visits.push({
+      index: 1,
+      kind: "diagnose",
+      status: job.status,
+      date: job.date,
+      startTime: job.startTime,
+      durationMinutes: job.durationMinutes,
+      completedAt: job.completedAt,
+      outcome: job.status === "done" ? "repaired" : null,
+      notes: "",
+      invoiceId: job.invoiceId,
+    });
+  } else {
+    const idx = Math.max(1, Math.min(MAX_JOB_VISITS, job.currentVisitIndex || 1));
+    const active = visits.find((v) => v.index === idx);
+    if (active) {
+      active.status = job.status;
+      active.date = job.date;
+      active.startTime = job.startTime;
+      active.durationMinutes = job.durationMinutes;
+      if (job.completedAt) active.completedAt = job.completedAt;
+      if (job.invoiceId) active.invoiceId = job.invoiceId;
+    }
+  }
+  return {
+    ...job,
+    visits,
+    currentVisitIndex: job.currentVisitIndex || 1,
+    workOrderPhase: job.workOrderPhase || "open",
+    partsRequestId: job.partsRequestId ?? null,
+    partsQuoteId: job.partsQuoteId ?? null,
+    diagnoseNotes: job.diagnoseNotes ?? "",
+  };
+}
+
+export function setWorkOrderPhase(
+  jobId: string,
+  phase: WorkOrderPhase,
+): ScheduleState {
+  const state = readStorage();
+  const nowIso = new Date().toISOString();
+  const jobs = state.jobs.map((job) => {
+    if (job.id !== jobId) return job;
+    return ensureJobVisits({
+      ...job,
+      workOrderPhase: phase,
+      updatedAt: nowIso,
+    });
+  });
+  return writeStorage({ ...state, jobs });
+}
+
+/**
+ * Close the active visit as diagnose / parts_needed.
+ * Keeps the WO open (phase parts_running); Visit 1 may already have a diag invoice.
+ */
+export function closeVisitPartsNeeded(
+  jobId: string,
+  opts?: {
+    visitNotes?: string;
+    customerReportNotes?: string;
+    diagnoseNotes?: string;
+  },
+): ScheduleState {
+  const state = readStorage();
+  const nowIso = new Date().toISOString();
+  const jobs = state.jobs.map((job) => {
+    if (job.id !== jobId) return job;
+    const withVisits = ensureJobVisits(job);
+    const elapsed = onSiteElapsedMs(withVisits, Date.now());
+    const visits = withVisits.visits.map((visit) =>
+      visit.index === (withVisits.currentVisitIndex || 1)
+        ? {
+            ...visit,
+            status: "done" as JobStatus,
+            completedAt: nowIso,
+            outcome: "parts_needed" as const,
+            notes: opts?.diagnoseNotes || opts?.visitNotes || visit.notes,
+            invoiceId: withVisits.invoiceId,
+          }
+        : visit,
+    );
+    return {
+      ...withVisits,
+      status: "done" as JobStatus,
+      onSiteAccumulatedMs: elapsed,
+      pausedAt: null,
+      completedAt: nowIso,
+      visitNotes:
+        opts?.visitNotes !== undefined ? opts.visitNotes : withVisits.visitNotes,
+      customerReportNotes:
+        opts?.customerReportNotes !== undefined
+          ? opts.customerReportNotes
+          : withVisits.customerReportNotes,
+      diagnoseNotes:
+        opts?.diagnoseNotes !== undefined
+          ? opts.diagnoseNotes
+          : withVisits.diagnoseNotes,
+      workOrderPhase: "parts_running" as WorkOrderPhase,
+      visits,
+      updatedAt: nowIso,
+    };
+  });
+  return writeStorage({ ...state, jobs });
+}
+
+/** Schedule Visit 2+ on the same WO after parts ready + quote accepted. */
+export function scheduleReturnVisitOnJob(opts: {
+  jobId: string;
+  date: string;
+  startTime: string;
+  durationMinutes?: number;
+  assigneeId?: string | null;
+}): { ok: true; job: Job } | { ok: false; reason: string } {
+  const state = readStorage();
+  const job = state.jobs.find((item) => item.id === opts.jobId);
+  if (!job) return { ok: false, reason: "Job not found" };
+  const withVisits = ensureJobVisits(job);
+  const nextIndex = Math.min(
+    MAX_JOB_VISITS,
+    (withVisits.currentVisitIndex || 1) + 1,
+  );
+  if (nextIndex > MAX_JOB_VISITS) {
+    return { ok: false, reason: "Max visit slots (5) reached" };
+  }
+  if (withVisits.visits.some((v) => v.index === nextIndex && v.status !== "cancelled")) {
+    // Re-schedule existing return slot.
+  }
+  const nowIso = new Date().toISOString();
+  const duration = opts.durationMinutes ?? 90;
+  const newVisit: JobVisit = {
+    index: nextIndex,
+    kind: nextIndex === 2 ? "repair" : "follow_up",
+    status: "scheduled",
+    date: opts.date,
+    startTime: opts.startTime,
+    durationMinutes: duration,
+    completedAt: null,
+    outcome: null,
+    notes: "",
+    invoiceId: null,
+  };
+  const visits = [
+    ...withVisits.visits.filter((v) => v.index !== nextIndex),
+    newVisit,
+  ].sort((a, b) => a.index - b.index);
+
+  const nextJob: Job = {
+    ...withVisits,
+    date: opts.date,
+    startTime: opts.startTime,
+    durationMinutes: duration,
+    status: "scheduled",
+    assigneeId:
+      opts.assigneeId !== undefined ? opts.assigneeId : withVisits.assigneeId,
+    sortOrder: sortOrderForStartTime(
+      opts.date,
+      opts.startTime,
+      withVisits.id,
+      state.jobs,
+    ),
+    startedAt: null,
+    pausedAt: null,
+    onSiteAccumulatedMs: 0,
+    completedAt: null,
+    invoiceId: null,
+    checklistItems: defaultVisitChecklist(),
+    charges: [],
+    beforePhotos: [],
+    afterPhotos: [],
+    visitNotes: "",
+    customerReportNotes: "",
+    currentVisitIndex: nextIndex,
+    workOrderPhase: "return_scheduled",
+    visits,
+    updatedAt: nowIso,
+  };
+  writeStorage({
+    ...state,
+    jobs: state.jobs.map((item) => (item.id === nextJob.id ? nextJob : item)),
+  });
+  return { ok: true, job: nextJob };
 }
 
 const seedAt = "2026-12-02T18:00:00.000Z";
@@ -1356,7 +1620,7 @@ function migrateJob(raw: Record<string, unknown>): Job | null {
         ? coords.lng
         : null;
 
-  return {
+  const migrated: Job = {
     id: raw.id,
     kind,
     title: typeof raw.title === "string" ? raw.title : "Untitled job",
@@ -1412,9 +1676,94 @@ function migrateJob(raw: Record<string, unknown>): Job | null {
     afterPhotos: migratePhotos(raw.afterPhotos),
     invoiceId: typeof raw.invoiceId === "string" ? raw.invoiceId : null,
     completedAt: typeof raw.completedAt === "string" ? raw.completedAt : null,
+    workOrderPhase: migrateWorkOrderPhase(raw.workOrderPhase),
+    currentVisitIndex:
+      typeof raw.currentVisitIndex === "number" && raw.currentVisitIndex >= 1
+        ? Math.min(MAX_JOB_VISITS, Math.round(raw.currentVisitIndex))
+        : 1,
+    visits: migrateVisits(raw.visits),
+    partsRequestId:
+      typeof raw.partsRequestId === "string" ? raw.partsRequestId : null,
+    partsQuoteId:
+      typeof raw.partsQuoteId === "string" ? raw.partsQuoteId : null,
+    diagnoseNotes:
+      typeof raw.diagnoseNotes === "string" ? raw.diagnoseNotes : "",
     createdAt: typeof raw.createdAt === "string" ? raw.createdAt : seedAt,
     updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : seedAt,
   };
+  return ensureJobVisits(migrated);
+}
+
+function migrateWorkOrderPhase(raw: unknown): WorkOrderPhase {
+  if (
+    raw === "parts_running" ||
+    raw === "parts_ready" ||
+    raw === "return_scheduled" ||
+    raw === "completed" ||
+    raw === "cancelled" ||
+    raw === "open"
+  ) {
+    return raw;
+  }
+  return "open";
+}
+
+function migrateVisits(raw: unknown): JobVisit[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item, index) => {
+      if (!item || typeof item !== "object") return null;
+      const row = item as Record<string, unknown>;
+      const status = (
+        [
+          "scheduled",
+          "en_route",
+          "in_progress",
+          "paused",
+          "done",
+          "cancelled",
+          "rescheduled",
+        ] as const
+      ).includes(row.status as JobStatus)
+        ? (row.status as JobStatus)
+        : "scheduled";
+      const kind: JobVisitKind =
+        row.kind === "repair" || row.kind === "follow_up"
+          ? row.kind
+          : "diagnose";
+      const outcome: JobVisitOutcome =
+        row.outcome === "parts_needed" ||
+        row.outcome === "repaired" ||
+        row.outcome === "cancelled"
+          ? row.outcome
+          : null;
+      return {
+        index:
+          typeof row.index === "number" && row.index >= 1
+            ? Math.min(MAX_JOB_VISITS, Math.round(row.index))
+            : index + 1,
+        kind,
+        status,
+        date:
+          typeof row.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.date)
+            ? row.date
+            : todayIsoDate(),
+        startTime:
+          typeof row.startTime === "string" && /^\d{2}:\d{2}$/.test(row.startTime)
+            ? row.startTime
+            : "09:00",
+        durationMinutes:
+          typeof row.durationMinutes === "number" && row.durationMinutes > 0
+            ? Math.round(row.durationMinutes)
+            : 60,
+        completedAt:
+          typeof row.completedAt === "string" ? row.completedAt : null,
+        outcome,
+        notes: typeof row.notes === "string" ? row.notes : "",
+        invoiceId: typeof row.invoiceId === "string" ? row.invoiceId : null,
+      } satisfies JobVisit;
+    })
+    .filter((visit): visit is JobVisit => Boolean(visit));
 }
 
 function parseState(raw: string | null): ScheduleState {
@@ -1655,25 +2004,53 @@ export function resumeVisit(jobId: string): ScheduleState {
 
 export function completeVisit(
   jobId: string,
-  opts?: { visitNotes?: string; customerReportNotes?: string },
+  opts?: {
+    visitNotes?: string;
+    customerReportNotes?: string;
+    /** Final repair complete on a parts-return WO. */
+    finalRepair?: boolean;
+  },
 ): ScheduleState {
   const state = readStorage();
   const nowIso = new Date().toISOString();
   const jobs = state.jobs.map((job) => {
     if (job.id !== jobId) return job;
-    const elapsed = onSiteElapsedMs(job, Date.now());
+    const withVisits = ensureJobVisits(job);
+    const elapsed = onSiteElapsedMs(withVisits, Date.now());
+    const finalRepair =
+      opts?.finalRepair ||
+      withVisits.workOrderPhase === "return_scheduled" ||
+      withVisits.currentVisitIndex > 1;
+    const visits = withVisits.visits.map((visit) =>
+      visit.index === (withVisits.currentVisitIndex || 1)
+        ? {
+            ...visit,
+            status: "done" as JobStatus,
+            completedAt: nowIso,
+            outcome: "repaired" as const,
+            notes: opts?.visitNotes || visit.notes,
+            invoiceId: withVisits.invoiceId,
+          }
+        : visit,
+    );
     return {
-      ...job,
+      ...withVisits,
       status: "done" as JobStatus,
       onSiteAccumulatedMs: elapsed,
       pausedAt: null,
       completedAt: nowIso,
       visitNotes:
-        opts?.visitNotes !== undefined ? opts.visitNotes : job.visitNotes,
+        opts?.visitNotes !== undefined
+          ? opts.visitNotes
+          : withVisits.visitNotes,
       customerReportNotes:
         opts?.customerReportNotes !== undefined
           ? opts.customerReportNotes
-          : job.customerReportNotes,
+          : withVisits.customerReportNotes,
+      workOrderPhase: finalRepair
+        ? ("completed" as WorkOrderPhase)
+        : withVisits.workOrderPhase,
+      visits,
       updatedAt: nowIso,
     };
   });

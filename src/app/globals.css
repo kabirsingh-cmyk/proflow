@@ -6699,3 +6699,215 @@ textarea.field-control {
     animation: none !important;
   }
 }
+
+/* —— Parts request + return visit —— */
+
+.parts-request-panel {
+  margin-top: 0.25rem;
+}
+
+.parts-visit-rail {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.parts-visit-slot {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.45rem 0.4rem;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--mist-deep) 40%, var(--panel));
+  font-size: 0.72rem;
+  color: var(--ink-soft);
+}
+
+.parts-visit-slot strong {
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  color: var(--ink);
+}
+
+.parts-visit-slot.is-active {
+  border-color: color-mix(in srgb, var(--teal) 55%, var(--line));
+  background: color-mix(in srgb, var(--teal-soft) 55%, var(--panel));
+}
+
+.parts-visit-slot.is-parts {
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
+}
+
+.parts-visit-slot.is-done:not(.is-parts) {
+  opacity: 0.72;
+}
+
+.parts-freetext-row {
+  display: flex;
+  gap: 0.65rem;
+  align-items: flex-end;
+  margin: 0.35rem 0 0.75rem;
+}
+
+.parts-actions {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.85rem;
+}
+
+.parts-request-status-band {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 0.85rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.parts-request-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.parts-request-lines li {
+  padding: 0.55rem 0.65rem;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel-strong);
+}
+
+.parts-return-schedule {
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 0.65rem;
+}
+
+.parts-return-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.55rem;
+}
+
+.parts-lock-hint {
+  color: var(--warn);
+}
+
+.status-badge.status-parts-submitted,
+.status-badge.status-parts-in_shop,
+.status-badge.status-wo-parts_running {
+  background: color-mix(in srgb, var(--warn) 18%, white);
+  color: #7a3410;
+}
+
+.status-badge.status-parts-ready,
+.status-badge.status-wo-parts_ready {
+  background: color-mix(in srgb, var(--teal) 18%, white);
+  color: #0f4f40;
+}
+
+.status-badge.status-wo-return_scheduled {
+  background: color-mix(in srgb, var(--accent) 35%, white);
+  color: var(--accent-ink);
+}
+
+.status-badge.status-parts-fulfilled_on_return,
+.status-badge.status-wo-completed {
+  background: color-mix(in srgb, var(--mist-deep) 70%, white);
+  color: var(--ink-soft);
+}
+
+.parts-shop-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.9fr) minmax(0, 1.4fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.parts-shop-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.parts-shop-card {
+  width: 100%;
+  text-align: left;
+  padding: 0.75rem 0.8rem;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--panel-strong);
+  cursor: pointer;
+}
+
+.parts-shop-card.is-active {
+  border-color: color-mix(in srgb, var(--teal) 50%, var(--line));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--teal) 25%, transparent);
+}
+
+.parts-shop-card-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  align-items: flex-start;
+  margin-bottom: 0.25rem;
+}
+
+.parts-problem-notes {
+  margin: 0 0 1rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--mist-deep) 45%, var(--panel));
+  border: 1px solid var(--line);
+  white-space: pre-wrap;
+}
+
+.parts-fulfill-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.parts-fulfill-line {
+  padding: 0.75rem 0.8rem;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--panel-strong);
+}
+
+.parts-fulfill-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.55rem;
+  align-items: center;
+}
+
+.parts-partner-input {
+  width: min(11rem, 100%);
+  padding: 0.35rem 0.5rem;
+}
+
+@media (max-width: 900px) {
+  .parts-visit-rail {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .parts-shop-layout,
+  .parts-return-fields,
+  .parts-freetext-row {
+    grid-template-columns: 1fr;
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

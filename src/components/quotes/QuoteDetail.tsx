@@ -53,6 +53,7 @@ import {
   type QuoteSendChannel,
   type QuoteService,
 } from "@/lib/quotes";
+import { onPartsQuoteAccepted } from "@/lib/parts-requests";
 
 export function QuoteDetail({ quoteId }: { quoteId: string }) {
   const router = useRouter();
@@ -221,7 +222,14 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
       let next = current;
       if (action === "accept") {
         next = markQuoteAccepted(current);
-        flash("Quote accepted");
+        upsertQuote(next);
+        onPartsQuoteAccepted(next.id);
+        flash(
+          next.convertedJobId
+            ? "Quote approved — return visit unlocks when parts are ready"
+            : "Quote accepted",
+        );
+        return;
       } else if (action === "decline") {
         next = markQuoteDeclined(current);
         flash("Quote declined");

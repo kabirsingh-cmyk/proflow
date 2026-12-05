@@ -63,6 +63,14 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   }, [pathname, searchParams]);
 
   useEffect(() => {
+    // Seed parts-loop demo job/quote once workspace is interactive.
+    void import("@/lib/parts-requests").then((mod) => {
+      mod.ensurePartsDemoSeeds();
+      void mod.ensurePartsRequestsHydrated();
+    });
+  }, []);
+
+  useEffect(() => {
     if (!navOpen) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") setNavOpen(false);
@@ -164,6 +172,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           label: "Inventory",
           match: (path) => path.startsWith("/inventory"),
         },
+        {
+          kind: "link",
+          href: "/parts-requests",
+          label: "Parts queue",
+          match: (path) => path.startsWith("/parts-requests"),
+        },
       ],
     },
     {
@@ -223,7 +237,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                     ? "Reviews"
                     : pathname.startsWith("/inventory")
                       ? "Inventory"
-                      : "Profile & settings";
+                      : pathname.startsWith("/parts-requests")
+                        ? "Parts queue"
+                        : "Profile & settings";
 
   const topbarChip = isHome
     ? "Dispatch pulse"
@@ -248,8 +264,10 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                     : pathname.startsWith("/reviews")
                       ? "Reputation"
                       : pathname.startsWith("/inventory")
-                        ? "Parts"
-                        : "Settings";
+                        ? "Stock"
+                        : pathname.startsWith("/parts-requests")
+                          ? "Shop"
+                          : "Settings";
 
   function renderItem(item: NavItem) {
     if (item.kind === "action") {
