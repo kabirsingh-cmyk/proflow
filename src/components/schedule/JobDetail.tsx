@@ -45,6 +45,7 @@ import {
   getScheduleSnapshot,
   getServerScheduleSnapshot,
   subscribeSchedule,
+  WORK_ORDER_PHASE_LABELS,
 } from "@/lib/schedule";
 import {
   createLineId,
@@ -74,6 +75,13 @@ import {
   JobPartsPicker,
   type JobPartsDraft,
 } from "@/components/inventory/JobPartsPicker";
+import { PartsRequestPanel } from "@/components/parts/PartsRequestPanel";
+import {
+  ensurePartsDemoSeeds,
+  getPartsRequestsSnapshot,
+  linesForRequest,
+  markRequestFulfilledOnReturn,
+} from "@/lib/parts-requests";
 
 type TabId = "visit" | "details" | "notes";
 
@@ -159,6 +167,7 @@ export function JobDetail({ jobId }: Props) {
 
   useEffect(() => {
     void ensureInventoryHydrated();
+    ensurePartsDemoSeeds();
   }, []);
 
   function flash(message: string) {
@@ -196,7 +205,30 @@ export function JobDetail({ jobId }: Props) {
     setReportNotes(job.customerReportNotes || "");
     const inv = getInventorySnapshot();
     const truck = truckForMember(inv, job.assigneeId);
-    setPartsDraft(emptyPartsDraft(truck?.id || ""));
+    const draft = emptyPartsDraft(truck?.id || "");
+    // Prefill consume lines from ready parts request on return visits.
+    if (
+      job.partsRequestId &&
+      ((job.currentVisitIndex || 1) > 1 ||
+        job.workOrderPhase === "return_scheduled")
+    ) {
+      const reqLines = linesForRequest(
+        getPartsRequestsSnapshot(),
+        job.partsRequestId,
+      ).filter(
+        (line) =>
+          line.itemId &&
+          line.status !== "cancelled" &&
+          line.status !== "consumed",
+      );
+      draft.lines = reqLines.map((line) => ({
+        key: line.id,
+        itemId: line.itemId as string,
+        qty: line.qty,
+        shortageReason: "",
+      }));
+    }
+    setPartsDraft(draft);
     setCompleteOpen(true);
     setMoreOpen(false);
   }
@@ -235,10 +267,20 @@ export function JobDetail({ jobId }: Props) {
       }));
     }
 
+    const isReturnRepair =
+      (job.currentVisitIndex || 1) > 1 ||
+      job.workOrderPhase === "return_scheduled";
+
     completeVisit(job.id, {
       visitNotes: privateNotes,
       customerReportNotes: reportNotes,
+      finalRepair: isReturnRepair,
     });
+
+    if (isReturnRepair && job.partsRequestId) {
+      markRequestFulfilledOnReturn(job.id);
+    }
+
     setCompleteOpen(false);
     setPartsDraft(emptyPartsDraft());
 
@@ -474,6 +516,14 @@ export function JobDetail({ jobId }: Props) {
             <span className={`job-status ${statusTone(job.status)}`}>
               {STATUS_LABELS[job.status]}
             </span>
+            {job.workOrderPhase && job.workOrderPhase !== "open" ? (
+              <span className={`status-badge status-wo-${job.workOrderPhase}`}>
+                {WORK_ORDER_PHASE_LABELS[job.workOrderPhase]}
+                {job.currentVisitIndex
+                  ? ` · V${job.currentVisitIndex}`
+                  : ""}
+              </span>
+            ) : null}
             {job.service ? (
               <span className="visit-trade-pill">{job.service}</span>
             ) : null}
@@ -942,6 +992,16 @@ export function JobDetail({ jobId }: Props) {
               </p>
             ) : null}
           </section>
+
+          {job.kind === "job" ? (
+            <PartsRequestPanel
+              job={job}
+              actorName={assignee?.fullName || "Office"}
+              actorRole={assignee ? "tech" : "office"}
+              onFlash={flash}
+              onInvoice={(invoiceId) => router.push(`/invoices/${invoiceId}`)}
+            />
+          ) : null}
 
           {canInvoice ? (
             <section className="panel settings-panel visit-dense-panel visit-invoice-panel">
