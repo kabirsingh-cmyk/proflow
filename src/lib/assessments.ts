@@ -26,6 +26,7 @@ import {
   workspaceDeleteAssessment,
   workspaceUpsertAssessment,
 } from "@/lib/workspace/store";
+import { createEntityId } from "@/lib/ids";
 
 export type AssessmentStatus =
   | "draft"
@@ -77,7 +78,7 @@ export const ASSESSMENT_STATUS_LABELS: Record<AssessmentStatus, string> = {
 export const VISIT_DURATIONS = [30, 45, 60] as const;
 
 function id(prefix: string): string {
-  return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+  return createEntityId(prefix);
 }
 
 export function createAssessmentId(): string {

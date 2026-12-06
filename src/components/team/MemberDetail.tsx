@@ -146,9 +146,18 @@ export function MemberDetail({ memberId }: { memberId: string }) {
                 className="btn btn-ghost"
                 disabled={isPending}
                 onClick={() => {
-                  startTransition(() => {
-                    resendInvite(member.id);
-                    flash("Invitation resent (stub)");
+                  startTransition(async () => {
+                    const result = await resendInvite(member.id);
+                    if (result.inviteUrl) {
+                      try {
+                        await navigator.clipboard.writeText(result.inviteUrl);
+                        flash("Invite link copied");
+                      } catch {
+                        flash("Invite refreshed — copy from invite form");
+                      }
+                    } else {
+                      flash(result.error || "Could not refresh invite");
+                    }
                   });
                 }}
               >

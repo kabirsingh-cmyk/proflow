@@ -32,6 +32,7 @@ import {
   workspaceReplaceJobs,
   workspaceUpsertJob,
 } from "@/lib/workspace/store";
+import { createEntityId } from "@/lib/ids";
 
 export type { JobChecklistAttachment };
 
@@ -283,7 +284,7 @@ export const SITE_COORDS: Record<string, { lat: number; lng: number }> = {
 };
 
 function id(prefix: string): string {
-  return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+  return createEntityId(prefix);
 }
 
 export function createJobId(): string {

@@ -30,6 +30,7 @@ import {
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
+import { createEntityId } from "@/lib/ids";
 
 export type TimesheetSource = "visit" | "manual";
 export type TimesheetStatus = "draft" | "approved" | "locked";
@@ -86,7 +87,7 @@ export const TIMESHEETS_CHANGE_EVENT = "proflow-timesheets-change";
 export const DEFAULT_BILL_RATE_CENTS = DEFAULT_LABOR_RATE_CENTS;
 
 function id(prefix: string): string {
-  return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+  return createEntityId(prefix);
 }
 
 export function createTimesheetId(prefix = "ts"): string {
@@ -290,6 +291,12 @@ function readLocal(): TimesheetsState {
   return memoryState;
 }
 
+let lastSyncError: string | null = null;
+
+export function getTimesheetsSyncError(): string | null {
+  return lastSyncError;
+}
+
 function writeLocal(next: TimesheetsState, opts?: { skipRemote?: boolean }) {
   memoryState = { ...next, updatedAt: nowIso() };
   if (typeof window !== "undefined") {
@@ -299,7 +306,13 @@ function writeLocal(next: TimesheetsState, opts?: { skipRemote?: boolean }) {
     window.dispatchEvent(new Event(TIMESHEETS_CHANGE_EVENT));
   }
   if (!opts?.skipRemote) {
-    void persistRemote(memoryState);
+    void persistRemote(memoryState).catch((err) => {
+      lastSyncError =
+        err instanceof Error ? err.message : "Timesheets sync failed";
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event(TIMESHEETS_CHANGE_EVENT));
+      }
+    });
   }
 }
 
@@ -750,7 +763,7 @@ export function statusLabel(status: TimesheetStatus): string {
   return "Draft";
 }
 
-/* —— Remote sync (optional; local is source of truth for demo) —— */
+/* —— Remote sync — Postgres is source of truth when org is online —— */
 
 type EntryRow = {
   id: string;
@@ -836,15 +849,13 @@ async function loadRemote(orgId: string): Promise<TimesheetsState | null> {
 async function persistRemote(state: TimesheetsState): Promise<void> {
   const ws = getWorkspaceState();
   if (!ws.orgId || !isSupabaseConfigured()) return;
-  try {
-    const sb = createClient();
-    await sb.from("timesheet_entries").upsert(
-      state.entries.map((entry) => entryToRow(entry, ws.orgId!)),
-      { onConflict: "id" },
-    );
-  } catch {
-    // Local store remains authoritative offline.
-  }
+  const sb = createClient();
+  const { error } = await sb.from("timesheet_entries").upsert(
+    state.entries.map((entry) => entryToRow(entry, ws.orgId!)),
+    { onConflict: "id" },
+  );
+  if (error) throw error;
+  lastSyncError = null;
 }
 
 export async function ensureTimesheetsHydrated(): Promise<void> {
@@ -857,25 +868,35 @@ export async function ensureTimesheetsHydrated(): Promise<void> {
   if (hydratePromise) return hydratePromise;
 
   hydratePromise = (async () => {
-    const remote = await loadRemote(ws.orgId!);
-    if (remote && remote.entries.length) {
-      // Merge: prefer remote rows, then fill gaps from local/job backfill.
-      const byId = new Map(remote.entries.map((entry) => [entry.id, entry]));
-      for (const entry of readLocal().entries) {
-        if (!byId.has(entry.id)) byId.set(entry.id, entry);
+    try {
+      const remote = await loadRemote(ws.orgId!);
+      if (remote && remote.entries.length) {
+        writeLocal(
+          { entries: remote.entries, updatedAt: nowIso() },
+          { skipRemote: true },
+        );
+        backfillTimesheetsFromJobs();
+        // Push any job-backfill rows that were missing remotely.
+        await persistRemote(readLocal());
+        hydratedFromRemote = true;
+        lastSyncError = null;
+        return;
       }
-      writeLocal(
-        { entries: Array.from(byId.values()), updatedAt: nowIso() },
-        { skipRemote: true },
-      );
       backfillTimesheetsFromJobs();
+      const local = readLocal();
+      await persistRemote(local);
+      writeLocal(local, { skipRemote: true });
       hydratedFromRemote = true;
-      return;
+      lastSyncError = null;
+    } catch (err) {
+      lastSyncError =
+        err instanceof Error
+          ? err.message
+          : "Timesheets could not sync from Postgres";
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event(TIMESHEETS_CHANGE_EVENT));
+      }
     }
-    backfillTimesheetsFromJobs();
-    const local = readLocal();
-    writeLocal(local);
-    hydratedFromRemote = true;
   })().finally(() => {
     hydratePromise = null;
   });

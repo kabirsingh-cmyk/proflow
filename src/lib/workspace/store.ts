@@ -32,10 +32,14 @@ import {
   type WorkspaceSettings,
 } from "@/lib/settings";
 import {
+  clearInviteToken,
   clearSignupMeta,
+  INVITE_TOKEN_KEY,
   JOIN_SLUG_KEY,
+  readInviteToken,
   readSignupMeta,
 } from "@/lib/auth/pending-signup";
+import { isDemoSeedOrgSlug } from "@/lib/ids";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
@@ -509,12 +513,22 @@ function attachRealtime(orgId: string) {
 export type EnsureWorkspaceOptions = {
   /** Prefer this join slug over localStorage / user metadata. */
   preferJoinSlug?: string | null;
+  /** Prefer this invite token (creates membership with invite role). */
+  preferInviteToken?: string | null;
   /**
    * When true, a failed join must not fall back to creating a new org.
    * Used right after signup-with-join-code.
    */
   requireJoin?: boolean;
 };
+
+async function markSeededEmpty(orgId: string) {
+  const { error } = await client()
+    .from("organizations")
+    .update({ seeded_at: new Date().toISOString() })
+    .eq("id", orgId);
+  if (error) throw error;
+}
 
 /**
  * Insert Dec 4 day-of board seeds that are missing from this org.
@@ -583,7 +597,13 @@ export async function ensureWorkspace(
     return state;
   }
 
-  if (state.ready && state.orgId && !options.requireJoin && !options.preferJoinSlug) {
+  if (
+    state.ready &&
+    state.orgId &&
+    !options.requireJoin &&
+    !options.preferJoinSlug &&
+    !options.preferInviteToken
+  ) {
     return state;
   }
   if (bootPromise) {
@@ -632,19 +652,46 @@ export async function ensureWorkspace(
         typeof user.user_metadata?.join_slug === "string"
           ? user.user_metadata.join_slug.trim().toLowerCase()
           : null;
+      const metaInvite =
+        typeof user.user_metadata?.invite_token === "string"
+          ? user.user_metadata.invite_token.trim()
+          : null;
       const storedJoin =
         typeof window !== "undefined"
           ? window.localStorage.getItem(JOIN_SLUG_KEY)
           : null;
+      const inviteToken =
+        (options.preferInviteToken?.trim() || null) ||
+        readInviteToken() ||
+        metaInvite;
       const joinSlug =
         (options.preferJoinSlug?.trim().toLowerCase() || null) ||
         storedJoin ||
         metaJoin;
       const requireJoin =
-        Boolean(options.requireJoin) || Boolean(pendingMeta?.require_join);
+        Boolean(options.requireJoin) ||
+        Boolean(pendingMeta?.require_join) ||
+        Boolean(inviteToken);
 
       let organizationId: string | null = null;
-      if (joinSlug) {
+      if (inviteToken) {
+        const { data: accepted, error: inviteError } = await sb.rpc(
+          "accept_organization_invite",
+          { invite_token: inviteToken },
+        );
+        if (inviteError) {
+          throw new Error(inviteError.message || "Invite could not be accepted");
+        }
+        if (accepted) {
+          organizationId = String(accepted);
+          clearInviteToken();
+          if (typeof window !== "undefined") {
+            window.localStorage.removeItem(INVITE_TOKEN_KEY);
+            window.localStorage.removeItem(JOIN_SLUG_KEY);
+          }
+          clearSignupMeta();
+        }
+      } else if (joinSlug) {
         const { data: joined, error: joinError } = await sb.rpc(
           "join_organization",
           { org_slug: joinSlug },
@@ -664,7 +711,7 @@ export async function ensureWorkspace(
         }
       }
       if (!organizationId) {
-        if (requireJoin && joinSlug) {
+        if (requireJoin && (joinSlug || inviteToken)) {
           throw new Error("Workspace not found");
         }
         const { data: orgId, error: bootError } = await sb.rpc(
@@ -690,10 +737,16 @@ export async function ensureWorkspace(
         domain.members.length === 0;
 
       if (empty && !domain.seededAt) {
-        const seed = gatherSeedOrMigrate();
-        await persistSeed(organizationId, seed);
+        // Full Simply Simp demo world only for the named demo org.
+        // Other tenants get empty Postgres truth — no fixed cus-chen PKs.
+        if (isDemoSeedOrgSlug(domain.orgSlug)) {
+          const seed = gatherSeedOrMigrate();
+          await persistSeed(organizationId, seed);
+        } else {
+          await markSeededEmpty(organizationId);
+        }
         domain = await loadDomain(organizationId);
-      } else if (domain.jobs.length > 0) {
+      } else if (domain.jobs.length > 0 && isDemoSeedOrgSlug(domain.orgSlug)) {
         // Orgs seeded before day-of densify lack Dec 4 board jobs.
         domain = {
           ...domain,

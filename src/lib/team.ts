@@ -1,3 +1,6 @@
+import { createEntityId } from "@/lib/ids";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
   getWorkspaceState,
   subscribeWorkspace,
@@ -129,6 +132,8 @@ export type TeamMember = {
   roleId: BuiltInRoleId;
   status: MemberStatus;
   crewIds: string[];
+  /** Linked Supabase Auth user once invite is accepted. */
+  authUserId: string | null;
   invitedAt: string | null;
   joinedAt: string | null;
   notes: string;
@@ -327,7 +332,7 @@ const ROLE_BY_ID = Object.fromEntries(
 ) as Record<BuiltInRoleId, RoleDefinition>;
 
 function id(prefix: string): string {
-  return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+  return createEntityId(prefix);
 }
 
 export function createId(prefix: string): string {
@@ -531,10 +536,11 @@ export const DEFAULT_CREWS: Crew[] = [
 ];
 
 function memberSeed(
-  partial: Omit<TeamMember, "createdAt" | "updatedAt"> &
-    Partial<Pick<TeamMember, "createdAt" | "updatedAt">>,
+  partial: Omit<TeamMember, "createdAt" | "updatedAt" | "authUserId"> &
+    Partial<Pick<TeamMember, "createdAt" | "updatedAt" | "authUserId">>,
 ): TeamMember {
   return {
+    authUserId: null,
     createdAt: seedAt,
     updatedAt: seedAt,
     ...partial,
@@ -1224,6 +1230,7 @@ export function emptyMember(
     roleId: "crew_standard",
     status: "pending",
     crewIds: [],
+    authUserId: null,
     invitedAt: now,
     joinedAt: null,
     notes: "",
@@ -1390,6 +1397,8 @@ function migrateMember(raw: Record<string, unknown>): TeamMember {
     crewIds: Array.isArray(raw.crewIds)
       ? raw.crewIds.filter((item): item is string => typeof item === "string")
       : [],
+    authUserId:
+      typeof raw.authUserId === "string" ? raw.authUserId : null,
     invitedAt: typeof raw.invitedAt === "string" ? raw.invitedAt : null,
     joinedAt: typeof raw.joinedAt === "string" ? raw.joinedAt : null,
     notes: typeof raw.notes === "string" ? raw.notes : "",
@@ -1570,32 +1579,104 @@ export function upsertMember(member: TeamMember): TeamState {
   return writeState(synced.members, synced.crews);
 }
 
-export function inviteMember(input: {
+export type InviteMemberResult = {
+  state: TeamState;
+  inviteUrl: string | null;
+  membershipRole: string | null;
+  error: string | null;
+};
+
+export async function inviteMember(input: {
   email: string;
   fullName: string;
   roleId: BuiltInRoleId;
   crewIds: string[];
-}): TeamState {
+}): Promise<InviteMemberResult> {
   const now = new Date().toISOString();
+  const roleId = input.roleId === "owner" ? "admin" : input.roleId;
   const member = emptyMember({
     email: input.email.trim().toLowerCase(),
     fullName: input.fullName.trim(),
-    roleId: input.roleId === "owner" ? "admin" : input.roleId,
+    roleId,
     status: "pending",
     crewIds: input.crewIds,
     invitedAt: now,
     joinedAt: null,
+    activity: [
+      {
+        id: id("act"),
+        at: now,
+        kind: "invite_sent",
+        summary: "Invitation created — share the invite link so they can join",
+      },
+    ],
   });
-  return upsertMember(member);
+  const state = upsertMember(member);
+
+  if (!isSupabaseConfigured() || !getWorkspaceState().orgId) {
+    return {
+      state,
+      inviteUrl: null,
+      membershipRole: null,
+      error:
+        "Workspace is offline — roster saved locally, but Auth invite needs Supabase.",
+    };
+  }
+
+  try {
+    const sb = createClient();
+    const { data, error } = await sb.rpc("create_organization_invite", {
+      p_email: member.email,
+      p_full_name: member.fullName,
+      p_team_role_id: roleId,
+      p_crew_ids: input.crewIds,
+      p_team_member_id: member.id,
+    });
+    if (error) throw error;
+    const row = Array.isArray(data) ? data[0] : data;
+    const token =
+      row && typeof row === "object" && "token" in row
+        ? String((row as { token: string }).token)
+        : null;
+    const membershipRole =
+      row && typeof row === "object" && "membership_role" in row
+        ? String((row as { membership_role: string }).membership_role)
+        : null;
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "";
+    const inviteUrl = token ? `${origin}/signup?invite=${token}` : null;
+    return { state, inviteUrl, membershipRole, error: null };
+  } catch (err) {
+    return {
+      state,
+      inviteUrl: null,
+      membershipRole: null,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Could not create Auth invite token",
+    };
+  }
 }
 
-export function resendInvite(memberId: string): TeamState {
+export async function resendInvite(
+  memberId: string,
+): Promise<InviteMemberResult> {
   const { members } = getTeamSnapshot();
   const member = members.find((item) => item.id === memberId);
-  if (!member || member.status !== "pending") return getTeamSnapshot();
-  return upsertMember({
-    ...member,
-    invitedAt: new Date().toISOString(),
+  if (!member || member.status !== "pending") {
+    return {
+      state: getTeamSnapshot(),
+      inviteUrl: null,
+      membershipRole: null,
+      error: "No pending invite for that member",
+    };
+  }
+  return inviteMember({
+    email: member.email,
+    fullName: member.fullName,
+    roleId: member.roleId,
+    crewIds: member.crewIds,
   });
 }
 

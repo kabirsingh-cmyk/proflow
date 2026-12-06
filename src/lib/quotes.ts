@@ -30,6 +30,7 @@ import {
   workspaceDeleteQuote,
   workspaceUpsertQuote,
 } from "@/lib/workspace/store";
+import { createEntityId } from "@/lib/ids";
 
 export type QuoteStatus =
   | "draft"
@@ -117,7 +118,7 @@ export const QUOTE_SEND_LABELS: Record<QuoteSendChannel, string> = {
 };
 
 function id(prefix: string): string {
-  return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+  return createEntityId(prefix);
 }
 
 export function createQuoteId(): string {

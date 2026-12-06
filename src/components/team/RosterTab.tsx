@@ -66,8 +66,18 @@ export function RosterTab({ state }: { state: TeamState }) {
                     type="button"
                     className="text-link"
                     onClick={() => {
-                      resendInvite(member.id);
-                      flash("Invitation resent (stub)");
+                      void resendInvite(member.id).then((result) => {
+                        if (result.inviteUrl) {
+                          void navigator.clipboard
+                            .writeText(result.inviteUrl)
+                            .then(
+                              () => flash("Invite link copied"),
+                              () => flash("Invite refreshed — copy from invite form"),
+                            );
+                        } else {
+                          flash(result.error || "Could not refresh invite");
+                        }
+                      });
                     }}
                   >
                     Resend

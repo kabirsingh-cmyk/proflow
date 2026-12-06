@@ -34,6 +34,7 @@ import {
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
+import { createEntityId, isDemoSeedOrgSlug } from "@/lib/ids";
 
 export type PartsRequestStatus =
   | "draft"
@@ -118,7 +119,7 @@ export const PARTS_LINE_STATUS_LABELS: Record<PartsLineStatus, string> = {
 const MAX_VISITS = 5;
 
 function id(prefix: string): string {
-  return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+  return createEntityId(prefix);
 }
 
 export function createPartsRequestId(): string {
@@ -453,7 +454,7 @@ export function createPartsRequest(opts: {
     updatedAt: now,
   };
   writeLocal(next);
-  void persistRemote(next, { requests: [request], lines });
+  queuePersistRemote(next, { requests: [request], lines });
 
   // Always create quote at sell prices when submitting.
   if (submit) {
@@ -471,7 +472,7 @@ export function createPartsRequest(opts: {
         ),
       };
       writeLocal(afterQuote);
-      void persistRemote(afterQuote, { requests: [withQuote] });
+      queuePersistRemote(afterQuote, { requests: [withQuote] });
 
       const withVisits = ensureJobVisits(job);
       upsertJob({
@@ -634,7 +635,7 @@ export function pullLineFromWarehouse(opts: {
   }
 
   writeLocal(next);
-  void persistRemote(next, {
+  queuePersistRemote(next, {
     requests: [nextRequest],
     lines: [updatedLine],
   });
@@ -681,7 +682,7 @@ export function markLineOrderFromPartner(opts: {
     lines: state.lines.map((l) => (l.id === updatedLine.id ? updatedLine : l)),
   };
   writeLocal(next);
-  void persistRemote(next, {
+  queuePersistRemote(next, {
     requests: [nextRequest],
     lines: [updatedLine],
   });
@@ -743,7 +744,7 @@ export function markLineReceived(opts: {
   }
 
   writeLocal(next);
-  void persistRemote(next, {
+  queuePersistRemote(next, {
     requests: [nextRequest],
     lines: [updatedLine],
   });
@@ -773,7 +774,7 @@ export function recomputePartsReady(requestId: string): MutationResult {
       ),
     };
     writeLocal(next);
-    void persistRemote(next, { requests: [nextRequest] });
+    queuePersistRemote(next, { requests: [nextRequest] });
     setWorkOrderPhase(nextRequest.jobId, "parts_ready");
     return { ok: true, state: next, request: nextRequest };
   }
@@ -792,7 +793,7 @@ export function recomputePartsReady(requestId: string): MutationResult {
       ),
     };
     writeLocal(next);
-    void persistRemote(next, { requests: [nextRequest] });
+    queuePersistRemote(next, { requests: [nextRequest] });
     setWorkOrderPhase(nextRequest.jobId, "parts_running");
     return { ok: true, state: next, request: nextRequest };
   }
@@ -876,7 +877,7 @@ export function markRequestFulfilledOnReturn(jobId: string): MutationResult {
     lines: nextLines,
   };
   writeLocal(next);
-  void persistRemote(next, { requests: [nextRequest], lines: nextLines.filter((l) => l.requestId === request.id) });
+  queuePersistRemote(next, { requests: [nextRequest], lines: nextLines.filter((l) => l.requestId === request.id) });
   setWorkOrderPhase(jobId, "completed");
   return { ok: true, state: next, request: nextRequest };
 }
@@ -1061,6 +1062,12 @@ async function loadRemote(orgId: string): Promise<PartsRequestsState | null> {
   };
 }
 
+let lastSyncError: string | null = null;
+
+export function getPartsRequestsSyncError(): string | null {
+  return lastSyncError;
+}
+
 async function persistRemote(
   state: PartsRequestsState,
   patch?: { requests?: PartsRequest[]; lines?: PartsRequestLine[] },
@@ -1069,28 +1076,36 @@ async function persistRemote(
   if (!ws.orgId || !isSupabaseConfigured()) return;
   const orgId = ws.orgId;
   const sb = createClient();
-  try {
-    const requests = patch?.requests ?? state.requests;
-    const lines = patch?.lines ?? state.lines;
-    if (requests.length) {
-      await sb
-        .from("parts_requests")
-        .upsert(
-          requests.map((r) => requestToRow(r, orgId)),
-          { onConflict: "id" },
-        );
-    }
-    if (lines.length) {
-      await sb
-        .from("parts_request_lines")
-        .upsert(
-          lines.map((l) => lineToRow(l, orgId)),
-          { onConflict: "id" },
-        );
-    }
-  } catch {
-    // Local remains source of truth for offline/demo.
+  const requests = patch?.requests ?? state.requests;
+  const lines = patch?.lines ?? state.lines;
+  if (requests.length) {
+    const { error } = await sb.from("parts_requests").upsert(
+      requests.map((r) => requestToRow(r, orgId)),
+      { onConflict: "id" },
+    );
+    if (error) throw error;
   }
+  if (lines.length) {
+    const { error } = await sb.from("parts_request_lines").upsert(
+      lines.map((l) => lineToRow(l, orgId)),
+      { onConflict: "id" },
+    );
+    if (error) throw error;
+  }
+  lastSyncError = null;
+}
+
+function queuePersistRemote(
+  state: PartsRequestsState,
+  patch?: { requests?: PartsRequest[]; lines?: PartsRequestLine[] },
+) {
+  void persistRemote(state, patch).catch((err) => {
+    lastSyncError =
+      err instanceof Error ? err.message : "Parts requests sync failed";
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event(PARTS_REQUESTS_CHANGE_EVENT));
+    }
+  });
 }
 
 let hydratedFromRemote = false;
@@ -1104,16 +1119,33 @@ export async function ensurePartsRequestsHydrated(): Promise<void> {
   if (hydratePromise) return hydratePromise;
 
   hydratePromise = (async () => {
-    const remote = await loadRemote(ws.orgId!);
-    if (remote) {
-      writeLocal(remote);
+    try {
+      const remote = await loadRemote(ws.orgId!);
+      if (remote) {
+        writeLocal(remote);
+        hydratedFromRemote = true;
+        lastSyncError = null;
+        return;
+      }
+      // Empty remote is valid — do not force demo seed for non-demo orgs.
+      if (isDemoSeedOrgSlug(ws.orgSlug)) {
+        const seed = cloneDefault();
+        writeLocal(seed);
+        await persistRemote(seed);
+      } else {
+        writeLocal({ requests: [], lines: [], updatedAt: nowIso() });
+      }
       hydratedFromRemote = true;
-      return;
+      lastSyncError = null;
+    } catch (err) {
+      lastSyncError =
+        err instanceof Error
+          ? err.message
+          : "Parts requests could not sync from Postgres";
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event(PARTS_REQUESTS_CHANGE_EVENT));
+      }
     }
-    const seed = cloneDefault();
-    writeLocal(seed);
-    await persistRemote(seed);
-    hydratedFromRemote = true;
   })().finally(() => {
     hydratePromise = null;
   });
@@ -1124,6 +1156,8 @@ export async function ensurePartsRequestsHydrated(): Promise<void> {
 /** Ensure demo job + quote exist in local schedule/quotes for seeded request. */
 export function ensurePartsDemoSeeds(): void {
   if (typeof window === "undefined") return;
+  const ws = getWorkspaceState();
+  if (ws.orgId && !isDemoSeedOrgSlug(ws.orgSlug)) return;
   const schedule = getScheduleSnapshot();
   if (!schedule.jobs.some((j) => j.id === "job-parts-demo-capacitor")) {
     const demo = emptyJob({

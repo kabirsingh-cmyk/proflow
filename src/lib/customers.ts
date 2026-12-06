@@ -1,3 +1,4 @@
+import { createEntityId } from "@/lib/ids";
 import {
   getWorkspaceState,
   subscribeWorkspace,
@@ -102,7 +103,7 @@ export type CustomersState = {
 };
 
 function id(prefix: string): string {
-  return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+  return createEntityId(prefix);
 }
 
 export function createId(prefix: string): string {

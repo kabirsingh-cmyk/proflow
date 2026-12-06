@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   normalizePhone,
+  stashInviteToken,
   stashJoinSlug,
   stashSignupMeta,
 } from "@/lib/auth/pending-signup";
@@ -19,6 +20,12 @@ function humanizeAuthError(message: string): string {
   const lower = message.toLowerCase();
   if (lower.includes("workspace not found")) {
     return "That workspace code was not found. Check the join code and try again.";
+  }
+  if (lower.includes("invite")) {
+    return message;
+  }
+  if (lower.includes("sign in with the invited email")) {
+    return message;
   }
   if (
     lower.includes("email logins are disabled") ||
@@ -92,6 +99,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const joinFromUrl = searchParams.get("join")?.trim().toLowerCase() || "";
+  const inviteFromUrl = searchParams.get("invite")?.trim() || "";
   const authErrorFromUrl = searchParams.get("error") === "auth";
   const [channel, setChannel] = useState<Channel>("email");
   const [email, setEmail] = useState("");
@@ -102,6 +110,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [businessName, setBusinessName] = useState("");
   const [fullName, setFullName] = useState("");
   const [workspaceCode, setWorkspaceCode] = useState(joinFromUrl);
+  const [inviteToken, setInviteToken] = useState(inviteFromUrl);
+  const [inviteOrgName, setInviteOrgName] = useState<string | null>(null);
+  const [inviteRole, setInviteRole] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(
     authErrorFromUrl
       ? "Sign-in link expired or failed. Try signing in again."
@@ -109,6 +120,59 @@ export function AuthForm({ mode }: { mode: Mode }) {
   );
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!inviteFromUrl) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const supabase = createClient();
+        const { data, error: inviteError } = await supabase.rpc(
+          "get_organization_invite",
+          { invite_token: inviteFromUrl },
+        );
+        if (inviteError) throw inviteError;
+        const row = Array.isArray(data) ? data[0] : data;
+        if (!row || typeof row !== "object") {
+          throw new Error("Invite not found or expired");
+        }
+        const invite = row as {
+          email?: string;
+          full_name?: string;
+          membership_role?: string;
+          organization_name?: string;
+          organization_slug?: string;
+        };
+        if (cancelled) return;
+        setInviteToken(inviteFromUrl);
+        stashInviteToken(inviteFromUrl);
+        if (invite.email) setEmail(invite.email);
+        if (invite.full_name) setFullName(invite.full_name);
+        if (invite.organization_name) setInviteOrgName(invite.organization_name);
+        if (invite.membership_role) setInviteRole(invite.membership_role);
+        if (invite.organization_slug) {
+          setWorkspaceCode(invite.organization_slug);
+          stashJoinSlug(invite.organization_slug);
+        }
+        setInfo(
+          `You're invited to ${invite.organization_name ?? "a workspace"}${
+            invite.membership_role ? ` as ${invite.membership_role}` : ""
+          }. Sign up with the invited email.`,
+        );
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            humanizeAuthError(
+              err instanceof Error ? err.message : "Invite not found or expired",
+            ),
+          );
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [inviteFromUrl]);
 
   function safeNextPath() {
     const nextPath = searchParams.get("next");
@@ -118,25 +182,34 @@ export function AuthForm({ mode }: { mode: Mode }) {
   }
 
   function preparePendingSignup() {
-    const joinSlug = workspaceCode.trim().toLowerCase() || null;
+    const joinSlug = inviteToken
+      ? null
+      : workspaceCode.trim().toLowerCase() || null;
     stashJoinSlug(joinSlug);
+    stashInviteToken(inviteToken || null);
     if (mode === "signup") {
       stashSignupMeta({
         full_name: fullName.trim() || undefined,
-        business_name: businessName.trim() || undefined,
-        require_join: Boolean(joinSlug),
+        business_name: inviteToken
+          ? undefined
+          : businessName.trim() || undefined,
+        require_join: Boolean(joinSlug || inviteToken),
       });
     } else {
       stashSignupMeta(null);
     }
-    return joinSlug;
+    return { joinSlug, inviteToken: inviteToken || null };
   }
 
-  async function finishAuthenticated(joinSlug: string | null) {
+  async function finishAuthenticated(
+    joinSlug: string | null,
+    token: string | null,
+  ) {
     resetWorkspace();
     const workspace = await ensureWorkspace({
       preferJoinSlug: joinSlug,
-      requireJoin: Boolean(joinSlug && mode === "signup"),
+      preferInviteToken: token,
+      requireJoin: Boolean((joinSlug || token) && mode === "signup"),
     });
     if (workspace.error) {
       throw new Error(workspace.error);
@@ -146,7 +219,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   }
 
   async function validateJoinIfNeeded(joinSlug: string | null) {
-    if (!joinSlug || mode !== "signup") return;
+    if (!joinSlug || mode !== "signup" || inviteToken) return;
     const supabase = createClient();
     const { data: exists, error: existsError } = await supabase.rpc(
       "workspace_slug_exists",
@@ -165,7 +238,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
     setInfo(null);
     try {
       const supabase = createClient();
-      const joinSlug = preparePendingSignup();
+      const { joinSlug, inviteToken: token } = preparePendingSignup();
       await validateJoinIfNeeded(joinSlug);
 
       if (mode === "signup") {
@@ -178,6 +251,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
               full_name: fullName.trim(),
               business_name: businessName.trim() || "Proflow workspace",
               join_slug: joinSlug,
+              invite_token: token,
             },
           },
         });
@@ -197,7 +271,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
         if (signError) throw signError;
       }
 
-      await finishAuthenticated(joinSlug);
+      await finishAuthenticated(joinSlug, token);
     } catch (err) {
       setError(
         humanizeAuthError(
@@ -216,7 +290,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
     setInfo(null);
     try {
       const supabase = createClient();
-      const joinSlug = preparePendingSignup();
+      const { joinSlug, inviteToken: token } = preparePendingSignup();
       await validateJoinIfNeeded(joinSlug);
       const e164 = normalizePhone(phone);
       if (!e164 || e164.length < 8) {
@@ -231,6 +305,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   full_name: fullName.trim(),
                   business_name: businessName.trim() || "Proflow workspace",
                   join_slug: joinSlug,
+                  invite_token: token,
                 }
               : undefined,
         },
@@ -257,7 +332,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
     setInfo(null);
     try {
       const supabase = createClient();
-      const joinSlug = workspaceCode.trim().toLowerCase() || null;
+      const { joinSlug, inviteToken: token } = preparePendingSignup();
       const e164 = normalizePhone(phone);
       const { error: verifyError } = await supabase.auth.verifyOtp({
         phone: e164,
@@ -265,7 +340,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
         type: "sms",
       });
       if (verifyError) throw verifyError;
-      await finishAuthenticated(joinSlug);
+      await finishAuthenticated(joinSlug, token);
     } catch (err) {
       setError(
         humanizeAuthError(
@@ -283,8 +358,10 @@ export function AuthForm({ mode }: { mode: Mode }) {
     setInfo(null);
     try {
       const supabase = createClient();
-      const joinSlug = preparePendingSignup();
-      await validateJoinIfNeeded(joinSlug);
+      preparePendingSignup();
+      await validateJoinIfNeeded(
+        inviteToken ? null : workspaceCode.trim().toLowerCase() || null,
+      );
       const next = safeNextPath();
       const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
       const { error: oauthError } = await supabase.auth.signInWithOAuth({
@@ -321,25 +398,34 @@ export function AuthForm({ mode }: { mode: Mode }) {
             required={channel === "email"}
           />
         </label>
-        <label className="field">
-          <span>Business name</span>
-          <input
-            value={businessName}
-            onChange={(e) => setBusinessName(e.target.value)}
-            autoComplete="organization"
-            placeholder="Greenline Crew"
-            disabled={Boolean(workspaceCode.trim())}
-          />
-        </label>
-        <label className="field">
-          <span>Join workspace code (optional)</span>
-          <input
-            value={workspaceCode}
-            onChange={(e) => setWorkspaceCode(e.target.value)}
-            placeholder="greenline-crew"
-            autoComplete="off"
-          />
-        </label>
+        {inviteToken ? (
+          <p className="auth-info auth-info-tight">
+            Joining <strong>{inviteOrgName ?? "workspace"}</strong>
+            {inviteRole ? ` as ${inviteRole}` : ""}. Use the invited email.
+          </p>
+        ) : (
+          <>
+            <label className="field">
+              <span>Business name</span>
+              <input
+                value={businessName}
+                onChange={(e) => setBusinessName(e.target.value)}
+                autoComplete="organization"
+                placeholder="Greenline Crew"
+                disabled={Boolean(workspaceCode.trim())}
+              />
+            </label>
+            <label className="field">
+              <span>Join workspace code (optional)</span>
+              <input
+                value={workspaceCode}
+                onChange={(e) => setWorkspaceCode(e.target.value)}
+                placeholder="greenline-crew"
+                autoComplete="off"
+              />
+            </label>
+          </>
+        )}
       </>
     ) : null;
 
@@ -353,12 +439,18 @@ export function AuthForm({ mode }: { mode: Mode }) {
           <span className="brand-word">Proflow</span>
         </p>
         <h1 className="auth-title">
-          {mode === "login" ? "Sign in" : "Create your workspace"}
+          {mode === "login"
+            ? "Sign in"
+            : inviteToken
+              ? "Accept invite"
+              : "Create your workspace"}
         </h1>
         <p className="auth-copy">
           {mode === "login"
             ? "Email, phone, Google, or Microsoft — same org for your crew."
-            : "One org for your crew — multi-user from day one."}
+            : inviteToken
+              ? "Create your account with the invited email to join the shop."
+              : "One org for your crew — multi-user from day one."}
         </p>
 
         <div className="auth-channel" role="tablist" aria-label="Sign-in method">
@@ -404,6 +496,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 onChange={(e) => setEmail(e.target.value)}
                 autoComplete="email"
                 required
+                readOnly={Boolean(inviteToken && mode === "signup")}
               />
             </label>
             <label className="field">
