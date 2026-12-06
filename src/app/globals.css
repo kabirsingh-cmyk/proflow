@@ -8560,6 +8560,11 @@ textarea.field-control {
   background: rgba(12, 31, 28, 0.06);
 }
 
+.timesheets-status.is-submitted {
+  background: rgba(196, 92, 38, 0.14);
+  color: var(--warn);
+}
+
 .timesheets-status.is-approved {
   background: rgba(31, 122, 104, 0.16);
 }
@@ -8571,6 +8576,86 @@ textarea.field-control {
 .timesheets-row-actions {
   white-space: nowrap;
   text-align: right;
+}
+
+.timesheets-sync-error {
+  margin: 0 0 1rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 12px;
+  background: rgba(196, 92, 38, 0.12);
+  color: var(--warn);
+  font-size: 0.9rem;
+}
+
+.timesheets-period {
+  display: grid;
+  gap: 1.1rem;
+}
+
+.timesheets-period-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-radius: 16px;
+  background:
+    linear-gradient(135deg, rgba(214, 255, 63, 0.14), transparent 55%),
+    rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(12, 31, 28, 0.06);
+}
+
+.timesheets-period-label {
+  display: grid;
+  gap: 0.15rem;
+  text-align: center;
+  flex: 1 1 auto;
+}
+
+.timesheets-period-label strong {
+  font-family: var(--font-display), sans-serif;
+  font-size: 1.15rem;
+}
+
+.timesheets-period-actions {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.timesheets-period-summary {
+  margin: 0;
+}
+
+.timesheets-period-office-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.timesheets-ot-chip {
+  display: inline-block;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(196, 92, 38, 0.14);
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.timesheets-period-table tbody tr {
+  animation: timesheets-row-in 0.45s ease both;
+}
+
+@keyframes timesheets-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .timesheets-manual-panel {

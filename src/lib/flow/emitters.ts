@@ -278,3 +278,67 @@ export function flowEmitAssessmentBooked(assessment: AssessmentLike): void {
     payload: { status: assessment.status ?? "visit_scheduled" },
   });
 }
+
+type TimesheetLike = {
+  id: string;
+  memberId?: string | null;
+  jobId?: string | null;
+  hours?: number;
+  workDate?: string;
+  status?: string;
+  source?: string;
+};
+
+export function flowEmitTimesheetCreated(entry: TimesheetLike): void {
+  const hours =
+    typeof entry.hours === "number" ? `${entry.hours}h` : "time";
+  emitFlowEventAsync({
+    kind: "timesheet.created",
+    entityType: "timesheet",
+    entityId: entry.id,
+    summary: `Logged ${hours} timesheet${
+      entry.source === "manual" ? " (manual)" : ""
+    }`,
+    related: { jobId: entry.jobId ?? null },
+    payload: {
+      memberId: entry.memberId ?? null,
+      jobId: entry.jobId ?? null,
+      hours: entry.hours ?? null,
+      workDate: entry.workDate ?? null,
+      status: entry.status ?? "draft",
+      source: entry.source ?? null,
+    },
+  });
+}
+
+export function flowEmitTimesheetStatus(
+  entry: TimesheetLike,
+  kind: Extract<
+    FlowEventKind,
+    "timesheet.submitted" | "timesheet.approved" | "timesheet.locked"
+  >,
+): void {
+  const verb =
+    kind === "timesheet.submitted"
+      ? "Submitted"
+      : kind === "timesheet.approved"
+        ? "Approved"
+        : "Locked";
+  const hours =
+    typeof entry.hours === "number" ? `${entry.hours}h` : "timesheet";
+  emitFlowEventAsync({
+    kind,
+    entityType: "timesheet",
+    entityId: entry.id,
+    summary: `${verb} ${hours}`,
+    related: { jobId: entry.jobId ?? null },
+    payload: {
+      memberId: entry.memberId ?? null,
+      jobId: entry.jobId ?? null,
+      hours: entry.hours ?? null,
+      workDate: entry.workDate ?? null,
+      status: entry.status ?? null,
+      source: entry.source ?? null,
+    },
+  });
+}

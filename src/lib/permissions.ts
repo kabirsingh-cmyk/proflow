@@ -51,7 +51,9 @@ export type Capability =
   | "action.invoiceMoney"
   | "action.completeVisitInvoice"
   | "action.createJobs"
-  | "action.inventoryWarehouse";
+  | "action.inventoryWarehouse"
+  | "action.approveTimesheets"
+  | "action.viewJobMargins";
 
 const ALL: Capability[] = [
   "nav.home",
@@ -84,6 +86,8 @@ const ALL: Capability[] = [
   "action.completeVisitInvoice",
   "action.createJobs",
   "action.inventoryWarehouse",
+  "action.approveTimesheets",
+  "action.viewJobMargins",
 ];
 
 const TECH_CAPS: Capability[] = [
@@ -236,6 +240,16 @@ export function deniedCopy(capability: Capability): {
       return {
         title: "Pay rates are locked",
         body: "Only owners and admins can edit member pay.",
+      };
+    case "action.approveTimesheets":
+      return {
+        title: "Timesheet approval is office-only",
+        body: "Field techs submit their own drafts; office approves and locks for pay-period prep.",
+      };
+    case "action.viewJobMargins":
+      return {
+        title: "Job margins are office-only",
+        body: "Labor vs invoice margin stays with office and admins — not on the tech job loop.",
       };
     case "action.createJobs":
       return {

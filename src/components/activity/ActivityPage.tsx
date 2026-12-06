@@ -40,6 +40,8 @@ function entityHref(event: FlowEvent): string | null {
       return `/invoices/${encodeURIComponent(event.entityId)}`;
     case "assessment":
       return `/assessments/${encodeURIComponent(event.entityId)}`;
+    case "timesheet":
+      return "/timesheets";
     default:
       return null;
   }
@@ -67,6 +69,10 @@ const KIND_FILTERS: Array<FlowEventKind | "all"> = [
   "invoice.voided",
   "assessment.created",
   "assessment.booked",
+  "timesheet.created",
+  "timesheet.submitted",
+  "timesheet.approved",
+  "timesheet.locked",
 ];
 
 export function ActivityPage() {
