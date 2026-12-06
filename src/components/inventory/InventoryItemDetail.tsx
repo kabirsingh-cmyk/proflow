@@ -2,22 +2,38 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCan } from "@/components/auth/RoleGate";
 import {
   adjustStock,
   ensureInventoryHydrated,
   formatMoney,
   getInventorySnapshot,
   getServerInventorySnapshot,
+  marginPercent,
   movementLabel,
   qtyAt,
   receiveStock,
   subscribeInventory,
+  supplierById,
   totalQty,
+  upsertItem,
   warehouseLocation,
 } from "@/lib/inventory";
 import { InventoryMoveSheet } from "@/components/inventory/InventoryMoveSheet";
 
 type Props = { itemId: string };
+
+function moneyToCents(raw: string): number {
+  const cleaned = raw.replace(/[^0-9.]/g, "");
+  if (!cleaned) return 0;
+  const n = Number(cleaned);
+  if (!Number.isFinite(n)) return 0;
+  return Math.round(n * 100);
+}
+
+function centsToInput(cents: number): string {
+  return (cents / 100).toFixed(2);
+}
 
 export function InventoryItemDetail({ itemId }: Props) {
   const state = useSyncExternalStore(
@@ -30,14 +46,29 @@ export function InventoryItemDetail({ itemId }: Props) {
     () => true,
     () => false,
   );
+  const canWarehouse = useCan("action.inventoryWarehouse");
   const [sheet, setSheet] = useState<"receive" | "adjust" | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [editingCosts, setEditingCosts] = useState(false);
 
   useEffect(() => {
     void ensureInventoryHydrated();
   }, []);
 
   const item = state.items.find((i) => i.id === itemId);
+  const [costInput, setCostInput] = useState("");
+  const [priceInput, setPriceInput] = useState("");
+  const [supplierId, setSupplierId] = useState("");
+  const [supplierSku, setSupplierSku] = useState("");
+
+  useEffect(() => {
+    if (!item) return;
+    setCostInput(centsToInput(item.lastCostCents || item.costCents));
+    setPriceInput(centsToInput(item.priceCents));
+    setSupplierId(item.supplierId ?? "");
+    setSupplierSku(item.supplierSku);
+  }, [item]);
+
   const balances = useMemo(
     () =>
       state.locations
@@ -52,6 +83,13 @@ export function InventoryItemDetail({ itemId }: Props) {
   const history = useMemo(
     () => state.movements.filter((m) => m.itemId === itemId).slice(0, 40),
     [state.movements, itemId],
+  );
+  const relatedPos = useMemo(
+    () =>
+      state.purchaseOrders
+        .filter((p) => p.lines.some((l) => l.itemId === itemId))
+        .slice(0, 6),
+    [state.purchaseOrders, itemId],
   );
 
   function flash(msg: string) {
@@ -78,6 +116,9 @@ export function InventoryItemDetail({ itemId }: Props) {
   const onHand = totalQty(state, item.id);
   const low = item.reorderAt > 0 && onHand <= item.reorderAt;
   const wh = warehouseLocation(state);
+  const supplier = supplierById(state, item.supplierId);
+  const margin = marginPercent(item);
+  const lastCost = item.lastCostCents || item.costCents;
 
   return (
     <div
@@ -94,24 +135,34 @@ export function InventoryItemDetail({ itemId }: Props) {
             {" · "}
             {onHand} ea across network
             {low ? " · below reorder" : ""}
-            {item.supplierSku ? ` · supplier ${item.supplierSku}` : ""}
+            {supplier ? ` · ${supplier.name}` : ""}
+            {item.supplierSku ? ` · ${item.supplierSku}` : ""}
           </p>
         </div>
         <div className="hero-actions">
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => setSheet("receive")}
-          >
-            Receive
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => setSheet("adjust")}
-          >
-            Adjust
-          </button>
+          {canWarehouse ? (
+            <>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setSheet("receive")}
+              >
+                Receive
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setSheet("adjust")}
+              >
+                Adjust
+              </button>
+            </>
+          ) : (
+            <p className="field-hint">
+              Warehouse receive is office-only. Consume from your truck on job
+              complete.
+            </p>
+          )}
         </div>
       </section>
 
@@ -124,20 +175,177 @@ export function InventoryItemDetail({ itemId }: Props) {
           <p className="summary-value">{onHand}</p>
         </div>
         <div className="panel settings-panel">
-          <p className="field-label">Reorder at</p>
-          <p className="summary-value">{item.reorderAt || "—"}</p>
-        </div>
-        <div className="panel settings-panel">
           <p className="field-label">Sell</p>
           <p className="summary-value">{formatMoney(item.priceCents)}</p>
         </div>
         <div className="panel settings-panel">
-          <p className="field-label">Cost</p>
-          <p className="summary-value">{formatMoney(item.costCents)}</p>
+          <p className="field-label">Last cost</p>
+          <p className="summary-value">{formatMoney(lastCost)}</p>
+        </div>
+        <div className="panel settings-panel">
+          <p className="field-label">Margin</p>
+          <p className="summary-value">
+            {margin == null ? "—" : `${margin}%`}
+          </p>
         </div>
       </section>
 
       <div className="inventory-detail-grid">
+        <section className="panel">
+          <header className="panel-head">
+            <div>
+              <p className="section-kicker">Supplier cost</p>
+              <h2 className="panel-title">Pricing truth</h2>
+            </div>
+            {canWarehouse ? (
+              <button
+                type="button"
+                className="btn btn-ghost btn-tiny"
+                onClick={() => setEditingCosts((v) => !v)}
+              >
+                {editingCosts ? "Close" : "Edit"}
+              </button>
+            ) : null}
+          </header>
+          {!editingCosts ? (
+            <dl className="inventory-cost-dl">
+              <div>
+                <dt>Supplier</dt>
+                <dd>{supplier?.name ?? "—"}</dd>
+              </div>
+              <div>
+                <dt>Account</dt>
+                <dd>{supplier?.accountCode || "—"}</dd>
+              </div>
+              <div>
+                <dt>Supplier SKU</dt>
+                <dd className="inventory-mono">{item.supplierSku || "—"}</dd>
+              </div>
+              <div>
+                <dt>Book cost</dt>
+                <dd>{formatMoney(item.costCents)}</dd>
+              </div>
+              <div>
+                <dt>Last receive cost</dt>
+                <dd>
+                  {formatMoney(lastCost)}
+                  {item.lastReceivedAt ? (
+                    <span className="field-hint">
+                      {" "}
+                      ·{" "}
+                      {new Date(item.lastReceivedAt).toLocaleString("en-US", {
+                        month: "short",
+                        day: "numeric",
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                  ) : null}
+                </dd>
+              </div>
+              <div>
+                <dt>Reorder at</dt>
+                <dd>{item.reorderAt || "—"}</dd>
+              </div>
+            </dl>
+          ) : (
+            <div className="inventory-cost-edit">
+              <label className="field">
+                <span className="field-label">Supplier</span>
+                <select
+                  className="field-control"
+                  value={supplierId}
+                  onChange={(e) => setSupplierId(e.target.value)}
+                >
+                  <option value="">— None —</option>
+                  {state.suppliers
+                    .filter((s) => s.active)
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <label className="field">
+                <span className="field-label">Supplier SKU</span>
+                <input
+                  className="field-control"
+                  value={supplierSku}
+                  onChange={(e) => setSupplierSku(e.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">Cost (USD)</span>
+                <input
+                  className="field-control"
+                  inputMode="decimal"
+                  value={costInput}
+                  onChange={(e) => setCostInput(e.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">Sell (USD)</span>
+                <input
+                  className="field-control"
+                  inputMode="decimal"
+                  value={priceInput}
+                  onChange={(e) => setPriceInput(e.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  const costCents = moneyToCents(costInput);
+                  const priceCents = moneyToCents(priceInput);
+                  const result = upsertItem({
+                    id: item.id,
+                    supplierId: supplierId || null,
+                    supplierSku,
+                    costCents,
+                    lastCostCents: costCents,
+                    priceCents,
+                  });
+                  if (!result.ok) {
+                    flash(result.reason);
+                    return;
+                  }
+                  setEditingCosts(false);
+                  flash("Supplier cost saved");
+                }}
+              >
+                Save costs
+              </button>
+            </div>
+          )}
+
+          {relatedPos.length ? (
+            <div className="inventory-related-pos">
+              <p className="section-kicker">On purchase orders</p>
+              <ul className="inventory-history-list">
+                {relatedPos.map((po) => {
+                  const line = po.lines.find((l) => l.itemId === itemId)!;
+                  return (
+                    <li key={po.id}>
+                      <div className="inventory-history-main">
+                        <strong>{po.poNumber}</strong>
+                        <span className={`status-pill status-po-${po.status}`}>
+                          {po.status}
+                        </span>
+                      </div>
+                      <p className="field-hint">
+                        {line.qtyReceived}/{line.qtyOrdered} ea @{" "}
+                        {formatMoney(line.unitCostCents)}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
+        </section>
+
         <section className="panel">
           <header className="panel-head">
             <div>
@@ -163,7 +371,7 @@ export function InventoryItemDetail({ itemId }: Props) {
           </ul>
         </section>
 
-        <section className="panel">
+        <section className="panel inventory-history-panel">
           <header className="panel-head">
             <div>
               <p className="section-kicker">Ledger</p>
@@ -187,6 +395,7 @@ export function InventoryItemDetail({ itemId }: Props) {
                     {m.shortageReason
                       ? ` · override: ${m.shortageReason}`
                       : ""}
+                    {m.purchaseOrderId ? " · via PO" : ""}
                     {m.jobId ? (
                       <>
                         {" · "}
@@ -204,7 +413,7 @@ export function InventoryItemDetail({ itemId }: Props) {
         </section>
       </div>
 
-      {sheet === "receive" && wh ? (
+      {sheet === "receive" && wh && canWarehouse ? (
         <InventoryMoveSheet
           mode="receive"
           locations={state.locations}
@@ -218,6 +427,8 @@ export function InventoryItemDetail({ itemId }: Props) {
               toLocationId: locationId,
               qty,
               note,
+              unitCostCents: item.lastCostCents || item.costCents,
+              supplierSku: item.supplierSku,
             });
             if (!result.ok) {
               flash(result.reason);
@@ -229,7 +440,7 @@ export function InventoryItemDetail({ itemId }: Props) {
         />
       ) : null}
 
-      {sheet === "adjust" ? (
+      {sheet === "adjust" && canWarehouse ? (
         <InventoryMoveSheet
           mode="adjust"
           locations={state.locations}
