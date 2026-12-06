@@ -1210,7 +1210,8 @@ export function ensurePartsDemoSeeds(): void {
       createdAt: "2026-12-05T16:00:00.000Z",
       updatedAt: "2026-12-05T17:25:00.000Z",
     });
-    upsertJob(ensureJobVisits(demo));
+    // Seed bootstrap — do not emit Flow job.created (avoid Strict Mode duplicates).
+    upsertJob(ensureJobVisits(demo), { skipFlow: true });
   }
 
   const quotes = getQuotesSnapshot();

@@ -1950,10 +1950,19 @@ export function subscribeSchedule(onStoreChange: () => void): () => void {
   return subscribeWorkspace(onStoreChange);
 }
 
-export function upsertJob(job: Job): ScheduleState {
+export function upsertJob(
+  job: Job,
+  opts?: { /** Skip Flow bus emit (seeds / silent links). */ skipFlow?: boolean },
+): ScheduleState {
+  const existed = Boolean(getJob(job.id));
   const now = new Date().toISOString();
   const nextJob: Job = { ...job, updatedAt: now };
   workspaceUpsertJob(nextJob);
+  if (!existed && !opts?.skipFlow) {
+    void import("@/lib/flow").then(({ flowEmitJobCreated }) =>
+      flowEmitJobCreated(nextJob),
+    );
+  }
   return getScheduleSnapshot();
 }
 
@@ -1967,6 +1976,7 @@ export function rescheduleJobToDate(
   const job = state.jobs.find((item) => item.id === jobId);
   if (!job || job.date === nextDate) return state;
   const now = new Date().toISOString();
+  const fromDate = job.date;
   const next: Job = {
     ...job,
     date: nextDate,
@@ -1974,6 +1984,9 @@ export function rescheduleJobToDate(
     updatedAt: now,
   };
   workspaceUpsertJob(next);
+  void import("@/lib/flow").then(({ flowEmitJobRescheduled }) =>
+    flowEmitJobRescheduled(next, fromDate, nextDate),
+  );
   return getScheduleSnapshot();
 }
 
@@ -2156,9 +2169,10 @@ export function formatWallTimeIso(iso: string | null | undefined): string {
 export function startVisit(jobId: string): ScheduleState {
   const state = readStorage();
   const nowIso = new Date().toISOString();
+  let started: Job | null = null;
   const jobs = state.jobs.map((job) => {
     if (job.id !== jobId) return job;
-    return {
+    started = {
       ...job,
       status: "in_progress" as JobStatus,
       startedAt: nowIso,
@@ -2167,21 +2181,40 @@ export function startVisit(jobId: string): ScheduleState {
       completedAt: null,
       updatedAt: nowIso,
     };
+    return started;
   });
-  return writeStorage({ ...state, jobs });
+  const next = writeStorage({ ...state, jobs });
+  if (started) {
+    const job = started;
+    void import("@/lib/flow").then(({ flowEmitJobStatus }) =>
+      flowEmitJobStatus(job, "in_progress"),
+    );
+  }
+  return next;
 }
 
 export function pauseVisit(jobId: string): ScheduleState {
-  return setJobStatus(jobId, "paused");
+  const before = getJob(jobId);
+  const next = setJobStatus(jobId, "paused");
+  const job = getJob(jobId) || before;
+  if (job) {
+    void import("@/lib/flow").then(({ flowEmitJobStatus }) =>
+      flowEmitJobStatus(job, "paused", {
+        previousStatus: before?.status ?? null,
+      }),
+    );
+  }
+  return next;
 }
 
 export function resumeVisit(jobId: string): ScheduleState {
   const state = readStorage();
   const nowIso = new Date().toISOString();
+  let resumed: Job | null = null;
   const jobs = state.jobs.map((job) => {
     if (job.id !== jobId) return job;
     const elapsed = onSiteElapsedMs(job, Date.now());
-    return {
+    resumed = {
       ...job,
       status: "in_progress" as JobStatus,
       onSiteAccumulatedMs: elapsed,
@@ -2190,8 +2223,16 @@ export function resumeVisit(jobId: string): ScheduleState {
       completedAt: null,
       updatedAt: nowIso,
     };
+    return resumed;
   });
-  return writeStorage({ ...state, jobs });
+  const next = writeStorage({ ...state, jobs });
+  if (resumed) {
+    const job = resumed;
+    void import("@/lib/flow").then(({ flowEmitJobStatus }) =>
+      flowEmitJobStatus(job, "in_progress", { resumed: true }),
+    );
+  }
+  return next;
 }
 
 export function completeVisit(
@@ -2247,6 +2288,12 @@ export function completeVisit(
     };
   });
   const next = writeStorage({ ...state, jobs });
+  const completed = next.jobs.find((job) => job.id === jobId);
+  if (completed) {
+    void import("@/lib/flow").then(({ flowEmitJobStatus }) =>
+      flowEmitJobStatus(completed, "done"),
+    );
+  }
   // Visit clock → timesheet entry for job costing (local ledger).
   void import("@/lib/timesheets")
     .then(({ syncTimesheetFromCompletedJob }) =>
@@ -2257,11 +2304,30 @@ export function completeVisit(
 }
 
 export function cancelThisVisit(jobId: string): ScheduleState {
-  return setJobStatus(jobId, "cancelled");
+  const before = getJob(jobId);
+  const next = setJobStatus(jobId, "cancelled");
+  const job = getJob(jobId) || before;
+  if (job) {
+    void import("@/lib/flow").then(({ flowEmitJobStatus }) =>
+      flowEmitJobStatus(job, "cancelled", {
+        previousStatus: before?.status ?? null,
+      }),
+    );
+  }
+  return next;
 }
 
 export function markEnRoute(jobId: string): ScheduleState {
+  const before = getJob(jobId);
   const next = setJobStatus(jobId, "en_route");
+  const job = getJob(jobId) || before;
+  if (job) {
+    void import("@/lib/flow").then(({ flowEmitJobStatus }) =>
+      flowEmitJobStatus(job, "en_route", {
+        previousStatus: before?.status ?? null,
+      }),
+    );
+  }
   // Fire-and-forget customer on-my-way via notify bus (mock/console until Resend/Twilio).
   void import("@/lib/notify")
     .then(({ notifyEnRoute }) => notifyEnRoute(jobId))

@@ -570,6 +570,9 @@ export function createDraftQuote(input: {
     siteId: input.siteId,
   });
   upsertQuote(quote);
+  void import("@/lib/flow").then(({ flowEmitQuoteCreated }) =>
+    flowEmitQuoteCreated(quote),
+  );
   return quote;
 }
 
@@ -587,7 +590,7 @@ export function markQuoteSent(
   via: QuoteSendChannel = "email",
 ): Quote {
   const now = new Date().toISOString();
-  return appendActivity(
+  const next = appendActivity(
     {
       ...quote,
       status: "sent",
@@ -598,6 +601,10 @@ export function markQuoteSent(
     },
     via === "sms" ? "Sent by SMS (stub)" : "Sent by email (stub)",
   );
+  void import("@/lib/flow").then(({ flowEmitQuoteStatus }) =>
+    flowEmitQuoteStatus(next, "quote.sent"),
+  );
+  return next;
 }
 
 /** Create a schedule job from an accepted quote and link it back. */
@@ -687,7 +694,7 @@ export function convertQuoteToJob(
 
 export function markQuoteAccepted(quote: Quote): Quote {
   const now = new Date().toISOString();
-  return appendActivity(
+  const next = appendActivity(
     {
       ...quote,
       status: "accepted",
@@ -696,11 +703,15 @@ export function markQuoteAccepted(quote: Quote): Quote {
     },
     "Accepted",
   );
+  void import("@/lib/flow").then(({ flowEmitQuoteStatus }) =>
+    flowEmitQuoteStatus(next, "quote.accepted"),
+  );
+  return next;
 }
 
 export function markQuoteDeclined(quote: Quote): Quote {
   const now = new Date().toISOString();
-  return appendActivity(
+  const next = appendActivity(
     {
       ...quote,
       status: "declined",
@@ -709,10 +720,14 @@ export function markQuoteDeclined(quote: Quote): Quote {
     },
     "Declined",
   );
+  void import("@/lib/flow").then(({ flowEmitQuoteStatus }) =>
+    flowEmitQuoteStatus(next, "quote.declined"),
+  );
+  return next;
 }
 
 export function markQuoteVoid(quote: Quote): Quote {
-  return appendActivity(
+  const next = appendActivity(
     {
       ...quote,
       status: "void",
@@ -721,6 +736,10 @@ export function markQuoteVoid(quote: Quote): Quote {
     },
     "Voided",
   );
+  void import("@/lib/flow").then(({ flowEmitQuoteStatus }) =>
+    flowEmitQuoteStatus(next, "quote.voided"),
+  );
+  return next;
 }
 
 export type QuoteStatusFilter =

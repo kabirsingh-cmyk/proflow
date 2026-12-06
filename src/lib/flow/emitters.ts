@@ -1,0 +1,257 @@
+import { emitFlowEventAsync } from "@/lib/flow/bus";
+import type { FlowEventKind } from "@/lib/flow/types";
+
+type JobLike = {
+  id: string;
+  title?: string;
+  service?: string;
+  status?: string;
+  customerId?: string | null;
+  date?: string;
+  kind?: string;
+};
+
+type QuoteLike = {
+  id: string;
+  number?: number;
+  title?: string;
+  status?: string;
+  customerId?: string;
+  convertedJobId?: string | null;
+};
+
+type InvoiceLike = {
+  id: string;
+  number?: number;
+  status?: string;
+  customerId?: string;
+  jobId?: string | null;
+};
+
+type AssessmentLike = {
+  id: string;
+  customerId?: string;
+  status?: string;
+  visitJobId?: string | null;
+};
+
+function jobLabel(job: JobLike): string {
+  return (job.title || job.service || "Job").trim() || "Job";
+}
+
+function quoteLabel(quote: QuoteLike): string {
+  const num =
+    typeof quote.number === "number" ? `Q-${quote.number}` : "Quote";
+  const title = quote.title?.trim();
+  return title && title !== "New quote" ? `${num} · ${title}` : num;
+}
+
+function invoiceLabel(invoice: InvoiceLike): string {
+  return typeof invoice.number === "number"
+    ? `INV-${invoice.number}`
+    : "Invoice";
+}
+
+export function flowEmitJobCreated(job: JobLike): void {
+  if (job.kind === "stop") return;
+  emitFlowEventAsync({
+    kind: "job.created",
+    entityType: "job",
+    entityId: job.id,
+    summary: `Created ${jobLabel(job)}`,
+    related: { customerId: job.customerId ?? null, jobId: job.id },
+    payload: {
+      status: job.status ?? "scheduled",
+      date: job.date ?? null,
+      kind: job.kind ?? "job",
+      title: jobLabel(job),
+    },
+  });
+}
+
+export function flowEmitJobRescheduled(
+  job: JobLike,
+  fromDate: string,
+  toDate: string,
+): void {
+  if (job.kind === "stop") return;
+  emitFlowEventAsync({
+    kind: "job.rescheduled",
+    entityType: "job",
+    entityId: job.id,
+    summary: `Rescheduled ${jobLabel(job)} (${fromDate} → ${toDate})`,
+    related: { customerId: job.customerId ?? null, jobId: job.id },
+    payload: { fromDate, toDate, title: jobLabel(job) },
+  });
+}
+
+const STATUS_KIND: Record<string, FlowEventKind> = {
+  en_route: "job.en_route",
+  in_progress: "job.started",
+  paused: "job.paused",
+  done: "job.completed",
+  cancelled: "job.cancelled",
+};
+
+export function flowEmitJobStatus(
+  job: JobLike,
+  status: string,
+  opts?: { resumed?: boolean; previousStatus?: string | null },
+): void {
+  if (job.kind === "stop") return;
+  let kind: FlowEventKind | null = null;
+  if (opts?.resumed) kind = "job.resumed";
+  else kind = STATUS_KIND[status] ?? null;
+  if (!kind) return;
+
+  const labels: Record<string, string> = {
+    "job.en_route": "En route",
+    "job.started": "Started visit",
+    "job.paused": "Paused visit",
+    "job.resumed": "Resumed visit",
+    "job.completed": "Completed visit",
+    "job.cancelled": "Cancelled visit",
+  };
+
+  emitFlowEventAsync({
+    kind,
+    entityType: "job",
+    entityId: job.id,
+    summary: `${labels[kind] || kind} · ${jobLabel(job)}`,
+    related: { customerId: job.customerId ?? null, jobId: job.id },
+    payload: {
+      status,
+      previousStatus: opts?.previousStatus ?? null,
+      title: jobLabel(job),
+      date: job.date ?? null,
+    },
+  });
+}
+
+export function flowEmitQuoteCreated(quote: QuoteLike): void {
+  emitFlowEventAsync({
+    kind: "quote.created",
+    entityType: "quote",
+    entityId: quote.id,
+    summary: `Created ${quoteLabel(quote)}`,
+    related: {
+      customerId: quote.customerId ?? null,
+      quoteId: quote.id,
+    },
+    payload: {
+      number: quote.number ?? null,
+      status: quote.status ?? "draft",
+      title: quote.title ?? null,
+    },
+  });
+}
+
+export function flowEmitQuoteStatus(
+  quote: QuoteLike,
+  kind: Extract<
+    FlowEventKind,
+    "quote.sent" | "quote.accepted" | "quote.declined" | "quote.voided"
+  >,
+): void {
+  const verb =
+    kind === "quote.sent"
+      ? "Sent"
+      : kind === "quote.accepted"
+        ? "Accepted"
+        : kind === "quote.declined"
+          ? "Declined"
+          : "Voided";
+  emitFlowEventAsync({
+    kind,
+    entityType: "quote",
+    entityId: quote.id,
+    summary: `${verb} ${quoteLabel(quote)}`,
+    related: {
+      customerId: quote.customerId ?? null,
+      quoteId: quote.id,
+      jobId: quote.convertedJobId ?? null,
+    },
+    payload: {
+      number: quote.number ?? null,
+      status: quote.status ?? null,
+      title: quote.title ?? null,
+    },
+  });
+}
+
+export function flowEmitInvoiceCreated(invoice: InvoiceLike): void {
+  emitFlowEventAsync({
+    kind: "invoice.created",
+    entityType: "invoice",
+    entityId: invoice.id,
+    summary: `Created ${invoiceLabel(invoice)}`,
+    related: {
+      customerId: invoice.customerId ?? null,
+      invoiceId: invoice.id,
+      jobId: invoice.jobId ?? null,
+    },
+    payload: {
+      number: invoice.number ?? null,
+      status: invoice.status ?? "draft",
+    },
+  });
+}
+
+export function flowEmitInvoiceStatus(
+  invoice: InvoiceLike,
+  kind: Extract<
+    FlowEventKind,
+    "invoice.sent" | "invoice.paid" | "invoice.voided"
+  >,
+): void {
+  const verb =
+    kind === "invoice.sent"
+      ? "Sent"
+      : kind === "invoice.paid"
+        ? "Paid"
+        : "Voided";
+  emitFlowEventAsync({
+    kind,
+    entityType: "invoice",
+    entityId: invoice.id,
+    summary: `${verb} ${invoiceLabel(invoice)}`,
+    related: {
+      customerId: invoice.customerId ?? null,
+      invoiceId: invoice.id,
+      jobId: invoice.jobId ?? null,
+    },
+    payload: {
+      number: invoice.number ?? null,
+      status: invoice.status ?? null,
+    },
+  });
+}
+
+export function flowEmitAssessmentCreated(assessment: AssessmentLike): void {
+  emitFlowEventAsync({
+    kind: "assessment.created",
+    entityType: "assessment",
+    entityId: assessment.id,
+    summary: "Created assessment",
+    related: {
+      customerId: assessment.customerId ?? null,
+      assessmentId: assessment.id,
+    },
+    payload: { status: assessment.status ?? "draft" },
+  });
+}
+
+export function flowEmitAssessmentBooked(assessment: AssessmentLike): void {
+  emitFlowEventAsync({
+    kind: "assessment.booked",
+    entityType: "assessment",
+    entityId: assessment.id,
+    summary: "Booked onsite assessment visit",
+    related: {
+      customerId: assessment.customerId ?? null,
+      assessmentId: assessment.id,
+      jobId: assessment.visitJobId ?? null,
+    },
+    payload: { status: assessment.status ?? "visit_scheduled" },
+  });
+}
