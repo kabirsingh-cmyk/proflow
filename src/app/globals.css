@@ -1561,14 +1561,19 @@ select {
 }
 
 .pending-invite-card {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  align-items: flex-start;
+  display: grid;
+  gap: 0.85rem;
   padding: 0.85rem 0.95rem;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.55);
+}
+
+.pending-invite-card-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: flex-start;
 }
 
 .pending-invite-actions {
@@ -1577,6 +1582,59 @@ select {
   gap: 0.65rem;
   align-items: center;
   justify-content: flex-end;
+}
+
+.invite-poke {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.15rem 0 0;
+}
+
+.invite-poke-compact {
+  margin-top: 0.15rem;
+  padding-top: 0.85rem;
+  border-top: 1px dashed var(--line);
+}
+
+.invite-poke-kicker {
+  margin: 0 0 0.2rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.invite-poke-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+.invite-poke-copy {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
+  max-width: 42rem;
+}
+
+.invite-poke-link-field {
+  margin: 0;
+}
+
+.invite-poke-expiry {
+  margin: 0;
+}
+
+.invite-poke-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-items: center;
+}
+
+.invite-ready-modal {
+  max-width: min(36rem, calc(100vw - 2rem));
 }
 
 .crew-card-grid {
@@ -3638,7 +3696,7 @@ textarea.field-control {
     flex-direction: column;
   }
 
-  .pending-invite-card {
+  .pending-invite-card-top {
     flex-direction: column;
   }
 

@@ -1022,7 +1022,8 @@ export const DEFAULT_MEMBERS: TeamMember[] = [
     crewIds: ["crew-swing"],
     invitedAt: "2026-11-28T17:00:00.000Z",
     joinedAt: null,
-    notes: "Invite sent — waiting to accept and finish phone, address, photo.",
+    notes:
+      "Invite sent — waiting to accept. Admin can copy/email-poke the invite link from Team.",
   }),
   // Solo field techs — no crew membership; Dispatch shell lanes
   memberSeed({
@@ -1583,8 +1584,263 @@ export type InviteMemberResult = {
   state: TeamState;
   inviteUrl: string | null;
   membershipRole: string | null;
+  expiresAt: string | null;
   error: string | null;
 };
+
+/** Session cache so Copy link / Email poke work without rotating the token. */
+const inviteLinkCache = new Map<
+  string,
+  { token: string; membershipRole: string | null; expiresAt: string | null }
+>();
+
+function inviteOrigin(): string {
+  return typeof window !== "undefined" ? window.location.origin : "";
+}
+
+function inviteUrlFromToken(token: string | null | undefined): string | null {
+  if (!token) return null;
+  return `${inviteOrigin()}/signup?invite=${token}`;
+}
+
+function cacheInviteLink(
+  memberId: string,
+  token: string,
+  membershipRole: string | null,
+  expiresAt: string | null,
+) {
+  inviteLinkCache.set(memberId, { token, membershipRole, expiresAt });
+}
+
+function readInviteRow(data: unknown): {
+  token: string | null;
+  membershipRole: string | null;
+  expiresAt: string | null;
+} {
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row || typeof row !== "object") {
+    return { token: null, membershipRole: null, expiresAt: null };
+  }
+  const record = row as Record<string, unknown>;
+  return {
+    token: typeof record.token === "string" ? record.token : null,
+    membershipRole:
+      typeof record.membership_role === "string"
+        ? record.membership_role
+        : null,
+    expiresAt:
+      typeof record.expires_at === "string" ? record.expires_at : null,
+  };
+}
+
+function recordInviteActivity(
+  member: TeamMember,
+  summary: string,
+): TeamMember {
+  const now = new Date().toISOString();
+  return {
+    ...member,
+    invitedAt: member.invitedAt ?? now,
+    updatedAt: now,
+    activity: [
+      {
+        id: id("act"),
+        at: now,
+        kind: "invite_sent",
+        summary,
+      },
+      ...member.activity,
+    ],
+  };
+}
+
+/** Prefill a local mail draft — no Resend/Twilio; opens the admin's mail app. */
+export function buildInviteMailto(input: {
+  toEmail: string;
+  inviteUrl: string;
+  inviteeName?: string;
+  orgName?: string | null;
+}): string {
+  const org = (input.orgName || "Proflow").trim() || "Proflow";
+  const first =
+    input.inviteeName?.trim().split(/\s+/)[0] ||
+    input.toEmail.split("@")[0] ||
+    "there";
+  const subject = `You're invited to join ${org} on Proflow`;
+  const body = [
+    `Hi ${first},`,
+    "",
+    `You're invited to join ${org} on Proflow.`,
+    "",
+    "Accept your invite here:",
+    input.inviteUrl,
+    "",
+    "Sign up with this same email address. The link expires in 14 days.",
+    "",
+    "— sent via Proflow invite poke (copy/paste until live email ships)",
+  ].join("\n");
+  return `mailto:${encodeURIComponent(input.toEmail.trim())}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function createInviteToken(input: {
+  email: string;
+  fullName: string;
+  roleId: BuiltInRoleId;
+  crewIds: string[];
+  teamMemberId: string;
+}): Promise<{
+  token: string | null;
+  membershipRole: string | null;
+  expiresAt: string | null;
+  error: string | null;
+  offlineDemo: boolean;
+}> {
+  const roleId = input.roleId === "owner" ? "admin" : input.roleId;
+
+  if (!isSupabaseConfigured() || !getWorkspaceState().orgId) {
+    const token = `local-${input.teamMemberId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+    const expiresAt = new Date(
+      Date.now() + 14 * 24 * 60 * 60 * 1000,
+    ).toISOString();
+    cacheInviteLink(input.teamMemberId, token, null, expiresAt);
+    return {
+      token,
+      membershipRole: null,
+      expiresAt,
+      error:
+        "Demo link only — Auth invite needs a live Supabase workspace. Live email send is deferred.",
+      offlineDemo: true,
+    };
+  }
+
+  try {
+    const sb = createClient();
+    const { data, error } = await sb.rpc("create_organization_invite", {
+      p_email: input.email.trim().toLowerCase(),
+      p_full_name: input.fullName.trim(),
+      p_team_role_id: roleId,
+      p_crew_ids: input.crewIds,
+      p_team_member_id: input.teamMemberId,
+    });
+    if (error) throw error;
+    const parsed = readInviteRow(data);
+    if (parsed.token) {
+      cacheInviteLink(
+        input.teamMemberId,
+        parsed.token,
+        parsed.membershipRole,
+        parsed.expiresAt,
+      );
+    }
+    return {
+      token: parsed.token,
+      membershipRole: parsed.membershipRole,
+      expiresAt: parsed.expiresAt,
+      error: parsed.token ? null : "Invite created but no token returned",
+      offlineDemo: false,
+    };
+  } catch (err) {
+    return {
+      token: null,
+      membershipRole: null,
+      expiresAt: null,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Could not create Auth invite token",
+      offlineDemo: false,
+    };
+  }
+}
+
+/** Peek the open invite link without rotating the token. */
+export async function peekInviteLink(
+  memberId: string,
+): Promise<InviteMemberResult> {
+  const state = getTeamSnapshot();
+  const member = state.members.find((item) => item.id === memberId);
+  if (!member || member.status !== "pending") {
+    return {
+      state,
+      inviteUrl: null,
+      membershipRole: null,
+      expiresAt: null,
+      error: "No pending invite for that member",
+    };
+  }
+
+  const cached = inviteLinkCache.get(memberId);
+  if (cached?.token) {
+    return {
+      state,
+      inviteUrl: inviteUrlFromToken(cached.token),
+      membershipRole: cached.membershipRole,
+      expiresAt: cached.expiresAt,
+      error: null,
+    };
+  }
+
+  if (!isSupabaseConfigured() || !getWorkspaceState().orgId) {
+    return {
+      state,
+      inviteUrl: null,
+      membershipRole: null,
+      expiresAt: null,
+      error: null,
+    };
+  }
+
+  try {
+    const sb = createClient();
+    const email = member.email.trim().toLowerCase();
+    const { data, error } = await sb
+      .from("organization_invites")
+      .select("token, membership_role, expires_at, team_member_id, email")
+      .is("accepted_at", null)
+      .is("revoked_at", null)
+      .gt("expires_at", new Date().toISOString())
+      .or(`team_member_id.eq.${memberId},email.eq.${email}`)
+      .order("created_at", { ascending: false })
+      .limit(1);
+    if (error) throw error;
+    const row = Array.isArray(data) ? data[0] : null;
+    const token = row && typeof row.token === "string" ? row.token : null;
+    const membershipRole =
+      row && typeof row.membership_role === "string"
+        ? row.membership_role
+        : null;
+    const expiresAt =
+      row && typeof row.expires_at === "string" ? row.expires_at : null;
+    if (token) {
+      cacheInviteLink(memberId, token, membershipRole, expiresAt);
+    }
+    return {
+      state,
+      inviteUrl: inviteUrlFromToken(token),
+      membershipRole,
+      expiresAt,
+      error: null,
+    };
+  } catch (err) {
+    return {
+      state,
+      inviteUrl: null,
+      membershipRole: null,
+      expiresAt: null,
+      error:
+        err instanceof Error ? err.message : "Could not load invite link",
+    };
+  }
+}
 
 export async function inviteMember(input: {
   email: string;
@@ -1612,54 +1868,28 @@ export async function inviteMember(input: {
     ],
   });
   const state = upsertMember(member);
+  const created = await createInviteToken({
+    email: member.email,
+    fullName: member.fullName,
+    roleId,
+    crewIds: input.crewIds,
+    teamMemberId: member.id,
+  });
 
-  if (!isSupabaseConfigured() || !getWorkspaceState().orgId) {
-    return {
-      state,
-      inviteUrl: null,
-      membershipRole: null,
-      error:
-        "Workspace is offline — roster saved locally, but Auth invite needs Supabase.",
-    };
-  }
-
-  try {
-    const sb = createClient();
-    const { data, error } = await sb.rpc("create_organization_invite", {
-      p_email: member.email,
-      p_full_name: member.fullName,
-      p_team_role_id: roleId,
-      p_crew_ids: input.crewIds,
-      p_team_member_id: member.id,
-    });
-    if (error) throw error;
-    const row = Array.isArray(data) ? data[0] : data;
-    const token =
-      row && typeof row === "object" && "token" in row
-        ? String((row as { token: string }).token)
-        : null;
-    const membershipRole =
-      row && typeof row === "object" && "membership_role" in row
-        ? String((row as { membership_role: string }).membership_role)
-        : null;
-    const origin =
-      typeof window !== "undefined" ? window.location.origin : "";
-    const inviteUrl = token ? `${origin}/signup?invite=${token}` : null;
-    return { state, inviteUrl, membershipRole, error: null };
-  } catch (err) {
-    return {
-      state,
-      inviteUrl: null,
-      membershipRole: null,
-      error:
-        err instanceof Error
-          ? err.message
-          : "Could not create Auth invite token",
-    };
-  }
+  return {
+    state,
+    inviteUrl: inviteUrlFromToken(created.token),
+    membershipRole: created.membershipRole,
+    expiresAt: created.expiresAt,
+    error: created.error,
+  };
 }
 
-export async function resendInvite(
+/**
+ * Refresh invite for an existing pending roster row (rotates token).
+ * Does not create a duplicate member — fixes the old resend path.
+ */
+export async function refreshInvite(
   memberId: string,
 ): Promise<InviteMemberResult> {
   const { members } = getTeamSnapshot();
@@ -1669,21 +1899,48 @@ export async function resendInvite(
       state: getTeamSnapshot(),
       inviteUrl: null,
       membershipRole: null,
+      expiresAt: null,
       error: "No pending invite for that member",
     };
   }
-  return inviteMember({
+
+  const created = await createInviteToken({
     email: member.email,
     fullName: member.fullName,
     roleId: member.roleId,
     crewIds: member.crewIds,
+    teamMemberId: member.id,
   });
+
+  const next = recordInviteActivity(
+    member,
+    created.offlineDemo
+      ? "Invite poke ready — demo link (live Auth needs Supabase)"
+      : "Invite link refreshed — copy or email poke from Team",
+  );
+  const state = upsertMember(next);
+
+  return {
+    state,
+    inviteUrl: inviteUrlFromToken(created.token),
+    membershipRole: created.membershipRole,
+    expiresAt: created.expiresAt,
+    error: created.error,
+  };
+}
+
+/** Alias for refreshInvite — no longer duplicates roster rows. */
+export async function resendInvite(
+  memberId: string,
+): Promise<InviteMemberResult> {
+  return refreshInvite(memberId);
 }
 
 export function revokeInvite(memberId: string): TeamState {
   const state = getTeamSnapshot();
   const member = state.members.find((item) => item.id === memberId);
   if (!member || member.status !== "pending") return state;
+  inviteLinkCache.delete(memberId);
   const members = state.members.filter((item) => item.id !== memberId);
   const crews = state.crews.map((crew) => ({
     ...crew,
