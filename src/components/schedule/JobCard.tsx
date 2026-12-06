@@ -11,6 +11,10 @@ import {
   statusTone,
   type Job,
 } from "@/lib/schedule";
+import {
+  BILLING_TYPE_SHORT_LABELS,
+  type JobBillingType,
+} from "@/lib/price-book";
 import type { Customer } from "@/lib/customers";
 import { displayName, siteLabel } from "@/lib/customers";
 import type { Crew, TeamMember } from "@/lib/team";
@@ -126,6 +130,20 @@ export function JobCard({
           ) : (
             <span className="job-prio prio-job-kind">Job</span>
           )}
+          {job.kind === "job" ? (
+            <span
+              className={`job-billing-chip billing-${
+                (job.billingType || "time_and_materials") as JobBillingType
+              }`}
+            >
+              {
+                BILLING_TYPE_SHORT_LABELS[
+                  (job.billingType ||
+                    "time_and_materials") as JobBillingType
+                ]
+              }
+            </span>
+          ) : null}
           {job.onDemand ? (
             <span className="job-prio prio-urgent">On demand</span>
           ) : null}

@@ -704,8 +704,8 @@ function withPartLines(
 
 /**
  * After visit Complete (or reopen): find the linked invoice or draft one from
- * labor + visit charges, linked to job + customer/site.
- * Optional partLines (from inventory consume) are appended.
+ * job billing mode (flat book/fixed vs T&M labor) + visit charges, linked to
+ * job + customer/site. Optional partLines (from inventory consume) are appended.
  */
 export function createOrOpenInvoiceForJob(
   jobId: string,
@@ -776,7 +776,11 @@ export function createOrOpenInvoiceForJob(
   }
 
   const number = allocateInvoiceNumber();
-  const privateNotes = [job.visitNotes, job.internalNotes]
+  const billingNote =
+    job.billingType === "flat_rate"
+      ? "Billed flat rate (price book / fixed) — visit labor hours not invoiced."
+      : "Billed time & materials — visit labor + book materials / charges.";
+  const privateNotes = [billingNote, job.visitNotes, job.internalNotes]
     .map((value) => value.trim())
     .filter(Boolean)
     .filter((value, index, all) => all.indexOf(value) === index)

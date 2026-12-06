@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { SitePickerList } from "@/components/customers/SitePickerList";
+import { PriceBookPicker } from "@/components/price-book/PriceBookPicker";
 import {
   displayName,
   getCustomersSnapshot,
@@ -17,7 +18,14 @@ import {
 } from "@/lib/customers";
 import {
   BILLING_TYPE_LABELS,
+  ITEM_TYPE_LABELS,
+  formatPriceBookMoney,
+  priceBookLineSubtotalCents,
+  priceBookLinesTotalCents,
+  snapshotJobLine,
   type JobBillingType,
+  type JobPriceBookLine,
+  type PriceBookItem,
 } from "@/lib/price-book";
 import {
   RECURRENCE_LABELS,
@@ -95,6 +103,8 @@ export function JobWizard({ defaultDate }: Props) {
   const [priceCents, setPriceCents] = useState<number | null>(12500);
   const [billingType, setBillingType] =
     useState<JobBillingType>("time_and_materials");
+  const [priceBookLines, setPriceBookLines] = useState<JobPriceBookLine[]>([]);
+  const [bookOpen, setBookOpen] = useState(false);
   const [date, setDate] = useState(defaultDate || todayIsoDate());
   const [startTime, setStartTime] = useState("09:00");
   const [crewId, setCrewId] = useState<string>("");
@@ -104,6 +114,32 @@ export function JobWizard({ defaultDate }: Props) {
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const bookTotal = priceBookLinesTotalCents(priceBookLines);
+
+  function addBookLine(item: PriceBookItem) {
+    const line = snapshotJobLine(item, 1);
+    const next = [...priceBookLines, line];
+    setPriceBookLines(next);
+    if (billingType === "flat_rate") {
+      setPriceCents(priceBookLinesTotalCents(next) || null);
+    }
+  }
+
+  function removeBookLine(lineId: string) {
+    const next = priceBookLines.filter((line) => line.id !== lineId);
+    setPriceBookLines(next);
+    if (billingType === "flat_rate") {
+      setPriceCents(priceBookLinesTotalCents(next) || null);
+    }
+  }
+
+  function chooseBillingType(mode: JobBillingType) {
+    setBillingType(mode);
+    if (mode === "flat_rate" && priceBookLines.length) {
+      setPriceCents(priceBookLinesTotalCents(priceBookLines) || null);
+    }
+  }
 
   const customers = useMemo(
     () =>
@@ -244,8 +280,10 @@ export function JobWizard({ defaultDate }: Props) {
       date,
       startTime,
       durationMinutes: Math.max(15, durationMinutes),
-      priceCents,
+      priceCents:
+        billingType === "flat_rate" && bookTotal > 0 ? bookTotal : priceCents,
       billingType,
+      priceBookLines,
       recurrence: onDemand ? "on_demand" : recurrence,
       onDemand,
       lat: coords?.lat ?? null,
@@ -426,28 +464,83 @@ export function JobWizard({ defaultDate }: Props) {
                 />
               </label>
             </div>
-            <label className="field">
+            <div className="field">
               <span className="field-label">Billing mode</span>
-              <select
-                className="field-control"
-                value={billingType}
-                onChange={(event) =>
-                  setBillingType(event.target.value as JobBillingType)
-                }
+              <div
+                className="settings-tabs inventory-tabs checklists-tabs price-book-billing-tabs"
+                role="tablist"
+                aria-label="Job billing mode"
               >
                 {(
-                  Object.keys(BILLING_TYPE_LABELS) as JobBillingType[]
+                  ["flat_rate", "time_and_materials"] as JobBillingType[]
                 ).map((mode) => (
-                  <option key={mode} value={mode}>
+                  <button
+                    key={mode}
+                    type="button"
+                    role="tab"
+                    className={`settings-tab${
+                      billingType === mode ? " is-active" : ""
+                    }`}
+                    aria-selected={billingType === mode}
+                    onClick={() => chooseBillingType(mode)}
+                  >
                     {BILLING_TYPE_LABELS[mode]}
-                  </option>
+                  </button>
                 ))}
-              </select>
+              </div>
               <span className="field-hint">
-                Flat rate bills fixed/book price; T&amp;M bills visit labor.
-                Attach catalog lines on the job after create.
+                Flat rate invoices book/fixed price; T&amp;M invoices visit
+                labor (book lines still attach as materials).
               </span>
-            </label>
+            </div>
+            <div className="field job-wizard-book-field">
+              <div className="panel-head panel-head-spread">
+                <span className="field-label">
+                  Price book
+                  {bookTotal > 0
+                    ? ` · ${formatPriceBookMoney(bookTotal)}`
+                    : ""}
+                </span>
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={() => setBookOpen(true)}
+                >
+                  + From book
+                </button>
+              </div>
+              {priceBookLines.length === 0 ? (
+                <p className="field-hint">
+                  Optional — snap catalog lines now so flat jobs invoice cleanly
+                  on complete.
+                </p>
+              ) : (
+                <ul className="visit-charge-list price-book-job-lines">
+                  {priceBookLines.map((line) => (
+                    <li key={line.id}>
+                      <span>
+                        {line.name}
+                        <span className="field-hint">
+                          {" "}
+                          · {ITEM_TYPE_LABELS[line.itemType]}
+                        </span>
+                      </span>
+                      <strong>
+                        {formatPriceBookMoney(priceBookLineSubtotalCents(line))}
+                        <button
+                          type="button"
+                          className="quote-line-x"
+                          aria-label={`Remove ${line.name}`}
+                          onClick={() => removeBookLine(line.id)}
+                        >
+                          ×
+                        </button>
+                      </strong>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </>
         ) : null}
 
@@ -626,6 +719,19 @@ export function JobWizard({ defaultDate }: Props) {
                 </dd>
               </div>
               <div>
+                <dt>Billing</dt>
+                <dd>
+                  {BILLING_TYPE_LABELS[billingType]}
+                  {priceBookLines.length
+                    ? ` · ${priceBookLines.length} book line${
+                        priceBookLines.length === 1 ? "" : "s"
+                      } (${formatPriceBookMoney(bookTotal)})`
+                    : priceCents != null
+                      ? ` · stub ${formatPriceBookMoney(priceCents)}`
+                      : ""}
+                </dd>
+              </div>
+              <div>
                 <dt>When</dt>
                 <dd>
                   {date} · {startTime} ·{" "}
@@ -673,6 +779,16 @@ export function JobWizard({ defaultDate }: Props) {
           )}
         </div>
       </section>
+
+      <PriceBookPicker
+        open={bookOpen}
+        onClose={() => setBookOpen(false)}
+        onPick={(item) => {
+          addBookLine(item);
+          setBookOpen(false);
+        }}
+        title="Attach to new job"
+      />
     </div>
   );
 }

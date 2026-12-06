@@ -29,6 +29,11 @@ import {
   subscribeSchedule,
 } from "@/lib/schedule";
 import {
+  BILLING_TYPE_LABELS,
+  BILLING_TYPE_SHORT_LABELS,
+  type JobBillingType,
+} from "@/lib/price-book";
+import {
   getServerTeamSnapshot,
   getTeamSnapshot,
   subscribeTeam,
@@ -46,6 +51,8 @@ const STATUS_FILTERS: { value: ScheduleFilter; label: string }[] = [
   { value: "on_demand", label: "On demand" },
   { value: "high_priority", label: "High priority" },
   { value: "overdue", label: "Overdue" },
+  { value: "flat_rate", label: "Flat rate" },
+  { value: "time_and_materials", label: "T&M" },
 ];
 
 export function JobsList() {
@@ -340,6 +347,30 @@ function JobIndexRow({
           </p>
           <p className="jobs-index-meta">
             {job.service || "Service"} · {crewName}
+            {job.kind === "job" ? (
+              <>
+                {" · "}
+                <span
+                  className={`job-billing-chip billing-${
+                    (job.billingType ||
+                      "time_and_materials") as JobBillingType
+                  }`}
+                  title={
+                    BILLING_TYPE_LABELS[
+                      (job.billingType ||
+                        "time_and_materials") as JobBillingType
+                    ]
+                  }
+                >
+                  {
+                    BILLING_TYPE_SHORT_LABELS[
+                      (job.billingType ||
+                        "time_and_materials") as JobBillingType
+                    ]
+                  }
+                </span>
+              </>
+            ) : null}
             {job.priceCents != null ? ` · ${formatMoney(job.priceCents)}` : ""}
           </p>
         </div>
