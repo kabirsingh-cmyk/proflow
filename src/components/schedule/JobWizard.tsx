@@ -28,8 +28,16 @@ import {
   type PriceBookItem,
 } from "@/lib/price-book";
 import {
+  generateUpcomingVisits,
+  isRecurringCadence,
+  previewSeriesCount,
+  VISIT_BILLING_MODE_HINTS,
+  type VisitBillingMode,
+} from "@/lib/recurring";
+import {
   RECURRENCE_LABELS,
   SITE_COORDS,
+  VISIT_BILLING_MODE_LABELS,
   emptyJob,
   formatTime,
   getScheduleSnapshot,
@@ -111,6 +119,9 @@ export function JobWizard({ defaultDate }: Props) {
   const [assigneeId, setAssigneeId] = useState<string>("");
   const [recurrence, setRecurrence] = useState<RecurrenceKind>("one_off");
   const [onDemand, setOnDemand] = useState(false);
+  const [recurrenceEndDate, setRecurrenceEndDate] = useState("");
+  const [visitBillingMode, setVisitBillingMode] =
+    useState<VisitBillingMode>("per_visit");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -267,6 +278,8 @@ export function JobWizard({ defaultDate }: Props) {
     const coords = site
       ? siteCoords(site, SITE_COORDS)
       : SITE_COORDS[siteId] ?? null;
+    const cadence: RecurrenceKind = onDemand ? "on_demand" : recurrence;
+    const recurring = isRecurringCadence(cadence);
     const job: Job = emptyJob({
       kind: "job",
       title: title.trim(),
@@ -284,14 +297,22 @@ export function JobWizard({ defaultDate }: Props) {
         billingType === "flat_rate" && bookTotal > 0 ? bookTotal : priceCents,
       billingType,
       priceBookLines,
-      recurrence: onDemand ? "on_demand" : recurrence,
+      recurrence: cadence,
       onDemand,
+      recurrenceEndDate: recurring ? recurrenceEndDate || null : null,
+      visitBillingMode,
       lat: coords?.lat ?? null,
       lng: coords?.lng ?? null,
       notes: notes.trim(),
       sortOrder: sortOrderForStartTime(date, startTime),
     });
+    if (recurring) {
+      job.seriesId = job.id;
+    }
     upsertJob(job);
+    if (recurring) {
+      generateUpcomingVisits(job.id, { rebuildScheduled: false });
+    }
     setSaving(false);
     router.push(`/schedule/${job.id}`);
   }
@@ -592,6 +613,59 @@ export function JobWizard({ defaultDate }: Props) {
                 </select>
               </label>
             </div>
+            {isRecurringCadence(onDemand ? "on_demand" : recurrence) ? (
+              <div className="form-grid-2" style={{ marginTop: "0.75rem" }}>
+                <label className="field">
+                  <span className="field-label">End date (optional)</span>
+                  <input
+                    type="date"
+                    className="field-control"
+                    value={recurrenceEndDate}
+                    min={date}
+                    onChange={(event) =>
+                      setRecurrenceEndDate(event.target.value)
+                    }
+                  />
+                  <span className="field-hint">
+                    Blank = one year ·{" "}
+                    {previewSeriesCount(
+                      date,
+                      recurrence,
+                      recurrenceEndDate || null,
+                    )}{" "}
+                    visits after the first.
+                  </span>
+                </label>
+                <div className="field">
+                  <span className="field-label">Visit billing</span>
+                  <div
+                    className="settings-tabs inventory-tabs checklists-tabs price-book-billing-tabs"
+                    role="tablist"
+                    aria-label="Visit billing schedule"
+                  >
+                    {(
+                      ["per_visit", "manual"] as VisitBillingMode[]
+                    ).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        role="tab"
+                        className={`settings-tab${
+                          visitBillingMode === mode ? " is-active" : ""
+                        }`}
+                        aria-selected={visitBillingMode === mode}
+                        onClick={() => setVisitBillingMode(mode)}
+                      >
+                        {mode === "per_visit" ? "After each visit" : "Manual"}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="field-hint">
+                    {VISIT_BILLING_MODE_HINTS[visitBillingMode]}
+                  </span>
+                </div>
+              </div>
+            ) : null}
             <div className="form-grid-2">
               <label className="field">
                 <span className="field-label">Crew</span>
@@ -738,6 +812,11 @@ export function JobWizard({ defaultDate }: Props) {
                   {onDemand
                     ? "On demand"
                     : RECURRENCE_LABELS[recurrence]}
+                  {isRecurringCadence(recurrence) && !onDemand
+                    ? ` · ${VISIT_BILLING_MODE_LABELS[visitBillingMode]}${
+                        recurrenceEndDate ? ` · ends ${recurrenceEndDate}` : ""
+                      }`
+                    : ""}
                 </dd>
               </div>
               <div>

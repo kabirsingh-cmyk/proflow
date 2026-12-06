@@ -144,6 +144,17 @@ export function JobCard({
               }
             </span>
           ) : null}
+          {job.seriesId ? (
+            <span className="job-billing-chip billing-series" title="Recurring series">
+              {job.recurrence === "weekly"
+                ? "Weekly"
+                : job.recurrence === "biweekly"
+                  ? "Biweekly"
+                  : job.recurrence === "monthly"
+                    ? "Monthly"
+                    : "Series"}
+            </span>
+          ) : null}
           {job.onDemand ? (
             <span className="job-prio prio-urgent">On demand</span>
           ) : null}

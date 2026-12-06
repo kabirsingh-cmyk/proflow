@@ -24,6 +24,7 @@ import {
   requiredChecklistBlockers,
 } from "@/lib/checklists";
 import { createOrOpenInvoiceForJob } from "@/lib/invoices";
+import { shouldAutoInvoiceOnComplete } from "@/lib/recurring";
 import {
   STATUS_LABELS,
   addDaysIso,
@@ -114,6 +115,7 @@ export function SchedulePage() {
   );
   const canCreateJobs = useCan("action.createJobs");
   const canDispatch = useCan("nav.dispatch");
+  const canCompleteInvoice = useCan("action.completeVisitInvoice");
 
   const urlDate = searchParams.get("date");
   const urlView = parseView(searchParams.get("view"));
@@ -170,14 +172,19 @@ export function SchedulePage() {
       return;
     }
     completeVisit(job.id);
-    if (job.kind === "job" && job.customerId) {
+    if (
+      job.kind === "job" &&
+      job.customerId &&
+      canCompleteInvoice &&
+      shouldAutoInvoiceOnComplete(job)
+    ) {
       const result = createOrOpenInvoiceForJob(job.id);
       if (result.ok) {
         router.push(`/invoices/${result.invoice.id}`);
         return;
       }
     }
-    // Assessments / missing customer — stay on board after mark done.
+    // Assessments / missing customer / manual billing / tech role — stay on board.
   }
 
   const customerById = useMemo(

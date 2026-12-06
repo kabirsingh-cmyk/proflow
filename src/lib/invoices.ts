@@ -780,7 +780,18 @@ export function createOrOpenInvoiceForJob(
     job.billingType === "flat_rate"
       ? "Billed flat rate (price book / fixed) — visit labor hours not invoiced."
       : "Billed time & materials — visit labor + book materials / charges.";
-  const privateNotes = [billingNote, job.visitNotes, job.internalNotes]
+  const visitBillingNote =
+    (job.visitBillingMode || "per_visit") === "manual"
+      ? "Visit billing: manual (office opened AR)."
+      : job.seriesId
+        ? "Visit billing: invoice after each visit (recurring series)."
+        : "Visit billing: invoice after each visit.";
+  const privateNotes = [
+    billingNote,
+    visitBillingNote,
+    job.visitNotes,
+    job.internalNotes,
+  ]
     .map((value) => value.trim())
     .filter(Boolean)
     .filter((value, index, all) => all.indexOf(value) === index)

@@ -18,7 +18,9 @@ import {
   attachedChecklistsReady,
   requiredChecklistBlockers,
 } from "@/lib/checklists";
+import { useCan } from "@/components/auth/RoleGate";
 import { createOrOpenInvoiceForJob } from "@/lib/invoices";
+import { shouldAutoInvoiceOnComplete } from "@/lib/recurring";
 import {
   conflictsForJob,
   completeVisit,
@@ -62,6 +64,7 @@ type Props = {
 
 export function DispatchShell({ date, onOpenOnDemand }: Props) {
   const router = useRouter();
+  const canCompleteInvoice = useCan("action.completeVisitInvoice");
   const schedule = useSyncExternalStore(
     subscribeSchedule,
     getScheduleSnapshot,
@@ -192,7 +195,12 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
       return;
     }
     completeVisit(job.id);
-    if (job.kind === "job" && job.customerId) {
+    if (
+      job.kind === "job" &&
+      job.customerId &&
+      canCompleteInvoice &&
+      shouldAutoInvoiceOnComplete(job)
+    ) {
       const result = createOrOpenInvoiceForJob(job.id);
       if (result.ok) {
         router.push(`/invoices/${result.invoice.id}`);

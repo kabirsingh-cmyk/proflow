@@ -26,6 +26,7 @@ export {
   flowEmitJobStatus,
   flowEmitQuoteCreated,
   flowEmitQuoteStatus,
+  flowEmitSeriesGenerated,
 } from "@/lib/flow/emitters";
 
 export {

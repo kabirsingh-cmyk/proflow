@@ -109,6 +109,8 @@ import {
   type JobBillingType,
   type PriceBookItem,
 } from "@/lib/price-book";
+import { shouldAutoInvoiceOnComplete } from "@/lib/recurring";
+import { RecurringSchedulePanel } from "@/components/schedule/RecurringSchedulePanel";
 
 type TabId = "visit" | "details" | "notes";
 
@@ -159,6 +161,7 @@ export function JobDetail({ jobId }: Props) {
   const canInvoiceMoney = useCan("action.invoiceMoney");
   const canCompleteInvoice = useCan("action.completeVisitInvoice");
   const canEditPriceBook = useCan("action.editPriceBook");
+  const canEditSchedule = useCan("action.createJobs");
 
   const job = useMemo(
     () => schedule.jobs.find((item) => item.id === jobId),
@@ -389,7 +392,13 @@ export function JobDetail({ jobId }: Props) {
     setCompleteOpen(false);
     setPartsDraft(emptyPartsDraft());
 
-    if (job.kind === "job" && job.customerId && canCompleteInvoice) {
+    const autoInvoice =
+      job.kind === "job" &&
+      job.customerId &&
+      canCompleteInvoice &&
+      shouldAutoInvoiceOnComplete(job);
+
+    if (autoInvoice) {
       const result = createOrOpenInvoiceForJob(job.id, { partLines });
       if (result.ok) {
         flash(
@@ -407,10 +416,14 @@ export function JobDetail({ jobId }: Props) {
     flash(
       partLines?.length
         ? canCompleteInvoice
-          ? "Visit completed · parts consumed."
+          ? shouldAutoInvoiceOnComplete(job)
+            ? "Visit completed · parts consumed."
+            : "Visit completed · parts consumed. Invoice left for office (manual billing)."
           : "Visit completed · parts consumed. Office will invoice."
         : canCompleteInvoice
-          ? "Visit completed."
+          ? shouldAutoInvoiceOnComplete(job)
+            ? "Visit completed."
+            : "Visit completed. Manual billing — open Invoice when ready."
           : "Visit completed. Office handles the invoice.",
     );
   }
@@ -1089,6 +1102,15 @@ export function JobDetail({ jobId }: Props) {
           </section>
 
           {job.kind === "job" ? (
+            <RecurringSchedulePanel
+              key={job.id}
+              job={job}
+              canEdit={canEditSchedule && !isDone}
+              onFlash={flash}
+            />
+          ) : null}
+
+          {job.kind === "job" ? (
             <section className="panel settings-panel visit-dense-panel">
               <header className="panel-head panel-head-spread">
                 <div>
@@ -1282,7 +1304,21 @@ export function JobDetail({ jobId }: Props) {
               </div>
               <div>
                 <dt>Frequency</dt>
-                <dd>{RECURRENCE_LABELS[job.recurrence]}</dd>
+                <dd>
+                  {RECURRENCE_LABELS[job.recurrence]}
+                  {job.seriesId ? " · series" : ""}
+                  {job.recurrenceEndDate
+                    ? ` · ends ${job.recurrenceEndDate}`
+                    : ""}
+                </dd>
+              </div>
+              <div>
+                <dt>Visit billing</dt>
+                <dd>
+                  {(job.visitBillingMode || "per_visit") === "manual"
+                    ? "Office invoices manually"
+                    : "Invoice after each visit"}
+                </dd>
               </div>
               <div>
                 <dt>Billing</dt>
@@ -1487,7 +1523,7 @@ export function JobDetail({ jobId }: Props) {
               </div>
             </div>
 
-            {canInvoice ? (
+            {canInvoice && shouldAutoInvoiceOnComplete(job) ? (
               <p className="visit-complete-invoice-hint">
                 Next: draft invoice with{" "}
                 {job.billingType === "flat_rate"
@@ -1500,6 +1536,11 @@ export function JobDetail({ jobId }: Props) {
                 → {customerName}
                 {site ? ` · ${siteLabel(site)}` : ""}.
               </p>
+            ) : canInvoice ? (
+              <p className="visit-complete-invoice-hint">
+                Visit billing is manual — completing won&apos;t draft AR.
+                Open Invoice from the visit panel when office is ready.
+              </p>
             ) : null}
 
             <button
@@ -1507,7 +1548,9 @@ export function JobDetail({ jobId }: Props) {
               className="btn btn-primary visit-cta-main"
               onClick={confirmComplete}
             >
-              {canCompleteInvoice && canInvoice
+              {canCompleteInvoice &&
+              canInvoice &&
+              shouldAutoInvoiceOnComplete(job)
                 ? "Complete & open invoice"
                 : "Complete visit"}
             </button>

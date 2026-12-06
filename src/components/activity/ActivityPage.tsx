@@ -49,6 +49,7 @@ const KIND_FILTERS: Array<FlowEventKind | "all"> = [
   "all",
   "job.created",
   "job.rescheduled",
+  "job.series_generated",
   "job.en_route",
   "job.started",
   "job.paused",
