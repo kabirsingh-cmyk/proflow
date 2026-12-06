@@ -11,6 +11,7 @@ import { DispatchShell } from "@/components/schedule/DispatchShell";
 import { IntentChooser } from "@/components/schedule/IntentChooser";
 import { EnRouteEtaTracker } from "@/components/schedule/EnRouteEtaTracker";
 import { JobCard } from "@/components/schedule/JobCard";
+import { MonthCalendar } from "@/components/schedule/MonthCalendar";
 import { ReorderSheet } from "@/components/schedule/ReorderSheet";
 import {
   displayName,
@@ -152,11 +153,9 @@ export function SchedulePage() {
   }
 
   function setFocusDate(next: string | ((prev: string) => string)) {
-    setFocusDateState((prev) => {
-      const value = typeof next === "function" ? next(prev) : next;
-      syncUrl(view, value);
-      return value;
-    });
+    const value = typeof next === "function" ? next(focusDate) : next;
+    setFocusDateState(value);
+    syncUrl(view, value);
   }
 
   function completeFromBoard(job: Job) {
@@ -196,7 +195,6 @@ export function SchedulePage() {
 
   const week = useMemo(() => weekDates(focusDate), [focusDate]);
   const month = useMemo(() => monthMatrix(focusDate), [focusDate]);
-  const monthPrefix = focusDate.slice(0, 7);
 
   const filterOpts = {
     query,
@@ -301,9 +299,9 @@ export function SchedulePage() {
           <p className="section-kicker">Dispatch</p>
           <h1 className="page-title">Schedule</h1>
           <p className="page-lede">
-            Month · Week · Day · Dispatch board — assign to crews/solos, run
-            status on the board, shared via org auth. Map pins geocoded stops;
-            En route ETA refreshes from the tech browser (~45s). On-my-way notify uses the mock bus.
+            Month calendar for long-range density · Week · Day · Dispatch board —
+            drag visits between days, open a day overview, assign on the board.
+            Map pins geocoded stops; En route ETA refreshes from the tech browser.
           </p>
         </div>
         <div className="hero-actions">
@@ -833,54 +831,17 @@ export function SchedulePage() {
       ) : null}
 
       {view === "month" ? (
-        <div className="month-grid panel settings-panel">
-          {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
-            <div key={d} className="month-dow">
-              {d}
-            </div>
-          ))}
-          {month.flat().map((date, index) => {
-            if (!date) return <div key={`empty-${index}`} className="month-cell" />;
-            const inMonth = date.startsWith(monthPrefix);
-            const jobs = monthJobs.filter((job) => job.date === date);
-            const isToday = date === todayIsoDate();
-            return (
-              <button
-                key={date}
-                type="button"
-                className={`month-cell${inMonth ? "" : " is-outside"}${isToday ? " is-today" : ""}`}
-                onClick={() => {
-                  setFocusDate(date);
-                  setView("day");
-                }}
-              >
-                <span className="month-cell-num">{Number(date.slice(8))}</span>
-                <div className="month-bars">
-                  {jobs.slice(0, 3).map((job) => {
-                    const crew = job.crewId
-                      ? crewById.get(job.crewId)
-                      : undefined;
-                    return (
-                      <span
-                        key={job.id}
-                        className={`month-bar ${isGhostStatus(job.status) ? "is-ghost" : ""}`}
-                        style={{ background: crew?.color || "#7a8f86" }}
-                        title={
-                          job.kind === "assessment" ? "Assessment" : job.title
-                        }
-                      >
-                        {job.kind === "assessment" ? "Assessment" : job.title}
-                      </span>
-                    );
-                  })}
-                  {jobs.length > 3 ? (
-                    <span className="month-more">+{jobs.length - 3} more</span>
-                  ) : null}
-                </div>
-              </button>
-            );
-          })}
-        </div>
+        <MonthCalendar
+          focusDate={focusDate}
+          jobs={monthJobs}
+          crewById={crewById}
+          labelFor={labelFor}
+          onOpenDay={(date) => {
+            setFocusDate(date);
+            setView("day");
+          }}
+          onAddJob={(date) => openIntent(date)}
+        />
       ) : null}
 
       <p className="schedule-footnote">
