@@ -6,6 +6,7 @@ import {
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
+import { createEntityId, orgScopedSeedId } from "@/lib/ids";
 
 export type ChecklistItemType = "checkbox" | "number" | "short_text";
 
@@ -67,7 +68,7 @@ export const ITEM_TYPE_LABELS: Record<ChecklistItemType, string> = {
 };
 
 function id(prefix: string): string {
-  return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+  return createEntityId(prefix);
 }
 
 export function createChecklistId(prefix = "tpl"): string {
@@ -337,15 +338,32 @@ function readLocal(): ChecklistsState {
   return memoryState;
 }
 
-function writeLocal(next: ChecklistsState) {
+let lastSyncError: string | null = null;
+
+export function getChecklistsSyncError(): string | null {
+  return lastSyncError;
+}
+
+function emitChecklists() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(CHECKLISTS_CHANGE_EVENT));
+}
+
+function writeLocal(next: ChecklistsState, opts?: { skipRemote?: boolean }) {
   memoryState = { ...next, updatedAt: nowIso() };
   if (typeof window !== "undefined") {
     const raw = JSON.stringify(memoryState);
     cachedRaw = raw;
     window.localStorage.setItem(CHECKLISTS_STORAGE_KEY, raw);
-    window.dispatchEvent(new Event(CHECKLISTS_CHANGE_EVENT));
+    emitChecklists();
   }
-  void persistRemote(memoryState);
+  if (!opts?.skipRemote) {
+    void persistRemote(memoryState).catch((err) => {
+      lastSyncError =
+        err instanceof Error ? err.message : "Checklists sync failed";
+      emitChecklists();
+    });
+  }
 }
 
 export function getChecklistsSnapshot(): ChecklistsState {
@@ -635,7 +653,7 @@ export function migrateAttachedChecklists(raw: unknown): JobChecklistAttachment[
     .filter((att): att is JobChecklistAttachment => Boolean(att));
 }
 
-/* —— Remote sync (optional; local is source of truth for demo) —— */
+/* —— Remote sync — Postgres is source of truth when org is online —— */
 
 type TemplateRow = {
   id: string;
@@ -697,30 +715,30 @@ async function loadRemote(orgId: string): Promise<ChecklistsState | null> {
   }
 }
 
-async function seedRemote(orgId: string): Promise<void> {
-  try {
-    const sb = createClient();
-    await sb.from("checklist_templates").upsert(
-      DEFAULT_CHECKLIST_TEMPLATES.map((t) => templateToRow(t, orgId)),
-      { onConflict: "id" },
-    );
-  } catch {
-    // Demo continues on local seeds.
-  }
+async function seedRemote(orgId: string, orgSlug: string | null): Promise<ChecklistsState> {
+  const sb = createClient();
+  const templates = DEFAULT_CHECKLIST_TEMPLATES.map((t) => ({
+    ...t,
+    id: orgScopedSeedId(t.id, orgId, orgSlug),
+  }));
+  const { error } = await sb.from("checklist_templates").upsert(
+    templates.map((t) => templateToRow(t, orgId)),
+    { onConflict: "id" },
+  );
+  if (error) throw error;
+  return { templates, updatedAt: nowIso() };
 }
 
 async function persistRemote(state: ChecklistsState): Promise<void> {
   const ws = getWorkspaceState();
   if (!ws.orgId || !isSupabaseConfigured()) return;
-  try {
-    const sb = createClient();
-    await sb.from("checklist_templates").upsert(
-      state.templates.map((t) => templateToRow(t, ws.orgId!)),
-      { onConflict: "id" },
-    );
-  } catch {
-    // Local store remains authoritative offline.
-  }
+  const sb = createClient();
+  const { error } = await sb.from("checklist_templates").upsert(
+    state.templates.map((t) => templateToRow(t, ws.orgId!)),
+    { onConflict: "id" },
+  );
+  if (error) throw error;
+  lastSyncError = null;
 }
 
 export async function ensureChecklistsHydrated(): Promise<void> {
@@ -731,17 +749,25 @@ export async function ensureChecklistsHydrated(): Promise<void> {
   if (hydratePromise) return hydratePromise;
 
   hydratePromise = (async () => {
-    const remote = await loadRemote(ws.orgId!);
-    if (remote) {
-      writeLocal(remote);
+    try {
+      const remote = await loadRemote(ws.orgId!);
+      if (remote) {
+        writeLocal(remote, { skipRemote: true });
+        hydratedFromRemote = true;
+        lastSyncError = null;
+        return;
+      }
+      const seeded = await seedRemote(ws.orgId!, ws.orgSlug);
+      writeLocal(seeded, { skipRemote: true });
       hydratedFromRemote = true;
-      return;
+      lastSyncError = null;
+    } catch (err) {
+      lastSyncError =
+        err instanceof Error
+          ? err.message
+          : "Checklists could not sync from Postgres";
+      emitChecklists();
     }
-    await seedRemote(ws.orgId!);
-    // Keep whatever is already local (defaults), then push.
-    const local = readLocal();
-    writeLocal(local);
-    hydratedFromRemote = true;
   })().finally(() => {
     hydratePromise = null;
   });

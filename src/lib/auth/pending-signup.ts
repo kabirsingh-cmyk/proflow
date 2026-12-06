@@ -1,6 +1,7 @@
 /** Client-only keys for OAuth / phone signup handoff into ensureWorkspace. */
 
 export const JOIN_SLUG_KEY = "proflow.join.slug";
+export const INVITE_TOKEN_KEY = "proflow.invite.token";
 export const SIGNUP_META_KEY = "proflow.signup.meta";
 
 export type PendingSignupMeta = {
@@ -18,6 +19,27 @@ export function stashJoinSlug(slug: string | null) {
   } else {
     window.localStorage.removeItem(JOIN_SLUG_KEY);
   }
+}
+
+export function stashInviteToken(token: string | null) {
+  if (typeof window === "undefined") return;
+  const trimmed = token?.trim() || "";
+  if (trimmed) {
+    window.localStorage.setItem(INVITE_TOKEN_KEY, trimmed);
+  } else {
+    window.localStorage.removeItem(INVITE_TOKEN_KEY);
+  }
+}
+
+export function readInviteToken(): string | null {
+  if (typeof window === "undefined") return null;
+  const raw = window.localStorage.getItem(INVITE_TOKEN_KEY);
+  return raw?.trim() || null;
+}
+
+export function clearInviteToken() {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(INVITE_TOKEN_KEY);
 }
 
 export function stashSignupMeta(meta: PendingSignupMeta | null) {

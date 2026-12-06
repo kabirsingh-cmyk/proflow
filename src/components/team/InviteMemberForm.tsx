@@ -20,6 +20,9 @@ export function InviteMemberForm({
   const [roleId, setRoleId] = useState<BuiltInRoleId>("crew_standard");
   const [crewIds, setCrewIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [inviteUrl, setInviteUrl] = useState<string | null>(null);
+  const [membershipRole, setMembershipRole] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   const inviteRoles = BUILT_IN_ROLES.filter((role) => role.id !== "owner");
@@ -38,15 +41,75 @@ export function InviteMemberForm({
       setError("Email is required");
       return;
     }
-    startTransition(() => {
-      inviteMember({
+    setError(null);
+    setCopied(false);
+    startTransition(async () => {
+      const result = await inviteMember({
         email,
         fullName,
         roleId,
         crewIds,
       });
-      onClose();
+      if (result.error && !result.inviteUrl) {
+        setError(result.error);
+        return;
+      }
+      setMembershipRole(result.membershipRole);
+      setInviteUrl(result.inviteUrl);
+      if (result.error) setError(result.error);
     });
+  }
+
+  async function copyLink() {
+    if (!inviteUrl) return;
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopied(true);
+    } catch {
+      setError("Could not copy — select the link and copy manually.");
+    }
+  }
+
+  if (inviteUrl) {
+    return (
+      <div className="modal-backdrop" role="presentation" onClick={onClose}>
+        <div
+          className="modal-panel"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="invite-title"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <div className="panel-head panel-head-spread">
+            <div>
+              <h2 id="invite-title">Invite ready</h2>
+              <p>
+                Auth invite created
+                {membershipRole ? ` as ${membershipRole}` : ""}. Share this
+                link — they sign up with {email.trim().toLowerCase()} and join
+                with that membership role. Live email send is deferred.
+              </p>
+            </div>
+            <button type="button" className="btn btn-ghost" onClick={onClose}>
+              Close
+            </button>
+          </div>
+          <label className="field">
+            <span className="field-label">Invite link</span>
+            <input className="field-control" readOnly value={inviteUrl} />
+          </label>
+          {error ? <p className="form-error">{error}</p> : null}
+          <div className="hero-actions">
+            <button type="button" className="btn btn-primary" onClick={copyLink}>
+              {copied ? "Copied" : "Copy link"}
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={onClose}>
+              Done
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -62,8 +125,9 @@ export function InviteMemberForm({
           <div>
             <h2 id="invite-title">Invite team member</h2>
             <p>
-              Sends a stub invite locally. They&apos;ll finish phone and photo
-              when auth ships.
+              Creates a pending roster row and an Auth invite link. They join
+              with the membership role mapped from the team role you pick
+              (admin / office / tech).
             </p>
           </div>
           <button type="button" className="btn btn-ghost" onClick={onClose}>
@@ -134,7 +198,7 @@ export function InviteMemberForm({
           {error ? <p className="form-error">{error}</p> : null}
           <div className="hero-actions">
             <button type="submit" className="btn btn-primary" disabled={isPending}>
-              {isPending ? "Sending…" : "Send invite"}
+              {isPending ? "Creating invite…" : "Create invite"}
             </button>
             <button type="button" className="btn btn-ghost" onClick={onClose}>
               Cancel

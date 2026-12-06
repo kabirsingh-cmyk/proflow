@@ -22,6 +22,7 @@ import {
   workspaceDeleteInvoice,
   workspaceUpsertInvoice,
 } from "@/lib/workspace/store";
+import { createEntityId } from "@/lib/ids";
 
 export type InvoiceStatus = "draft" | "sent" | "paid" | "overdue" | "void";
 
@@ -70,7 +71,7 @@ export type InvoicesState = {
 };
 
 function id(prefix: string): string {
-  return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+  return createEntityId(prefix);
 }
 
 export function createInvoiceId(prefix = "inv"): string {

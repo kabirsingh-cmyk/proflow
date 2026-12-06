@@ -6,6 +6,7 @@ import {
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
+import { createEntityId, isDemoSeedOrgSlug, orgScopedSeedId } from "@/lib/ids";
 
 export type LocationType = "warehouse" | "truck" | "online";
 
@@ -120,7 +121,7 @@ export const INVENTORY_STORAGE_KEY = "proflow.inventory.v1";
 export const INVENTORY_CHANGE_EVENT = "proflow-inventory-change";
 
 function id(prefix: string): string {
-  return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+  return createEntityId(prefix);
 }
 
 export function createInventoryId(prefix: string): string {
@@ -467,6 +468,12 @@ function readLocal(): InventoryState {
   return memoryState;
 }
 
+let lastSyncError: string | null = null;
+
+export function getInventorySyncError(): string | null {
+  return lastSyncError;
+}
+
 function writeLocal(next: InventoryState) {
   memoryState = { ...next, updatedAt: nowIso() };
   if (typeof window !== "undefined") {
@@ -675,7 +682,7 @@ export function receiveStock(opts: {
     movements: [movement, ...state.movements],
   };
   writeLocal(next);
-  void persistRemote(next, { movements: [movement] });
+  queuePersistRemote(next, { movements: [movement] });
   return { ok: true, state: next };
 }
 
@@ -728,7 +735,7 @@ export function adjustStock(opts: {
     movements: [movement, ...state.movements],
   };
   writeLocal(next);
-  void persistRemote(next, { movements: [movement] });
+  queuePersistRemote(next, { movements: [movement] });
   return { ok: true, state: next };
 }
 
@@ -766,7 +773,7 @@ export function requestTransfer(opts: {
     transfers: [transfer, ...state.transfers],
   };
   writeLocal(next);
-  void persistRemote(next, { transfers: [transfer] });
+  queuePersistRemote(next, { transfers: [transfer] });
   return { ok: true, state: next };
 }
 
@@ -844,7 +851,7 @@ export function fulfillTransfer(
     ),
   };
   writeLocal(next);
-  void persistRemote(next, { movements, transfers: [updated] });
+  queuePersistRemote(next, { movements, transfers: [updated] });
   return { ok: true, state: next };
 }
 
@@ -867,7 +874,7 @@ export function cancelTransfer(transferId: string): MutationResult {
     ),
   };
   writeLocal(next);
-  void persistRemote(next, { transfers: [updated] });
+  queuePersistRemote(next, { transfers: [updated] });
   return { ok: true, state: next };
 }
 
@@ -915,7 +922,7 @@ export function startCount(opts: {
     counts: [count, ...state.counts],
   };
   writeLocal(next);
-  void persistRemote(next, { counts: [count] });
+  queuePersistRemote(next, { counts: [count] });
   return { ok: true, state: next };
 }
 
@@ -1005,7 +1012,7 @@ export function postCount(
     counts: state.counts.map((c) => (c.id === countId ? updated : c)),
   };
   writeLocal(next);
-  void persistRemote(next, { movements, counts: [updated] });
+  queuePersistRemote(next, { movements, counts: [updated] });
   return { ok: true, state: next };
 }
 
@@ -1097,7 +1104,7 @@ export function consumePartsOnJob(opts: {
     movements: [...movements, ...state.movements],
   };
   writeLocal(next);
-  void persistRemote(next, { movements });
+  queuePersistRemote(next, { movements });
   return { ok: true, state: next, invoiceLines };
 }
 
@@ -1139,7 +1146,7 @@ export function upsertItem(partial: Partial<InventoryItem> & { id?: string }): M
       : [row, ...state.items],
   };
   writeLocal(next);
-  void persistRemote(next);
+  queuePersistRemote(next);
   return { ok: true, state: next };
 }
 
@@ -1399,34 +1406,84 @@ async function loadRemote(orgId: string): Promise<InventoryState | null> {
   };
 }
 
-async function seedRemote(orgId: string): Promise<void> {
-  if (!isSupabaseConfigured()) return;
-  const sb = createClient();
+function remapInventorySeed(orgId: string, orgSlug: string | null): InventoryState {
   const seed = cloneDefault();
-  await sb
-    .from("inventory_locations")
-    .upsert(
+  if (isDemoSeedOrgSlug(orgSlug)) return seed;
+  const locMap = new Map(
+    seed.locations.map((l) => [l.id, orgScopedSeedId(l.id, orgId, orgSlug)]),
+  );
+  const itemMap = new Map(
+    seed.items.map((i) => [i.id, orgScopedSeedId(i.id, orgId, orgSlug)]),
+  );
+  const movMap = new Map(
+    seed.movements.map((m) => [m.id, orgScopedSeedId(m.id, orgId, orgSlug)]),
+  );
+  return {
+    locations: seed.locations.map((l) => ({ ...l, id: locMap.get(l.id)! })),
+    items: seed.items.map((i) => ({ ...i, id: itemMap.get(i.id)! })),
+    balances: seed.balances.map((b) => ({
+      ...b,
+      locationId: locMap.get(b.locationId)!,
+      itemId: itemMap.get(b.itemId)!,
+    })),
+    movements: seed.movements.map((m) => ({
+      ...m,
+      id: movMap.get(m.id)!,
+      itemId: itemMap.get(m.itemId)!,
+      fromLocationId: m.fromLocationId
+        ? locMap.get(m.fromLocationId) ?? null
+        : null,
+      toLocationId: m.toLocationId ? locMap.get(m.toLocationId) ?? null : null,
+    })),
+    transfers: [],
+    counts: [],
+    updatedAt: nowIso(),
+  };
+}
+
+async function seedRemote(orgId: string, orgSlug: string | null): Promise<InventoryState> {
+  if (!isSupabaseConfigured()) throw new Error("Supabase is not configured");
+  const sb = createClient();
+  const seed = remapInventorySeed(orgId, orgSlug);
+  const results = await Promise.all([
+    sb.from("inventory_locations").upsert(
       seed.locations.map((l) => locationToRow(l, orgId)),
       { onConflict: "id" },
-    );
-  await sb
-    .from("inventory_items")
-    .upsert(
+    ),
+    sb.from("inventory_items").upsert(
       seed.items.map((i) => itemToRow(i, orgId)),
       { onConflict: "id" },
-    );
-  await sb
-    .from("inventory_balances")
-    .upsert(
+    ),
+    sb.from("inventory_balances").upsert(
       seed.balances.map((b) => balanceToRow(b, orgId)),
       { onConflict: "location_id,item_id" },
-    );
-  await sb
-    .from("inventory_movements")
-    .upsert(
+    ),
+    sb.from("inventory_movements").upsert(
       seed.movements.map((m) => movementToRow(m, orgId)),
       { onConflict: "id" },
-    );
+    ),
+  ]);
+  for (const result of results) {
+    if (result.error) throw result.error;
+  }
+  return seed;
+}
+
+function queuePersistRemote(
+  state: InventoryState,
+  patch?: {
+    movements?: InventoryMovement[];
+    transfers?: InventoryTransfer[];
+    counts?: InventoryCount[];
+  },
+) {
+  void persistRemote(state, patch).catch((err) => {
+    lastSyncError =
+      err instanceof Error ? err.message : "Inventory sync failed";
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event(INVENTORY_CHANGE_EVENT));
+    }
+  });
 }
 
 async function persistRemote(
@@ -1441,54 +1498,45 @@ async function persistRemote(
   if (!ws.orgId || !isSupabaseConfigured()) return;
   const orgId = ws.orgId;
   const sb = createClient();
-  try {
-    await Promise.all([
-      sb
-        .from("inventory_locations")
-        .upsert(
-          state.locations.map((l) => locationToRow(l, orgId)),
-          { onConflict: "id" },
-        ),
-      sb
-        .from("inventory_items")
-        .upsert(
-          state.items.map((i) => itemToRow(i, orgId)),
-          { onConflict: "id" },
-        ),
-      sb
-        .from("inventory_balances")
-        .upsert(
-          state.balances.map((b) => balanceToRow(b, orgId)),
-          { onConflict: "location_id,item_id" },
-        ),
-    ]);
-    if (patch?.movements?.length) {
-      await sb
-        .from("inventory_movements")
-        .upsert(
-          patch.movements.map((m) => movementToRow(m, orgId)),
-          { onConflict: "id" },
-        );
-    }
-    if (patch?.transfers?.length) {
-      await sb
-        .from("inventory_transfers")
-        .upsert(
-          patch.transfers.map((t) => transferToRow(t, orgId)),
-          { onConflict: "id" },
-        );
-    }
-    if (patch?.counts?.length) {
-      await sb
-        .from("inventory_counts")
-        .upsert(
-          patch.counts.map((c) => countToRow(c, orgId)),
-          { onConflict: "id" },
-        );
-    }
-  } catch {
-    // Local ledger remains source of truth for offline/demo.
+  const results = await Promise.all([
+    sb.from("inventory_locations").upsert(
+      state.locations.map((l) => locationToRow(l, orgId)),
+      { onConflict: "id" },
+    ),
+    sb.from("inventory_items").upsert(
+      state.items.map((i) => itemToRow(i, orgId)),
+      { onConflict: "id" },
+    ),
+    sb.from("inventory_balances").upsert(
+      state.balances.map((b) => balanceToRow(b, orgId)),
+      { onConflict: "location_id,item_id" },
+    ),
+  ]);
+  for (const result of results) {
+    if (result.error) throw result.error;
   }
+  if (patch?.movements?.length) {
+    const { error } = await sb.from("inventory_movements").upsert(
+      patch.movements.map((m) => movementToRow(m, orgId)),
+      { onConflict: "id" },
+    );
+    if (error) throw error;
+  }
+  if (patch?.transfers?.length) {
+    const { error } = await sb.from("inventory_transfers").upsert(
+      patch.transfers.map((t) => transferToRow(t, orgId)),
+      { onConflict: "id" },
+    );
+    if (error) throw error;
+  }
+  if (patch?.counts?.length) {
+    const { error } = await sb.from("inventory_counts").upsert(
+      patch.counts.map((c) => countToRow(c, orgId)),
+      { onConflict: "id" },
+    );
+    if (error) throw error;
+  }
+  lastSyncError = null;
 }
 
 export async function ensureInventoryHydrated(): Promise<void> {
@@ -1499,15 +1547,27 @@ export async function ensureInventoryHydrated(): Promise<void> {
   if (hydratePromise) return hydratePromise;
 
   hydratePromise = (async () => {
-    const remote = await loadRemote(ws.orgId!);
-    if (remote) {
-      writeLocal(remote);
+    try {
+      const remote = await loadRemote(ws.orgId!);
+      if (remote) {
+        writeLocal(remote);
+        hydratedFromRemote = true;
+        lastSyncError = null;
+        return;
+      }
+      const seeded = await seedRemote(ws.orgId!, ws.orgSlug);
+      writeLocal(seeded);
       hydratedFromRemote = true;
-      return;
+      lastSyncError = null;
+    } catch (err) {
+      lastSyncError =
+        err instanceof Error
+          ? err.message
+          : "Inventory could not sync from Postgres";
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event(INVENTORY_CHANGE_EVENT));
+      }
     }
-    await seedRemote(ws.orgId!);
-    writeLocal(cloneDefault());
-    hydratedFromRemote = true;
   })().finally(() => {
     hydratePromise = null;
   });

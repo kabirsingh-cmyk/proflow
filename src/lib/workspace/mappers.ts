@@ -310,6 +310,8 @@ export function memberFromRow(row: Row): TeamMember {
     crewIds: Array.isArray(row.crew_ids)
       ? row.crew_ids.filter((id): id is string => typeof id === "string")
       : [],
+    authUserId:
+      typeof row.auth_user_id === "string" ? row.auth_user_id : null,
     invitedAt: iso(row.invited_at),
     joinedAt: iso(row.joined_at),
     notes: str(row.notes),
@@ -352,6 +354,7 @@ export function memberToRow(member: TeamMember, organizationId: string): Row {
     role_id: member.roleId,
     status: member.status,
     crew_ids: member.crewIds,
+    auth_user_id: member.authUserId,
     invited_at: member.invitedAt,
     joined_at: member.joinedAt,
     notes: member.notes,

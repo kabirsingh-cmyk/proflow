@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { createEntityId, orgScopedSeedId } from "@/lib/ids";
 import {
   getWorkspaceState,
   subscribeWorkspace,
@@ -58,7 +59,7 @@ export const BILLING_TYPE_LABELS: Record<JobBillingType, string> = {
 };
 
 function id(prefix: string): string {
-  return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+  return createEntityId(prefix);
 }
 
 export function createPriceBookItemId(prefix = "pbi"): string {
@@ -268,6 +269,16 @@ let cachedRaw: string | null = null;
 const SERVER_SNAPSHOT = cloneDefault();
 let hydratedFromRemote = false;
 let hydratePromise: Promise<void> | null = null;
+let lastSyncError: string | null = null;
+
+export function getPriceBookSyncError(): string | null {
+  return lastSyncError;
+}
+
+function emitPriceBook() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(PRICE_BOOK_CHANGE_EVENT));
+}
 
 function readLocal(): PriceBookState {
   if (typeof window === "undefined") return memoryState;
@@ -278,15 +289,21 @@ function readLocal(): PriceBookState {
   return memoryState;
 }
 
-function writeLocal(next: PriceBookState) {
+function writeLocal(next: PriceBookState, opts?: { skipRemote?: boolean }) {
   memoryState = { ...next, updatedAt: nowIso() };
   if (typeof window !== "undefined") {
     const raw = JSON.stringify(memoryState);
     cachedRaw = raw;
     window.localStorage.setItem(PRICE_BOOK_STORAGE_KEY, raw);
-    window.dispatchEvent(new Event(PRICE_BOOK_CHANGE_EVENT));
+    emitPriceBook();
   }
-  void persistRemote(memoryState);
+  if (!opts?.skipRemote) {
+    void persistRemote(memoryState).catch((err) => {
+      lastSyncError =
+        err instanceof Error ? err.message : "Price book sync failed";
+      emitPriceBook();
+    });
+  }
 }
 
 export function getPriceBookSnapshot(): PriceBookState {
@@ -450,7 +467,7 @@ export function formatPriceBookMoney(cents: number): string {
   }).format(cents / 100);
 }
 
-/* —— Remote sync (optional; local is source of truth for demo) —— */
+/* —— Remote sync — Postgres is source of truth when org is online —— */
 
 type ItemRow = {
   id: string;
@@ -515,30 +532,30 @@ async function loadRemote(orgId: string): Promise<PriceBookState | null> {
   }
 }
 
-async function seedRemote(orgId: string): Promise<void> {
-  try {
-    const sb = createClient();
-    await sb.from("price_book_items").upsert(
-      DEFAULT_PRICE_BOOK_ITEMS.map((row) => itemToRow(row, orgId)),
-      { onConflict: "id" },
-    );
-  } catch {
-    // Demo continues on local seeds.
-  }
+async function seedRemote(orgId: string, orgSlug: string | null): Promise<PriceBookState> {
+  const sb = createClient();
+  const items = DEFAULT_PRICE_BOOK_ITEMS.map((row) => ({
+    ...row,
+    id: orgScopedSeedId(row.id, orgId, orgSlug),
+  }));
+  const { error } = await sb.from("price_book_items").upsert(
+    items.map((row) => itemToRow(row, orgId)),
+    { onConflict: "id" },
+  );
+  if (error) throw error;
+  return { items, updatedAt: nowIso() };
 }
 
 async function persistRemote(state: PriceBookState): Promise<void> {
   const ws = getWorkspaceState();
   if (!ws.orgId || !isSupabaseConfigured()) return;
-  try {
-    const sb = createClient();
-    await sb.from("price_book_items").upsert(
-      state.items.map((row) => itemToRow(row, ws.orgId!)),
-      { onConflict: "id" },
-    );
-  } catch {
-    // Local store remains authoritative offline.
-  }
+  const sb = createClient();
+  const { error } = await sb.from("price_book_items").upsert(
+    state.items.map((row) => itemToRow(row, ws.orgId!)),
+    { onConflict: "id" },
+  );
+  if (error) throw error;
+  lastSyncError = null;
 }
 
 export async function ensurePriceBookHydrated(): Promise<void> {
@@ -549,16 +566,26 @@ export async function ensurePriceBookHydrated(): Promise<void> {
   if (hydratePromise) return hydratePromise;
 
   hydratePromise = (async () => {
-    const remote = await loadRemote(ws.orgId!);
-    if (remote) {
-      writeLocal(remote);
+    try {
+      const remote = await loadRemote(ws.orgId!);
+      if (remote) {
+        writeLocal(remote, { skipRemote: true });
+        hydratedFromRemote = true;
+        lastSyncError = null;
+        return;
+      }
+      const seeded = await seedRemote(ws.orgId!, ws.orgSlug);
+      writeLocal(seeded, { skipRemote: true });
       hydratedFromRemote = true;
-      return;
+      lastSyncError = null;
+    } catch (err) {
+      lastSyncError =
+        err instanceof Error
+          ? err.message
+          : "Price book could not sync from Postgres";
+      emitPriceBook();
+      // Do not claim remote truth — keep cache but surface the error.
     }
-    await seedRemote(ws.orgId!);
-    const local = readLocal();
-    writeLocal(local);
-    hydratedFromRemote = true;
   })().finally(() => {
     hydratePromise = null;
   });
