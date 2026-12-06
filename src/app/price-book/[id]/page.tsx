@@ -1,5 +1,10 @@
 import { Suspense } from "react";
 import { PriceBookEditor } from "@/components/price-book/PriceBookEditor";
+import { DEFAULT_PRICE_BOOK_ITEMS } from "@/lib/price-book";
+
+export function generateStaticParams() {
+  return DEFAULT_PRICE_BOOK_ITEMS.map((item) => ({ id: item.id }));
+}
 
 type Props = {
   params: Promise<{ id: string }>;
