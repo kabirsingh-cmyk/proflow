@@ -15,9 +15,15 @@ import {
 } from "@/lib/customers";
 import type { ResolvedAddress } from "@/lib/google/places";
 import {
+  generateUpcomingVisits,
+  isRecurringCadence,
+  type VisitBillingMode,
+} from "@/lib/recurring";
+import {
   PRIORITY_LABELS,
   RECURRENCE_LABELS,
   STATUS_LABELS,
+  VISIT_BILLING_MODE_LABELS,
   emptyJob,
   nextSortOrderForDate,
   sortOrderForStartTime,
@@ -170,7 +176,8 @@ export function JobForm({ initial, mode, defaultDate }: Props) {
       mode === "create"
         ? sortOrderForStartTime(job.date, job.startTime, job.id)
         : job.sortOrder;
-    const saved = upsertJob({
+    const recurring = isRecurringCadence(job.recurrence);
+    const payload: Job = {
       ...job,
       title: job.title.trim(),
       service: job.service.trim(),
@@ -183,7 +190,14 @@ export function JobForm({ initial, mode, defaultDate }: Props) {
         job.driveMinutes === null || job.driveMinutes === undefined
           ? null
           : Math.max(0, Number(job.driveMinutes) || 0),
-    });
+      seriesId: recurring ? job.seriesId || job.id : null,
+      recurrenceEndDate: recurring ? job.recurrenceEndDate : null,
+      visitBillingMode: job.visitBillingMode || "per_visit",
+    };
+    const saved = upsertJob(payload);
+    if (recurring && mode === "create") {
+      generateUpcomingVisits(payload.id, { rebuildScheduled: false });
+    }
     const next = saved.jobs.find((item) => item.id === job.id);
     setSaving(false);
     router.push(next ? `/schedule/${next.id}` : "/schedule");
@@ -400,9 +414,20 @@ export function JobForm({ initial, mode, defaultDate }: Props) {
             <select
               className="field-control"
               value={job.recurrence}
-              onChange={(event) =>
-                update("recurrence", event.target.value as RecurrenceKind)
-              }
+              onChange={(event) => {
+                const value = event.target.value as RecurrenceKind;
+                setJob((current) => ({
+                  ...current,
+                  recurrence: value,
+                  onDemand: value === "on_demand",
+                  seriesId: isRecurringCadence(value)
+                    ? current.seriesId || current.id
+                    : null,
+                  recurrenceEndDate: isRecurringCadence(value)
+                    ? current.recurrenceEndDate
+                    : null,
+                }));
+              }}
             >
               {(Object.keys(RECURRENCE_LABELS) as RecurrenceKind[]).map(
                 (kind) => (
@@ -414,6 +439,44 @@ export function JobForm({ initial, mode, defaultDate }: Props) {
             </select>
           </label>
         </div>
+
+        {isRecurringCadence(job.recurrence) ? (
+          <div className="form-grid-2">
+            <label className="field">
+              <span className="field-label">Series end date</span>
+              <input
+                type="date"
+                className="field-control"
+                value={job.recurrenceEndDate || ""}
+                min={job.date}
+                onChange={(event) =>
+                  update("recurrenceEndDate", event.target.value || null)
+                }
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">Visit billing</span>
+              <select
+                className="field-control"
+                value={job.visitBillingMode || "per_visit"}
+                onChange={(event) =>
+                  update(
+                    "visitBillingMode",
+                    event.target.value as VisitBillingMode,
+                  )
+                }
+              >
+                {(Object.keys(VISIT_BILLING_MODE_LABELS) as VisitBillingMode[]).map(
+                  (mode) => (
+                    <option key={mode} value={mode}>
+                      {VISIT_BILLING_MODE_LABELS[mode]}
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+          </div>
+        ) : null}
 
         <div className="form-grid-2">
           <AddressAutocomplete

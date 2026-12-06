@@ -85,6 +85,29 @@ export function flowEmitJobRescheduled(
   });
 }
 
+export function flowEmitSeriesGenerated(
+  job: JobLike,
+  opts: { seriesId: string; createdCount: number; recurrence?: string | null },
+): void {
+  if (job.kind === "stop") return;
+  if (opts.createdCount <= 0) return;
+  emitFlowEventAsync({
+    kind: "job.series_generated",
+    entityType: "job",
+    entityId: job.id,
+    summary: `Generated ${opts.createdCount} upcoming visit${
+      opts.createdCount === 1 ? "" : "s"
+    } · ${jobLabel(job)}`,
+    related: { customerId: job.customerId ?? null, jobId: job.id },
+    payload: {
+      seriesId: opts.seriesId,
+      createdCount: opts.createdCount,
+      recurrence: opts.recurrence ?? null,
+      title: jobLabel(job),
+    },
+  });
+}
+
 const STATUS_KIND: Record<string, FlowEventKind> = {
   en_route: "job.en_route",
   in_progress: "job.started",

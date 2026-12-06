@@ -398,6 +398,10 @@ export function jobFromRow(row: Row): Job {
       row.recurrence === "on_demand"
         ? row.recurrence
         : "one_off",
+    seriesId: typeof row.series_id === "string" ? row.series_id : null,
+    recurrenceEndDate: dateStr(row.recurrence_end_date),
+    visitBillingMode:
+      row.visit_billing_mode === "manual" ? "manual" : "per_visit",
     sortOrder: num(row.sort_order, 100),
     driveMinutes: typeof row.drive_minutes === "number" ? row.drive_minutes : null,
     liveEtaMinutes:
@@ -482,6 +486,9 @@ export function jobToRow(job: Job, organizationId: string): Row {
     status: job.status,
     priority: job.priority,
     recurrence: job.recurrence,
+    series_id: job.seriesId,
+    recurrence_end_date: job.recurrenceEndDate,
+    visit_billing_mode: job.visitBillingMode ?? "per_visit",
     sort_order: job.sortOrder,
     drive_minutes: job.driveMinutes,
     live_eta_minutes: job.liveEtaMinutes,

@@ -8251,6 +8251,42 @@ textarea.field-control {
   border-color: rgba(12, 31, 28, 0.1);
 }
 
+.job-billing-chip.billing-series {
+  background: rgba(120, 170, 210, 0.35);
+  color: var(--ink);
+  border-color: rgba(12, 31, 28, 0.12);
+}
+
+.recurring-schedule-panel .recurring-schedule-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.85rem;
+}
+
+.recurring-upcoming {
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid color-mix(in srgb, var(--ink, #0c1f1c) 10%, transparent);
+}
+
+.recurring-upcoming-list {
+  list-style: none;
+  margin: 0.45rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.recurring-upcoming-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+  font-size: 0.92rem;
+}
+
 .job-wizard-book-field {
   margin-top: 0.35rem;
 }

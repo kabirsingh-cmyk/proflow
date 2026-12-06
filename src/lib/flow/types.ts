@@ -16,6 +16,7 @@ export type FlowEntityType =
 export type FlowEventKind =
   | "job.created"
   | "job.rescheduled"
+  | "job.series_generated"
   | "job.en_route"
   | "job.started"
   | "job.paused"
@@ -85,6 +86,7 @@ export type EmitFlowResult = {
 export const FLOW_EVENT_LABELS: Record<FlowEventKind, string> = {
   "job.created": "Job created",
   "job.rescheduled": "Job rescheduled",
+  "job.series_generated": "Recurring visits generated",
   "job.en_route": "En route",
   "job.started": "Visit started",
   "job.paused": "Visit paused",

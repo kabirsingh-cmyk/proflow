@@ -54,6 +54,9 @@ export type RecurrenceKind =
   | "monthly"
   | "on_demand";
 
+/** Per-occurrence AR: draft invoice on Complete, or leave for office. */
+export type VisitBillingMode = "per_visit" | "manual";
+
 export type JobKind = "job" | "stop" | "assessment";
 
 export type VisitPhotoStub = {
@@ -144,6 +147,15 @@ export type Job = {
   status: JobStatus;
   priority: JobPriority;
   recurrence: RecurrenceKind;
+  /**
+   * Shared id for a recurring series. Anchor visit usually has
+   * `seriesId === id`; generated siblings share the same value.
+   */
+  seriesId: string | null;
+  /** Inclusive end date for generated upcoming visits (YYYY-MM-DD). */
+  recurrenceEndDate: string | null;
+  /** Invoice after each visit vs office drafts AR manually. */
+  visitBillingMode: VisitBillingMode;
   /** Manual stop order within the day (lower = earlier). */
   sortOrder: number;
   /** Drive-time estimate minutes — filled by optimize when available. */
@@ -272,6 +284,11 @@ export const RECURRENCE_LABELS: Record<RecurrenceKind, string> = {
   biweekly: "Biweekly",
   monthly: "Monthly",
   on_demand: "On demand",
+};
+
+export const VISIT_BILLING_MODE_LABELS: Record<VisitBillingMode, string> = {
+  per_visit: "Invoice after each visit",
+  manual: "Office invoices manually",
 };
 
 /** Approximate Bay Area pins for day map (site id → lat/lng). */
@@ -440,6 +457,9 @@ export function emptyJob(partial?: Partial<Job>): Job {
     status,
     priority: "normal",
     recurrence: "one_off",
+    seriesId: null,
+    recurrenceEndDate: null,
+    visitBillingMode: "per_visit",
     sortOrder: 100,
     driveMinutes: null,
     liveEtaMinutes: null,
@@ -1694,6 +1714,8 @@ function migrateJob(raw: Record<string, unknown>): Job | null {
   ).includes(raw.recurrence as RecurrenceKind)
     ? (raw.recurrence as RecurrenceKind)
     : "one_off";
+  const visitBillingMode: VisitBillingMode =
+    raw.visitBillingMode === "manual" ? "manual" : "per_visit";
   const kind: JobKind =
     raw.kind === "stop"
       ? "stop"
@@ -1740,6 +1762,13 @@ function migrateJob(raw: Record<string, unknown>): Job | null {
     status,
     priority,
     recurrence,
+    seriesId: typeof raw.seriesId === "string" ? raw.seriesId : null,
+    recurrenceEndDate:
+      typeof raw.recurrenceEndDate === "string" &&
+      /^\d{4}-\d{2}-\d{2}$/.test(raw.recurrenceEndDate)
+        ? raw.recurrenceEndDate
+        : null,
+    visitBillingMode,
     sortOrder:
       typeof raw.sortOrder === "number" ? raw.sortOrder : 100,
     driveMinutes:
@@ -2352,6 +2381,11 @@ export function updateVisitFields(
       | "billingType"
       | "priceBookLines"
       | "priceCents"
+      | "recurrence"
+      | "seriesId"
+      | "recurrenceEndDate"
+      | "visitBillingMode"
+      | "onDemand"
     >
   >,
 ): ScheduleState {
