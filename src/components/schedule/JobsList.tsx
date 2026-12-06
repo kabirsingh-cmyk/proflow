@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
+import { useCan } from "@/components/auth/RoleGate";
 import {
   displayName,
   getCustomersSnapshot,
@@ -68,6 +69,7 @@ export function JobsList() {
     () => true,
     () => false,
   );
+  const canCreateJobs = useCan("action.createJobs");
 
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<ScheduleFilter[]>([]);
@@ -151,9 +153,13 @@ export function JobsList() {
           <Link href="/schedule?view=day" className="btn btn-ghost">
             Day board
           </Link>
-          <Link href="/schedule/new" className="btn btn-primary">
-            + Add Job
-          </Link>
+          {canCreateJobs ? (
+            <Link href="/schedule/new" className="btn btn-primary">
+              + Add Job
+            </Link>
+          ) : (
+            <span className="edit-pill">Field view · assigned jobs</span>
+          )}
         </div>
       </section>
 

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useCan } from "@/components/auth/RoleGate";
 import { AddStopSheet } from "@/components/schedule/AddStopSheet";
 import { DayMap, mapEngineHint, pinsFromJobs } from "@/components/schedule/DayMap";
 import { DispatchModal } from "@/components/schedule/DispatchModal";
@@ -110,6 +111,8 @@ export function SchedulePage() {
     () => true,
     () => false,
   );
+  const canCreateJobs = useCan("action.createJobs");
+  const canDispatch = useCan("nav.dispatch");
 
   const urlDate = searchParams.get("date");
   const urlView = parseView(searchParams.get("view"));
@@ -304,27 +307,35 @@ export function SchedulePage() {
           </p>
         </div>
         <div className="hero-actions">
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => setView("dispatch")}
-          >
-            Dispatch board
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => setDispatchOpen(true)}
-          >
-            On-demand
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => openIntent(focusDate)}
-          >
-            + Add Job
-          </button>
+          {canDispatch ? (
+            <>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setView("dispatch")}
+              >
+                Dispatch board
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setDispatchOpen(true)}
+              >
+                On-demand
+              </button>
+            </>
+          ) : null}
+          {canCreateJobs ? (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => openIntent(focusDate)}
+            >
+              + Add Job
+            </button>
+          ) : (
+            <span className="edit-pill">Field view · assigned jobs</span>
+          )}
         </div>
       </section>
 
@@ -502,24 +513,28 @@ export function SchedulePage() {
               >
                 Reorder / Optimize
               </button>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => {
-                  setAddStopCrewId(crewId || null);
-                  setAddStopAssigneeId(assigneeId || null);
-                  setAddStopOpen(true);
-                }}
-              >
-                + Add stop
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => openIntent(focusDate)}
-              >
-                + Add Job
-              </button>
+              {canCreateJobs ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => {
+                      setAddStopCrewId(crewId || null);
+                      setAddStopAssigneeId(assigneeId || null);
+                      setAddStopOpen(true);
+                    }}
+                  >
+                    + Add stop
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => openIntent(focusDate)}
+                  >
+                    + Add Job
+                  </button>
+                </>
+              ) : null}
             </div>
             <div className="day-progress-block">
               <p className="day-progress">{summary.completedOf}</p>
@@ -587,17 +602,19 @@ export function SchedulePage() {
                     >
                       Reorder / Optimize
                     </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-tiny"
-                      onClick={() => {
-                        setAddStopCrewId(crew?.id || null);
-                        setAddStopAssigneeId(null);
-                        setAddStopOpen(true);
-                      }}
-                    >
-                      + Add stop
-                    </button>
+                    {canCreateJobs ? (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-tiny"
+                        onClick={() => {
+                          setAddStopCrewId(crew?.id || null);
+                          setAddStopAssigneeId(null);
+                          setAddStopOpen(true);
+                        }}
+                      >
+                        + Add stop
+                      </button>
+                    ) : null}
                   </div>
                   <div className="crew-column-jobs">
                     {jobs.length === 0 ? (

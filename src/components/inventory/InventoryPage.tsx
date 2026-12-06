@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCan } from "@/components/auth/RoleGate";
 import {
   ensureInventoryHydrated,
   fulfillTransfer,
@@ -44,6 +45,7 @@ export function InventoryPage() {
   const [transferOpen, setTransferOpen] = useState(false);
   const [countLocationId, setCountLocationId] = useState<string | null>(null);
   const [shortageReason, setShortageReason] = useState("");
+  const canWarehouse = useCan("action.inventoryWarehouse");
 
   useEffect(() => {
     void ensureInventoryHydrated();
@@ -121,16 +123,18 @@ export function InventoryPage() {
           </p>
         </div>
         <div className="hero-actions">
+          {canWarehouse ? (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setReceiveOpen(true)}
+            >
+              Receive stock
+            </button>
+          ) : null}
           <button
             type="button"
-            className="btn btn-primary"
-            onClick={() => setReceiveOpen(true)}
-          >
-            Receive stock
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost"
+            className={canWarehouse ? "btn btn-ghost" : "btn btn-primary"}
             onClick={() => setTransferOpen(true)}
           >
             Request transfer
@@ -296,18 +300,22 @@ export function InventoryPage() {
               units={units}
               stateBalances={state.balances}
               items={state.items}
-              onCount={() => {
-                const result = startCount({ locationId: loc.id });
-                if (!result.ok) {
-                  flash(result.reason);
-                  return;
-                }
-                const draft = result.state.counts.find(
-                  (c) => c.locationId === loc.id && c.status === "draft",
-                );
-                setCountLocationId(draft?.id ?? null);
-                flash(`Cycle count started for ${loc.name}`);
-              }}
+              onCount={
+                canWarehouse
+                  ? () => {
+                      const result = startCount({ locationId: loc.id });
+                      if (!result.ok) {
+                        flash(result.reason);
+                        return;
+                      }
+                      const draft = result.state.counts.find(
+                        (c) => c.locationId === loc.id && c.status === "draft",
+                      );
+                      setCountLocationId(draft?.id ?? null);
+                      flash(`Cycle count started for ${loc.name}`);
+                    }
+                  : undefined
+              }
             />
           ))}
         </div>
@@ -363,7 +371,7 @@ export function InventoryPage() {
                       ? ` · fulfilled by ${xfer.fulfilledByName}`
                       : ""}
                   </p>
-                  {xfer.status === "requested" ? (
+                  {xfer.status === "requested" && canWarehouse ? (
                     <div className="inventory-transfer-actions">
                       <label className="field inventory-inline-field">
                         <span className="field-label">Shortage reason (if needed)</span>
@@ -571,7 +579,7 @@ function LocationCard({
   units: number;
   stateBalances: ReturnType<typeof getInventorySnapshot>["balances"];
   items: InventoryItem[];
-  onCount: () => void;
+  onCount?: () => void;
 }) {
   const top = stateBalances
     .filter((b) => b.locationId === loc.id && b.qty > 0)
@@ -587,9 +595,11 @@ function LocationCard({
           </p>
           <h2 className="panel-title">{loc.name}</h2>
         </div>
-        <button type="button" className="btn btn-ghost btn-tiny" onClick={onCount}>
-          Cycle count
-        </button>
+        {onCount ? (
+          <button type="button" className="btn btn-ghost btn-tiny" onClick={onCount}>
+            Cycle count
+          </button>
+        ) : null}
       </header>
       <p className="field-hint">
         {skus} SKUs · {units} units on hand

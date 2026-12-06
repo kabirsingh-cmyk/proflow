@@ -997,6 +997,25 @@ export function workspaceDeleteCrew(crewId: string) {
   });
 }
 
+/**
+ * Persist a job without relying on INSERT…ON CONFLICT for updates.
+ * Tech RLS allows UPDATE on assigned jobs but not INSERT — upsert would fail.
+ */
+async function persistJobRow(job: Job, orgId: string) {
+  const sb = client();
+  const row = jobToRow(job, orgId);
+  const { data, error: updateError } = await sb
+    .from("jobs")
+    .update(row)
+    .eq("id", job.id)
+    .eq("organization_id", orgId)
+    .select("id");
+  if (updateError) throw updateError;
+  if (data && data.length > 0) return;
+  const { error: insertError } = await sb.from("jobs").insert(row);
+  if (insertError) throw insertError;
+}
+
 export function workspaceUpsertJob(job: Job) {
   const jobs = [...state.jobs];
   const index = jobs.findIndex((item) => item.id === job.id);
@@ -1006,10 +1025,7 @@ export function workspaceUpsertJob(job: Job) {
   if (!state.orgId) return;
   const orgId = state.orgId;
   queue(async () => {
-    const { error } = await client()
-      .from("jobs")
-      .upsert(jobToRow(job, orgId), { onConflict: "id" });
-    if (error) throw error;
+    await persistJobRow(job, orgId);
   });
 }
 
@@ -1018,13 +1034,9 @@ export function workspaceReplaceJobs(jobs: Job[]) {
   if (!state.orgId) return;
   const orgId = state.orgId;
   queue(async () => {
-    const { error } = await client()
-      .from("jobs")
-      .upsert(
-        jobs.map((job) => jobToRow(job, orgId)),
-        { onConflict: "id" },
-      );
-    if (error) throw error;
+    for (const job of jobs) {
+      await persistJobRow(job, orgId);
+    }
   });
 }
 
