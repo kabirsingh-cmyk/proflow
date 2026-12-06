@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useCan } from "@/components/auth/RoleGate";
 import {
   displayName,
   getCustomersSnapshot,
@@ -18,9 +19,13 @@ import {
   formatMoney,
   getInvoicesSnapshot,
   getServerInvoicesSnapshot,
+  invoiceDeliveryInfo,
   invoiceTotalCents,
+  markInvoiceSent,
+  readyToInvoiceSummary,
   statusLabel,
   subscribeInvoices,
+  upsertInvoice,
   type InvoiceSortKey,
   type InvoiceStatusFilter,
 } from "@/lib/invoices";
@@ -69,13 +74,22 @@ export function InvoicesList() {
     readClientQuickBooksMeta,
     getServerQuickBooksMeta,
   );
+  const canSend = useCan("action.invoiceMoney");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<InvoiceSortKey>("newest");
   const [filters, setFilters] = useState<InvoiceStatusFilter[]>([]);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const [isPending, startTransition] = useTransition();
 
   const summary = useMemo(
     () => arSummary(invoiceState.invoices),
     [invoiceState.invoices],
+  );
+  const readySummary = useMemo(
+    () => readyToInvoiceSummary(invoiceState.invoices, customerState.customers),
+    [invoiceState.invoices, customerState.customers],
   );
   const qbInvoiceCount = useMemo(
     () =>
@@ -101,6 +115,37 @@ export function InvoicesList() {
     [customerState.customers],
   );
 
+  const selectedVisible = useMemo(
+    () => visible.filter((invoice) => selected.has(invoice.id)),
+    [visible, selected],
+  );
+  const selectedTotal = useMemo(
+    () =>
+      selectedVisible.reduce(
+        (sum, invoice) => sum + invoiceTotalCents(invoice),
+        0,
+      ),
+    [selectedVisible],
+  );
+  const draftSelected = useMemo(
+    () =>
+      selectedVisible.filter(
+        (invoice) => effectiveStatus(invoice) === "draft",
+      ),
+    [selectedVisible],
+  );
+
+  function flash(message: string) {
+    if (toastTimerRef.current != null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToast(message);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 2600);
+  }
+
   function toggleFilter(value: InvoiceStatusFilter) {
     setFilters((current) =>
       current.includes(value)
@@ -109,8 +154,55 @@ export function InvoicesList() {
     );
   }
 
+  function toggleRow(id: string) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function selectVisibleDrafts() {
+    const next = new Set(selected);
+    for (const invoice of visible) {
+      if (effectiveStatus(invoice) === "draft") next.add(invoice.id);
+    }
+    setSelected(next);
+  }
+
+  function clearSelection() {
+    setSelected(new Set());
+  }
+
+  function markSelectedSent() {
+    if (!canSend || draftSelected.length === 0) return;
+    startTransition(() => {
+      let sent = 0;
+      let skipped = 0;
+      for (const invoice of draftSelected) {
+        const customer = customerById.get(invoice.customerId);
+        const delivery = invoiceDeliveryInfo(customer);
+        if (!delivery.ready || customer?.archived) {
+          skipped += 1;
+          continue;
+        }
+        upsertInvoice(markInvoiceSent(invoice));
+        sent += 1;
+      }
+      clearSelection();
+      flash(
+        sent
+          ? `Marked ${sent} draft${sent === 1 ? "" : "s"} sent${skipped ? ` · ${skipped} skipped` : ""}`
+          : "Nothing sent — drafts need phone or email.",
+      );
+    });
+  }
+
   return (
     <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
+      {toast ? <div className="toast">{toast}</div> : null}
+
       <section className="hero-band">
         <div>
           <p className="section-kicker">Accounts receivable</p>
@@ -121,11 +213,35 @@ export function InvoicesList() {
           </p>
         </div>
         <div className="hero-actions">
+          {readySummary.draftCount > 0 ? (
+            <Link href="/invoices/batch" className="btn btn-ghost">
+              Ready to Invoice ({readySummary.draftCount})
+            </Link>
+          ) : null}
           <Link href="/invoices/new" className="btn btn-primary">
             New invoice
           </Link>
         </div>
       </section>
+
+      {readySummary.draftCount > 0 ? (
+        <Link
+          href="/invoices/batch"
+          className="batch-ready-banner panel settings-panel"
+        >
+          <div>
+            <p className="link-title">Ready to Invoice</p>
+            <p className="link-sub">
+              {formatMoney(readySummary.totalCents)} · {readySummary.draftCount}{" "}
+              draft{readySummary.draftCount === 1 ? "" : "s"} across{" "}
+              {readySummary.customerCount} customer
+              {readySummary.customerCount === 1 ? "" : "s"} — select many, send,
+              or export PDF.
+            </p>
+          </div>
+          <span className="btn btn-primary btn-tiny">Review and send</span>
+        </Link>
+      ) : null}
 
       {qbMeta.connected ? (
         <div className="qb-invoice-banner panel settings-panel" role="status">
@@ -167,10 +283,13 @@ export function InvoicesList() {
           <p className="field-label">Paid (seed)</p>
           <p className="summary-value">{formatMoney(summary.paidCents)}</p>
         </div>
-        <div className="panel settings-panel">
+        <Link
+          href={summary.draftCount > 0 ? "/invoices/batch" : "/invoices?focus=draft"}
+          className="panel settings-panel summary-link-card"
+        >
           <p className="field-label">Drafts</p>
           <p className="summary-value">{summary.draftCount}</p>
-        </div>
+        </Link>
       </section>
 
       <div className="customers-toolbar panel settings-panel">
@@ -239,18 +358,48 @@ export function InvoicesList() {
         </section>
       ) : (
         <section className="panel settings-panel" aria-label="Invoices">
-          <p className="list-count">
-            {visible.length} invoice{visible.length === 1 ? "" : "s"}
-          </p>
+          <div className="batch-list-head">
+            <p className="list-count">
+              {visible.length} invoice{visible.length === 1 ? "" : "s"}
+              {selected.size > 0
+                ? ` · ${selectedVisible.length} selected · ${formatMoney(selectedTotal)}`
+                : ""}
+            </p>
+            <div className="batch-list-head-actions">
+              <button type="button" className="text-link" onClick={selectVisibleDrafts}>
+                Select drafts
+              </button>
+              {selected.size > 0 ? (
+                <button type="button" className="text-link" onClick={clearSelection}>
+                  Clear
+                </button>
+              ) : null}
+            </div>
+          </div>
           <ul className="customer-rows invoice-rows">
             {visible.map((invoice) => {
               const status = effectiveStatus(invoice);
               const customer = customerById.get(invoice.customerId);
               const site = customer?.sites.find((item) => item.id === invoice.siteId);
+              const delivery = invoiceDeliveryInfo(customer);
+              const checked = selected.has(invoice.id);
               return (
                 <li key={invoice.id}>
-                  <Link href={`/invoices/${invoice.id}`} className="customer-row invoice-row">
-                    <div>
+                  <div
+                    className={`batch-invoice-row invoice-list-row${checked ? " is-checked" : ""}`}
+                  >
+                    <label className="batch-check">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleRow(invoice.id)}
+                        aria-label={`Select ${formatInvoiceNumber(invoice.number)}`}
+                      />
+                    </label>
+                    <Link
+                      href={`/invoices/${invoice.id}`}
+                      className="batch-invoice-main"
+                    >
                       <div className="customer-row-top">
                         <span className="customer-name">
                           {formatInvoiceNumber(invoice.number)}
@@ -258,6 +407,15 @@ export function InvoicesList() {
                         <span className={`status-badge status-invoice-${status}`}>
                           {statusLabel(status)}
                         </span>
+                        {status === "draft" || status === "sent" || status === "overdue" ? (
+                          <span
+                            className={`batch-channel-chip${delivery.ready ? "" : " is-blocked"}`}
+                          >
+                            {delivery.ready
+                              ? delivery.label
+                              : delivery.reason ?? "Not send-ready"}
+                          </span>
+                        ) : null}
                       </div>
                       <p className="customer-meta">
                         {customer ? displayName(customer) : "Unknown customer"}
@@ -271,7 +429,7 @@ export function InvoicesList() {
                             : ""}
                         </p>
                       ) : null}
-                    </div>
+                    </Link>
                     <div className="customer-dates invoice-row-amounts">
                       <span className="invoice-total">
                         {formatMoney(invoiceTotalCents(invoice))}
@@ -283,13 +441,44 @@ export function InvoicesList() {
                         Due <strong>{formatInvoiceDate(invoice.dueDate)}</strong>
                       </span>
                     </div>
-                  </Link>
+                  </div>
                 </li>
               );
             })}
           </ul>
         </section>
       )}
+
+      {selected.size > 0 ? (
+        <div className="batch-sticky-bar" role="region" aria-label="List batch actions">
+          <div className="batch-sticky-copy">
+            <strong>
+              {selectedVisible.length} selected · {formatMoney(selectedTotal)}
+            </strong>
+            <span>
+              {draftSelected.length} draft
+              {draftSelected.length === 1 ? "" : "s"} ready for send
+            </span>
+          </div>
+          <div className="batch-sticky-actions">
+            <Link
+              href="/invoices/batch"
+              className="btn btn-ghost"
+              onClick={clearSelection}
+            >
+              Open batch
+            </Link>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!canSend || isPending || draftSelected.length === 0}
+              onClick={markSelectedSent}
+            >
+              Mark drafts sent
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
