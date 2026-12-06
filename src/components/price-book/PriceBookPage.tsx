@@ -1,0 +1,218 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  activePriceBookItems,
+  archivePriceBookItem,
+  duplicatePriceBookItem,
+  ensurePriceBookHydrated,
+  formatPriceBookMoney,
+  getPriceBookSnapshot,
+  getServerPriceBookSnapshot,
+  ITEM_TYPE_LABELS,
+  restorePriceBookItem,
+  subscribePriceBook,
+  type PriceBookItem,
+} from "@/lib/price-book";
+
+export function PriceBookPage() {
+  const state = useSyncExternalStore(
+    subscribePriceBook,
+    getPriceBookSnapshot,
+    getServerPriceBookSnapshot,
+  );
+  const hydrated = useSyncExternalStore(
+    () => () => undefined,
+    () => true,
+    () => false,
+  );
+  const [query, setQuery] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    void ensurePriceBookHydrated();
+  }, []);
+
+  function flash(message: string) {
+    setToast(message);
+    window.setTimeout(() => setToast(null), 2600);
+  }
+
+  const items = useMemo(() => {
+    const base = showArchived
+      ? state.items.filter((row) => row.archived)
+      : activePriceBookItems(state);
+    const q = query.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter(
+      (row) =>
+        row.name.toLowerCase().includes(q) ||
+        row.description.toLowerCase().includes(q) ||
+        row.category.toLowerCase().includes(q) ||
+        ITEM_TYPE_LABELS[row.itemType].toLowerCase().includes(q),
+    );
+  }, [state, query, showArchived]);
+
+  function onDuplicate(row: PriceBookItem) {
+    const copy = duplicatePriceBookItem(row.id);
+    if (!copy) return;
+    flash(`Duplicated as “${copy.name}”.`);
+  }
+
+  function onArchive(row: PriceBookItem) {
+    if (
+      !window.confirm(
+        `Archive “${row.name}”? It stays off new attaches until restored.`,
+      )
+    ) {
+      return;
+    }
+    archivePriceBookItem(row.id);
+    flash("Item archived.");
+  }
+
+  function onRestore(row: PriceBookItem) {
+    restorePriceBookItem(row.id);
+    flash("Item restored.");
+  }
+
+  return (
+    <div className="profile-page settings-page price-book-page">
+      {toast ? <div className="toast">{toast}</div> : null}
+
+      <header className="page-hero">
+        <div>
+          <p className="section-kicker">Ops</p>
+          <h1 className="page-title">Price book</h1>
+          <p className="page-lede">
+            Fixed products &amp; services — attach to quotes and jobs. Flat-rate
+            jobs bill the book instead of visit time.
+          </p>
+        </div>
+        <div className="hero-actions">
+          <Link href="/price-book/new" className="btn btn-primary">
+            New item
+          </Link>
+        </div>
+      </header>
+
+      <section className="panel settings-panel">
+        <div className="checklists-toolbar price-book-toolbar">
+          <input
+            className="field-control checklists-search"
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search name, category, type…"
+            aria-label="Search price book"
+          />
+          <div
+            className="settings-tabs inventory-tabs checklists-tabs"
+            role="tablist"
+          >
+            <button
+              type="button"
+              role="tab"
+              className={`settings-tab${!showArchived ? " is-active" : ""}`}
+              aria-selected={!showArchived}
+              onClick={() => setShowArchived(false)}
+            >
+              Active
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className={`settings-tab${showArchived ? " is-active" : ""}`}
+              aria-selected={showArchived}
+              onClick={() => setShowArchived(true)}
+            >
+              Archived
+            </button>
+          </div>
+        </div>
+
+        {!hydrated ? (
+          <p className="field-hint">Loading catalog…</p>
+        ) : items.length === 0 ? (
+          <div className="checklists-empty">
+            <p className="empty-title">
+              {showArchived ? "No archived items" : "No price book items yet"}
+            </p>
+            <p className="field-hint">
+              {showArchived
+                ? "Archived items reappear here after you archive from Active."
+                : "Seed starters load automatically — or create your first fixed rate."}
+            </p>
+            {!showArchived ? (
+              <Link href="/price-book/new" className="btn btn-primary">
+                Create item
+              </Link>
+            ) : null}
+          </div>
+        ) : (
+          <ul className="checklists-library price-book-library">
+            {items.map((row) => (
+              <li key={row.id} className="checklists-library-card price-book-card">
+                <div className="checklists-library-main">
+                  <div className="checklists-library-top">
+                    <Link
+                      href={`/price-book/${row.id}`}
+                      className="checklists-library-name"
+                    >
+                      {row.name}
+                    </Link>
+                    {row.isSeed ? (
+                      <span className="checklists-seed-chip">Seed</span>
+                    ) : null}
+                    <span className={`price-book-type-chip type-${row.itemType}`}>
+                      {ITEM_TYPE_LABELS[row.itemType]}
+                    </span>
+                  </div>
+                  <p className="checklists-item-meta">
+                    {formatPriceBookMoney(row.unitCents)}
+                    {row.category ? ` · ${row.category}` : ""}
+                    {row.description ? ` — ${row.description}` : ""}
+                  </p>
+                </div>
+                <div className="checklists-library-actions">
+                  <Link
+                    href={`/price-book/${row.id}`}
+                    className="btn btn-ghost btn-tiny"
+                  >
+                    Edit
+                  </Link>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-tiny"
+                    onClick={() => onDuplicate(row)}
+                  >
+                    Duplicate
+                  </button>
+                  {showArchived ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-tiny"
+                      onClick={() => onRestore(row)}
+                    >
+                      Restore
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-danger-ghost btn-tiny"
+                      onClick={() => onArchive(row)}
+                    >
+                      Archive
+                    </button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}

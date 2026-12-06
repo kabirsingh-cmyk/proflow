@@ -90,11 +90,23 @@ import {
   LiveEtaBadge,
 } from "@/components/schedule/EnRouteEtaTracker";
 import { VisitChecklistsPanel } from "@/components/checklists/VisitChecklistsPanel";
+import { PriceBookPicker } from "@/components/price-book/PriceBookPicker";
 import {
   attachedChecklistsReady,
   ensureChecklistsHydrated,
   requiredChecklistBlockers,
 } from "@/lib/checklists";
+import {
+  BILLING_TYPE_LABELS,
+  ensurePriceBookHydrated,
+  formatPriceBookMoney,
+  ITEM_TYPE_LABELS,
+  priceBookLineSubtotalCents,
+  priceBookLinesTotalCents,
+  snapshotJobLine,
+  type JobBillingType,
+  type PriceBookItem,
+} from "@/lib/price-book";
 
 type TabId = "visit" | "details" | "notes";
 
@@ -134,6 +146,7 @@ export function JobDetail({ jobId }: Props) {
   const [tab, setTab] = useState<TabId>("visit");
   const [moreOpen, setMoreOpen] = useState(false);
   const [completeOpen, setCompleteOpen] = useState(false);
+  const [bookOpen, setBookOpen] = useState(false);
   const [privateNotes, setPrivateNotes] = useState("");
   const [reportNotes, setReportNotes] = useState("");
   const [partsDraft, setPartsDraft] = useState<JobPartsDraft>(emptyPartsDraft());
@@ -181,6 +194,7 @@ export function JobDetail({ jobId }: Props) {
   useEffect(() => {
     void ensureInventoryHydrated();
     void ensureChecklistsHydrated();
+    void ensurePriceBookHydrated();
     void ensureTimesheetsHydrated();
     ensurePartsDemoSeeds();
   }, []);
@@ -188,6 +202,58 @@ export function JobDetail({ jobId }: Props) {
   function flash(message: string) {
     setToast(message);
     window.setTimeout(() => setToast(null), 2200);
+  }
+
+  function setBillingType(billingType: JobBillingType) {
+    if (!job) return;
+    const bookTotal = priceBookLinesTotalCents(job.priceBookLines || []);
+    updateVisitFields(job.id, {
+      billingType,
+      priceCents:
+        billingType === "flat_rate" && bookTotal > 0
+          ? bookTotal
+          : job.priceCents,
+    });
+    flash(
+      billingType === "flat_rate"
+        ? "Billing: flat rate — invoice uses book/fixed price."
+        : "Billing: time & materials — invoice uses visit labor.",
+    );
+  }
+
+  function addBookLine(item: PriceBookItem) {
+    if (!job) return;
+    const line = snapshotJobLine(item, 1);
+    const priceBookLines = [...(job.priceBookLines || []), line];
+    const bookTotal = priceBookLinesTotalCents(priceBookLines);
+    updateVisitFields(job.id, {
+      priceBookLines,
+      priceCents:
+        job.billingType === "flat_rate" || bookTotal > 0
+          ? bookTotal || job.priceCents
+          : job.priceCents,
+      billingType:
+        job.billingType === "time_and_materials" &&
+        (job.priceBookLines || []).length === 0
+          ? "flat_rate"
+          : job.billingType,
+    });
+    flash(`Added “${item.name}” from price book.`);
+  }
+
+  function removeBookLine(lineId: string) {
+    if (!job) return;
+    const priceBookLines = (job.priceBookLines || []).filter(
+      (line) => line.id !== lineId,
+    );
+    const bookTotal = priceBookLinesTotalCents(priceBookLines);
+    updateVisitFields(job.id, {
+      priceBookLines,
+      priceCents:
+        job.billingType === "flat_rate"
+          ? bookTotal || null
+          : job.priceCents,
+    });
   }
 
   function onStart() {
@@ -1001,10 +1067,98 @@ export function JobDetail({ jobId }: Props) {
             )}
             {!isDone ? (
               <p className="field-hint" style={{ marginTop: "0.65rem" }}>
-                Completing drafts an invoice with on-site labor + these charges.
+                {job.billingType === "flat_rate"
+                  ? "Flat rate: invoice uses price book lines (not visit labor hours)."
+                  : "T&M: Completing drafts an invoice with on-site labor + these charges."}
               </p>
             ) : null}
           </section>
+
+          {job.kind === "job" ? (
+            <section className="panel settings-panel visit-dense-panel">
+              <header className="panel-head panel-head-spread">
+                <div>
+                  <p className="section-kicker">Price book</p>
+                  <h2 className="panel-title">
+                    {formatPriceBookMoney(
+                      priceBookLinesTotalCents(job.priceBookLines || []),
+                    )}{" "}
+                    fixed
+                  </h2>
+                </div>
+                {!isDone ? (
+                  <button
+                    type="button"
+                    className="text-link"
+                    onClick={() => setBookOpen(true)}
+                  >
+                    + From book
+                  </button>
+                ) : null}
+              </header>
+              <div
+                className="settings-tabs inventory-tabs checklists-tabs price-book-billing-tabs"
+                role="tablist"
+                aria-label="Job billing mode"
+              >
+                {(
+                  ["flat_rate", "time_and_materials"] as JobBillingType[]
+                ).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    role="tab"
+                    className={`settings-tab${
+                      (job.billingType || "time_and_materials") === mode
+                        ? " is-active"
+                        : ""
+                    }`}
+                    aria-selected={
+                      (job.billingType || "time_and_materials") === mode
+                    }
+                    disabled={isDone}
+                    onClick={() => setBillingType(mode)}
+                  >
+                    {BILLING_TYPE_LABELS[mode]}
+                  </button>
+                ))}
+              </div>
+              {(job.priceBookLines || []).length === 0 ? (
+                <p className="field-hint" style={{ marginTop: "0.75rem" }}>
+                  Attach fixed catalog lines for flat-rate jobs — denser than a
+                  single ad-hoc cents stub.
+                </p>
+              ) : (
+                <ul className="visit-charge-list price-book-job-lines">
+                  {(job.priceBookLines || []).map((line) => (
+                    <li key={line.id}>
+                      <span>
+                        {line.name}
+                        <span className="field-hint">
+                          {" "}
+                          · {ITEM_TYPE_LABELS[line.itemType]} · qty{" "}
+                          {line.quantity}
+                        </span>
+                      </span>
+                      <strong>
+                        {formatPriceBookMoney(priceBookLineSubtotalCents(line))}
+                        {!isDone ? (
+                          <button
+                            type="button"
+                            className="quote-line-x"
+                            aria-label={`Remove ${line.name}`}
+                            onClick={() => removeBookLine(line.id)}
+                          >
+                            ×
+                          </button>
+                        ) : null}
+                      </strong>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ) : null}
 
           {job.kind === "job" ? (
             <PartsRequestPanel
@@ -1094,12 +1248,21 @@ export function JobDetail({ jobId }: Props) {
               </div>
               <div>
                 <dt>Billing</dt>
-                <dd>Per visit</dd>
+                <dd>
+                  {BILLING_TYPE_LABELS[
+                    job.billingType || "time_and_materials"
+                  ]}
+                </dd>
               </div>
               <div>
                 <dt>Price</dt>
                 <dd>
                   {job.priceCents != null ? formatMoney(job.priceCents) : "—"}
+                  {(job.priceBookLines || []).length
+                    ? ` · ${job.priceBookLines.length} book line${
+                        job.priceBookLines.length === 1 ? "" : "s"
+                      }`
+                    : ""}
                 </dd>
               </div>
               <div>
@@ -1288,7 +1451,10 @@ export function JobDetail({ jobId }: Props) {
 
             {canInvoice ? (
               <p className="visit-complete-invoice-hint">
-                Next: draft invoice with on-site labor
+                Next: draft invoice with{" "}
+                {job.billingType === "flat_rate"
+                  ? "flat-rate book lines"
+                  : "on-site labor"}
                 {chargeTotal ? ` + ${formatMoney(Math.abs(chargeTotal))} charges` : ""}
                 {partsDraft.lines.length
                   ? ` + ${partsDraft.lines.length} part line${partsDraft.lines.length === 1 ? "" : "s"}`
@@ -1308,6 +1474,13 @@ export function JobDetail({ jobId }: Props) {
           </div>
         </div>
       ) : null}
+
+      <PriceBookPicker
+        open={bookOpen}
+        onClose={() => setBookOpen(false)}
+        onPick={addBookLine}
+        title="Attach price book item to job"
+      />
     </div>
   );
 }

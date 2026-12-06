@@ -31,6 +31,8 @@ export type InvoiceLineItem = {
   quantity: number;
   /** Unit price in cents. */
   unitCents: number;
+  /** When snapped from the price book. */
+  priceBookItemId?: string | null;
 };
 
 export type Invoice = {
@@ -85,6 +87,7 @@ export function emptyLineItem(): InvoiceLineItem {
     description: "",
     quantity: 1,
     unitCents: 0,
+    priceBookItemId: null,
   };
 }
 
@@ -399,6 +402,8 @@ function migrateLine(raw: Record<string, unknown>): InvoiceLineItem {
     description: typeof raw.description === "string" ? raw.description : "",
     quantity: typeof raw.quantity === "number" ? raw.quantity : 1,
     unitCents: typeof raw.unitCents === "number" ? raw.unitCents : 0,
+    priceBookItemId:
+      typeof raw.priceBookItemId === "string" ? raw.priceBookItemId : null,
   };
 }
 
@@ -584,16 +589,53 @@ export function buildInvoiceLinesFromJob(
   laborRateCents = DEFAULT_LABOR_RATE_CENTS,
 ): InvoiceLineItem[] {
   const lines: InvoiceLineItem[] = [];
-  const laborHours = laborHoursFromMs(job.onSiteAccumulatedMs || 0);
+  const bookLines = job.priceBookLines || [];
+  const isFlat = job.billingType === "flat_rate";
 
-  if (laborHours > 0) {
-    const serviceLabel = job.service || job.title || "Service";
-    lines.push({
-      id: createLineId(),
-      description: `Labor — ${serviceLabel} (${laborHours}h @ ${formatMoney(laborRateCents)}/hr · ${formatOnSiteClock(job.onSiteAccumulatedMs || 0)} on site)`,
-      quantity: laborHours,
-      unitCents: laborRateCents,
-    });
+  if (isFlat) {
+    for (const line of bookLines) {
+      lines.push({
+        id: createLineId(),
+        description: line.description
+          ? `${line.name} — ${line.description}`
+          : line.name,
+        quantity: line.quantity,
+        unitCents: line.unitCents,
+        priceBookItemId: line.priceBookItemId || null,
+      });
+    }
+    if (lines.length === 0 && job.priceCents && job.priceCents > 0) {
+      lines.push({
+        id: createLineId(),
+        description: job.service || job.title || "Flat-rate service",
+        quantity: 1,
+        unitCents: job.priceCents,
+      });
+    }
+  } else {
+    const laborHours = laborHoursFromMs(job.onSiteAccumulatedMs || 0);
+
+    if (laborHours > 0) {
+      const serviceLabel = job.service || job.title || "Service";
+      lines.push({
+        id: createLineId(),
+        description: `Labor — ${serviceLabel} (${laborHours}h @ ${formatMoney(laborRateCents)}/hr · ${formatOnSiteClock(job.onSiteAccumulatedMs || 0)} on site)`,
+        quantity: laborHours,
+        unitCents: laborRateCents,
+      });
+    }
+
+    for (const line of bookLines) {
+      lines.push({
+        id: createLineId(),
+        description: line.description
+          ? `${line.name} — ${line.description}`
+          : line.name,
+        quantity: line.quantity,
+        unitCents: line.unitCents,
+        priceBookItemId: line.priceBookItemId || null,
+      });
+    }
   }
 
   for (const charge of job.charges || []) {

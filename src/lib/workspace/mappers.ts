@@ -407,6 +407,11 @@ export function jobFromRow(row: Row): Job {
     lat: typeof row.lat === "number" ? row.lat : null,
     lng: typeof row.lng === "number" ? row.lng : null,
     priceCents: typeof row.price_cents === "number" ? row.price_cents : null,
+    billingType:
+      row.billing_type === "flat_rate" ? "flat_rate" : "time_and_materials",
+    priceBookLines: Array.isArray(row.price_book_lines)
+      ? (row.price_book_lines as Job["priceBookLines"])
+      : [],
     onDemand: bool(row.on_demand),
     rescheduledFrom: dateStr(row.rescheduled_from),
     notes: str(row.notes),
@@ -482,6 +487,8 @@ export function jobToRow(job: Job, organizationId: string): Row {
     lat: job.lat,
     lng: job.lng,
     price_cents: job.priceCents,
+    billing_type: job.billingType ?? "time_and_materials",
+    price_book_lines: job.priceBookLines ?? [],
     on_demand: job.onDemand,
     rescheduled_from: job.rescheduledFrom,
     notes: job.notes,

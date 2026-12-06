@@ -20,6 +20,7 @@ import {
   siteTitle,
   subscribeCustomers,
 } from "@/lib/customers";
+import { PriceBookPicker } from "@/components/price-book/PriceBookPicker";
 import {
   appendActivity,
   convertQuoteToJob,
@@ -90,6 +91,7 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
   );
 
   const [showTerms, setShowTerms] = useState(false);
+  const [bookOpen, setBookOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [moneyDrafts, setMoneyDrafts] = useState<Record<string, string>>({});
   const toastTimerRef = useRef<number | null>(null);
@@ -192,6 +194,31 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
         { ...current, services: [...current.services, next] },
         "Added service",
       ),
+    );
+  }
+
+  function addFromPriceBook(item: {
+    id: string;
+    name: string;
+    description: string;
+    unitCents: number;
+    itemType: "labor" | "material" | "other";
+  }) {
+    const next = emptyService({
+      id: createServiceId(),
+      name: item.name,
+      description: item.description,
+      quantity: 1,
+      unitCents: item.unitCents,
+      priceBookItemId: item.id,
+      itemType: item.itemType,
+    });
+    save(
+      appendActivity(
+        { ...current, services: [...current.services, next] },
+        `Added “${item.name}” from price book`,
+      ),
+      `Added ${item.name}`,
     );
   }
 
@@ -451,26 +478,44 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
                 : ""}
             </h2>
             {!locked ? (
-              <button type="button" className="text-link" onClick={addService}>
-                + Add service
-              </button>
+              <div className="panel-actions">
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={() => setBookOpen(true)}
+                >
+                  + From price book
+                </button>
+                <button type="button" className="text-link" onClick={addService}>
+                  + Custom line
+                </button>
+              </div>
             ) : null}
           </div>
 
           {current.services.length === 0 ? (
             <div className="empty-inline quote-empty-lines">
               <p className="field-hint">
-                ProBase stops at empty services. Add priced lines with qty,
-                unit, and schedule notes — totals update live.
+                Pull fixed rates from the price book, or add a custom line —
+                denser than ProBase empty services.
               </p>
               {!locked ? (
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={addService}
-                >
-                  Add first service
-                </button>
+                <div className="panel-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => setBookOpen(true)}
+                  >
+                    Add from price book
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={addService}
+                  >
+                    Custom line
+                  </button>
+                </div>
               ) : null}
             </div>
           ) : (
@@ -701,6 +746,13 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
           </div>
         ) : null}
       </section>
+
+      <PriceBookPicker
+        open={bookOpen}
+        onClose={() => setBookOpen(false)}
+        onPick={addFromPriceBook}
+        title="Add quote line from price book"
+      />
     </div>
   );
 }
