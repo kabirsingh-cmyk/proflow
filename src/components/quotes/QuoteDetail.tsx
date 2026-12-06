@@ -22,6 +22,10 @@ import {
 } from "@/lib/customers";
 import { PriceBookPicker } from "@/components/price-book/PriceBookPicker";
 import {
+  BILLING_TYPE_LABELS,
+  type JobBillingType,
+} from "@/lib/price-book";
+import {
   appendActivity,
   convertQuoteToJob,
   createServiceId,
@@ -94,6 +98,8 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
   const [bookOpen, setBookOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [moneyDrafts, setMoneyDrafts] = useState<Record<string, string>>({});
+  const [convertBillingType, setConvertBillingType] =
+    useState<JobBillingType | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -268,10 +274,21 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
     });
   }
 
+  const defaultConvertBilling: JobBillingType = current.services.some(
+    (service) => service.priceBookItemId,
+  )
+    ? "flat_rate"
+    : "time_and_materials";
+  const jobBillingType = convertBillingType ?? defaultConvertBilling;
+
   function convertToJob() {
     startTransition(() => {
-      const { job } = convertQuoteToJob(current);
-      flash("Job created from quote");
+      const { job } = convertQuoteToJob(current, {
+        billingType: jobBillingType,
+      });
+      flash(
+        `Job created · ${BILLING_TYPE_LABELS[jobBillingType]}`,
+      );
       router.push(`/schedule/${job.id}`);
     });
   }
@@ -370,14 +387,39 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
                 Open job
               </Link>
             ) : (
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={isPending}
-                onClick={convertToJob}
-              >
-                Convert to job
-              </button>
+              <div className="quote-convert-billing">
+                <div
+                  className="settings-tabs inventory-tabs checklists-tabs price-book-billing-tabs"
+                  role="tablist"
+                  aria-label="Job billing mode on convert"
+                >
+                  {(
+                    ["flat_rate", "time_and_materials"] as JobBillingType[]
+                  ).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      role="tab"
+                      className={`settings-tab${
+                        jobBillingType === mode ? " is-active" : ""
+                      }`}
+                      aria-selected={jobBillingType === mode}
+                      disabled={isPending}
+                      onClick={() => setConvertBillingType(mode)}
+                    >
+                      {BILLING_TYPE_LABELS[mode]}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={isPending}
+                  onClick={convertToJob}
+                >
+                  Convert to job
+                </button>
+              </div>
             )
           ) : null}
         </div>

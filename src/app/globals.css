@@ -7583,6 +7583,49 @@ textarea.field-control {
   margin-top: 0.65rem;
 }
 
+.job-billing-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  border: 1px solid transparent;
+}
+
+.job-billing-chip.billing-flat_rate {
+  background: rgba(214, 255, 63, 0.28);
+  color: var(--ink);
+  border-color: rgba(12, 31, 28, 0.12);
+}
+
+.job-billing-chip.billing-time_and_materials {
+  background: rgba(183, 228, 214, 0.45);
+  color: var(--ink-soft);
+  border-color: rgba(12, 31, 28, 0.1);
+}
+
+.job-wizard-book-field {
+  margin-top: 0.35rem;
+}
+
+.job-wizard-book-field .panel-head-spread {
+  margin-bottom: 0.35rem;
+}
+
+.quote-convert-billing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.quote-convert-billing .price-book-billing-tabs {
+  margin-top: 0;
+}
+
 .price-book-job-lines strong {
   display: inline-flex;
   align-items: center;

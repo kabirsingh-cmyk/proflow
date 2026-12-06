@@ -229,7 +229,9 @@ export type ScheduleFilter =
   | "overdue"
   | "on_demand"
   | "residential"
-  | "commercial";
+  | "commercial"
+  | "flat_rate"
+  | "time_and_materials";
 
 export const SCHEDULE_STORAGE_KEY = "proflow.schedule.v4";
 export const SCHEDULE_STORAGE_KEY_LEGACY = "proflow.schedule.v3";
@@ -3053,6 +3055,16 @@ export function filterJobs(
             return customer?.customerType === "residential";
           case "commercial":
             return customer?.customerType === "commercial";
+          case "flat_rate":
+            return (
+              job.kind === "job" &&
+              (job.billingType || "time_and_materials") === "flat_rate"
+            );
+          case "time_and_materials":
+            return (
+              job.kind === "job" &&
+              (job.billingType || "time_and_materials") === "time_and_materials"
+            );
           default:
             return true;
         }

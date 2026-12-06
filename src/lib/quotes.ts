@@ -23,6 +23,7 @@ import {
   type Job,
 } from "@/lib/schedule";
 import { getSettingsSnapshot } from "@/lib/settings";
+import type { JobBillingType } from "@/lib/price-book";
 
 import {
   getWorkspaceState,
@@ -600,7 +601,10 @@ export function markQuoteSent(
 }
 
 /** Create a schedule job from an accepted quote and link it back. */
-export function convertQuoteToJob(quote: Quote): { quote: Quote; job: Job } {
+export function convertQuoteToJob(
+  quote: Quote,
+  opts?: { billingType?: JobBillingType },
+): { quote: Quote; job: Job } {
   const customer = getCustomersSnapshot().customers.find(
     (item) => item.id === quote.customerId,
   );
@@ -628,6 +632,9 @@ export function convertQuoteToJob(quote: Quote): { quote: Quote; job: Job } {
     .join("\n");
 
   const fromBook = quote.services.filter((service) => service.priceBookItemId);
+  const billingType =
+    opts?.billingType ??
+    (fromBook.length > 0 ? "flat_rate" : "time_and_materials");
   const job = emptyJob({
     kind: "job",
     title,
@@ -640,7 +647,7 @@ export function convertQuoteToJob(quote: Quote): { quote: Quote; job: Job } {
     startTime,
     durationMinutes: Math.max(60, quote.services.length * 60),
     priceCents: quoteTotalCents(quote),
-    billingType: fromBook.length > 0 ? "flat_rate" : "time_and_materials",
+    billingType,
     priceBookLines: quote.services
       .filter((service) => service.name.trim() || service.unitCents)
       .map((service) => ({
@@ -656,6 +663,7 @@ export function convertQuoteToJob(quote: Quote): { quote: Quote; job: Job } {
     internalNotes: [
       quote.privateNotes,
       `From ${formatQuoteNumber(quote.number)}`,
+      `Billing: ${billingType === "flat_rate" ? "flat rate" : "time & materials"}`,
       lineNotes,
     ]
       .filter(Boolean)
@@ -671,7 +679,7 @@ export function convertQuoteToJob(quote: Quote): { quote: Quote; job: Job } {
       ...quote,
       convertedJobId: job.id,
     },
-    `Converted to job`,
+    `Converted to job (${billingType === "flat_rate" ? "flat rate" : "T&M"})`,
   );
   upsertQuote(next);
   return { quote: next, job };

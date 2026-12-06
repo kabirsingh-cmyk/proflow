@@ -99,6 +99,7 @@ import {
 } from "@/lib/checklists";
 import {
   BILLING_TYPE_LABELS,
+  billingInvoiceHint,
   ensurePriceBookHydrated,
   formatPriceBookMoney,
   ITEM_TYPE_LABELS,
@@ -230,19 +231,19 @@ export function JobDetail({ jobId }: Props) {
     const line = snapshotJobLine(item, 1);
     const priceBookLines = [...(job.priceBookLines || []), line];
     const bookTotal = priceBookLinesTotalCents(priceBookLines);
+    // Keep the chosen billing mode — T&M jobs may still attach catalog materials.
     updateVisitFields(job.id, {
       priceBookLines,
       priceCents:
-        job.billingType === "flat_rate" || bookTotal > 0
+        job.billingType === "flat_rate"
           ? bookTotal || job.priceCents
           : job.priceCents,
-      billingType:
-        job.billingType === "time_and_materials" &&
-        (job.priceBookLines || []).length === 0
-          ? "flat_rate"
-          : job.billingType,
     });
-    flash(`Added “${item.name}” from price book.`);
+    flash(
+      job.billingType === "flat_rate"
+        ? `Added “${item.name}” — flat total updated.`
+        : `Added “${item.name}” as a T&M material/charge line.`,
+    );
   }
 
   function removeBookLine(lineId: string) {
@@ -1087,19 +1088,19 @@ export function JobDetail({ jobId }: Props) {
             ) : null}
           </section>
 
-          {job.kind === "job" && canEditPriceBook ? (
+          {job.kind === "job" ? (
             <section className="panel settings-panel visit-dense-panel">
               <header className="panel-head panel-head-spread">
                 <div>
-                  <p className="section-kicker">Price book</p>
+                  <p className="section-kicker">Billing</p>
                   <h2 className="panel-title">
                     {formatPriceBookMoney(
                       priceBookLinesTotalCents(job.priceBookLines || []),
                     )}{" "}
-                    fixed
+                    book
                   </h2>
                 </div>
-                {!isDone ? (
+                {canEditPriceBook && !isDone ? (
                   <button
                     type="button"
                     className="text-link"
@@ -1129,17 +1130,31 @@ export function JobDetail({ jobId }: Props) {
                     aria-selected={
                       (job.billingType || "time_and_materials") === mode
                     }
-                    disabled={isDone}
-                    onClick={() => setBillingType(mode)}
+                    disabled={isDone || !canEditPriceBook}
+                    onClick={() => {
+                      if (canEditPriceBook) setBillingType(mode);
+                    }}
                   >
                     {BILLING_TYPE_LABELS[mode]}
                   </button>
                 ))}
               </div>
+              <p className="field-hint" style={{ marginTop: "0.65rem" }}>
+                {canEditPriceBook
+                  ? `Invoice drafts ${billingInvoiceHint(
+                      job.billingType || "time_and_materials",
+                    )}.`
+                  : `Field view · ${
+                      BILLING_TYPE_LABELS[
+                        job.billingType || "time_and_materials"
+                      ]
+                    } — office sets mode & book lines.`}
+              </p>
               {(job.priceBookLines || []).length === 0 ? (
-                <p className="field-hint" style={{ marginTop: "0.75rem" }}>
-                  Attach fixed catalog lines for flat-rate jobs — denser than a
-                  single ad-hoc cents stub.
+                <p className="field-hint" style={{ marginTop: "0.5rem" }}>
+                  {canEditPriceBook
+                    ? "Attach catalog lines for flat packages — or keep T&M and add materials as you go."
+                    : "No price book lines on this job yet."}
                 </p>
               ) : (
                 <ul className="visit-charge-list price-book-job-lines">
@@ -1155,7 +1170,7 @@ export function JobDetail({ jobId }: Props) {
                       </span>
                       <strong>
                         {formatPriceBookMoney(priceBookLineSubtotalCents(line))}
-                        {!isDone ? (
+                        {canEditPriceBook && !isDone ? (
                           <button
                             type="button"
                             className="quote-line-x"
@@ -1235,8 +1250,11 @@ export function JobDetail({ jobId }: Props) {
                 </dl>
               ) : (
                 <p className="field-hint">
-                  Complete the visit (or create now) to draft AR from labor +
-                  charges — denser than ProBase’s post-complete hop.
+                  Complete the visit (or create now) to draft AR from{" "}
+                  {billingInvoiceHint(
+                    job.billingType || "time_and_materials",
+                  )}
+                  .
                 </p>
               )}
             </section>
