@@ -1957,6 +1957,26 @@ export function upsertJob(job: Job): ScheduleState {
   return getScheduleSnapshot();
 }
 
+/** Move a visit to another calendar day (Jobber-style month drag / day pick). */
+export function rescheduleJobToDate(
+  jobId: string,
+  nextDate: string,
+): ScheduleState {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) return getScheduleSnapshot();
+  const state = readStorage();
+  const job = state.jobs.find((item) => item.id === jobId);
+  if (!job || job.date === nextDate) return state;
+  const now = new Date().toISOString();
+  const next: Job = {
+    ...job,
+    date: nextDate,
+    rescheduledFrom: job.date,
+    updatedAt: now,
+  };
+  workspaceUpsertJob(next);
+  return getScheduleSnapshot();
+}
+
 export function deleteJob(jobId: string): ScheduleState {
   workspaceDeleteJob(jobId);
   return getScheduleSnapshot();
@@ -2428,6 +2448,42 @@ export function compareJobs(a: Job, b: Job): number {
   if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
   if (a.startTime !== b.startTime) return a.startTime.localeCompare(b.startTime);
   return a.title.localeCompare(b.title);
+}
+
+/** Month cells: anytime / on-demand first, then timed visits (Jobber order). */
+export function compareMonthJobs(a: Job, b: Job): number {
+  const aAnytime = a.onDemand || a.recurrence === "on_demand" ? 0 : 1;
+  const bAnytime = b.onDemand || b.recurrence === "on_demand" ? 0 : 1;
+  if (aAnytime !== bAnytime) return aAnytime - bAnytime;
+  return compareJobs(a, b);
+}
+
+export function isAnytimeJob(job: Job): boolean {
+  return Boolean(job.onDemand || job.recurrence === "on_demand");
+}
+
+export function monthChipLabel(job: Job): string {
+  const title =
+    job.kind === "assessment"
+      ? "Assessment"
+      : job.kind === "stop"
+        ? job.title
+        : job.title;
+  if (isAnytimeJob(job)) return `Anytime · ${title}`;
+  return `${formatTime(job.startTime)} ${title}`;
+}
+
+export function monthSummary(jobs: Job[]) {
+  const active = jobs.filter((job) => !isGhostStatus(job.status));
+  const days = new Set(active.map((job) => job.date));
+  return {
+    total: active.length,
+    daysWithWork: days.size,
+    done: active.filter((job) => job.status === "done").length,
+    unassigned: active.filter((job) => !job.crewId && !job.assigneeId).length,
+    overdue: active.filter((job) => isOverdue(job)).length,
+    onDemand: active.filter((job) => isAnytimeJob(job)).length,
+  };
 }
 
 export function isOverdue(job: Job, today = todayIsoDate()): boolean {
