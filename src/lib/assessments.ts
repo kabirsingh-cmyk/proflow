@@ -286,8 +286,15 @@ export function getAssessment(id: string): Assessment | undefined {
 }
 
 export function upsertAssessment(assessment: Assessment): AssessmentsState {
+  const existed = Boolean(getAssessment(assessment.id));
   const now = new Date().toISOString();
-  workspaceUpsertAssessment({ ...assessment, updatedAt: now });
+  const next = { ...assessment, updatedAt: now };
+  workspaceUpsertAssessment(next);
+  if (!existed) {
+    void import("@/lib/flow").then(({ flowEmitAssessmentCreated }) =>
+      flowEmitAssessmentCreated(next),
+    );
+  }
   return getAssessmentsSnapshot();
 }
 
@@ -438,6 +445,9 @@ export function bookOnsiteVisit(input: {
     updatedAt: new Date().toISOString(),
   };
   upsertAssessment(next);
+  void import("@/lib/flow").then(({ flowEmitAssessmentBooked }) =>
+    flowEmitAssessmentBooked(next),
+  );
   return next;
 }
 

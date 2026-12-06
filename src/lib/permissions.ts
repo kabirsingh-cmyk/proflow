@@ -35,6 +35,7 @@ export type Capability =
   | "nav.checklists"
   | "nav.priceBook"
   | "nav.timesheets"
+  | "nav.activity"
   | "nav.customers"
   | "nav.team"
   | "nav.help"
@@ -66,6 +67,7 @@ const ALL: Capability[] = [
   "nav.checklists",
   "nav.priceBook",
   "nav.timesheets",
+  "nav.activity",
   "nav.customers",
   "nav.team",
   "nav.help",
@@ -167,6 +169,7 @@ export function capabilityForPath(pathname: string): Capability | null {
   if (pathname.startsWith("/checklists")) return "nav.checklists";
   if (pathname.startsWith("/price-book")) return "nav.priceBook";
   if (pathname.startsWith("/timesheets")) return "nav.timesheets";
+  if (pathname.startsWith("/activity")) return "nav.activity";
   if (pathname.startsWith("/customers")) return "nav.customers";
   if (pathname.startsWith("/team")) return "nav.team";
   if (pathname.startsWith("/help")) return "nav.help";
@@ -211,6 +214,11 @@ export function deniedCopy(capability: Capability): {
       return {
         title: "Dispatch is office-only",
         body: "Use Schedule and Jobs for your day. Dispatch stays with the office.",
+      };
+    case "nav.activity":
+      return {
+        title: "Flow activity is office-only",
+        body: "The automation event log is for office and admins watching the job loop.",
       };
     case "settings.business":
     case "settings.payments":

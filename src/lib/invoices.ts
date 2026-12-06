@@ -799,6 +799,9 @@ export function createOrOpenInvoiceForJob(
   );
   upsertInvoice(invoice);
   upsertJob({ ...getJob(jobId)!, invoiceId: invoice.id });
+  void import("@/lib/flow").then(({ flowEmitInvoiceCreated }) =>
+    flowEmitInvoiceCreated(invoice),
+  );
   return { invoice, created: true, ok: true };
 }
 
@@ -822,32 +825,44 @@ export function allocateInvoiceNumber(): number {
 
 export function markInvoiceSent(invoice: Invoice): Invoice {
   const now = new Date().toISOString();
-  return {
+  const next: Invoice = {
     ...invoice,
     status: "sent",
     sentAt: invoice.sentAt ?? now,
     paidAt: null,
     updatedAt: now,
   };
+  void import("@/lib/flow").then(({ flowEmitInvoiceStatus }) =>
+    flowEmitInvoiceStatus(next, "invoice.sent"),
+  );
+  return next;
 }
 
 export function markInvoicePaid(invoice: Invoice): Invoice {
   const now = new Date().toISOString();
-  return {
+  const next: Invoice = {
     ...invoice,
     status: "paid",
     paidAt: now,
     updatedAt: now,
   };
+  void import("@/lib/flow").then(({ flowEmitInvoiceStatus }) =>
+    flowEmitInvoiceStatus(next, "invoice.paid"),
+  );
+  return next;
 }
 
 export function markInvoiceVoid(invoice: Invoice): Invoice {
-  return {
+  const next: Invoice = {
     ...invoice,
     status: "void",
     paidAt: null,
     updatedAt: new Date().toISOString(),
   };
+  void import("@/lib/flow").then(({ flowEmitInvoiceStatus }) =>
+    flowEmitInvoiceStatus(next, "invoice.voided"),
+  );
+  return next;
 }
 
 /** Preferred delivery channel for an invoice (text / email), with contact fallback. */

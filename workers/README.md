@@ -1,6 +1,6 @@
 # Proflow background worker
 
-Minimal Render worker scaffold. The Next.js app stays on Vercel; this process is for later background jobs (visit-reminder / invoice-due scans will hook here). Live Resend/Twilio sends stay deferred — the app notify bus uses a mock/console provider today.
+Minimal Render worker scaffold. The Next.js app stays on Vercel; this process is for later background jobs (visit-reminder / invoice-due scans, and later Flow-bus agent subscribers). Live Resend/Twilio sends stay deferred — the app notify bus uses a mock/console provider today. The Flow automation event bus (`flow_events`) already logs named job-loop events in-app.
 
 ## Local
 

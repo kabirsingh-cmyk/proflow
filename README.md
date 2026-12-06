@@ -65,5 +65,9 @@ provider — see Profile → Business → Transactional notify. Resend + Twilio 
 stubbed until keys land (`RESEND_API_KEY`, `TWILIO_*`; live path gated by
 `NOTIFY_USE_LIVE=1`).
 
+**Flow automation bus** (distinct from notify): named job/quote/invoice/assessment
+events with a durable verified-write log — office UI at `/activity`. Postgres table
+`flow_events`. No Resend/Twilio/QBO/Stripe on this path.
+
 Deferred: live Resend/Twilio sends, OpenRouter, Xero/Sage.
 En route ETA: tech browser geolocation → Routes (~45s while visible).
