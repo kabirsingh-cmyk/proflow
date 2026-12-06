@@ -4,27 +4,39 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useCan } from "@/components/auth/RoleGate";
 import {
+  cancelPurchaseOrder,
+  cancelTransfer,
+  createPurchaseOrder,
   ensureInventoryHydrated,
   fulfillTransfer,
   formatMoney,
   getInventorySnapshot,
   getServerInventorySnapshot,
   lowStockItems,
+  marginPercent,
+  markPurchaseOrderOrdered,
   movementLabel,
+  openPurchaseOrders,
+  poStatusLabel,
+  purchaseOrderOpenQty,
+  receivePurchaseOrder,
   receiveStock,
   requestTransfer,
   searchItems,
   startCount,
   subscribeInventory,
+  supplierById,
   totalQty,
-  cancelTransfer,
   type InventoryItem,
   type InventoryLocation,
+  type InventoryPurchaseOrder,
 } from "@/lib/inventory";
 import { InventoryCountPanel } from "@/components/inventory/InventoryCountPanel";
 import { InventoryMoveSheet } from "@/components/inventory/InventoryMoveSheet";
+import { InventoryPoReceiveSheet } from "@/components/inventory/InventoryPoReceiveSheet";
+import { InventoryPoSheet } from "@/components/inventory/InventoryPoSheet";
 
-type TabId = "catalog" | "locations" | "transfers" | "ledger";
+type TabId = "catalog" | "orders" | "locations" | "transfers" | "ledger";
 
 export function InventoryPage() {
   const state = useSyncExternalStore(
@@ -43,6 +55,10 @@ export function InventoryPage() {
   const [toast, setToast] = useState<string | null>(null);
   const [receiveOpen, setReceiveOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
+  const [poCreateOpen, setPoCreateOpen] = useState(false);
+  const [receivePo, setReceivePo] = useState<InventoryPurchaseOrder | null>(
+    null,
+  );
   const [countLocationId, setCountLocationId] = useState<string | null>(null);
   const [shortageReason, setShortageReason] = useState("");
   const canWarehouse = useCan("action.inventoryWarehouse");
@@ -61,6 +77,7 @@ export function InventoryPage() {
     () => searchItems(state, query),
     [state, query],
   );
+  const openPos = useMemo(() => openPurchaseOrders(state), [state]);
 
   const openTransfers = state.transfers.filter((t) => t.status === "requested");
   const warehouse = state.locations.find((l) => l.locationType === "warehouse");
@@ -118,19 +135,41 @@ export function InventoryPage() {
           <p className="section-kicker">Parts network</p>
           <h1 className="page-title">Inventory</h1>
           <p className="page-lede">
-            Warehouse + truck balances with a full movement ledger — receive,
-            transfer, count, and burn parts onto jobs.
+            Warehouse + truck balances, supplier costs, and PO receive — denser
+            than a SKU spreadsheet, still search-only (no barcode, no price APIs).
           </p>
         </div>
         <div className="hero-actions">
           {canWarehouse ? (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => setReceiveOpen(true)}
-            >
-              Receive stock
-            </button>
+            <>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setPoCreateOpen(true)}
+              >
+                New PO
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  setTab("orders");
+                  const next = openPos.find(
+                    (p) => p.status === "ordered" || p.status === "partial",
+                  );
+                  if (next) setReceivePo(next);
+                }}
+              >
+                Receive PO
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setReceiveOpen(true)}
+              >
+                Quick receive
+              </button>
+            </>
           ) : null}
           <button
             type="button"
@@ -153,10 +192,8 @@ export function InventoryPage() {
           </p>
         </div>
         <div className="panel settings-panel">
-          <p className="field-label">Locations</p>
-          <p className="summary-value">
-            {state.locations.filter((l) => l.active).length}
-          </p>
+          <p className="field-label">Open POs</p>
+          <p className="summary-value">{openPos.length}</p>
         </div>
         <div className="panel settings-panel">
           <p className="field-label">Open transfers</p>
@@ -192,6 +229,7 @@ export function InventoryPage() {
         {(
           [
             ["catalog", "Catalog"],
+            ["orders", `Orders${openPos.length ? ` (${openPos.length})` : ""}`],
             ["locations", "Locations"],
             ["transfers", `Transfers${openTransfers.length ? ` (${openTransfers.length})` : ""}`],
             ["ledger", "Ledger"],
@@ -245,22 +283,27 @@ export function InventoryPage() {
       {tab === "catalog" ? (
         <section className="panel inventory-table-panel">
           <div className="inventory-table-wrap">
-            <table className="inventory-table">
+            <table className="inventory-table inventory-table-dense">
               <thead>
                 <tr>
                   <th>SKU</th>
                   <th>Name</th>
-                  <th>Category</th>
+                  <th>Supplier</th>
+                  <th>Supp. SKU</th>
                   <th>On hand</th>
                   <th>Reorder</th>
                   <th>Sell</th>
-                  <th>Cost</th>
+                  <th>Last cost</th>
+                  <th>Margin</th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((row) => {
                   const onHand = totalQty(state, row.id);
                   const lowRow = row.reorderAt > 0 && onHand <= row.reorderAt;
+                  const supplier = supplierById(state, row.supplierId);
+                  const margin = marginPercent(row);
+                  const lastCost = row.lastCostCents || row.costCents;
                   return (
                     <tr key={row.id} className={lowRow ? "is-warn-row" : undefined}>
                       <td>
@@ -270,14 +313,36 @@ export function InventoryPage() {
                       </td>
                       <td>
                         <Link href={`/inventory/${row.id}`}>{row.name}</Link>
+                        {row.category ? (
+                          <p className="field-hint">{row.category}</p>
+                        ) : null}
                       </td>
-                      <td>{row.category || "—"}</td>
+                      <td>{supplier?.name ?? "—"}</td>
+                      <td className="inventory-mono">
+                        {row.supplierSku || "—"}
+                      </td>
                       <td>
                         <strong>{onHand}</strong> ea
                       </td>
                       <td>{row.reorderAt || "—"}</td>
                       <td>{formatMoney(row.priceCents)}</td>
-                      <td>{formatMoney(row.costCents)}</td>
+                      <td>
+                        <span className="inventory-mono">
+                          {formatMoney(lastCost)}
+                        </span>
+                        {row.lastReceivedAt ? (
+                          <p className="field-hint">
+                            recv{" "}
+                            {new Date(row.lastReceivedAt).toLocaleDateString(
+                              "en-US",
+                              { month: "short", day: "numeric" },
+                            )}
+                          </p>
+                        ) : null}
+                      </td>
+                      <td>
+                        {margin == null ? "—" : `${margin}%`}
+                      </td>
                     </tr>
                   );
                 })}
@@ -287,6 +352,158 @@ export function InventoryPage() {
           {!items.length ? (
             <p className="empty-hint">No parts match that search.</p>
           ) : null}
+        </section>
+      ) : null}
+
+      {tab === "orders" ? (
+        <section className="panel inventory-table-panel">
+          <header className="panel-head">
+            <div>
+              <p className="section-kicker">Suppliers</p>
+              <h2 className="panel-title">Purchase orders</h2>
+            </div>
+            {canWarehouse ? (
+              <button
+                type="button"
+                className="btn btn-ghost btn-tiny"
+                onClick={() => setPoCreateOpen(true)}
+              >
+                New PO
+              </button>
+            ) : null}
+          </header>
+          {!state.purchaseOrders.length ? (
+            <p className="empty-hint">
+              No purchase orders yet
+              {canWarehouse
+                ? " — create a multi-line PO and receive into the warehouse."
+                : "."}
+            </p>
+          ) : (
+            <ul className="inventory-transfer-list inventory-po-list">
+              {state.purchaseOrders.map((po) => {
+                const supplier = supplierById(state, po.supplierId);
+                const qty = purchaseOrderOpenQty(po);
+                const canReceive =
+                  canWarehouse &&
+                  (po.status === "ordered" || po.status === "partial");
+                return (
+                  <li key={po.id} className="inventory-transfer-card inventory-po-card">
+                    <div className="inventory-transfer-top">
+                      <span className={`status-pill status-po-${po.status}`}>
+                        {poStatusLabel(po.status)}
+                      </span>
+                      <strong className="inventory-sku-link">{po.poNumber}</strong>
+                      <span className="field-hint">
+                        {supplier?.name ?? "No supplier"}
+                        {supplier?.accountCode
+                          ? ` · acct ${supplier.accountCode}`
+                          : ""}
+                      </span>
+                    </div>
+                    <ul className="inventory-transfer-lines">
+                      {po.lines.map((line) => {
+                        const it = itemById(line.itemId);
+                        return (
+                          <li key={`${po.id}-${line.itemId}`}>
+                            <strong>{it?.sku ?? line.itemId}</strong>
+                            {" · "}
+                            {line.qtyReceived}/{line.qtyOrdered} ea
+                            {" @ "}
+                            {formatMoney(line.unitCostCents)}
+                            {line.supplierSku ? (
+                              <span className="field-hint">
+                                {" "}
+                                · {line.supplierSku}
+                              </span>
+                            ) : null}
+                            {" — "}
+                            {it?.name}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <p className="field-hint">
+                      {qty.received} of {qty.ordered} ea received
+                      {po.expectedAt
+                        ? ` · expected ${new Date(po.expectedAt).toLocaleDateString(
+                            "en-US",
+                            { month: "short", day: "numeric" },
+                          )}`
+                        : ""}
+                      {po.note ? ` — ${po.note}` : ""}
+                    </p>
+                    {canWarehouse ? (
+                      <div className="inventory-transfer-actions inventory-po-actions">
+                        {po.status === "draft" ? (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-tiny"
+                            onClick={() => {
+                              const result = markPurchaseOrderOrdered(po.id);
+                              flash(
+                                result.ok
+                                  ? `${po.poNumber} marked ordered`
+                                  : result.reason,
+                              );
+                            }}
+                          >
+                            Mark ordered
+                          </button>
+                        ) : null}
+                        {canReceive ? (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-tiny"
+                            onClick={() => setReceivePo(po)}
+                          >
+                            Receive
+                          </button>
+                        ) : null}
+                        {po.status === "draft" || po.status === "ordered" ? (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-tiny"
+                            onClick={() => {
+                              const result = cancelPurchaseOrder(po.id);
+                              flash(
+                                result.ok
+                                  ? `${po.poNumber} cancelled`
+                                  : result.reason,
+                              );
+                            }}
+                          >
+                            Cancel
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <p className="field-hint">
+                        Warehouse receive is office-only — techs consume from truck.
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          <div className="inventory-supplier-band">
+            <p className="section-kicker">Supplier book</p>
+            <div className="inventory-chip-row">
+              {state.suppliers
+                .filter((s) => s.active)
+                .map((s) => (
+                  <span key={s.id} className="inventory-chip">
+                    <span className="inventory-chip-sku">{s.name}</span>
+                    <span>
+                      {s.accountCode || "no acct"}
+                      {s.phone ? ` · ${s.phone}` : ""}
+                    </span>
+                  </span>
+                ))}
+            </div>
+          </div>
         </section>
       ) : null}
 
@@ -490,7 +707,58 @@ export function InventoryPage() {
         </section>
       ) : null}
 
-      {receiveOpen && warehouse ? (
+      {poCreateOpen && warehouse && canWarehouse ? (
+        <InventoryPoSheet
+          suppliers={state.suppliers}
+          items={state.items}
+          warehouse={warehouse}
+          onClose={() => setPoCreateOpen(false)}
+          onSubmit={(payload) => {
+            const result = createPurchaseOrder(payload);
+            if (!result.ok) {
+              flash(result.reason);
+              return;
+            }
+            setPoCreateOpen(false);
+            setTab("orders");
+            flash(
+              payload.markOrdered
+                ? "PO created and marked ordered"
+                : "Draft PO saved",
+            );
+          }}
+        />
+      ) : null}
+
+      {receivePo && canWarehouse ? (
+        <InventoryPoReceiveSheet
+          state={state}
+          po={receivePo}
+          onClose={() => setReceivePo(null)}
+          onSubmit={(lines) => {
+            const result = receivePurchaseOrder({
+              poId: receivePo.id,
+              lines,
+            });
+            if (!result.ok) {
+              flash(result.reason);
+              return;
+            }
+            const updated = result.state.purchaseOrders.find(
+              (p) => p.id === receivePo.id,
+            );
+            setReceivePo(null);
+            setTab("orders");
+            flash(
+              updated?.status === "received"
+                ? `${receivePo.poNumber} fully received — costs updated`
+                : `${receivePo.poNumber} partial receive posted`,
+            );
+          }}
+        />
+      ) : null}
+
+      {receiveOpen && warehouse && canWarehouse ? (
         <InventoryMoveSheet
           mode="receive"
           locations={state.locations}
@@ -498,11 +766,14 @@ export function InventoryPage() {
           defaultToId={warehouse.id}
           onClose={() => setReceiveOpen(false)}
           onSubmit={({ itemId, locationId, qty, note }) => {
+            const item = state.items.find((i) => i.id === itemId);
             const result = receiveStock({
               itemId,
               toLocationId: locationId,
               qty,
               note,
+              unitCostCents: item?.lastCostCents || item?.costCents,
+              supplierSku: item?.supplierSku,
             });
             if (!result.ok) {
               flash(result.reason);

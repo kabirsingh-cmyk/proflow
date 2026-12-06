@@ -30,8 +30,56 @@ export type InventoryItem = {
   costCents: number;
   priceCents: number;
   reorderAt: number;
+  supplierId: string | null;
   supplierSku: string;
+  /** Last unit cost recorded on a PO receive (cents). */
+  lastCostCents: number;
+  lastReceivedAt: string | null;
   active: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type InventorySupplier = {
+  id: string;
+  name: string;
+  accountCode: string;
+  phone: string;
+  email: string;
+  notes: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PurchaseOrderLine = {
+  itemId: string;
+  qtyOrdered: number;
+  qtyReceived: number;
+  unitCostCents: number;
+  supplierSku: string;
+};
+
+export type PurchaseOrderStatus =
+  | "draft"
+  | "ordered"
+  | "partial"
+  | "received"
+  | "cancelled";
+
+export type InventoryPurchaseOrder = {
+  id: string;
+  poNumber: string;
+  supplierId: string | null;
+  status: PurchaseOrderStatus;
+  locationId: string;
+  lines: PurchaseOrderLine[];
+  note: string;
+  expectedAt: string | null;
+  orderedAt: string | null;
+  receivedAt: string | null;
+  createdByName: string;
+  receivedByName: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -60,6 +108,7 @@ export type InventoryMovement = {
   jobId: string | null;
   transferId: string | null;
   countId: string | null;
+  purchaseOrderId: string | null;
   actorName: string;
   note: string;
   shortageReason: string;
@@ -115,6 +164,8 @@ export type InventoryState = {
   movements: InventoryMovement[];
   transfers: InventoryTransfer[];
   counts: InventoryCount[];
+  suppliers: InventorySupplier[];
+  purchaseOrders: InventoryPurchaseOrder[];
   updatedAt: string | null;
 };
 
@@ -150,10 +201,23 @@ function loc(
 }
 
 function item(
-  partial: Omit<InventoryItem, "createdAt" | "updatedAt" | "unit" | "active" | "supplierSku"> & {
+  partial: Omit<
+    InventoryItem,
+    | "createdAt"
+    | "updatedAt"
+    | "unit"
+    | "active"
+    | "supplierSku"
+    | "supplierId"
+    | "lastCostCents"
+    | "lastReceivedAt"
+  > & {
     unit?: "ea";
     active?: boolean;
     supplierSku?: string;
+    supplierId?: string | null;
+    lastCostCents?: number;
+    lastReceivedAt?: string | null;
     createdAt?: string;
     updatedAt?: string;
   },
@@ -163,6 +227,25 @@ function item(
     unit: "ea",
     active: partial.active ?? true,
     supplierSku: partial.supplierSku ?? "",
+    supplierId: partial.supplierId ?? null,
+    lastCostCents: partial.lastCostCents ?? partial.costCents ?? 0,
+    lastReceivedAt: partial.lastReceivedAt ?? null,
+    createdAt: t,
+    updatedAt: partial.updatedAt ?? t,
+    ...partial,
+  };
+}
+
+function supplier(
+  partial: Omit<InventorySupplier, "createdAt" | "updatedAt" | "active"> & {
+    active?: boolean;
+    createdAt?: string;
+    updatedAt?: string;
+  },
+): InventorySupplier {
+  const t = partial.createdAt ?? "2026-12-01T16:00:00.000Z";
+  return {
+    active: partial.active ?? true,
     createdAt: t,
     updatedAt: partial.updatedAt ?? t,
     ...partial,
@@ -209,6 +292,33 @@ export const DEFAULT_LOCATIONS: InventoryLocation[] = [
   }),
 ];
 
+export const DEFAULT_SUPPLIERS: InventorySupplier[] = [
+  supplier({
+    id: "sup-ferguson",
+    name: "Ferguson",
+    accountCode: "F-4412",
+    phone: "(512) 555-0144",
+    email: "orders@ferguson.example",
+    notes: "Branch counter + will-call",
+  }),
+  supplier({
+    id: "sup-supplyhouse",
+    name: "SupplyHouse",
+    accountCode: "SH-9081",
+    phone: "",
+    email: "pro@supplyhouse.example",
+    notes: "Online catalog — enter costs by hand",
+  }),
+  supplier({
+    id: "sup-johnstone",
+    name: "Johnstone Supply",
+    accountCode: "JS-220",
+    phone: "(512) 555-0198",
+    email: "",
+    notes: "HVAC wholesaler — walk-in",
+  }),
+];
+
 export const DEFAULT_ITEMS: InventoryItem[] = [
   item({
     id: "item-therm-wifi",
@@ -218,7 +328,9 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     costCents: 8900,
     priceCents: 18900,
     reorderAt: 4,
+    supplierId: "sup-ferguson",
     supplierSku: "FER-T900",
+    lastCostCents: 8900,
   }),
   item({
     id: "item-therm-std",
@@ -228,7 +340,9 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     costCents: 3200,
     priceCents: 7900,
     reorderAt: 6,
+    supplierId: "sup-ferguson",
     supplierSku: "FER-T100",
+    lastCostCents: 3200,
   }),
   item({
     id: "item-filter-16",
@@ -238,7 +352,9 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     costCents: 450,
     priceCents: 1800,
     reorderAt: 24,
+    supplierId: "sup-supplyhouse",
     supplierSku: "SUP-F1625",
+    lastCostCents: 450,
   }),
   item({
     id: "item-filter-20",
@@ -248,7 +364,9 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     costCents: 520,
     priceCents: 2000,
     reorderAt: 18,
+    supplierId: "sup-supplyhouse",
     supplierSku: "SUP-F2025",
+    lastCostCents: 520,
   }),
   item({
     id: "item-contactor",
@@ -258,7 +376,9 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     costCents: 1800,
     priceCents: 4500,
     reorderAt: 6,
+    supplierId: "sup-johnstone",
     supplierSku: "JOH-C40",
+    lastCostCents: 1800,
   }),
   item({
     id: "item-capacitor",
@@ -268,7 +388,9 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     costCents: 1400,
     priceCents: 3800,
     reorderAt: 8,
+    supplierId: "sup-johnstone",
     supplierSku: "JOH-CAP45",
+    lastCostCents: 1400,
   }),
   item({
     id: "item-pvc-elbow",
@@ -326,6 +448,47 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
   }),
 ];
 
+export const DEFAULT_PURCHASE_ORDERS: InventoryPurchaseOrder[] = [
+  {
+    id: "po-seed-open-1",
+    poNumber: "PO-1042",
+    supplierId: "sup-ferguson",
+    status: "ordered",
+    locationId: "loc-wh",
+    lines: [
+      {
+        itemId: "item-therm-wifi",
+        qtyOrdered: 6,
+        qtyReceived: 0,
+        unitCostCents: 9100,
+        supplierSku: "FER-T900",
+      },
+      {
+        itemId: "item-therm-std",
+        qtyOrdered: 10,
+        qtyReceived: 0,
+        unitCostCents: 3350,
+        supplierSku: "FER-T100",
+      },
+      {
+        itemId: "item-filter-16",
+        qtyOrdered: 48,
+        qtyReceived: 0,
+        unitCostCents: 460,
+        supplierSku: "SUP-F1625",
+      },
+    ],
+    note: "Will-call Friday — confirm counter pricing on receive",
+    expectedAt: "2026-12-08T17:00:00.000Z",
+    orderedAt: "2026-12-04T15:30:00.000Z",
+    receivedAt: null,
+    createdByName: "Maya Chen",
+    receivedByName: "",
+    createdAt: "2026-12-04T15:30:00.000Z",
+    updatedAt: "2026-12-04T15:30:00.000Z",
+  },
+];
+
 export const DEFAULT_BALANCES: InventoryBalance[] = [
   bal("loc-wh", "item-therm-wifi", 12),
   bal("loc-wh", "item-therm-std", 20),
@@ -364,6 +527,7 @@ export const DEFAULT_MOVEMENTS: InventoryMovement[] = [
     jobId: null,
     transferId: null,
     countId: null,
+    purchaseOrderId: null,
     actorName: "System seed",
     note: "Opening warehouse stock",
     shortageReason: "",
@@ -379,6 +543,7 @@ export const DEFAULT_MOVEMENTS: InventoryMovement[] = [
     jobId: null,
     transferId: null,
     countId: null,
+    purchaseOrderId: null,
     actorName: "System seed",
     note: "Load Van 1",
     shortageReason: "",
@@ -394,6 +559,7 @@ export const DEFAULT_MOVEMENTS: InventoryMovement[] = [
     jobId: null,
     transferId: null,
     countId: null,
+    purchaseOrderId: null,
     actorName: "System seed",
     note: "Load Van 6",
     shortageReason: "",
@@ -408,6 +574,8 @@ export const DEFAULT_INVENTORY: InventoryState = {
   movements: DEFAULT_MOVEMENTS,
   transfers: [],
   counts: [],
+  suppliers: DEFAULT_SUPPLIERS,
+  purchaseOrders: DEFAULT_PURCHASE_ORDERS,
   updatedAt: null,
 };
 
@@ -426,7 +594,60 @@ function cloneDefault(): InventoryState {
     movements: DEFAULT_MOVEMENTS.map((m) => ({ ...m })),
     transfers: [],
     counts: [],
+    suppliers: DEFAULT_SUPPLIERS.map((s) => ({ ...s })),
+    purchaseOrders: DEFAULT_PURCHASE_ORDERS.map((p) => ({
+      ...p,
+      lines: p.lines.map((line) => ({ ...line })),
+    })),
     updatedAt: null,
+  };
+}
+
+function normalizeItem(raw: Partial<InventoryItem> & { id: string }): InventoryItem {
+  const costCents = typeof raw.costCents === "number" ? raw.costCents : 0;
+  return {
+    id: raw.id,
+    sku: raw.sku ?? "",
+    name: raw.name ?? "",
+    unit: "ea",
+    category: raw.category ?? "",
+    costCents,
+    priceCents: typeof raw.priceCents === "number" ? raw.priceCents : 0,
+    reorderAt: typeof raw.reorderAt === "number" ? raw.reorderAt : 0,
+    supplierId: raw.supplierId ?? null,
+    supplierSku: raw.supplierSku ?? "",
+    lastCostCents:
+      typeof raw.lastCostCents === "number" ? raw.lastCostCents : costCents,
+    lastReceivedAt: raw.lastReceivedAt ?? null,
+    active: raw.active ?? true,
+    createdAt: raw.createdAt ?? nowIso(),
+    updatedAt: raw.updatedAt ?? nowIso(),
+  };
+}
+
+function normalizeMovement(
+  raw: Partial<InventoryMovement> & { id: string },
+): InventoryMovement {
+  const mt = raw.movementType;
+  return {
+    id: raw.id,
+    movementType: (
+      ["receive", "transfer", "adjust", "consume", "count_variance"] as MovementType[]
+    ).includes(mt as MovementType)
+      ? (mt as MovementType)
+      : "adjust",
+    itemId: raw.itemId ?? "",
+    fromLocationId: raw.fromLocationId ?? null,
+    toLocationId: raw.toLocationId ?? null,
+    qty: typeof raw.qty === "number" ? raw.qty : 0,
+    jobId: raw.jobId ?? null,
+    transferId: raw.transferId ?? null,
+    countId: raw.countId ?? null,
+    purchaseOrderId: raw.purchaseOrderId ?? null,
+    actorName: raw.actorName ?? "",
+    note: raw.note ?? "",
+    shortageReason: raw.shortageReason ?? "",
+    createdAt: raw.createdAt ?? nowIso(),
   };
 }
 
@@ -434,25 +655,36 @@ function parseState(raw: string | null): InventoryState {
   if (!raw) return cloneDefault();
   try {
     const parsed = JSON.parse(raw) as Partial<InventoryState>;
+    const fallback = cloneDefault();
     return {
       locations: Array.isArray(parsed.locations)
         ? (parsed.locations as InventoryLocation[])
-        : cloneDefault().locations,
+        : fallback.locations,
       items: Array.isArray(parsed.items)
-        ? (parsed.items as InventoryItem[])
-        : cloneDefault().items,
+        ? (parsed.items as Partial<InventoryItem>[]).map((i) =>
+            normalizeItem({ ...i, id: i.id || createInventoryId("item") }),
+          )
+        : fallback.items,
       balances: Array.isArray(parsed.balances)
         ? (parsed.balances as InventoryBalance[])
-        : cloneDefault().balances,
+        : fallback.balances,
       movements: Array.isArray(parsed.movements)
-        ? (parsed.movements as InventoryMovement[])
-        : cloneDefault().movements,
+        ? (parsed.movements as Partial<InventoryMovement>[]).map((m) =>
+            normalizeMovement({ ...m, id: m.id || createInventoryId("mov") }),
+          )
+        : fallback.movements,
       transfers: Array.isArray(parsed.transfers)
         ? (parsed.transfers as InventoryTransfer[])
         : [],
       counts: Array.isArray(parsed.counts)
         ? (parsed.counts as InventoryCount[])
         : [],
+      suppliers: Array.isArray(parsed.suppliers)
+        ? (parsed.suppliers as InventorySupplier[])
+        : fallback.suppliers,
+      purchaseOrders: Array.isArray(parsed.purchaseOrders)
+        ? (parsed.purchaseOrders as InventoryPurchaseOrder[])
+        : fallback.purchaseOrders,
       updatedAt: parsed.updatedAt ?? null,
     };
   } catch {
@@ -562,13 +794,16 @@ export function searchItems(
   }
   if (!q) return [...items].sort((a, b) => a.sku.localeCompare(b.sku));
   return items
-    .filter(
-      (i) =>
+    .filter((i) => {
+      const supplierName = supplierById(state, i.supplierId)?.name.toLowerCase() ?? "";
+      return (
         i.sku.toLowerCase().includes(q) ||
         i.name.toLowerCase().includes(q) ||
         i.category.toLowerCase().includes(q) ||
-        i.supplierSku.toLowerCase().includes(q),
-    )
+        i.supplierSku.toLowerCase().includes(q) ||
+        supplierName.includes(q)
+      );
+    })
     .sort((a, b) => a.sku.localeCompare(b.sku));
 }
 
@@ -648,6 +883,10 @@ export function receiveStock(opts: {
   qty: number;
   note?: string;
   actorName?: string;
+  /** When set, updates item cost / last cost (warehouse receive). */
+  unitCostCents?: number;
+  supplierSku?: string;
+  purchaseOrderId?: string | null;
 }): MutationResult {
   const state = readLocal();
   if (opts.qty <= 0) return { ok: false, reason: "Qty must be positive" };
@@ -656,6 +895,7 @@ export function receiveStock(opts: {
   const locRow = state.locations.find((l) => l.id === opts.toLocationId);
   if (!locRow) return { ok: false, reason: "Location not found" };
 
+  const receivedAt = nowIso();
   const movement: InventoryMovement = {
     id: createInventoryId("mov"),
     movementType: "receive",
@@ -666,14 +906,37 @@ export function receiveStock(opts: {
     jobId: null,
     transferId: null,
     countId: null,
+    purchaseOrderId: opts.purchaseOrderId ?? null,
     actorName: opts.actorName || "Ops",
     note: opts.note || "",
     shortageReason: "",
-    createdAt: nowIso(),
+    createdAt: receivedAt,
   };
+
+  let items = state.items;
+  if (
+    typeof opts.unitCostCents === "number" &&
+    opts.unitCostCents >= 0
+  ) {
+    items = items.map((i) =>
+      i.id === opts.itemId
+        ? {
+            ...i,
+            costCents: opts.unitCostCents!,
+            lastCostCents: opts.unitCostCents!,
+            lastReceivedAt: receivedAt,
+            supplierSku: opts.supplierSku?.trim()
+              ? opts.supplierSku.trim()
+              : i.supplierSku,
+            updatedAt: receivedAt,
+          }
+        : i,
+    );
+  }
 
   const next: InventoryState = {
     ...state,
+    items,
     balances: applyDelta(
       state.balances,
       opts.toLocationId,
@@ -724,6 +987,7 @@ export function adjustStock(opts: {
     jobId: null,
     transferId: null,
     countId: null,
+    purchaseOrderId: null,
     actorName: opts.actorName || "Ops",
     note: opts.note.trim(),
     shortageReason: nextQty < 0 ? (opts.shortageReason || "").trim() : "",
@@ -827,6 +1091,7 @@ export function fulfillTransfer(
       jobId: null,
       transferId: transfer.id,
       countId: null,
+      purchaseOrderId: null,
       actorName: opts?.fulfilledByName || "Ops",
       note: transfer.note || "Transfer fulfill",
       shortageReason:
@@ -988,6 +1253,7 @@ export function postCount(
       jobId: null,
       transferId: null,
       countId: count.id,
+      purchaseOrderId: null,
       actorName: count.countedByName || "Ops",
       note:
         opts?.note ||
@@ -1086,6 +1352,7 @@ export function consumePartsOnJob(opts: {
       jobId: opts.jobId,
       transferId: null,
       countId: null,
+      purchaseOrderId: null,
       actorName: opts.actorName || "Tech",
       note: "Consumed on job complete",
       shortageReason:
@@ -1125,16 +1392,27 @@ export function upsertItem(partial: Partial<InventoryItem> & { id?: string }): M
     return { ok: false, reason: "SKU already exists" };
   }
 
+  const costCents = partial.costCents ?? existing?.costCents ?? 0;
   const row: InventoryItem = {
     id: existing?.id ?? createInventoryId("item"),
     sku,
     name,
     unit: "ea",
     category: partial.category ?? existing?.category ?? "",
-    costCents: partial.costCents ?? existing?.costCents ?? 0,
+    costCents,
     priceCents: partial.priceCents ?? existing?.priceCents ?? 0,
     reorderAt: partial.reorderAt ?? existing?.reorderAt ?? 0,
+    supplierId:
+      partial.supplierId !== undefined
+        ? partial.supplierId
+        : (existing?.supplierId ?? null),
     supplierSku: partial.supplierSku ?? existing?.supplierSku ?? "",
+    lastCostCents:
+      partial.lastCostCents ?? existing?.lastCostCents ?? costCents,
+    lastReceivedAt:
+      partial.lastReceivedAt !== undefined
+        ? partial.lastReceivedAt
+        : (existing?.lastReceivedAt ?? null),
     active: partial.active ?? existing?.active ?? true,
     createdAt: existing?.createdAt ?? nowIso(),
     updatedAt: nowIso(),
@@ -1149,6 +1427,340 @@ export function upsertItem(partial: Partial<InventoryItem> & { id?: string }): M
   writeLocal(next);
   queuePersistRemote(next);
   return { ok: true, state: next };
+}
+
+export function upsertSupplier(
+  partial: Partial<InventorySupplier> & { name: string; id?: string },
+): MutationResult {
+  const state = readLocal();
+  const name = partial.name.trim();
+  if (!name) return { ok: false, reason: "Supplier name required" };
+  const existing = partial.id
+    ? state.suppliers.find((s) => s.id === partial.id)
+    : undefined;
+  const row: InventorySupplier = {
+    id: existing?.id ?? createInventoryId("sup"),
+    name,
+    accountCode: partial.accountCode ?? existing?.accountCode ?? "",
+    phone: partial.phone ?? existing?.phone ?? "",
+    email: partial.email ?? existing?.email ?? "",
+    notes: partial.notes ?? existing?.notes ?? "",
+    active: partial.active ?? existing?.active ?? true,
+    createdAt: existing?.createdAt ?? nowIso(),
+    updatedAt: nowIso(),
+  };
+  const next: InventoryState = {
+    ...state,
+    suppliers: existing
+      ? state.suppliers.map((s) => (s.id === row.id ? row : s))
+      : [row, ...state.suppliers],
+  };
+  writeLocal(next);
+  queuePersistRemote(next, { suppliers: [row] });
+  return { ok: true, state: next };
+}
+
+function nextPoNumber(state: InventoryState): string {
+  const nums = state.purchaseOrders
+    .map((p) => {
+      const m = /^PO-(\d+)$/i.exec(p.poNumber.trim());
+      return m ? Number(m[1]) : 0;
+    })
+    .filter((n) => n > 0);
+  const next = (nums.length ? Math.max(...nums) : 1040) + 1;
+  return `PO-${next}`;
+}
+
+export function createPurchaseOrder(opts: {
+  supplierId: string | null;
+  locationId: string;
+  lines: Omit<PurchaseOrderLine, "qtyReceived">[];
+  note?: string;
+  expectedAt?: string | null;
+  poNumber?: string;
+  createdByName?: string;
+  markOrdered?: boolean;
+}): MutationResult {
+  const state = readLocal();
+  const loc = state.locations.find((l) => l.id === opts.locationId);
+  if (!loc) return { ok: false, reason: "Receive location not found" };
+  const lines: PurchaseOrderLine[] = opts.lines
+    .filter((l) => l.qtyOrdered > 0)
+    .map((l) => ({
+      itemId: l.itemId,
+      qtyOrdered: l.qtyOrdered,
+      qtyReceived: 0,
+      unitCostCents: Math.max(0, Math.round(l.unitCostCents || 0)),
+      supplierSku: (l.supplierSku || "").trim(),
+    }));
+  if (!lines.length) return { ok: false, reason: "Add at least one line" };
+  for (const line of lines) {
+    if (!state.items.some((i) => i.id === line.itemId)) {
+      return { ok: false, reason: `Unknown item ${line.itemId}` };
+    }
+  }
+  const poNumber = (opts.poNumber || nextPoNumber(state)).trim();
+  if (
+    state.purchaseOrders.some(
+      (p) => p.poNumber.toLowerCase() === poNumber.toLowerCase(),
+    )
+  ) {
+    return { ok: false, reason: "PO number already exists" };
+  }
+  const stamp = nowIso();
+  const ordered = Boolean(opts.markOrdered);
+  const po: InventoryPurchaseOrder = {
+    id: createInventoryId("po"),
+    poNumber,
+    supplierId: opts.supplierId,
+    status: ordered ? "ordered" : "draft",
+    locationId: opts.locationId,
+    lines,
+    note: opts.note || "",
+    expectedAt: opts.expectedAt ?? null,
+    orderedAt: ordered ? stamp : null,
+    receivedAt: null,
+    createdByName: opts.createdByName || "Ops",
+    receivedByName: "",
+    createdAt: stamp,
+    updatedAt: stamp,
+  };
+  const next: InventoryState = {
+    ...state,
+    purchaseOrders: [po, ...state.purchaseOrders],
+  };
+  writeLocal(next);
+  queuePersistRemote(next, { purchaseOrders: [po] });
+  return { ok: true, state: next };
+}
+
+export function markPurchaseOrderOrdered(
+  poId: string,
+  opts?: { expectedAt?: string | null },
+): MutationResult {
+  const state = readLocal();
+  const po = state.purchaseOrders.find((p) => p.id === poId);
+  if (!po) return { ok: false, reason: "PO not found" };
+  if (po.status !== "draft") {
+    return { ok: false, reason: "Only draft POs can be marked ordered" };
+  }
+  const stamp = nowIso();
+  const updated: InventoryPurchaseOrder = {
+    ...po,
+    status: "ordered",
+    orderedAt: stamp,
+    expectedAt:
+      opts?.expectedAt !== undefined ? opts.expectedAt : po.expectedAt,
+    updatedAt: stamp,
+  };
+  const next: InventoryState = {
+    ...state,
+    purchaseOrders: state.purchaseOrders.map((p) =>
+      p.id === poId ? updated : p,
+    ),
+  };
+  writeLocal(next);
+  queuePersistRemote(next, { purchaseOrders: [updated] });
+  return { ok: true, state: next };
+}
+
+export function cancelPurchaseOrder(poId: string): MutationResult {
+  const state = readLocal();
+  const po = state.purchaseOrders.find((p) => p.id === poId);
+  if (!po) return { ok: false, reason: "PO not found" };
+  if (po.status === "received" || po.status === "cancelled") {
+    return { ok: false, reason: "PO cannot be cancelled" };
+  }
+  if (po.lines.some((l) => l.qtyReceived > 0)) {
+    return {
+      ok: false,
+      reason: "Cancel blocked — some lines already received",
+    };
+  }
+  const updated: InventoryPurchaseOrder = {
+    ...po,
+    status: "cancelled",
+    updatedAt: nowIso(),
+  };
+  const next: InventoryState = {
+    ...state,
+    purchaseOrders: state.purchaseOrders.map((p) =>
+      p.id === poId ? updated : p,
+    ),
+  };
+  writeLocal(next);
+  queuePersistRemote(next, { purchaseOrders: [updated] });
+  return { ok: true, state: next };
+}
+
+export type PoReceiveLineInput = {
+  itemId: string;
+  qty: number;
+  unitCostCents: number;
+  supplierSku?: string;
+};
+
+/**
+ * Receive against an open PO (ordered / partial). Updates warehouse balances,
+ * ledger, line qtyReceived, and item cost / last-cost / supplier SKU.
+ */
+export function receivePurchaseOrder(opts: {
+  poId: string;
+  lines: PoReceiveLineInput[];
+  actorName?: string;
+  note?: string;
+}): MutationResult {
+  const state = readLocal();
+  const po = state.purchaseOrders.find((p) => p.id === opts.poId);
+  if (!po) return { ok: false, reason: "PO not found" };
+  if (po.status !== "ordered" && po.status !== "partial") {
+    return { ok: false, reason: "PO is not open for receive" };
+  }
+  const receiveLines = opts.lines.filter((l) => l.qty > 0);
+  if (!receiveLines.length) {
+    return { ok: false, reason: "Enter qty to receive on at least one line" };
+  }
+
+  let balances = [...state.balances];
+  let items = [...state.items];
+  const movements: InventoryMovement[] = [];
+  const stamp = nowIso();
+  const lineMap = new Map(po.lines.map((l) => [l.itemId, { ...l }]));
+
+  for (const input of receiveLines) {
+    const line = lineMap.get(input.itemId);
+    if (!line) {
+      return { ok: false, reason: `Item ${input.itemId} is not on this PO` };
+    }
+    const remaining = line.qtyOrdered - line.qtyReceived;
+    if (input.qty > remaining) {
+      const itemRow = state.items.find((i) => i.id === input.itemId);
+      return {
+        ok: false,
+        reason: `Cannot receive ${input.qty} of ${itemRow?.sku || input.itemId} — ${remaining} remaining`,
+      };
+    }
+    if (input.unitCostCents < 0) {
+      return { ok: false, reason: "Unit cost cannot be negative" };
+    }
+    const itemIdx = items.findIndex((i) => i.id === input.itemId);
+    if (itemIdx < 0) {
+      return { ok: false, reason: `Item ${input.itemId} not found` };
+    }
+    const supplierSku =
+      (input.supplierSku ?? line.supplierSku).trim() ||
+      items[itemIdx].supplierSku;
+
+    balances = applyDelta(balances, po.locationId, input.itemId, input.qty);
+    line.qtyReceived += input.qty;
+    line.unitCostCents = Math.round(input.unitCostCents);
+    if (supplierSku) line.supplierSku = supplierSku;
+    lineMap.set(input.itemId, line);
+
+    items[itemIdx] = {
+      ...items[itemIdx],
+      costCents: line.unitCostCents,
+      lastCostCents: line.unitCostCents,
+      lastReceivedAt: stamp,
+      supplierId: po.supplierId ?? items[itemIdx].supplierId,
+      supplierSku,
+      updatedAt: stamp,
+    };
+
+    movements.push({
+      id: createInventoryId("mov"),
+      movementType: "receive",
+      itemId: input.itemId,
+      fromLocationId: null,
+      toLocationId: po.locationId,
+      qty: input.qty,
+      jobId: null,
+      transferId: null,
+      countId: null,
+      purchaseOrderId: po.id,
+      actorName: opts.actorName || "Ops",
+      note:
+        opts.note?.trim() ||
+        `PO ${po.poNumber} receive @ ${formatMoney(line.unitCostCents)}`,
+      shortageReason: "",
+      createdAt: stamp,
+    });
+  }
+
+  const nextLines = po.lines.map((l) => lineMap.get(l.itemId) ?? l);
+  const allReceived = nextLines.every((l) => l.qtyReceived >= l.qtyOrdered);
+  const anyReceived = nextLines.some((l) => l.qtyReceived > 0);
+  const updated: InventoryPurchaseOrder = {
+    ...po,
+    lines: nextLines,
+    status: allReceived ? "received" : anyReceived ? "partial" : po.status,
+    receivedAt: allReceived ? stamp : po.receivedAt,
+    receivedByName: opts.actorName || "Ops",
+    updatedAt: stamp,
+  };
+
+  const next: InventoryState = {
+    ...state,
+    items,
+    balances,
+    movements: [...movements, ...state.movements],
+    purchaseOrders: state.purchaseOrders.map((p) =>
+      p.id === po.id ? updated : p,
+    ),
+  };
+  writeLocal(next);
+  queuePersistRemote(next, {
+    movements,
+    purchaseOrders: [updated],
+  });
+  return { ok: true, state: next };
+}
+
+export function supplierById(
+  state: InventoryState,
+  id: string | null | undefined,
+): InventorySupplier | undefined {
+  if (!id) return undefined;
+  return state.suppliers.find((s) => s.id === id);
+}
+
+export function openPurchaseOrders(
+  state: InventoryState,
+): InventoryPurchaseOrder[] {
+  return state.purchaseOrders.filter(
+    (p) => p.status === "draft" || p.status === "ordered" || p.status === "partial",
+  );
+}
+
+export function purchaseOrderOpenQty(po: InventoryPurchaseOrder): {
+  ordered: number;
+  received: number;
+  remaining: number;
+} {
+  const ordered = po.lines.reduce((sum, l) => sum + l.qtyOrdered, 0);
+  const received = po.lines.reduce((sum, l) => sum + l.qtyReceived, 0);
+  return { ordered, received, remaining: ordered - received };
+}
+
+export function marginPercent(item: InventoryItem): number | null {
+  const cost = item.lastCostCents || item.costCents;
+  if (cost <= 0 || item.priceCents <= 0) return null;
+  return Math.round(((item.priceCents - cost) / item.priceCents) * 100);
+}
+
+export function poStatusLabel(status: PurchaseOrderStatus): string {
+  switch (status) {
+    case "draft":
+      return "Draft";
+    case "ordered":
+      return "Ordered";
+    case "partial":
+      return "Partial";
+    case "received":
+      return "Received";
+    case "cancelled":
+      return "Cancelled";
+  }
 }
 
 /* —— Supabase hydrate / persist —— */
@@ -1182,17 +1794,69 @@ function locationFromRow(row: Row): InventoryLocation {
 }
 
 function itemFromRow(row: Row): InventoryItem {
+  const costCents = num(row.cost_cents);
   return {
     id: str(row.id),
     sku: str(row.sku),
     name: str(row.name),
     unit: "ea",
     category: str(row.category),
-    costCents: num(row.cost_cents),
+    costCents,
     priceCents: num(row.price_cents),
     reorderAt: num(row.reorder_at),
+    supplierId: row.supplier_id ? str(row.supplier_id) : null,
     supplierSku: str(row.supplier_sku),
+    lastCostCents: num(row.last_cost_cents, costCents),
+    lastReceivedAt: row.last_received_at ? str(row.last_received_at) : null,
     active: bool(row.active, true),
+    createdAt: str(row.created_at, nowIso()),
+    updatedAt: str(row.updated_at, nowIso()),
+  };
+}
+
+function supplierFromRow(row: Row): InventorySupplier {
+  return {
+    id: str(row.id),
+    name: str(row.name),
+    accountCode: str(row.account_code),
+    phone: str(row.phone),
+    email: str(row.email),
+    notes: str(row.notes),
+    active: bool(row.active, true),
+    createdAt: str(row.created_at, nowIso()),
+    updatedAt: str(row.updated_at, nowIso()),
+  };
+}
+
+function purchaseOrderFromRow(row: Row): InventoryPurchaseOrder {
+  const status = str(row.status);
+  const linesRaw = Array.isArray(row.lines) ? row.lines : [];
+  return {
+    id: str(row.id),
+    poNumber: str(row.po_number),
+    supplierId: row.supplier_id ? str(row.supplier_id) : null,
+    status: (
+      ["draft", "ordered", "partial", "received", "cancelled"] as PurchaseOrderStatus[]
+    ).includes(status as PurchaseOrderStatus)
+      ? (status as PurchaseOrderStatus)
+      : "draft",
+    locationId: str(row.location_id),
+    lines: linesRaw.map((line) => {
+      const l = line as Row;
+      return {
+        itemId: str(l.itemId ?? l.item_id),
+        qtyOrdered: num(l.qtyOrdered ?? l.qty_ordered),
+        qtyReceived: num(l.qtyReceived ?? l.qty_received),
+        unitCostCents: num(l.unitCostCents ?? l.unit_cost_cents),
+        supplierSku: str(l.supplierSku ?? l.supplier_sku),
+      };
+    }),
+    note: str(row.note),
+    expectedAt: row.expected_at ? str(row.expected_at) : null,
+    orderedAt: row.ordered_at ? str(row.ordered_at) : null,
+    receivedAt: row.received_at ? str(row.received_at) : null,
+    createdByName: str(row.created_by_name),
+    receivedByName: str(row.received_by_name),
     createdAt: str(row.created_at, nowIso()),
     updatedAt: str(row.updated_at, nowIso()),
   };
@@ -1220,8 +1884,42 @@ function itemToRow(i: InventoryItem, orgId: string): Row {
     cost_cents: i.costCents,
     price_cents: i.priceCents,
     reorder_at: i.reorderAt,
+    supplier_id: i.supplierId,
     supplier_sku: i.supplierSku,
+    last_cost_cents: i.lastCostCents,
+    last_received_at: i.lastReceivedAt,
     active: i.active,
+  };
+}
+
+function supplierToRow(s: InventorySupplier, orgId: string): Row {
+  return {
+    id: s.id,
+    organization_id: orgId,
+    name: s.name,
+    account_code: s.accountCode,
+    phone: s.phone,
+    email: s.email,
+    notes: s.notes,
+    active: s.active,
+  };
+}
+
+function purchaseOrderToRow(p: InventoryPurchaseOrder, orgId: string): Row {
+  return {
+    id: p.id,
+    organization_id: orgId,
+    po_number: p.poNumber,
+    supplier_id: p.supplierId,
+    status: p.status,
+    location_id: p.locationId,
+    lines: p.lines,
+    note: p.note,
+    expected_at: p.expectedAt,
+    ordered_at: p.orderedAt,
+    received_at: p.receivedAt,
+    created_by_name: p.createdByName,
+    received_by_name: p.receivedByName,
   };
 }
 
@@ -1246,6 +1944,7 @@ function movementToRow(m: InventoryMovement, orgId: string): Row {
     job_id: m.jobId,
     transfer_id: m.transferId,
     count_id: m.countId,
+    purchase_order_id: m.purchaseOrderId,
     actor_name: m.actorName,
     note: m.note,
     shortage_reason: m.shortageReason,
@@ -1292,6 +1991,8 @@ async function loadRemote(orgId: string): Promise<InventoryState | null> {
     movRes,
     xferRes,
     cntRes,
+    supRes,
+    poRes,
   ] = await Promise.all([
     sb.from("inventory_locations").select("*").eq("organization_id", orgId),
     sb.from("inventory_items").select("*").eq("organization_id", orgId),
@@ -1312,6 +2013,12 @@ async function loadRemote(orgId: string): Promise<InventoryState | null> {
       .select("*")
       .eq("organization_id", orgId)
       .order("created_at", { ascending: false }),
+    sb.from("inventory_suppliers").select("*").eq("organization_id", orgId),
+    sb
+      .from("inventory_purchase_orders")
+      .select("*")
+      .eq("organization_id", orgId)
+      .order("created_at", { ascending: false }),
   ]);
 
   if (
@@ -1320,7 +2027,9 @@ async function loadRemote(orgId: string): Promise<InventoryState | null> {
     balRes.error ||
     movRes.error ||
     xferRes.error ||
-    cntRes.error
+    cntRes.error ||
+    supRes.error ||
+    poRes.error
   ) {
     return null;
   }
@@ -1361,6 +2070,9 @@ async function loadRemote(orgId: string): Promise<InventoryState | null> {
         jobId: row.job_id ? str(row.job_id) : null,
         transferId: row.transfer_id ? str(row.transfer_id) : null,
         countId: row.count_id ? str(row.count_id) : null,
+        purchaseOrderId: row.purchase_order_id
+          ? str(row.purchase_order_id)
+          : null,
         actorName: str(row.actor_name),
         note: str(row.note),
         shortageReason: str(row.shortage_reason),
@@ -1403,6 +2115,10 @@ async function loadRemote(orgId: string): Promise<InventoryState | null> {
         updatedAt: str(row.updated_at, nowIso()),
       };
     }),
+    suppliers: (supRes.data ?? []).map((r) => supplierFromRow(r as Row)),
+    purchaseOrders: (poRes.data ?? []).map((r) =>
+      purchaseOrderFromRow(r as Row),
+    ),
     updatedAt: nowIso(),
   };
 }
@@ -1419,9 +2135,22 @@ function remapInventorySeed(orgId: string, orgSlug: string | null): InventorySta
   const movMap = new Map(
     seed.movements.map((m) => [m.id, orgScopedSeedId(m.id, orgId, orgSlug)]),
   );
+  const supMap = new Map(
+    seed.suppliers.map((s) => [s.id, orgScopedSeedId(s.id, orgId, orgSlug)]),
+  );
+  const poMap = new Map(
+    seed.purchaseOrders.map((p) => [
+      p.id,
+      orgScopedSeedId(p.id, orgId, orgSlug),
+    ]),
+  );
   return {
     locations: seed.locations.map((l) => ({ ...l, id: locMap.get(l.id)! })),
-    items: seed.items.map((i) => ({ ...i, id: itemMap.get(i.id)! })),
+    items: seed.items.map((i) => ({
+      ...i,
+      id: itemMap.get(i.id)!,
+      supplierId: i.supplierId ? (supMap.get(i.supplierId) ?? null) : null,
+    })),
     balances: seed.balances.map((b) => ({
       ...b,
       locationId: locMap.get(b.locationId)!,
@@ -1435,9 +2164,23 @@ function remapInventorySeed(orgId: string, orgSlug: string | null): InventorySta
         ? locMap.get(m.fromLocationId) ?? null
         : null,
       toLocationId: m.toLocationId ? locMap.get(m.toLocationId) ?? null : null,
+      purchaseOrderId: m.purchaseOrderId
+        ? (poMap.get(m.purchaseOrderId) ?? null)
+        : null,
     })),
     transfers: [],
     counts: [],
+    suppliers: seed.suppliers.map((s) => ({ ...s, id: supMap.get(s.id)! })),
+    purchaseOrders: seed.purchaseOrders.map((p) => ({
+      ...p,
+      id: poMap.get(p.id)!,
+      supplierId: p.supplierId ? (supMap.get(p.supplierId) ?? null) : null,
+      locationId: locMap.get(p.locationId)!,
+      lines: p.lines.map((line) => ({
+        ...line,
+        itemId: itemMap.get(line.itemId)!,
+      })),
+    })),
     updatedAt: nowIso(),
   };
 }
@@ -1446,18 +2189,30 @@ async function seedRemote(orgId: string, orgSlug: string | null): Promise<Invent
   if (!isSupabaseConfigured()) throw new Error("Supabase is not configured");
   const sb = createClient();
   const seed = remapInventorySeed(orgId, orgSlug);
+  // Order matters for FKs: suppliers → locations → items → rest.
+  const suppliers = await sb.from("inventory_suppliers").upsert(
+    seed.suppliers.map((s) => supplierToRow(s, orgId)),
+    { onConflict: "id" },
+  );
+  if (suppliers.error) throw suppliers.error;
+  const locations = await sb.from("inventory_locations").upsert(
+    seed.locations.map((l) => locationToRow(l, orgId)),
+    { onConflict: "id" },
+  );
+  if (locations.error) throw locations.error;
+  const items = await sb.from("inventory_items").upsert(
+    seed.items.map((i) => itemToRow(i, orgId)),
+    { onConflict: "id" },
+  );
+  if (items.error) throw items.error;
   const results = await Promise.all([
-    sb.from("inventory_locations").upsert(
-      seed.locations.map((l) => locationToRow(l, orgId)),
-      { onConflict: "id" },
-    ),
-    sb.from("inventory_items").upsert(
-      seed.items.map((i) => itemToRow(i, orgId)),
-      { onConflict: "id" },
-    ),
     sb.from("inventory_balances").upsert(
       seed.balances.map((b) => balanceToRow(b, orgId)),
       { onConflict: "location_id,item_id" },
+    ),
+    sb.from("inventory_purchase_orders").upsert(
+      seed.purchaseOrders.map((p) => purchaseOrderToRow(p, orgId)),
+      { onConflict: "id" },
     ),
     sb.from("inventory_movements").upsert(
       seed.movements.map((m) => movementToRow(m, orgId)),
@@ -1476,6 +2231,8 @@ function queuePersistRemote(
     movements?: InventoryMovement[];
     transfers?: InventoryTransfer[];
     counts?: InventoryCount[];
+    suppliers?: InventorySupplier[];
+    purchaseOrders?: InventoryPurchaseOrder[];
   },
 ) {
   void persistRemote(state, patch).catch((err) => {
@@ -1493,6 +2250,8 @@ async function persistRemote(
     movements?: InventoryMovement[];
     transfers?: InventoryTransfer[];
     counts?: InventoryCount[];
+    suppliers?: InventorySupplier[];
+    purchaseOrders?: InventoryPurchaseOrder[];
   },
 ) {
   const ws = getWorkspaceState();
@@ -1505,6 +2264,10 @@ async function persistRemote(
 
   if (!fieldOnly) {
     const results = await Promise.all([
+      sb.from("inventory_suppliers").upsert(
+        state.suppliers.map((s) => supplierToRow(s, orgId)),
+        { onConflict: "id" },
+      ),
       sb.from("inventory_locations").upsert(
         state.locations.map((l) => locationToRow(l, orgId)),
         { onConflict: "id" },
@@ -1517,11 +2280,18 @@ async function persistRemote(
         state.balances.map((b) => balanceToRow(b, orgId)),
         { onConflict: "location_id,item_id" },
       ),
+      sb.from("inventory_purchase_orders").upsert(
+        state.purchaseOrders.map((p) => purchaseOrderToRow(p, orgId)),
+        { onConflict: "id" },
+      ),
     ]);
     for (const result of results) {
       if (result.error) throw result.error;
     }
   } else {
+    if (patch?.suppliers?.length || patch?.purchaseOrders?.length) {
+      throw new Error("Purchase orders and suppliers are office-only");
+    }
     const touchedLocations = new Set<string>();
     for (const m of patch?.movements ?? []) {
       if (m.fromLocationId) touchedLocations.add(m.fromLocationId);
