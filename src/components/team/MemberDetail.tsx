@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
+import { useCan } from "@/components/auth/RoleGate";
 import {
   activityKindLabel,
   CONTACT_PREF_LABELS,
@@ -52,6 +53,9 @@ export function MemberDetail({ memberId }: { memberId: string }) {
   );
   const [toast, setToast] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const canInvite = useCan("action.inviteMembers");
+  const canManageTeam = useCan("action.manageTeam");
+  const canSeePay = useCan("action.editPayRates");
 
   if (!member) {
     return (
@@ -133,13 +137,15 @@ export function MemberDetail({ memberId }: { memberId: string }) {
           </div>
         </div>
         <div className="hero-actions">
-          <Link
-            href={`/team/members/${member.id}/edit`}
-            className="btn btn-primary"
-          >
-            Edit member
-          </Link>
-          {member.status === "pending" ? (
+          {canManageTeam ? (
+            <Link
+              href={`/team/members/${member.id}/edit`}
+              className="btn btn-primary"
+            >
+              Edit member
+            </Link>
+          ) : null}
+          {member.status === "pending" && canInvite ? (
             <>
               <button
                 type="button"
@@ -180,7 +186,7 @@ export function MemberDetail({ memberId }: { memberId: string }) {
               </button>
             </>
           ) : null}
-          {!isOwner && member.status === "active" ? (
+          {!isOwner && member.status === "active" && canManageTeam ? (
             <button
               type="button"
               className="btn btn-ghost"
@@ -202,7 +208,7 @@ export function MemberDetail({ memberId }: { memberId: string }) {
               Deactivate
             </button>
           ) : null}
-          {!isOwner && member.status === "deactivated" ? (
+          {!isOwner && member.status === "deactivated" && canManageTeam ? (
             <button
               type="button"
               className="btn btn-primary"
@@ -255,11 +261,13 @@ export function MemberDetail({ memberId }: { memberId: string }) {
             {member.hireDate ? ` · hired ${member.hireDate}` : ""}
           </p>
         </div>
-        <div>
-          <p className="field-label">Pay stub</p>
-          <p className="summary-value">{formatPay(member)}</p>
-          <p className="customer-meta">{PAY_TYPE_LABELS[member.payType]}</p>
-        </div>
+        {canSeePay ? (
+          <div>
+            <p className="field-label">Pay stub</p>
+            <p className="summary-value">{formatPay(member)}</p>
+            <p className="customer-meta">{PAY_TYPE_LABELS[member.payType]}</p>
+          </div>
+        ) : null}
         <div>
           <p className="field-label">Availability</p>
           <p className="summary-value">
@@ -347,14 +355,18 @@ export function MemberDetail({ memberId }: { memberId: string }) {
               <dt>Hire date</dt>
               <dd>{member.hireDate || "—"}</dd>
             </div>
-            <div>
-              <dt>Pay</dt>
-              <dd>{formatPay(member)}</dd>
-            </div>
-            <div>
-              <dt>Pay notes</dt>
-              <dd>{member.payNotes.trim() || "—"}</dd>
-            </div>
+            {canSeePay ? (
+              <>
+                <div>
+                  <dt>Pay</dt>
+                  <dd>{formatPay(member)}</dd>
+                </div>
+                <div>
+                  <dt>Pay notes</dt>
+                  <dd>{member.payNotes.trim() || "—"}</dd>
+                </div>
+              </>
+            ) : null}
           </dl>
         </section>
       </div>
@@ -614,7 +626,7 @@ export function MemberDetail({ memberId }: { memberId: string }) {
         <p className="body-copy">{member.notes.trim() || "No notes yet."}</p>
       </section>
 
-      {!isOwner ? (
+      {!isOwner && canManageTeam ? (
         <section className="panel settings-panel danger-panel">
           <div className="panel-head">
             <h2>Danger zone</h2>

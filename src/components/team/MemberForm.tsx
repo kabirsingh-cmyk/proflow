@@ -10,11 +10,13 @@ import {
   useSyncExternalStore,
   useTransition,
 } from "react";
+import { useCan } from "@/components/auth/RoleGate";
 import { TagsEditor } from "@/components/customers/TagsEditor";
 import {
   BUILT_IN_ROLES,
   emptyCredential,
   formatPhone,
+  formatPay,
   getServerTeamSnapshot,
   getTeamSnapshot,
   memberDisplayName,
@@ -119,6 +121,7 @@ function MemberFormEditor({
   const [isPending, startTransition] = useTransition();
 
   const isOwner = initial.roleId === "owner";
+  const canEditPay = useCan("action.editPayRates");
   const inviteRoles = BUILT_IN_ROLES.filter((role) =>
     isOwner ? true : role.id !== "owner",
   );
@@ -181,7 +184,11 @@ function MemberFormEditor({
         secondaryPhone: formatPhone(draft.secondaryPhone),
         emergencyPhone: formatPhone(draft.emergencyPhone),
         skills: uniqueSkills(draft.skills),
-        payRateCents: dollarsToCents(payDollars),
+        payType: canEditPay ? draft.payType : initial.payType,
+        payRateCents: canEditPay
+          ? dollarsToCents(payDollars)
+          : initial.payRateCents,
+        payNotes: canEditPay ? draft.payNotes : initial.payNotes,
         homeAddress: {
           line1: draft.homeAddress.line1.trim(),
           city: draft.homeAddress.city.trim(),
@@ -550,47 +557,69 @@ function MemberFormEditor({
                   }
                 />
               </label>
+              {canEditPay ? (
+                <>
+                  <label className="field">
+                    <span className="field-label">Pay type</span>
+                    <select
+                      className="field-control"
+                      value={draft.payType}
+                      onChange={(event) =>
+                        setDraft((current) => ({
+                          ...current,
+                          payType: event.target.value as PayType,
+                        }))
+                      }
+                    >
+                      <option value="hourly">Hourly</option>
+                      <option value="salary">Salary</option>
+                      <option value="piece">Piece / job</option>
+                      <option value="none">Not tracked</option>
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span className="field-label">Rate ($)</span>
+                    <input
+                      className="field-control"
+                      value={payDollars}
+                      placeholder={
+                        draft.payType === "salary" ? "92000" : "42.50"
+                      }
+                      onChange={(event) => setPayDollars(event.target.value)}
+                    />
+                  </label>
+                </>
+              ) : (
+                <label className="field">
+                  <span className="field-label">Pay</span>
+                  <input
+                    className="field-control"
+                    value={formatPay(draft)}
+                    readOnly
+                    disabled
+                  />
+                </label>
+              )}
+            </div>
+            {canEditPay ? (
               <label className="field">
-                <span className="field-label">Pay type</span>
-                <select
+                <span className="field-label">Pay notes</span>
+                <input
                   className="field-control"
-                  value={draft.payType}
+                  value={draft.payNotes}
                   onChange={(event) =>
                     setDraft((current) => ({
                       ...current,
-                      payType: event.target.value as PayType,
+                      payNotes: event.target.value,
                     }))
                   }
-                >
-                  <option value="hourly">Hourly</option>
-                  <option value="salary">Salary</option>
-                  <option value="piece">Piece / job</option>
-                  <option value="none">Not tracked</option>
-                </select>
-              </label>
-              <label className="field">
-                <span className="field-label">Rate ($)</span>
-                <input
-                  className="field-control"
-                  value={payDollars}
-                  placeholder={draft.payType === "salary" ? "92000" : "42.50"}
-                  onChange={(event) => setPayDollars(event.target.value)}
                 />
               </label>
-            </div>
-            <label className="field">
-              <span className="field-label">Pay notes</span>
-              <input
-                className="field-control"
-                value={draft.payNotes}
-                onChange={(event) =>
-                  setDraft((current) => ({
-                    ...current,
-                    payNotes: event.target.value,
-                  }))
-                }
-              />
-            </label>
+            ) : (
+              <p className="body-copy" style={{ margin: "0.5rem 0 0" }}>
+                Pay rates are owner/admin only.
+              </p>
+            )}
           </div>
         </section>
 

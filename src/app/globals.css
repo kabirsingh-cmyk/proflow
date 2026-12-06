@@ -231,6 +231,41 @@ select {
   background: rgba(12, 31, 28, 0.06);
 }
 
+.sidebar-role {
+  margin: 0;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--teal);
+}
+
+.sidebar-role-switch {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.sidebar-role-switch-label {
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.sidebar-role-select {
+  font-size: 0.85rem;
+  padding: 0.35rem 0.55rem;
+}
+
+.access-denied {
+  max-width: 36rem;
+}
+
+.access-denied-role {
+  margin: 0.85rem 0 0;
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+}
+
 .sidebar-account {
   display: grid;
   gap: 0.2rem;

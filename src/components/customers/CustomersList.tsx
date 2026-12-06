@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
+import { useCan } from "@/components/auth/RoleGate";
 import {
   displayName,
   filterCustomers,
@@ -50,6 +51,8 @@ export function CustomersList() {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("next_visit");
   const [filters, setFilters] = useState<StatusFilter[]>([]);
+  const canManageCustomers = useCan("action.archiveCustomers");
+  const canSeeMoney = useCan("action.invoiceMoney");
 
   const visible = useMemo(
     () => filterCustomers(state.customers, query, filters, sort),
@@ -76,12 +79,18 @@ export function CustomersList() {
           </p>
         </div>
         <div className="hero-actions">
-          <Link href="/customers/import" className="btn btn-ghost">
-            Import
-          </Link>
-          <Link href="/customers/new" className="btn btn-primary">
-            Add customer
-          </Link>
+          {canManageCustomers ? (
+            <>
+              <Link href="/customers/import" className="btn btn-ghost">
+                Import
+              </Link>
+              <Link href="/customers/new" className="btn btn-primary">
+                Add customer
+              </Link>
+            </>
+          ) : (
+            <span className="edit-pill">View only · job contacts</span>
+          )}
         </div>
       </section>
 
@@ -143,14 +152,16 @@ export function CustomersList() {
               ? "Nothing matches these filters. Clear search or add someone new."
               : "Import a CSV or add your first customer to start the book."}
           </p>
-          <div className="hero-actions">
-            <Link href="/customers/new" className="btn btn-primary">
-              Add customer
-            </Link>
-            <Link href="/customers/import" className="btn btn-ghost">
-              Import CSV
-            </Link>
-          </div>
+          {canManageCustomers ? (
+            <div className="hero-actions">
+              <Link href="/customers/new" className="btn btn-primary">
+                Add customer
+              </Link>
+              <Link href="/customers/import" className="btn btn-ghost">
+                Import CSV
+              </Link>
+            </div>
+          ) : null}
         </section>
       ) : (
         <section className="panel settings-panel customer-list" aria-label="Customers">
@@ -223,7 +234,7 @@ export function CustomersList() {
                             : ""}
                         </p>
                       ) : null}
-                      {customer.unpaidCents > 0 ? (
+                      {canSeeMoney && customer.unpaidCents > 0 ? (
                         <p className="customer-unpaid">
                           Unpaid {formatMoney(customer.unpaidCents)}
                         </p>

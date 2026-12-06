@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { useCan } from "@/components/auth/RoleGate";
 import {
   crewsForMember,
   filterMembers,
@@ -26,6 +27,7 @@ export function RosterTab({ state }: { state: TeamState }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<MemberFilter>("active");
   const [toast, setToast] = useState<string | null>(null);
+  const canInvite = useCan("action.inviteMembers");
 
   const pending = useMemo(
     () => state.members.filter((member) => member.status === "pending"),
@@ -62,6 +64,7 @@ export function RosterTab({ state }: { state: TeamState }) {
                 </div>
                 <div className="pending-invite-actions">
                   <span className="status-badge status-pending">Pending</span>
+                  {canInvite ? (
                   <button
                     type="button"
                     className="text-link"
@@ -82,6 +85,8 @@ export function RosterTab({ state }: { state: TeamState }) {
                   >
                     Resend
                   </button>
+                  ) : null}
+                  {canInvite ? (
                   <button
                     type="button"
                     className="text-link"
@@ -92,6 +97,7 @@ export function RosterTab({ state }: { state: TeamState }) {
                   >
                     Revoke
                   </button>
+                  ) : null}
                   <Link href={`/team/members/${member.id}`} className="text-link">
                     Open
                   </Link>
