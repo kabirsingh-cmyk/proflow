@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isFieldTech } from "@/lib/permissions";
 import {
   getWorkspaceState,
   subscribeWorkspace,
@@ -1498,38 +1499,74 @@ async function persistRemote(
   if (!ws.orgId || !isSupabaseConfigured()) return;
   const orgId = ws.orgId;
   const sb = createClient();
-  const results = await Promise.all([
-    sb.from("inventory_locations").upsert(
-      state.locations.map((l) => locationToRow(l, orgId)),
-      { onConflict: "id" },
-    ),
-    sb.from("inventory_items").upsert(
-      state.items.map((i) => itemToRow(i, orgId)),
-      { onConflict: "id" },
-    ),
-    sb.from("inventory_balances").upsert(
-      state.balances.map((b) => balanceToRow(b, orgId)),
-      { onConflict: "location_id,item_id" },
-    ),
-  ]);
-  for (const result of results) {
-    if (result.error) throw result.error;
-  }
-  if (patch?.movements?.length) {
-    const { error } = await sb.from("inventory_movements").upsert(
-      patch.movements.map((m) => movementToRow(m, orgId)),
-      { onConflict: "id" },
+  // Techs cannot upsert catalog / warehouse rows — only truck balances +
+  // consume movements (and transfer requests into their van).
+  const fieldOnly = isFieldTech(ws.membershipRole);
+
+  if (!fieldOnly) {
+    const results = await Promise.all([
+      sb.from("inventory_locations").upsert(
+        state.locations.map((l) => locationToRow(l, orgId)),
+        { onConflict: "id" },
+      ),
+      sb.from("inventory_items").upsert(
+        state.items.map((i) => itemToRow(i, orgId)),
+        { onConflict: "id" },
+      ),
+      sb.from("inventory_balances").upsert(
+        state.balances.map((b) => balanceToRow(b, orgId)),
+        { onConflict: "location_id,item_id" },
+      ),
+    ]);
+    for (const result of results) {
+      if (result.error) throw result.error;
+    }
+  } else {
+    const touchedLocations = new Set<string>();
+    for (const m of patch?.movements ?? []) {
+      if (m.fromLocationId) touchedLocations.add(m.fromLocationId);
+      if (m.toLocationId) touchedLocations.add(m.toLocationId);
+    }
+    for (const t of patch?.transfers ?? []) {
+      touchedLocations.add(t.toLocationId);
+    }
+    const balSlice = state.balances.filter((b) =>
+      touchedLocations.has(b.locationId),
     );
+    if (balSlice.length) {
+      const { error } = await sb.from("inventory_balances").upsert(
+        balSlice.map((b) => balanceToRow(b, orgId)),
+        { onConflict: "location_id,item_id" },
+      );
+      if (error) throw error;
+    }
+  }
+
+  if (patch?.movements?.length) {
+    // Prefer insert so tech consume rows don't need UPDATE rights on ledger.
+    const { error } = await sb
+      .from("inventory_movements")
+      .insert(patch.movements.map((m) => movementToRow(m, orgId)));
     if (error) throw error;
   }
   if (patch?.transfers?.length) {
-    const { error } = await sb.from("inventory_transfers").upsert(
-      patch.transfers.map((t) => transferToRow(t, orgId)),
-      { onConflict: "id" },
-    );
-    if (error) throw error;
+    if (fieldOnly) {
+      const { error } = await sb
+        .from("inventory_transfers")
+        .insert(patch.transfers.map((t) => transferToRow(t, orgId)));
+      if (error) throw error;
+    } else {
+      const { error } = await sb.from("inventory_transfers").upsert(
+        patch.transfers.map((t) => transferToRow(t, orgId)),
+        { onConflict: "id" },
+      );
+      if (error) throw error;
+    }
   }
   if (patch?.counts?.length) {
+    if (fieldOnly) {
+      throw new Error("Cycle counts are office-only");
+    }
     const { error } = await sb.from("inventory_counts").upsert(
       patch.counts.map((c) => countToRow(c, orgId)),
       { onConflict: "id" },

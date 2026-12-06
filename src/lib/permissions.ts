@@ -47,7 +47,9 @@ export type Capability =
   | "action.editPayRates"
   | "action.editPriceBook"
   | "action.invoiceMoney"
-  | "action.completeVisitInvoice";
+  | "action.completeVisitInvoice"
+  | "action.createJobs"
+  | "action.inventoryWarehouse";
 
 const ALL: Capability[] = [
   "nav.home",
@@ -76,6 +78,8 @@ const ALL: Capability[] = [
   "action.editPriceBook",
   "action.invoiceMoney",
   "action.completeVisitInvoice",
+  "action.createJobs",
+  "action.inventoryWarehouse",
 ];
 
 const TECH_CAPS: Capability[] = [
@@ -220,6 +224,16 @@ export function deniedCopy(capability: Capability): {
       return {
         title: "Pay rates are locked",
         body: "Only owners and admins can edit member pay.",
+      };
+    case "action.createJobs":
+      return {
+        title: "Dispatch creates jobs",
+        body: "Field techs run assigned visits — office books new jobs and stops.",
+      };
+    case "action.inventoryWarehouse":
+      return {
+        title: "Warehouse is office-only",
+        body: "Receive, counts, and fulfill stay with the shop. Techs consume from their truck.",
       };
     default:
       return {
