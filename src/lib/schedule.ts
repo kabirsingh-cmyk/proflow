@@ -2188,7 +2188,14 @@ export function completeVisit(
       updatedAt: nowIso,
     };
   });
-  return writeStorage({ ...state, jobs });
+  const next = writeStorage({ ...state, jobs });
+  // Visit clock → timesheet entry for job costing (local ledger).
+  void import("@/lib/timesheets")
+    .then(({ syncTimesheetFromCompletedJob }) =>
+      syncTimesheetFromCompletedJob(jobId),
+    )
+    .catch(() => undefined);
+  return next;
 }
 
 export function cancelThisVisit(jobId: string): ScheduleState {
