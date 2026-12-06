@@ -14,6 +14,12 @@ import {
   type Site,
 } from "@/lib/customers";
 import {
+  migrateJobPriceBookLines,
+  normalizeBillingType,
+  type JobBillingType,
+  type JobPriceBookLine,
+} from "@/lib/price-book";
+import {
   getTeamSnapshot,
   type Crew,
   type TeamMember,
@@ -153,8 +159,12 @@ export type Job = {
   /** Job pin for day/dispatch map (from site / Places). */
   lat: number | null;
   lng: number | null;
-  /** Optional price for week revenue strip. */
+  /** Optional price for week revenue strip / flat package total. */
   priceCents: number | null;
+  /** Flat rate bills book/fixed price; T&M bills visit labor + charges. */
+  billingType: JobBillingType;
+  /** Price book items snapped onto this job. */
+  priceBookLines: JobPriceBookLine[];
   onDemand: boolean;
   /** Prior date when status is rescheduled. */
   rescheduledFrom: string | null;
@@ -435,6 +445,8 @@ export function emptyJob(partial?: Partial<Job>): Job {
     lat: null,
     lng: null,
     priceCents: null,
+    billingType: "time_and_materials",
+    priceBookLines: [],
     onDemand: false,
     rescheduledFrom: null,
     notes: "",
@@ -727,7 +739,28 @@ export const DEFAULT_JOBS: Job[] = [
   jobSeed({
     id: "job-ortiz-telegraph",
     title: "Lobby + corridor refresh",
-    priceCents: 48000,
+    priceCents: 42400,
+    billingType: "flat_rate",
+    priceBookLines: [
+      {
+        id: "pbl-ortiz-pkg",
+        priceBookItemId: "pbi-flat-repair",
+        name: "Flat-rate repair package",
+        description: "Quoted repair package — labor + common parts included.",
+        quantity: 1,
+        unitCents: 34900,
+        itemType: "labor",
+      },
+      {
+        id: "pbl-ortiz-after",
+        priceBookItemId: "pbi-after-hours",
+        name: "After-hours surcharge",
+        description: "Flat add-on for nights / weekends / holidays.",
+        quantity: 1,
+        unitCents: 7500,
+        itemType: "other",
+      },
+    ],
     service: "Property Maintenance",
     customerId: "cus-ortiz",
     siteId: "site-ortiz-1",
@@ -742,7 +775,7 @@ export const DEFAULT_JOBS: Job[] = [
     sortOrder: 20,
     driveMinutes: 22,
     notes: "After-hours lobby code on file.",
-    internalNotes: "Diego wants photo proof of lobby glass.",
+    internalNotes: "Diego wants photo proof of lobby glass. Flat-rate book package.",
     accessNotes: "Lobby after 6pm — code 4421#",
   }),
   jobSeed({
@@ -1720,6 +1753,8 @@ function migrateJob(raw: Record<string, unknown>): Job | null {
     lng,
     priceCents:
       typeof raw.priceCents === "number" ? raw.priceCents : null,
+    billingType: normalizeBillingType(raw.billingType),
+    priceBookLines: migrateJobPriceBookLines(raw.priceBookLines),
     onDemand: Boolean(raw.onDemand) || recurrence === "on_demand",
     rescheduledFrom:
       typeof raw.rescheduledFrom === "string" ? raw.rescheduledFrom : null,
@@ -2225,6 +2260,9 @@ export function updateVisitFields(
       | "charges"
       | "beforePhotos"
       | "afterPhotos"
+      | "billingType"
+      | "priceBookLines"
+      | "priceCents"
     >
   >,
 ): ScheduleState {

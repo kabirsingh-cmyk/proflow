@@ -534,6 +534,8 @@ export function ensureQuoteForRequest(
         quantity: line.qty,
         unitCents: unit,
         scheduleNote: "Return visit after approval",
+        priceBookItemId: null,
+        itemType: "material" as const,
       };
     });
 
@@ -1194,6 +1196,8 @@ export function ensurePartsDemoSeeds(): void {
           quantity: 1,
           unitCents: 3800,
           scheduleNote: "Return visit after approval",
+          priceBookItemId: null,
+          itemType: "material" as const,
         },
         {
           id: "svc-parts-cont",
@@ -1202,6 +1206,8 @@ export function ensurePartsDemoSeeds(): void {
           quantity: 1,
           unitCents: 4500,
           scheduleNote: "Return visit after approval",
+          priceBookItemId: null,
+          itemType: "material" as const,
         },
         {
           id: "svc-parts-free",
@@ -1210,6 +1216,8 @@ export function ensurePartsDemoSeeds(): void {
           quantity: 1,
           unitCents: 0,
           scheduleNote: "Return visit after approval",
+          priceBookItemId: null,
+          itemType: "material" as const,
         },
       ],
       privateNotes:

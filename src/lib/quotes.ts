@@ -50,6 +50,10 @@ export type QuoteService = {
   unitCents: number;
   /** Optional schedule / visit note (denser than ProBase empty services). */
   scheduleNote: string;
+  /** When snapped from the price book. */
+  priceBookItemId: string | null;
+  /** labor | material | other — from book or default labor. */
+  itemType: "labor" | "material" | "other";
 };
 
 export type QuoteActivity = {
@@ -136,6 +140,8 @@ export function emptyService(partial?: Partial<QuoteService>): QuoteService {
     quantity: 1,
     unitCents: 0,
     scheduleNote: "",
+    priceBookItemId: null,
+    itemType: "labor",
     ...partial,
   };
 }
@@ -368,6 +374,10 @@ const SERVER_SNAPSHOT: QuotesState = {
 };
 
 function migrateService(raw: Record<string, unknown>): QuoteService {
+  const itemType =
+    raw.itemType === "material" || raw.itemType === "other"
+      ? raw.itemType
+      : "labor";
   return {
     id: typeof raw.id === "string" ? raw.id : createServiceId(),
     name: typeof raw.name === "string" ? raw.name : "",
@@ -376,6 +386,9 @@ function migrateService(raw: Record<string, unknown>): QuoteService {
     unitCents: typeof raw.unitCents === "number" ? raw.unitCents : 0,
     scheduleNote:
       typeof raw.scheduleNote === "string" ? raw.scheduleNote : "",
+    priceBookItemId:
+      typeof raw.priceBookItemId === "string" ? raw.priceBookItemId : null,
+    itemType,
   };
 }
 
@@ -613,6 +626,7 @@ export function convertQuoteToJob(quote: Quote): { quote: Quote; job: Job } {
     })
     .join("\n");
 
+  const fromBook = quote.services.filter((service) => service.priceBookItemId);
   const job = emptyJob({
     kind: "job",
     title,
@@ -625,6 +639,18 @@ export function convertQuoteToJob(quote: Quote): { quote: Quote; job: Job } {
     startTime,
     durationMinutes: Math.max(60, quote.services.length * 60),
     priceCents: quoteTotalCents(quote),
+    billingType: fromBook.length > 0 ? "flat_rate" : "time_and_materials",
+    priceBookLines: quote.services
+      .filter((service) => service.name.trim() || service.unitCents)
+      .map((service) => ({
+        id: `pbl-${service.id}`,
+        priceBookItemId: service.priceBookItemId || "",
+        name: service.name || "Service",
+        description: service.description,
+        quantity: service.quantity,
+        unitCents: service.unitCents,
+        itemType: service.itemType || "labor",
+      })),
     notes: quote.customerMessage,
     internalNotes: [
       quote.privateNotes,

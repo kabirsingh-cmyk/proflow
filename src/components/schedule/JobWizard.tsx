@@ -16,6 +16,10 @@ import {
   type Customer,
 } from "@/lib/customers";
 import {
+  BILLING_TYPE_LABELS,
+  type JobBillingType,
+} from "@/lib/price-book";
+import {
   RECURRENCE_LABELS,
   SITE_COORDS,
   emptyJob,
@@ -89,6 +93,8 @@ export function JobWizard({ defaultDate }: Props) {
   const [title, setTitle] = useState("Weekly lawn + edge");
   const [durationMinutes, setDurationMinutes] = useState(60);
   const [priceCents, setPriceCents] = useState<number | null>(12500);
+  const [billingType, setBillingType] =
+    useState<JobBillingType>("time_and_materials");
   const [date, setDate] = useState(defaultDate || todayIsoDate());
   const [startTime, setStartTime] = useState("09:00");
   const [crewId, setCrewId] = useState<string>("");
@@ -239,6 +245,7 @@ export function JobWizard({ defaultDate }: Props) {
       startTime,
       durationMinutes: Math.max(15, durationMinutes),
       priceCents,
+      billingType,
       recurrence: onDemand ? "on_demand" : recurrence,
       onDemand,
       lat: coords?.lat ?? null,
@@ -419,6 +426,28 @@ export function JobWizard({ defaultDate }: Props) {
                 />
               </label>
             </div>
+            <label className="field">
+              <span className="field-label">Billing mode</span>
+              <select
+                className="field-control"
+                value={billingType}
+                onChange={(event) =>
+                  setBillingType(event.target.value as JobBillingType)
+                }
+              >
+                {(
+                  Object.keys(BILLING_TYPE_LABELS) as JobBillingType[]
+                ).map((mode) => (
+                  <option key={mode} value={mode}>
+                    {BILLING_TYPE_LABELS[mode]}
+                  </option>
+                ))}
+              </select>
+              <span className="field-hint">
+                Flat rate bills fixed/book price; T&amp;M bills visit labor.
+                Attach catalog lines on the job after create.
+              </span>
+            </label>
           </>
         ) : null}
 

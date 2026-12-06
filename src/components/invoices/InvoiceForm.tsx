@@ -10,6 +10,7 @@ import {
   siteLabel,
   subscribeCustomers,
 } from "@/lib/customers";
+import { PriceBookPicker } from "@/components/price-book/PriceBookPicker";
 import {
   allocateInvoiceNumber,
   createLineId,
@@ -31,6 +32,7 @@ import {
   type Invoice,
   type InvoiceLineItem,
 } from "@/lib/invoices";
+import type { PriceBookItem } from "@/lib/price-book";
 import {
   getServerSettingsSnapshot,
   getSettingsSnapshot,
@@ -66,6 +68,7 @@ export function InvoiceForm({
 
   const [draft, setDraft] = useState<Invoice>(() => initial ?? emptyInvoice());
   const [error, setError] = useState<string | null>(null);
+  const [bookOpen, setBookOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   const selectedCustomer = useMemo(
@@ -108,6 +111,28 @@ export function InvoiceForm({
       ...current,
       lineItems: [...current.lineItems, emptyLineItem()],
     }));
+  }
+
+  function addFromPriceBook(item: PriceBookItem) {
+    const line: InvoiceLineItem = {
+      id: createLineId(),
+      description: item.description
+        ? `${item.name} — ${item.description}`
+        : item.name,
+      quantity: 1,
+      unitCents: item.unitCents,
+      priceBookItemId: item.id,
+    };
+    setDraft((current) => {
+      const onlyBlank =
+        current.lineItems.length === 1 &&
+        !current.lineItems[0].description.trim() &&
+        current.lineItems[0].unitCents === 0;
+      return {
+        ...current,
+        lineItems: onlyBlank ? [line] : [...current.lineItems, line],
+      };
+    });
   }
 
   function removeLine(lineId: string) {
@@ -275,9 +300,18 @@ export function InvoiceForm({
             <h2>Line items</h2>
             <p>Quantities, unit prices, and running totals.</p>
           </div>
-          <button type="button" className="btn btn-ghost" onClick={addLine}>
-            Add line
-          </button>
+          <div className="panel-actions">
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setBookOpen(true)}
+            >
+              From price book
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={addLine}>
+              Add line
+            </button>
+          </div>
         </div>
 
         <div className="invoice-line-editor">
@@ -412,6 +446,13 @@ export function InvoiceForm({
           </button>
         </div>
       </section>
+
+      <PriceBookPicker
+        open={bookOpen}
+        onClose={() => setBookOpen(false)}
+        onPick={addFromPriceBook}
+        title="Add invoice line from price book"
+      />
     </form>
   );
 }
