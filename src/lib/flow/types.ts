@@ -10,7 +10,8 @@ export type FlowEntityType =
   | "invoice"
   | "assessment"
   | "customer"
-  | "parts_request";
+  | "parts_request"
+  | "timesheet";
 
 /** Named events agents / workflows subscribe to. */
 export type FlowEventKind =
@@ -33,7 +34,11 @@ export type FlowEventKind =
   | "invoice.paid"
   | "invoice.voided"
   | "assessment.created"
-  | "assessment.booked";
+  | "assessment.booked"
+  | "timesheet.created"
+  | "timesheet.submitted"
+  | "timesheet.approved"
+  | "timesheet.locked";
 
 export type FlowEventSource = "app" | "agent" | "system";
 
@@ -104,6 +109,10 @@ export const FLOW_EVENT_LABELS: Record<FlowEventKind, string> = {
   "invoice.voided": "Invoice voided",
   "assessment.created": "Assessment created",
   "assessment.booked": "Assessment booked",
+  "timesheet.created": "Timesheet created",
+  "timesheet.submitted": "Timesheet submitted",
+  "timesheet.approved": "Timesheet approved",
+  "timesheet.locked": "Timesheet locked",
 };
 
 export const FLOW_ENTITY_LABELS: Record<FlowEntityType, string> = {
@@ -113,4 +122,5 @@ export const FLOW_ENTITY_LABELS: Record<FlowEntityType, string> = {
   assessment: "Assessment",
   customer: "Customer",
   parts_request: "Parts request",
+  timesheet: "Timesheet",
 };

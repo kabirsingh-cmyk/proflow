@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useSyncExternalStore } from "react";
+import { useCan } from "@/components/auth/RoleGate";
 import {
   computeJobCosting,
   formatDurationClock,
@@ -22,6 +23,8 @@ type Props = {
 };
 
 export function JobCostPanel({ jobId, compact }: Props) {
+  const canViewMargins = useCan("action.viewJobMargins");
+  const canViewPayRates = useCan("action.editPayRates");
   const state = useSyncExternalStore(
     subscribeTimesheets,
     getTimesheetsSnapshot,
@@ -39,6 +42,10 @@ export function JobCostPanel({ jobId, compact }: Props) {
       : costing.marginCents < 0
         ? "is-negative"
         : "is-flat";
+
+  if (!canViewMargins) {
+    return null;
+  }
 
   if (
     costing.hours <= 0 &&
@@ -125,7 +132,9 @@ export function JobCostPanel({ jobId, compact }: Props) {
             {costing.durationMs > 0
               ? ` · ${formatDurationClock(costing.durationMs)} on site`
               : ""}
-            {costing.missingCostRate ? " · missing pay rate" : ""}
+            {costing.missingCostRate && canViewPayRates
+              ? " · missing pay rate"
+              : ""}
           </p>
         </div>
         <div>

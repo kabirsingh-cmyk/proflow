@@ -1,4 +1,4 @@
-/** Timesheets + job costing — visit time → entries, labor cost from team rates. */
+/** Timesheets + job costing — visit time → entries, OT/pay-period prep, margins. */
 
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -31,9 +31,23 @@ import {
   subscribeWorkspace,
 } from "@/lib/workspace/store";
 import { createEntityId } from "@/lib/ids";
+import {
+  flowEmitTimesheetCreated,
+  flowEmitTimesheetStatus,
+} from "@/lib/flow/emitters";
+import {
+  isFieldTech,
+  isOfficeOrAbove,
+  type MembershipRole,
+} from "@/lib/permissions";
 
 export type TimesheetSource = "visit" | "manual";
-export type TimesheetStatus = "draft" | "approved" | "locked";
+export type TimesheetStatus = "draft" | "submitted" | "approved" | "locked";
+
+/** Weekly OT threshold (hours) for in-app payroll prep — not a live payroll rule. */
+export const WEEKLY_OT_THRESHOLD_HOURS = 40;
+/** FLSA-style time-and-a-half multiplier for OT cost preview. */
+export const OT_COST_MULTIPLIER = 1.5;
 
 export type TimesheetEntry = {
   id: string;
@@ -78,6 +92,33 @@ export type JobCosting = {
   entries: TimesheetEntry[];
   invoice: Invoice | null;
   missingCostRate: boolean;
+};
+
+export type PayPeriod = {
+  /** Inclusive Monday YYYY-MM-DD. */
+  start: string;
+  /** Inclusive Sunday YYYY-MM-DD. */
+  end: string;
+  label: string;
+};
+
+export type MemberPeriodRollup = {
+  memberId: string | null;
+  memberName: string;
+  totalHours: number;
+  regularHours: number;
+  otHours: number;
+  regularCostCents: number;
+  otCostCents: number;
+  totalCostCents: number;
+  billableLaborCents: number;
+  entryCount: number;
+  draftCount: number;
+  submittedCount: number;
+  approvedCount: number;
+  lockedCount: number;
+  missingCostRate: boolean;
+  entries: TimesheetEntry[];
 };
 
 export const TIMESHEETS_STORAGE_KEY = "proflow.timesheets.v1";
@@ -137,6 +178,14 @@ export function laborCostCents(
   return Math.round(hours * costRateCents);
 }
 
+export function otLaborCostCents(
+  otHours: number,
+  costRateCents: number | null | undefined,
+): number {
+  if (!otHours || !costRateCents || costRateCents <= 0) return 0;
+  return Math.round(otHours * costRateCents * OT_COST_MULTIPLIER);
+}
+
 export function billableLaborCents(
   hours: number,
   billRateCents: number | null | undefined = DEFAULT_BILL_RATE_CENTS,
@@ -144,6 +193,116 @@ export function billableLaborCents(
   const rate = billRateCents ?? DEFAULT_BILL_RATE_CENTS;
   if (!hours || rate <= 0) return 0;
   return Math.round(hours * rate);
+}
+
+function parseDateParts(isoDate: string): { y: number; m: number; d: number } {
+  const [y, m, d] = isoDate.split("-").map((part) => Number(part));
+  return { y: y || 1970, m: m || 1, d: d || 1 };
+}
+
+function formatIsoDate(date: Date): string {
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(date.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function utcDateFromIso(isoDate: string): Date {
+  const { y, m, d } = parseDateParts(isoDate);
+  return new Date(Date.UTC(y, m - 1, d));
+}
+
+/** Monday-start pay week containing `workDate` (YYYY-MM-DD). */
+export function payPeriodContaining(workDate: string): PayPeriod {
+  const date = utcDateFromIso(workDate || todayIsoDate());
+  const day = date.getUTCDay(); // 0 Sun … 6 Sat
+  const mondayOffset = day === 0 ? -6 : 1 - day;
+  const start = new Date(date);
+  start.setUTCDate(date.getUTCDate() + mondayOffset);
+  const end = new Date(start);
+  end.setUTCDate(start.getUTCDate() + 6);
+  const startIso = formatIsoDate(start);
+  const endIso = formatIsoDate(end);
+  const label = `${formatPeriodDay(startIso)} – ${formatPeriodDay(endIso)}`;
+  return { start: startIso, end: endIso, label };
+}
+
+export function shiftPayPeriod(period: PayPeriod, deltaWeeks: number): PayPeriod {
+  const start = utcDateFromIso(period.start);
+  start.setUTCDate(start.getUTCDate() + deltaWeeks * 7);
+  return payPeriodContaining(formatIsoDate(start));
+}
+
+export function todayIsoDate(): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Los_Angeles",
+    }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+function formatPeriodDay(isoDate: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      timeZone: "UTC",
+    }).format(utcDateFromIso(isoDate));
+  } catch {
+    return isoDate;
+  }
+}
+
+/**
+ * Split a chronological hour stream into regular vs OT against the weekly
+ * threshold (default 40h). Used for pay-period prep — not live payroll.
+ */
+export function splitRegularAndOtHours(
+  hoursSequence: number[],
+  threshold = WEEKLY_OT_THRESHOLD_HOURS,
+): { regularHours: number; otHours: number } {
+  let remainingRegular = threshold;
+  let regularHours = 0;
+  let otHours = 0;
+  for (const raw of hoursSequence) {
+    const hours = Math.max(0, Number(raw) || 0);
+    if (hours <= 0) continue;
+    const intoRegular = Math.min(hours, Math.max(0, remainingRegular));
+    regularHours += intoRegular;
+    otHours += hours - intoRegular;
+    remainingRegular -= intoRegular;
+  }
+  return {
+    regularHours: Math.round(regularHours * 100) / 100,
+    otHours: Math.round(otHours * 100) / 100,
+  };
+}
+
+/** Team member linked to the signed-in Auth user (invite accept / roster link). */
+export function linkedTeamMemberId(): string | null {
+  const ws = getWorkspaceState();
+  if (!ws.userId) return null;
+  const member = getTeamSnapshot().members.find(
+    (row) => row.authUserId === ws.userId,
+  );
+  return member?.id ?? null;
+}
+
+/** Entries a tech may act on in the client (own rows). Office+ sees all. */
+export function visibleEntriesForRole(
+  entries: TimesheetEntry[],
+  opts?: { role?: MembershipRole | null; memberId?: string | null },
+): TimesheetEntry[] {
+  const role: MembershipRole | null =
+    opts?.role !== undefined
+      ? opts.role
+      : getWorkspaceState().membershipRole;
+  if (!isFieldTech(role)) return entries;
+  const memberId = opts?.memberId ?? linkedTeamMemberId();
+  if (!memberId) return [];
+  return entries.filter((entry) => entry.memberId === memberId);
 }
 
 function workDateFromJob(job: Job): string {
@@ -221,7 +380,9 @@ function normalizeEntry(raw: unknown): TimesheetEntry | null {
   const source: TimesheetSource =
     row.source === "manual" ? "manual" : "visit";
   const status: TimesheetStatus =
-    row.status === "approved" || row.status === "locked"
+    row.status === "approved" ||
+    row.status === "locked" ||
+    row.status === "submitted"
       ? row.status
       : "draft";
   return {
@@ -370,6 +531,9 @@ export function syncTimesheetFromJob(jobId: string): TimesheetEntry | null {
     : [...state.entries, merged];
 
   writeLocal({ ...state, entries });
+  if (!existing) {
+    flowEmitTimesheetCreated(merged);
+  }
   return merged;
 }
 
@@ -437,7 +601,20 @@ export function upsertManualEntry(
     return { ok: false, reason: "Work date is required." };
   }
 
-  const member = findMember(input.memberId ?? null);
+  const role = getWorkspaceState().membershipRole;
+  const linkedId = linkedTeamMemberId();
+  let memberId = input.memberId ?? null;
+  if (isFieldTech(role)) {
+    if (!linkedId) {
+      return {
+        ok: false,
+        reason: "Link your roster row before adding time.",
+      };
+    }
+    memberId = linkedId;
+  }
+
+  const member = findMember(memberId);
   const costRate =
     typeof input.costRateCents === "number"
       ? input.costRateCents
@@ -450,10 +627,15 @@ export function upsertManualEntry(
   if (existing?.status === "locked") {
     return { ok: false, reason: "Locked entries cannot be edited." };
   }
+  if (existing && isFieldTech(role)) {
+    if (existing.memberId !== linkedId || existing.status !== "draft") {
+      return { ok: false, reason: "You can only edit your own drafts." };
+    }
+  }
 
   const entry: TimesheetEntry = {
     id: existing?.id ?? createTimesheetId("ts-man"),
-    memberId: input.memberId ?? existing?.memberId ?? null,
+    memberId: memberId ?? existing?.memberId ?? null,
     jobId: input.jobId ?? existing?.jobId ?? null,
     visitIndex: null,
     workDate: input.workDate,
@@ -477,6 +659,9 @@ export function upsertManualEntry(
     ? state.entries.map((row) => (row.id === entry.id ? entry : row))
     : [...state.entries, entry];
   writeLocal({ ...state, entries });
+  if (!existing) {
+    flowEmitTimesheetCreated(entry);
+  }
   return { ok: true, entry };
 }
 
@@ -488,13 +673,43 @@ export function setTimesheetStatus(
   const existing = state.entries.find((entry) => entry.id === entryId);
   if (!existing) return false;
   if (existing.status === "locked" && status !== "locked") return false;
+  if (existing.status === status) return true;
+
+  const role = getWorkspaceState().membershipRole;
+  const linkedId = linkedTeamMemberId();
+
+  // Tech may only submit (or keep) their own drafts.
+  if (isFieldTech(role)) {
+    if (!linkedId || existing.memberId !== linkedId) return false;
+    if (!(existing.status === "draft" && status === "submitted")) {
+      return false;
+    }
+  } else if (!isOfficeOrAbove(role) && role != null) {
+    return false;
+  }
+
+  const next: TimesheetEntry = {
+    ...existing,
+    status,
+    updatedAt: nowIso(),
+  };
   const entries = state.entries.map((entry) =>
-    entry.id === entryId
-      ? { ...entry, status, updatedAt: nowIso() }
-      : entry,
+    entry.id === entryId ? next : entry,
   );
   writeLocal({ ...state, entries });
+
+  if (status === "submitted") {
+    flowEmitTimesheetStatus(next, "timesheet.submitted");
+  } else if (status === "approved") {
+    flowEmitTimesheetStatus(next, "timesheet.approved");
+  } else if (status === "locked") {
+    flowEmitTimesheetStatus(next, "timesheet.locked");
+  }
   return true;
+}
+
+export function submitTimesheet(entryId: string): boolean {
+  return setTimesheetStatus(entryId, "submitted");
 }
 
 export function approveTimesheet(entryId: string): boolean {
@@ -505,6 +720,72 @@ export function lockTimesheet(entryId: string): boolean {
   return setTimesheetStatus(entryId, "locked");
 }
 
+/** Office sends a submitted/approved row back to draft for tech fixes. */
+export function reopenTimesheet(entryId: string): boolean {
+  const state = readLocal();
+  const existing = state.entries.find((entry) => entry.id === entryId);
+  if (!existing) return false;
+  if (existing.status === "locked") return false;
+  if (existing.status === "draft") return true;
+  if (!isOfficeOrAbove(getWorkspaceState().membershipRole)) return false;
+  const entries = state.entries.map((entry) =>
+    entry.id === entryId
+      ? { ...entry, status: "draft" as const, updatedAt: nowIso() }
+      : entry,
+  );
+  writeLocal({ ...state, entries });
+  return true;
+}
+
+export function approveAllSubmitted(
+  entryIds?: string[],
+): { ok: true; count: number } | { ok: false; reason: string } {
+  if (!isOfficeOrAbove(getWorkspaceState().membershipRole)) {
+    return { ok: false, reason: "Office approval required." };
+  }
+  const state = readLocal();
+  const idSet = entryIds ? new Set(entryIds) : null;
+  let count = 0;
+  const entries = state.entries.map((entry) => {
+    if (entry.status !== "submitted") return entry;
+    if (idSet && !idSet.has(entry.id)) return entry;
+    count += 1;
+    const next = { ...entry, status: "approved" as const, updatedAt: nowIso() };
+    flowEmitTimesheetStatus(next, "timesheet.approved");
+    return next;
+  });
+  if (count === 0) {
+    return { ok: false, reason: "No submitted entries to approve." };
+  }
+  writeLocal({ ...state, entries });
+  return { ok: true, count };
+}
+
+export function lockApprovedInPeriod(
+  period: PayPeriod,
+): { ok: true; count: number } | { ok: false; reason: string } {
+  if (!isOfficeOrAbove(getWorkspaceState().membershipRole)) {
+    return { ok: false, reason: "Office lock required." };
+  }
+  const state = readLocal();
+  let count = 0;
+  const entries = state.entries.map((entry) => {
+    if (entry.status !== "approved") return entry;
+    if (entry.workDate < period.start || entry.workDate > period.end) {
+      return entry;
+    }
+    count += 1;
+    const next = { ...entry, status: "locked" as const, updatedAt: nowIso() };
+    flowEmitTimesheetStatus(next, "timesheet.locked");
+    return next;
+  });
+  if (count === 0) {
+    return { ok: false, reason: "No approved entries in this period." };
+  }
+  writeLocal({ ...state, entries });
+  return { ok: true, count };
+}
+
 export function deleteTimesheet(entryId: string): boolean {
   const state = readLocal();
   const existing = state.entries.find((entry) => entry.id === entryId);
@@ -512,7 +793,18 @@ export function deleteTimesheet(entryId: string): boolean {
   if (existing.source === "visit") {
     // Soft-delete visit rows only when draft; prefer keep audit.
     if (existing.status !== "draft") return false;
+  } else if (existing.status !== "draft") {
+    return false;
   }
+
+  const role = getWorkspaceState().membershipRole;
+  if (isFieldTech(role)) {
+    const linkedId = linkedTeamMemberId();
+    if (!linkedId || existing.memberId !== linkedId) return false;
+  } else if (!isOfficeOrAbove(role) && role != null) {
+    return false;
+  }
+
   writeLocal({
     ...state,
     entries: state.entries.filter((entry) => entry.id !== entryId),
@@ -678,6 +970,7 @@ export type TimesheetRollup = {
   billableLaborCents: number;
   entryCount: number;
   draftCount: number;
+  submittedCount: number;
   approvedCount: number;
 };
 
@@ -695,10 +988,171 @@ export function rollupEntries(entries: TimesheetEntry[]): TimesheetRollup {
     ),
     entryCount: entries.length,
     draftCount: entries.filter((entry) => entry.status === "draft").length,
+    submittedCount: entries.filter((entry) => entry.status === "submitted")
+      .length,
     approvedCount: entries.filter(
       (entry) => entry.status === "approved" || entry.status === "locked",
     ).length,
   };
+}
+
+export function entriesInPayPeriod(
+  entries: TimesheetEntry[],
+  period: PayPeriod,
+): TimesheetEntry[] {
+  return entries.filter(
+    (entry) => entry.workDate >= period.start && entry.workDate <= period.end,
+  );
+}
+
+/** Per-tech regular / OT split for a Monday–Sunday pay period. */
+export function rollupPayPeriodByMember(
+  entries: TimesheetEntry[],
+  period: PayPeriod,
+): MemberPeriodRollup[] {
+  const inPeriod = entriesInPayPeriod(entries, period);
+  const byMember = new Map<string, TimesheetEntry[]>();
+  for (const entry of inPeriod) {
+    const key = entry.memberId || "__unassigned__";
+    const list = byMember.get(key) ?? [];
+    list.push(entry);
+    byMember.set(key, list);
+  }
+
+  const rows: MemberPeriodRollup[] = [];
+  for (const [key, memberEntries] of byMember) {
+    const sorted = [...memberEntries].sort(
+      (a, b) =>
+        a.workDate.localeCompare(b.workDate) ||
+        a.createdAt.localeCompare(b.createdAt),
+    );
+    const { regularHours, otHours } = splitRegularAndOtHours(
+      sorted.map((entry) => entry.hours),
+    );
+    // Walk chronological: hours past the weekly threshold are OT @ 1.5×.
+    let accumulated = 0;
+    let regularCostCents = 0;
+    let otCostCents = 0;
+    let missingCostRate = false;
+    for (const entry of sorted) {
+      const rate = entry.costRateCents;
+      if (entry.hours > 0 && (rate == null || rate <= 0)) {
+        missingCostRate = true;
+      }
+      const start = accumulated;
+      const end = accumulated + entry.hours;
+      const regularSlice = Math.max(
+        0,
+        Math.min(end, WEEKLY_OT_THRESHOLD_HOURS) - start,
+      );
+      const otSlice = Math.max(0, entry.hours - regularSlice);
+      regularCostCents += laborCostCents(regularSlice, rate);
+      otCostCents += otLaborCostCents(otSlice, rate);
+      accumulated = end;
+    }
+
+    const memberId = key === "__unassigned__" ? null : key;
+    rows.push({
+      memberId,
+      memberName: memberLabel(memberId),
+      totalHours: Math.round((regularHours + otHours) * 100) / 100,
+      regularHours,
+      otHours,
+      regularCostCents,
+      otCostCents,
+      totalCostCents: regularCostCents + otCostCents,
+      billableLaborCents: sorted.reduce(
+        (sum, entry) =>
+          sum + billableLaborCents(entry.hours, entry.billRateCents),
+        0,
+      ),
+      entryCount: sorted.length,
+      draftCount: sorted.filter((e) => e.status === "draft").length,
+      submittedCount: sorted.filter((e) => e.status === "submitted").length,
+      approvedCount: sorted.filter((e) => e.status === "approved").length,
+      lockedCount: sorted.filter((e) => e.status === "locked").length,
+      missingCostRate,
+      entries: sorted,
+    });
+  }
+
+  return rows.sort((a, b) => a.memberName.localeCompare(b.memberName));
+}
+
+/** CSV for in-app payroll prep (no live provider). */
+export function buildPayPeriodCsv(
+  entries: TimesheetEntry[],
+  period: PayPeriod,
+  opts?: { includeCostRates?: boolean },
+): string {
+  const rows = rollupPayPeriodByMember(entries, period);
+  const includeRates = opts?.includeCostRates ?? false;
+  const header = [
+    "period_start",
+    "period_end",
+    "tech",
+    "total_hours",
+    "regular_hours",
+    "ot_hours",
+    ...(includeRates
+      ? ["regular_cost_cents", "ot_cost_cents", "total_cost_cents"]
+      : []),
+    "billable_labor_cents",
+    "entries",
+    "draft",
+    "submitted",
+    "approved",
+    "locked",
+  ];
+  const lines = [header.join(",")];
+  for (const row of rows) {
+    const cells = [
+      period.start,
+      period.end,
+      csvEscape(row.memberName),
+      String(row.totalHours),
+      String(row.regularHours),
+      String(row.otHours),
+      ...(includeRates
+        ? [
+            String(row.regularCostCents),
+            String(row.otCostCents),
+            String(row.totalCostCents),
+          ]
+        : []),
+      String(row.billableLaborCents),
+      String(row.entryCount),
+      String(row.draftCount),
+      String(row.submittedCount),
+      String(row.approvedCount),
+      String(row.lockedCount),
+    ];
+    lines.push(cells.join(","));
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+function csvEscape(value: string): string {
+  if (/[",\n]/.test(value)) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return value;
+}
+
+export function downloadPayPeriodCsv(
+  entries: TimesheetEntry[],
+  period: PayPeriod,
+  opts?: { includeCostRates?: boolean },
+): void {
+  if (typeof window === "undefined") return;
+  const csv = buildPayPeriodCsv(entries, period, opts);
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `proflow-pay-period-${period.start}-to-${period.end}.csv`;
+  anchor.click();
+  URL.revokeObjectURL(url);
 }
 
 export function filterEntries(
@@ -758,6 +1212,7 @@ export function jobLabel(jobId: string | null): string {
 }
 
 export function statusLabel(status: TimesheetStatus): string {
+  if (status === "submitted") return "Submitted";
   if (status === "approved") return "Approved";
   if (status === "locked") return "Locked";
   return "Draft";
