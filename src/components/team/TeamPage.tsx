@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
+import { useCan } from "@/components/auth/RoleGate";
 import { CrewsTab } from "@/components/team/CrewsTab";
 import { InviteMemberForm } from "@/components/team/InviteMemberForm";
 import { RolesTab } from "@/components/team/RolesTab";
@@ -61,6 +62,8 @@ export function TeamPage() {
   );
   const [tab, setTab] = useHashTab();
   const [inviting, setInviting] = useState(false);
+  const canInvite = useCan("action.inviteMembers");
+  const canManageTeam = useCan("action.manageTeam");
 
   const activeCount = useMemo(
     () => state.members.filter((member) => member.status === "active").length,
@@ -84,11 +87,12 @@ export function TeamPage() {
           </p>
         </div>
         <div className="hero-actions">
-          {tab === "crews" ? (
+          {tab === "crews" && canManageTeam ? (
             <Link href="/team/crews/new" className="btn btn-primary">
               New crew
             </Link>
-          ) : (
+          ) : null}
+          {tab !== "crews" && canInvite ? (
             <button
               type="button"
               className="btn btn-primary"
@@ -96,7 +100,10 @@ export function TeamPage() {
             >
               Invite member
             </button>
-          )}
+          ) : null}
+          {!canInvite && !canManageTeam ? (
+            <span className="edit-pill">View only · ask an admin to invite</span>
+          ) : null}
         </div>
       </section>
 
@@ -129,7 +136,7 @@ export function TeamPage() {
         {tab === "roles" ? <RolesTab state={state} /> : null}
       </div>
 
-      {inviting ? (
+      {inviting && canInvite ? (
         <InviteMemberForm
           crews={state.crews}
           onClose={() => setInviting(false)}

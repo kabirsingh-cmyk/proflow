@@ -3,13 +3,21 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
+import { AccessDenied } from "@/components/auth/AccessDenied";
 import { DispatchModal } from "@/components/schedule/DispatchModal";
 import { IntentChooser } from "@/components/schedule/IntentChooser";
 import { QuickCreate } from "@/components/schedule/QuickCreate";
+import {
+  can,
+  capabilityForPath,
+  membershipRoleLabel,
+  type Capability,
+} from "@/lib/permissions";
 import { todayIsoDate } from "@/lib/schedule";
 import {
   getWorkspaceState,
   resetWorkspace,
+  setDemoMembershipRole,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
 import { createClient } from "@/lib/supabase/client";
@@ -19,6 +27,7 @@ type NavLink = {
   kind: "link";
   href: string;
   label: string;
+  capability: Capability;
   match?: (pathname: string, dispatchActive: boolean) => boolean;
 };
 
@@ -26,6 +35,7 @@ type NavAction = {
   kind: "action";
   id: string;
   label: string;
+  capability: Capability;
   active: (pathname: string, dispatchActive: boolean) => boolean;
   onSelect: () => void;
 };
@@ -93,7 +103,10 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     router.refresh();
   }
 
-  const groups: NavGroup[] = [
+  const role = workspace.membershipRole;
+  const localPreview = workspace.ready && !workspace.orgId;
+
+  const allGroups: NavGroup[] = [
     {
       id: "today",
       label: "Today",
@@ -102,6 +115,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           kind: "link",
           href: "/",
           label: "Home",
+          capability: "nav.home",
           match: (path) => path === "/",
         },
       ],
@@ -114,12 +128,14 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           kind: "link",
           href: "/schedule",
           label: "Schedule",
+          capability: "nav.schedule",
           match: (path, dispatch) => path.startsWith("/schedule") && !dispatch,
         },
         {
           kind: "action",
           id: "dispatch",
           label: "Dispatch",
+          capability: "nav.dispatch",
           active: (_path, dispatch) => dispatch,
           onSelect: () =>
             router.push(`/schedule?view=dispatch&date=${todayIsoDate()}`),
@@ -128,6 +144,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           kind: "link",
           href: "/jobs",
           label: "Jobs",
+          capability: "nav.jobs",
           match: (path) => path.startsWith("/jobs"),
         },
       ],
@@ -140,18 +157,21 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           kind: "link",
           href: "/assessments",
           label: "Assessments",
+          capability: "nav.assessments",
           match: (path) => path.startsWith("/assessments"),
         },
         {
           kind: "link",
           href: "/quotes",
           label: "Quotes",
+          capability: "nav.quotes",
           match: (path) => path.startsWith("/quotes"),
         },
         {
           kind: "link",
           href: "/invoices",
           label: "Invoices",
+          capability: "nav.invoices",
           match: (path) => path.startsWith("/invoices"),
         },
       ],
@@ -164,30 +184,35 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           kind: "link",
           href: "/inventory",
           label: "Inventory",
+          capability: "nav.inventory",
           match: (path) => path.startsWith("/inventory"),
         },
         {
           kind: "link",
           href: "/parts-requests",
           label: "Parts queue",
+          capability: "nav.parts",
           match: (path) => path.startsWith("/parts-requests"),
         },
         {
           kind: "link",
           href: "/checklists",
           label: "Checklists",
+          capability: "nav.checklists",
           match: (path) => path.startsWith("/checklists"),
         },
         {
           kind: "link",
           href: "/price-book",
           label: "Price book",
+          capability: "nav.priceBook",
           match: (path) => path.startsWith("/price-book"),
         },
         {
           kind: "link",
           href: "/timesheets",
           label: "Timesheets",
+          capability: "nav.timesheets",
           match: (path) => path.startsWith("/timesheets"),
         },
       ],
@@ -200,12 +225,14 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           kind: "link",
           href: "/customers",
           label: "Customers",
+          capability: "nav.customers",
           match: (path) => path.startsWith("/customers"),
         },
         {
           kind: "link",
           href: "/team",
           label: "Team",
+          capability: "nav.team",
           match: (path) => path.startsWith("/team"),
         },
       ],
@@ -219,11 +246,27 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           kind: "link",
           href: "/help",
           label: "Help",
+          capability: "nav.help",
           match: (path) => path.startsWith("/help"),
         },
       ],
     },
   ];
+
+  const groups = allGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => can(role, item.capability)),
+    }))
+    .filter((group) => group.items.length > 0);
+
+  const routeCapability = capabilityForPath(pathname);
+  const deniedCapability: Capability | null =
+    dispatchActive && !can(role, "nav.dispatch")
+      ? "nav.dispatch"
+      : routeCapability && !can(role, routeCapability)
+        ? routeCapability
+        : null;
 
   const topbarTitle = isHome
     ? "Home"
@@ -258,7 +301,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                               : "Profile & settings";
 
   const topbarChip = isHome
-    ? "Dispatch pulse"
+    ? can(role, "nav.dispatch")
+      ? "Dispatch pulse"
+      : "Day pulse"
     : pathname.startsWith("/help")
       ? "Docs"
       : pathname.startsWith("/customers")
@@ -353,6 +398,36 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             ) : null}
           </p>
         )}
+        {role ? (
+          <p className="sidebar-role" aria-label="Membership role">
+            Role · {membershipRoleLabel(role)}
+          </p>
+        ) : null}
+        {localPreview ? (
+          <label className="sidebar-role-switch">
+            <span className="sidebar-role-switch-label">Preview as</span>
+            <select
+              className="field-control sidebar-role-select"
+              value={role ?? "owner"}
+              onChange={(event) => {
+                const next = event.target.value;
+                setDemoMembershipRole(
+                  next === "owner" ||
+                    next === "admin" ||
+                    next === "office" ||
+                    next === "tech"
+                    ? next
+                    : "owner",
+                );
+              }}
+            >
+              <option value="owner">Owner</option>
+              <option value="admin">Admin</option>
+              <option value="office">Office</option>
+              <option value="tech">Field tech</option>
+            </select>
+          </label>
+        ) : null}
         <div className="sidebar-account" aria-label="Account">
           <Link
             href="/profile"
@@ -429,12 +504,20 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           </div>
           <div className="topbar-chip">{topbarChip}</div>
         </header>
-        <main className="content">{children}</main>
+        <main className="content">
+          {deniedCapability ? (
+            <AccessDenied capability={deniedCapability} role={role} />
+          ) : (
+            children
+          )}
+        </main>
       </div>
 
-      <QuickCreate />
+      {can(role, "nav.dispatch") || can(role, "nav.quotes") ? (
+        <QuickCreate />
+      ) : null}
 
-      {dispatchOpen ? (
+      {dispatchOpen && can(role, "nav.dispatch") ? (
         <DispatchModal
           onClose={() => setDispatchOpen(false)}
           onNewJob={() => {
@@ -443,7 +526,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           }}
         />
       ) : null}
-      {intentOpen ? (
+      {intentOpen &&
+      (can(role, "nav.dispatch") || can(role, "nav.quotes")) ? (
         <IntentChooser onClose={() => setIntentOpen(false)} />
       ) : null}
     </div>

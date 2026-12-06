@@ -1,10 +1,13 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { AccessDenied } from "@/components/auth/AccessDenied";
+import { useMembershipRole } from "@/components/auth/RoleGate";
 import { BusinessTab } from "@/components/settings/BusinessTab";
 import { IntegrationsTab } from "@/components/settings/IntegrationsTab";
 import { MyProfileTab } from "@/components/settings/MyProfileTab";
 import { PaymentsTab } from "@/components/settings/PaymentsTab";
+import { can, type Capability } from "@/lib/permissions";
 import {
   formatSavedAt,
   getServerSettingsSnapshot,
@@ -13,10 +16,22 @@ import {
 } from "@/lib/settings";
 
 const TABS = [
-  { id: "me", label: "My Profile" },
-  { id: "business", label: "Business" },
-  { id: "payments", label: "Payments" },
-  { id: "integrations", label: "Integrations" },
+  { id: "me", label: "My Profile", capability: "nav.profile" as Capability },
+  {
+    id: "business",
+    label: "Business",
+    capability: "settings.business" as Capability,
+  },
+  {
+    id: "payments",
+    label: "Payments",
+    capability: "settings.payments" as Capability,
+  },
+  {
+    id: "integrations",
+    label: "Integrations",
+    capability: "settings.integrations" as Capability,
+  },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -30,7 +45,7 @@ function parseTab(hash: string): TabId {
     value === "business" ||
     value === "integrations"
     ? value
-    : "business";
+    : "me";
 }
 
 function useHashTab(): [TabId, (id: TabId) => void] {
@@ -42,8 +57,8 @@ function useHashTab(): [TabId, (id: TabId) => void] {
       return () => window.removeEventListener("hashchange", onStoreChange);
     },
     () =>
-      hashSensitized ? parseTab(window.location.hash) : ("business" as TabId),
-    () => "business" as TabId,
+      hashSensitized ? parseTab(window.location.hash) : ("me" as TabId),
+    () => "me" as TabId,
   );
 
   function setTab(id: TabId) {
@@ -65,6 +80,12 @@ export function SettingsPage() {
     () => false,
   );
   const [tab, setTab] = useHashTab();
+  const role = useMembershipRole();
+  const visibleTabs = TABS.filter((item) => can(role, item.capability));
+  const activeTab = visibleTabs.some((item) => item.id === tab)
+    ? tab
+    : (visibleTabs[0]?.id ?? "me");
+  const activeMeta = TABS.find((item) => item.id === activeTab) ?? TABS[0];
 
   return (
     <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
@@ -73,9 +94,9 @@ export function SettingsPage() {
           <p className="section-kicker">Workspace identity</p>
           <h1 className="page-title">Profile &amp; settings</h1>
           <p className="page-lede">
-            Full ProBase parity for My Profile, Business, Payments, and Integrations —
-            owner, business, industries, licenses, contact form, scheduling, invoice
-            defaults, payment apps, and QuickBooks connect.
+            {can(role, "settings.business")
+              ? "Full ProBase parity for My Profile, Business, Payments, and Integrations — owner, business, industries, licenses, contact form, scheduling, invoice defaults, payment apps, and QuickBooks connect."
+              : "Your personal profile. Business, payments, and integrations stay with office or owners."}
           </p>
         </div>
       </section>
@@ -92,13 +113,13 @@ export function SettingsPage() {
       </div>
 
       <div className="settings-tabs" role="tablist" aria-label="Settings surfaces">
-        {TABS.map((item) => (
+        {visibleTabs.map((item) => (
           <button
             key={item.id}
             type="button"
             role="tab"
-            aria-selected={tab === item.id}
-            className={`settings-tab${tab === item.id ? " is-active" : ""}`}
+            aria-selected={activeTab === item.id}
+            className={`settings-tab${activeTab === item.id ? " is-active" : ""}`}
             onClick={() => setTab(item.id)}
           >
             {item.label}
@@ -107,25 +128,31 @@ export function SettingsPage() {
       </div>
 
       <div className="settings-body">
-        {tab === "me" ? (
+        {!can(role, activeMeta.capability) ? (
+          <AccessDenied capability={activeMeta.capability} role={role} />
+        ) : null}
+        {activeTab === "me" && can(role, "nav.profile") ? (
           <MyProfileTab
             key={`me-${settings.updatedAt ?? "default"}`}
             settings={settings}
           />
         ) : null}
-        {tab === "business" ? (
+        {activeTab === "business" && can(role, "settings.business") ? (
           <BusinessTab
             key={`business-${settings.updatedAt ?? "default"}`}
             settings={settings}
           />
         ) : null}
-        {tab === "payments" ? (
+        {activeTab === "payments" && can(role, "settings.payments") ? (
           <PaymentsTab
             key={`payments-${settings.updatedAt ?? "default"}`}
             settings={settings}
           />
         ) : null}
-        {tab === "integrations" ? <IntegrationsTab key="integrations" /> : null}
+        {activeTab === "integrations" &&
+        can(role, "settings.integrations") ? (
+          <IntegrationsTab key="integrations" />
+        ) : null}
       </div>
     </div>
   );

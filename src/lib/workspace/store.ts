@@ -79,6 +79,10 @@ import {
   siteFromRow,
   siteToRow,
 } from "@/lib/workspace/mappers";
+import {
+  parseMembershipRole,
+  type MembershipRole,
+} from "@/lib/permissions";
 
 export type WorkspaceState = {
   ready: boolean;
@@ -89,6 +93,8 @@ export type WorkspaceState = {
   orgSlug: string | null;
   userId: string | null;
   userEmail: string | null;
+  /** Live membership role from `organization_members.role`. */
+  membershipRole: MembershipRole | null;
   customers: Customer[];
   members: TeamMember[];
   crews: Crew[];
@@ -109,6 +115,7 @@ const EMPTY: WorkspaceState = {
   orgSlug: null,
   userId: null,
   userEmail: null,
+  membershipRole: null,
   customers: [],
   members: [],
   crews: [],
@@ -155,6 +162,20 @@ function requireOrg(): string {
 function client(): SupabaseClient {
   if (!supabaseRef) supabaseRef = createClient();
   return supabaseRef;
+}
+
+async function loadMembershipRole(
+  orgId: string,
+  userId: string,
+): Promise<MembershipRole | null> {
+  const { data, error } = await client()
+    .from("organization_members")
+    .select("role")
+    .eq("organization_id", orgId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw error;
+  return parseMembershipRole((data as { role?: string } | null)?.role);
 }
 
 async function loadDomain(orgId: string) {
@@ -563,10 +584,30 @@ async function ensureDayOfBoardJobs(
   return [...existing, ...added];
 }
 
+function readDemoMembershipRole(): MembershipRole | null {
+  if (typeof window === "undefined") return null;
+  return parseMembershipRole(
+    window.localStorage.getItem("proflow.demo.membershipRole"),
+  );
+}
+
+/** Local-preview / walkthrough helper — does not write to Postgres. */
+export function setDemoMembershipRole(role: MembershipRole | null) {
+  if (typeof window !== "undefined") {
+    if (role) {
+      window.localStorage.setItem("proflow.demo.membershipRole", role);
+    } else {
+      window.localStorage.removeItem("proflow.demo.membershipRole");
+    }
+  }
+  setState({ membershipRole: role ?? (state.orgId ? state.membershipRole : "owner") });
+}
+
 function activateLocalPreview(error: string | null = null) {
   // Preserve in-memory mutations if the dispatcher already touched the board
   // before auth/org finished booting.
   const keep = Boolean(state.updatedAt);
+  const demoRole = readDemoMembershipRole();
 
   setState({
     ready: true,
@@ -577,6 +618,8 @@ function activateLocalPreview(error: string | null = null) {
     orgSlug: null,
     userId: null,
     userEmail: null,
+    // Local preview defaults to owner; demo screenshots can flip via setDemoMembershipRole.
+    membershipRole: demoRole ?? "owner",
     customers: keep ? state.customers : DEFAULT_CUSTOMERS,
     members: keep ? state.members : DEFAULT_MEMBERS,
     crews: keep ? state.crews : DEFAULT_CREWS,
@@ -754,6 +797,8 @@ export async function ensureWorkspace(
         };
       }
 
+      const membershipRole = await loadMembershipRole(organizationId, user.id);
+
       setState({
         ready: true,
         loading: false,
@@ -763,6 +808,7 @@ export async function ensureWorkspace(
         orgSlug: domain.orgSlug,
         userId: user.id,
         userEmail: user.email ?? null,
+        membershipRole,
         customers: domain.customers,
         members: domain.members,
         crews: domain.crews,

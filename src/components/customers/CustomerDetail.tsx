@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useMemo, useState, useSyncExternalStore, useTransition } from "react";
+import { useCan } from "@/components/auth/RoleGate";
 import { SiteEditorDialog } from "@/components/customers/SiteEditorDialog";
 import {
   archiveCustomer,
@@ -75,6 +76,8 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
   const [isPending, startTransition] = useTransition();
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingSiteId, setEditingSiteId] = useState<string | null>(null);
+  const canArchive = useCan("action.archiveCustomers");
+  const canSeeMoney = useCan("action.invoiceMoney");
 
   if (!customer) {
     return (
@@ -217,31 +220,41 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
           ) : null}
         </div>
         <div className="hero-actions">
-          <Link href={`/customers/${customer.id}/edit`} className="btn btn-ghost">
-            Edit
-          </Link>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => {
-              archiveCustomer(customer.id, !customer.archived);
-              flash(customer.archived ? "Customer restored" : "Customer archived");
-            }}
-          >
-            {customer.archived ? "Unarchive" : "Archive"}
-          </button>
+          {canArchive ? (
+            <Link href={`/customers/${customer.id}/edit`} className="btn btn-ghost">
+              Edit
+            </Link>
+          ) : null}
+          {canArchive ? (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => {
+                archiveCustomer(customer.id, !customer.archived);
+                flash(customer.archived ? "Customer restored" : "Customer archived");
+              }}
+            >
+              {customer.archived ? "Unarchive" : "Archive"}
+            </button>
+          ) : (
+            <span className="edit-pill" title="Office and above can archive customers">
+              View only
+            </span>
+          )}
         </div>
       </section>
 
       <section className="panel settings-panel summary-grid">
-        <div>
-          <p className="field-label">Balance</p>
-          <p className="summary-value">
-            {customer.unpaidCents > 0
-              ? `Unpaid ${formatMoney(customer.unpaidCents)}`
-              : "Nothing unpaid"}
-          </p>
-        </div>
+        {canSeeMoney ? (
+          <div>
+            <p className="field-label">Balance</p>
+            <p className="summary-value">
+              {customer.unpaidCents > 0
+                ? `Unpaid ${formatMoney(customer.unpaidCents)}`
+                : "Nothing unpaid"}
+            </p>
+          </div>
+        ) : null}
         <div>
           <p className="field-label">Next visit</p>
           <p className="summary-value">{formatShortDate(customer.nextVisitAt)}</p>

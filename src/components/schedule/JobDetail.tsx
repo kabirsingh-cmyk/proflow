@@ -90,6 +90,7 @@ import {
   LiveEtaBadge,
 } from "@/components/schedule/EnRouteEtaTracker";
 import { VisitChecklistsPanel } from "@/components/checklists/VisitChecklistsPanel";
+import { useCan } from "@/components/auth/RoleGate";
 import { PriceBookPicker } from "@/components/price-book/PriceBookPicker";
 import {
   attachedChecklistsReady,
@@ -154,6 +155,9 @@ export function JobDetail({ jobId }: Props) {
   const [photosOpen, setPhotosOpen] = useState<"before" | "after" | null>(
     "before",
   );
+  const canInvoiceMoney = useCan("action.invoiceMoney");
+  const canCompleteInvoice = useCan("action.completeVisitInvoice");
+  const canEditPriceBook = useCan("action.editPriceBook");
 
   const job = useMemo(
     () => schedule.jobs.find((item) => item.id === jobId),
@@ -384,7 +388,7 @@ export function JobDetail({ jobId }: Props) {
     setCompleteOpen(false);
     setPartsDraft(emptyPartsDraft());
 
-    if (job.kind === "job" && job.customerId) {
+    if (job.kind === "job" && job.customerId && canCompleteInvoice) {
       const result = createOrOpenInvoiceForJob(job.id, { partLines });
       if (result.ok) {
         flash(
@@ -401,13 +405,21 @@ export function JobDetail({ jobId }: Props) {
 
     flash(
       partLines?.length
-        ? "Visit completed · parts consumed."
-        : "Visit completed.",
+        ? canCompleteInvoice
+          ? "Visit completed · parts consumed."
+          : "Visit completed · parts consumed. Office will invoice."
+        : canCompleteInvoice
+          ? "Visit completed."
+          : "Visit completed. Office handles the invoice.",
     );
   }
 
   function openLinkedInvoice() {
     if (!job) return;
+    if (!canInvoiceMoney) {
+      flash("Invoices are office-only — ask dispatch to bill this visit.");
+      return;
+    }
     const result = createOrOpenInvoiceForJob(job.id);
     if (!result.ok) {
       flash(result.reason || "Cannot invoice this visit.");
@@ -562,7 +574,8 @@ export function JobDetail({ jobId }: Props) {
       : undefined) ||
     invoices.invoices.find((item) => item.jobId === job.id) ||
     null;
-  const canInvoice = job.kind === "job" && Boolean(job.customerId);
+  const canInvoice =
+    canInvoiceMoney && job.kind === "job" && Boolean(job.customerId);
 
   const etaLabel = formatLiveEta(job);
   const isEnRoute = job.status === "en_route";
@@ -1074,7 +1087,7 @@ export function JobDetail({ jobId }: Props) {
             ) : null}
           </section>
 
-          {job.kind === "job" ? (
+          {job.kind === "job" && canEditPriceBook ? (
             <section className="panel settings-panel visit-dense-panel">
               <header className="panel-head panel-head-spread">
                 <div>
@@ -1166,7 +1179,14 @@ export function JobDetail({ jobId }: Props) {
               actorName={assignee?.fullName || "Office"}
               actorRole={assignee ? "tech" : "office"}
               onFlash={flash}
-              onInvoice={(invoiceId) => router.push(`/invoices/${invoiceId}`)}
+              onInvoice={
+                canInvoiceMoney
+                  ? (invoiceId) => router.push(`/invoices/${invoiceId}`)
+                  : () =>
+                      flash(
+                        "Invoices are office-only — ask dispatch to bill parts.",
+                      )
+              }
             />
           ) : null}
 
@@ -1469,7 +1489,9 @@ export function JobDetail({ jobId }: Props) {
               className="btn btn-primary visit-cta-main"
               onClick={confirmComplete}
             >
-              {canInvoice ? "Complete & open invoice" : "Complete visit"}
+              {canCompleteInvoice && canInvoice
+                ? "Complete & open invoice"
+                : "Complete visit"}
             </button>
           </div>
         </div>
