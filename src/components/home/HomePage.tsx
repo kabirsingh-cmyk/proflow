@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useSyncExternalStore } from "react";
 import { displayName, siteLabel } from "@/lib/customers";
+import { can } from "@/lib/permissions";
 import {
   STATUS_LABELS,
   filterJobs,
@@ -100,10 +101,15 @@ export function HomePage() {
   );
 
   const orgLabel = workspace.orgName?.trim();
+  const role = workspace.membershipRole;
   const greeting = greetingForHour(hour);
   const headline = pulseHeadline(counts);
   const dispatchHref = `/schedule?view=dispatch&date=${today}`;
   const dayHref = `/schedule?date=${today}`;
+  const canDispatch = can(role, "nav.dispatch");
+  const showAssessments = can(role, "nav.assessments");
+  const showQuotes = can(role, "nav.quotes");
+  const showInvoices = can(role, "nav.invoices");
 
   return (
     <div className="home-page is-ready">
@@ -118,14 +124,24 @@ export function HomePage() {
           </h1>
           <p className="home-headline">{headline}</p>
           <p className="page-lede home-lede">
-            {formatDayHeading(today)} — today&apos;s dispatch pulse, without the
-            dashboard noise.
+            {formatDayHeading(today)} — today&apos;s{" "}
+            {canDispatch ? "dispatch pulse" : "job loop"}, without the dashboard
+            noise.
           </p>
           <div className="hero-actions">
-            <Link href={dispatchHref} className="btn btn-primary">
-              Open dispatch
-            </Link>
-            <Link href={dayHref} className="btn btn-ghost">
+            {canDispatch ? (
+              <Link href={dispatchHref} className="btn btn-primary">
+                Open dispatch
+              </Link>
+            ) : (
+              <Link href="/jobs" className="btn btn-primary">
+                My jobs
+              </Link>
+            )}
+            <Link
+              href={dayHref}
+              className={canDispatch ? "btn btn-ghost" : "btn btn-ghost"}
+            >
               Day board
             </Link>
           </div>
@@ -193,18 +209,35 @@ export function HomePage() {
           <span>Jobs</span>
           <em>All work</em>
         </Link>
-        <Link href="/assessments" className="home-jump-link">
-          <span>Assessments</span>
-          <em>Visits</em>
-        </Link>
-        <Link href="/quotes" className="home-jump-link">
-          <span>Quotes</span>
-          <em>Pipeline</em>
-        </Link>
-        <Link href="/invoices" className="home-jump-link">
-          <span>Invoices</span>
-          <em>AR</em>
-        </Link>
+        {showAssessments ? (
+          <Link href="/assessments" className="home-jump-link">
+            <span>Assessments</span>
+            <em>Visits</em>
+          </Link>
+        ) : null}
+        {showQuotes ? (
+          <Link href="/quotes" className="home-jump-link">
+            <span>Quotes</span>
+            <em>Pipeline</em>
+          </Link>
+        ) : null}
+        {showInvoices ? (
+          <Link href="/invoices" className="home-jump-link">
+            <span>Invoices</span>
+            <em>AR</em>
+          </Link>
+        ) : (
+          <>
+            <Link href="/parts-requests" className="home-jump-link">
+              <span>Parts queue</span>
+              <em>Shop</em>
+            </Link>
+            <Link href="/checklists" className="home-jump-link">
+              <span>Checklists</span>
+              <em>Forms</em>
+            </Link>
+          </>
+        )}
       </nav>
     </div>
   );
