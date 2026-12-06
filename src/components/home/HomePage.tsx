@@ -110,6 +110,7 @@ export function HomePage() {
   const canDispatch = can(role, "nav.dispatch");
   const showAssessments = can(role, "nav.assessments");
   const showQuotes = can(role, "nav.quotes");
+  const showSales = can(role, "nav.sales");
   const showInvoices = can(role, "nav.invoices");
   const readyInvoice = useMemo(
     () => readyToInvoiceSummary(workspace.invoices, workspace.customers),
@@ -232,6 +233,12 @@ export function HomePage() {
           <span>Jobs</span>
           <em>All work</em>
         </Link>
+        {showSales ? (
+          <Link href="/sales" className="home-jump-link">
+            <span>Sales board</span>
+            <em>Kanban</em>
+          </Link>
+        ) : null}
         {showAssessments ? (
           <Link href="/assessments" className="home-jump-link">
             <span>Assessments</span>

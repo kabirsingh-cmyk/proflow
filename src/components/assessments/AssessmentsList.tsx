@@ -128,6 +128,9 @@ export function AssessmentsList() {
           </p>
         </div>
         <div className="hero-actions">
+          <Link href="/sales?board=assessments" className="btn btn-ghost">
+            Board view
+          </Link>
           <Link href="/assessments/new" className="btn btn-primary">
             + Add
           </Link>

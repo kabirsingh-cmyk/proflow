@@ -155,6 +155,13 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       items: [
         {
           kind: "link",
+          href: "/sales",
+          label: "Sales board",
+          capability: "nav.sales",
+          match: (path) => path.startsWith("/sales"),
+        },
+        {
+          kind: "link",
           href: "/assessments",
           label: "Assessments",
           capability: "nav.assessments",
@@ -282,25 +289,27 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               : "Schedule"
             : pathname.startsWith("/jobs")
               ? "Jobs"
-              : pathname.startsWith("/assessments")
-                ? "Assessments"
-                : pathname.startsWith("/quotes")
-                  ? "Quotes"
-                  : pathname.startsWith("/invoices/batch")
-                    ? "Ready to Invoice"
-                    : pathname.startsWith("/invoices")
-                      ? "Invoices"
-                      : pathname.startsWith("/inventory")
-                        ? "Inventory"
-                        : pathname.startsWith("/parts-requests")
-                          ? "Parts queue"
-                          : pathname.startsWith("/checklists")
-                            ? "Checklists"
-                            : pathname.startsWith("/price-book")
-                              ? "Price book"
-                              : pathname.startsWith("/timesheets")
-                                ? "Timesheets"
-                                : "Profile & settings";
+              : pathname.startsWith("/sales")
+                ? "Sales board"
+                : pathname.startsWith("/assessments")
+                  ? "Assessments"
+                  : pathname.startsWith("/quotes")
+                    ? "Quotes"
+                    : pathname.startsWith("/invoices/batch")
+                      ? "Ready to Invoice"
+                      : pathname.startsWith("/invoices")
+                        ? "Invoices"
+                        : pathname.startsWith("/inventory")
+                          ? "Inventory"
+                          : pathname.startsWith("/parts-requests")
+                            ? "Parts queue"
+                            : pathname.startsWith("/checklists")
+                              ? "Checklists"
+                              : pathname.startsWith("/price-book")
+                                ? "Price book"
+                                : pathname.startsWith("/timesheets")
+                                  ? "Timesheets"
+                                  : "Profile & settings";
 
   const topbarChip = isHome
     ? can(role, "nav.dispatch")
@@ -318,25 +327,27 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               : "Board"
             : pathname.startsWith("/jobs")
               ? "Ops"
-              : pathname.startsWith("/assessments")
-                ? "Visits"
-                : pathname.startsWith("/quotes")
-                  ? "Quotes"
-                  : pathname.startsWith("/invoices/batch")
-                    ? "Batch"
-                    : pathname.startsWith("/invoices")
-                      ? "AR"
-                      : pathname.startsWith("/inventory")
-                        ? "Stock"
-                        : pathname.startsWith("/parts-requests")
-                          ? "Shop"
-                          : pathname.startsWith("/checklists")
-                            ? "Forms"
-                            : pathname.startsWith("/price-book")
-                              ? "Rates"
-                              : pathname.startsWith("/timesheets")
-                                ? "Costing"
-                                : "Settings";
+              : pathname.startsWith("/sales")
+                ? "Kanban"
+                : pathname.startsWith("/assessments")
+                  ? "Visits"
+                  : pathname.startsWith("/quotes")
+                    ? "Quotes"
+                    : pathname.startsWith("/invoices/batch")
+                      ? "Batch"
+                      : pathname.startsWith("/invoices")
+                        ? "AR"
+                        : pathname.startsWith("/inventory")
+                          ? "Stock"
+                          : pathname.startsWith("/parts-requests")
+                            ? "Shop"
+                            : pathname.startsWith("/checklists")
+                              ? "Forms"
+                              : pathname.startsWith("/price-book")
+                                ? "Rates"
+                                : pathname.startsWith("/timesheets")
+                                  ? "Costing"
+                                  : "Settings";
 
   function renderItem(item: NavItem) {
     if (item.kind === "action") {
