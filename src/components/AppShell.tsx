@@ -301,7 +301,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                               : "Profile & settings";
 
   const topbarChip = isHome
-    ? "Dispatch pulse"
+    ? can(role, "nav.dispatch")
+      ? "Dispatch pulse"
+      : "Day pulse"
     : pathname.startsWith("/help")
       ? "Docs"
       : pathname.startsWith("/customers")
