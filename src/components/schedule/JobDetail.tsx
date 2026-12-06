@@ -1103,7 +1103,7 @@ export function JobDetail({ jobId }: Props) {
 
           {job.kind === "job" ? (
             <RecurringSchedulePanel
-              key={`${job.id}:${job.recurrence}:${job.recurrenceEndDate || ""}:${job.visitBillingMode || "per_visit"}`}
+              key={job.id}
               job={job}
               canEdit={canEditSchedule && !isDone}
               onFlash={flash}

@@ -38,16 +38,24 @@ const CADENCE_OPTIONS: RecurrenceKind[] = [
 const BILLING_OPTIONS: VisitBillingMode[] = ["per_visit", "manual"];
 
 export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
-  // Parent remounts via key when persisted cadence fields change.
   const [frequency, setFrequency] = useState<RecurrenceKind>(job.recurrence);
   const [endDate, setEndDate] = useState(job.recurrenceEndDate || "");
   const [billingMode, setBillingMode] = useState<VisitBillingMode>(
     job.visitBillingMode || "per_visit",
   );
   const [busy, setBusy] = useState(false);
+  /** Bump after writes so upcoming re-reads the workspace snapshot. */
+  const [listEpoch, setListEpoch] = useState(0);
 
-  const seriesId = job.seriesId || (isRecurringCadence(job.recurrence) ? job.id : null);
-  const upcoming = upcomingSeriesJobs(seriesId);
+  const seriesId =
+    job.seriesId || (isRecurringCadence(job.recurrence) ? job.id : null);
+  // listEpoch is intentional — forces a fresh store read after Save/Generate.
+  void listEpoch;
+  const upcoming = upcomingSeriesJobs(
+    job.seriesId ||
+      (isRecurringCadence(frequency) ? job.id : null) ||
+      seriesId,
+  );
 
   const previewCount = isRecurringCadence(frequency)
     ? previewSeriesCount(job.date, frequency, endDate || null)
@@ -66,6 +74,7 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
       { rebuild },
     );
     setBusy(false);
+    setListEpoch((n) => n + 1);
     if (!result.ok) {
       onFlash(result.reason || "Could not update schedule");
       setFrequency(job.recurrence);
@@ -77,21 +86,21 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
       onFlash(result.reason || "Schedule cleared to one-off.");
       return;
     }
+    const nextCount = upcomingSeriesJobs(result.seriesId).length;
     onFlash(
       result.created.length
         ? `Schedule saved · ${result.created.length} upcoming visit${
             result.created.length === 1 ? "" : "s"
           } on the board`
-        : `Schedule saved · ${upcoming.length || previewCount} visit${
-            (upcoming.length || previewCount) === 1 ? "" : "s"
-          } already planned`,
+        : `Schedule saved · ${nextCount} visit${
+            nextCount === 1 ? "" : "s"
+          } on the board`,
     );
   }
 
   function generateOnly() {
     if (!canEdit) return;
     setBusy(true);
-    // Persist cadence first if dirty.
     updateSeriesSchedule(
       job.id,
       {
@@ -103,6 +112,7 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
     );
     const result = generateUpcomingVisits(job.id, { rebuildScheduled: false });
     setBusy(false);
+    setListEpoch((n) => n + 1);
     if (!result.ok) {
       onFlash(result.reason || "Could not generate visits");
       return;
@@ -125,6 +135,11 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
     saveSchedule(true);
   }
 
+  const showUpcomingBlock =
+    isRecurringCadence(frequency) ||
+    isRecurringCadence(job.recurrence) ||
+    upcoming.length > 0;
+
   return (
     <section className="panel settings-panel visit-dense-panel recurring-schedule-panel">
       <header className="panel-head panel-head-spread">
@@ -132,7 +147,7 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
           <p className="section-kicker">Recurring</p>
           <h2 className="panel-title">Visit schedule</h2>
         </div>
-        {seriesId ? (
+        {seriesId || upcoming.length ? (
           <span className="job-billing-chip billing-series">Series</span>
         ) : null}
       </header>
@@ -168,8 +183,8 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
               onChange={(event) => setEndDate(event.target.value)}
             />
             <span className="field-hint">
-              Blank = generate up to one year from the first visit (
-              {previewCount} upcoming after {formatDayShort(job.date)}).
+              Leave blank for a one-year horizon · about {previewCount} visits
+              after {formatDayShort(job.date)}.
             </span>
           </label>
 
@@ -248,15 +263,13 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
         </p>
       )}
 
-      {isRecurringCadence(job.recurrence) || upcoming.length ? (
-        <div className="recurring-upcoming">
-          <p className="field-label">Upcoming on Schedule</p>
-          {upcoming.length === 0 ? (
-            <p className="field-hint">
-              No future visits yet
-              {canEdit ? " — Generate upcoming to fill the board." : "."}
-            </p>
-          ) : (
+      {showUpcomingBlock ? (
+        <div className="recurring-upcoming" aria-live="polite">
+          <p className="field-label">
+            Upcoming on Schedule
+            {upcoming.length > 0 ? ` · ${upcoming.length}` : ""}
+          </p>
+          {upcoming.length > 0 ? (
             <ul className="recurring-upcoming-list">
               {upcoming.slice(0, 12).map((visit) => (
                 <li key={visit.id}>
@@ -270,6 +283,11 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
                 </li>
               ))}
             </ul>
+          ) : (
+            <p className="field-hint recurring-upcoming-empty">
+              No future visits on the board yet
+              {canEdit ? " — Save schedule or Generate upcoming." : "."}
+            </p>
           )}
           {upcoming.length > 12 ? (
             <p className="field-hint">
