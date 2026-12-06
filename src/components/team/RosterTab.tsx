@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useCan } from "@/components/auth/RoleGate";
+import { InvitePokePanel } from "@/components/team/InvitePokePanel";
 import {
   crewsForMember,
   filterMembers,
   memberDisplayName,
-  resendInvite,
   revokeInvite,
   roleLabel,
   roleOf,
@@ -27,6 +27,7 @@ export function RosterTab({ state }: { state: TeamState }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<MemberFilter>("active");
   const [toast, setToast] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const canInvite = useCan("action.inviteMembers");
 
   const pending = useMemo(
@@ -51,59 +52,65 @@ export function RosterTab({ state }: { state: TeamState }) {
         <section className="panel settings-panel" aria-label="Pending invites">
           <div className="panel-head">
             <h2>Pending invites</h2>
-            <p>Waiting to accept — resend or revoke without leaving the roster.</p>
+            <p>
+              Waiting to accept — copy the link or email-poke without leaving
+              the roster. Live Resend is deferred.
+            </p>
           </div>
           <ul className="pending-invite-grid">
-            {pending.map((member) => (
-              <li key={member.id} className="pending-invite-card">
-                <div>
-                  <p className="customer-name">{memberDisplayName(member)}</p>
-                  <p className="customer-meta">
-                    {member.email} · {roleLabel(member.roleId)}
-                  </p>
-                </div>
-                <div className="pending-invite-actions">
-                  <span className="status-badge status-pending">Pending</span>
-                  {canInvite ? (
-                  <button
-                    type="button"
-                    className="text-link"
-                    onClick={() => {
-                      void resendInvite(member.id).then((result) => {
-                        if (result.inviteUrl) {
-                          void navigator.clipboard
-                            .writeText(result.inviteUrl)
-                            .then(
-                              () => flash("Invite link copied"),
-                              () => flash("Invite refreshed — copy from invite form"),
-                            );
-                        } else {
-                          flash(result.error || "Could not refresh invite");
-                        }
-                      });
-                    }}
-                  >
-                    Resend
-                  </button>
+            {pending.map((member) => {
+              const isOpen = expandedId === member.id;
+              return (
+                <li key={member.id} className="pending-invite-card">
+                  <div className="pending-invite-card-top">
+                    <div>
+                      <p className="customer-name">
+                        {memberDisplayName(member)}
+                      </p>
+                      <p className="customer-meta">
+                        {member.email} · {roleLabel(member.roleId)}
+                      </p>
+                    </div>
+                    <div className="pending-invite-actions">
+                      <span className="status-badge status-pending">
+                        Pending
+                      </span>
+                      {canInvite ? (
+                        <button
+                          type="button"
+                          className="text-link"
+                          aria-expanded={isOpen}
+                          onClick={() =>
+                            setExpandedId(isOpen ? null : member.id)
+                          }
+                        >
+                          {isOpen ? "Hide poke" : "Copy / poke"}
+                        </button>
+                      ) : null}
+                      <Link
+                        href={`/team/members/${member.id}`}
+                        className="text-link"
+                      >
+                        Open
+                      </Link>
+                    </div>
+                  </div>
+                  {canInvite && isOpen ? (
+                    <InvitePokePanel
+                      member={member}
+                      compact
+                      onToast={flash}
+                      onRevoke={() => {
+                        if (!window.confirm("Revoke this invitation?")) return;
+                        revokeInvite(member.id);
+                        setExpandedId(null);
+                        flash("Invite revoked");
+                      }}
+                    />
                   ) : null}
-                  {canInvite ? (
-                  <button
-                    type="button"
-                    className="text-link"
-                    onClick={() => {
-                      revokeInvite(member.id);
-                      flash("Invite revoked");
-                    }}
-                  >
-                    Revoke
-                  </button>
-                  ) : null}
-                  <Link href={`/team/members/${member.id}`} className="text-link">
-                    Open
-                  </Link>
-                </div>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         </section>
       ) : null}
@@ -144,7 +151,10 @@ export function RosterTab({ state }: { state: TeamState }) {
           </p>
         </section>
       ) : (
-        <section className="panel settings-panel customer-list" aria-label="Team roster">
+        <section
+          className="panel settings-panel customer-list"
+          aria-label="Team roster"
+        >
           <p className="list-count">
             {visible.length} member{visible.length === 1 ? "" : "s"}
           </p>
@@ -163,7 +173,9 @@ export function RosterTab({ state }: { state: TeamState }) {
                         <span className="customer-name">
                           {memberDisplayName(member)}
                         </span>
-                        <span className={`status-badge status-${member.status}`}>
+                        <span
+                          className={`status-badge status-${member.status}`}
+                        >
                           {statusLabel(member.status)}
                           {member.roleId === "owner" ? " · Locked" : ""}
                         </span>

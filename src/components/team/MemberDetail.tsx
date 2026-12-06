@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
 import { useCan } from "@/components/auth/RoleGate";
+import { InvitePokePanel } from "@/components/team/InvitePokePanel";
 import {
   activityKindLabel,
   CONTACT_PREF_LABELS,
@@ -21,7 +22,6 @@ import {
   PAY_TYPE_LABELS,
   PERMISSION_GROUP_LABELS,
   removeMember,
-  resendInvite,
   revokeInvite,
   roleLabel,
   roleOf,
@@ -146,45 +146,17 @@ export function MemberDetail({ memberId }: { memberId: string }) {
             </Link>
           ) : null}
           {member.status === "pending" && canInvite ? (
-            <>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                disabled={isPending}
-                onClick={() => {
-                  startTransition(async () => {
-                    const result = await resendInvite(member.id);
-                    if (result.inviteUrl) {
-                      try {
-                        await navigator.clipboard.writeText(result.inviteUrl);
-                        flash("Invite link copied");
-                      } catch {
-                        flash("Invite refreshed — copy from invite form");
-                      }
-                    } else {
-                      flash(result.error || "Could not refresh invite");
-                    }
-                  });
-                }}
-              >
-                Resend invite
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost danger-text"
-                disabled={isPending}
-                onClick={() => {
-                  if (!window.confirm("Revoke this invitation?")) return;
-                  startTransition(() => {
-                    revokeInvite(member.id);
-                    flash("Invite revoked");
-                    router.push("/team");
-                  });
-                }}
-              >
-                Revoke invite
-              </button>
-            </>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => {
+                document
+                  .getElementById("invite-poke-panel")
+                  ?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }}
+            >
+              Copy / poke invite
+            </button>
           ) : null}
           {!isOwner && member.status === "active" && canManageTeam ? (
             <button
@@ -227,14 +199,32 @@ export function MemberDetail({ memberId }: { memberId: string }) {
       </section>
 
       {member.status === "pending" ? (
-        <section className="panel settings-panel member-pending-banner">
-          <div className="panel-head">
-            <h2>Pending invitation</h2>
-            <p>
-              Invited {formatShortDate(member.invitedAt)}. They still need to
-              accept and finish phone, home address, and photo.
-            </p>
-          </div>
+        <section
+          id="invite-poke-panel"
+          className="panel settings-panel member-pending-banner"
+        >
+          {canInvite ? (
+            <InvitePokePanel
+              member={member}
+              onToast={flash}
+              onRevoke={() => {
+                if (!window.confirm("Revoke this invitation?")) return;
+                startTransition(() => {
+                  revokeInvite(member.id);
+                  flash("Invite revoked");
+                  router.push("/team");
+                });
+              }}
+            />
+          ) : (
+            <div className="panel-head">
+              <h2>Pending invitation</h2>
+              <p>
+                Invited {formatShortDate(member.invitedAt)}. They still need to
+                accept and finish phone, home address, and photo.
+              </p>
+            </div>
+          )}
         </section>
       ) : null}
 

@@ -1,8 +1,10 @@
 "use client";
 
 import { FormEvent, useState, useTransition } from "react";
+import { InvitePokePanel } from "@/components/team/InvitePokePanel";
 import {
   BUILT_IN_ROLES,
+  emptyMember,
   inviteMember,
   type BuiltInRoleId,
   type Crew,
@@ -22,7 +24,9 @@ export function InviteMemberForm({
   const [error, setError] = useState<string | null>(null);
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const [membershipRole, setMembershipRole] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [expiresAt, setExpiresAt] = useState<string | null>(null);
+  const [memberId, setMemberId] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const inviteRoles = BUILT_IN_ROLES.filter((role) => role.id !== "owner");
@@ -42,7 +46,6 @@ export function InviteMemberForm({
       return;
     }
     setError(null);
-    setCopied(false);
     startTransition(async () => {
       const result = await inviteMember({
         email,
@@ -56,54 +59,73 @@ export function InviteMemberForm({
       }
       setMembershipRole(result.membershipRole);
       setInviteUrl(result.inviteUrl);
+      setExpiresAt(result.expiresAt);
+      const pending = result.state.members.find(
+        (item) =>
+          item.status === "pending" &&
+          item.email === email.trim().toLowerCase(),
+      );
+      setMemberId(pending?.id ?? null);
       if (result.error) setError(result.error);
     });
   }
 
-  async function copyLink() {
-    if (!inviteUrl) return;
-    try {
-      await navigator.clipboard.writeText(inviteUrl);
-      setCopied(true);
-    } catch {
-      setError("Could not copy — select the link and copy manually.");
-    }
-  }
-
-  if (inviteUrl) {
+  if (inviteUrl && memberId) {
+    const pokeMember = emptyMember({
+      id: memberId,
+      email: email.trim().toLowerCase(),
+      fullName: fullName.trim(),
+      roleId,
+      status: "pending",
+      crewIds,
+      invitedAt: new Date().toISOString(),
+    });
     return (
       <div className="modal-backdrop" role="presentation" onClick={onClose}>
         <div
-          className="modal-panel"
+          className="modal-panel invite-ready-modal"
           role="dialog"
           aria-modal="true"
           aria-labelledby="invite-title"
           onClick={(event) => event.stopPropagation()}
         >
+          {toast ? <div className="toast">{toast}</div> : null}
           <div className="panel-head panel-head-spread">
             <div>
               <h2 id="invite-title">Invite ready</h2>
               <p>
                 Auth invite created
-                {membershipRole ? ` as ${membershipRole}` : ""}. Share this
-                link — they sign up with {email.trim().toLowerCase()} and join
-                with that membership role. Live email send is deferred.
+                {membershipRole ? ` as ${membershipRole}` : ""}. Share the link
+                or open an email draft — live Resend send is deferred.
               </p>
             </div>
             <button type="button" className="btn btn-ghost" onClick={onClose}>
               Close
             </button>
           </div>
-          <label className="field">
-            <span className="field-label">Invite link</span>
-            <input className="field-control" readOnly value={inviteUrl} />
-          </label>
-          {error ? <p className="form-error">{error}</p> : null}
-          <div className="hero-actions">
-            <button type="button" className="btn btn-primary" onClick={copyLink}>
-              {copied ? "Copied" : "Copy link"}
-            </button>
-            <button type="button" className="btn btn-ghost" onClick={onClose}>
+          <InvitePokePanel
+            member={pokeMember}
+            initialInviteUrl={inviteUrl}
+            initialMembershipRole={membershipRole}
+            initialExpiresAt={expiresAt}
+            onToast={(message) => {
+              setToast(message);
+              window.setTimeout(() => setToast(null), 2200);
+            }}
+          />
+          {error ? (
+            <p
+              className={
+                /demo link|deferred|supabase workspace/i.test(error)
+                  ? "field-hint"
+                  : "form-error"
+              }
+            >
+              {error}
+            </p>
+          ) : null}
+          <div className="hero-actions" style={{ marginTop: "1rem" }}>
+            <button type="button" className="btn btn-primary" onClick={onClose}>
               Done
             </button>
           </div>
