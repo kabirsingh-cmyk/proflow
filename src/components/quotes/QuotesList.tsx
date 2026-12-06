@@ -108,6 +108,9 @@ export function QuotesList() {
           </p>
         </div>
         <div className="hero-actions">
+          <Link href="/sales?board=quotes" className="btn btn-ghost">
+            Board view
+          </Link>
           <Link href="/quotes/new" className="btn btn-primary">
             New quote
           </Link>

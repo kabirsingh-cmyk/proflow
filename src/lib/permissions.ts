@@ -28,6 +28,7 @@ export type Capability =
   | "nav.jobs"
   | "nav.assessments"
   | "nav.quotes"
+  | "nav.sales"
   | "nav.invoices"
   | "nav.inventory"
   | "nav.parts"
@@ -58,6 +59,7 @@ const ALL: Capability[] = [
   "nav.jobs",
   "nav.assessments",
   "nav.quotes",
+  "nav.sales",
   "nav.invoices",
   "nav.inventory",
   "nav.parts",
@@ -158,6 +160,7 @@ export function capabilityForPath(pathname: string): Capability | null {
   if (pathname.startsWith("/jobs")) return "nav.jobs";
   if (pathname.startsWith("/assessments")) return "nav.assessments";
   if (pathname.startsWith("/quotes")) return "nav.quotes";
+  if (pathname.startsWith("/sales")) return "nav.sales";
   if (pathname.startsWith("/invoices")) return "nav.invoices";
   if (pathname.startsWith("/inventory")) return "nav.inventory";
   if (pathname.startsWith("/parts-requests")) return "nav.parts";
@@ -186,6 +189,7 @@ export function deniedCopy(capability: Capability): {
       };
     case "nav.quotes":
     case "nav.assessments":
+    case "nav.sales":
       return {
         title: "Sales pipeline is office-only",
         body: "Assessments and quotes stay with dispatch / office — ask them to send you the job.",
