@@ -20,6 +20,7 @@ import {
   formatTaxRate,
   getInvoicesSnapshot,
   getServerInvoicesSnapshot,
+  invoiceDeliveryInfo,
   invoiceSubtotalCents,
   invoiceTaxCents,
   invoiceTotalCents,
@@ -119,6 +120,7 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
   const subtotal = invoiceSubtotalCents(currentInvoice);
   const tax = invoiceTaxCents(currentInvoice);
   const total = invoiceTotalCents(currentInvoice);
+  const delivery = invoiceDeliveryInfo(customer);
 
   function flash(message: string) {
     if (toastTimerRef.current != null) {
@@ -183,6 +185,15 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
             <span className={`status-badge status-invoice-${status}`}>
               {statusLabel(status)}
             </span>
+            {status === "draft" || status === "sent" || status === "overdue" ? (
+              <span
+                className={`batch-channel-chip${delivery.ready ? "" : " is-blocked"}`}
+              >
+                {delivery.ready
+                  ? `Send-ready ${delivery.label}`
+                  : delivery.reason ?? "Not send-ready"}
+              </span>
+            ) : null}
           </h1>
           <p className="page-lede">
             {customer ? (
@@ -198,6 +209,11 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
           </p>
         </div>
         <div className="hero-actions">
+          {status === "draft" ? (
+            <Link href="/invoices/batch" className="btn btn-ghost">
+              Batch send
+            </Link>
+          ) : null}
           {status !== "paid" && status !== "void" ? (
             <Link href={`/invoices/${invoice.id}/edit`} className="btn btn-ghost">
               Edit
@@ -207,8 +223,13 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
             <button
               type="button"
               className="btn btn-primary"
-              disabled={isPending}
+              disabled={isPending || !delivery.ready}
               onClick={() => runAction("send")}
+              title={
+                delivery.ready
+                  ? undefined
+                  : delivery.reason ?? "Add a phone or email to send"
+              }
             >
               Send invoice
             </button>

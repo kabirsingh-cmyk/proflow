@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useSyncExternalStore } from "react";
 import { displayName, siteLabel } from "@/lib/customers";
+import { formatMoney, readyToInvoiceSummary } from "@/lib/invoices";
 import { can } from "@/lib/permissions";
 import {
   STATUS_LABELS,
@@ -110,6 +111,10 @@ export function HomePage() {
   const showAssessments = can(role, "nav.assessments");
   const showQuotes = can(role, "nav.quotes");
   const showInvoices = can(role, "nav.invoices");
+  const readyInvoice = useMemo(
+    () => readyToInvoiceSummary(workspace.invoices, workspace.customers),
+    [workspace.invoices, workspace.customers],
+  );
 
   return (
     <div className="home-page is-ready">
@@ -203,6 +208,24 @@ export function HomePage() {
           </ol>
         </div>
       </section>
+
+      {showInvoices && readyInvoice.draftCount > 0 ? (
+        <Link href="/invoices/batch" className="home-ready-invoice panel">
+          <div>
+            <p className="section-kicker">Ready to Invoice</p>
+            <p className="home-ready-total">
+              {formatMoney(readyInvoice.totalCents)}
+              <span>
+                · {readyInvoice.draftCount} draft
+                {readyInvoice.draftCount === 1 ? "" : "s"} ·{" "}
+                {readyInvoice.customerCount} customer
+                {readyInvoice.customerCount === 1 ? "" : "s"}
+              </span>
+            </p>
+          </div>
+          <span className="btn btn-primary btn-tiny">Review and send</span>
+        </Link>
+      ) : null}
 
       <nav className="home-jump" aria-label="Jump into the loop">
         <Link href="/jobs" className="home-jump-link">

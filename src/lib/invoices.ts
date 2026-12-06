@@ -846,6 +846,216 @@ export function markInvoiceVoid(invoice: Invoice): Invoice {
   };
 }
 
+/** Preferred delivery channel for an invoice (text / email), with contact fallback. */
+export type InvoiceDeliveryInfo = {
+  channel: "text" | "email";
+  label: string;
+  ready: boolean;
+  recipient: string;
+  reason: string | null;
+};
+
+export function invoiceDeliveryInfo(
+  customer: Customer | null | undefined,
+): InvoiceDeliveryInfo {
+  if (!customer) {
+    return {
+      channel: "email",
+      label: "by email",
+      ready: false,
+      recipient: "",
+      reason: "Customer missing",
+    };
+  }
+
+  const phone = customer.phone.trim();
+  const email = customer.email.trim();
+  const prefersText = customer.deliveryPreference === "text";
+
+  if (prefersText) {
+    if (phone) {
+      return {
+        channel: "text",
+        label: "by text",
+        ready: true,
+        recipient: phone,
+        reason: null,
+      };
+    }
+    if (email) {
+      return {
+        channel: "email",
+        label: "by email",
+        ready: true,
+        recipient: email,
+        reason: null,
+      };
+    }
+  } else {
+    if (email) {
+      return {
+        channel: "email",
+        label: "by email",
+        ready: true,
+        recipient: email,
+        reason: null,
+      };
+    }
+    if (phone) {
+      return {
+        channel: "text",
+        label: "by text",
+        ready: true,
+        recipient: phone,
+        reason: null,
+      };
+    }
+  }
+
+  return {
+    channel: prefersText ? "text" : "email",
+    label: prefersText ? "by text" : "by email",
+    ready: false,
+    recipient: "",
+    reason: "Add a phone or email to send",
+  };
+}
+
+/** Draft invoices for active (non-archived) customers — Ready to Invoice queue. */
+export function readyToInvoiceList(
+  invoices: Invoice[],
+  customers: Customer[],
+  today = todayIsoDate(),
+): Invoice[] {
+  const customerById = new Map(customers.map((customer) => [customer.id, customer]));
+  return invoices
+    .filter((invoice) => {
+      if (effectiveStatus(invoice, today) !== "draft") return false;
+      const customer = customerById.get(invoice.customerId);
+      if (!customer || customer.archived) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const aReady = invoiceDeliveryInfo(customerById.get(a.customerId)).ready
+        ? 0
+        : 1;
+      const bReady = invoiceDeliveryInfo(customerById.get(b.customerId)).ready
+        ? 0
+        : 1;
+      if (aReady !== bReady) return aReady - bReady;
+      return a.issueDate.localeCompare(b.issueDate) || a.number - b.number;
+    });
+}
+
+export function readyToInvoiceSummary(
+  invoices: Invoice[],
+  customers: Customer[],
+  today = todayIsoDate(),
+) {
+  const ready = readyToInvoiceList(invoices, customers, today);
+  const customerIds = new Set(ready.map((invoice) => invoice.customerId));
+  const totalCents = ready.reduce(
+    (sum, invoice) => sum + invoiceTotalCents(invoice),
+    0,
+  );
+  return {
+    invoices: ready,
+    draftCount: ready.length,
+    customerCount: customerIds.size,
+    totalCents,
+  };
+}
+
+export type BatchSendOutcome = {
+  sent: Array<{
+    invoiceId: string;
+    number: number;
+    channel: "text" | "email";
+    recipient: string;
+    totalCents: number;
+  }>;
+  skipped: Array<{
+    invoiceId: string;
+    number: number;
+    reason: string;
+  }>;
+  totalCents: number;
+  sentAt: string;
+};
+
+/**
+ * Mark selected draft invoices as sent (in-app notify bus; no live SMS/email APIs).
+ * Skips archived customers and drafts with no contact.
+ */
+export function sendInvoiceBatch(
+  invoiceIds: string[],
+  customers: Customer[],
+): BatchSendOutcome {
+  const customerById = new Map(customers.map((customer) => [customer.id, customer]));
+  const { invoices } = getInvoicesSnapshot();
+  const byId = new Map(invoices.map((invoice) => [invoice.id, invoice]));
+  const sent: BatchSendOutcome["sent"] = [];
+  const skipped: BatchSendOutcome["skipped"] = [];
+  const sentAt = new Date().toISOString();
+
+  for (const id of invoiceIds) {
+    const invoice = byId.get(id);
+    if (!invoice) {
+      skipped.push({ invoiceId: id, number: 0, reason: "Invoice not found" });
+      continue;
+    }
+    if (effectiveStatus(invoice) !== "draft") {
+      skipped.push({
+        invoiceId: id,
+        number: invoice.number,
+        reason: "Already sent or closed",
+      });
+      continue;
+    }
+    const customer = customerById.get(invoice.customerId);
+    if (!customer || customer.archived) {
+      skipped.push({
+        invoiceId: id,
+        number: invoice.number,
+        reason: "Customer is archived",
+      });
+      continue;
+    }
+    const delivery = invoiceDeliveryInfo(customer);
+    if (!delivery.ready) {
+      skipped.push({
+        invoiceId: id,
+        number: invoice.number,
+        reason: delivery.reason ?? "No phone or email on file — still a draft",
+      });
+      continue;
+    }
+
+    const next = markInvoiceSent(invoice);
+    upsertInvoice(next);
+    sent.push({
+      invoiceId: next.id,
+      number: next.number,
+      channel: delivery.channel,
+      recipient: delivery.recipient,
+      totalCents: invoiceTotalCents(next),
+    });
+
+    if (next.dueDate <= todayIsoDate()) {
+      void import("@/lib/notify").then(({ notifyInvoiceDue }) =>
+        notifyInvoiceDue(next.id, { force: true }),
+      );
+    }
+  }
+
+  return {
+    sent,
+    skipped,
+    totalCents: sent.reduce((sum, row) => sum + row.totalCents, 0),
+    sentAt,
+  };
+}
+
 export type InvoiceStatusFilter =
   | "draft"
   | "sent"

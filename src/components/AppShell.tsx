@@ -286,19 +286,21 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 ? "Assessments"
                 : pathname.startsWith("/quotes")
                   ? "Quotes"
-                  : pathname.startsWith("/invoices")
-                    ? "Invoices"
-                    : pathname.startsWith("/inventory")
-                      ? "Inventory"
-                      : pathname.startsWith("/parts-requests")
-                        ? "Parts queue"
-                        : pathname.startsWith("/checklists")
-                          ? "Checklists"
-                          : pathname.startsWith("/price-book")
-                            ? "Price book"
-                            : pathname.startsWith("/timesheets")
-                              ? "Timesheets"
-                              : "Profile & settings";
+                  : pathname.startsWith("/invoices/batch")
+                    ? "Ready to Invoice"
+                    : pathname.startsWith("/invoices")
+                      ? "Invoices"
+                      : pathname.startsWith("/inventory")
+                        ? "Inventory"
+                        : pathname.startsWith("/parts-requests")
+                          ? "Parts queue"
+                          : pathname.startsWith("/checklists")
+                            ? "Checklists"
+                            : pathname.startsWith("/price-book")
+                              ? "Price book"
+                              : pathname.startsWith("/timesheets")
+                                ? "Timesheets"
+                                : "Profile & settings";
 
   const topbarChip = isHome
     ? can(role, "nav.dispatch")
@@ -320,19 +322,21 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 ? "Visits"
                 : pathname.startsWith("/quotes")
                   ? "Quotes"
-                  : pathname.startsWith("/invoices")
-                    ? "AR"
-                    : pathname.startsWith("/inventory")
-                      ? "Stock"
-                      : pathname.startsWith("/parts-requests")
-                        ? "Shop"
-                        : pathname.startsWith("/checklists")
-                          ? "Forms"
-                          : pathname.startsWith("/price-book")
-                            ? "Rates"
-                            : pathname.startsWith("/timesheets")
-                              ? "Costing"
-                              : "Settings";
+                  : pathname.startsWith("/invoices/batch")
+                    ? "Batch"
+                    : pathname.startsWith("/invoices")
+                      ? "AR"
+                      : pathname.startsWith("/inventory")
+                        ? "Stock"
+                        : pathname.startsWith("/parts-requests")
+                          ? "Shop"
+                          : pathname.startsWith("/checklists")
+                            ? "Forms"
+                            : pathname.startsWith("/price-book")
+                              ? "Rates"
+                              : pathname.startsWith("/timesheets")
+                                ? "Costing"
+                                : "Settings";
 
   function renderItem(item: NavItem) {
     if (item.kind === "action") {

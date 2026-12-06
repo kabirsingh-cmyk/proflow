@@ -7188,6 +7188,20 @@ textarea.field-control {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+
+  .batch-print-stack {
+    display: block !important;
+  }
+
+  .batch-print-doc {
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .batch-print-doc:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
 }
 
 /* —— Checklist templates —— */
@@ -8097,6 +8111,331 @@ textarea.field-control {
   .timesheets-summary-panel,
   .timesheets-stat-pulse,
   .job-cost-margin {
+    animation: none;
+  }
+}
+
+/* —— Batch invoice / Ready to Invoice —— */
+
+.batch-ready-banner,
+.home-ready-invoice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  text-decoration: none;
+  color: inherit;
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.batch-ready-banner:hover,
+.home-ready-invoice:hover {
+  transform: translateY(-1px);
+  border-color: rgba(31, 122, 104, 0.35);
+  box-shadow: 0 12px 28px rgba(12, 31, 28, 0.08);
+}
+
+.home-ready-invoice {
+  margin: 0 0 1.1rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background:
+    linear-gradient(135deg, rgba(214, 255, 63, 0.28), transparent 55%),
+    var(--panel-strong);
+}
+
+.home-ready-total {
+  margin: 0.2rem 0 0;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.home-ready-total span {
+  margin-left: 0.35rem;
+  color: var(--ink-soft);
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.summary-link-card {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 160ms ease, transform 160ms ease;
+}
+
+.summary-link-card:hover {
+  border-color: rgba(31, 122, 104, 0.35);
+  transform: translateY(-1px);
+}
+
+.batch-selection-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.85rem 1.25rem;
+  margin-bottom: 0.85rem;
+}
+
+.batch-selection-line {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+}
+
+.batch-selection-line strong {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  letter-spacing: -0.02em;
+}
+
+.batch-selection-actions,
+.batch-list-head-actions,
+.batch-sticky-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.batch-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.batch-list-head .list-count {
+  margin-bottom: 0.35rem;
+}
+
+.batch-invoice-rows,
+.invoice-rows:has(.batch-invoice-row) {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.batch-invoice-row,
+.invoice-list-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.75rem 0.9rem;
+  align-items: start;
+  padding: 0.85rem 0.7rem;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  transition: background 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.batch-invoice-rows li .batch-invoice-row,
+.invoice-rows li .invoice-list-row {
+  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.42);
+}
+
+.batch-invoice-row.is-checked,
+.invoice-list-row.is-checked {
+  background: rgba(183, 228, 214, 0.35);
+  box-shadow: inset 0 0 0 1px rgba(31, 122, 104, 0.18);
+}
+
+.batch-invoice-row.is-blocked {
+  opacity: 0.72;
+}
+
+.batch-check {
+  display: grid;
+  place-items: center;
+  padding-top: 0.35rem;
+  cursor: pointer;
+}
+
+.batch-check input {
+  width: 1.05rem;
+  height: 1.05rem;
+  accent-color: var(--teal);
+  cursor: pointer;
+}
+
+.batch-invoice-main {
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.batch-row-amounts {
+  display: grid;
+  gap: 0.2rem;
+  text-align: right;
+}
+
+.batch-row-amounts .customer-meta {
+  margin: 0;
+}
+
+.batch-channel-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid rgba(31, 122, 104, 0.28);
+  background: rgba(183, 228, 214, 0.45);
+  color: var(--teal);
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  text-transform: lowercase;
+}
+
+.batch-channel-chip.is-blocked {
+  border-color: rgba(196, 92, 38, 0.35);
+  background: rgba(196, 92, 38, 0.12);
+  color: var(--warn);
+}
+
+.batch-sticky-bar {
+  position: sticky;
+  bottom: 4.75rem;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem 1rem;
+  margin-top: 1rem;
+  margin-bottom: 0.5rem;
+  padding: 0.9rem 1.05rem;
+  border: 1px solid rgba(31, 122, 104, 0.28);
+  border-radius: calc(var(--radius) - 4px);
+  background:
+    linear-gradient(120deg, rgba(214, 255, 63, 0.42), rgba(255, 255, 255, 0.88) 48%),
+    var(--panel-strong);
+  box-shadow: 0 16px 40px rgba(12, 31, 28, 0.14);
+  animation: batch-bar-rise 320ms ease;
+}
+
+.profile-page:has(.batch-sticky-bar),
+.settings-page:has(.batch-sticky-bar),
+.batch-invoices-page {
+  padding-bottom: 7.5rem;
+}
+
+@keyframes batch-bar-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.batch-sticky-copy {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.batch-sticky-copy strong {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.batch-sticky-copy span {
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+}
+
+.batch-confirm-sheet .body-copy {
+  margin: 0.35rem 0 0;
+}
+
+.batch-confirm-list {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.batch-confirm-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 12px;
+  background: rgba(238, 243, 240, 0.85);
+  font-size: 0.92rem;
+}
+
+.batch-results-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem;
+  margin-bottom: 1.25rem;
+}
+
+.batch-results-channels {
+  font-size: 1.05rem;
+}
+
+.batch-section-title {
+  margin: 1.1rem 0 0.35rem;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  letter-spacing: -0.02em;
+}
+
+.batch-print-stack {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .batch-invoice-row,
+  .invoice-list-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .batch-row-amounts,
+  .invoice-list-row .invoice-row-amounts {
+    grid-column: 2;
+    text-align: left;
+  }
+
+  .batch-results-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .batch-sticky-bar {
+    bottom: 5.25rem;
+    align-items: stretch;
+  }
+
+  .batch-sticky-actions {
+    width: 100%;
+  }
+
+  .batch-sticky-actions .btn {
+    flex: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .batch-ready-banner,
+  .home-ready-invoice,
+  .summary-link-card,
+  .batch-sticky-bar {
+    transition: none;
     animation: none;
   }
 }
