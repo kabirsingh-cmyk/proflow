@@ -158,7 +158,12 @@ export function isFieldTech(role: MembershipRole | null | undefined): boolean {
 
 /** Map a pathname to the capability that unlocks it (null = always allowed). */
 export function capabilityForPath(pathname: string): Capability | null {
-  if (pathname.startsWith("/login") || pathname.startsWith("/signup") || pathname.startsWith("/auth")) {
+  if (
+    pathname.startsWith("/login") ||
+    pathname.startsWith("/signup") ||
+    pathname.startsWith("/auth") ||
+    pathname.startsWith("/portal")
+  ) {
     return null;
   }
   if (pathname === "/" || pathname === "") return "nav.home";

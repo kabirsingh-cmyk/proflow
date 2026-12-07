@@ -95,6 +95,11 @@ export type WorkspaceState = {
   userEmail: string | null;
   /** Live membership role from `organization_members.role`. */
   membershipRole: MembershipRole | null;
+  /**
+   * True when the signed-in user is a linked portal customer without
+   * organization membership (customer-scoped RLS only).
+   */
+  portalOnly: boolean;
   customers: Customer[];
   members: TeamMember[];
   crews: Crew[];
@@ -116,6 +121,7 @@ const EMPTY: WorkspaceState = {
   userId: null,
   userEmail: null,
   membershipRole: null,
+  portalOnly: false,
   customers: [],
   members: [],
   crews: [],
@@ -620,6 +626,7 @@ function activateLocalPreview(error: string | null = null) {
     userEmail: null,
     // Local preview defaults to owner; demo screenshots can flip via setDemoMembershipRole.
     membershipRole: demoRole ?? "owner",
+    portalOnly: false,
     customers: keep ? state.customers : DEFAULT_CUSTOMERS,
     members: keep ? state.members : DEFAULT_MEMBERS,
     crews: keep ? state.crews : DEFAULT_CREWS,
@@ -754,6 +761,65 @@ export async function ensureWorkspace(
         }
       }
       if (!organizationId) {
+        const { data: existingMembership } = await sb
+          .from("organization_members")
+          .select("organization_id")
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: true })
+          .limit(1)
+          .maybeSingle();
+        if (existingMembership?.organization_id) {
+          organizationId = String(existingMembership.organization_id);
+        }
+      }
+
+      if (!organizationId) {
+        const { data: portalLinks } = await sb.rpc("get_my_portal_links");
+        const links = Array.isArray(portalLinks) ? portalLinks : [];
+        const link = links[0] as
+          | {
+              organization_id?: string;
+              customer_id?: string;
+              org_name?: string;
+              org_slug?: string;
+            }
+          | undefined;
+        if (link?.organization_id && link.customer_id) {
+          const organizationIdPortal = String(link.organization_id);
+          const domain = await loadDomain(organizationIdPortal);
+          if (typeof window !== "undefined") {
+            window.localStorage.setItem(
+              "proflow.portal.customerId",
+              String(link.customer_id),
+            );
+          }
+          setState({
+            ready: true,
+            loading: false,
+            error: null,
+            orgId: organizationIdPortal,
+            orgName: domain.orgName || link.org_name || null,
+            orgSlug: domain.orgSlug || link.org_slug || null,
+            userId: user.id,
+            userEmail: user.email ?? null,
+            membershipRole: null,
+            portalOnly: true,
+            customers: domain.customers,
+            members: [],
+            crews: [],
+            jobs: domain.jobs,
+            quotes: domain.quotes,
+            invoices: domain.invoices,
+            assessments: domain.assessments,
+            settings: domain.settings,
+          });
+          attachRealtime(organizationIdPortal);
+          emitWorkspaceReady();
+          return;
+        }
+      }
+
+      if (!organizationId) {
         if (requireJoin && (joinSlug || inviteToken)) {
           throw new Error("Workspace not found");
         }
@@ -809,6 +875,7 @@ export async function ensureWorkspace(
         userId: user.id,
         userEmail: user.email ?? null,
         membershipRole,
+        portalOnly: false,
         customers: domain.customers,
         members: domain.members,
         crews: domain.crews,

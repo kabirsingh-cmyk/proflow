@@ -88,6 +88,8 @@ export type Customer = {
   lastVisitAt: string | null;
   nextVisitAt: string | null;
   unpaidCents: number;
+  /** Auth user linked for the customer portal (null = not invited / claimed). */
+  authUserId: string | null;
   sites: Site[];
   notes: CustomerNote[];
   createdAt: string;
@@ -337,6 +339,7 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
     lastVisitAt: "2026-11-24T18:00:00.000Z",
     nextVisitAt: "2026-12-03T17:00:00.000Z",
     unpaidCents: 13594,
+    authUserId: null,
     sites: [
       {
         id: "site-chen-1",
@@ -408,6 +411,7 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
     lastVisitAt: "2026-11-10T19:00:00.000Z",
     nextVisitAt: "2026-12-08T18:00:00.000Z",
     unpaidCents: 0,
+    authUserId: null,
     sites: [
       {
         id: "site-ortiz-1",
@@ -491,6 +495,7 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
     lastVisitAt: null,
     nextVisitAt: null,
     unpaidCents: 0,
+    authUserId: null,
     sites: [
       {
         id: "site-nguyen-1",
@@ -627,6 +632,7 @@ function migrateCustomer(raw: Record<string, unknown>): Customer {
     lastVisitAt: typeof raw.lastVisitAt === "string" ? raw.lastVisitAt : null,
     nextVisitAt: typeof raw.nextVisitAt === "string" ? raw.nextVisitAt : null,
     unpaidCents: typeof raw.unpaidCents === "number" ? raw.unpaidCents : 0,
+    authUserId: typeof raw.authUserId === "string" ? raw.authUserId : null,
     sites: normalizeSiteRoles(
       sitesRaw.map((site, index) => migrateSite(site, customerType, index)),
     ),
@@ -789,6 +795,7 @@ export function emptyCustomer(industries: string[] = []): Customer {
     lastVisitAt: null,
     nextVisitAt: null,
     unpaidCents: 0,
+    authUserId: null,
     sites: [],
     notes: [],
     createdAt: now,

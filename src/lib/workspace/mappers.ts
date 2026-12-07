@@ -60,6 +60,7 @@ export function customerFromRows(
     lastVisitAt: iso(row.last_visit_at),
     nextVisitAt: iso(row.next_visit_at),
     unpaidCents: num(row.unpaid_cents),
+    authUserId: typeof row.auth_user_id === "string" ? row.auth_user_id : null,
     sites,
     notes,
     createdAt: str(row.created_at, new Date().toISOString()),
@@ -127,6 +128,7 @@ export function customerToRow(customer: Customer, organizationId: string): Row {
     last_visit_at: customer.lastVisitAt,
     next_visit_at: customer.nextVisitAt,
     unpaid_cents: customer.unpaidCents,
+    auth_user_id: customer.authUserId,
     created_at: customer.createdAt,
     updated_at: customer.updatedAt,
   };
@@ -612,6 +614,19 @@ export function invoiceFromRow(row: Row): Invoice {
     memo: str(row.memo),
     sentAt: iso(row.sent_at),
     paidAt: iso(row.paid_at),
+    paymentMethod:
+      row.payment_method === "stripe" ||
+      row.payment_method === "venmo" ||
+      row.payment_method === "cashapp" ||
+      row.payment_method === "paypal" ||
+      row.payment_method === "zelle" ||
+      row.payment_method === "cash" ||
+      row.payment_method === "check" ||
+      row.payment_method === "manual"
+        ? row.payment_method
+        : null,
+    paymentIntentId:
+      typeof row.payment_intent_id === "string" ? row.payment_intent_id : null,
     createdAt: str(row.created_at, new Date().toISOString()),
     updatedAt: str(row.updated_at, new Date().toISOString()),
   };
@@ -634,6 +649,8 @@ export function invoiceToRow(invoice: Invoice, organizationId: string): Row {
     memo: invoice.memo,
     sent_at: invoice.sentAt,
     paid_at: invoice.paidAt,
+    payment_method: invoice.paymentMethod,
+    payment_intent_id: invoice.paymentIntentId,
     created_at: invoice.createdAt,
     updated_at: invoice.updatedAt,
   };

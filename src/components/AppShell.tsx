@@ -67,6 +67,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     pathname.startsWith("/login") ||
     pathname.startsWith("/signup") ||
     pathname.startsWith("/auth");
+  const isPortalRoute = pathname.startsWith("/portal");
 
   useEffect(() => {
     setNavOpen(false);
@@ -89,7 +90,17 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [navOpen]);
 
-  if (isAuthRoute) {
+  useEffect(() => {
+    if (workspace.ready && workspace.portalOnly && !isPortalRoute && !isAuthRoute) {
+      router.replace("/portal");
+    }
+  }, [workspace.ready, workspace.portalOnly, isPortalRoute, isAuthRoute, router]);
+
+  if (isAuthRoute || isPortalRoute) {
+    return <>{children}</>;
+  }
+
+  if (workspace.ready && workspace.portalOnly) {
     return <>{children}</>;
   }
 
@@ -256,6 +267,13 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       id: "support",
       label: "Support",
       items: [
+        {
+          kind: "link",
+          href: "/portal",
+          label: "Customer portal",
+          capability: "nav.customers",
+          match: (path) => path.startsWith("/portal"),
+        },
         {
           kind: "link",
           href: "/help",
