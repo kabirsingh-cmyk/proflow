@@ -205,13 +205,13 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
 
   materialsCount: 7,
 
-  stripeConnected: false,
-  venmoEnabled: false,
-  venmoUsername: "",
-  cashAppEnabled: false,
-  cashAppTag: "",
-  paypalEnabled: false,
-  paypalHandle: "",
+  stripeConnected: true,
+  venmoEnabled: true,
+  venmoUsername: "greenline-crew",
+  cashAppEnabled: true,
+  cashAppTag: "GreenlineCrew",
+  paypalEnabled: true,
+  paypalHandle: "greenlinecrew",
 
   howItWorksDismissed: false,
   updatedAt: null,

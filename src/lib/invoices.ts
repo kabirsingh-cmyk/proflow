@@ -26,6 +26,16 @@ import { createEntityId } from "@/lib/ids";
 
 export type InvoiceStatus = "draft" | "sent" | "paid" | "overdue" | "void";
 
+export type PaymentMethod =
+  | "stripe"
+  | "venmo"
+  | "cashapp"
+  | "paypal"
+  | "zelle"
+  | "cash"
+  | "check"
+  | "manual";
+
 export type InvoiceLineItem = {
   id: string;
   description: string;
@@ -55,6 +65,10 @@ export type Invoice = {
   memo: string;
   sentAt: string | null;
   paidAt: string | null;
+  /** Mock / recorded rail when marked paid from portal or office. */
+  paymentMethod: PaymentMethod | null;
+  /** Local stub intent id — never a live processor id in this shell. */
+  paymentIntentId: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -269,6 +283,8 @@ export const DEFAULT_INVOICES: Invoice[] = [
     memo: "Thanks for being a Greenline customer.",
     sentAt: "2026-11-20T19:10:00.000Z",
     paidAt: null,
+    paymentMethod: null,
+    paymentIntentId: null,
     createdAt: "2026-11-20T18:00:00.000Z",
     updatedAt: seedNow,
   },
@@ -300,6 +316,8 @@ export const DEFAULT_INVOICES: Invoice[] = [
     memo: "Net 7 per facilities agreement.",
     sentAt: "2026-11-05T17:30:00.000Z",
     paidAt: "2026-11-10T16:05:00.000Z",
+    paymentMethod: null,
+    paymentIntentId: null,
     createdAt: "2026-11-05T16:00:00.000Z",
     updatedAt: seedNow,
   },
@@ -331,6 +349,8 @@ export const DEFAULT_INVOICES: Invoice[] = [
     memo: "",
     sentAt: null,
     paidAt: null,
+    paymentMethod: null,
+    paymentIntentId: null,
     createdAt: "2026-12-01T20:00:00.000Z",
     updatedAt: seedNow,
   },
@@ -362,6 +382,8 @@ export const DEFAULT_INVOICES: Invoice[] = [
     memo: "Irrigation check completed Dec 1.",
     sentAt: null,
     paidAt: null,
+    paymentMethod: null,
+    paymentIntentId: null,
     createdAt: "2026-12-01T19:25:00.000Z",
     updatedAt: seedNow,
   },
@@ -387,6 +409,8 @@ export const DEFAULT_INVOICES: Invoice[] = [
     memo: "",
     sentAt: null,
     paidAt: null,
+    paymentMethod: null,
+    paymentIntentId: null,
     createdAt: "2026-11-28T22:00:00.000Z",
     updatedAt: seedNow,
   },
@@ -435,6 +459,9 @@ function migrateInvoice(raw: Record<string, unknown>): Invoice {
     memo: typeof raw.memo === "string" ? raw.memo : "",
     sentAt: typeof raw.sentAt === "string" ? raw.sentAt : null,
     paidAt: typeof raw.paidAt === "string" ? raw.paidAt : null,
+    paymentMethod: parsePaymentMethod(raw.paymentMethod),
+    paymentIntentId:
+      typeof raw.paymentIntentId === "string" ? raw.paymentIntentId : null,
     createdAt:
       typeof raw.createdAt === "string" ? raw.createdAt : new Date().toISOString(),
     updatedAt:
@@ -572,6 +599,8 @@ export function emptyInvoice(partial?: Partial<Invoice>): Invoice {
     memo: "",
     sentAt: null,
     paidAt: null,
+    paymentMethod: null,
+    paymentIntentId: null,
     createdAt: now,
     updatedAt: now,
     ...partial,
@@ -849,12 +878,38 @@ export function markInvoiceSent(invoice: Invoice): Invoice {
   return next;
 }
 
-export function markInvoicePaid(invoice: Invoice): Invoice {
+function parsePaymentMethod(raw: unknown): PaymentMethod | null {
+  switch (raw) {
+    case "stripe":
+    case "venmo":
+    case "cashapp":
+    case "paypal":
+    case "zelle":
+    case "cash":
+    case "check":
+    case "manual":
+      return raw;
+    default:
+      return null;
+  }
+}
+
+export function markInvoicePaid(
+  invoice: Invoice,
+  options?: { method?: PaymentMethod | null; intentId?: string | null },
+): Invoice {
   const now = new Date().toISOString();
+  const method = options?.method ?? invoice.paymentMethod ?? "manual";
+  const intentId =
+    options?.intentId ??
+    invoice.paymentIntentId ??
+    `mock_${method}_${Date.now().toString(36)}`;
   const next: Invoice = {
     ...invoice,
     status: "paid",
     paidAt: now,
+    paymentMethod: method,
+    paymentIntentId: intentId,
     updatedAt: now,
   };
   void import("@/lib/flow").then(({ flowEmitInvoiceStatus }) =>
@@ -868,6 +923,8 @@ export function markInvoiceVoid(invoice: Invoice): Invoice {
     ...invoice,
     status: "void",
     paidAt: null,
+    paymentMethod: null,
+    paymentIntentId: null,
     updatedAt: new Date().toISOString(),
   };
   void import("@/lib/flow").then(({ flowEmitInvoiceStatus }) =>

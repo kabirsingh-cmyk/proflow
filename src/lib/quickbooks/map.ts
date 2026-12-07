@@ -133,6 +133,7 @@ export function mapQbCustomer(raw: QbCustomer): Customer | null {
     archived: raw.Active === false,
     fromImport: true,
     unpaidCents: moneyToCents(raw.Balance),
+    authUserId: null,
     sites: [site],
     notes: [
       {
@@ -245,6 +246,8 @@ export function mapQbInvoice(raw: QbInvoice): Invoice | null {
     memo: raw.CustomerMemo?.value || "",
     sentAt: status === "draft" ? null : createdAt,
     paidAt: status === "paid" ? updatedAt : null,
+    paymentMethod: status === "paid" ? "manual" : null,
+    paymentIntentId: null,
     createdAt,
     updatedAt,
   };

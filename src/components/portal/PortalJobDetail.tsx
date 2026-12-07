@@ -1,0 +1,71 @@
+"use client";
+
+import Link from "next/link";
+import { useParams, useSearchParams } from "next/navigation";
+import { useSyncExternalStore } from "react";
+import { siteAddress } from "@/lib/customers";
+import {
+  findPortalJob,
+  getPortalContext,
+  getServerPortalContext,
+  portalJobTitle,
+  subscribePortal,
+} from "@/lib/portal";
+
+export function PortalJobDetail() {
+  const params = useParams<{ id: string }>();
+  const searchParams = useSearchParams();
+  const portal = useSyncExternalStore(
+    subscribePortal,
+    () => getPortalContext(searchParams.get("as")),
+    getServerPortalContext,
+  );
+  const job = findPortalJob(params.id);
+
+  if (!job || job.customerId !== portal.customer?.id) {
+    return (
+      <section className="portal-panel">
+        <h2>Job unavailable</h2>
+        <p>This job is not on your account.</p>
+        <Link href="/portal/jobs" className="btn btn-ghost">
+          Back to jobs
+        </Link>
+      </section>
+    );
+  }
+
+  const site = portal.customer?.sites.find((item) => item.id === job.siteId);
+
+  return (
+    <div className="portal-detail">
+      <Link href="/portal/jobs" className="portal-back">
+        ← Jobs
+      </Link>
+      <section className="portal-panel">
+        <p className="section-kicker">{portal.businessName}</p>
+        <div className="portal-detail-head">
+          <h2>{portalJobTitle(job)}</h2>
+          <span className={`portal-badge status-${job.status}`}>
+            {job.status.replaceAll("_", " ")}
+          </span>
+        </div>
+        <p className="portal-meta">
+          {job.date} · {job.startTime}
+          {site ? ` · ${siteAddress(site)}` : job.address ? ` · ${job.address}` : ""}
+        </p>
+        {job.service ? <p>{job.service}</p> : null}
+        {job.visitNotes ? (
+          <div className="portal-notes">
+            <h3>Service notes</h3>
+            <p>{job.visitNotes}</p>
+          </div>
+        ) : null}
+        {job.invoiceId ? (
+          <Link href={`/portal/invoices/${job.invoiceId}`} className="btn btn-ghost">
+            Related invoice
+          </Link>
+        ) : null}
+      </section>
+    </div>
+  );
+}

@@ -25,6 +25,7 @@ export function demoQuickBooksPull(): {
       lastVisitAt: "2026-11-28T18:00:00.000Z",
       nextVisitAt: null,
       unpaidCents: 186500,
+      authUserId: null,
       sites: [
         {
           id: "qb-site-1001",
@@ -76,6 +77,7 @@ export function demoQuickBooksPull(): {
       lastVisitAt: null,
       nextVisitAt: null,
       unpaidCents: 0,
+      authUserId: null,
       sites: [
         {
           id: "qb-site-1002",
@@ -119,6 +121,7 @@ export function demoQuickBooksPull(): {
       lastVisitAt: "2026-12-01T17:30:00.000Z",
       nextVisitAt: "2026-12-08T16:00:00.000Z",
       unpaidCents: 94200,
+      authUserId: null,
       sites: [
         {
           id: "qb-site-1003",
@@ -176,6 +179,8 @@ export function demoQuickBooksPull(): {
       memo: "PO-HVAC-118",
       sentAt: "2026-11-20T18:12:00.000Z",
       paidAt: null,
+      paymentMethod: null,
+      paymentIntentId: null,
       createdAt: now,
       updatedAt: now,
     },
@@ -207,6 +212,8 @@ export function demoQuickBooksPull(): {
       memo: "Net 30 from QuickBooks",
       sentAt: "2026-11-01T16:00:00.000Z",
       paidAt: null,
+      paymentMethod: null,
+      paymentIntentId: null,
       createdAt: now,
       updatedAt: now,
     },
@@ -232,6 +239,8 @@ export function demoQuickBooksPull(): {
       memo: "",
       sentAt: "2026-10-12T15:00:00.000Z",
       paidAt: "2026-10-14T19:22:00.000Z",
+      paymentMethod: "manual",
+      paymentIntentId: "mock_qbo_5003",
       createdAt: now,
       updatedAt: now,
     },
@@ -257,6 +266,8 @@ export function demoQuickBooksPull(): {
       memo: "",
       sentAt: null,
       paidAt: null,
+      paymentMethod: null,
+      paymentIntentId: null,
       createdAt: now,
       updatedAt: now,
     },
