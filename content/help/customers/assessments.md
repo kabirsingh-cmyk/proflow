@@ -121,7 +121,7 @@ After they tap **Submit** the page confirms it — *"Sent to \[your business]. Y
 
 > [!NOTE]
 >
-> Customers on an iPhone are usually sending **HEIC** photos without knowing it. Proflow saves those as ordinary JPEGs, so they open on your phone and your crew's whatever they're carrying — see [Photos from an iPhone](/help/checklists/completing-checklists#photos-from-an-iphone).
+> Customers on an iPhone are usually sending **HEIC** photos without knowing it. Jobsflow saves those as ordinary JPEGs, so they open on your phone and your crew's whatever they're carrying — see [Photos from an iPhone](/help/checklists/completing-checklists#photos-from-an-iphone).
 
 #### If a staged photo says "Error Loading"
 
@@ -129,7 +129,7 @@ Before a customer taps **Submit**, the tiles are their own phone or computer pre
 
 ![An iPhone photo staged beside a full-size camera shot, one tile unable to preview](https://mintcdn.com/lawnstarter/pB1Pt7qvy_aB2fVY/images/proflow/customer-photo-page/10-real-device-photos-staged.png?fit=max&auto=format&n=pB1Pt7qvy_aB2fVY&q=85&s=b02ed87a3683b4bbca95866e7d8ab409)
 
-Nothing is wrong. The photo is staged and will send. Once they tap **Submit**, Proflow has converted it and every sent tile shows the picture:
+Nothing is wrong. The photo is staged and will send. Once they tap **Submit**, Jobsflow has converted it and every sent tile shows the picture:
 
 ![Both photos showing after they were sent](https://mintcdn.com/lawnstarter/pB1Pt7qvy_aB2fVY/images/proflow/customer-photo-page/11-real-device-photos-sent.png?fit=max&auto=format&n=pB1Pt7qvy_aB2fVY&q=85&s=86e0dfde8e2bb199999f5e7c47fe5519)
 
@@ -197,13 +197,13 @@ The sheet opens on **tomorrow at 9:00 AM for 30 minutes** — your business's to
 * **Duration** — 30, 45, or 60 minutes
 * **Crew** (optional) — only appears when you have more than one crew; leave it **Unassigned** to decide later
 
-Under the date, Proflow tells you what's already booked that day — or **Nothing else booked this day** — so you don't double-book yourself.
+Under the date, Jobsflow tells you what's already booked that day — or **Nothing else booked this day** — so you don't double-book yourself.
 
-Tap **Book visit**. Proflow then offers to confirm the time with the customer: a pre-written text you can send with **Send text** (or **Send SMS** on accounts where your phone does the texting) or **Copy**, or skip with **Done**.
+Tap **Book visit**. Jobsflow then offers to confirm the time with the customer: a pre-written text you can send with **Send text** (or **Send SMS** on accounts where your phone does the texting) or **Copy**, or skip with **Done**.
 
 ![Offering to confirm the visit with the customer](https://mintcdn.com/lawnstarter/nR_Vst7LrAkbX1F8/images/proflow/assessment-visits/02-confirm-with-send-offer.png?fit=max&auto=format&n=nR_Vst7LrAkbX1F8&q=85&s=0bcf80079f36752008e6f8c09cd23c36)
 
-![The confirm step when Proflow sends the text](https://mintcdn.com/lawnstarter/Nob81v3NkuLpmygQ/images/proflow/assessments/visit-confirm-step-proflow-sends.png?fit=max&auto=format&n=Nob81v3NkuLpmygQ&q=85&s=887206a4aa50da287079f0c26b46989d)
+![The confirm step when Jobsflow sends the text](https://mintcdn.com/lawnstarter/Nob81v3NkuLpmygQ/images/proflow/assessments/visit-confirm-step-proflow-sends.png?fit=max&auto=format&n=Nob81v3NkuLpmygQ&q=85&s=887206a4aa50da287079f0c26b46989d)
 
 The assessment moves to **Visit scheduled** and a **Visit** card appears on its page showing the date, time, duration, and crew. Tapping that card opens the visit's own appointment page — that's where the visit's checklists, notes, and photos live, and where **Reschedule** and **Cancel visit** are.
 
@@ -320,11 +320,11 @@ You can type a **Reason** (optional) — *e.g. Price shopper* — then confirm. 
 
 ### Archiving the customer too
 
-If the person has no active job and no other open assessment, Proflow asks whether to archive them as well. Closing a request isn't the same as burying a person, so it always asks — **Archive \[name]** or **No, keep them**.
+If the person has no active job and no other open assessment, Jobsflow asks whether to archive them as well. Closing a request isn't the same as burying a person, so it always asks — **Archive \[name]** or **No, keep them**.
 
 ![The follow-up archive offer](https://mintcdn.com/lawnstarter/8V0xSuHEzco6w06c/images/proflow/assessment-page/04-archive-offer.png?fit=max&auto=format&n=8V0xSuHEzco6w06c&q=85&s=d19bd5d0908fefa4e272b68681daf950)
 
-If you later work an assessment belonging to an archived customer, Proflow asks before restoring them.
+If you later work an assessment belonging to an archived customer, Jobsflow asks before restoring them.
 
 ![The restore prompt](https://mintcdn.com/lawnstarter/8V0xSuHEzco6w06c/images/proflow/assessment-page/05-restore-prompt.png?fit=max&auto=format&n=8V0xSuHEzco6w06c&q=85&s=b031752a34e1bbeab5bf0bea31b20d93)
 

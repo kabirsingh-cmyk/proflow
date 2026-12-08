@@ -67,7 +67,7 @@ export function GodShell({
         <Link href="/god" className="god-brand">
           <span className="god-brand-mark">G</span>
           <span>
-            <span className="god-brand-name">Proflow God</span>
+            <span className="god-brand-name">Jobsflow God</span>
             <span className="god-brand-sub">Platform operator</span>
           </span>
         </Link>

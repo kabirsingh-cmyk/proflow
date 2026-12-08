@@ -1,7 +1,11 @@
 /** Entity ID helpers — avoid fixed global seed PKs colliding across tenants. */
 
-/** Named demo org(s) that may keep classic seed ids (cus-chen, etc.). */
-export const DEMO_SEED_ORG_SLUGS = new Set(["simply-simp"]);
+/** Named demo org(s) that keep classic seed PKs (cus-chen, etc.). */
+export const DEMO_SEED_ORG_SLUGS = new Set([
+  "edwards-hvac",
+  // Legacy slug kept so hosted orgs seeded before the Jobsflow cutover still densify.
+  "simply-simp",
+]);
 
 export function isDemoSeedOrgSlug(slug: string | null | undefined): boolean {
   if (!slug) return false;

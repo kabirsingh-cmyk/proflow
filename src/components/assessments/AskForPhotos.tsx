@@ -175,7 +175,7 @@ export function AskForPhotos({ assessmentId }: Props) {
             <aside className="ask-preview">
               <p className="field-label">Customer preview</p>
               <div className="customer-upload-preview">
-                <p className="section-kicker">Proflow</p>
+                <p className="section-kicker">Jobsflow</p>
                 <h3>Photos for your visit</h3>
                 <p>{question.trim() || "Your question appears here."}</p>
                 <div className="upload-stub">Drop photos</div>

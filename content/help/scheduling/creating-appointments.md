@@ -59,7 +59,7 @@ Tap the property row (the line with the map pin) on the header card and a sheet 
 
 ![The property address sheet on a visit](https://mintcdn.com/lawnstarter/jOhh2Radx9X7TyLY/images/proflow/visit-header/12-property-row-address-sheet.png?fit=max&auto=format&n=jOhh2Radx9X7TyLY&q=85&s=f68a3af13110e87c7f7f77b07939f2c3)
 
-* **A map preview** — a satellite view of the property with a pin on it, so you can see the place before you drive there. It's a picture, not a map you can pan or zoom. If Proflow couldn't place the address on a map, a short note says so instead
+* **A map preview** — a satellite view of the property with a pin on it, so you can see the place before you drive there. It's a picture, not a map you can pan or zoom. If Jobsflow couldn't place the address on a map, a short note says so instead
 * **Copy address** — puts the full address on your clipboard, ready to paste anywhere. An *Address copied!* confirmation appears
 * **Get directions** — opens turn-by-turn directions in your chosen [maps app](/help/getting-started/maps-preference)
 * **Open property profile** — jumps to the [property page](/help/customers/properties-and-addresses)
@@ -94,7 +94,7 @@ When your business runs **more than one crew**, the visit's header card carries 
 
 > [!NOTE]
 >
-> With a **single crew** there's nothing to choose, so Proflow leaves the row out entirely — every visit belongs to that crew.
+> With a **single crew** there's nothing to choose, so Jobsflow leaves the row out entirely — every visit belongs to that crew.
 
 Tap the row and the **Assign a crew** sheet slides up, with one row per crew. **Tapping a crew row assigns the visit straight away** — there's no separate Save step.
 
@@ -110,9 +110,9 @@ Each row carries the crew's colour dot, its name, and a line describing that cre
 
 #### The Recommended crew, and what each crew costs you in driving
 
-When your team has more than one crew, Proflow suggests which one to send — and shows its working, so you can disagree with it.
+When your team has more than one crew, Jobsflow suggests which one to send — and shows its working, so you can disagree with it.
 
-A moment after the sheet opens, a **Recommended** badge appears next to one of the crews, and each crew Proflow was able to work out lands a short note on the right-hand side of its row saying how much extra driving that visit would add to that crew's day:
+A moment after the sheet opens, a **Recommended** badge appears next to one of the crews, and each crew Jobsflow was able to work out lands a short note on the right-hand side of its row saying how much extra driving that visit would add to that crew's day:
 
 * **+10m drive time** — sending this crew adds about ten minutes of driving to their day
 * **+1h 15m drive time** — an hour and a quarter more driving, so probably the wrong crew for this one
@@ -120,25 +120,25 @@ A moment after the sheet opens, a **Recommended** badge appears next to one of t
 
 ![The Assign a crew sheet showing a Recommended badge and each crew's drive time](https://mintcdn.com/lawnstarter/yFkvblJ85olsXfgR/images/proflow/assign-crew/drive-time-impact-per-crew.png?fit=max&auto=format&n=yFkvblJ85olsXfgR&q=85&s=fbd98036d8d87b0be1f5ab91ec3c5285)
 
-The **Recommended** badge simply marks the crew with the smallest of those numbers. For each crew you can pick from, Proflow looks at that crew's other stops on the same date, works out the most efficient driving order for the day both with and without this visit (the same [route optimization](/help/routes/optimizing-routes) that powers **Optimize drive**), and compares the two totals. For a crew with nothing else booked that day, the figure is the whole trip — out from their **start location** on the [Crews page](/help/getting-started/adding-crews), and back to their end location if you've set one — because every mile of it is down to this visit.
+The **Recommended** badge simply marks the crew with the smallest of those numbers. For each crew you can pick from, Jobsflow looks at that crew's other stops on the same date, works out the most efficient driving order for the day both with and without this visit (the same [route optimization](/help/routes/optimizing-routes) that powers **Optimize drive**), and compares the two totals. For a crew with nothing else booked that day, the figure is the whole trip — out from their **start location** on the [Crews page](/help/getting-started/adding-crews), and back to their end location if you've set one — because every mile of it is down to this visit.
 
-It's a suggestion, not a decision — the badge doesn't select anything for you, and the numbers are there so you can weigh them against everything Proflow can't see (who's trained on this work, who's already having a long day). Tap whichever crew you want.
-
-> [!NOTE]
->
-> Working it out takes a second or two, because Proflow is planning a route for every crew. While it does, the service name at the top of the sheet is replaced by a small spinner and the line *calculating drive time impact for crews*; the service name comes back once the numbers land.
->
-> **You never have to wait for it.** The crew rows and the all-future switch stay live while the spinner is going. Tap a crew mid-calculation and the assignment is saved right away, exactly as if the numbers had already arrived — Proflow just drops the half-finished comparison when the sheet closes.
+It's a suggestion, not a decision — the badge doesn't select anything for you, and the numbers are there so you can weigh them against everything Jobsflow can't see (who's trained on this work, who's already having a long day). Tap whichever crew you want.
 
 > [!NOTE]
 >
-> If neither the badge nor the drive times appear, Proflow couldn't compare the crews this time — usually because the property's address hasn't been pinned to the map yet, or because there's only one crew to choose from. Pick a crew as usual; nothing else changes.
+> Working it out takes a second or two, because Jobsflow is planning a route for every crew. While it does, the service name at the top of the sheet is replaced by a small spinner and the line *calculating drive time impact for crews*; the service name comes back once the numbers land.
+>
+> **You never have to wait for it.** The crew rows and the all-future switch stay live while the spinner is going. Tap a crew mid-calculation and the assignment is saved right away, exactly as if the numbers had already arrived — Jobsflow just drops the half-finished comparison when the sheet closes.
+
+> [!NOTE]
+>
+> If neither the badge nor the drive times appear, Jobsflow couldn't compare the crews this time — usually because the property's address hasn't been pinned to the map yet, or because there's only one crew to choose from. Pick a crew as usual; nothing else changes.
 >
 > A single crew can also come up blank while the others show a figure: a crew with **neither a starting nor an ending address** saved has no day to plan around, so there's nothing to measure. Add a starting address on the [Crews page](/help/getting-started/adding-crews) and it joins the comparison next time.
 
 #### Assign one visit or every future visit
 
-Recurring services [pre-schedule the whole chain of future visits](/help/scheduling/future-visits), so the sheet opens with an **Assign to all future service appointments** switch at the top. Proflow sets it for you based on what you're doing, and you can flip it before you tap a crew:
+Recurring services [pre-schedule the whole chain of future visits](/help/scheduling/future-visits), so the sheet opens with an **Assign to all future service appointments** switch at the top. Jobsflow sets it for you based on what you're doing, and you can flip it before you tap a crew:
 
 * **Giving a crew to a visit that hasn't got one** — the switch is **on**, so the whole upcoming chain gets that crew at once and you only pick once.
 * **Moving a visit that already has a crew** — the switch is **off**, because swapping one Tuesday's crew shouldn't re-crew the rest of the job. A line says so: *"Moving this visit does not change the crew on its later visits."*
@@ -171,7 +171,7 @@ Pick the new **Start Time** and set the **Duration**, in minutes. Duration can b
 
 **3. Save**
 
-Tap **Save**. Proflow confirms with *"Appointment time updated."* and the visit moves in your day and on the calendar.
+Tap **Save**. Jobsflow confirms with *"Appointment time updated."* and the visit moves in your day and on the calendar.
 
 > [!NOTE]
 >
@@ -194,20 +194,20 @@ With the timeline showing, **Start Time** and **Duration (min)** sit side by sid
 
 > [!NOTE]
 >
-> The window opens straight away and fills the timeline in a moment later — you'll see a small spinner where the timeline will be while Proflow gathers that day's stops. The **Start Time** and **Duration** fields are usable the whole time, so you never have to wait for the picture to load before setting a time.
+> The window opens straight away and fills the timeline in a moment later — you'll see a small spinner where the timeline will be while Jobsflow gathers that day's stops. The **Start Time** and **Duration** fields are usable the whole time, so you never have to wait for the picture to load before setting a time.
 
 #### The recommended start time
 
-Under the fields, across the full width of the window, Proflow suggests a start time for the visit. It's the last thing to arrive — the timeline fills in first, then the suggestion works itself out, so you'll see *Calculating optimal time…* for a second or two before it becomes a button, for example **Recommended: 7:40 AM**.
+Under the fields, across the full width of the window, Jobsflow suggests a start time for the visit. It's the last thing to arrive — the timeline fills in first, then the suggestion works itself out, so you'll see *Calculating optimal time…* for a second or two before it becomes a button, for example **Recommended: 7:40 AM**.
 
 Tap the button and the **Start Time** field fills in with that time (the pulsing block jumps to match). Nothing is saved until you tap **Save**, and you're free to ignore the suggestion entirely and pick your own time.
 
-The recommendation is the arrival time this visit would get if the crew drove its whole day in the most efficient order — the same [route optimization](/help/routes/optimizing-routes) behind **Optimize drive** — counted from the crew's **start time** on the [Crews page](/help/getting-started/adding-crews). If route planning can't be worked out — usually because an address hasn't been pinned to the map yet, or because the crew has neither a starting nor an ending address saved — Proflow falls back to the crew's start time and labels it **Suggested (crew start)** so you know the difference.
+The recommendation is the arrival time this visit would get if the crew drove its whole day in the most efficient order — the same [route optimization](/help/routes/optimizing-routes) behind **Optimize drive** — counted from the crew's **start time** on the [Crews page](/help/getting-started/adding-crews). If route planning can't be worked out — usually because an address hasn't been pinned to the map yet, or because the crew has neither a starting nor an ending address saved — Jobsflow falls back to the crew's start time and labels it **Suggested (crew start)** so you know the difference.
 
 You may also see one of these instead of a suggestion:
 
 * *Assign a crew to get a recommended start time.* — the visit has no crew yet, so there's no day to plan around. Assign one from the crew row and reopen **Edit Time**.
-* *Not enough location data to recommend a time.* — Proflow couldn't work out a route and the crew has no start time to fall back on. Usually the property's address hasn't been placed on the map, or the crew has neither a starting nor an ending address saved. Pick a time yourself; nothing else changes.
+* *Not enough location data to recommend a time.* — Jobsflow couldn't work out a route and the crew has no start time to fall back on. Usually the property's address hasn't been placed on the map, or the crew has neither a starting nor an ending address saved. Pick a time yourself; nothing else changes.
 
 > [!NOTE]
 >

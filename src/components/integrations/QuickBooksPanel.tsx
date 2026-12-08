@@ -142,7 +142,7 @@ export function QuickBooksPanel({
           connected: true,
           mode: "demo",
           realmId: json.realmId || "demo-realm",
-          companyName: json.companyName || "Greenline Demo Books",
+          companyName: json.companyName || "Edwards HVAC Demo Books",
           environment: "sandbox",
           connectedAt: new Date().toISOString(),
         });
@@ -230,7 +230,7 @@ export function QuickBooksPanel({
       <SectionCard
         id="quickbooks"
         title="QuickBooks Online"
-        description="Connect Intuit OAuth, then pull customers and invoices into Proflow’s Money surface. Xero and Sage stay later."
+        description="Connect Intuit OAuth, then pull customers and invoices into Jobsflow’s Money surface. Xero and Sage stay later."
       >
         {initialError ? (
           <div className="status-banner" role="status">

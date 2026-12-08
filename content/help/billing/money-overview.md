@@ -64,7 +64,7 @@ As you scroll, the chip stays pinned at the top so you always know which period 
 
 The period you pick is shared by **Money**, the [Invoices list](/help/billing/invoices#the-invoices-list), the [Payments list](/help/billing/tracking-payments#the-payments-list), and [Business reports](/help/billing/business-reports). Pick **Year to date** on Money, open **All invoices** or **Business reports**, and they open on **Year to date** too — and so does Money when you come back.
 
-Proflow remembers your choice for the rest of the day, even if you leave and return later. The next day, every money screen starts again on **This month**. The period is also part of the page's web address, so a link or bookmark you save opens on the same period.
+Jobsflow remembers your choice for the rest of the day, even if you leave and return later. The next day, every money screen starts again on **This month**. The period is also part of the page's web address, so a link or bookmark you save opens on the same period.
 
 ![A custom range kept in the address](https://mintcdn.com/lawnstarter/h4Kz8s7ub1kZJQN2/images/proflow/money/13-custom-range-rides-the-url-430.png?fit=max&auto=format&n=h4Kz8s7ub1kZJQN2&q=85&s=5ea427f9ab981f0c5a744de72df82fd8)
 

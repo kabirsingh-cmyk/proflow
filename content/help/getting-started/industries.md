@@ -1,12 +1,12 @@
 # Industries (trades)
 
-> Tag your services by trade so Proflow tailors your catalog and job-completion fields
+> Tag your services by trade so Jobsflow tailors your catalog and job-completion fields
 
 ## What are industries?
 
-An **industry** is the trade a service belongs to. Proflow ships with a large, ready-made list of trades — **Pool & Spa Service**, **Lawn Care**, **Landscaping**, **Pest Control**, **Residential Cleaning**, **Pressure Washing**, **HVAC**, **Plumbing**, **Electrical**, **Roofing**, and many more. You pick from this list (you can't invent your own), and you don't have to use all of them — most businesses only ever touch the one or two trades they actually work in. Tagging your services by trade lets Proflow tailor the experience to the work you do:
+An **industry** is the trade a service belongs to. Jobsflow ships with a large, ready-made list of trades — **Pool & Spa Service**, **Lawn Care**, **Landscaping**, **Pest Control**, **Residential Cleaning**, **Pressure Washing**, **HVAC**, **Plumbing**, **Electrical**, **Roofing**, and many more. You pick from this list (you can't invent your own), and you don't have to use all of them — most businesses only ever touch the one or two trades they actually work in. Tagging your services by trade lets Jobsflow tailor the experience to the work you do:
 
-* **Trade-specific fields at job completion** — a **Pool** job asks for chemical readings and adjustments, while every other trade keeps a simpler, observations-only completion. Proflow shows the right fields for the right work instead of one generic form for everyone. (Pool is the only trade with its own completion fields today; the rest use the standard completion.)
+* **Trade-specific fields at job completion** — a **Pool** job asks for chemical readings and adjustments, while every other trade keeps a simpler, observations-only completion. Jobsflow shows the right fields for the right work instead of one generic form for everyone. (Pool is the only trade with its own completion fields today; the rest use the standard completion.)
 * **An organized catalog** — your service list shows a chip for each service's trade, with the trade's icon in its own color, and you can filter the list down to a single trade with one tap.
 * **At-a-glance context on jobs** — overdue jobs, job cards, and the job detail page show the trade so you know what kind of work each visit is before you arrive.
 
@@ -35,7 +35,7 @@ Tap **N selected** in the bottom bar to review your picks in the **Your industri
 
 > [!NOTE]
 >
-> The chemical-application trades — **Lawn Treatment & Fertilization**, **Pest Control**, **Mosquito & Tick Control** and **Termite Control** — aren't in the signup list. They can appear as a suggestion when you describe that work, with the note *"Proflow doesn't currently support chemical tracking"*; picking one saves the trade but adds no starter services. You can also add them any time from the **Manage Industries** card (see [Managing your trades later](#managing-your-trades-later)).
+> The chemical-application trades — **Lawn Treatment & Fertilization**, **Pest Control**, **Mosquito & Tick Control** and **Termite Control** — aren't in the signup list. They can appear as a suggestion when you describe that work, with the note *"Jobsflow doesn't currently support chemical tracking"*; picking one saves the trade but adds no starter services. You can also add them any time from the **Manage Industries** card (see [Managing your trades later](#managing-your-trades-later)).
 
 Every trade you pick is saved to your business and gives you that trade's **starter services**, so you finish onboarding ready to book work. Pick **Residential Cleaning** and **Window Cleaning**, for example, and both trades — with their starter services — are waiting under **Your industries** when you're done.
 
@@ -55,7 +55,7 @@ When on-demand jobs are on for your account, picking **Snow Removal** adds a sta
 
 ### If your trade isn't listed
 
-At the bottom of the list there's an **Other** row for businesses whose work doesn't fit any of the trades. Checking it shows a **What kind of work?** box where you can type what you do. If you described your work and some words matched nothing, a **Use "\[your words]" as Other** suggestion does the same in one tap. Work that only shares a topic with a trade — keeping bees isn't Pest Control, keeping chickens isn't Pet Waste Removal — is left for this **Other** suggestion rather than placed under a trade it doesn't belong to. **Other** declares no trade. If **Other** is the only thing you pick, Proflow adds two simple starter services — **Standard Service** and **Monthly Subscription** — that you can rename and price to match your work.
+At the bottom of the list there's an **Other** row for businesses whose work doesn't fit any of the trades. Checking it shows a **What kind of work?** box where you can type what you do. If you described your work and some words matched nothing, a **Use "\[your words]" as Other** suggestion does the same in one tap. Work that only shares a topic with a trade — keeping bees isn't Pest Control, keeping chickens isn't Pet Waste Removal — is left for this **Other** suggestion rather than placed under a trade it doesn't belong to. **Other** declares no trade. If **Other** is the only thing you pick, Jobsflow adds two simple starter services — **Standard Service** and **Monthly Subscription** — that you can rename and price to match your work.
 
 ![Other checked with What kind of work filled in](https://mintcdn.com/lawnstarter/QECmFtfWdx_PqhxV/images/proflow/onboarding-services/other-what-kind-of-work.png?fit=max&auto=format&n=QECmFtfWdx_PqhxV&q=85&s=73f466e120c767a1e0b0d85164a319b7)
 
@@ -65,7 +65,7 @@ You can always add or remove trades later from your Business Profile.
 
 ## Managing your trades later
 
-You don't have to decide everything during onboarding. Go to **Business** in the sidebar, then **Settings** and find the **Manage Industries** card to add or remove trades at any time. The **Add a trade** picker here offers the **full catalog** of trades Proflow supports — including the chemical-application trades such as **Pest Control** and **Lawn Treatment & Fertilization** that aren't in the signup list. Each trade under **Your industries** shows the same colored icon you saw at signup.
+You don't have to decide everything during onboarding. Go to **Business** in the sidebar, then **Settings** and find the **Manage Industries** card to add or remove trades at any time. The **Add a trade** picker here offers the **full catalog** of trades Jobsflow supports — including the chemical-application trades such as **Pest Control** and **Lawn Treatment & Fertilization** that aren't in the signup list. Each trade under **Your industries** shows the same colored icon you saw at signup.
 
 ![Manage Industries card in Business Profile](https://mintcdn.com/lawnstarter/inFBp2281E_QTAeC/images/proflow/industries/business-details/01-manage-industries-card.png?fit=max&auto=format&n=inFBp2281E_QTAeC&q=85&s=0abc89805a464296938c87b0a142f407)
 
@@ -77,9 +77,9 @@ You don't have to decide everything during onboarding. Go to **Business** in the
 
 2. Confirm in the card that appears. Adding a trade unlocks it — you'll be able to tag services with it and get trade-specific fields at job completion. No existing services or jobs are affected.
 
-   Adding a trade also gives you its **starter services** — a few ready-made templates for that kind of work. For example, adding **Residential Cleaning** adds *Residential Cleaning - Weekly*, *Residential Cleaning - Biweekly* and *Deep Cleaning*. Any Proflow checklists for the trade are attached to them. Once on-demand jobs reach your account, adding **Snow Removal** adds the starter snow services the same way.
+   Adding a trade also gives you its **starter services** — a few ready-made templates for that kind of work. For example, adding **Residential Cleaning** adds *Residential Cleaning - Weekly*, *Residential Cleaning - Biweekly* and *Deep Cleaning*. Any Jobsflow checklists for the trade are attached to them. Once on-demand jobs reach your account, adding **Snow Removal** adds the starter snow services the same way.
 
-   Proflow never adds a service you already have. If a starter has the same name as one of your services — say you already offer **Pressure Washing** — it's skipped, so you never end up with two. Your existing services and jobs aren't touched.
+   Jobsflow never adds a service you already have. If a starter has the same name as one of your services — say you already offer **Pressure Washing** — it's skipped, so you never end up with two. Your existing services and jobs aren't touched.
 
    ![Confirm adding a trade](https://mintcdn.com/lawnstarter/97h4kI1C1Ht1_nMe/images/proflow/industries/business-details/03-add-trade-confirm.png?fit=max&auto=format&n=97h4kI1C1Ht1_nMe&q=85&s=1baef833a25143e384d023f8e5f8b230)
 
@@ -91,19 +91,19 @@ You don't have to decide everything during onboarding. Go to **Business** in the
 
 ### Adding a trade from Browse services
 
-You can also pick up a new trade without visiting your Business Profile. When you add a service from another industry in [Browse services](/help/getting-started/service-catalog#adding-a-service-from-another-industry), Proflow adds that industry to **Your industries** for you — with just the one service you chose, not its whole starter set.
+You can also pick up a new trade without visiting your Business Profile. When you add a service from another industry in [Browse services](/help/getting-started/service-catalog#adding-a-service-from-another-industry), Jobsflow adds that industry to **Your industries** for you — with just the one service you chose, not its whole starter set.
 
 ![A new industry under Your industries after adding one of its services](https://mintcdn.com/lawnstarter/cB3lEB1QYBNdzJ6_/images/proflow/service-catalog/gw-3753-01-your-industries-after-a-browse-add.png?fit=max&auto=format&n=cB3lEB1QYBNdzJ6_&q=85&s=567915298494d7852ce57dbac51b2c1a)
 
 ### Removing a trade
 
-Removing a trade is handled from the same **Your industries** list — tap the trash icon next to a trade. Proflow always confirms first and tells you exactly what will happen.
+Removing a trade is handled from the same **Your industries** list — tap the trash icon next to a trade. Jobsflow always confirms first and tells you exactly what will happen.
 
 ![Confirm removing a trade](https://mintcdn.com/lawnstarter/inFBp2281E_QTAeC/images/proflow/industries/remove-trade/02-remove-trade-confirm.png?fit=max&auto=format&n=inFBp2281E_QTAeC&q=85&s=69bec25af8d8ab2eb124a45f59a8523d)
 
 > [!WARNING]
 >
-> Removing a trade **archives every service tagged with it**. The confirmation lists exactly which services will be archived. Archived services are kept — not deleted — and are automatically restored if you add the trade back later. If no services use the trade, nothing is archived, but Proflow still asks you to confirm so a removal is never silent.
+> Removing a trade **archives every service tagged with it**. The confirmation lists exactly which services will be archived. Archived services are kept — not deleted — and are automatically restored if you add the trade back later. If no services use the trade, nothing is archived, but Jobsflow still asks you to confirm so a removal is never silent.
 
 ## Tagging a service with a trade
 
@@ -119,7 +119,7 @@ Each service in your [service catalog](/help/getting-started/service-catalog) ca
 
 ### Suggested trades while you type
 
-When you name a new service, Proflow watches for trade keywords and suggests a matching industry. Type "Weekly **Pool** Cleaning" and a prompt appears: **"Assign the Pool & Spa Service industry?"** Tap **Assign Pool & Spa Service** to fill in the field for you, or **Not now** to dismiss it. The prompt names whichever trade it matched, so a lawn service name suggests **Lawn Care** instead.
+When you name a new service, Jobsflow watches for trade keywords and suggests a matching industry. Type "Weekly **Pool** Cleaning" and a prompt appears: **"Assign the Pool & Spa Service industry?"** Tap **Assign Pool & Spa Service** to fill in the field for you, or **Not now** to dismiss it. The prompt names whichever trade it matched, so a lawn service name suggests **Lawn Care** instead.
 
 ![Suggested-industry prompt during service creation](https://mintcdn.com/lawnstarter/eFu95nUU7TiBXZh7/images/proflow/service-catalog-industry-nudge/01-nudge-shown.png?fit=max&auto=format&n=eFu95nUU7TiBXZh7&q=85&s=fbbb8d544d923a50d5aa779da623c6d2)
 
@@ -130,12 +130,12 @@ The suggestion is just a shortcut — you're always free to pick a different tra
 You can also set a job's trade right when you book the work. An **Industry** field appears alongside the service name in the [job creation wizard](/help/getting-started/creating-jobs), in the quick "new service" form on a property, and in the **Change Schedule** editor — so the trade is captured up front instead of only on the catalog.
 
 * **Pick a service from your catalog and the trade fills in for you.** If the catalog service is already tagged, that trade carries over to the job automatically. Choose **Custom** instead and the field clears so you can set the trade yourself.
-* **The field only shows when you have more than one trade.** If you do a single trade, Proflow tags every new job with it automatically and keeps the field hidden — there's nothing to choose. Teams with two or more trades see the picker.
+* **The field only shows when you have more than one trade.** If you do a single trade, Jobsflow tags every new job with it automatically and keeps the field hidden — there's nothing to choose. Teams with two or more trades see the picker.
 * **It's still optional.** Leave it blank if a job doesn't fit a trade, and change it later from **Change Schedule** on the job's detail page.
 
-Setting the trade here means the job carries its trade chip from the very first visit — on the job's page and at the top of the [completion form](/help/routes/completing-jobs) — even for a custom-named job that Proflow couldn't have guessed the trade from. See [What a trade changes on the work itself](#what-a-trade-changes-on-the-work-itself).
+Setting the trade here means the job carries its trade chip from the very first visit — on the job's page and at the top of the [completion form](/help/routes/completing-jobs) — even for a custom-named job that Jobsflow couldn't have guessed the trade from. See [What a trade changes on the work itself](#what-a-trade-changes-on-the-work-itself).
 
-## Seeing trades across Proflow
+## Seeing trades across Jobsflow
 
 Once your services are tagged, the trade shows up wherever it's useful.
 
@@ -165,13 +165,13 @@ The trade for a job is shown as a chip on the **overdue jobs** list and on the *
 
 > [!NOTE]
 >
-> Proflow figures out a job's trade from the services on it. When every service on a job belongs to the same trade, that trade is shown. If a job mixes trades, or has services with no trade, no chip appears.
+> Jobsflow figures out a job's trade from the services on it. When every service on a job belongs to the same trade, that trade is shown. If a job mixes trades, or has services with no trade, no chip appears.
 
 ## What a trade changes on the work itself
 
 Tagging your services pays off where the work gets captured:
 
-* **Ready-made checklists.** A trade's Proflow checklists are attached to every new service in that trade — a pool business gets **Chemical Readings** and **Chemical Adjustments** without building them, and many other trades have their own (for example **Vent & duct readings** on a Dryer Vent Cleaning service). See [Proflow system checklists](/help/checklists/system-checklists).
+* **Ready-made checklists.** A trade's Jobsflow checklists are attached to every new service in that trade — a pool business gets **Chemical Readings** and **Chemical Adjustments** without building them, and many other trades have their own (for example **Vent & duct readings** on a Dryer Vent Cleaning service). See [Jobsflow system checklists](/help/checklists/system-checklists).
 * **Structured records.** Answers on those checklists commit to the visit's [service records](/help/routes/service-records), so a property builds a chemistry history on its own.
 * **A trade chip at completion.** The [completion form](/help/routes/completing-jobs) shows the job's trade at the top, so you can see at a glance which kind of work you're signing off.
 
@@ -181,7 +181,7 @@ Tagging your services pays off where the work gets captured:
 
 ### A nudge to set a trade at completion
 
-If you're completing a job whose service doesn't have a trade yet, Proflow shows a gentle prompt — **"Set an industry for this service"** — so you can tag it on the spot.
+If you're completing a job whose service doesn't have a trade yet, Jobsflow shows a gentle prompt — **"Set an industry for this service"** — so you can tag it on the spot.
 
 ![Set-an-industry prompt during completion](https://mintcdn.com/lawnstarter/inFBp2281E_QTAeC/images/proflow/industries/completion/02-nudge-shown.png?fit=max&auto=format&n=inFBp2281E_QTAeC&q=85&s=b3ea97e7052901e48cd5767f6f948673)
 

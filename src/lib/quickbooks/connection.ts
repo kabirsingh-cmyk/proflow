@@ -104,7 +104,7 @@ export async function consumeOAuthState(): Promise<string | null> {
 }
 
 export function createDemoBundle(
-  companyName = "Greenline Demo Books",
+  companyName = "Edwards HVAC Demo Books",
 ): QuickBooksTokenBundle {
   const now = Date.now();
   return {

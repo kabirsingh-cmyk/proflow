@@ -1,6 +1,6 @@
 # Contact support
 
-> Get help from the Proflow team
+> Get help from the Jobsflow team
 
 ## Before contacting support
 
@@ -22,14 +22,14 @@ Open the navigation sidebar (tap the menu icon in the top header on your phone) 
 
 **Schedule a call:**
 
-* Tap **Schedule a call** in the Help sheet to book a 1:1 with the Proflow team
+* Tap **Schedule a call** in the Help sheet to book a 1:1 with the Jobsflow team
 * The booking form is pre-filled with your name and email
 * Best for: Walk-throughs and questions that are easier to talk through
 
 **Text us or book a call from Home:**
 
 * The **Talk to Us** card at the bottom of [Home](/help/getting-started/homebase#talk-to-us) asks **Have feedback for us?**
-* **Text us** opens your phone's Messages app with the Proflow team's number filled in; **Book a call** opens the same booking page as **Schedule a call**
+* **Text us** opens your phone's Messages app with the Jobsflow team's number filled in; **Book a call** opens the same booking page as **Schedule a call**
 * Best for: Telling us what felt slow, what you couldn't find, or what didn't work the way you expected
 
 **Docs:**
@@ -41,9 +41,9 @@ Open the navigation sidebar (tap the menu icon in the top header on your phone) 
 >
 > There's no separate support email address to remember — the **Support** chat is where every request lands, and you can reach it from anywhere in the app.
 
-## When Support is the Proflow assistant
+## When Support is the Jobsflow assistant
 
-On some accounts, **Support** opens the Proflow assistant chat instead of our team's chat. You open it the same way — the chat icon in the top header, or **Support** in the Help sheet. The assistant already knows your name, your business name and your business's time zone, so you don't need to introduce yourself, and the dates and times it gives you are in your business's local time. It doesn't bring up the time zone itself unless you ask about it. The chat stays open as you move around the app — switching pages keeps your conversation where you left it, scrolled to the same spot, with any message you were halfway through typing still in the box. The chat window can be closed while you keep working, and the **Support** buttons tell you what's happening in it:
+On some accounts, **Support** opens the Jobsflow assistant chat instead of our team's chat. You open it the same way — the chat icon in the top header, or **Support** in the Help sheet. The assistant already knows your name, your business name and your business's time zone, so you don't need to introduce yourself, and the dates and times it gives you are in your business's local time. It doesn't bring up the time zone itself unless you ask about it. The chat stays open as you move around the app — switching pages keeps your conversation where you left it, scrolled to the same spot, with any message you were halfway through typing still in the box. The chat window can be closed while you keep working, and the **Support** buttons tell you what's happening in it:
 
 * **Three bouncing dots** on the chat icon mean the assistant is writing a reply.
 
@@ -61,14 +61,14 @@ The assistant can also leave you a note in your [Updates bell](/help/getting-sta
 
 ### What you can ask the assistant
 
-The assistant can look things up in your Proflow account and do a few jobs for you, right from the chat. Just ask in your own words:
+The assistant can look things up in your Jobsflow account and do a few jobs for you, right from the chat. Just ask in your own words:
 
 * **Search everything at once** — *"Find Keller,"* *"invoice 1042"* or *"the hedge job."* When you're not sure whether something is a customer, a job, an invoice or a quote, the assistant looks through all four together. It matches customer names, a job's name, street or city, invoice numbers, and the customer or service names on a quote, and shows up to five matches of each kind — if there are more, it tells you so you can narrow it down. Archived customers and invoices are left out, and it only searches the kinds of records your role can see.
 * **Find a customer** — by name, phone number or email. *"Find Abe Keller"* tells you their city, whether they're a [lead or an active customer](/help/customers/customer-status), how many active jobs they have and when their next visit is. You can also ask for your leads on their own — *"Who are my leads?"* — or narrow a search to leads or active customers, for example *"Any leads called Keller?"*. The assistant reads out up to 10 customers at a time and tells you when there are more, so you can narrow it down. Archived customers are left out unless you ask for them.
 * **Look up a customer in full** — *"Tell me about Abe Keller."* You hear their properties, active jobs, next few visits, unpaid invoices, open quotes, newest notes, payment terms and whether they've agreed to texts. Anything your role can't see is left out, and the assistant says so rather than guessing.
 * **Add a customer** — *"Add Abe Keller, 555-0134, at 12 Oak St, Austin TX 78701."* The assistant checks the customer isn't already in your list and confirms the details with you first. A name is all it needs; phone, email and an address are optional.
 * **Add a property** — *"Add 40 Elm St, Austin TX 78702 to Abe's account."* The new address is added to an existing customer. The assistant tells you if that customer already has that address.
-* **Text a customer** — an *on my way* text or a visit confirmation, in the same words your [message templates](/help/customers/message-templates) use, or your own words if you ask. The assistant shows you the exact text and who it goes to, and **sends nothing until you say yes**. It can't text a customer with no phone number on file, or a [LawnStarter customer](/help/marketplace/marketplace-customers) (they're texted in the LawnStarter app), and it only works when [Proflow sends your texts](/help/getting-started/settings#proflow-sends-texts-on-my-behalf).
+* **Text a customer** — an *on my way* text or a visit confirmation, in the same words your [message templates](/help/customers/message-templates) use, or your own words if you ask. The assistant shows you the exact text and who it goes to, and **sends nothing until you say yes**. It can't text a customer with no phone number on file, or a [LawnStarter customer](/help/marketplace/marketplace-customers) (they're texted in the LawnStarter app), and it only works when [Jobsflow sends your texts](/help/getting-started/settings#proflow-sends-texts-on-my-behalf).
 * **Your visits for a day or a few days** — *"What's on today?"*, *"What does Crew A have Thursday?"* or *"Is anything overdue this week?"* lists the visits in stop order, numbered the same way as your [day view](/help/routes/daily-crew-schedules), with the time, customer, property, job and crew, plus how many of the day's stops are done. Each visit also names its service — how often it repeats, how long it takes, and its charges (prices only if your role can see money) — so you don't have to ask about each one separately. You can ask about up to 31 days at once, and narrow it to one crew, one customer, a status or just overdue visits. Cancelled, skipped and rescheduled visits are listed apart, so they're never counted as the day's work.
 * **One visit in full** — *"What's on Abe's visit?"* or *"Has the report gone out?"* You hear the visit's charges, any discount, the visit timer, how far along each checklist is, the newest notes, whether the [service report](/help/routes/sending-service-reports) was sent, its invoice, and what you can do on it right now in the app.
 * **Your jobs** — *"What jobs does Abe have?"*, *"Which jobs need a crew?"* or *"Show me Crew A's active jobs."* You can narrow the list by status (active, completed or cancelled), customer, crew, or words from the job name, customer name, street or city. A job "needs a crew" when a visit in the next 14 days, or an overdue one, has no crew yet.
@@ -94,17 +94,17 @@ The assistant can look things up in your Proflow account and do a few jobs for y
 * **Add or remove a deposit** — *"Use Abe's deposit on this invoice."* The assistant takes one of the customer's paid, held deposits off the invoice — never more than the invoice owes, with the rest staying held — or takes an applied deposit back off. Removing a deposit doesn't refund it: the money goes back to being held on the customer's account. As always, **nothing changes until you say yes**. See [deposits on an invoice](/help/billing/invoices#deposits-on-an-invoice).
 
   You can make these changes to a draft, or to a sent invoice as long as no payment has landed on it yet — the same rule as [editing an invoice](/help/billing/invoices#edit-an-invoice) in the app. If you change a sent invoice, the assistant reminds you that the copy your customer already has is now out of date — you can ask it to resend the invoice.
-* **Send a draft invoice** — by text or email, the whole invoice or just some of its charges (the rest stay on the draft, like [sending only some charges](/help/billing/invoices#send-only-some-charges) in the app). The assistant reads back who gets it, the message, the amount and the invoice number it will get, and **sends nothing until you say yes**. Once sent, the invoice is numbered and it can't be undone. This only works when Proflow sends your texts or emails (see [Customer messages](/help/getting-started/settings#customer-messages)) — a text goes out only while Proflow texts are on, and an email only while Proflow emails are on.
-* **Send several drafts at once** — *"Send all my drafts."* The assistant sends each draft the way its customer prefers (text or email), just like [sending invoices in batch](/help/billing/sending-invoices-in-batch). First it tells you how many will go, the total, how each one goes out, and which drafts it would leave out and why — for example a customer with no phone or email on file, or an [archived customer](/help/customers/archiving-customers). It **sends nothing until you say yes**. The invoices then go out in the background; ask *"How did the batch go?"* to hear how many texts were delivered or failed, how many emails went out, and which customers didn't get theirs and why. Right after sending, texts may still be on their way, so those figures can still change. Like sending one invoice, this only works when Proflow sends your texts or emails; with Proflow texts off, drafts that would go by text are left out.
-* **Resend an invoice** — *"Resend Abe's invoice."* Sends an invoice that's already gone out to the customer again, by text or email, with the same number and link and the current total — handy after you've changed a line on it. The assistant shows you who gets it, the message and the amount first, and **sends nothing until you say yes**. A draft is sent, not resent. This also only works when Proflow sends your texts or emails.
+* **Send a draft invoice** — by text or email, the whole invoice or just some of its charges (the rest stay on the draft, like [sending only some charges](/help/billing/invoices#send-only-some-charges) in the app). The assistant reads back who gets it, the message, the amount and the invoice number it will get, and **sends nothing until you say yes**. Once sent, the invoice is numbered and it can't be undone. This only works when Jobsflow sends your texts or emails (see [Customer messages](/help/getting-started/settings#customer-messages)) — a text goes out only while Jobsflow texts are on, and an email only while Jobsflow emails are on.
+* **Send several drafts at once** — *"Send all my drafts."* The assistant sends each draft the way its customer prefers (text or email), just like [sending invoices in batch](/help/billing/sending-invoices-in-batch). First it tells you how many will go, the total, how each one goes out, and which drafts it would leave out and why — for example a customer with no phone or email on file, or an [archived customer](/help/customers/archiving-customers). It **sends nothing until you say yes**. The invoices then go out in the background; ask *"How did the batch go?"* to hear how many texts were delivered or failed, how many emails went out, and which customers didn't get theirs and why. Right after sending, texts may still be on their way, so those figures can still change. Like sending one invoice, this only works when Jobsflow sends your texts or emails; with Jobsflow texts off, drafts that would go by text are left out.
+* **Resend an invoice** — *"Resend Abe's invoice."* Sends an invoice that's already gone out to the customer again, by text or email, with the same number and link and the current total — handy after you've changed a line on it. The assistant shows you who gets it, the message and the amount first, and **sends nothing until you say yes**. A draft is sent, not resent. This also only works when Jobsflow sends your texts or emails.
 * **Delete a draft** — *"Delete Abe's draft, I won't be sending it."* The assistant tells you what goes with it and what the customer's balance becomes, just like [deleting a draft](/help/billing/invoices#delete-a-draft) in the app, and **deletes nothing until you say yes**. Only drafts can be deleted — a sent invoice is archived instead.
 * **Archive or unarchive an invoice** — *"Archive invoice 1042, the customer won't pay."* Takes a sent, unpaid invoice off your money screens when you've stopped chasing it, like [archiving an invoice](/help/billing/invoices#archive-an-invoice) in the app. The assistant checks with you first and asks why: the customer won't pay, you can't reach them, it isn't worth chasing, or another reason (with a short note). The invoice stays open — the customer can still see and pay it and is never told. Drafts and paid invoices can't be archived. Ask the assistant to unarchive it to put it back on your money screens.
-* **Remind a customer to pay** — a text or email about a sent invoice they still owe, in your usual reminder wording or your own words. The assistant shows you the message and the balance due first, and **sends nothing until you say yes**. It won't remind anyone about a draft or a paid invoice, and like sending, it only works when Proflow sends your texts or emails.
-* **Record a payment** — *"Abe paid \$120 cash."* For money a customer paid you outside Proflow (cash, check, Venmo, Zelle and so on). Before anything is saved, the assistant tells you which invoices the money will pay off and any credit left over, and **records nothing until you say yes**. Name an invoice to put the money on it first; otherwise it pays the oldest unpaid charges. The payment is dated today, and recording it never sends an invoice or a receipt. See [tracking payments](/help/billing/tracking-payments).
+* **Remind a customer to pay** — a text or email about a sent invoice they still owe, in your usual reminder wording or your own words. The assistant shows you the message and the balance due first, and **sends nothing until you say yes**. It won't remind anyone about a draft or a paid invoice, and like sending, it only works when Jobsflow sends your texts or emails.
+* **Record a payment** — *"Abe paid \$120 cash."* For money a customer paid you outside Jobsflow (cash, check, Venmo, Zelle and so on). Before anything is saved, the assistant tells you which invoices the money will pay off and any credit left over, and **records nothing until you say yes**. Name an invoice to put the money on it first; otherwise it pays the oldest unpaid charges. The payment is dated today, and recording it never sends an invoice or a receipt. See [tracking payments](/help/billing/tracking-payments).
 * **Fix a payment you recorded** — *"Abe's payment was $125, not $120"* or *"That was a check, not cash."* You can change a hand-recorded payment's amount, how it was paid, or its note (for example a check number); anything you don't mention stays the same. The assistant tells you the new amount and which invoices the money would pay off, and **changes nothing until you say yes**. Only the person who recorded the payment or a manager can change it. Card payments can't be changed, and neither can a payment that's already had a refund taken from it. See [payment details](/help/billing/tracking-payments#payment-details).
 * **Remove a payment** — *"Take off the payment I put on the wrong customer."* The payment comes off, and the invoices it paid are owed again. The assistant tells you which invoices re-open and what the customer's balance becomes, and **removes nothing until you say yes**. This isn't a refund — if you gave money back, record a refund instead. Only the person who recorded it or a manager can remove it, and card payments can't be removed.
-* **Record a refund** — *"I gave Abe \$80 back in cash."* For money you've already handed back outside Proflow on a sent invoice someone paid. The assistant doesn't move any money — it records the refund, and the invoice is owed again by that much. Unless you name an amount, it refunds everything paid by hand on that invoice, and never more. The assistant tells you the amount and how it went back, and **records nothing until you say yes**. Card payments are refunded in Stripe, not from the chat. You need permission to issue refunds. See [refunding a payment](/help/billing/tracking-payments#refund-a-payment).
-* **Send a receipt** — *"Send Abe a receipt for that payment."* The customer gets a thank-you for the payment and what they still owe — it's never a bill. It goes by text, or by email if they have no phone number on file, the same way the app picks. The assistant shows you who gets it and the exact words, and **sends nothing until you say yes**. Like sending invoices, this only works when Proflow sends your texts or emails.
+* **Record a refund** — *"I gave Abe \$80 back in cash."* For money you've already handed back outside Jobsflow on a sent invoice someone paid. The assistant doesn't move any money — it records the refund, and the invoice is owed again by that much. Unless you name an amount, it refunds everything paid by hand on that invoice, and never more. The assistant tells you the amount and how it went back, and **records nothing until you say yes**. Card payments are refunded in Stripe, not from the chat. You need permission to issue refunds. See [refunding a payment](/help/billing/tracking-payments#refund-a-payment).
+* **Send a receipt** — *"Send Abe a receipt for that payment."* The customer gets a thank-you for the payment and what they still owe — it's never a bill. It goes by text, or by email if they have no phone number on file, the same way the app picks. The assistant shows you who gets it and the exact words, and **sends nothing until you say yes**. Like sending invoices, this only works when Jobsflow sends your texts or emails.
 * **Your quotes** — *"Which quotes expire this week?"* or *"Show me Abe's quotes."* Ask about one quote to hear its services, discount, deposit, terms and history.
 * **Your services** — *"What services do I offer?"* lists your [service catalog](/help/getting-started/service-catalog): each service's name, trade, how it's billed, its usual price (if your role can see prices) and the checklists that run on it. Archived services are left out unless you ask for them.
 * **Add a service** — *"Add hedge trimming, \$60 a visit."* The assistant checks your catalog first so it never adds a service you already have, and asks for the price if you didn't say one. A new service is billed per visit or as a monthly subscription; contract services are set up in the app.
@@ -121,7 +121,7 @@ Anything that reaches a customer or changes your records for good — texts, ema
 * **Several at once.** You can ask for up to five of these together, for example *"Send Abe's and Maria's drafts."* The assistant shows you all of them, takes one yes for the set, then tells you how each one went.
 * **A yes doesn't wait forever.** If you take longer than about ten minutes to answer, the assistant simply shows you the preview again before doing anything.
 
-The assistant reads money figures straight from your account rather than adding them up itself. If you ask for something Proflow doesn't work out for you, it tells you so instead of guessing. Days like *"Thursday"* or *"last week"* are in your business's time zone, and the assistant tells you the date it used — without naming the time zone unless you ask.
+The assistant reads money figures straight from your account rather than adding them up itself. If you ask for something Jobsflow doesn't work out for you, it tells you so instead of guessing. Days like *"Thursday"* or *"last week"* are in your business's time zone, and the assistant tells you the date it used — without naming the time zone unless you ask.
 
 > [!NOTE]
 >
@@ -186,13 +186,13 @@ We reply to chat messages as quickly as we can on business days. Resolution time
 
 **Examples of critical issues:**
 
-* Can't access Proflow at all
+* Can't access Jobsflow at all
 * Billing system not working
 * Data loss or corruption
 
 ## Feature requests
 
-**Have an idea for improving Proflow?**
+**Have an idea for improving Jobsflow?**
 
 We'd love to hear it! Tap **Support** in the Help sheet to send us your idea in chat.
 
@@ -208,7 +208,7 @@ We review all feedback and prioritize based on customer needs.
 
 **Need help getting started?**
 
-Our comprehensive documentation (you're reading it now!) covers all aspects of using Proflow. If you need additional help, tap **Support** in the Help sheet to chat with our team, or **Schedule a call** for a walk-through.
+Our comprehensive documentation (you're reading it now!) covers all aspects of using Jobsflow. If you need additional help, tap **Support** in the Help sheet to chat with our team, or **Schedule a call** for a walk-through.
 
 ## Feedback on documentation
 

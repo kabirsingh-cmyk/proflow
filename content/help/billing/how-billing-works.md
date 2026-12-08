@@ -4,7 +4,7 @@
 
 ## Overview
 
-Proflow tracks all charges and credits on each customer's account using **billing line items**. New charges wait in the customer's **Ready to Invoice** list until you put them on an invoice and send it, so nothing reaches a customer without your say-so.
+Jobsflow tracks all charges and credits on each customer's account using **billing line items**. New charges wait in the customer's **Ready to Invoice** list until you put them on an invoice and send it, so nothing reaches a customer without your say-so.
 
 ## The billing workflow
 
@@ -21,7 +21,7 @@ Proflow tracks all charges and credits on each customer's account using **billin
 
 > [!NOTE]
 >
-> **Bill your customers somewhere else?** You can turn on **I don't invoice in Proflow** so visits stop creating charges and billing is hidden. See [Turn off invoicing](#turn-off-invoicing).
+> **Bill your customers somewhere else?** You can turn on **I don't invoice in Jobsflow** so visits stop creating charges and billing is hidden. See [Turn off invoicing](#turn-off-invoicing).
 
 ## Invoice states
 
@@ -57,7 +57,7 @@ When you complete an appointment for a per-service customer:
 
 ### Subscription billing
 
-For subscription services, billing line items are created **automatically** by Proflow on each billing day — the day you created the job (the 1st of the period for quarterly and semi-annual plans). Unlike per-service billing, subscription charges are not created when appointments are completed — they are created on the billing schedule regardless of whether appointments were performed. Completing a subscription appointment still records a **\$0 "Service completed" entry** in the billing history so the visit is tracked, but it does not add a charge for the base service — the recurring charge appears separately on its billing date. Note that any [**charges** you add to a single visit](/help/routes/visit-charges) (extra work, materials, add-ons) *are* still billed when that visit is completed.
+For subscription services, billing line items are created **automatically** by Jobsflow on each billing day — the day you created the job (the 1st of the period for quarterly and semi-annual plans). Unlike per-service billing, subscription charges are not created when appointments are completed — they are created on the billing schedule regardless of whether appointments were performed. Completing a subscription appointment still records a **\$0 "Service completed" entry** in the billing history so the visit is tracked, but it does not add a charge for the base service — the recurring charge appears separately on its billing date. Note that any [**charges** you add to a single visit](/help/routes/visit-charges) (extra work, materials, add-ons) *are* still billed when that visit is completed.
 
 ![Before completing a subscription appointment](https://mintcdn.com/lawnstarter/pOorbYnDstzhmHwV/images/proflow/billing/24-subscription-before-complete.png?fit=max&auto=format&n=pOorbYnDstzhmHwV&q=85&s=d2b8d60adb5bdeaa580687616b714c4b)
 
@@ -91,7 +91,7 @@ Charges are automatically tracked as **Paid** or **Unpaid**:
 * **Unpaid** — the charge isn't fully covered yet
 * **Paid** — payments or credits have fully covered the charge amount
 
-When you record a payment, Proflow applies it to the unpaid charges you pick — a single invoice, or everything unpaid, oldest first. A partial payment leaves a charge **Unpaid** until it is fully covered.
+When you record a payment, Jobsflow applies it to the unpaid charges you pick — a single invoice, or everything unpaid, oldest first. A partial payment leaves a charge **Unpaid** until it is fully covered.
 
 ![Charge still unpaid after partial payment](https://mintcdn.com/lawnstarter/cUHCZOh4_3Eq2ZC3/images/proflow/billing/13-charge-still-unpaid-after-partial.png?fit=max&auto=format&n=cUHCZOh4_3Eq2ZC3&q=85&s=69f3150b49987bc29a472fc04be76053)
 
@@ -99,7 +99,7 @@ When you record a payment, Proflow applies it to the unpaid charges you pick —
 
 ## Credit and deposits are held until you apply them
 
-Money a customer has on their account — credit left over from a payment, a credit you added, a refund credit, or a paid deposit — is **held** on their account. It never comes off an invoice on its own. You choose where it goes, on any invoice, from the invoice's [Available on account](/help/billing/invoices#use-money-held-on-the-customers-account) card. When you go to send an invoice and the customer has money waiting, Proflow reminds you.
+Money a customer has on their account — credit left over from a payment, a credit you added, a refund credit, or a paid deposit — is **held** on their account. It never comes off an invoice on its own. You choose where it goes, on any invoice, from the invoice's [Available on account](/help/billing/invoices#use-money-held-on-the-customers-account) card. When you go to send an invoice and the customer has money waiting, Jobsflow reminds you.
 
 ## Understanding customer balances
 
@@ -109,7 +109,7 @@ Pros see one figure for each customer: **Unpaid** — everything on their sent i
 
 ## Turn off invoicing
 
-If you bill your customers outside Proflow, turn on **I don't invoice in Proflow**:
+If you bill your customers outside Jobsflow, turn on **I don't invoice in Jobsflow**:
 
 **1. Open Payments settings**
 
@@ -117,7 +117,7 @@ Click **Business** in the sidebar, then **Payments**. The **Invoicing** section 
 
 **2. Turn on the switch**
 
-Proflow asks first — *"Stop invoicing in Proflow? Visits won't create charges, and billing is hidden. Invoices you've already sent stay open, and customers can still pay them."* Tap **Stop invoicing**, or **Cancel** to leave it as it was.
+Jobsflow asks first — *"Stop invoicing in Jobsflow? Visits won't create charges, and billing is hidden. Invoices you've already sent stay open, and customers can still pay them."* Tap **Stop invoicing**, or **Cancel** to leave it as it was.
 
 ![The Stop invoicing confirmation](https://mintcdn.com/lawnstarter/aSBkFQaNrRNQwjrX/images/proflow/invoicing-off/stop-invoicing-sheet.png?fit=max&auto=format&n=aSBkFQaNrRNQwjrX&q=85&s=b236260fb90e8ed017367d7fcc9a465b)
 

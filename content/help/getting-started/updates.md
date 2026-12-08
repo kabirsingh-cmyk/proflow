@@ -1,6 +1,6 @@
 # Updates
 
-> The bell, the Updates drawer, and how Proflow tells you something needs your attention
+> The bell, the Updates drawer, and how Jobsflow tells you something needs your attention
 
 ## What updates are
 
@@ -24,7 +24,7 @@ Either way, tapping it opens the same Updates drawer.
 
 > [!NOTE]
 >
-> The count refreshes on its own while you're using Proflow, so you don't have to reload the page to see something new land. It keeps checking even when Proflow is sitting in a background tab — so if you read something on your phone, the badge on your laptop clears itself without you touching it.
+> The count refreshes on its own while you're using Jobsflow, so you don't have to reload the page to see something new land. It keeps checking even when Jobsflow is sitting in a background tab — so if you read something on your phone, the badge on your laptop clears itself without you touching it.
 
 ## The Updates drawer
 
@@ -43,7 +43,7 @@ If a section has more than twenty updates, a **Show more** button appears at the
 
 > [!NOTE]
 >
-> The list shows updates for the business you're currently working in. If you belong to more than one business in Proflow, switch companies to see that business's updates — the badge on the bell counts everything unread across all of them, so it can read higher than the list you're looking at.
+> The list shows updates for the business you're currently working in. If you belong to more than one business in Jobsflow, switch companies to see that business's updates — the badge on the bell counts everything unread across all of them, so it can read higher than the list you're looking at.
 
 ### Mark all as read
 
@@ -99,18 +99,18 @@ Updates can also arrive as alerts on your phone's lock screen. That's a separate
 * Open the drawer with notifications not yet decided on this device and a small **Never miss an update** panel appears at the top with an **Enable** button. Tapping it asks your phone for permission.
 * You can also turn it on — or back off — from **Notification Preferences** on your profile. See [Push notifications](/help/getting-started/push-notifications).
 
-Tapping a push notification opens Proflow straight at the update's destination, the same as tapping the row in the drawer.
+Tapping a push notification opens Jobsflow straight at the update's destination, the same as tapping the row in the drawer.
 
 > [!NOTE]
 >
-> Push notifications need Proflow installed on your home screen. See [Push notifications](/help/getting-started/push-notifications) for the full setup.
+> Push notifications need Jobsflow installed on your home screen. See [Push notifications](/help/getting-started/push-notifications) for the full setup.
 
 ## What sends an update today
 
 ### Leads
 
 * **New contact** — someone new submitted your [contact form](/help/customers/contact-form). Links to the new lead's customer page. You still get the email as well.
-* **New request** — the same thing from a phone number you already had on file. Proflow attaches the request to that customer rather than making a second record of them, so the update says *request* instead of *contact* and links to their existing page.
+* **New request** — the same thing from a phone number you already had on file. Jobsflow attaches the request to that customer rather than making a second record of them, so the update says *request* instead of *contact* and links to their existing page.
 
 ![A new contact-form lead opened from an update](https://mintcdn.com/lawnstarter/-ZGO3bN7YEghkwF7/images/proflow/contact-form-update/02-customer-page-marks-read.png?fit=max&auto=format&n=-ZGO3bN7YEghkwF7&q=85&s=c234664ae08376ed837c9ef198818231)
 
@@ -122,11 +122,11 @@ Either one goes to everyone whose [role](/help/team/roles-and-permissions) lets 
 
 The update names whichever marketplace it came from (LawnStarter, Lawn Love, or Home Gnome), and goes to everyone whose role lets them see customers.
 
-If that customer later leaves your marketplace book and the sync removes them from Proflow, their **New LawnStarter Customer!** update is taken out of the feed too, and it no longer counts toward the bell's badge. If you open a link to a customer who's gone (an old update, a bookmark, or the Back button), Proflow takes you to your customer list with the notice *"That customer isn't in your account anymore, so we brought you to your customer list."* You won't see a blank "Not Found" page.
+If that customer later leaves your marketplace book and the sync removes them from Jobsflow, their **New LawnStarter Customer!** update is taken out of the feed too, and it no longer counts toward the bell's badge. If you open a link to a customer who's gone (an old update, a bookmark, or the Back button), Jobsflow takes you to your customer list with the notice *"That customer isn't in your account anymore, so we brought you to your customer list."* You won't see a blank "Not Found" page.
 
 > [!NOTE]
 >
-> **Connecting a marketplace account for the first time doesn't fill your feed.** That first import brings your whole existing book across at once, and Proflow stays quiet through it. Updates start with the next genuinely new customer. See [New customers arrive on their own](/help/marketplace/how-syncing-works#new-customers-arrive-on-their-own).
+> **Connecting a marketplace account for the first time doesn't fill your feed.** That first import brings your whole existing book across at once, and Jobsflow stays quiet through it. Updates start with the next genuinely new customer. See [New customers arrive on their own](/help/marketplace/how-syncing-works#new-customers-arrive-on-their-own).
 
 ### Customer ratings
 
@@ -140,19 +140,19 @@ These go to everyone whose [role](/help/team/roles-and-permissions) lets them se
 
 ### Money
 
-These land when something happens to a payment while you're out working. They go to everyone whose role includes the **Money** permissions, and tapping one opens the customer it concerns — or the Money page, if Proflow can't tie it to a single customer.
+These land when something happens to a payment while you're out working. They go to everyone whose role includes the **Money** permissions, and tapping one opens the customer it concerns — or the Money page, if Jobsflow can't tie it to a single customer.
 
 | Update | When it happens | What to do |
 | - | - | - |
 | **Payment received** | A customer's card payment went through — whether they paid from the [invoice you sent](/help/billing/sending-payment-links), it was charged automatically, or you took the payment yourself | Nothing. It's your confirmation the money is on its way |
 | **Payment failed** | A card payment was declined | Open the customer and ask them to pay again, or with a different card — see [Tracking payments](/help/billing/tracking-payments) |
-| **Card on file removed** | The saved card Proflow would have charged automatically is gone | Ask the customer to enter a card the next time they pay |
+| **Card on file removed** | The saved card Jobsflow would have charged automatically is gone | Ask the customer to enter a card the next time they pay |
 | **Payment disputed** | A customer disputed a charge with their bank | Respond in your Stripe Dashboard before the deadline it shows |
 | **Dispute won** / **Dispute lost** | Stripe closed a dispute one way or the other | Nothing — it's the outcome, for your records |
 
 > [!WARNING]
 >
-> A dispute has a deadline set by the customer's bank, and Proflow can't respond to it for you. Open your [Stripe Dashboard](https://dashboard.stripe.com) as soon as a **Payment disputed** update lands.
+> A dispute has a deadline set by the customer's bank, and Jobsflow can't respond to it for you. Open your [Stripe Dashboard](https://dashboard.stripe.com) as soon as a **Payment disputed** update lands.
 
 ### Payment processing
 
@@ -163,7 +163,7 @@ These are about the health of your [Stripe connection](/help/billing/stripe-setu
 | **Stripe payments are live** | Your Stripe setup finished, and both card payments and payouts are switched on | Nothing — you're ready to get paid |
 | **Stripe needs your attention** | Stripe paused payments and is asking for more information | Open **Payments** and work through the **Stripe still needs:** list — see [Restricted](/help/billing/stripe-setup#restricted) |
 | **Payouts paused** | You can still take card payments, but Stripe has stopped sending money to your bank | Finish the verification Stripe is asking for — see [Limited](/help/billing/stripe-setup#limited) |
-| **Stripe disconnected** | The link between Proflow and your Stripe account was cut, so customers can't pay online | Reconnect from **Payments** — see [Disconnected](/help/billing/stripe-setup#disconnected) |
+| **Stripe disconnected** | The link between Jobsflow and your Stripe account was cut, so customers can't pay online | Reconnect from **Payments** — see [Disconnected](/help/billing/stripe-setup#disconnected) |
 
 ![The Payments page a payment-processing update links to](https://mintcdn.com/lawnstarter/gJ5S72ZZS8hIvJXH/images/proflow/billing-settings/01-two-groups.png?fit=max&auto=format&n=gJ5S72ZZS8hIvJXH&q=85&s=954af7155b1a0d442b103f374895b3df)
 
@@ -173,23 +173,23 @@ These are about the health of your [Stripe connection](/help/billing/stripe-setu
 
 ### Late fees
 
-When Proflow adds an [automatic late fee](/help/billing/payment-terms#automatic-late-fee) to an invoice, everyone who can see invoices gets an update. For example: *A late fee of 8% (\$8.00) was added to Marcus's invoice #00001 and the invoice was sent again.* If Proflow couldn't resend the invoice, the update says so and asks you to **Resend** it so the customer sees the new total.
+When Jobsflow adds an [automatic late fee](/help/billing/payment-terms#automatic-late-fee) to an invoice, everyone who can see invoices gets an update. For example: *A late fee of 8% (\$8.00) was added to Marcus's invoice #00001 and the invoice was sent again.* If Jobsflow couldn't resend the invoice, the update says so and asks you to **Resend** it so the customer sees the new total.
 
 ### Plan charges
 
-On the night your subscription plans reach their billing day, the new charges wait on each customer's draft invoice. Proflow posts one update — **Your plan charges are ready to send** — with a line such as *12 customers · \$13,200.00. Review and send.* Tapping it opens the [Ready to Invoice](/help/billing/sending-invoices-in-batch). You get one update per night, never one per customer, and it goes to everyone who can view invoices. See [When charges are ready to send](/help/billing/one-time-vs-subscription#when-charges-are-ready-to-send).
+On the night your subscription plans reach their billing day, the new charges wait on each customer's draft invoice. Jobsflow posts one update — **Your plan charges are ready to send** — with a line such as *12 customers · \$13,200.00. Review and send.* Tapping it opens the [Ready to Invoice](/help/billing/sending-invoices-in-batch). You get one update per night, never one per customer, and it goes to everyone who can view invoices. See [When charges are ready to send](/help/billing/one-time-vs-subscription#when-charges-are-ready-to-send).
 
-### Notes from the Proflow assistant
+### Notes from the Jobsflow assistant
 
-If your **Support** chat is the [Proflow assistant](/help/support/contact-support#when-support-is-the-proflow-assistant), you can ask it to leave you a note — a reminder, say. The note lands in your bell (and as a push, if you've turned pushes on), only for you. Tapping it does one of three things:
+If your **Support** chat is the [Jobsflow assistant](/help/support/contact-support#when-support-is-the-proflow-assistant), you can ask it to leave you a note — a reminder, say. The note lands in your bell (and as a push, if you've turned pushes on), only for you. Tapping it does one of three things:
 
-* **Opens a Proflow screen** the assistant picked, or Home if it didn't pick one
+* **Opens a Jobsflow screen** the assistant picked, or Home if it didn't pick one
 
 * **Opens the assistant chat again** on Home, so you can carry on the conversation
 
   ![The assistant chat opened from a note in the bell](https://mintcdn.com/lawnstarter/MSVlpB2r_j-L9J_o/images/proflow/pro-assistant/02-opened-from-notification-430.png?fit=max&auto=format&n=MSVlpB2r_j-L9J_o&q=85&s=4455f8eaef17b8c4ddc9892907c5a6f5)
 
-* **Opens a website outside Proflow** — these notes always start with **Opens** and the site's address (for example, *Opens example.com · …*), so you can see where the tap goes before you tap it
+* **Opens a website outside Jobsflow** — these notes always start with **Opens** and the site's address (for example, *Opens example.com · …*), so you can see where the tap goes before you tap it
 
 > [!WARNING]
 >
@@ -210,7 +210,7 @@ There's nothing to tidy up manually, and no way to delete an individual update �
 
 ## Related pages
 
-* [Getting around Proflow](/help/getting-started/navigation) — where the bell sits in the app bar and the drawer
+* [Getting around Jobsflow](/help/getting-started/navigation) — where the bell sits in the app bar and the drawer
 * [Push notifications](/help/getting-started/push-notifications) — getting updates as phone alerts
 * [Text message notifications](/help/getting-started/text-message-notifications) — the separate SMS preference
 * [Your contact form](/help/customers/contact-form) — the source of the **New contact** update

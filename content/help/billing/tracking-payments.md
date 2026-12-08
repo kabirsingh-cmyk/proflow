@@ -4,7 +4,7 @@
 
 ## Overview
 
-Proflow keeps track of every payment your customers make:
+Jobsflow keeps track of every payment your customers make:
 
 * **Card payments** through Stripe are recorded automatically.
 * **Everything else** — cash, check, Venmo, Cash App, PayPal, Zelle, bank transfer and so on — you record yourself with **Record payment**.
@@ -17,14 +17,14 @@ When you've [connected Stripe](/help/billing/stripe-setup), customers can pay by
 
 1. You [send the invoice](/help/billing/sending-payment-links) (or include it with the [service report](/help/routes/sending-service-reports))
 2. The customer opens the link and pays by card
-3. Proflow records the payment and any tip, and the invoice updates
+3. Jobsflow records the payment and any tip, and the invoice updates
 4. Stripe deposits the money in your bank account, minus its fee
 
 You don't need to do anything. On your copy of a paid card invoice you'll see the **Card fee** and what was **Net to you**. If Stripe hasn't reported the fee yet, those lines show up on their own shortly after.
 
 ### You'll hear about it either way
 
-Proflow drops an [update](/help/getting-started/updates) in the bell for everyone on your team who can see money when a card payment goes through — and when one doesn't:
+Jobsflow drops an [update](/help/getting-started/updates) in the bell for everyone on your team who can see money when a card payment goes through — and when one doesn't:
 
 * **Payment received** — the card cleared, whichever way it was taken
 * **Payment failed** — the card was declined, so the invoice is still owed
@@ -35,7 +35,7 @@ Tapping any of them opens that customer's billing history.
 
 > [!WARNING]
 >
-> A dispute has a deadline set by the customer's bank, and it's handled in your [Stripe Dashboard](https://dashboard.stripe.com), not in Proflow. Act on a **Payment disputed** update quickly. If you lose the dispute, Proflow puts the money back on the invoice automatically.
+> A dispute has a deadline set by the customer's bank, and it's handled in your [Stripe Dashboard](https://dashboard.stripe.com), not in Jobsflow. Act on a **Payment disputed** update quickly. If you lose the dispute, Jobsflow puts the money back on the invoice automatically.
 
 ## Record a payment
 
@@ -65,7 +65,7 @@ Each place the money can go is a row with a checkbox, and **every row starts che
 
 Leave everything checked to pay down all of it — *Settles their oldest unpaid charges first. We will tell you which invoices it cleared.* Uncheck anything this payment isn't for — say, an invoice the customer is disputing. With some rows unchecked, the note reads *"Settles the checked invoices oldest first, then checked work not invoiced yet. Anything unchecked is left alone."* Check just one row and the payment settles that one only.
 
-If you tap **Continue** with nothing checked, Proflow asks you to *Check at least one.*
+If you tap **Continue** with nothing checked, Jobsflow asks you to *Check at least one.*
 
 ![Every place checked on What is it for?](https://mintcdn.com/lawnstarter/H4rANY4PazBYfrFD/images/proflow/record-payment-ticked-places/01-everything-ticked.png?fit=max&auto=format&n=H4rANY4PazBYfrFD&q=85&s=87f13a7bf55e5c643e392378dfa6b117)
 
@@ -123,7 +123,7 @@ When you left some rows unchecked, the message names the invoices it paid — fo
 
 ### Paying for work that isn't on an invoice yet
 
-Customers often pay cash on the spot, before you've made an invoice. Record it the usual way — leave **Not invoiced yet** checked on **What is it for?** — and Proflow tidies up for you:
+Customers often pay cash on the spot, before you've made an invoice. Record it the usual way — leave **Not invoiced yet** checked on **What is it for?** — and Jobsflow tidies up for you:
 
 * Every charge the payment pays **in full** goes on a new invoice that's numbered and marked **Paid** straight away. Nothing is sent to the customer, and those charges leave Ready to Invoice — so they no longer show on the [Ready to Invoice](/help/billing/sending-invoices-in-batch) page or Home as work to send.
 * A charge the payment covers only in part stays in Ready to Invoice, showing what's left.
@@ -140,7 +140,7 @@ Tap **Undo** if you'd rather invoice the work yourself: *"The invoice is removed
 
 > [!NOTE]
 >
-> If a customer pays you through the **Pay on Venmo**, **Pay on Cash App** or **Pay on PayPal** button on their invoice, the money lands in that app — Proflow doesn't see it. Record it here with the matching method. See [Venmo, Cash App and PayPal](/help/billing/payment-apps).
+> If a customer pays you through the **Pay on Venmo**, **Pay on Cash App** or **Pay on PayPal** button on their invoice, the money lands in that app — Jobsflow doesn't see it. Record it here with the matching method. See [Venmo, Cash App and PayPal](/help/billing/payment-apps).
 
 ### When they pay more than is unpaid
 
@@ -251,7 +251,7 @@ Open a payment from the Payments list, from **Payments applied** on an invoice, 
 
 ### Edit or remove a payment
 
-If you recorded a payment by mistake, tap **Edit** to change the amount, method, or note, or **Delete** to remove it. The method list shows only the methods you take, plus whatever the payment was originally recorded as. Tap **Cancel** to close the payment without changing anything. Before removing, Proflow tells you what the customer's balance will become — *"Remove this $60.00 cash payment from David Chen? Their balance becomes $140.00."*
+If you recorded a payment by mistake, tap **Edit** to change the amount, method, or note, or **Delete** to remove it. The method list shows only the methods you take, plus whatever the payment was originally recorded as. Tap **Cancel** to close the payment without changing anything. Before removing, Jobsflow tells you what the customer's balance will become — *"Remove this $60.00 cash payment from David Chen? Their balance becomes $140.00."*
 
 ![Removing a payment](https://mintcdn.com/lawnstarter/Ww6LH2Ef83Ix4Xwk/images/proflow/invoice-record/16-payment-delete-confirm-430.png?fit=max&auto=format&n=Ww6LH2Ef83Ix4Xwk&q=85&s=46a48b4ad2190508508e70e796d53275)
 
@@ -315,11 +315,11 @@ An invoice that's been refunded in full and owes nothing is treated like a paid 
 
 > [!NOTE]
 >
-> **Card payments are refunded in your Stripe dashboard** and Proflow picks up the refund automatically. Refunds are available to Admins.
+> **Card payments are refunded in your Stripe dashboard** and Jobsflow picks up the refund automatically. Refunds are available to Admins.
 
 ## Payment status on charges
 
-Behind every invoice, each charge is tracked as **Paid** or **Unpaid**. When a payment lands, Proflow covers the oldest charges first. If it's for a particular invoice, it pays off that invoice's own charges first. A partial payment leaves a charge **Unpaid** until the rest is covered.
+Behind every invoice, each charge is tracked as **Paid** or **Unpaid**. When a payment lands, Jobsflow covers the oldest charges first. If it's for a particular invoice, it pays off that invoice's own charges first. A partial payment leaves a charge **Unpaid** until the rest is covered.
 
 ![A charge still unpaid after a partial payment](https://mintcdn.com/lawnstarter/yhbEU37YCWNxVYM5/images/proflow/billing/13-charge-still-unpaid-after-partial.png?fit=max&auto=format&n=yhbEU37YCWNxVYM5&q=85&s=1fe20c3d59acb740f9289f17ee55f0bd)
 

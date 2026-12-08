@@ -149,7 +149,7 @@ export function resolvePortalCustomer(
     if (match) return match;
   }
 
-  // Local preview / staff walkthrough: default to Maya Chen demo.
+  // Local preview / staff walkthrough: default to Harborview (cus-chen) demo.
   if (!workspace.orgId || workspace.portalOnly) {
     return active.find((customer) => customer.id === "cus-chen") ?? active[0] ?? null;
   }
@@ -231,7 +231,7 @@ const SERVER_PORTAL_CONTEXT: PortalContext = {
   quotes: [],
   invoices: [],
   settings: DEFAULT_SETTINGS,
-  businessName: "Proflow",
+  businessName: "Jobsflow",
   canPickCustomer: false,
   portalOnly: false,
   owedCents: 0,

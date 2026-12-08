@@ -211,7 +211,7 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
       {!settings.howItWorksDismissed ? (
         <SectionCard
           id="how-proflow-works"
-          title="How Proflow works"
+          title="How Jobsflow works"
           description="Paid FSM for 5–20 crew field businesses — AI ops and connectors, not a free marketplace clone."
           actions={
             <button
@@ -237,7 +237,7 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
       <SectionCard
         id="bulk-data"
         title="Bulk data"
-        description="Bring your existing customer list into Proflow — spreadsheet, CSV, or a photo of a list."
+        description="Bring your existing customer list into Jobsflow — spreadsheet, CSV, or a photo of a list."
       >
         <LinkRow
           title="Import customers"
@@ -312,7 +312,7 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
           >
             <TextInput
               value={business.website}
-              placeholder="greenlinecrew.com"
+              placeholder="edwardshvac.demo"
               onChange={(website) => patchBusiness({ website })}
             />
           </Field>
@@ -800,7 +800,7 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
               onClick={() => {
                 if (settings.driveTimeBuffer === value) return;
                 const ok = window.confirm(
-                  `Change the drive time buffer to ${label}?\nThis changes the times Proflow suggests from now on. It won't move anything already booked.`,
+                  `Change the drive time buffer to ${label}?\nThis changes the times Jobsflow suggests from now on. It won't move anything already booked.`,
                 );
                 if (!ok) return;
                 saveSettings({ driveTimeBuffer: value });
@@ -853,10 +853,10 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
         description="Choose who sends invoices, service reports, job scheduled and on-my-way updates."
       >
         <ToggleRow
-          label="Proflow sends customer messages on my behalf"
+          label="Jobsflow sends customer messages on my behalf"
           description={
             settings.proflowSendsCustomerMessages
-              ? "Proflow will send your customer messages."
+              ? "Jobsflow will send your customer messages."
               : "You'll send customer messages from your phone."
           }
           checked={settings.proflowSendsCustomerMessages}
@@ -864,7 +864,7 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
             saveSettings({ proflowSendsCustomerMessages });
             flash(
               proflowSendsCustomerMessages
-                ? "Proflow will send your customer messages."
+                ? "Jobsflow will send your customer messages."
                 : "You'll send customer messages from your phone.",
             );
           }}

@@ -482,7 +482,7 @@ export const DEFAULT_PURCHASE_ORDERS: InventoryPurchaseOrder[] = [
     expectedAt: "2026-12-08T17:00:00.000Z",
     orderedAt: "2026-12-04T15:30:00.000Z",
     receivedAt: null,
-    createdByName: "Maya Chen",
+    createdByName: "Greg Edwards",
     receivedByName: "",
     createdAt: "2026-12-04T15:30:00.000Z",
     updatedAt: "2026-12-04T15:30:00.000Z",

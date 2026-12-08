@@ -4,7 +4,7 @@
 
 ## What this is
 
-Scheduled appointments can sometimes land on your calendar without a crew picked — for example when you reschedule a visit without choosing one, or when an older appointment didn't get assigned for some reason. Proflow flags these so they don't sit on the schedule unassigned.
+Scheduled appointments can sometimes land on your calendar without a crew picked — for example when you reschedule a visit without choosing one, or when an older appointment didn't get assigned for some reason. Jobsflow flags these so they don't sit on the schedule unassigned.
 
 > [!NOTE]
 >
@@ -66,7 +66,7 @@ The sheet holds one row per crew, and **tapping a row assigns the job** — ther
 
 **1. Decide how far the assignment reaches**
 
-**Assign to all future service appointments** sits at the top of the sheet. Proflow sets it for you based on the job:
+**Assign to all future service appointments** sits at the top of the sheet. Jobsflow sets it for you based on the job:
 
 * The visit has **no crew yet** — it's on, so the whole recurring chain gets the crew at once.
 * The visit **already has a crew** and you're moving it — it's off, and a line explains: *"Moving this visit does not change the crew on its later visits."*
@@ -121,7 +121,7 @@ If taking the extra work would push a crew past its **End time**, the preview sa
 
 ![A crew whose new route would run past its end time](https://mintcdn.com/lawnstarter/OUMhLIcs46C29dAP/images/proflow/optimization-preview/14-assign-new-route-runs-past-end-time-430.png?fit=max&auto=format&n=OUMhLIcs46C29dAP&q=85&s=b3ffc7c7ad2e6e782e795f46c43ea8f5)
 
-If one of your crews has no start address, Proflow can't route it, so no job is given to that crew. The preview names it in a yellow notice — *"Jo has no start address"* — with an **Open Crews** link to fix it. The other crews still get their jobs.
+If one of your crews has no start address, Jobsflow can't route it, so no job is given to that crew. The preview names it in a yellow notice — *"Jo has no start address"* — with an **Open Crews** link to fix it. The other crews still get their jobs.
 
 ![Assign & optimize naming a crew with no start address](https://mintcdn.com/lawnstarter/XMZlwCul8SVVJFo3/images/proflow/optimization-preview/12-assign-crew-left-out-430.png?fit=max&auto=format&n=XMZlwCul8SVVJFo3&q=85&s=4c9b045917dbb7e329b1c55b30fab91e)
 

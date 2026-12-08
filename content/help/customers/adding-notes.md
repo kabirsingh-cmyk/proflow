@@ -163,7 +163,7 @@ Keeping information at the right level means your crew finds what they need wher
 
 > [!NOTE]
 >
-> **On a customer from a connected marketplace, you can add your own notes beside the marketplace's.** Both tabs of the Notes card show the notes that came from the marketplace, which are read-only, and you can add, edit, and delete your own notes there as usual. Your notes stay in Proflow and never sync to the marketplace. On a marketplace visit, the **Notes** tab appears only when there are notes, and names who wrote each one; you can't add a note to the visit itself. See [Adding your own notes to marketplace customers](/help/marketplace/marketplace-customers#adding-your-own-notes-to-marketplace-customers).
+> **On a customer from a connected marketplace, you can add your own notes beside the marketplace's.** Both tabs of the Notes card show the notes that came from the marketplace, which are read-only, and you can add, edit, and delete your own notes there as usual. Your notes stay in Jobsflow and never sync to the marketplace. On a marketplace visit, the **Notes** tab appears only when there are notes, and names who wrote each one; you can't add a note to the visit itself. See [Adding your own notes to marketplace customers](/help/marketplace/marketplace-customers#adding-your-own-notes-to-marketplace-customers).
 
 > [!NOTE]
 >

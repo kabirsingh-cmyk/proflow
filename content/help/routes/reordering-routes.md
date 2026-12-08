@@ -22,7 +22,7 @@ The **Reorder stops** button sits at the top of the Day view and is always there
 
 **3. Pick a crew if you're looking at several**
 
-A route belongs to one crew, so Proflow needs to know whose day you're rearranging:
+A route belongs to one crew, so Jobsflow needs to know whose day you're rearranging:
 
 * **You're already looking at a single crew** — because you filtered to one with the crew filter, or because there's only one crew you can work with — the reorder panel opens straight away for that crew.
 * **You're looking at several crews at once** — a short **Pick a crew** window opens first, listing every crew you're allowed to plan routes for, each with its color dot. Tap the crew whose route you want to work on and the reorder panel opens for them straight away — there's no extra confirm step. Tap **Cancel** at the bottom to back out without changing anything.
@@ -71,7 +71,7 @@ Drive times are hidden while you drag and recalculate once you drop the card —
 
 ### Pinned stops
 
-A [pinned](/help/routes/pinning-visit-times) stop carries a pin mark and holds its time. You can't drag another stop into its slot — Proflow puts the card back and explains why: *"David Chen is pinned to 8:00 AM. Move the pin first."*
+A [pinned](/help/routes/pinning-visit-times) stop carries a pin mark and holds its time. You can't drag another stop into its slot — Jobsflow puts the card back and explains why: *"David Chen is pinned to 8:00 AM. Move the pin first."*
 
 ![A pinned row in the list](https://mintcdn.com/lawnstarter/lTw8iIC2aThWlII_/images/proflow/reorder-stops-additions/03-pinned-row.png?fit=max&auto=format&n=lTw8iIC2aThWlII_&q=85&s=b8864c23cdff6aae0fec0c5fdfc54de8)
 
@@ -83,11 +83,11 @@ Tap the pin mark to open the pin sheet, where you can unpin the stop if the cust
 
 ## Optimize your drive automatically
 
-Instead of dragging stops yourself, you can let Proflow work out the most efficient order — **Optimize drive** sits at the top of the reorder panel.
+Instead of dragging stops yourself, you can let Jobsflow work out the most efficient order — **Optimize drive** sits at the top of the reorder panel.
 
 ![Reorder modal with the Optimize drive button](https://mintcdn.com/lawnstarter/OUMhLIcs46C29dAP/images/proflow/optimize-drive/01-reorder-modal-with-buttons.png?fit=max&auto=format&n=OUMhLIcs46C29dAP&q=85&s=05a3774d4c45604e04262c55d366e670)
 
-Tapping it opens the full **Optimize route** preview: Proflow works the day out, shows you exactly what would move and what it saves, and waits for you.
+Tapping it opens the full **Optimize route** preview: Jobsflow works the day out, shows you exactly what would move and what it saves, and waits for you.
 
 ![The preview opening from Reorder stops](https://mintcdn.com/lawnstarter/IPUtrOXw4Epxbaqk/images/proflow/optimize-preview/05-from-reorder-computing-430.png?fit=max&auto=format&n=IPUtrOXw4Epxbaqk&q=85&s=f8d59e2800b2594428441b295797d85e)
 
@@ -100,16 +100,16 @@ Nothing is written until you tap Apply, and you can undo it afterwards. See [Rou
 
 > [!NOTE]
 >
-> **Optimize drive** needs the crew to have a **starting address** saved and at least 2 stops with addresses Proflow can find. Set the address on the crew's page — see [Adding crews](/help/getting-started/adding-crews).
+> **Optimize drive** needs the crew to have a **starting address** saved and at least 2 stops with addresses Jobsflow can find. Set the address on the crew's page — see [Adding crews](/help/getting-started/adding-crews).
 
 ## How times are recalculated
 
-When you save a reordered route, Proflow anchors the day on the crew's **Start time** and then walks through the stops in order, assigning times as it goes:
+When you save a reordered route, Jobsflow anchors the day on the crew's **Start time** and then walks through the stops in order, assigning times as it goes:
 
-1. The day leaves at the crew's **Start time** for that weekday (see [Working hours](/help/getting-started/adding-crews#working-hours)). If the crew has never been given hours, Proflow uses the earliest work already on that day, and 8:00 AM if there's nothing to go on.
+1. The day leaves at the crew's **Start time** for that weekday (see [Working hours](/help/getting-started/adding-crews#working-hours)). If the crew has never been given hours, Jobsflow uses the earliest work already on that day, and 8:00 AM if there's nothing to go on.
 2. The first stop in the new order is assigned that start time
-3. Proflow adds the stop's duration to get the finish time
-4. Proflow adds the drive time to the next stop
+3. Jobsflow adds the stop's duration to get the finish time
+4. Jobsflow adds the drive time to the next stop
 5. The next stop's start time is set accordingly
 6. This repeats for every stop in the list
 
@@ -119,7 +119,7 @@ A [pinned](/help/routes/pinning-visit-times) stop you haven't moved is the one e
 
 ## Drive time display
 
-Between each pair of consecutive stops, Proflow shows the estimated drive time and distance. These calculations use real road networks, not straight-line distances.
+Between each pair of consecutive stops, Jobsflow shows the estimated drive time and distance. These calculations use real road networks, not straight-line distances.
 
 Each drive time indicator displays both the travel time (in minutes) and the distance (in miles), for example: **5 minutes / 2.3 miles**.
 
@@ -128,7 +128,7 @@ These times already include your [drive time buffer](/help/getting-started/setti
 * Drive times and distances update automatically after you reorder stops
 * A loading animation appears briefly while drive times are being calculated
 * Drive times are hidden while a stop is being dragged to avoid distraction
-* If Proflow can't work out a driving path between two stops — because one of the addresses was matched to a spot the road network can't reach, to a spot with no road anywhere near it, or to somewhere so far away that the drive is longer than the routing service will plan — the indicator shows a grey dash (**—**) instead of a time
+* If Jobsflow can't work out a driving path between two stops — because one of the addresses was matched to a spot the road network can't reach, to a spot with no road anywhere near it, or to somewhere so far away that the drive is longer than the routing service will plan — the indicator shows a grey dash (**—**) instead of a time
 
 > [!NOTE]
 >

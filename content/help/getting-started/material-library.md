@@ -10,8 +10,8 @@ You build the list once. After that you can:
 
 * Pick materials from it when you set a Snow Removal job's or service's **Default materials** — the materials and amounts it normally takes
 * Let crews pick them under **Materials used** when they record a [snow visit](/help/routes/snow-visits#materials-used)
-* Let Proflow suggest materials your crews keep recording on visits, so you don't have to type them
-* Describe what you use in your own words and let Proflow turn it into materials for you
+* Let Jobsflow suggest materials your crews keep recording on visits, so you don't have to type them
+* Describe what you use in your own words and let Jobsflow turn it into materials for you
 
 > [!NOTE]
 >
@@ -35,7 +35,7 @@ Each material in the list shows its name, its unit and, when you've set one, its
 
 ### Starting with Snow Removal materials
 
-When your business does **Snow Removal**, Proflow starts your library for you with seven common materials, with no prices:
+When your business does **Snow Removal**, Jobsflow starts your library for you with seven common materials, with no prices:
 
 * Rock salt (50 lb bag) — bags
 * Bulk salt — tons
@@ -63,7 +63,7 @@ At the bottom of your list, tap **Add a material**. With an empty library, the s
 
 The material joins your list and a message confirms it — *Treated salt added to your library.*
 
-Each name can be in your library only once. Proflow ignores capital letters and extra spaces when it checks, so *rock salt* and *Rock Salt* count as the same name. If the name is already there, the sheet tells you — *Rock salt is already in your library.*
+Each name can be in your library only once. Jobsflow ignores capital letters and extra spaces when it checks, so *rock salt* and *Rock Salt* count as the same name. If the name is already there, the sheet tells you — *Rock salt is already in your library.*
 
 ## Changing a material
 
@@ -71,7 +71,7 @@ Tap a material in the list to open its sheet. Change the name, unit or price and
 
 ### Changing a material's unit
 
-If any job or service uses the material in its **Default materials**, Proflow asks before changing the unit, because the amounts stay the same. For example:
+If any job or service uses the material in its **Default materials**, Jobsflow asks before changing the unit, because the amounts stay the same. For example:
 
 *Change Rock salt (50 lb bag) to tons?*
 *1 job and 1 service pre-fill Rock salt (50 lb bag). Their amounts stay the same, so 2 bags becomes 2 tons. Check those amounts after saving.*
@@ -88,7 +88,7 @@ If no job or service uses the material, the unit changes straight away with no q
 
 ## Deleting a material
 
-Open the material and tap **Delete material**. Proflow asks first — *Delete Rock salt (50 lb bag)?* — and explains: *Past visit records and charges stay as they are. It comes off every job's Default materials, so the next visit won't pre-fill it.*
+Open the material and tap **Delete material**. Jobsflow asks first — *Delete Rock salt (50 lb bag)?* — and explains: *Past visit records and charges stay as they are. It comes off every job's Default materials, so the next visit won't pre-fill it.*
 
 ![The delete question](https://mintcdn.com/lawnstarter/iNhtH-zkcelta-lO/images/proflow/materials-int/20-delete-ask.png?fit=max&auto=format&n=iNhtH-zkcelta-lO&q=85&s=3c51a044a1f70e195bf6261d3225b584)
 
@@ -101,13 +101,13 @@ Deleting a material:
 
 ![The job's Default materials after the delete](https://mintcdn.com/lawnstarter/iNhtH-zkcelta-lO/images/proflow/materials-int/21-job-not-set.png?fit=max&auto=format&n=iNhtH-zkcelta-lO&q=85&s=48c27efa12adf72d4485449d0253d274)
 
-## Telling Proflow what you use
+## Telling Jobsflow what you use
 
-Instead of adding materials one by one, you can describe what you use in a sentence. Proflow reads it and suggests materials, each with a unit, for you to add.
+Instead of adding materials one by one, you can describe what you use in a sentence. Jobsflow reads it and suggests materials, each with a unit, for you to add.
 
-The **Tell Proflow what you use** box sits at the top of the Materials screen, above your library.
+The **Tell Jobsflow what you use** box sits at the top of the Materials screen, above your library.
 
-![The Tell Proflow what you use box above the library](https://mintcdn.com/lawnstarter/-ODJNJPXQgYwpkmg/images/proflow/materials-ai/01-box.png?fit=max&auto=format&n=-ODJNJPXQgYwpkmg&q=85&s=33a28a2f3b415e4e645bc5808ba26487)
+![The Tell Jobsflow what you use box above the library](https://mintcdn.com/lawnstarter/-ODJNJPXQgYwpkmg/images/proflow/materials-ai/01-box.png?fit=max&auto=format&n=-ODJNJPXQgYwpkmg&q=85&s=33a28a2f3b415e4e645bc5808ba26487)
 
 **1. Describe what you use**
 
@@ -115,7 +115,7 @@ Type into the box in plain words — for example *Rock salt in 50 lb bags, treat
 
 **2. Tap Suggest materials**
 
-While Proflow reads, the box shows *Reading what you use…*. You can keep using the rest of the screen in the meantime.
+While Jobsflow reads, the box shows *Reading what you use…*. You can keep using the rest of the screen in the meantime.
 
 **3. Add the ones you want**
 
@@ -124,12 +124,12 @@ The suggestions appear under **Did you mean…**, each with its name and unit. T
 A few things to know:
 
 * **Nothing is saved until you tap Add.** If you leave the screen and come back, the box starts empty and the suggestions are gone.
-* **Proflow only suggests materials that aren't in your library yet**, and only with units from the library's unit list (unit, lbs, oz, gal, bags, cu yd, qt or tons).
+* **Jobsflow only suggests materials that aren't in your library yet**, and only with units from the library's unit list (unit, lbs, oz, gal, bags, cu yd, qt or tons).
 * **Only what you type is sent** to read your sentence — not your customers, jobs or anything else.
-* If Proflow can't find a material in what you wrote, it says *Couldn't find a material in that. Add one by hand.*
-* If Proflow can't read your sentence at that moment, a red line under the box says *Proflow couldn't read that right now. Try again, or add one by hand.* Your sentence stays in the box so you can tap **Suggest materials** again, and nothing is added.
+* If Jobsflow can't find a material in what you wrote, it says *Couldn't find a material in that. Add one by hand.*
+* If Jobsflow can't read your sentence at that moment, a red line under the box says *Jobsflow couldn't read that right now. Try again, or add one by hand.* Your sentence stays in the box so you can tap **Suggest materials** again, and nothing is added.
 
-![The message when Proflow can't read the sentence right now](https://mintcdn.com/lawnstarter/RZgTS7OpybwEy7Zd/images/proflow/materials-ai/02-failed.png?fit=max&auto=format&n=RZgTS7OpybwEy7Zd&q=85&s=195dd1c53a4a076beeaecde27f3e11b2)
+![The message when Jobsflow can't read the sentence right now](https://mintcdn.com/lawnstarter/RZgTS7OpybwEy7Zd/images/proflow/materials-ai/02-failed.png?fit=max&auto=format&n=RZgTS7OpybwEy7Zd&q=85&s=195dd1c53a4a076beeaecde27f3e11b2)
 
 ### Suggestions per hour
 
@@ -141,11 +141,11 @@ If you reach it, nothing has gone wrong. Instead of suggestions, a plain grey li
 
 > [!NOTE]
 >
-> Telling Proflow what you use is rolling out gradually. If you don't see the box on your Materials screen, it hasn't reached your account yet.
+> Telling Jobsflow what you use is rolling out gradually. If you don't see the box on your Materials screen, it hasn't reached your account yet.
 
 ## Suggestions from your crews' visits
 
-When your crews record a material on visits (a **Material** [service record](/help/routes/service-records)), Proflow keeps count. Once the same material has been recorded on **two or more different visits** and it isn't in your library yet, it shows up at the top of the Materials screen under **Suggested from your crews' visits**.
+When your crews record a material on visits (a **Material** [service record](/help/routes/service-records)), Jobsflow keeps count. Once the same material has been recorded on **two or more different visits** and it isn't in your library yet, it shows up at the top of the Materials screen under **Suggested from your crews' visits**.
 
 Each suggestion says how often it was used — for example *Recorded on 2 visits. Most-used unit: bags.* Spelling and capitals don't split the count: *Ice melt* and *ice melt* count as the same material.
 
@@ -194,7 +194,7 @@ The card now lists one line per material — for example *Bulk salt, 1.5 tons* a
 
 ![The job's default materials](https://mintcdn.com/lawnstarter/rqK3DiCC6Fmd-KtZ/images/proflow/default-materials/03-job-defaults-set-430.png?fit=max&auto=format&n=rqK3DiCC6Fmd-KtZ&q=85&s=0322467f7cdf0b4bff04aecb6e2e420d)
 
-If you close the sheet with unsaved changes, Proflow asks **Discard changes?** first, so you don't lose an edit by accident.
+If you close the sheet with unsaved changes, Jobsflow asks **Discard changes?** first, so you don't lose an edit by accident.
 
 ![Asking before discarding unsaved changes](https://mintcdn.com/lawnstarter/wfZ8vHIkDw4SgZ4m/images/proflow/default-materials/04-job-discard-ask-430.png?fit=max&auto=format&n=wfZ8vHIkDw4SgZ4m&q=85&s=e381592f4ccadee232ed63e9c6b6372a)
 

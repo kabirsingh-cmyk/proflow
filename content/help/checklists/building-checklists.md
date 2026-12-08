@@ -160,15 +160,15 @@ Tap **Save**. You'll see the *Checklist saved.* confirmation and land back on th
 
 > [!NOTE]
 >
-> Proflow checklists don't have a pencil on the service, because the templates themselves can't be changed. To make your own version of one, open it from your Checklists library and tap **Edit** — see [Making your own copy](/help/checklists/system-checklists#making-your-own-copy).
+> Jobsflow checklists don't have a pencil on the service, because the templates themselves can't be changed. To make your own version of one, open it from your Checklists library and tap **Edit** — see [Making your own copy](/help/checklists/system-checklists#making-your-own-copy).
 
 ## Ordering checklists on a service
 
-A service can have more than one checklist attached — for example a Proflow chemistry template alongside your own "Weekly walkthrough". When two or more are attached, the service's **Checklists** section shows a grip handle on each one so you can **drag them into the order you want**. That order is exactly the order they'll appear on the job, top to bottom.
+A service can have more than one checklist attached — for example a Jobsflow chemistry template alongside your own "Weekly walkthrough". When two or more are attached, the service's **Checklists** section shows a grip handle on each one so you can **drag them into the order you want**. That order is exactly the order they'll appear on the job, top to bottom.
 
 > [!NOTE]
 >
-> Your own checklists and Proflow checklists share one list — neither is forced to the top (the one exception is **Before photos** and **After photos**, which always lead the job; see [Before photos and After photos](/help/checklists/system-checklists#before-photos-and-after-photos)). Whatever order you arrange them in is the order your crew sees on the job. With only one checklist attached there's nothing to order, so the handle is hidden and you'll see a prompt to add another.
+> Your own checklists and Jobsflow checklists share one list — neither is forced to the top (the one exception is **Before photos** and **After photos**, which always lead the job; see [Before photos and After photos](/help/checklists/system-checklists#before-photos-and-after-photos)). Whatever order you arrange them in is the order your crew sees on the job. With only one checklist attached there's nothing to order, so the handle is hidden and you'll see a prompt to add another.
 
 ## Showing answers on the customer invoice
 
@@ -206,4 +206,4 @@ Tap the back arrow to return to your library. (Opened it from a service instead?
 
 > [!NOTE]
 >
-> Proflow checklists open on Preview too. Tapping **Edit** on one makes your own copy instead of changing the template — see [Making your own copy](/help/checklists/system-checklists#making-your-own-copy).
+> Jobsflow checklists open on Preview too. Tapping **Edit** on one makes your own copy instead of changing the template — see [Making your own copy](/help/checklists/system-checklists#making-your-own-copy).

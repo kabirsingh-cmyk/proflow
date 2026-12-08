@@ -12,7 +12,7 @@ Open **Business** in the sidebar, then **Team Roster**, then the **Roles & permi
 
 ## The built-in roles
 
-Proflow ships with five ready-to-use roles, plus the protected **Owner**. Each role includes everything the one below it can do, and adds more — so they form a ladder from most limited to most trusted.
+Jobsflow ships with five ready-to-use roles, plus the protected **Owner**. Each role includes everything the one below it can do, and adds more — so they form a ladder from most limited to most trusted.
 
 | Role | Who it's for |
 | - | - |
@@ -32,7 +32,7 @@ The business **Owner** isn't a role you can change. The Owner has every permissi
 
 Every role's permission grid ends with an **Owner protections** section — things only the Owner can do. They show as locked switches marked **Owner only**: switched on in the Owner's grid, switched off in every other role's, and they can't be given to any other role, custom roles included:
 
-* **Transfer ownership** — handled by the Proflow support team
+* **Transfer ownership** — handled by the Jobsflow support team
 * **Delete the business** — removes every record for good
 * **Export your records** — the accounting ledger and the customer book, as CSV files. See [Exporting your records](/help/getting-started/exporting-your-records)
 
@@ -95,7 +95,7 @@ There's a **Save role** button at the top of the draft and another in the bar pi
 
 ### Building on a built-in role
 
-Rather than starting from scratch, you can base a custom role on a built-in one. Open a built-in role and click **Edit permissions** — Proflow creates a **new** custom role pre-filled with that role's permissions, ready for you to adjust and rename. The original built-in role is never changed.
+Rather than starting from scratch, you can base a custom role on a built-in one. Open a built-in role and click **Edit permissions** — Jobsflow creates a **new** custom role pre-filled with that role's permissions, ready for you to adjust and rename. The original built-in role is never changed.
 
 ![Building a custom role from a built-in one](https://mintcdn.com/lawnstarter/S7X-CxI_Ah0hOi9B/images/proflow/roles-permissions/03-fork-on-edit-builder.png?fit=max&auto=format&n=S7X-CxI_Ah0hOi9B&q=85&s=39f834ca3d9471dfacb1baac2e1d402d)
 

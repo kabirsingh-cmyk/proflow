@@ -1,12 +1,12 @@
 # Marketplace jobs
 
-> Working a LawnStarter, Lawn Love, or Home Gnome job from your Proflow schedule
+> Working a LawnStarter, Lawn Love, or Home Gnome job from your Jobsflow schedule
 
 ## Overview
 
-Jobs you get through a connected marketplace sit on your Proflow schedule right next to your own work, so you plan your day in one place. The difference is where the work gets *finished*: a marketplace job is completed, rescheduled, or cancelled in the marketplace app, and the result syncs back to Proflow.
+Jobs you get through a connected marketplace sit on your Jobsflow schedule right next to your own work, so you plan your day in one place. The difference is where the work gets *finished*: a marketplace job is completed, rescheduled, or cancelled in the marketplace app, and the result syncs back to Jobsflow.
 
-Proflow makes those jobs easy to spot, lets you time them and arrange your own day around them, and gives you a one-tap way into the marketplace app when it's time to finish the visit.
+Jobsflow makes those jobs easy to spot, lets you time them and arrange your own day around them, and gives you a one-tap way into the marketplace app when it's time to finish the visit.
 
 ## Spotting a marketplace job on your schedule
 
@@ -35,9 +35,9 @@ Tap the stop as usual to open the visit. Whether the gate is locked, its code, a
 
 ## How a marketplace job is named
 
-A marketplace job carries the same name in Proflow that it has in the LawnStarter app, so you can match the two at a glance:
+A marketplace job carries the same name in Jobsflow that it has in the LawnStarter app, so you can match the two at a glance:
 
-| Kind of visit | Name in Proflow |
+| Kind of visit | Name in Jobsflow |
 | - | - |
 | A regular service (including an instant quote or pre-approved extra work) | The service's own name — for example *Lawn Mowing* |
 | A return visit to fix a quality issue | **Fix for** the service — for example *Fix for Lawn Mowing* |
@@ -51,13 +51,13 @@ Tap a marketplace job and you land on **[the visit page](/help/routes/visit-page
 
 ![A marketplace visit on the visit page](https://mintcdn.com/lawnstarter/eH50QHOci4ldSWNk/images/proflow/platform-job-detail/08-synced-visit-details-with-notes-tab.png?fit=max&auto=format&n=eH50QHOci4ldSWNk&q=85&s=e6aa9ea6793199100295c3048db78de2)
 
-What's different is only what the marketplace owns. It owns **the day, the status, completing the visit, and the money**. You own **the time of day, how long you expect it to take, which crew goes, and your own clock**. Proflow shows you the second set and hands you off to the marketplace app for the first.
+What's different is only what the marketplace owns. It owns **the day, the status, completing the visit, and the money**. You own **the time of day, how long you expect it to take, which crew goes, and your own clock**. Jobsflow shows you the second set and hands you off to the marketplace app for the first.
 
 ### The header card
 
 At the top sits the job's name, the visit's state pill (**Scheduled**, **Completed**, and so on) and a **LawnStarter** pill naming the marketplace the job came from. On the customer's first visit a **First service** pill sits there too. Underneath, the same rows as on your own visits:
 
-* **The customer** — opens the contact sheet. On a marketplace job it has **no phone or email rows**: those details never cross over. In their place is a short line, *LawnStarter doesn't share customer contact details — contact the customer in the LawnStarter app.*, above an **Open Customer Profile on LawnStarter** button and a link to the customer's Proflow profile. This row works whatever the visit's status — the marketplace app is your only way to reach the customer, so it stays reachable on a job you already finished
+* **The customer** — opens the contact sheet. On a marketplace job it has **no phone or email rows**: those details never cross over. In their place is a short line, *LawnStarter doesn't share customer contact details — contact the customer in the LawnStarter app.*, above an **Open Customer Profile on LawnStarter** button and a link to the customer's Jobsflow profile. This row works whatever the visit's status — the marketplace app is your only way to reach the customer, so it stays reachable on a job you already finished
 * **The property address** — opens the address sheet: a satellite preview, **Copy address**, **Get directions** in your [maps app](/help/getting-started/maps-preference), and **Open property profile**
 * **The date and time** — tap it and the **Edit Time** window opens straight away. The marketplace owns the *day*, so there's no **Reschedule** here — see [Adjusting the time for the day](#adjusting-the-time-for-the-day)
 * **The crew** — on a business with more than one crew, opens the **Assign a crew** sheet. Marketplace jobs are yours to staff
@@ -70,7 +70,7 @@ At the top sits the job's name, the visit's state pill (**Scheduled**, **Complet
 While the visit is scheduled and you haven't started it, two wide buttons sit under the header card:
 
 * **Directions** — the property in your chosen [maps app](/help/getting-started/maps-preference)
-* **On my way in the app** — the marketplace's own "on my way" screen for that job. Proflow's own **Text on my way** isn't offered, because Proflow doesn't have the customer's phone number
+* **On my way in the app** — the marketplace's own "on my way" screen for that job. Jobsflow's own **Text on my way** isn't offered, because Jobsflow doesn't have the customer's phone number
 
 Once you start the visit, both move into the **⋯ More** sheet.
 
@@ -83,11 +83,11 @@ Once you start the visit, both move into the **⋯ More** sheet.
 | Paused | **Open in App** / **Complete in App** | yes | **Resume** |
 | Completed, cancelled, rescheduled | **Open in App** (the customer's profile), under a short status notice | — | — |
 
-**Open in App** and **Complete in App** both land on that job's screen in the marketplace app. The button flips to **Complete in App** once the *marketplace* shows the job as started — that's the marketplace's own record of it, not your Proflow clock.
+**Open in App** and **Complete in App** both land on that job's screen in the marketplace app. The button flips to **Complete in App** once the *marketplace* shows the job as started — that's the marketplace's own record of it, not your Jobsflow clock.
 
 > [!NOTE]
 >
-> There's no Proflow **Complete visit** on a marketplace job, at any point. Completion is the marketplace's, so the deep link stands where **Complete visit** would be on one of your own visits.
+> There's no Jobsflow **Complete visit** on a marketplace job, at any point. Completion is the marketplace's, so the deep link stands where **Complete visit** would be on one of your own visits.
 
 ### Your clock still runs
 
@@ -118,7 +118,7 @@ There's no **Complete visit**, **Change time**, **Reschedule**, **Send Confirmat
 
 Your own visits have **Visit · Details · Notes**. A marketplace visit has **Details**, plus **Notes** only when the marketplace sent notes:
 
-* **No Visit tab** — checklists and charges are things Proflow captures when *Proflow* completes a visit, which never happens on a marketplace job
+* **No Visit tab** — checklists and charges are things Jobsflow captures when *Jobsflow* completes a visit, which never happens on a marketplace job
 * **Notes tab, only when there are notes** — it shows the notes the marketplace sent, plus any notes you added to the customer or property yourself, grouped under **Customer**, **Property** and **Job**. Each note names who wrote it — the marketplace or the team member. There's no notes pad and no way to add a note to the visit itself. With no notes at all, the tab doesn't appear
 
 ![The Notes tab on a marketplace visit](https://mintcdn.com/lawnstarter/eH50QHOci4ldSWNk/images/proflow/platform-job-detail/11-synced-visit-notes-tab.png?fit=max&auto=format&n=eH50QHOci4ldSWNk&q=85&s=468fc113e32f724482f7844973326e16)
@@ -127,7 +127,7 @@ The **Details** tab holds, from top to bottom:
 
 * **Before you go** — a one-line checklist of what to load and what to expect at the door (see [Property facts from LawnStarter](#property-facts-from-lawnstarter)). Only on a visit that's still ahead of you or in progress
 * **Service** — a table laid out like the Property card: a **Description** row, a **Frequency** row with how often the marketplace has it repeating, a **Duration** row with how long you expect the visit to take, and a **Payout** row with what the visit pays you. The service's name isn't repeated, since it's the title at the top of the page. Below those come the customer's booking answers (see [What the customer asked for](#what-the-customer-asked-for)). There's no price, tax, or itemised breakdown — the marketplace sets the payout and bills the customer
-* **Booking photos** — photos the customer sent with the job, if any: the ones they added when they booked or asked for a quote. Proflow keeps its own copy of each photo, so they still open even if the marketplace link stops working. Tap a tile to open it full size. A photo that couldn't be copied over doesn't get a tile
+* **Booking photos** — photos the customer sent with the job, if any: the ones they added when they booked or asked for a quote. Jobsflow keeps its own copy of each photo, so they still open even if the marketplace link stops working. Tap a tile to open it full size. A photo that couldn't be copied over doesn't get a tile
 * **Property** — the property facts LawnStarter sent over. There's no row for adding details: a marketplace property's details come from the marketplace, so the card shows what it has or doesn't appear at all
 * **How they want it done** — the customer's mowing preferences. Only on a visit that's still ahead of you or in progress
 * **Photos** — on a completed marketplace visit, the after photos that came across with it. Tap a tile to open it full size
@@ -145,7 +145,7 @@ When there are no answers, the card may show the marketplace's own **Request** d
 
 ## Property facts from LawnStarter
 
-When LawnStarter has details about the property and how the customer likes the work done, Proflow lays them out on the **Details** tab so you and your crew don't have to dig through notes.
+When LawnStarter has details about the property and how the customer likes the work done, Jobsflow lays them out on the **Details** tab so you and your crew don't have to dig through notes.
 
 ![A marketplace visit's Details tab with Before you go, Service, Property, and How they want it done](https://mintcdn.com/lawnstarter/eH50QHOci4ldSWNk/images/proflow/platform-jobs/visit-details-rich-payload.png?fit=max&auto=format&n=eH50QHOci4ldSWNk&q=85&s=cb09af626f757096f28b1128f59d492b)
 
@@ -176,7 +176,7 @@ The customer's mowing preferences: **Cut height** (front and back), **Clippings*
 >
 > Only what LawnStarter actually knows is shown. A detail that's missing, answered "no", or left as a filler answer like "None" doesn't get a row, and a card with nothing in it doesn't appear. **Before you go** and **How they want it done** drop away once the visit is completed, cancelled, or rescheduled; the **Property** card stays as reference.
 
-These facts come across with each sync and are the marketplace's — they don't change the property details you've set yourself, and you can't edit them in Proflow.
+These facts come across with each sync and are the marketplace's — they don't change the property details you've set yourself, and you can't edit them in Jobsflow.
 
 ## The briefing
 
@@ -186,11 +186,11 @@ On a marketplace job that's built from what the marketplace sent: **property acc
 
 > [!NOTE]
 >
-> Marketplace notes are kept current by syncing, so they always match what the marketplace has: if the customer changes an instruction it updates on the next sync, and if they remove it, it disappears from Proflow too. You can't edit or delete the marketplace's notes, but you can keep your own notes on the customer and property — see [Adding your own notes to marketplace customers](/help/marketplace/marketplace-customers#adding-your-own-notes-to-marketplace-customers).
+> Marketplace notes are kept current by syncing, so they always match what the marketplace has: if the customer changes an instruction it updates on the next sync, and if they remove it, it disappears from Jobsflow too. You can't edit or delete the marketplace's notes, but you can keep your own notes on the customer and property — see [Adding your own notes to marketplace customers](/help/marketplace/marketplace-customers#adding-your-own-notes-to-marketplace-customers).
 
 ## Once the visit is finished
 
-Once a marketplace visit is no longer scheduled — **completed**, **rescheduled**, or **cancelled** — the marketplace app has no job screen left to open for it. Rather than hand you a button that lands nowhere, Proflow swaps in the two things that still work:
+Once a marketplace visit is no longer scheduled — **completed**, **rescheduled**, or **cancelled** — the marketplace app has no job screen left to open for it. Rather than hand you a button that lands nowhere, Jobsflow swaps in the two things that still work:
 
 * **Open in App** — that customer in the marketplace app, where any follow-up on a finished visit belongs
 * A short line underneath saying why the job itself can't be opened, naming the status — for example *Viewing a completed job is not currently possible in the LawnStarter app.*
@@ -207,15 +207,15 @@ Either way you end up in the right place, so there's nothing to install first an
 
 ## Where the start time comes from
 
-The marketplace tells Proflow **which day** a visit is due, but it doesn't set a clock time for it. Proflow fills in a sensible start time and length when the visit first syncs in, so it has a real place in your route:
+The marketplace tells Jobsflow **which day** a visit is due, but it doesn't set a clock time for it. Jobsflow fills in a sensible start time and length when the visit first syncs in, so it has a real place in your route:
 
 * **A repeat visit copies the last one.** If you've already completed a visit for that same customer and service, the new one lands at the same time of day, with the same expected length, assigned to the same crew. Keep finishing them at 7:30 AM and the next one shows up at 7:30 AM.
-* **A brand-new job starts at 9:00 AM.** With no history to copy, Proflow puts the visit in a 9:00 AM slot in your business's time zone — unless the marketplace sent an arrival window with an actual time on it, in which case that window's start time is used instead. Most marketplace jobs come across with a due *day* only, so 9:00 AM is what you'll usually see.
-* **The expected length is a best guess.** Proflow uses the estimate on a matching service in your [service catalog](/help/getting-started/service-catalog) if it finds one, otherwise how long that kind of visit usually takes you, and falls back to 60 minutes if it has nothing to go on. No crew is assigned to a brand-new job.
+* **A brand-new job starts at 9:00 AM.** With no history to copy, Jobsflow puts the visit in a 9:00 AM slot in your business's time zone — unless the marketplace sent an arrival window with an actual time on it, in which case that window's start time is used instead. Most marketplace jobs come across with a due *day* only, so 9:00 AM is what you'll usually see.
+* **The expected length is a best guess.** Jobsflow uses the estimate on a matching service in your [service catalog](/help/getting-started/service-catalog) if it finds one, otherwise how long that kind of visit usually takes you, and falls back to 60 minutes if it has nothing to go on. No crew is assigned to a brand-new job.
 
 > [!NOTE]
 >
-> Visits are always dated in your business's time zone, so a job due tomorrow on the marketplace lands on tomorrow in Proflow. Check your [Timezone setting](/help/getting-started/settings#timezone) if dates look off by a day.
+> Visits are always dated in your business's time zone, so a job due tomorrow on the marketplace lands on tomorrow in Jobsflow. Check your [Timezone setting](/help/getting-started/settings#timezone) if dates look off by a day.
 
 Every one of these is just a starting point — move it from the header card's date-and-time row.
 
@@ -235,27 +235,27 @@ The **Edit Time** window's title names the day it's changing — for example **E
 
 **3. Save**
 
-Tap **Save**. Proflow confirms with "Appointment time updated." and the stop moves in your day.
+Tap **Save**. Jobsflow confirms with "Appointment time updated." and the stop moves in your day.
 
 > [!NOTE]
 >
-> This change is local to Proflow — it tidies up your own schedule. To move the job to a different day, tap **Open in App** and reschedule it in the marketplace app.
+> This change is local to Jobsflow — it tidies up your own schedule. To move the job to a different day, tap **Open in App** and reschedule it in the marketplace app.
 
 The **Edit Time** window is the same one your own jobs use, so you get the day timeline and the recommended start time here too — the crew's other stops for that day drawn on a timeline, a pulsing block showing where this visit lands, and a suggested start time from the crew's most efficient driving order. See [Seeing the rest of the day while you pick a time](/help/scheduling/creating-appointments#seeing-the-rest-of-the-day-while-you-pick-a-time).
 
 > [!NOTE]
 >
-> **The time you set applies to that one visit only, and it sticks.** Nothing Proflow does elsewhere — reordering or optimizing the day's route, or a later visit of the same service moving — pushes a new time onto other marketplace visits. Each one arrives from the marketplace on its own, so set the time on each as it lands and it stays where you put it.
+> **The time you set applies to that one visit only, and it sticks.** Nothing Jobsflow does elsewhere — reordering or optimizing the day's route, or a later visit of the same service moving — pushes a new time onto other marketplace visits. Each one arrives from the marketplace on its own, so set the time on each as it lands and it stays where you put it.
 
 ## Cancelling
 
 There's no **Cancel this visit** on a marketplace job, and that's deliberate: it isn't your customer's booking to cancel on their behalf.
 
-If the visit can't happen, tap **Open in App** and reschedule or cancel it there. Cancellations made by the customer or by the marketplace come back to Proflow on the next sync, and the visit shows as **Cancelled** on your schedule.
+If the visit can't happen, tap **Open in App** and reschedule or cancel it there. Cancellations made by the customer or by the marketplace come back to Jobsflow on the next sync, and the visit shows as **Cancelled** on your schedule.
 
 ## After a visit is rescheduled in the marketplace app
 
-When a marketplace visit moves to another day — you moved it in the marketplace app, or the customer or the marketplace moved it — the marketplace keeps the old booking and adds a new one. Proflow copies that on the next sync, so you end up with two records:
+When a marketplace visit moves to another day — you moved it in the marketplace app, or the customer or the marketplace moved it — the marketplace keeps the old booking and adds a new one. Jobsflow copies that on the next sync, so you end up with two records:
 
 * **The original visit stays on its old day, marked Rescheduled.** It's the record of what was originally booked, so your history stays honest. It's finished as far as your work is concerned: it drops off your daily route and your crew's day, and never turns up in [Overdue jobs](/help/scheduling/overdue-jobs) even though its date has passed. It keeps whichever crew was on it as part of that record — a **cancelled** visit is the one that hands the crew back.
 * **The new day arrives as its own visit**, scheduled the normal way — with its own start time, expected length, and crew. See [Where the start time comes from](#where-the-start-time-comes-from).
@@ -264,26 +264,26 @@ There's nothing to tidy up on your side. The **Rescheduled** visit shows the [st
 
 > [!NOTE]
 >
-> This is the same two-record trail you get when you [reschedule one of your own jobs](/help/scheduling/rescheduling-jobs) in Proflow. The only difference is where the move happens: marketplace visits move in the marketplace app, and the change comes back on the next sync.
+> This is the same two-record trail you get when you [reschedule one of your own jobs](/help/scheduling/rescheduling-jobs) in Jobsflow. The only difference is where the move happens: marketplace visits move in the marketplace app, and the change comes back on the next sync.
 
 ## If a job goes back to the marketplace
 
-Sometimes a visit stops being yours — the marketplace takes it back so another pro can pick it up, hands it straight to a different pro, or returns it to the available-to-claim pool while it waits to be reassigned. When that happens, **the job disappears from Proflow entirely** on the next sync: it drops off your calendar, your day view, and your daily route, and its visit page is gone.
+Sometimes a visit stops being yours — the marketplace takes it back so another pro can pick it up, hands it straight to a different pro, or returns it to the available-to-claim pool while it waits to be reassigned. When that happens, **the job disappears from Jobsflow entirely** on the next sync: it drops off your calendar, your day view, and your daily route, and its visit page is gone.
 
-That's different from a **cancelled** visit, which stays on your schedule marked **Cancelled** so you have a record of it. A job that's no longer assigned to you isn't your work any more, so Proflow doesn't keep it around at all.
+That's different from a **cancelled** visit, which stays on your schedule marked **Cancelled** so you have a record of it. A job that's no longer assigned to you isn't your work any more, so Jobsflow doesn't keep it around at all.
 
 * You don't have to clean anything up — it removes itself, and the crew you'd put on it gets that slot back.
-* It's removed even if the visit was already hidden in Proflow — for example because you'd [archived that customer](/help/customers/archiving-customers).
+* It's removed even if the visit was already hidden in Jobsflow — for example because you'd [archived that customer](/help/customers/archiving-customers).
 * If the marketplace assigns the same work back to you later, it syncs in again as a fresh job.
 * A job the marketplace **cancels** is different again: it stays on the customer's page marked **Cancelled**, with the visits you worked on it, even once the marketplace takes your name off it — so the record of what you did doesn't vanish with the booking. See [What the status on a marketplace service means](/help/marketplace/marketplace-customers#what-the-status-on-a-marketplace-service-means).
 
 > [!NOTE]
 >
-> A job you never got assigned in the first place — work sitting in the marketplace's pool — never lands in Proflow at all. You'll see those in the marketplace app, or as a count on the [Available to claim](/help/marketplace/claiming-jobs) card on Home. The same goes for a visit the marketplace hasn't dated or assigned to a pro yet — see [Why a marketplace job might not appear at all](/help/marketplace/how-syncing-works#why-a-marketplace-job-might-not-appear-at-all).
+> A job you never got assigned in the first place — work sitting in the marketplace's pool — never lands in Jobsflow at all. You'll see those in the marketplace app, or as a count on the [Available to claim](/help/marketplace/claiming-jobs) card on Home. The same goes for a visit the marketplace hasn't dated or assigned to a pro yet — see [Why a marketplace job might not appear at all](/help/marketplace/how-syncing-works#why-a-marketplace-job-might-not-appear-at-all).
 
 ## Billing
 
-A completed marketplace job doesn't create a Proflow charge or invoice — the marketplace bills the customer and pays you. Your earnings from those visits, and the deposits the marketplace sends, show up as locked entries on the **Billing History** of the customer record named after the marketplace. Nothing from marketplace work is mixed into your own invoices, and on the [Money](/help/billing/money-overview) page the marketplace's deposits sit on their own line under **Received**, apart from what your own customers paid you. See [Marketplace earnings & payouts](/help/marketplace/payouts).
+A completed marketplace job doesn't create a Jobsflow charge or invoice — the marketplace bills the customer and pays you. Your earnings from those visits, and the deposits the marketplace sends, show up as locked entries on the **Billing History** of the customer record named after the marketplace. Nothing from marketplace work is mixed into your own invoices, and on the [Money](/help/billing/money-overview) page the marketplace's deposits sit on their own line under **Received**, apart from what your own customers paid you. See [Marketplace earnings & payouts](/help/marketplace/payouts).
 
 Because there's nothing for you to bill, a marketplace visit has no invoice, no service report and no charges of its own. The **Service** card on the **Details** tab is a short summary instead: a **Description** row, a **Frequency** row, a **Duration** row, and a **Payout** row with what the visit pays you. There's no itemised breakdown and no **Total** line. See [the service page](/help/marketplace/marketplace-customers#the-service-page) for more on that amount.
 

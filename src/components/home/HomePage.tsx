@@ -126,7 +126,7 @@ export function HomePage() {
             {orgLabel ? ` · ${orgLabel}` : ""}
           </p>
           <h1 id="home-brand" className="home-brand">
-            Proflow
+            Jobsflow
           </h1>
           <p className="home-headline">{headline}</p>
           <p className="page-lede home-lede">

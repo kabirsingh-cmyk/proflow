@@ -21,7 +21,7 @@ The service details page shows all information about the service in organized se
 
 > [!NOTE]
 >
-> Services that came from a connected marketplace work differently — they're read-only, carry a **Managed in LawnStarter** (or Lawn Love / Home Gnome) tag, and can't be re-priced, rescheduled, or cancelled from Proflow. Their page has no **Service plan** section at all; instead, **Service details** shows a read-only **Frequency** row with the marketplace's own cadence, and the amount is labelled **Payout** — what the marketplace pays *you* per visit. See [Marketplace customers](/help/marketplace/marketplace-customers#the-service-page).
+> Services that came from a connected marketplace work differently — they're read-only, carry a **Managed in LawnStarter** (or Lawn Love / Home Gnome) tag, and can't be re-priced, rescheduled, or cancelled from Jobsflow. Their page has no **Service plan** section at all; instead, **Service details** shows a read-only **Frequency** row with the marketplace's own cadence, and the amount is labelled **Payout** — what the marketplace pays *you* per visit. See [Marketplace customers](/help/marketplace/marketplace-customers#the-service-page).
 
 ## Service information sections
 
@@ -153,7 +153,7 @@ Tap the **→** button in the top-right of the **Service details** section. A fu
 
 * Update the **Service Name** — what this job is called on its page, its visits, and its invoices
 * Update the **Price** (what the customer pays per service or per billing period)
-* Update the **Tax rate** — entered as a number (e.g., `8.25` for 8.25%). Leaving the field blank saves it as **0%**, so you can clear the rate to stop charging tax. Proflow never sets, suggests, or verifies a tax rate for you — confirm the correct rate for the service before saving.
+* Update the **Tax rate** — entered as a number (e.g., `8.25` for 8.25%). Leaving the field blank saves it as **0%**, so you can clear the rate to stop charging tax. Jobsflow never sets, suggests, or verifies a tax rate for you — confirm the correct rate for the service before saving.
 * Add, change, or remove the job's **Charges** — see [Edit a job's charges](#edit-a-jobs-charges)
 
 ![The Edit service details window with the Service Name field](https://mintcdn.com/lawnstarter/vPL1VRlOf_42lATQ/images/proflow/service-details/61-rename-job-sheet.png?fit=max&auto=format&n=vPL1VRlOf_42lATQ&q=85&s=ae3a4bff11f6c2d613c4ba2d02c76648)
@@ -247,19 +247,19 @@ Choosing **Custom** reveals a **Days between visits** box. Enter the number of d
 
 If your account has chosen days, the modal also lets you pick the days of the week (or month) the visits fall on — for example every 2 weeks on Monday and Wednesday — and a notice explains what will happen to the upcoming visits before you save. See [Repeating on chosen days](/help/scheduling/repeating-on-chosen-days#changing-the-days-on-an-existing-job).
 
-A job billed as a subscription can't be changed to **One-time** here — Proflow explains *A one-time job is billed per visit. Change its billing first.* A subscription needs repeating visits to bill against.
+A job billed as a subscription can't be changed to **One-time** here — Jobsflow explains *A one-time job is billed per visit. Change its billing first.* A subscription needs repeating visits to bill against.
 
 For recurring services, changing the **Start Date** or **Service Frequency** rebuilds the entire chain of future visits. A warning appears so you know it's about to happen — your completed, rescheduled and cancelled history is never touched. An upcoming visit someone has already started (timer running, checklist answers or photos saved, notes, or its own charges) is kept too, and so are visits you moved, added by hand, or pinned. See [Visits you've already started are kept](/help/scheduling/future-visits#visits-youve-already-started-are-kept).
 
 ![Warning that the change will rebuild visits](https://mintcdn.com/lawnstarter/FMM_tB7SkOoZAnY9/images/proflow/gw1494-edit-schedule/03-interval-changed-rebuild-warning.png?fit=max&auto=format&n=FMM_tB7SkOoZAnY9&q=85&s=739588c36f6bfc75a97820b21de60bf4)
 
-Changes take effect immediately, and a green confirmation tells you how many visits were updated. The job page's header and **Service plan** update straight away, without a reload. If you tap **Save** without changing anything, Proflow says *No changes to save.* and leaves the visits alone.
+Changes take effect immediately, and a green confirmation tells you how many visits were updated. The job page's header and **Service plan** update straight away, without a reload. If you tap **Save** without changing anything, Jobsflow says *No changes to save.* and leaves the visits alone.
 
 ![Change schedule completed](https://mintcdn.com/lawnstarter/FMM_tB7SkOoZAnY9/images/proflow/gw1494-edit-schedule/04-after-rebuild-toast.png?fit=max&auto=format&n=FMM_tB7SkOoZAnY9&q=85&s=ad1438fae7ca1fbaf96c724b01a73a3b)
 
 ### If the schedule can't be saved
 
-If Proflow can't apply the change, you're told why instead of seeing the green confirmation — so a change that didn't stick is never reported as saved.
+If Jobsflow can't apply the change, you're told why instead of seeing the green confirmation — so a change that didn't stick is never reported as saved.
 
 A job that isn't active can't have its schedule changed. The **Change Schedule** window stays open and a red line under **Service Frequency** explains why, and how to start the job again:
 
@@ -438,7 +438,7 @@ See [The AI briefing](/help/routes/visit-page#the-ai-briefing) for how the card 
 ### Subscription Billing
 
 * Customer is billed on a recurring schedule (weekly, monthly, quarterly, semi-annual, annual, or a custom every-so-many weeks or months)
-* The first charge is added when the job is created; after that, charges are created **automatically** by Proflow on each billing day
+* The first charge is added when the job is created; after that, charges are created **automatically** by Jobsflow on each billing day
 * Completing appointments does NOT create charges
 * The price shown is the amount charged per billing period
 * **Charge dates** — the job's **Service plan** section shows the **Next charge**, the **Last charge** (with the invoice it's on) and the **Billing day**. See [Next and last charge on the job page](/help/billing/one-time-vs-subscription#next-and-last-charge-on-the-job-page)
@@ -462,7 +462,7 @@ Some accounts can also repeat a job on chosen days — every Monday and Thursday
 
 **Important:** Service frequency is different from billing interval. For example, a customer might receive weekly service but pay monthly (subscription with monthly billing interval).
 
-For recurring services, Proflow pre-schedules the full chain of visits based on the service frequency when the job is created, so the next visit is usually already on the calendar. If a service ever has no upcoming visit, completing an appointment lets you schedule the next one (or check **Skip scheduling** to leave it unscheduled for now). See [How recurring visits are scheduled](/help/scheduling/future-visits).
+For recurring services, Jobsflow pre-schedules the full chain of visits based on the service frequency when the job is created, so the next visit is usually already on the calendar. If a service ever has no upcoming visit, completing an appointment lets you schedule the next one (or check **Skip scheduling** to leave it unscheduled for now). See [How recurring visits are scheduled](/help/scheduling/future-visits).
 
 ### Custom frequencies
 

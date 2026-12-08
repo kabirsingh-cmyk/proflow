@@ -35,7 +35,7 @@ Anyone you've invited who hasn't accepted yet appears in a **Pending invites** s
 
 ![A pending invite card on the roster](https://mintcdn.com/lawnstarter/lmHE9lzkznKW1o9q/images/proflow/team-roster/06-pending-invite-card.png?fit=max&auto=format&n=lmHE9lzkznKW1o9q&q=85&s=bbcd6d5d14a393ac366e160b397d6e99)
 
-If someone tells you they never got the email, you don't have to leave the roster to fix it. Click the **⋯** menu on their pending card and choose **Resend invitation** — Proflow re-sends the invitation email and extends the acceptance window.
+If someone tells you they never got the email, you don't have to leave the roster to fix it. Click the **⋯** menu on their pending card and choose **Resend invitation** — Jobsflow re-sends the invitation email and extends the acceptance window.
 
 ![The resend option on a pending invite](https://mintcdn.com/lawnstarter/lmHE9lzkznKW1o9q/images/proflow/team-roster/07-invite-actions-menu.png?fit=max&auto=format&n=lmHE9lzkznKW1o9q&q=85&s=4d13b8a5dc38e240c2c89c7be34cdcd9)
 
@@ -89,15 +89,15 @@ The moment you confirm:
 
 ### What a deactivated member sees
 
-The next time a deactivated member opens or refreshes any page — even on a phone where they checked **Remember me** — Proflow signs them out and takes them to the login page with a message: *"Your access to (your business) has been turned off. If you think this is a mistake, ask your business owner to turn it back on."* They can't sign back in to your business until you reactivate them.
+The next time a deactivated member opens or refreshes any page — even on a phone where they checked **Remember me** — Jobsflow signs them out and takes them to the login page with a message: *"Your access to (your business) has been turned off. If you think this is a mistake, ask your business owner to turn it back on."* They can't sign back in to your business until you reactivate them.
 
 ![A deactivated member signed out with a message on the login page](https://mintcdn.com/lawnstarter/ZW4aNp-w8pbT__bN/images/proflow/deactivated-member/01-signed-out-with-message.png?fit=max&auto=format&n=ZW4aNp-w8pbT__bN&q=85&s=994c96b12ff79c0a6d0362e6c17b4341)
 
-If the person also belongs to another business on Proflow where they're still active, they aren't signed out — they're moved over to that other business's dashboard instead.
+If the person also belongs to another business on Jobsflow where they're still active, they aren't signed out — they're moved over to that other business's dashboard instead.
 
 > [!NOTE]
 >
-> The business **Owner** can't be deactivated. Ownership transfer is handled by the Proflow support team.
+> The business **Owner** can't be deactivated. Ownership transfer is handled by the Jobsflow support team.
 
 ### Reactivating a member
 

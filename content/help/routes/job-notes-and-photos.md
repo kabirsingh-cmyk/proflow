@@ -46,7 +46,7 @@ A group with nothing in it isn't shown, and a visit with no notes at all reads *
 
 ## Photos on a visit
 
-Photos are taken on checklists, not on a notes form. Every job carries two Proflow checklists for them, pinned to the top of the **Checklists** card on the **Visit** tab:
+Photos are taken on checklists, not on a notes form. Every job carries two Jobsflow checklists for them, pinned to the top of the **Checklists** card on the **Visit** tab:
 
 * **Before photos** — how you found it. Kept to your crew unless you check **Include before photos** when you [send the report](/help/routes/sending-service-reports#whats-on-the-send-step)
 * **After photos** — how you left it, *Shared with the customer.*
@@ -114,7 +114,7 @@ Where a photo can still be removed, a **✕** sits beside (or on) its thumbnail.
 
 ### iPhone photos
 
-Photos an iPhone takes are in Apple's **HEIC** format, which Android phones, browsers and printers often can't open. Proflow saves them as an ordinary **JPEG** instead — on visit checklists, on note attachments, and on photos a customer sends you from an [assessment link](/help/customers/assessments#asking-for-photos) — so the picture shows wherever it's opened, including in the customer's service report. There's nothing to set up, and iPhone photos already on a visit's photo rows are converted the first time the row is opened. See [Photos from an iPhone](/help/checklists/completing-checklists#photos-from-an-iphone).
+Photos an iPhone takes are in Apple's **HEIC** format, which Android phones, browsers and printers often can't open. Jobsflow saves them as an ordinary **JPEG** instead — on visit checklists, on note attachments, and on photos a customer sends you from an [assessment link](/help/customers/assessments#asking-for-photos) — so the picture shows wherever it's opened, including in the customer's service report. There's nothing to set up, and iPhone photos already on a visit's photo rows are converted the first time the row is opened. See [Photos from an iPhone](/help/checklists/completing-checklists#photos-from-an-iphone).
 
 See [Why photos open quickly](/help/checklists/completing-checklists#why-photos-open-quickly) for what loads when on a visit's photo rows, and [If a photo doesn't make it](/help/checklists/completing-checklists#if-a-photo-doesnt-make-it) for what happens on a weak signal.
 

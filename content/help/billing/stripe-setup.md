@@ -4,7 +4,7 @@
 
 ## Overview
 
-Proflow uses Stripe to process credit card payments from your customers. Once connected, customers can pay their balance online through secure payment links. You set this up in the **Credit Card Processing via Stripe** card on the Payments page.
+Jobsflow uses Stripe to process credit card payments from your customers. Once connected, customers can pay their balance online through secure payment links. You set this up in the **Credit Card Processing via Stripe** card on the Payments page.
 
 ## Connect your Stripe account
 
@@ -37,9 +37,9 @@ Follow Stripe's prompts to:
 * Connect your bank account for payouts
 * Verify your identity
 
-**4. Return to Proflow**
+**4. Return to Jobsflow**
 
-Once complete, you'll be redirected back to Proflow with Stripe connected.
+Once complete, you'll be redirected back to Jobsflow with Stripe connected.
 
 ## Account status
 
@@ -73,7 +73,7 @@ Any outstanding items appear underneath, under **Stripe still needs:**. Click **
 >
 > Some restricted reasons are simply Stripe reviewing what you already submitted. If the card says no action is needed, there's nothing to do but wait — check back later and click **Refresh Status**.
 
-If Proflow doesn't yet have the detail from Stripe, the card falls back to the general message *"Stripe needs additional information to verify your account."* Click **Refresh Status** to pull the latest detail, or open your Stripe Dashboard to see the full requirement list.
+If Jobsflow doesn't yet have the detail from Stripe, the card falls back to the general message *"Stripe needs additional information to verify your account."* Click **Refresh Status** to pull the latest detail, or open your Stripe Dashboard to see the full requirement list.
 
 ### Under review
 
@@ -87,7 +87,7 @@ In rare cases Stripe closes an account outright — for suspected fraud, a terms
 
 > [!WARNING]
 >
-> Once Stripe rejects an account, Proflow can't reopen its setup — Stripe blocks new onboarding for rejected accounts, so retrying the setup button won't help. Only Stripe can review the decision, which is why the card sends you straight to [Stripe Support](https://support.stripe.com/contact).
+> Once Stripe rejects an account, Jobsflow can't reopen its setup — Stripe blocks new onboarding for rejected accounts, so retrying the setup button won't help. Only Stripe can review the decision, which is why the card sends you straight to [Stripe Support](https://support.stripe.com/contact).
 
 ### Active
 
@@ -108,9 +108,9 @@ You can still accept payments, but funds won't be sent to your bank until Stripe
 
 ### Disconnected
 
-Your Stripe account is no longer linked to Proflow, so customers can't pay online.
+Your Stripe account is no longer linked to Jobsflow, so customers can't pay online.
 
-This happens when the link between the two is cut on Stripe's side — most often because someone at your business removed Proflow's access from the **Connected apps** area of the Stripe Dashboard, or because the Stripe account itself was closed.
+This happens when the link between the two is cut on Stripe's side — most often because someone at your business removed Jobsflow's access from the **Connected apps** area of the Stripe Dashboard, or because the Stripe account itself was closed.
 
 The **Credit Card Processing via Stripe** section goes back to the **Connect with Stripe** card, with an amber notice at the top explaining what happened:
 
@@ -120,11 +120,11 @@ Tap **Connect with Stripe** to link an account again — see [Connect your Strip
 
 > [!WARNING]
 >
-> **Saved customer cards don't survive a disconnect.** Card details are held by Stripe inside the account that was unlinked, not by Proflow, so when the link is cut those saved payment methods stop working and Proflow clears them. After you reconnect, customers will need to enter their card again the next time they pay — see [Customer payment portal](/help/customers/customer-portal#the-card-form).
+> **Saved customer cards don't survive a disconnect.** Card details are held by Stripe inside the account that was unlinked, not by Jobsflow, so when the link is cut those saved payment methods stop working and Jobsflow clears them. After you reconnect, customers will need to enter their card again the next time they pay — see [Customer payment portal](/help/customers/customer-portal#the-card-form).
 
 > [!NOTE]
 >
-> Proflow notices the disconnect on its own. Stripe tells us the moment access is removed, and if that message doesn't get through, the next time a customer opens one of your invoices or payment links — or you tap **Refresh Status** — the Payments page catches up. You may briefly see the old **Connected to Stripe** card in the meantime.
+> Jobsflow notices the disconnect on its own. Stripe tells us the moment access is removed, and if that message doesn't get through, the next time a customer opens one of your invoices or payment links — or you tap **Refresh Status** — the Payments page catches up. You may briefly see the old **Connected to Stripe** card in the meantime.
 
 > [!NOTE]
 >
@@ -162,13 +162,13 @@ The card goes back to **Connect with Stripe**, and you'll see *"Stripe connectio
 
 > [!TIP]
 >
-> Stripe asks for your email during setup — Proflow doesn't fill in your login email for you — so you can use whatever address you want for your Stripe account.
+> Stripe asks for your email during setup — Jobsflow doesn't fill in your login email for you — so you can use whatever address you want for your Stripe account.
 
-The account you started isn't deleted at Stripe; Proflow just stops using it. A reset doesn't send a **Stripe disconnected** update, because you chose it.
+The account you started isn't deleted at Stripe; Jobsflow just stops using it. A reset doesn't send a **Stripe disconnected** update, because you chose it.
 
-## Proflow tells you when the status changes
+## Jobsflow tells you when the status changes
 
-You don't have to watch this page for changes. When your Stripe account moves from one state to another, Proflow drops an [update](/help/getting-started/updates) in the bell for everyone on your team whose [role](/help/team/roles-and-permissions) lets them see payment settings:
+You don't have to watch this page for changes. When your Stripe account moves from one state to another, Jobsflow drops an [update](/help/getting-started/updates) in the bell for everyone on your team whose [role](/help/team/roles-and-permissions) lets them see payment settings:
 
 * **Stripe payments are live** — setup finished; charges and payouts are both on
 * **Stripe needs your attention** — Stripe paused payments and wants more information
@@ -179,7 +179,7 @@ Tapping the update opens this page at the card that explains what to do. You'll 
 
 ## Refresh account status
 
-If you've made changes in Stripe or completed required steps, click **Refresh Status** to pull the latest information from Stripe into Proflow. The button appears on the **Pending setup** and **Restricted** cards, and on the connected card alongside **Open Stripe Dashboard** — so you can re-check the connection from any state.
+If you've made changes in Stripe or completed required steps, click **Refresh Status** to pull the latest information from Stripe into Jobsflow. The button appears on the **Pending setup** and **Restricted** cards, and on the connected card alongside **Open Stripe Dashboard** — so you can re-check the connection from any state.
 
 Refreshing also updates the **Stripe still needs:** list, so it's the quickest way to confirm an item you just submitted has been accepted.
 
@@ -200,7 +200,7 @@ Click **Open Stripe Dashboard** (labelled **View Stripe Dashboard** on the Actio
 Once Stripe is connected:
 
 1. **Payment links become active** - Customers can complete payments online through the links you share
-2. **Cards are saved securely** - Customers can save payment methods for future use (stored by Stripe, not Proflow)
+2. **Cards are saved securely** - Customers can save payment methods for future use (stored by Stripe, not Jobsflow)
 3. **Funds go to your bank** - Stripe deposits payments directly to your connected bank account (typically within 2 business days)
 
 > [!NOTE]
@@ -220,15 +220,15 @@ See [Payment terms and due dates](/help/billing/payment-terms), [Tips and gratui
 
 ### The "Connect with Stripe" button isn't working
 
-Tapping **Connect with Stripe** takes you to Stripe's secure onboarding in the same window; when you finish, Stripe returns you to Proflow. If Proflow can't reach Stripe at that moment, you're returned to the Payments page with the message *"We couldn't connect to Stripe right now. Please try again."* — this is usually a temporary hiccup, so wait a moment and tap **Connect with Stripe** again. If it keeps happening, [contact support](/help/support/contact-support).
+Tapping **Connect with Stripe** takes you to Stripe's secure onboarding in the same window; when you finish, Stripe returns you to Jobsflow. If Jobsflow can't reach Stripe at that moment, you're returned to the Payments page with the message *"We couldn't connect to Stripe right now. Please try again."* — this is usually a temporary hiccup, so wait a moment and tap **Connect with Stripe** again. If it keeps happening, [contact support](/help/support/contact-support).
 
-Tapping **Connect with Stripe** a second time while the first tap is still loading is safe: Proflow only ever sets up one Stripe account for your business, so both taps take you to the same account.
+Tapping **Connect with Stripe** a second time while the first tap is still loading is safe: Jobsflow only ever sets up one Stripe account for your business, so both taps take you to the same account.
 
 ### "Stripe couldn't continue your account setup"
 
 If you already have a Stripe account connected and **Continue Setup** or **Update Information** can't get you back into Stripe, you'll see *"Stripe couldn't continue your account setup. Check your payment-processing status below for what Stripe needs."*
 
-This isn't a temporary glitch, so retrying the button won't clear it — Stripe is refusing to reopen setup because of the state your account is in. Proflow refreshes your status automatically when this happens, so scroll to the **Credit Card Processing via Stripe** card and read the reason and the **Stripe still needs:** list. From there:
+This isn't a temporary glitch, so retrying the button won't clear it — Stripe is refusing to reopen setup because of the state your account is in. Jobsflow refreshes your status automatically when this happens, so scroll to the **Credit Card Processing via Stripe** card and read the reason and the **Stripe still needs:** list. From there:
 
 * **Outstanding items are listed** — supply them in your [Stripe Dashboard](https://dashboard.stripe.com), then click **Refresh Status**.
 * **The account was rejected** — use **Contact Stripe Support**; only Stripe can revisit that decision.
@@ -236,7 +236,7 @@ This isn't a temporary glitch, so retrying the button won't clear it — Stripe 
 
 ### My status shows as "Pending" or "Restricted"
 
-Read the **Credit Card Processing via Stripe** card first — it names the reason and lists whatever Stripe is still waiting on, so you usually don't need to leave Proflow to find out. Common requirements include:
+Read the **Credit Card Processing via Stripe** card first — it names the reason and lists whatever Stripe is still waiting on, so you usually don't need to leave Jobsflow to find out. Common requirements include:
 
 * Additional business verification documents
 * Bank account for payouts
@@ -252,11 +252,11 @@ Check that your account status shows "Active" with both charges and payouts enab
 Customers who see *"Paying by card isn't available right now."* are telling you your connection isn't live. Open **Payments**, tap **Refresh Status**, and read the card:
 
 * **It still says Active** — the problem is elsewhere; [contact support](/help/support/contact-support).
-* **It flips to the amber disconnected notice** — Proflow's access to your Stripe account was removed. Tap **Connect with Stripe** to relink; see [Disconnected](#disconnected).
+* **It flips to the amber disconnected notice** — Jobsflow's access to your Stripe account was removed. Tap **Connect with Stripe** to relink; see [Disconnected](#disconnected).
 * **It says Pending or Restricted** — finish what Stripe is asking for, as above.
 
 In the meantime you can still take payment another way — [record a payment manually](/help/billing/tracking-payments) once the customer pays you by cash, check, or a [payment app](/help/billing/payment-apps).
 
 > [!WARNING]
 >
-> If you close your Stripe account or remove Proflow's access to it, customers will no longer be able to make online payments. They'll see your contact details (or your payment app blocks) instead of a card form, and your Payments page moves to the [Disconnected](#disconnected) state.
+> If you close your Stripe account or remove Jobsflow's access to it, customers will no longer be able to make online payments. They'll see your contact details (or your payment app blocks) instead of a card form, and your Payments page moves to the [Disconnected](#disconnected) state.

@@ -91,7 +91,7 @@ Choosing **Other** gives you a free-text box to describe the arrangement in your
 
 > [!NOTE]
 >
-> If your team is [connected to Stripe](/help/billing/stripe-setup) and the customer has a saved card, the row shows **Card on file with Stripe** automatically — you don't set that one yourself, and Proflow never shows card details.
+> If your team is [connected to Stripe](/help/billing/stripe-setup) and the customer has a saved card, the row shows **Card on file with Stripe** automatically — you don't set that one yourself, and Jobsflow never shows card details.
 
 ## Properties
 
@@ -164,13 +164,13 @@ Right under **Payment terms**, the **Invoices & reports** row says how this cust
 
 Tap the row to open a sheet with the two choices. **By text** shows the customer's phone number, and **By email** shows their email address (or *No email on file yet*). Pick one and tap **Save**. If you close the sheet without saving, nothing changes.
 
-This setting only picks where Proflow **starts**. When you send an invoice or a report yourself, you can still choose the other way for that one send. Sends that Proflow does on its own — [batch invoices](/help/billing/sending-invoices-in-batch), [late fee](/help/billing/payment-terms#automatic-late-fee) resends and receipts — follow the setting.
+This setting only picks where Jobsflow **starts**. When you send an invoice or a report yourself, you can still choose the other way for that one send. Sends that Jobsflow does on its own — [batch invoices](/help/billing/sending-invoices-in-batch), [late fee](/help/billing/payment-terms#automatic-late-fee) resends and receipts — follow the setting.
 
-If a customer is set to **By email** but has no working email address, Proflow sends by text instead. Every message goes one way only, never both.
+If a customer is set to **By email** but has no working email address, Jobsflow sends by text instead. Every message goes one way only, never both.
 
 > [!NOTE]
 >
-> You only see this row when [Proflow sends your emails](/help/getting-started/settings#proflow-sends-emails-on-my-behalf). It isn't shown on [marketplace customers](/help/marketplace/marketplace-customers). If your role can't edit customers, or the customer is archived, you can see the row but not change it.
+> You only see this row when [Jobsflow sends your emails](/help/getting-started/settings#proflow-sends-emails-on-my-behalf). It isn't shown on [marketplace customers](/help/marketplace/marketplace-customers). If your role can't edit customers, or the customer is archived, you can see the row but not change it.
 
 Use the back arrow to return to where you were.
 

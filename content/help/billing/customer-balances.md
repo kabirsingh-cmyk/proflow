@@ -53,11 +53,11 @@ A payment you record toward everything the customer owes can pay part of a charg
 
 ![A part-paid charge in Ready to Invoice showing what's left](https://mintcdn.com/lawnstarter/52XbKbtK0OCEHcUp/images/proflow/billing-history/ready-charge-part-paid-430.png?fit=max&auto=format&n=52XbKbtK0OCEHcUp&q=85&s=600288a3632db26667453eb09cb35947)
 
-A charge that a recorded payment pays **in full** doesn't stay here — Proflow puts it on a new invoice marked **Paid**, without sending anything. See [Paying for work that isn't on an invoice yet](/help/billing/tracking-payments#paying-for-work-that-isnt-on-an-invoice-yet).
+A charge that a recorded payment pays **in full** doesn't stay here — Jobsflow puts it on a new invoice marked **Paid**, without sending anything. See [Paying for work that isn't on an invoice yet](/help/billing/tracking-payments#paying-for-work-that-isnt-on-an-invoice-yet).
 
 **1. Tap Create invoice**
 
-At the top of Billing History, tap **Create invoice**. Proflow puts every charge in Ready to Invoice on a new draft and opens it.
+At the top of Billing History, tap **Create invoice**. Jobsflow puts every charge in Ready to Invoice on a new draft and opens it.
 
 ![Create invoice opens the new draft](https://mintcdn.com/lawnstarter/52XbKbtK0OCEHcUp/images/proflow/billing-history/create-invoice-opens-the-draft-430.png?fit=max&auto=format&n=52XbKbtK0OCEHcUp&q=85&s=1a9804c0b7565beb8a9256af7733081a)
 
@@ -73,14 +73,14 @@ The draft's group lists its charges exactly as the draft does — in the same or
 
 > [!NOTE]
 >
-> **Create invoice** isn't shown for a marketplace customer, an archived customer, or while [invoicing is turned off](/help/billing/how-billing-works#turn-off-invoicing). If you leave a new draft without adding anything to it, Proflow discards it for you.
+> **Create invoice** isn't shown for a marketplace customer, an archived customer, or while [invoicing is turned off](/help/billing/how-billing-works#turn-off-invoicing). If you leave a new draft without adding anything to it, Jobsflow discards it for you.
 
 ### Edit or delete a charge in Ready to Invoice
 
 Tap a charge in Ready to Invoice to open **Charge Details**. A charge's details show its status: **Ready to Invoice** while it waits, or — once it's on an invoice — that invoice's pill and line, for example **Partially Paid** with *$20.00 left of $200.00 · Due Nov 25*. Two buttons sit at the bottom:
 
 * **Edit this charge** — change the title, amount, or tax (a percentage). Tap **Save** and the charge updates in place.
-* **Delete charge** — Proflow asks first, for example *"Delete the 1.5" Union, \$45.00? Vertex won't be charged for it."* You can add a short note saying why. Tap **Delete charge** to confirm.
+* **Delete charge** — Jobsflow asks first, for example *"Delete the 1.5" Union, \$45.00? Vertex won't be charged for it."* You can add a short note saying why. Tap **Delete charge** to confirm.
 
 ![Charge Details for a charge in Ready to Invoice](https://mintcdn.com/lawnstarter/bkH7n4NBO6292quJ/images/proflow/billing-history/charge-details-ready-430.png?fit=max&auto=format&n=bkH7n4NBO6292quJ&q=85&s=59926338547055e870d245e1a30f3a37)
 
@@ -94,11 +94,11 @@ After deleting, a message with **Undo** appears at the top of the screen and sta
 
 ![A deleted charge and its note in All activity](https://mintcdn.com/lawnstarter/OocUez5jpfzFRmRX/images/proflow/billing-history/deleted-charge-in-all-activity.png?fit=max&auto=format&n=OocUez5jpfzFRmRX&q=85&s=04259d6c2cbbc82ae3594d4f214d5572)
 
-**Percentage discounts follow what's left.** When the visit the charge came from has a percentage discount — one set on that visit, or one set on the job for every visit — Proflow works the discount out again on the visit's remaining charges, tax share included. For example, a visit with a $100.00 mow and a $50.00 edging charge at 10% off takes $15.00 off; delete the edging and the discount becomes $10.00. Tap **Undo** and the discount is worked out again with the charge back. A dollar-amount discount, a discount already on an invoice, and other visits' discounts keep their amount.
+**Percentage discounts follow what's left.** When the visit the charge came from has a percentage discount — one set on that visit, or one set on the job for every visit — Jobsflow works the discount out again on the visit's remaining charges, tax share included. For example, a visit with a $100.00 mow and a $50.00 edging charge at 10% off takes $15.00 off; delete the edging and the discount becomes $10.00. Tap **Undo** and the discount is worked out again with the charge back. A dollar-amount discount, a discount already on an invoice, and other visits' discounts keep their amount.
 
-**A visit's discount stays with the visit.** Proflow files a visit's discount under the visit's largest charge — never under a \$0 *Service completed* line, so the discount always reaches the customer's invoice. If you delete the charge the discount sat under while it's still waiting to be invoiced or on a draft, the discount moves to the visit's next charge rather than disappearing, whether it's a percentage or a dollar amount; it only goes when the visit's last charge does. **Undo** moves it back. A discount on an invoice you've already sent goes with its charge.
+**A visit's discount stays with the visit.** Jobsflow files a visit's discount under the visit's largest charge — never under a \$0 *Service completed* line, so the discount always reaches the customer's invoice. If you delete the charge the discount sat under while it's still waiting to be invoiced or on a draft, the discount moves to the visit's next charge rather than disappearing, whether it's a percentage or a dollar amount; it only goes when the visit's last charge does. **Undo** moves it back. A discount on an invoice you've already sent goes with its charge.
 
-You can also delete a charge from **Charge Details** when it's already on a sent invoice that isn't fully paid. Proflow won't delete the last charge on an invoice, or take an invoice below what the customer has already paid. See [Delete a charge](/help/billing/invoices#delete-a-charge) for how it works on the invoice itself.
+You can also delete a charge from **Charge Details** when it's already on a sent invoice that isn't fully paid. Jobsflow won't delete the last charge on an invoice, or take an invoice below what the customer has already paid. See [Delete a charge](/help/billing/invoices#delete-a-charge) for how it works on the invoice itself.
 
 Tap **Cancel** to close Charge Details without changing anything.
 
@@ -139,7 +139,7 @@ A deposit's card keeps its name — *Deposit #00031* — even after you refund i
 
 ### Visits on this charge
 
-Under each subscription charge, Proflow lists **Visits on this charge** — every visit of that job the charge paid for, from the day it was billed up to the job's next billing day, with where each one stands today: **Completed**, **Scheduled**, **Moved**, **Skipped**, or **Cancelled**. A visit that was moved shows *Rescheduled from Nov 5* (only you see this, never the customer). The list is worked out each time you open the page, so it always reflects the latest — nothing is added to the customer's bill. The same list appears under the charge on the invoice; see [Managing invoices](/help/billing/invoices).
+Under each subscription charge, Jobsflow lists **Visits on this charge** — every visit of that job the charge paid for, from the day it was billed up to the job's next billing day, with where each one stands today: **Completed**, **Scheduled**, **Moved**, **Skipped**, or **Cancelled**. A visit that was moved shows *Rescheduled from Nov 5* (only you see this, never the customer). The list is worked out each time you open the page, so it always reflects the latest — nothing is added to the customer's bill. The same list appears under the charge on the invoice; see [Managing invoices](/help/billing/invoices).
 
 ### Period and search
 

@@ -4,7 +4,7 @@
 
 ## Overview
 
-When a customer pays by card online, Proflow can offer them the chance to add a tip on top of the invoice. You decide how that ask looks: three suggested percentages of your choosing, a plain "type any amount" box, or nothing at all.
+When a customer pays by card online, Jobsflow can offer them the chance to add a tip on top of the invoice. You decide how that ask looks: three suggested percentages of your choosing, a plain "type any amount" box, or nothing at all.
 
 Tipping is a business-wide setting — one choice that applies to every customer and every invoice.
 
@@ -62,7 +62,7 @@ The next customer to open a payment link sees exactly the percentages you set, w
 
 > [!WARNING]
 >
-> Leave a box blank, use a number outside 1–100, or repeat the same number twice and Proflow shows an error under the field instead of saving.
+> Leave a box blank, use a number outside 1–100, or repeat the same number twice and Jobsflow shows an error under the field instead of saving.
 
 > [!NOTE]
 >

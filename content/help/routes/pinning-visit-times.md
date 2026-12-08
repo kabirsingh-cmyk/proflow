@@ -4,9 +4,9 @@
 
 ## Why pin a visit
 
-Most stops can happen any time in the day — Proflow is free to shuffle them into the shortest drive. Some can't. The office that has to be done before it opens, the customer who's only home at four, the gate that's unlocked between nine and ten: those need a time that stays put.
+Most stops can happen any time in the day — Jobsflow is free to shuffle them into the shortest drive. Some can't. The office that has to be done before it opens, the customer who's only home at four, the gate that's unlocked between nine and ten: those need a time that stays put.
 
-**Pinning** a visit locks it to its current time. Nothing Proflow does — optimizing, rebalancing, assigning, or the background auto-optimize — will move a pinned stop. You can still move it yourself whenever you like.
+**Pinning** a visit locks it to its current time. Nothing Jobsflow does — optimizing, rebalancing, assigning, or the background auto-optimize — will move a pinned stop. You can still move it yourself whenever you like.
 
 ## Pin a visit
 
@@ -22,7 +22,7 @@ Open the visit from the day list, the calendar, or anywhere else. See [The visit
 
 **3. Choose how far the pin reaches**
 
-On a **recurring** job, Proflow asks which visits should keep this time:
+On a **recurring** job, Jobsflow asks which visits should keep this time:
 
 * **Pin every Tuesday** (preselected) — *"Every visit on this job starts at 8:00 AM."* Every future visit on the job is pinned, and new visits generated later are pinned as they're created. On a job that repeats on chosen days, the choice names them — **Pin every Mon & Thu**, or **Pin the 1st & 3rd Friday**.
 * **Just this one** — *"Only Sep 9. Every other visit stays flexible."*
@@ -35,7 +35,7 @@ On a **one-time** job there's nothing to ask, so the visit is pinned straight aw
 
 **4. Read the confirmation**
 
-Proflow tells you exactly how far the pin reached — *"Pinned every Tuesday at 8:00 AM — 52 visits."* or *"Pinned Sep 9 at 8:00 AM."*
+Jobsflow tells you exactly how far the pin reached — *"Pinned every Tuesday at 8:00 AM — 52 visits."* or *"Pinned Sep 9 at 8:00 AM."*
 
 ![The pinned confirmation](https://mintcdn.com/lawnstarter/-9A4q8uH1PM8J2Pr/images/proflow/GW-2731/pin-pinned-this-toast-430.png?fit=max&auto=format&n=-9A4q8uH1PM8J2Pr&q=85&s=d63c25bded60858e545d88e3ed44ba94)
 
@@ -70,13 +70,13 @@ On a recurring job you're then asked the same two-way question: **Unpin every Tu
 
 ## Pins and route planning
 
-* **Reorder stops** — you can't drag another stop into a pinned stop's slot. Proflow refuses with *"David Chen is pinned to 8:00 AM. Move the pin first."* and puts the card back.
+* **Reorder stops** — you can't drag another stop into a pinned stop's slot. Jobsflow refuses with *"David Chen is pinned to 8:00 AM. Move the pin first."* and puts the card back.
 
   ![A pinned row in the Reorder stops list](https://mintcdn.com/lawnstarter/5J-hGXBBl74QvPJ0/images/proflow/reorder-stops-additions/03-pinned-row.png?fit=max&auto=format&n=5J-hGXBBl74QvPJ0&q=85&s=e2ff0cac5e161f608e819dfb0f9cfb7c)
 
   ![The refusal when a drag would displace a pin](https://mintcdn.com/lawnstarter/5J-hGXBBl74QvPJ0/images/proflow/reorder-stops-additions/04-refusal-toast.png?fit=max&auto=format&n=5J-hGXBBl74QvPJ0&q=85&s=11a73a6ecd3b802403830025e8deadbd)
 
-* **Optimize route** — pinned stops keep their times and the preview names them: *"2 stops pinned: David Chen, Ana Ruiz"*. Tap **Calculate cost of pins** and Proflow works the day out a second time with the pins released, then tells you what they cost: *"Unpinning them could save another 18 min."* — or *"Unpinning them wouldn't save you anything — they're already on the best route."* Nothing is changed either way; it's just a number to help you decide.
+* **Optimize route** — pinned stops keep their times and the preview names them: *"2 stops pinned: David Chen, Ana Ruiz"*. Tap **Calculate cost of pins** and Jobsflow works the day out a second time with the pins released, then tells you what they cost: *"Unpinning them could save another 18 min."* — or *"Unpinning them wouldn't save you anything — they're already on the best route."* Nothing is changed either way; it's just a number to help you decide.
 
   ![Pinned stops named in the optimize preview](https://mintcdn.com/lawnstarter/Z-maRStNmOG_OQBe/images/proflow/optimization-preview/04-improved-with-pins-430.png?fit=max&auto=format&n=Z-maRStNmOG_OQBe&q=85&s=1d55b95a620cafbe70e2740bd782343d)
 
@@ -84,11 +84,11 @@ On a recurring job you're then asked the same two-way question: **Unpin every Tu
 
   ![When the pins cost you nothing](https://mintcdn.com/lawnstarter/Z-maRStNmOG_OQBe/images/proflow/optimization-preview/06b-improved-pin-cost-nothing-430.png?fit=max&auto=format&n=Z-maRStNmOG_OQBe&q=85&s=7b288d9ec8709fefddba1d4127e1aa31)
 
-* **Two pins that can't both happen** — if two pinned times are closer together than the drive between them, Proflow says so plainly instead of quietly breaking one: *"David Chen at 8:00 AM and Maria Lopez at 8:15 AM can't both happen — they're 22 minutes apart."* Your day is left untouched; move one of the pins and try again.
+* **Two pins that can't both happen** — if two pinned times are closer together than the drive between them, Jobsflow says so plainly instead of quietly breaking one: *"David Chen at 8:00 AM and Maria Lopez at 8:15 AM can't both happen — they're 22 minutes apart."* Your day is left untouched; move one of the pins and try again.
 
   ![A refused optimization naming the two pins](https://mintcdn.com/lawnstarter/Z-maRStNmOG_OQBe/images/proflow/optimization-preview/11-partial-430.png?fit=max&auto=format&n=Z-maRStNmOG_OQBe&q=85&s=9995b9b22cb9ec41ae0e804f58c0243d)
 
-* **A stop your crew is already working** is held in place too, pin or no pin. Proflow never proposes moving the job someone is standing on.
+* **A stop your crew is already working** is held in place too, pin or no pin. Jobsflow never proposes moving the job someone is standing on.
 
   ![A stop being worked, held in the preview](https://mintcdn.com/lawnstarter/3U1Q7ktrY8pmepxr/images/proflow/optimize-preview/05-stop-being-worked-held-430.png?fit=max&auto=format&n=3U1Q7ktrY8pmepxr&q=85&s=6a5621c6950a4d246cea8d19e0bf1a6a)
 

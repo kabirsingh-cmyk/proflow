@@ -59,7 +59,7 @@ The original visit now reads **Moved to** the new date, with who moved it and wh
 
 ## Drag a visit to another day
 
-On a computer you don't have to open the visit at all. In the **Week** and **Month** views you can pick a visit up with the mouse and drop it on another day — Proflow asks you to confirm, then reschedules it for you.
+On a computer you don't have to open the visit at all. In the **Week** and **Month** views you can pick a visit up with the mouse and drop it on another day — Jobsflow asks you to confirm, then reschedules it for you.
 
 **1. Press and drag the visit**
 
@@ -95,7 +95,7 @@ The Month view works the same way:
 * Only **scheduled** visits drag. Completed, cancelled and rescheduled boxes stay put, and so do non-service stops.
 * If the day is busy enough that the week grid has collapsed its visits into a **+N more** cluster, open the cluster and work from the visit itself.
 * A visit you're not allowed to reschedule doesn't drag either. See [Roles and permissions](/help/team/roles-and-permissions).
-* **Marketplace visits** can't be moved this way — the date belongs to the marketplace. Proflow refuses with *"Reschedule this job in the LawnStarter app."* See [Marketplace jobs](/help/marketplace/marketplace-jobs).
+* **Marketplace visits** can't be moved this way — the date belongs to the marketplace. Jobsflow refuses with *"Reschedule this job in the LawnStarter app."* See [Marketplace jobs](/help/marketplace/marketplace-jobs).
 * Dropping a visit back where it started changes nothing and asks nothing.
 
 > [!NOTE]
@@ -130,7 +130,7 @@ This creates a complete audit trail of all scheduling changes. Because charges, 
 
 > [!NOTE]
 >
-> If someone still has the old visit open on another phone and saves a checklist answer or photo after it was moved, Proflow doesn't save it on the old visit. Instead it reopens that visit, which now shows where the work went, so they can carry on from the new visit. The same happens on a visit that was cancelled.
+> If someone still has the old visit open on another phone and saves a checklist answer or photo after it was moved, Jobsflow doesn't save it on the old visit. Instead it reopens that visit, which now shows where the work went, so they can carry on from the new visit. The same happens on a visit that was cancelled.
 
 ## Viewing rescheduled appointments
 
@@ -154,7 +154,7 @@ The timer, checklists and charge rows all drop away — nothing happened on this
 
 > [!NOTE]
 >
-> Visits rescheduled before Proflow started logging who moved them keep the lead and the reason, but no *Rescheduled by* line — there's nothing recorded to show.
+> Visits rescheduled before Jobsflow started logging who moved them keep the lead and the reason, but no *Rescheduled by* line — there's nothing recorded to show.
 
 ## Sending a reschedule confirmation
 
@@ -172,7 +172,7 @@ The button opens a pre-filled SMS modal. The message references the **next sched
 
 **3. Review and send**
 
-Edit the message if you need to add context, then tap **Send text** (Proflow sends it from its own number) or **Send SMS** (your phone's messaging app opens), depending on your account — see [Texting your customers](/help/customers/texting-customers). The text goes to the customer's phone number on file.
+Edit the message if you need to add context, then tap **Send text** (Jobsflow sends it from its own number) or **Send SMS** (your phone's messaging app opens), depending on your account — see [Texting your customers](/help/customers/texting-customers). The text goes to the customer's phone number on file.
 
 > [!NOTE]
 >

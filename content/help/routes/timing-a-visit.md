@@ -4,7 +4,7 @@
 
 ## Overview
 
-Every visit has a clock. Tap **Start visit** when you get to the property, **Pause** when you step away, **Resume** when you're back, and **Complete visit** when you're done. Proflow adds up only the time you were actually working, and keeps the result on the visit for good.
+Every visit has a clock. Tap **Start visit** when you get to the property, **Pause** when you step away, **Resume** when you're back, and **Complete visit** when you're done. Jobsflow adds up only the time you were actually working, and keeps the result on the visit for good.
 
 You never have to time a visit — a visit completes perfectly well without the clock ever being started. But when you do use it, you get an honest number for how long the job took against what you estimated, which is the quickest way to find out whether your pricing matches your day.
 
@@ -31,7 +31,7 @@ The page changes straight away:
 
 > [!NOTE]
 >
-> You can start a visit whenever you like — including one scheduled for a future day. Proflow doesn't stop you working ahead.
+> You can start a visit whenever you like — including one scheduled for a future day. Jobsflow doesn't stop you working ahead.
 
 ## The timer panel
 
@@ -116,12 +116,12 @@ Times are always shown in your business's timezone, so a line reads the same on 
 
 ## If the visit is called off while the clock is running
 
-Sometimes a visit ends without being finished — the customer turns you away at the gate, or the office calls off the work while you're still standing on the lawn. Whatever calls it off, Proflow stops the clock for you rather than leaving it counting on a visit nobody is working:
+Sometimes a visit ends without being finished — the customer turns you away at the gate, or the office calls off the work while you're still standing on the lawn. Whatever calls it off, Jobsflow stops the clock for you rather than leaving it counting on a visit nobody is working:
 
 * **Cancel this visit** on the visit you're on — see [Cancelling a visit](/help/routes/cancelling-visits)
 * **Cancel job**, which takes this visit down along with the rest of the upcoming ones
 * Cancelling an [assessment visit](/help/customers/assessments#cancelling-a-visit)
-* A [marketplace visit](/help/marketplace/marketplace-jobs) the marketplace tells Proflow is no longer scheduled
+* A [marketplace visit](/help/marketplace/marketplace-jobs) the marketplace tells Jobsflow is no longer scheduled
 
 The time you'd already worked is kept on the visit — the start, pause and resume lines stay in its [History card](#the-history-card), so a morning spent half-working a job you were then sent away from isn't lost.
 
@@ -135,9 +135,9 @@ What a cancelled visit never gets is a **finish** time. It wasn't completed, so 
 
 ## Timing a marketplace visit
 
-You can run your own clock on a [marketplace visit](/help/marketplace/marketplace-jobs) too — it's your time, so Proflow tracks it for you even though the visit itself is completed in the marketplace app.
+You can run your own clock on a [marketplace visit](/help/marketplace/marketplace-jobs) too — it's your time, so Jobsflow tracks it for you even though the visit itself is completed in the marketplace app.
 
-Once the marketplace tells Proflow the visit is no longer scheduled (because it was completed, cancelled or moved), a running clock is stopped automatically so it doesn't keep counting on a job that's already finished — the same as [any other visit that's called off mid-work](#if-the-visit-is-called-off-while-the-clock-is-running).
+Once the marketplace tells Jobsflow the visit is no longer scheduled (because it was completed, cancelled or moved), a running clock is stopped automatically so it doesn't keep counting on a job that's already finished — the same as [any other visit that's called off mid-work](#if-the-visit-is-called-off-while-the-clock-is-running).
 
 ## Who can use the clock
 

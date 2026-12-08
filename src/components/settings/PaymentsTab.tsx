@@ -164,7 +164,7 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
         <Field label="Venmo username" hint="Leading @ is optional.">
           <TextInput
             value={venmo.username}
-            placeholder="@greenlinecrew"
+            placeholder="@edwardshvac"
             onChange={(username) => setVenmoDraft((d) => ({ enabled: (d ?? venmo).enabled, username }))}
           />
         </Field>
@@ -211,7 +211,7 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
         <Field label="Cash App $cashtag" hint="Leading $ is optional.">
           <TextInput
             value={cashApp.tag}
-            placeholder="$Greenline"
+            placeholder="$EdwardsHVAC"
             onChange={(tag) => setCashAppDraft((d) => ({ enabled: (d ?? cashApp).enabled, tag }))}
           />
         </Field>
@@ -262,7 +262,7 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
         <Field label="PayPal.Me handle">
           <TextInput
             value={paypal.handle}
-            placeholder="paypal.me/greenlinecrew"
+            placeholder="paypal.me/edwardshvac"
             onChange={(handle) => setPaypalDraft((d) => ({ enabled: (d ?? paypal).enabled, handle }))}
           />
         </Field>

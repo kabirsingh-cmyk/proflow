@@ -45,7 +45,7 @@ export function HelpHome({ sections }: { sections: HelpSection[] }) {
     <div className="help-page">
       <header className="help-hero">
         <p className="help-kicker">Help</p>
-        <h1 className="help-title">Proflow Help</h1>
+        <h1 className="help-title">Jobsflow Help</h1>
         <p className="help-lede">
           Full field-service guide — {total} articles across getting started,
           customers, scheduling, visits, team, billing, and support.

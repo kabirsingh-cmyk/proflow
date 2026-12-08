@@ -14,7 +14,7 @@ Click **Schedule** in the sidebar, then tap **Month** in the view picker at the 
 
 ![Month selected in the view picker](https://mintcdn.com/lawnstarter/cTLOLVeZW9I6QfSd/images/proflow/calendar-view-picker/01-month-active.png?fit=max&auto=format&n=cTLOLVeZW9I6QfSd&q=85&s=b9fa36173fa7a8b1ee2e771ffca854f6)
 
-Proflow remembers the view you last used, so once you switch to Month you'll keep landing there until you choose a different view.
+Jobsflow remembers the view you last used, so once you switch to Month you'll keep landing there until you choose a different view.
 
 ## What you'll see
 
@@ -50,7 +50,7 @@ To get back to the month overview from the Day view, tap **Month** in the view p
 
 ## Drag a visit to another day
 
-On a computer, pick a visit's bar up with the mouse and drop it on another day in the grid. The visit keeps its time of day, and Proflow asks you to confirm before anything is written.
+On a computer, pick a visit's bar up with the mouse and drop it on another day in the grid. The visit keeps its time of day, and Jobsflow asks you to confirm before anything is written.
 
 ![The confirm sheet on the month grid](https://mintcdn.com/lawnstarter/nWeZdhg5XlxkCUa7/images/proflow/calendar-month/02-drag-to-reschedule-confirm-sheet-1440.png?fit=max&auto=format&n=nWeZdhg5XlxkCUa7&q=85&s=74b692d3290ff804481e782466a6cbe2)
 

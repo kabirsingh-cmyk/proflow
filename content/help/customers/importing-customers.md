@@ -1,15 +1,15 @@
 # Importing customers in bulk
 
-> Bring your existing customer list into Proflow from a CSV, PDF, text file, or photo, then set up their services and visits
+> Bring your existing customer list into Jobsflow from a CSV, PDF, text file, or photo, then set up their services and visits
 
 ## What is customer import?
 
-If you're switching to Proflow from another app — or have an existing customer list in a CSV, a PDF, or even on paper — you can bring all of it over at once. Proflow uses AI to read your files and pull out:
+If you're switching to Jobsflow from another app — or have an existing customer list in a CSV, a PDF, or even on paper — you can bring all of it over at once. Jobsflow uses AI to read your files and pull out:
 
 * **Contact details** — names, addresses, phone numbers, and emails
 * **Job details** — recurring schedules, pricing, service history, and open balances
 
-Once your customers are in, Proflow walks you through attaching their services, prices, and visit days, so your route is ready to go.
+Once your customers are in, Jobsflow walks you through attaching their services, prices, and visit days, so your route is ready to go.
 
 > [!NOTE]
 >
@@ -54,7 +54,7 @@ Not sure what a good file looks like? Tap **See an example file**. A sheet title
 * Service frequencies and prices
 * Next and past service dates
 
-Any of these helps — a list with just names and addresses is enough to start, and nothing else is required. Tap **Download example CSV** to get a sample file with every column Proflow can read.
+Any of these helps — a list with just names and addresses is enough to start, and nothing else is required. Tap **Download example CSV** to get a sample file with every column Jobsflow can read.
 
 ![The example file sheet](https://mintcdn.com/lawnstarter/Xx1UkReUJafK9cX0/images/proflow/customer-import/upload-02-example-file-sheet.png?fit=max&auto=format&n=Xx1UkReUJafK9cX0&q=85&s=7b6db6dc3547b199e21e0fa50f39dc84)
 
@@ -66,7 +66,7 @@ The **Start setup** button stays greyed out until you've added at least one file
 >
 > Nothing to bring over? Tap **I don't have a list to import** under **Start setup**. You're taken back to Home with the message *"Got it — we won't ask you to import a list."* and Home stops reminding you about importing. You can still start an import from the Customers page any time.
 
-**2. Wait while Proflow reads your files**
+**2. Wait while Jobsflow reads your files**
 
 The screen changes to **Processing your files** and moves through three stages on its own:
 
@@ -78,11 +78,11 @@ Each stage gets a green check as it finishes, and an estimate underneath tells y
 
 ![The processing screen](https://mintcdn.com/lawnstarter/asexqzZf1j0ml0uL/images/proflow/customer-import/upload-05-processing-phases.png?fit=max&auto=format&n=asexqzZf1j0ml0uL&q=85&s=5db1bac9b5fd5b5ba5eae3a30402f819)
 
-You don't have to keep the page open. Leave and come back whenever you like — Proflow keeps working in the background, and your import is waiting on **Your imports** (and in Home's **Finish your import** row) when you return.
+You don't have to keep the page open. Leave and come back whenever you like — Jobsflow keeps working in the background, and your import is waiting on **Your imports** (and in Home's **Finish your import** row) when you return.
 
 > [!NOTE]
 >
-> **Large lists are handled automatically.** Proflow splits a long list into smaller pieces and reads several at once, so even lists with hundreds of customers come through reliably. If one piece of a large list can't be read, the rest still comes through.
+> **Large lists are handled automatically.** Jobsflow splits a long list into smaller pieces and reads several at once, so even lists with hundreds of customers come through reliably. If one piece of a large list can't be read, the rest still comes through.
 
 **3. Check what we found**
 
@@ -94,11 +94,11 @@ Depending on what's in your file, a few more lines can appear:
 * **Rows already paid — not imported** — balance rows your file marks as already paid. They're left out, so nobody is billed twice.
 * **Visits already done** — past visit dates from your file, which come across as history.
 * **Customers with more than one location** — noted beside the properties count, for example *(1 client has 3 locations)*.
-* **Matched customers you already have** — a link to the customers who look like ones already in Proflow. Tap it to see just those on the review screen. See [Customers you already have](#customers-you-already-have).
+* **Matched customers you already have** — a link to the customers who look like ones already in Jobsflow. Tap it to see just those on the review screen. See [Customers you already have](#customers-you-already-have).
 
   ![What we found in your file](https://mintcdn.com/lawnstarter/s0QnBmG0s_kHiEKd/images/proflow/customer-import/int-03-what-we-found-430.png?fit=max&auto=format&n=s0QnBmG0s_kHiEKd&q=85&s=580e2379279d3ebd22e6e1f4ad4b65bc)
 
-If you've imported a file with the same name before, a yellow warning appears below the counts, just above **Confirm & continue** — for example *"You imported a file called “customers.csv” on Oct 2."* It reminds you that importing it again can create a second copy of any customer Proflow can't match to one you already have. The warning doesn't stop you from continuing.
+If you've imported a file with the same name before, a yellow warning appears below the counts, just above **Confirm & continue** — for example *"You imported a file called “customers.csv” on Oct 2."* It reminds you that importing it again can create a second copy of any customer Jobsflow can't match to one you already have. The warning doesn't stop you from continuing.
 
 Tap **Confirm & continue** to review the records, or **Save and exit** to come back later.
 
@@ -114,9 +114,9 @@ Tap **Confirm & continue** to review the records, or **Save and exit** to come b
 
 ![The review screen filtered to records needing review](https://mintcdn.com/lawnstarter/s0QnBmG0s_kHiEKd/images/proflow/customer-import/04-review-attention-filter.png?fit=max&auto=format&n=s0QnBmG0s_kHiEKd&q=85&s=6623e8fcf68a12415cf024658a7ce2d8)
 
-**Names come through exactly as you wrote them.** Proflow never corrects a customer's name — even one that looks like a famous person or a brand, so "Mel Gibon" stays "Mel Gibon". If a name looks misspelled, that customer is marked as needing review with a note like *"The name is written "Mel Gibon" in the file — check the spelling."* Open the contact to fix it if it's a typo — correcting the name clears the flag — or leave it as is.
+**Names come through exactly as you wrote them.** Jobsflow never corrects a customer's name — even one that looks like a famous person or a brand, so "Mel Gibon" stays "Mel Gibon". If a name looks misspelled, that customer is marked as needing review with a note like *"The name is written "Mel Gibon" in the file — check the spelling."* Open the contact to fix it if it's a typo — correcting the name clears the flag — or leave it as is.
 
-**Full names in one column are split for you.** If your file has a single **Customer** or **Name** column holding each person's full name, Proflow splits it into a first and last name, using the last word as the last name — "Mel Gibon" becomes first name **Mel** and last name **Gibon**. Business names that include a word like **LLC**, **Inc**, **Company** or **HOA** are kept whole. A two-word business name without one of those words — "Parts Depot", say — may be split like a person's name; when that happens, or whenever Proflow had to guess at a split, the customer is marked as needing review with a note like *"The name "Mel Gibon" was read as first name "Mel" and last name "Gibon" — check the split."* Open the contact to adjust it if needed.
+**Full names in one column are split for you.** If your file has a single **Customer** or **Name** column holding each person's full name, Jobsflow splits it into a first and last name, using the last word as the last name — "Mel Gibon" becomes first name **Mel** and last name **Gibon**. Business names that include a word like **LLC**, **Inc**, **Company** or **HOA** are kept whole. A two-word business name without one of those words — "Parts Depot", say — may be split like a person's name; when that happens, or whenever Jobsflow had to guess at a split, the customer is marked as needing review with a note like *"The name "Mel Gibon" was read as first name "Mel" and last name "Gibon" — check the split."* Open the contact to adjust it if needed.
 
 **Filter the list.** The dropdown beside **Ready to import** switches between **Showing all**, **Needs review**, **Unreadable**, **Matched existing**, and **Removed**.
 
@@ -128,24 +128,24 @@ When you're happy, tap **Next**. You can also tap **Save and exit** and pick up 
 
 **5. Your customers are imported**
 
-After **Next**, Proflow adds your customers. The screen reads **Importing your customers** while it works — this takes a moment for a large file, and you can leave the page; your imports list shows where it stands.
+After **Next**, Jobsflow adds your customers. The screen reads **Importing your customers** while it works — this takes a moment for a large file, and you can leave the page; your imports list shows where it stands.
 
 ![Customers being imported](https://mintcdn.com/lawnstarter/W4oXJfWhonrxyIPA/images/proflow/customer-import/int-05-importing-430.png?fit=max&auto=format&n=W4oXJfWhonrxyIPA&q=85&s=89ec55a5e0e60e5d0af17e2d327b9f78)
 
 > [!NOTE]
 >
-> **Interruptions heal themselves.** Each customer is saved on their own as soon as they're added. If the process is briefly interrupted, Proflow picks up where it left off and never adds the same customer twice.
+> **Interruptions heal themselves.** Each customer is saved on their own as soon as they're added. If the process is briefly interrupted, Jobsflow picks up where it left off and never adds the same customer twice.
 
 **6. Set up their recurring services — or skip**
 
-Next, a banner confirms how many customers and properties are now in Proflow, and asks **Set up their recurring services now?**
+Next, a banner confirms how many customers and properties are now in Jobsflow, and asks **Set up their recurring services now?**
 
 ![Set up their recurring services now?](https://mintcdn.com/lawnstarter/s0QnBmG0s_kHiEKd/images/proflow/customer-import/int-06-setup-services-430.png?fit=max&auto=format&n=s0QnBmG0s_kHiEKd&q=85&s=c50907404773f5607344bcf6b3afd120)
 
 * **Yes, walk me through it** — attach services, prices, and visit days to your customers in a few minutes (the steps below).
 * **Skip for now** — your contacts are saved and you can add services any time. You go straight to the summary.
 
-**If a customer couldn't be added.** Very occasionally Proflow can't save one customer from your file, even after trying again. When that happens the banner turns yellow and names them — for example *"1 of 3 customers could not be written and is not in Proflow: Devon Quinn."* Everyone else is saved as normal. Add the named customers by hand, or import a file with just those rows.
+**If a customer couldn't be added.** Very occasionally Jobsflow can't save one customer from your file, even after trying again. When that happens the banner turns yellow and names them — for example *"1 of 3 customers could not be written and is not in Jobsflow: Devon Quinn."* Everyone else is saved as normal. Add the named customers by hand, or import a file with just those rows.
 
 ![The banner naming a customer who couldn't be added](https://mintcdn.com/lawnstarter/Xx1UkReUJafK9cX0/images/proflow/customer-import/setup-fork-not-written.png?fit=max&auto=format&n=Xx1UkReUJafK9cX0&q=85&s=a1a001998df8c3244c58142e8507ab2d)
 
@@ -183,7 +183,7 @@ If the new service is an **On demand** service, such as snow removal by the stor
 
 ![Back on Which services do you offer? with the new service checked](https://mintcdn.com/lawnstarter/8WBn4VCQdSs1uD6R/images/proflow/customer-import/08-billing-setup-returns-to-select-services-430.png?fit=max&auto=format&n=8WBn4VCQdSs1uD6R&q=85&s=6942f180855cea27a91e106d7648d394)
 
-If your file named services, you'll see **Match services to your catalog** instead. Each card shows a service name from your file, how many customers it's on, and the catalog service Proflow matched it to — marked **Likely** when the names are similar rather than identical.
+If your file named services, you'll see **Match services to your catalog** instead. Each card shows a service name from your file, how many customers it's on, and the catalog service Jobsflow matched it to — marked **Likely** when the names are similar rather than identical.
 
 ![Match services to your catalog](https://mintcdn.com/lawnstarter/s0QnBmG0s_kHiEKd/images/proflow/customer-import/05-match-services.png?fit=max&auto=format&n=s0QnBmG0s_kHiEKd&q=85&s=5a3451c1076756618f60f1503f074fdd)
 
@@ -197,7 +197,7 @@ Tap **Next** to continue, or **Skip for now** to keep what you've done so far an
 
 **8. Check each service's settings**
 
-For each service you picked, Proflow opens its settings — name, description, frequency, billing type, time on site, and price. Make any changes and tap **Next - Assign customers**.
+For each service you picked, Jobsflow opens its settings — name, description, frequency, billing type, time on site, and price. Make any changes and tap **Next - Assign customers**.
 
 ![A service's settings during an import](https://mintcdn.com/lawnstarter/qj32hbn4dhyF8Nd8/images/proflow/customer-import/int-08-edit-service-430.png?fit=max&auto=format&n=qj32hbn4dhyF8Nd8&q=85&s=c9c1da2ce641f0d02749d4a33b829e36)
 
@@ -263,7 +263,7 @@ The button at the bottom names what's next: **Next - Setup \[service]** if you h
 
 **11. Review your routes**
 
-After the last scheduling step, Proflow books your customers' jobs and visits. For a large import this can take a moment: the screen reads **Setting up your schedules** with a progress bar counting customers — for example **12 of 40 customers**. You can leave the page; Proflow keeps going, and **Your imports** shows where it stands. The screen moves on by itself once every schedule is set up.
+After the last scheduling step, Jobsflow books your customers' jobs and visits. For a large import this can take a moment: the screen reads **Setting up your schedules** with a progress bar counting customers — for example **12 of 40 customers**. You can leave the page; Jobsflow keeps going, and **Your imports** shows where it stands. The screen moves on by itself once every schedule is set up.
 
 ![Setting up your schedules](https://mintcdn.com/lawnstarter/s0QnBmG0s_kHiEKd/images/proflow/customer-import/10-review-route-applying-430.png?fit=max&auto=format&n=s0QnBmG0s_kHiEKd&q=85&s=cfc5d2cd80afa4869d70eb2245f1a99f)
 
@@ -303,9 +303,9 @@ If you reach the summary while schedules are still being set up, it shows the sa
 
 ![The summary while schedules are being set up](https://mintcdn.com/lawnstarter/s0QnBmG0s_kHiEKd/images/proflow/customer-import/11-summary-applying-430.png?fit=max&auto=format&n=s0QnBmG0s_kHiEKd&q=85&s=722d3ecbf6ba81852aebf94c2e2a9365)
 
-**If a customer's schedule couldn't be set up.** Very occasionally Proflow can't book one customer's jobs. A yellow notice names how many — for example **1 customer's schedule couldn't be set up** — with *"Their answers are saved. Schedule remaining tries again."* Everyone else is booked as normal. Those customers show **Needs a date** in the list below — tap **Schedule remaining** to try them again.
+**If a customer's schedule couldn't be set up.** Very occasionally Jobsflow can't book one customer's jobs. A yellow notice names how many — for example **1 customer's schedule couldn't be set up** — with *"Their answers are saved. Schedule remaining tries again."* Everyone else is booked as normal. Those customers show **Needs a date** in the list below — tap **Schedule remaining** to try them again.
 
-**If some records couldn't be imported.** Occasionally Proflow can't save a few records on the first try — a customer, a property, or a past visit. When that happens, a yellow notice at the top of the summary says how many, for example **2 records couldn't be imported**, with *"Everything else is in. Retry writes only these records."* Tap **Retry 2 records** to try just those again. Nothing that was already saved is added a second time, and the notice disappears once they're in.
+**If some records couldn't be imported.** Occasionally Jobsflow can't save a few records on the first try — a customer, a property, or a past visit. When that happens, a yellow notice at the top of the summary says how many, for example **2 records couldn't be imported**, with *"Everything else is in. Retry writes only these records."* Tap **Retry 2 records** to try just those again. Nothing that was already saved is added a second time, and the notice disappears once they're in.
 
 ![The summary naming records that couldn't be imported](https://mintcdn.com/lawnstarter/s0QnBmG0s_kHiEKd/images/proflow/customer-import/15-summary-refused-records-430.png?fit=max&auto=format&n=s0QnBmG0s_kHiEKd&q=85&s=0b03d851f8fff5195f0e2a0ae7539644)
 
@@ -319,7 +319,7 @@ Each service you assigned becomes a regular job on the customer, just like one y
 
 ![A job created by the import](https://mintcdn.com/lawnstarter/qj32hbn4dhyF8Nd8/images/proflow/customer-import/01-import-made-job-page.png?fit=max&auto=format&n=qj32hbn4dhyF8Nd8&q=85&s=74318f1afe89e2323e881f19f2cdc54a)
 
-**Jobs still waiting for a price.** If Proflow couldn't read a customer's price in your file — for example \*"$40-60 depending"* — and the catalog service you matched it to has no starting price, the job is created without a price rather than at $0.00. Its **Price** row, on the job page and on each visit's **Details** tab, shows an amber **No price yet** tag. Open the job and set its price whenever you're ready. Until you do, a visit you complete on that job isn't charged anything.
+**Jobs still waiting for a price.** If Jobsflow couldn't read a customer's price in your file — for example \*"$40-60 depending"* — and the catalog service you matched it to has no starting price, the job is created without a price rather than at $0.00. Its **Price** row, on the job page and on each visit's **Details** tab, shows an amber **No price yet** tag. Open the job and set its price whenever you're ready. Until you do, a visit you complete on that job isn't charged anything.
 
 A customer you gave a service to but didn't schedule gets a job with no date yet. These show up in the **Needs scheduling** row on [Home](/help/getting-started/homebase#needs-scheduling), so you can put them on the calendar when you're ready.
 
@@ -341,7 +341,7 @@ Tapping a row on the review screen opens it on its own page. Each change is save
 * **Property** — the address plus optional property details such as lawn size (only for Lawn Care or Landscaping businesses), a locked gate, or a dog on the property. Where the [property name](/help/customers/properties-and-addresses#property-names) box is available, it sits at the top — filled in from your file, or empty for you to type one.
 
   ![An imported property with its Property name filled in](https://mintcdn.com/lawnstarter/pC5ta7BB-Zhow3SP/images/proflow/customer-import/record-property-name-430.png?fit=max&auto=format&n=pC5ta7BB-Zhow3SP&q=85&s=69241ad9124af9942f7a7fdaff8170f8)
-* **Service** — what you're doing, what it costs, how often, and how long each visit takes (**Duration (min)**). If your file had a duration column, or start and end times for a visit, Proflow fills in the length for you.
+* **Service** — what you're doing, what it costs, how often, and how long each visit takes (**Duration (min)**). If your file had a duration column, or start and end times for a visit, Jobsflow fills in the length for you.
 
   A subscription service's billing interval can be set to **Custom** here too — an **Every** row opens where you type a number and tap **Weeks** or **Months**, such as every 6 months. Your file can't say "every 6 months" on its own, so set it on the record. A Custom interval left without a number is billed monthly.
 
@@ -367,7 +367,7 @@ Files often hold addresses that are cut short or misspelled — a street with no
 
 **1. Tap the Address box**
 
-As soon as you tap into it — before you type anything — Proflow looks up the street, city, and ZIP code your file gave and lists matching addresses below the box. You can also keep typing to narrow the list.
+As soon as you tap into it — before you type anything — Jobsflow looks up the street, city, and ZIP code your file gave and lists matching addresses below the box. You can also keep typing to narrow the list.
 
 ![Address suggestions for an imported property](https://mintcdn.com/lawnstarter/asexqzZf1j0ml0uL/images/proflow/customer-import/record-address-suggestions-430.png?fit=max&auto=format&n=asexqzZf1j0ml0uL&q=85&s=1fe16cc2c85dea6624612057738225e0)
 
@@ -409,7 +409,7 @@ Correct the detail the notice names and the notice goes away as soon as your cha
 
 ![The same property after the ZIP code is filled in](https://mintcdn.com/lawnstarter/Xx1UkReUJafK9cX0/images/proflow/customer-import/record-property-flag-cleared-430.png?fit=max&auto=format&n=Xx1UkReUJafK9cX0&q=85&s=6aefff5366ff6108b361ea7162a49f13)
 
-**A notice always sits where you can fix it.** A note about an address, ZIP code, price, frequency, visit length, or visit date belongs on the property, service, or visit that holds that detail — so that's where Proflow shows it, even if the AI first attached it to the customer. Occasionally a customer's contact row still carries such a note — for example a missing ZIP code. Open the customer's property and fill in the ZIP: the contact row's flag clears too, and the **needs review** count goes down.
+**A notice always sits where you can fix it.** A note about an address, ZIP code, price, frequency, visit length, or visit date belongs on the property, service, or visit that holds that detail — so that's where Jobsflow shows it, even if the AI first attached it to the customer. Occasionally a customer's contact row still carries such a note — for example a missing ZIP code. Open the customer's property and fill in the ZIP: the contact row's flag clears too, and the **needs review** count goes down.
 
 ![A customer's contact row flagged for a missing ZIP code](https://mintcdn.com/lawnstarter/Xx1UkReUJafK9cX0/images/proflow/customer-import/review-contact-flagged-for-zip-430.png?fit=max&auto=format&n=Xx1UkReUJafK9cX0&q=85&s=b4a174feb03d55240f41292352f5719a)
 
@@ -421,7 +421,7 @@ Correct the detail the notice names and the notice goes away as soon as your cha
 
 ### Customers you already have
 
-If a customer in your file has the same email, the same name and phone, or the same name and address as someone already in Proflow, their record reads **Matched an existing customer** and explains why — for example *"Same name and phone as Marcus Hale."* Matched customers are left out until you decide. **Open customer** shows you the existing customer; **Include** brings this record in as a separate new customer. Nothing is ever merged.
+If a customer in your file has the same email, the same name and phone, or the same name and address as someone already in Jobsflow, their record reads **Matched an existing customer** and explains why — for example *"Same name and phone as Marcus Hale."* Matched customers are left out until you decide. **Open customer** shows you the existing customer; **Include** brings this record in as a separate new customer. Nothing is ever merged.
 
 ![A record matched to an existing customer](https://mintcdn.com/lawnstarter/COoSJFU9T0HsaEoJ/images/proflow/customer-import/record-duplicate-430.png?fit=max&auto=format&n=COoSJFU9T0HsaEoJ&q=85&s=b05d3680762c10e0c08ec5161e4cff88)
 
@@ -439,9 +439,9 @@ If your file has a balance column, each customer's amount appears as their **Ope
 
 ![An opening balance on the review screen](https://mintcdn.com/lawnstarter/s0QnBmG0s_kHiEKd/images/proflow/customer-import/04-review-opening-balance-row.png?fit=max&auto=format&n=s0QnBmG0s_kHiEKd&q=85&s=b1cba20e5e0d64f26d0db9e653267bfb)
 
-So a customer who owed you $85 in your old system owes you $85 in Proflow from day one, and it's billed on the next invoice you create and send them.
+So a customer who owed you $85 in your old system owes you $85 in Jobsflow from day one, and it's billed on the next invoice you create and send them.
 
-**Partly paid invoices from your old system.** If your file lists an invoice as partly paid — for example an invoice amount of $170.00 with $50.00 already paid — Proflow works out what's still owed for you, so that customer comes across owing $120.00. If your file instead has a **Balance** or **Balance due** column that already shows what's left (say $120.00), that figure is used as it is — nothing is taken off it a second time, even when a paid column sits beside it. Rows marked as fully paid are left out entirely. If the figures on a partly paid row don't add up (say, the paid amount is as much as the invoice itself), that row is left out rather than guessed at, and the customer is marked as needing review with a note like *"The row reads $120 with $120 already paid — check the figures."* Open their contact details to set the right opening balance.
+**Partly paid invoices from your old system.** If your file lists an invoice as partly paid — for example an invoice amount of $170.00 with $50.00 already paid — Jobsflow works out what's still owed for you, so that customer comes across owing $120.00. If your file instead has a **Balance** or **Balance due** column that already shows what's left (say $120.00), that figure is used as it is — nothing is taken off it a second time, even when a paid column sits beside it. Rows marked as fully paid are left out entirely. If the figures on a partly paid row don't add up (say, the paid amount is as much as the invoice itself), that row is left out rather than guessed at, and the customer is marked as needing review with a note like *"The row reads $120 with $120 already paid — check the figures."* Open their contact details to set the right opening balance.
 
 ![The balance from before on the customer's draft invoice](https://mintcdn.com/lawnstarter/PqDj4nWMIYiNEsed/images/proflow/white-glove/12-import-balance-on-the-resulting-draft.png?fit=max&auto=format&n=PqDj4nWMIYiNEsed&q=85&s=0f0f21c63f19ec3f01551e9555646b60)
 
@@ -473,7 +473,7 @@ If you haven't started an import yet, the list reads **No imports yet** — *"Up
 
 ![An empty Your imports list](https://mintcdn.com/lawnstarter/s0QnBmG0s_kHiEKd/images/proflow/customer-import/imports-list-04-empty.png?fit=max&auto=format&n=s0QnBmG0s_kHiEKd&q=85&s=8d82df94c6fc98d919924e110f35490b)
 
-**Discard** clears an import you don't want. Proflow asks you to confirm first. Customers an import already added stay in Proflow — discarding only removes the import from the list, and it can't be resumed. A completed import can't be discarded, and neither can one that's still adding customers.
+**Discard** clears an import you don't want. Jobsflow asks you to confirm first. Customers an import already added stay in Jobsflow — discarding only removes the import from the list, and it can't be resumed. A completed import can't be discarded, and neither can one that's still adding customers.
 
 ![Discarding an import](https://mintcdn.com/lawnstarter/s0QnBmG0s_kHiEKd/images/proflow/customer-import/imports-list-02-discard-dialog.png?fit=max&auto=format&n=s0QnBmG0s_kHiEKd&q=85&s=3969c97e1cfce91edbcc73d88283e85a)
 
@@ -487,13 +487,13 @@ On the **Customers** list, open the status filter and check **From an import** t
 
 **Include column headers in CSV files.** Headers like `First Name`, `Last Name`, `Email`, `Phone`, `Address` help the AI understand each column.
 
-**Name your properties in their own column.** If your file has a column such as **Property name**, **Site**, **Site name**, **Nickname** or **Location name** — *Office*, *Home*, *North lot* — each property comes in with that [name](/help/customers/properties-and-addresses#property-names). Proflow never takes a property name from any other column, such as the customer's name or the street.
+**Name your properties in their own column.** If your file has a column such as **Property name**, **Site**, **Site name**, **Nickname** or **Location name** — *Office*, *Home*, *North lot* — each property comes in with that [name](/help/customers/properties-and-addresses#property-names). Jobsflow never takes a property name from any other column, such as the customer's name or the street.
 
-**Keep services and frequencies in their own columns.** If your list has a **Services** column (with one or more services per customer) and a **Frequency** column such as *Weekly* or *Every two weeks*, Proflow brings in each service for that customer on that schedule, and pre-checks them when you set up services.
+**Keep services and frequencies in their own columns.** If your list has a **Services** column (with one or more services per customer) and a **Frequency** column such as *Weekly* or *Every two weeks*, Jobsflow brings in each service for that customer on that schedule, and pre-checks them when you set up services.
 
-**Say who gets invoices by email.** If your list has a column such as **Invoice delivery**, **Send invoices by** or **Bill by** that reads *email* for some customers, those customers come in set to get invoices and reports **By email**. Everyone else stays on **By text**, the default. Proflow never switches a customer to email just because they have an email address. See [How invoices and reports reach the customer](/help/customers/customer-history#how-invoices-and-reports-reach-the-customer).
+**Say who gets invoices by email.** If your list has a column such as **Invoice delivery**, **Send invoices by** or **Bill by** that reads *email* for some customers, those customers come in set to get invoices and reports **By email**. Everyone else stays on **By text**, the default. Jobsflow never switches a customer to email just because they have an email address. See [How invoices and reports reach the customer](/help/customers/customer-history#how-invoices-and-reports-reach-the-customer).
 
-**Past visit dates come across as history.** If your list has a column like **Last visit**, **Last service**, **Last mowed**, **Visited**, **Service date**, or **Dates worked**, each date in it becomes a visit already done — one visit per date, so a cell reading *"2026-10-03; 2026-10-10"* brings in two visits. A date with no time is set to 9:00 AM. A **Next visit** or **Next service** column is read as the visit coming up. If Proflow had to pick a date out of the column itself, that visit is marked as needing review with a note like *"The visit on Oct 3, 2026 was read from the Last visit column — check the date."*
+**Past visit dates come across as history.** If your list has a column like **Last visit**, **Last service**, **Last mowed**, **Visited**, **Service date**, or **Dates worked**, each date in it becomes a visit already done — one visit per date, so a cell reading *"2026-10-03; 2026-10-10"* brings in two visits. A date with no time is set to 9:00 AM. A **Next visit** or **Next service** column is read as the visit coming up. If Jobsflow had to pick a date out of the column itself, that visit is marked as needing review with a note like *"The visit on Oct 3, 2026 was read from the Last visit column — check the date."*
 
 **Upload related files together.** If your customer data is spread across several files, add them all to one import. The AI reads them together and can match information across files.
 
@@ -501,7 +501,7 @@ On the **Customers** list, open the status filter and check **From an import** t
 
 ## If the import fails
 
-Failures are rare — Proflow reports one only when it can't read any customer data at all, for example an empty file or one it can't open. If your file was only partly readable, the import doesn't fail; you'll review everything Proflow could read.
+Failures are rare — Jobsflow reports one only when it can't read any customer data at all, for example an empty file or one it can't open. If your file was only partly readable, the import doesn't fail; you'll review everything Jobsflow could read.
 
 When it does happen, the screen reads **Import failed** with a message explaining what went wrong. Tap **Retry import** to read the same files again — no need to upload them a second time.
 

@@ -44,7 +44,7 @@ The box starts checked only when the customer has no billing address yet. If the
 
 **6. Save**
 
-Click **Save Property**. Proflow looks the address up on the map so it's ready for routing, then takes you to the new property's page.
+Click **Save Property**. Jobsflow looks the address up on the map so it's ready for routing, then takes you to the new property's page.
 
 **One tap is enough.** On a slow connection the form can stay on screen for a moment while that page loads — extra taps in that gap are ignored, so a double tap never adds the property twice. See [Saving and form issues](/help/support/troubleshooting#saving-and-form-issues).
 
@@ -96,7 +96,7 @@ Save the form as usual. To remove a name later, edit the property, clear the box
 
 ### Where the name shows up
 
-Wherever Proflow shows a named property, the name leads and the address sits beside or beneath it:
+Wherever Jobsflow shows a named property, the name leads and the address sits beside or beneath it:
 
 * **The customer page** — the **Properties** list, and the property page's title
 
@@ -134,13 +134,13 @@ The customer pickers inside new jobs, quotes, assessments and **Record payment**
 
 ## Address suggestions as you type
 
-Every address field in Proflow suggests real addresses while you type, so you can fill a full address in a couple of taps instead of typing it all out. You'll find it on the property form, the customer's billing address, a crew's starting and ending address, the address on an [Add stop](/help/routes/daily-crew-schedules#add-a-stop) form, your home address, and your business address in Settings.
+Every address field in Jobsflow suggests real addresses while you type, so you can fill a full address in a couple of taps instead of typing it all out. You'll find it on the property form, the customer's billing address, a crew's starting and ending address, the address on an [Add stop](/help/routes/daily-crew-schedules#add-a-stop) form, your home address, and your business address in Settings.
 
 **1. Start typing the street address**
 
-Type at least two characters. A small spinner appears at the right-hand end of the field while Proflow looks up matches, then a list of up to five matching addresses drops down under the field. Keep typing to narrow the list — it refreshes as you go.
+Type at least two characters. A small spinner appears at the right-hand end of the field while Jobsflow looks up matches, then a list of up to five matching addresses drops down under the field. Keep typing to narrow the list — it refreshes as you go.
 
-On the customer and property forms, you can fill in the **City**, **State** and **Postcode** first if you prefer. Proflow then looks for the street in that area — typing *123 Main* after *Portland, OR 97214* suggests addresses in Portland rather than Main Streets across the country.
+On the customer and property forms, you can fill in the **City**, **State** and **Postcode** first if you prefer. Jobsflow then looks for the street in that area — typing *123 Main* after *Portland, OR 97214* suggests addresses in Portland rather than Main Streets across the country.
 
 ![Address suggestions listed under the Address Line 1 field](https://mintcdn.com/lawnstarter/VHFyQR1S_Nb9zzxU/images/proflow/address-autocomplete/01-suggestions-open.png?fit=max&auto=format&n=VHFyQR1S_Nb9zzxU&q=85&s=0db91da09b9751a1923f62b1bf9fa30b)
 
@@ -174,7 +174,7 @@ Some address fields sit inside a pop-up window rather than a full page — the *
 >
 > Suggestions are ranked around your **business address** from [Business Profile settings](/help/getting-started/settings), so addresses in your own service area come up first. Only US addresses are suggested.
 >
-> On a customer or property form, if you've already typed the **City**, **State** or **Postcode** before the street, Proflow searches within them — so typing *1 Main St* after entering *Springfield* suggests the Main Street in Springfield, not one in another town.
+> On a customer or property form, if you've already typed the **City**, **State** or **Postcode** before the street, Jobsflow searches within them — so typing *1 Main St* after entering *Springfield* suggests the Main Street in Springfield, not one in another town.
 
 > [!NOTE]
 >
@@ -287,7 +287,7 @@ See [Adding notes](/help/customers/adding-notes) for more details on the notes s
 
 > [!NOTE]
 >
-> On a property that came from a connected marketplace, the access details the marketplace sent are read-only, and there's no **Edit** on the property either. You can still tap **+** to add your own notes — they stay in Proflow and never sync to the marketplace. See [Adding your own notes to marketplace customers](/help/marketplace/marketplace-customers#adding-your-own-notes-to-marketplace-customers).
+> On a property that came from a connected marketplace, the access details the marketplace sent are read-only, and there's no **Edit** on the property either. You can still tap **+** to add your own notes — they stay in Jobsflow and never sync to the marketplace. See [Adding your own notes to marketplace customers](/help/marketplace/marketplace-customers#adding-your-own-notes-to-marketplace-customers).
 
 ## The property's visits
 

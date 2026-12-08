@@ -1,5 +1,5 @@
 /**
- * Proflow background worker scaffold.
+ * Jobsflow background worker scaffold.
  * Boots, verifies Supabase env presence, heartbeats, and exits cleanly on SIGTERM.
  * No queue product yet — replace the tick loop when real jobs land.
  */
