@@ -6,6 +6,7 @@ import { useSyncExternalStore } from "react";
 import { displayName, siteAddress } from "@/lib/customers";
 import {
   effectiveStatus,
+  formatInvoiceDate,
   formatInvoiceNumber,
   formatMoney,
   invoiceTotalCents,
@@ -14,6 +15,7 @@ import {
 import {
   getPortalContext,
   getServerPortalContext,
+  portalAttention,
   portalJobTitle,
   portalOwedLabel,
   subscribePortal,
@@ -35,6 +37,7 @@ export function PortalHome() {
   );
 
   const customer = portal.customer;
+  const attention = portalAttention(portal);
   const openInvoices = portal.invoices.filter((invoice) => {
     const status = effectiveStatus(invoice);
     return status === "sent" || status === "overdue";
@@ -63,28 +66,54 @@ export function PortalHome() {
 
   return (
     <div className="portal-home">
-      <section className="portal-hero">
+      <section className="portal-hero portal-hero-dense">
         <p className="section-kicker">{portal.businessName}</p>
-        <h2>{displayName(customer)}</h2>
-        <p className="portal-hero-support">
-          Jobs, quotes, and invoices for your account — payments stay mock until
-          live rails are unparked.
-        </p>
-        <div className="portal-owe">
-          <span>{portalOwedLabel(portal.owedCents)}</span>
-          {portal.owedCents > 0 ? (
-            <Link href="/portal/invoices" className="btn btn-primary">
-              Review invoices
-            </Link>
-          ) : (
-            <Link href="/portal/jobs" className="btn btn-primary">
-              View jobs
-            </Link>
-          )}
+        <div className="portal-hero-title-row">
+          <h2>{displayName(customer)}</h2>
+          <div className="portal-owe portal-owe-compact">
+            <span>{portalOwedLabel(portal.owedCents)}</span>
+            {portal.owedCents > 0 ? (
+              <Link href="/portal/invoices" className="btn btn-primary btn-tiny">
+                Review invoices
+              </Link>
+            ) : (
+              <Link href="/portal/jobs" className="btn btn-primary btn-tiny">
+                View jobs
+              </Link>
+            )}
+          </div>
         </div>
+
+        <ul className="portal-home-attn" aria-label="Account attention">
+          <li>
+            <Link href="/portal/invoices">
+              <strong>{attention.openInvoiceCount}</strong>
+              <span>Open invoices</span>
+            </Link>
+          </li>
+          <li>
+            <Link href="/portal/quotes">
+              <strong>{attention.awaitingQuoteCount}</strong>
+              <span>Quotes to review</span>
+            </Link>
+          </li>
+          <li>
+            {attention.nextJob ? (
+              <Link href={`/portal/jobs/${attention.nextJob.id}`}>
+                <strong>{attention.nextJob.date}</strong>
+                <span>Next visit · {portalJobTitle(attention.nextJob)}</span>
+              </Link>
+            ) : (
+              <span className="portal-home-attn-static">
+                <strong>—</strong>
+                <span>No upcoming visit</span>
+              </span>
+            )}
+          </li>
+        </ul>
       </section>
 
-      <section className="portal-section">
+      <section className="portal-section portal-section-dense">
         <div className="portal-section-head">
           <h3>Invoices</h3>
           <Link href="/portal/invoices">All</Link>
@@ -104,28 +133,40 @@ export function PortalHome() {
         ) : (
           <ul className="portal-list">
             {(openInvoices.length ? openInvoices : portal.invoices)
-              .slice(0, 4)
-              .map((invoice) => (
-                <li key={invoice.id}>
-                  <Link href={`/portal/invoices/${invoice.id}`} className="portal-row">
-                    <div>
-                      <strong>{formatInvoiceNumber(invoice.number)}</strong>
-                      <span>{invoice.issueDate}</span>
-                    </div>
-                    <div className="portal-row-end">
-                      <span className={`portal-badge status-${effectiveStatus(invoice)}`}>
-                        {statusLabel(effectiveStatus(invoice))}
-                      </span>
-                      <strong>{formatMoney(invoiceTotalCents(invoice))}</strong>
-                    </div>
-                  </Link>
-                </li>
-              ))}
+              .slice(0, 5)
+              .map((invoice) => {
+                const status = effectiveStatus(invoice);
+                return (
+                  <li key={invoice.id}>
+                    <Link
+                      href={`/portal/invoices/${invoice.id}`}
+                      className="portal-row portal-row-dense"
+                    >
+                      <div>
+                        <strong>{formatInvoiceNumber(invoice.number)}</strong>
+                        <span>
+                          Issued {formatInvoiceDate(invoice.issueDate)}
+                          {status === "overdue" ||
+                          portal.settings.showOverdueToCustomers
+                            ? ` · Due ${formatInvoiceDate(invoice.dueDate)}`
+                            : ""}
+                        </span>
+                      </div>
+                      <div className="portal-row-end">
+                        <span className={`portal-badge status-${status}`}>
+                          {statusLabel(status)}
+                        </span>
+                        <strong>{formatMoney(invoiceTotalCents(invoice))}</strong>
+                      </div>
+                    </Link>
+                  </li>
+                );
+              })}
           </ul>
         )}
       </section>
 
-      <section className="portal-section">
+      <section className="portal-section portal-section-dense">
         <div className="portal-section-head">
           <h3>Quotes</h3>
           <Link href="/portal/quotes">All</Link>
@@ -140,16 +181,20 @@ export function PortalHome() {
           </div>
         ) : (
           <ul className="portal-list">
-            {(openQuotes.length ? openQuotes : portal.quotes).slice(0, 4).map((quote) => {
+            {(openQuotes.length ? openQuotes : portal.quotes).slice(0, 5).map((quote) => {
               const status = quoteEffectiveStatus(quote);
               return (
                 <li key={quote.id}>
-                  <Link href={`/portal/quotes/${quote.id}`} className="portal-row">
+                  <Link
+                    href={`/portal/quotes/${quote.id}`}
+                    className="portal-row portal-row-dense"
+                  >
                     <div>
                       <strong>{formatQuoteNumber(quote.number)}</strong>
                       <span>
                         {quote.services[0]?.name || "Quote"}
                         {status === "accepted" ? " · Next: invoice" : ""}
+                        {status === "sent" ? " · Awaiting your reply" : ""}
                       </span>
                     </div>
                     <div className="portal-row-end">
@@ -166,7 +211,7 @@ export function PortalHome() {
         )}
       </section>
 
-      <section className="portal-section">
+      <section className="portal-section portal-section-dense">
         <div className="portal-section-head">
           <h3>Your jobs</h3>
           <Link href="/portal/jobs">All</Link>
@@ -179,7 +224,10 @@ export function PortalHome() {
               const site = customer.sites.find((item) => item.id === job.siteId);
               return (
                 <li key={job.id}>
-                  <Link href={`/portal/jobs/${job.id}`} className="portal-row">
+                  <Link
+                    href={`/portal/jobs/${job.id}`}
+                    className="portal-row portal-row-dense"
+                  >
                     <div>
                       <strong>{portalJobTitle(job)}</strong>
                       <span>

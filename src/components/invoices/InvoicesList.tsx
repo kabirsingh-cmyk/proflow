@@ -18,6 +18,7 @@ import {
   subscribeCustomers,
 } from "@/lib/customers";
 import {
+  arAgingSummary,
   arSummary,
   effectiveStatus,
   filterInvoices,
@@ -109,6 +110,10 @@ export function InvoicesList() {
 
   const summary = useMemo(
     () => arSummary(invoiceState.invoices),
+    [invoiceState.invoices],
+  );
+  const aging = useMemo(
+    () => arAgingSummary(invoiceState.invoices),
     [invoiceState.invoices],
   );
   const readySummary = useMemo(
@@ -331,6 +336,21 @@ export function InvoicesList() {
           <p className="field-label">Drafts</p>
           <p className="summary-value">{summary.draftCount}</p>
         </Link>
+      </section>
+
+      <section
+        className="summary-grid summary-grid-dense invoice-aging-strip"
+        aria-label="AR aging"
+      >
+        {aging.map((bucket) => (
+          <div key={bucket.id} className="panel settings-panel">
+            <p className="field-label">{bucket.label}</p>
+            <p className="summary-value">{formatMoney(bucket.cents)}</p>
+            <p className="link-sub">
+              {bucket.count} invoice{bucket.count === 1 ? "" : "s"}
+            </p>
+          </div>
+        ))}
       </section>
 
       <div className="customers-toolbar panel settings-panel">

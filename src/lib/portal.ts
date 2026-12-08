@@ -429,6 +429,58 @@ export function portalOwedLabel(cents: number): string {
   return cents > 0 ? `You owe ${formatMoney(cents)}` : "You're all set";
 }
 
+export type PortalAttention = {
+  openInvoiceCount: number;
+  awaitingQuoteCount: number;
+  nextJob: Job | null;
+  usualPaymentMethod: PaymentMethod | null;
+};
+
+/** Compact home / nav attention counts for the linked customer. */
+export function portalAttention(portal: PortalContext): PortalAttention {
+  const openInvoiceCount = portal.invoices.filter((invoice) => {
+    const status = effectiveStatus(invoice);
+    return status === "sent" || status === "overdue";
+  }).length;
+  const awaitingQuoteCount = portal.quotes.filter((quote) => {
+    const status = quoteEffectiveStatus(quote);
+    return status === "sent" || status === "expired";
+  }).length;
+  const nextJob =
+    portal.jobs
+      .filter((job) => job.status !== "done" && job.status !== "cancelled")
+      .sort((a, b) =>
+        `${a.date}${a.startTime}`.localeCompare(`${b.date}${b.startTime}`),
+      )[0] ?? null;
+
+  const paidWithMethod = portal.invoices
+    .filter(
+      (invoice) =>
+        effectiveStatus(invoice) === "paid" && invoice.paymentMethod,
+    )
+    .sort((a, b) => (b.paidAt ?? "").localeCompare(a.paidAt ?? ""));
+
+  return {
+    openInvoiceCount,
+    awaitingQuoteCount,
+    nextJob,
+    usualPaymentMethod: paidWithMethod[0]?.paymentMethod ?? null,
+  };
+}
+
+/** Prefer customer's last paid rail when selecting mock pay method. */
+export function portalUsualPaymentMethod(
+  invoices: Invoice[],
+): PaymentMethod | null {
+  const paid = invoices
+    .filter(
+      (invoice) =>
+        effectiveStatus(invoice) === "paid" && invoice.paymentMethod,
+    )
+    .sort((a, b) => (b.paidAt ?? "").localeCompare(a.paidAt ?? ""));
+  return paid[0]?.paymentMethod ?? null;
+}
+
 export function portalCustomerLabel(customer: Customer | null): string {
   if (!customer) return "Customer";
   return displayName(customer);

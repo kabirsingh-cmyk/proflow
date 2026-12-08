@@ -32,7 +32,12 @@ import {
   subscribeInvoices,
   todayIsoDate,
   upsertInvoice,
+  type PaymentMethod,
 } from "@/lib/invoices";
+import {
+  paymentMethodLabel,
+  portalPaymentRails,
+} from "@/lib/portal";
 import {
   formatDayHeading,
   formatTime,
@@ -100,6 +105,9 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [payOpen, setPayOpen] = useState(false);
+  const [payMethod, setPayMethod] = useState<PaymentMethod>("cash");
+  const rails = useMemo(() => portalPaymentRails(settings), [settings]);
 
   if (!invoice) {
     return (
@@ -133,7 +141,7 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
     }, 2400);
   }
 
-  function runAction(action: "send" | "paid" | "void" | "pdf") {
+  function runAction(action: "send" | "paid" | "void" | "pdf", method?: PaymentMethod) {
     if (action === "pdf") {
       flash("Opening print / PDF with your business letterhead…");
       window.setTimeout(() => window.print(), 120);
@@ -155,8 +163,10 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
             : `Marked sent (notify bus → ${customer?.phone || "no phone"})`,
         );
       } else if (action === "paid") {
-        next = markInvoicePaid(currentInvoice);
-        flash("Marked paid (cash / offline stub)");
+        const rail = method ?? payMethod;
+        next = markInvoicePaid(currentInvoice, { method: rail });
+        setPayOpen(false);
+        flash(`Marked paid · mock ${paymentMethodLabel(rail)}`);
       } else {
         next = markInvoiceVoid(currentInvoice);
         flash("Invoice voided");
@@ -248,7 +258,8 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                 type="button"
                 className="btn btn-primary"
                 disabled={isPending}
-                onClick={() => runAction("paid")}
+                onClick={() => setPayOpen((open) => !open)}
+                aria-expanded={payOpen}
               >
                 Mark paid
               </button>
@@ -263,6 +274,61 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
           </button>
         </div>
       </section>
+
+      {payOpen && (status === "sent" || status === "overdue") ? (
+        <section
+          className="panel settings-panel invoice-pay-rails no-print"
+          aria-label="Record mock payment"
+        >
+          <div className="panel-head">
+            <div>
+              <h2>Record payment</h2>
+              <p>
+                Pick a rail — same mock ledger as the customer portal. No live
+                processor is called.
+              </p>
+            </div>
+          </div>
+          <div className="portal-rails is-grid" role="radiogroup" aria-label="Payment method">
+            {rails.map((rail) => (
+              <button
+                key={rail.id}
+                type="button"
+                className={`portal-rail${payMethod === rail.id ? " is-selected" : ""}`}
+                onClick={() => setPayMethod(rail.id)}
+                aria-pressed={payMethod === rail.id}
+              >
+                <strong>
+                  {rail.label}
+                  {rail.connected ? (
+                    <span className="portal-rail-usual">Enabled</span>
+                  ) : (
+                    <span className="portal-rail-usual is-muted">Stub</span>
+                  )}
+                </strong>
+                <span>{rail.hint}</span>
+              </button>
+            ))}
+          </div>
+          <div className="hero-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={isPending}
+              onClick={() => runAction("paid", payMethod)}
+            >
+              Confirm paid · {paymentMethodLabel(payMethod)}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setPayOpen(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        </section>
+      ) : null}
 
       <section className="summary-grid summary-grid-dense invoice-meta-grid no-print">
         <div className="panel settings-panel">
