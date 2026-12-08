@@ -6,6 +6,7 @@ import {
 } from "@/lib/customers";
 import {
   effectiveStatus,
+  findInvoiceForJob,
   formatMoney,
   getInvoicesSnapshot,
   markInvoicePaid,
@@ -446,4 +447,101 @@ export function findPortalQuote(quoteId: string): Quote | null {
 
 export function findPortalJob(jobId: string): Job | null {
   return getJob(jobId) ?? null;
+}
+
+/** Invoice tied to an accepted quote via converted job, when office has billed. */
+export function findPortalInvoiceForQuote(quote: Quote): Invoice | null {
+  if (!quote.convertedJobId) return null;
+  const job = getJob(quote.convertedJobId);
+  if (job?.invoiceId) {
+    const byJobLink = findPortalInvoice(job.invoiceId);
+    if (byJobLink) return byJobLink;
+  }
+  return findInvoiceForJob(quote.convertedJobId);
+}
+
+export type QuoteNextStep = {
+  kind: "pay_invoice" | "open_invoices" | "waiting_invoice" | "declined" | "review";
+  title: string;
+  body: string;
+  invoice: Invoice | null;
+  openInvoiceCount: number;
+};
+
+/** Coherent post-quote next step toward invoice / pay — no billing rebuild. */
+export function portalQuoteNextStep(
+  quote: Quote,
+  invoices: Invoice[],
+): QuoteNextStep {
+  const status = quoteEffectiveStatus(quote);
+  const related = findPortalInvoiceForQuote(quote);
+  const open = invoices.filter((invoice) => {
+    const invoiceStatus = effectiveStatus(invoice);
+    return invoiceStatus === "sent" || invoiceStatus === "overdue";
+  });
+
+  if (status === "declined") {
+    return {
+      kind: "declined",
+      title: "Quote declined",
+      body: "No invoice will be created from this quote. Contact your provider if that was a mistake.",
+      invoice: null,
+      openInvoiceCount: open.length,
+    };
+  }
+
+  if (status === "accepted") {
+    if (related && effectiveStatus(related) !== "void") {
+      const payable =
+        effectiveStatus(related) === "sent" ||
+        effectiveStatus(related) === "overdue";
+      return {
+        kind: "pay_invoice",
+        title: payable ? "Invoice ready to pay" : "Invoice on this quote",
+        body: payable
+          ? "Your provider billed from this approved quote. Review and pay when ready."
+          : "An invoice is linked to the job from this quote.",
+        invoice: related,
+        openInvoiceCount: open.length,
+      };
+    }
+    if (open.length > 0) {
+      return {
+        kind: "open_invoices",
+        title: "Next: check invoices",
+        body: "Quote approved. You have open invoices on this account — pay those, or wait if a new invoice is still coming.",
+        invoice: open[0] ?? null,
+        openInvoiceCount: open.length,
+      };
+    }
+    return {
+      kind: "waiting_invoice",
+      title: "Approved — invoice coming",
+      body: "Thanks. Your provider will send an invoice when work is billed. It will show up under Invoices — nothing else to do here yet.",
+      invoice: null,
+      openInvoiceCount: 0,
+    };
+  }
+
+  if (status === "sent" || status === "expired") {
+    return {
+      kind: "review",
+      title: "Review this quote",
+      body: "Approve to accept the work. After approval, invoices and pay options appear here when your provider bills.",
+      invoice: null,
+      openInvoiceCount: open.length,
+    };
+  }
+
+  return {
+    kind: "review",
+    title: statusLabelSafe(status),
+    body: "Quotes move to invoices after your provider bills the work.",
+    invoice: null,
+    openInvoiceCount: open.length,
+  };
+}
+
+function statusLabelSafe(status: string): string {
+  return status.replaceAll("_", " ");
 }

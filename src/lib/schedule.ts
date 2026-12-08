@@ -1315,7 +1315,8 @@ export const DEFAULT_JOBS: Job[] = [
     driveMinutes: 14,
     priceCents: 24000,
     notes: "",
-    internalNotes: "",
+    internalNotes: "From quote #1040 — invoice inv-ortiz-319",
+    invoiceId: "inv-ortiz-319",
     accessNotes: "Dock hours 7a–3p. Frontage work only.",
   }),
   jobSeed({

@@ -269,10 +269,11 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       items: [
         {
           kind: "link",
-          href: "/portal",
+          href: "/support/portal",
           label: "Customer portal",
           capability: "nav.customers",
-          match: (path) => path.startsWith("/portal"),
+          match: (path) =>
+            path.startsWith("/support/portal") || path.startsWith("/portal"),
         },
         {
           kind: "link",

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useMemo, useState, useSyncExternalStore, useTransition } from "react";
 import { useCan } from "@/components/auth/RoleGate";
 import { SiteEditorDialog } from "@/components/customers/SiteEditorDialog";
+import { PortalInvitePanel } from "@/components/customers/PortalInvitePanel";
 import {
   archiveCustomer,
   createId,
@@ -384,6 +385,26 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
             })}
           </div>
         )}
+      </section>
+
+      <section className="panel settings-panel">
+        <div className="panel-head panel-head-spread">
+          <div>
+            <h2>Customer portal</h2>
+            <p>
+              Copy a login deep link, draft email, or link{" "}
+              <code>auth_user_id</code> — not staff preview.
+            </p>
+          </div>
+          <Link href="/support/portal" className="btn btn-ghost">
+            Portal invites
+          </Link>
+        </div>
+        <PortalInvitePanel
+          customer={customer}
+          compact
+          onToast={flash}
+        />
       </section>
 
       <section className="panel settings-panel">

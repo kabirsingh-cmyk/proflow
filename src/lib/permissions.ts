@@ -180,6 +180,7 @@ export function capabilityForPath(pathname: string): Capability | null {
   if (pathname.startsWith("/timesheets")) return "nav.timesheets";
   if (pathname.startsWith("/activity")) return "nav.activity";
   if (pathname.startsWith("/customers")) return "nav.customers";
+  if (pathname.startsWith("/support")) return "nav.customers";
   if (pathname.startsWith("/team")) return "nav.team";
   if (pathname.startsWith("/help")) return "nav.help";
   if (pathname.startsWith("/profile")) return "nav.profile";

@@ -7,6 +7,7 @@ import { formatMoney } from "@/lib/invoices";
 import {
   getPortalContext,
   getServerPortalContext,
+  portalQuoteNextStep,
   subscribePortal,
 } from "@/lib/portal";
 import {
@@ -29,28 +30,50 @@ export function PortalQuotesList() {
       <p className="section-kicker">Proposals</p>
       <h2>Quotes</h2>
       <p className="portal-lead">
-        Review and approve quotes sent to your account.
+        Review and approve quotes. After you approve, this portal points you to
+        invoices when your provider bills.
       </p>
       {portal.quotes.length === 0 ? (
-        <p className="portal-empty">No quotes yet.</p>
+        <div className="portal-empty-block">
+          <p className="portal-empty">No quotes yet.</p>
+          <p className="portal-lead">
+            When your provider sends a proposal, it shows up here. You can still
+            check{" "}
+            <Link href="/portal/invoices" className="text-link">
+              invoices
+            </Link>{" "}
+            anytime.
+          </p>
+        </div>
       ) : (
         <ul className="portal-list">
-          {portal.quotes.map((quote) => (
-            <li key={quote.id}>
-              <Link href={`/portal/quotes/${quote.id}`} className="portal-row">
-                <div>
-                  <strong>{formatQuoteNumber(quote.number)}</strong>
-                  <span>{quote.services[0]?.name || "Quote"}</span>
-                </div>
-                <div className="portal-row-end">
-                  <span className={`portal-badge status-${effectiveStatus(quote)}`}>
-                    {statusLabel(effectiveStatus(quote))}
-                  </span>
-                  <strong>{formatMoney(quoteTotalCents(quote))}</strong>
-                </div>
-              </Link>
-            </li>
-          ))}
+          {portal.quotes.map((quote) => {
+            const status = effectiveStatus(quote);
+            const next = portalQuoteNextStep(quote, portal.invoices);
+            return (
+              <li key={quote.id}>
+                <Link href={`/portal/quotes/${quote.id}`} className="portal-row">
+                  <div>
+                    <strong>{formatQuoteNumber(quote.number)}</strong>
+                    <span>
+                      {quote.services[0]?.name || "Quote"}
+                      {status === "accepted"
+                        ? ` · ${next.title}`
+                        : status === "sent"
+                          ? " · Awaiting your reply"
+                          : ""}
+                    </span>
+                  </div>
+                  <div className="portal-row-end">
+                    <span className={`portal-badge status-${status}`}>
+                      {statusLabel(status)}
+                    </span>
+                    <strong>{formatMoney(quoteTotalCents(quote))}</strong>
+                  </div>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

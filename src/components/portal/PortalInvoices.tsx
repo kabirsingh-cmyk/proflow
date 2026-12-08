@@ -15,6 +15,7 @@ import {
   getServerPortalContext,
   subscribePortal,
 } from "@/lib/portal";
+import { effectiveStatus as quoteEffectiveStatus } from "@/lib/quotes";
 
 export function PortalInvoicesList() {
   const searchParams = useSearchParams();
@@ -23,6 +24,13 @@ export function PortalInvoicesList() {
     () => getPortalContext(searchParams.get("as")),
     getServerPortalContext,
   );
+  const acceptedQuotes = portal.quotes.filter(
+    (quote) => quoteEffectiveStatus(quote) === "accepted",
+  );
+  const openQuotes = portal.quotes.filter((quote) => {
+    const status = quoteEffectiveStatus(quote);
+    return status === "sent" || status === "expired";
+  });
 
   return (
     <section className="portal-panel">
@@ -33,7 +41,38 @@ export function PortalInvoicesList() {
         this app.
       </p>
       {portal.invoices.length === 0 ? (
-        <p className="portal-empty">You&apos;re all set — no invoices yet.</p>
+        <div className="portal-empty-block">
+          <p className="portal-empty">No invoices yet — you&apos;re not stuck.</p>
+          {acceptedQuotes.length > 0 ? (
+            <p className="portal-lead">
+              You approved {acceptedQuotes.length === 1 ? "a quote" : "quotes"}.
+              Your provider will post the invoice here when work is billed.{" "}
+              <Link href="/portal/quotes" className="text-link">
+                Review quotes
+              </Link>
+            </p>
+          ) : openQuotes.length > 0 ? (
+            <p className="portal-lead">
+              You still have quotes waiting for a reply.{" "}
+              <Link href="/portal/quotes" className="text-link">
+                Review quotes
+              </Link>
+            </p>
+          ) : (
+            <p className="portal-lead">
+              When your provider bills a visit or an approved quote, the invoice
+              lands here for payment.
+            </p>
+          )}
+          <div className="portal-actions">
+            <Link href="/portal/quotes" className="btn btn-ghost">
+              Quotes
+            </Link>
+            <Link href="/portal/jobs" className="btn btn-ghost">
+              Jobs
+            </Link>
+          </div>
+        </div>
       ) : (
         <ul className="portal-list">
           {portal.invoices.map((invoice) => (
