@@ -11536,6 +11536,8 @@ a.god-stat:hover {
   max-width: min(36rem, 100%);
   max-height: min(92vh, 54rem);
   overflow: auto;
+  background: var(--panel);
+  box-shadow: var(--shadow-soft);
 }
 
 .expenses-sheet-lede {
