@@ -145,9 +145,9 @@ export function JobsList() {
   ]);
 
   const summary = useMemo(() => {
-    const active = schedule.jobs.filter(
-      (job) => job.kind !== "stop" && !isGhostStatus(job.status),
-    );
+    // Match chips to the filtered result set so Insights drills don't
+    // show board-wide totals above a narrower list.
+    const active = rows.filter((job) => !isGhostStatus(job.status));
     const byStatus = (status: JobStatus) =>
       active.filter((job) => job.status === status).length;
     return {
@@ -158,7 +158,7 @@ export function JobsList() {
       done: byStatus("done"),
       today: active.filter((job) => job.date === todayIsoDate()).length,
     };
-  }, [schedule.jobs]);
+  }, [rows]);
 
   function toggleFilter(value: ScheduleFilter) {
     setFilters((current) =>
