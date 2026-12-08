@@ -402,9 +402,9 @@ export function formatDeltaMoney(delta: MetricDelta): string {
 }
 
 export function formatDeltaPoints(delta: MetricDelta, unit = "pp"): string {
-  const sign = delta.absolute > 0 ? "+" : "";
+  if (delta.absolute === 0) return "flat vs prior";
+  const sign = delta.absolute > 0 ? "+" : "−";
   const abs = Math.abs(delta.absolute).toFixed(1);
-  if (delta.absolute === 0) return `flat vs prior`;
   return `${sign}${abs} ${unit} vs prior`;
 }
 

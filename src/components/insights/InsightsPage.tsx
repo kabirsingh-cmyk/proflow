@@ -14,6 +14,7 @@ import {
 } from "@/lib/insights";
 import {
   ensureTimesheetsHydrated,
+  getServerTimesheetsSnapshot,
   getTimesheetsSnapshot,
   subscribeTimesheets,
 } from "@/lib/timesheets";
@@ -91,7 +92,12 @@ export function InsightsPage() {
   const timesheets = useSyncExternalStore(
     subscribeTimesheets,
     getTimesheetsSnapshot,
-    getTimesheetsSnapshot,
+    getServerTimesheetsSnapshot,
+  );
+  const hydrated = useSyncExternalStore(
+    () => () => undefined,
+    () => true,
+    () => false,
   );
   const [kind, setKind] = useState<InsightsPeriodKind>("week");
 
@@ -102,13 +108,22 @@ export function InsightsPage() {
   const snapshot = useMemo(() => {
     void workspace;
     void timesheets;
+    if (!hydrated) return null;
     return computeInsightsSnapshot(kind);
-  }, [kind, workspace, timesheets]);
+  }, [kind, workspace, timesheets, hydrated]);
 
-  const jobsTone = deltaTone(snapshot.jobsCompleted.delta.absolute);
-  const invoicedTone = deltaTone(snapshot.invoicedCents.delta.absolute);
-  const marginTone = deltaTone(snapshot.marginPct.delta.absolute);
-  const utilTone = deltaTone(snapshot.utilizationPct.delta.absolute);
+  const jobsTone = snapshot
+    ? deltaTone(snapshot.jobsCompleted.delta.absolute)
+    : "flat";
+  const invoicedTone = snapshot
+    ? deltaTone(snapshot.invoicedCents.delta.absolute)
+    : "flat";
+  const marginTone = snapshot
+    ? deltaTone(snapshot.marginPct.delta.absolute)
+    : "flat";
+  const utilTone = snapshot
+    ? deltaTone(snapshot.utilizationPct.delta.absolute)
+    : "flat";
 
   return (
     <div className="profile-page settings-page insights-page">
@@ -117,7 +132,9 @@ export function InsightsPage() {
           <p className="section-kicker">Shop pulse</p>
           <h1 className="page-title">Insights</h1>
           <p className="page-lede insights-lede">
-            {headlineFor(snapshot)}
+            {snapshot
+              ? headlineFor(snapshot)
+              : "Loading shop metrics from jobs, invoices, and timesheets…"}
           </p>
         </div>
         <div className="insights-period" role="group" aria-label="Period">
@@ -140,105 +157,116 @@ export function InsightsPage() {
         </div>
       </header>
 
-      <p className="insights-period-label">
-        {snapshot.period.label}
-        <span className="insights-period-vs">
-          {" "}
-          · vs {snapshot.priorPeriod.label}
-        </span>
-      </p>
-
-      <section className="insights-composition" aria-label="Key metrics">
-        <MetricBlock
-          label="Jobs completed"
-          value={String(snapshot.jobsCompleted.value)}
-          delta={formatDeltaCount(snapshot.jobsCompleted.delta)}
-          tone={jobsTone}
-          href="/jobs"
-        />
-        <MetricBlock
-          label="Invoiced"
-          value={formatInsightsMoney(snapshot.invoicedCents.value)}
-          hint="Issued in period · includes tax"
-          delta={formatDeltaMoney(snapshot.invoicedCents.delta)}
-          tone={invoicedTone}
-          href="/invoices"
-        />
-        <div className="insights-metric insights-metric-ar">
-          <p className="insights-metric-label">Outstanding AR</p>
-          <p className="insights-metric-value">
-            {formatInsightsMoney(snapshot.outstandingArCents)}
+      {snapshot ? (
+        <>
+          <p className="insights-period-label">
+            {snapshot.period.label}
+            <span className="insights-period-vs">
+              {" "}
+              · vs {snapshot.priorPeriod.label}
+            </span>
           </p>
-          <p className="insights-metric-hint">
-            {snapshot.outstandingArCount === 0
-              ? "No open invoices"
-              : `${snapshot.outstandingArCount} sent / overdue · now`}
-          </p>
-          <Link href="/invoices" className="insights-inline-link">
-            Open invoices
-          </Link>
-        </div>
-      </section>
 
-      <section className="insights-support" aria-label="Margin and utilization">
-        <div className="insights-support-row">
-          <div>
-            <p className="insights-metric-label">Blended job margin</p>
-            <p className="insights-metric-value insights-metric-value-sm">
-              {snapshot.marginPct.jobCount === 0
-                ? "—"
-                : `${snapshot.marginPct.value}%`}
-            </p>
-          </div>
-          <div className="insights-support-meta">
-            <p className="insights-metric-hint">
-              {snapshot.marginPct.jobCount === 0
-                ? "No completed jobs with cost data in this period"
-                : `${snapshot.marginPct.jobCount} completed job${snapshot.marginPct.jobCount === 1 ? "" : "s"} · labor + parts vs billable`}
-              {snapshot.marginPct.missingCostRate
-                ? " · some pay rates missing"
-                : ""}
-            </p>
-            {snapshot.marginPct.jobCount > 0 ? (
-              <Delta
-                tone={marginTone}
-                label={formatDeltaPoints(snapshot.marginPct.delta)}
-              />
-            ) : null}
-            <Link href="/timesheets?tab=jobs" className="insights-inline-link">
-              Job margins
-            </Link>
-          </div>
-        </div>
-
-        <div className="insights-support-row">
-          <div>
-            <p className="insights-metric-label">Crew utilization</p>
-            <p className="insights-metric-value insights-metric-value-sm">
-              {snapshot.utilizationPct.activeTechs === 0 &&
-              snapshot.utilizationPct.hoursLogged === 0
-                ? "—"
-                : `${snapshot.utilizationPct.value}%`}
-            </p>
-          </div>
-          <div className="insights-support-meta">
-            <p className="insights-metric-hint">
-              {snapshot.utilizationPct.hoursLogged}h logged of{" "}
-              {snapshot.utilizationPct.capacityHours}h capacity ·{" "}
-              {snapshot.utilizationPct.activeTechs} active tech
-              {snapshot.utilizationPct.activeTechs === 1 ? "" : "s"} · 40h/week
-              convention
-            </p>
-            <Delta
-              tone={utilTone}
-              label={formatDeltaPoints(snapshot.utilizationPct.delta)}
+          <section className="insights-composition" aria-label="Key metrics">
+            <MetricBlock
+              label="Jobs completed"
+              value={String(snapshot.jobsCompleted.value)}
+              delta={formatDeltaCount(snapshot.jobsCompleted.delta)}
+              tone={jobsTone}
+              href="/jobs"
             />
-            <Link href="/timesheets" className="insights-inline-link">
-              Timesheets
-            </Link>
-          </div>
-        </div>
-      </section>
+            <MetricBlock
+              label="Invoiced"
+              value={formatInsightsMoney(snapshot.invoicedCents.value)}
+              hint="Issued in period · includes tax"
+              delta={formatDeltaMoney(snapshot.invoicedCents.delta)}
+              tone={invoicedTone}
+              href="/invoices"
+            />
+            <div className="insights-metric insights-metric-ar">
+              <p className="insights-metric-label">Outstanding AR</p>
+              <p className="insights-metric-value">
+                {formatInsightsMoney(snapshot.outstandingArCents)}
+              </p>
+              <p className="insights-metric-hint">
+                {snapshot.outstandingArCount === 0
+                  ? "No open invoices"
+                  : `${snapshot.outstandingArCount} sent / overdue · now`}
+              </p>
+              <Link href="/invoices" className="insights-inline-link">
+                Open invoices
+              </Link>
+            </div>
+          </section>
+
+          <section className="insights-support" aria-label="Margin and utilization">
+            <div className="insights-support-row">
+              <div>
+                <p className="insights-metric-label">Blended job margin</p>
+                <p className="insights-metric-value insights-metric-value-sm">
+                  {snapshot.marginPct.jobCount === 0
+                    ? "—"
+                    : `${snapshot.marginPct.value}%`}
+                </p>
+              </div>
+              <div className="insights-support-meta">
+                <p className="insights-metric-hint">
+                  {snapshot.marginPct.jobCount === 0
+                    ? "No completed jobs with cost data in this period"
+                    : `${snapshot.marginPct.jobCount} completed job${snapshot.marginPct.jobCount === 1 ? "" : "s"} · labor + parts vs billable`}
+                  {snapshot.marginPct.missingCostRate
+                    ? " · some pay rates missing"
+                    : ""}
+                </p>
+                {snapshot.marginPct.jobCount > 0 ? (
+                  <Delta
+                    tone={marginTone}
+                    label={formatDeltaPoints(snapshot.marginPct.delta)}
+                  />
+                ) : null}
+                <Link
+                  href="/timesheets?tab=jobs"
+                  className="insights-inline-link"
+                >
+                  Job margins
+                </Link>
+              </div>
+            </div>
+
+            <div className="insights-support-row">
+              <div>
+                <p className="insights-metric-label">Crew utilization</p>
+                <p className="insights-metric-value insights-metric-value-sm">
+                  {snapshot.utilizationPct.activeTechs === 0 &&
+                  snapshot.utilizationPct.hoursLogged === 0
+                    ? "—"
+                    : `${snapshot.utilizationPct.value}%`}
+                </p>
+              </div>
+              <div className="insights-support-meta">
+                <p className="insights-metric-hint">
+                  {snapshot.utilizationPct.hoursLogged}h logged of{" "}
+                  {snapshot.utilizationPct.capacityHours}h capacity ·{" "}
+                  {snapshot.utilizationPct.activeTechs} active tech
+                  {snapshot.utilizationPct.activeTechs === 1 ? "" : "s"} ·
+                  40h/week convention
+                </p>
+                <Delta
+                  tone={utilTone}
+                  label={formatDeltaPoints(snapshot.utilizationPct.delta)}
+                />
+                <Link href="/timesheets" className="insights-inline-link">
+                  Timesheets
+                </Link>
+              </div>
+            </div>
+          </section>
+        </>
+      ) : (
+        <p className="insights-period-label" aria-live="polite">
+          Preparing period…
+        </p>
+      )}
 
       <p className="insights-trust">
         Numbers come from jobs, invoices, and timesheets already in Jobsflow —
