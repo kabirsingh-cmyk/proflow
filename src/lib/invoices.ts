@@ -1308,6 +1308,51 @@ export function arSummary(invoices: Invoice[], today = todayIsoDate()) {
   return { unpaidCents, overdueCents, paidCents, draftCount };
 }
 
+/** Calendar-day delta between ISO dates (YYYY-MM-DD), positive when `later` is after `earlier`. */
+export function isoDateDiffDays(earlier: string, later: string): number {
+  const [ey, em, ed] = earlier.split("-").map(Number);
+  const [ly, lm, ld] = later.split("-").map(Number);
+  if (!ey || !em || !ed || !ly || !lm || !ld) return 0;
+  const a = Date.UTC(ey, em - 1, ed);
+  const b = Date.UTC(ly, lm - 1, ld);
+  return Math.round((b - a) / 86_400_000);
+}
+
+export type ArAgingBucket = {
+  id: "current" | "d1_30" | "d31_60" | "d61_plus";
+  label: string;
+  cents: number;
+  count: number;
+};
+
+/** Unpaid/overdue AR aging by days past due — UI only, mock pay counts when paid. */
+export function arAgingSummary(
+  invoices: Invoice[],
+  today = todayIsoDate(),
+): ArAgingBucket[] {
+  const buckets: Record<ArAgingBucket["id"], ArAgingBucket> = {
+    current: { id: "current", label: "Current", cents: 0, count: 0 },
+    d1_30: { id: "d1_30", label: "1–30", cents: 0, count: 0 },
+    d31_60: { id: "d31_60", label: "31–60", cents: 0, count: 0 },
+    d61_plus: { id: "d61_plus", label: "61+", cents: 0, count: 0 },
+  };
+
+  for (const invoice of invoices) {
+    const status = effectiveStatus(invoice, today);
+    if (status !== "sent" && status !== "overdue") continue;
+    const total = invoiceTotalCents(invoice);
+    const daysPast = isoDateDiffDays(invoice.dueDate, today);
+    let key: ArAgingBucket["id"] = "current";
+    if (daysPast >= 61) key = "d61_plus";
+    else if (daysPast >= 31) key = "d31_60";
+    else if (daysPast >= 1) key = "d1_30";
+    buckets[key].cents += total;
+    buckets[key].count += 1;
+  }
+
+  return [buckets.current, buckets.d1_30, buckets.d31_60, buckets.d61_plus];
+}
+
 export function parseMoneyInput(raw: string): number {
   const cleaned = raw.replace(/[^0-9.]/g, "");
   if (!cleaned) return 0;

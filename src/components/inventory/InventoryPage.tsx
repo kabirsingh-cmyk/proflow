@@ -7,6 +7,7 @@ import {
   cancelPurchaseOrder,
   cancelTransfer,
   createPurchaseOrder,
+  discardCount,
   ensureInventoryHydrated,
   fulfillTransfer,
   formatMoney,
@@ -35,9 +36,16 @@ import { InventoryCountPanel } from "@/components/inventory/InventoryCountPanel"
 import { InventoryMoveSheet } from "@/components/inventory/InventoryMoveSheet";
 import { InventoryPoReceiveSheet } from "@/components/inventory/InventoryPoReceiveSheet";
 import { InventoryPoSheet } from "@/components/inventory/InventoryPoSheet";
+import { InventorySuggestionsPanel } from "@/components/inventory/InventorySuggestionsPanel";
 import { SkuScanField } from "@/components/inventory/SkuScanField";
 
-type TabId = "catalog" | "orders" | "locations" | "transfers" | "ledger";
+type TabId =
+  | "catalog"
+  | "orders"
+  | "locations"
+  | "counts"
+  | "transfers"
+  | "ledger";
 
 export function InventoryPage() {
   const state = useSyncExternalStore(
@@ -81,6 +89,7 @@ export function InventoryPage() {
   const openPos = useMemo(() => openPurchaseOrders(state), [state]);
 
   const openTransfers = state.transfers.filter((t) => t.status === "requested");
+  const draftCounts = state.counts.filter((c) => c.status === "draft");
   const warehouse = state.locations.find((l) => l.locationType === "warehouse");
 
   const locationRows = useMemo(() => {
@@ -136,8 +145,8 @@ export function InventoryPage() {
           <p className="section-kicker">Parts network</p>
           <h1 className="page-title">Inventory</h1>
           <p className="page-lede">
-            Warehouse + truck balances, supplier costs, and PO receive — scan
-            barcode or SKU into search (USB wedge or camera). No live price APIs.
+            Warehouse + truck ledger, cycle counts, and soft restock suggestions —
+            scan barcode or SKU (USB wedge or camera). Accept never auto-moves stock.
           </p>
         </div>
         <div className="hero-actions">
@@ -170,6 +179,14 @@ export function InventoryPage() {
               >
                 Quick receive
               </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setTab("counts")}
+              >
+                Cycle counts
+                {draftCounts.length ? ` (${draftCounts.length})` : ""}
+              </button>
             </>
           ) : null}
           <button
@@ -181,6 +198,12 @@ export function InventoryPage() {
           </button>
         </div>
       </section>
+
+      <InventorySuggestionsPanel
+        state={state}
+        onAccepted={flash}
+        onOpenTransfers={() => setTab("transfers")}
+      />
 
       <section
         className="summary-grid summary-grid-dense inventory-summary"
@@ -199,6 +222,10 @@ export function InventoryPage() {
         <div className="panel settings-panel">
           <p className="field-label">Open transfers</p>
           <p className="summary-value">{openTransfers.length}</p>
+        </div>
+        <div className="panel settings-panel">
+          <p className="field-label">Draft counts</p>
+          <p className="summary-value">{draftCounts.length}</p>
         </div>
         <div className={`panel settings-panel${low.length ? " inventory-warn-panel" : ""}`}>
           <p className="field-label">Low stock</p>
@@ -232,6 +259,10 @@ export function InventoryPage() {
             ["catalog", "Catalog"],
             ["orders", `Orders${openPos.length ? ` (${openPos.length})` : ""}`],
             ["locations", "Locations"],
+            [
+              "counts",
+              `Counts${draftCounts.length ? ` (${draftCounts.length})` : ""}`,
+            ],
             ["transfers", `Transfers${openTransfers.length ? ` (${openTransfers.length})` : ""}`],
             ["ledger", "Ledger"],
           ] as const
@@ -539,6 +570,147 @@ export function InventoryPage() {
             />
           ))}
         </div>
+      ) : null}
+
+      {tab === "counts" ? (
+        <section className="panel inventory-table-panel">
+          <header className="panel-head">
+            <div>
+              <p className="section-kicker">Physical inventory</p>
+              <h2 className="panel-title">Cycle counts</h2>
+              <p className="field-hint">
+                Count a location, scan to bump, then post variances to the
+                ledger — no silent qty edits.
+              </p>
+            </div>
+          </header>
+
+          {canWarehouse ? (
+            <div className="inventory-count-start-row">
+              {state.locations
+                .filter((l) => l.active)
+                .map((loc) => (
+                  <button
+                    key={loc.id}
+                    type="button"
+                    className="btn btn-ghost btn-tiny"
+                    onClick={() => {
+                      const existing = state.counts.find(
+                        (c) =>
+                          c.locationId === loc.id && c.status === "draft",
+                      );
+                      if (existing) {
+                        setCountLocationId(existing.id);
+                        flash(`Resumed draft count for ${loc.name}`);
+                        return;
+                      }
+                      const result = startCount({
+                        locationId: loc.id,
+                        countedByName: "Greg Edwards",
+                      });
+                      if (!result.ok) {
+                        flash(result.reason);
+                        return;
+                      }
+                      const draft = result.state.counts.find(
+                        (c) =>
+                          c.locationId === loc.id && c.status === "draft",
+                      );
+                      setCountLocationId(draft?.id ?? null);
+                      flash(`Cycle count started for ${loc.name}`);
+                    }}
+                  >
+                    Count {loc.name}
+                  </button>
+                ))}
+            </div>
+          ) : (
+            <p className="field-hint">
+              Cycle counts are office-only — techs consume from truck stock.
+            </p>
+          )}
+
+          {!state.counts.length ? (
+            <p className="empty-hint">
+              No counts yet — start one for the warehouse or a van.
+            </p>
+          ) : (
+            <ul className="inventory-transfer-list">
+              {state.counts.map((count) => {
+                const loc = state.locations.find(
+                  (l) => l.id === count.locationId,
+                );
+                const variance = count.lines.reduce(
+                  (sum, line) =>
+                    sum + Math.abs(line.countedQty - line.systemQty),
+                  0,
+                );
+                return (
+                  <li key={count.id} className="inventory-transfer-card">
+                    <div className="inventory-transfer-top">
+                      <span
+                        className={`status-pill status-count-${count.status}`}
+                      >
+                        {count.status}
+                      </span>
+                      <strong>{loc?.name ?? count.locationId}</strong>
+                      <span className="field-hint">
+                        {count.lines.length} lines · {variance} abs variance
+                      </span>
+                    </div>
+                    <p className="field-hint">
+                      {count.countedByName}
+                      {count.postedAt
+                        ? ` · posted ${new Date(count.postedAt).toLocaleString(
+                            "en-US",
+                            {
+                              month: "short",
+                              day: "numeric",
+                              hour: "numeric",
+                              minute: "2-digit",
+                            },
+                          )}`
+                        : ` · started ${new Date(
+                            count.createdAt,
+                          ).toLocaleString("en-US", {
+                            month: "short",
+                            day: "numeric",
+                            hour: "numeric",
+                            minute: "2-digit",
+                          })}`}
+                      {count.note ? ` — ${count.note}` : ""}
+                    </p>
+                    <div className="inventory-transfer-actions">
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-tiny"
+                        onClick={() => setCountLocationId(count.id)}
+                      >
+                        {count.status === "draft" ? "Continue" : "View"}
+                      </button>
+                      {count.status === "draft" && canWarehouse ? (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-tiny"
+                          onClick={() => {
+                            const result = discardCount(count.id);
+                            flash(
+                              result.ok
+                                ? "Draft count discarded"
+                                : result.reason,
+                            );
+                          }}
+                        >
+                          Discard
+                        </button>
+                      ) : null}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
       ) : null}
 
       {tab === "transfers" ? (

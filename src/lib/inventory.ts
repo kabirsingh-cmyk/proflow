@@ -1217,6 +1217,7 @@ export function startCount(opts: {
     return { ok: false, reason: "No stock lines at this location" };
   }
 
+  // Default counted = system (safe verify). Use zeroCountLines for scan-from-zero recounts.
   const lines: CountLine[] = unique.map((itemId) => {
     const systemQty = qtyAt(state, opts.locationId, itemId);
     return { itemId, systemQty, countedQty: systemQty };
@@ -1268,6 +1269,104 @@ export function updateCountLine(
     counts: state.counts.map((c) => (c.id === countId ? updated : c)),
   };
   writeLocal(next);
+  return { ok: true, state: next };
+}
+
+/**
+ * Scan-to-bump during a draft cycle count: +1 counted qty for matched SKU/barcode.
+ * If the SKU is not on the sheet yet, append a line (system qty = on-hand).
+ */
+export function bumpCountByCode(
+  countId: string,
+  code: string,
+  opts?: { delta?: number },
+): MutationResult & { itemId?: string; countedQty?: number } {
+  const state = readLocal();
+  const item = findItemByCode(state, code);
+  if (!item) return { ok: false, reason: "No unique SKU match for that code" };
+  return bumpCountItem(countId, item.id, opts);
+}
+
+export function bumpCountItem(
+  countId: string,
+  itemId: string,
+  opts?: { delta?: number },
+): MutationResult & { itemId?: string; countedQty?: number } {
+  const state = readLocal();
+  const count = state.counts.find((c) => c.id === countId);
+  if (!count) return { ok: false, reason: "Count not found" };
+  if (count.status !== "draft") {
+    return { ok: false, reason: "Count already posted" };
+  }
+  const item = state.items.find((i) => i.id === itemId);
+  if (!item) return { ok: false, reason: "Item not found" };
+  const delta = opts?.delta ?? 1;
+  if (delta === 0) return { ok: false, reason: "Delta cannot be zero" };
+
+  const existing = count.lines.find((l) => l.itemId === item.id);
+  let lines: CountLine[];
+  let countedQty: number;
+  if (existing) {
+    countedQty = Math.max(0, existing.countedQty + delta);
+    lines = count.lines.map((line) =>
+      line.itemId === item.id ? { ...line, countedQty } : line,
+    );
+  } else {
+    const systemQty = qtyAt(state, count.locationId, item.id);
+    countedQty = Math.max(0, delta);
+    lines = [
+      ...count.lines,
+      { itemId: item.id, systemQty, countedQty },
+    ];
+  }
+
+  const updated: InventoryCount = {
+    ...count,
+    lines,
+    updatedAt: nowIso(),
+  };
+  const next: InventoryState = {
+    ...state,
+    counts: state.counts.map((c) => (c.id === countId ? updated : c)),
+  };
+  writeLocal(next);
+  return { ok: true, state: next, itemId: item.id, countedQty };
+}
+
+/** Set every counted qty to 0 so scan-to-bump rebuilds a physical count. */
+export function zeroCountLines(countId: string): MutationResult {
+  const state = readLocal();
+  const count = state.counts.find((c) => c.id === countId);
+  if (!count) return { ok: false, reason: "Count not found" };
+  if (count.status !== "draft") {
+    return { ok: false, reason: "Count already posted" };
+  }
+  const updated: InventoryCount = {
+    ...count,
+    lines: count.lines.map((line) => ({ ...line, countedQty: 0 })),
+    updatedAt: nowIso(),
+  };
+  const next: InventoryState = {
+    ...state,
+    counts: state.counts.map((c) => (c.id === countId ? updated : c)),
+  };
+  writeLocal(next);
+  return { ok: true, state: next };
+}
+
+export function discardCount(countId: string): MutationResult {
+  const state = readLocal();
+  const count = state.counts.find((c) => c.id === countId);
+  if (!count) return { ok: false, reason: "Count not found" };
+  if (count.status !== "draft") {
+    return { ok: false, reason: "Only draft counts can be discarded" };
+  }
+  const next: InventoryState = {
+    ...state,
+    counts: state.counts.filter((c) => c.id !== countId),
+  };
+  writeLocal(next);
+  queuePersistRemote(next, { counts: [] });
   return { ok: true, state: next };
 }
 

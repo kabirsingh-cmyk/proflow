@@ -7,6 +7,7 @@ import { displayName } from "@/lib/customers";
 import {
   getPortalContext,
   getServerPortalContext,
+  portalAttention,
   setPortalCustomerId,
   subscribePortal,
 } from "@/lib/portal";
@@ -72,6 +73,8 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
     }
   }, [workspace.ready, workspace.portalOnly, pathname, router]);
 
+  const attention = useMemo(() => portalAttention(portal), [portal]);
+
   const contactBits = useMemo(() => {
     const bits: { label: string; href: string }[] = [];
     if (portal.settings.businessPhone) {
@@ -93,6 +96,16 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
     }
     return bits;
   }, [portal.settings]);
+
+  function navBadge(href: string): number | null {
+    if (href === "/portal/quotes" && attention.awaitingQuoteCount > 0) {
+      return attention.awaitingQuoteCount;
+    }
+    if (href === "/portal/invoices" && attention.openInvoiceCount > 0) {
+      return attention.openInvoiceCount;
+    }
+    return null;
+  }
 
   async function signOut() {
     if (isSupabaseConfigured()) {
@@ -156,16 +169,24 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
       </header>
 
       <nav className="portal-nav" aria-label="Portal">
-        {NAV.map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={`portal-nav-item${item.match(pathname) ? " is-active" : ""}`}
-            aria-current={item.match(pathname) ? "page" : undefined}
-          >
-            {item.label}
-          </Link>
-        ))}
+        {NAV.map((item) => {
+          const badge = navBadge(item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`portal-nav-item${item.match(pathname) ? " is-active" : ""}`}
+              aria-current={item.match(pathname) ? "page" : undefined}
+            >
+              <span>{item.label}</span>
+              {badge != null ? (
+                <span className="portal-nav-badge" aria-label={`${badge} open`}>
+                  {badge}
+                </span>
+              ) : null}
+            </Link>
+          );
+        })}
       </nav>
 
       {portal.canPickCustomer ? (

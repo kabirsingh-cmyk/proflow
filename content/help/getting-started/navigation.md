@@ -14,17 +14,30 @@ At the very top of the drawer is your identity: your profile photo (or your init
 
 ## Main navigation
 
-The first group of items is the screens you'll use every day:
+Jobsflow groups the drawer into everyday work, people, and support. What you see depends on your [role](/help/team/roles-and-permissions).
+
+**Ops** (office-heavy; field roles see a thinner set):
 
 * **Home** — your daily dashboard ([learn more](/help/getting-started/homebase))
 * **Schedule** — the calendar and weekly schedule ([learn more](/help/scheduling/weekly-schedule))
-* **Dispatch** — opens Dispatch over the page you're on, to add visits to many on-demand jobs at once. Only shows once Dispatch has reached your account and your role can use it ([learn more](/help/scheduling/dispatch))
-* **Customers** — your customer list ([learn more](/help/customers/adding-customers))
-* **Assessments** — the visits you're booked to go and look at before you can price the work ([learn more](/help/customers/assessments))
+* **Jobs** — the global visit list across days and crews
 * **Quotes** — the quotes you've drafted, sent, and had answered ([learn more](/help/customers/managing-quotes))
-* **Money** — invoices, payments, and balances ([learn more](/help/billing/money-overview))
+* **Invoices** — create, send, and track AR ([learn more](/help/billing/invoices))
+* **Inventory** — warehouse and truck stock (when your role can open it)
+* **Timesheets** — hours and job costing
+* **Insights** — week/month shop pulse for office roles ([learn more](/help/billing/insights))
 
-Whichever screen you're on is filled in with a light pill so you always know where you are. The pill stays on the section you're working in as you drill down — open an invoice or a customer's balance and **Money** stays lit; open a day or a crew's schedule and **Schedule** stays lit.
+**People:**
+
+* **Customers** — your customer list ([learn more](/help/customers/adding-customers))
+* **Team** — roster, invites, and roles ([learn more](/help/team/team-roster))
+
+**Support:**
+
+* **Customer portal** — portal links and invite tooling
+* **Help** — this in-app guide at `/help` (search + full article tree)
+
+Whichever screen you're on stays highlighted in the drawer so you always know where you are.
 
 > [!NOTE]
 >
@@ -56,28 +69,16 @@ If you own or help manage the business, a single **Business** item sits below **
 
 ## Help
 
-Below **Business**, the **Help** item keeps support one tap away from anywhere in the app. Tapping it opens a **Help** sheet — it slides up from the bottom on a phone and appears as a card in the middle of the screen on a computer:
+Under **Support**, **Help** opens the full in-app guide at `/help` — search, section jump links, Start here topics, and every article in this tree. On a phone, open the menu and tap **Help** the same way; it is a normal page, not a floating sheet.
 
-![The Help item in the navigation drawer](https://mintcdn.com/lawnstarter/w847vRsm9xK8LQtf/images/proflow/get-help/01-desktop-sidebar.png?fit=max&auto=format&n=w847vRsm9xK8LQtf&q=85&s=ab46813103ae4f8aa99bf0685b84e959)
+From an article you can:
 
-![The Help sheet](https://mintcdn.com/lawnstarter/UFGeHn1Wc8VrQHeE/images/proflow/get-help/02-help-sheet.png?fit=max&auto=format&n=UFGeHn1Wc8VrQHeE&q=85&s=0d1843a257c510c9eada1dcc8c59b8a3)
+* Use the breadcrumb to jump back to Help or the section
+* Jump headings with **On this page**
+* Open other articles in the same section from the side rail
+* Move with **Previous** / **Next** at the bottom
 
-* **Schedule a call** — book a 1:1 with the Jobsflow team (opens in a new tab, pre-filled with your name and email)
-* **Docs** — open these docs in a new tab
-* **Support** — start a live chat with the Jobsflow team (or, on some accounts, the [Jobsflow assistant](/help/support/contact-support#when-support-is-the-proflow-assistant))
-* **Tour a demo** — opens a fully-loaded sample business you can look around in ([learn more](/help/getting-started/exploring-a-demo)) without touching your own work. It appears below **Support** for owners and admins. If you do more than one kind of work, tapping it first asks [which trade](/help/getting-started/exploring-a-demo#picking-your-trade) you want to explore.
-
-![Tour a demo in the Help sheet](https://mintcdn.com/lawnstarter/w847vRsm9xK8LQtf/images/proflow/demo-industry-picker-nav/01-nav-link-in-help-sheet.png?fit=max&auto=format&n=w847vRsm9xK8LQtf&q=85&s=2edc9a89a66f73caad958e123c0dd535)
-
-![Picking a trade from Tour a demo](https://mintcdn.com/lawnstarter/w847vRsm9xK8LQtf/images/proflow/demo-industry-picker-nav/02-industry-picker.png?fit=max&auto=format&n=w847vRsm9xK8LQtf&q=85&s=3621485d26c38692735a6ff3c6ccf871)
-
-> [!NOTE]
->
-> If **Support** is the Jobsflow assistant on your account, the **Help** item in the drawer carries the assistant's unread count, so you can see a reply is waiting before you open the sheet.
-
-> [!NOTE]
->
-> Inside the [demo account](/help/getting-started/exploring-a-demo) the Help sheet is trimmed to **Docs** and **Support** — **Schedule a call** and **Tour a demo** are about your real account, so they step aside while you're in the sample world.
+Need a person? See [Contact support](/help/support/contact-support). To try a sample world first, see [Exploring a demo account](/help/getting-started/exploring-a-demo).
 
 ## At the bottom
 

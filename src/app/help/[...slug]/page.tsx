@@ -3,6 +3,7 @@ import { HelpArticleView } from "@/components/help/HelpArticleView";
 import {
   getAdjacentArticles,
   getAllHelpSlugs,
+  getSectionArticles,
   loadHelpArticle,
 } from "@/lib/help/catalog";
 
@@ -33,12 +34,14 @@ export default async function HelpArticlePage({ params }: PageProps) {
   if (!article) notFound();
 
   const { prev, next } = getAdjacentArticles(key);
+  const siblings = getSectionArticles(article.section);
 
   return (
     <HelpArticleView
       article={article}
       prev={prev ? { slug: prev.slug, title: prev.title } : null}
       next={next ? { slug: next.slug, title: next.title } : null}
+      siblings={siblings}
     />
   );
 }

@@ -7,6 +7,8 @@ import { displayName, personName, siteAddress } from "@/lib/customers";
 import {
   getPortalContext,
   getServerPortalContext,
+  paymentMethodLabel,
+  portalUsualPaymentMethod,
   subscribePortal,
 } from "@/lib/portal";
 import {
@@ -37,9 +39,10 @@ export function PortalAccount() {
   }
 
   const access = portalAccessStatus(customer);
+  const usual = portalUsualPaymentMethod(portal.invoices);
 
   return (
-    <section className="portal-panel">
+    <section className="portal-panel portal-panel-dense">
       <p className="section-kicker">Profile</p>
       <h2>{displayName(customer)}</h2>
       <p className="portal-lead">
@@ -67,7 +70,25 @@ export function PortalAccount() {
         </div>
         <div>
           <dt>Open balance</dt>
-          <dd>{formatMoney(portal.owedCents)}</dd>
+          <dd>
+            {formatMoney(portal.owedCents)}
+            {portal.owedCents > 0 ? (
+              <>
+                {" · "}
+                <Link href="/portal/invoices" className="text-link">
+                  Pay
+                </Link>
+              </>
+            ) : null}
+          </dd>
+        </div>
+        <div>
+          <dt>Pays by</dt>
+          <dd>
+            {usual
+              ? `${paymentMethodLabel(usual)} (last mock rail)`
+              : "No paid invoices yet"}
+          </dd>
         </div>
         <div>
           <dt>Portal access</dt>

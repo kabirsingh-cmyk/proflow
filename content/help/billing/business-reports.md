@@ -6,6 +6,10 @@
 
 **Business reports** gives you the big-picture numbers for your business over any period. Open it from **Money** — tap **Business reports** under **Payment history**.
 
+> [!NOTE]
+>
+> In Jobsflow, the live shop pulse lives on **[Insights](/help/billing/insights)** under **Ops** — week/month completions, invoiced, AR aging, and drill-through to Jobs and Invoices. Use that screen for day-to-day “how is the shop doing?” questions; this article describes the older period-report layout.
+
 ![Business reports](https://mintcdn.com/lawnstarter/XU01a1h2k1Hn2nKG/images/proflow/business-reports/01-september-430.png?fit=max&auto=format&n=XU01a1h2k1Hn2nKG&q=85&s=29d4e441b9ba791afd71d068ce421718)
 
 ## Pick a period
