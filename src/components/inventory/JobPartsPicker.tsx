@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import {
   formatMoney,
   getInventorySnapshot,
@@ -12,6 +12,7 @@ import {
   warehouseLocation,
   type ConsumePartLine,
 } from "@/lib/inventory";
+import { SkuScanField } from "@/components/inventory/SkuScanField";
 
 export type JobPartsDraft = {
   locationId: string;
@@ -41,12 +42,10 @@ export function JobPartsPicker({ assigneeId, value, onChange }: Props) {
   const locationId =
     value.locationId || truck?.id || warehouse?.id || state.locations[0]?.id || "";
 
-  const choices = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const active = state.items.filter((i) => i.active);
-    if (!q) return active.slice(0, 8);
-    return searchItems(state, query).slice(0, 12);
-  }, [state, query]);
+  const q = query.trim();
+  const choices = !q
+    ? state.items.filter((i) => i.active).slice(0, 8)
+    : searchItems(state, query).slice(0, 12);
 
   function setLocation(nextId: string) {
     onChange({ ...value, locationId: nextId });
@@ -116,16 +115,15 @@ export function JobPartsPicker({ assigneeId, value, onChange }: Props) {
         </select>
       </label>
 
-      <label className="field">
-        <span className="field-label">Find part on truck / catalog</span>
-        <input
-          className="field-control"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search SKU or name…"
-          autoComplete="off"
-        />
-      </label>
+      <SkuScanField
+        label="Find part on truck / catalog"
+        value={query}
+        onChange={setQuery}
+        state={state}
+        placeholder="Scan barcode or search SKU…"
+        hint="USB wedge Enter selects the part. Camera Scan works offline OSS."
+        onResolved={(hit) => addItem(hit.id)}
+      />
 
       {query.trim() || !value.lines.length ? (
         <ul className="job-parts-search-results">

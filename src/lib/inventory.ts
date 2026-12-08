@@ -32,6 +32,8 @@ export type InventoryItem = {
   reorderAt: number;
   supplierId: string | null;
   supplierSku: string;
+  /** Optional scan code (UPC/EAN/Code128/QR payload) → findItemByCode. */
+  barcode: string;
   /** Last unit cost recorded on a PO receive (cents). */
   lastCostCents: number;
   lastReceivedAt: string | null;
@@ -169,7 +171,7 @@ export type InventoryState = {
   updatedAt: string | null;
 };
 
-export const INVENTORY_STORAGE_KEY = "proflow.inventory.v1";
+export const INVENTORY_STORAGE_KEY = "proflow.inventory.v2";
 export const INVENTORY_CHANGE_EVENT = "proflow-inventory-change";
 
 function id(prefix: string): string {
@@ -209,6 +211,7 @@ function item(
     | "active"
     | "supplierSku"
     | "supplierId"
+    | "barcode"
     | "lastCostCents"
     | "lastReceivedAt"
   > & {
@@ -216,6 +219,7 @@ function item(
     active?: boolean;
     supplierSku?: string;
     supplierId?: string | null;
+    barcode?: string;
     lastCostCents?: number;
     lastReceivedAt?: string | null;
     createdAt?: string;
@@ -228,6 +232,7 @@ function item(
     active: partial.active ?? true,
     supplierSku: partial.supplierSku ?? "",
     supplierId: partial.supplierId ?? null,
+    barcode: partial.barcode ?? "",
     lastCostCents: partial.lastCostCents ?? partial.costCents ?? 0,
     lastReceivedAt: partial.lastReceivedAt ?? null,
     createdAt: t,
@@ -330,6 +335,7 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     reorderAt: 4,
     supplierId: "sup-ferguson",
     supplierSku: "FER-T900",
+    barcode: "BC-HVAC-TH-WIFI",
     lastCostCents: 8900,
   }),
   item({
@@ -342,6 +348,7 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     reorderAt: 6,
     supplierId: "sup-ferguson",
     supplierSku: "FER-T100",
+    barcode: "BC-HVAC-TH-STD",
     lastCostCents: 3200,
   }),
   item({
@@ -354,6 +361,7 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     reorderAt: 24,
     supplierId: "sup-supplyhouse",
     supplierSku: "SUP-F1625",
+    barcode: "BC-HVAC-FLT-16",
     lastCostCents: 450,
   }),
   item({
@@ -366,6 +374,7 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     reorderAt: 18,
     supplierId: "sup-supplyhouse",
     supplierSku: "SUP-F2025",
+    barcode: "BC-HVAC-FLT-20",
     lastCostCents: 520,
   }),
   item({
@@ -378,6 +387,7 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     reorderAt: 6,
     supplierId: "sup-johnstone",
     supplierSku: "JOH-C40",
+    barcode: "BC-HVAC-CNT-40",
     lastCostCents: 1800,
   }),
   item({
@@ -390,6 +400,7 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     reorderAt: 8,
     supplierId: "sup-johnstone",
     supplierSku: "JOH-CAP45",
+    barcode: "BC-HVAC-CAP-45",
     lastCostCents: 1400,
   }),
   item({
@@ -400,6 +411,7 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     costCents: 85,
     priceCents: 350,
     reorderAt: 40,
+    barcode: "BC-PLB-PVC-90",
   }),
   item({
     id: "item-ball-valve",
@@ -409,6 +421,7 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     costCents: 620,
     priceCents: 1800,
     reorderAt: 12,
+    barcode: "BC-PLB-BV-34",
   }),
   item({
     id: "item-pex-coupling",
@@ -418,6 +431,7 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     costCents: 95,
     priceCents: 400,
     reorderAt: 50,
+    barcode: "BC-PLB-PEX-C",
   }),
   item({
     id: "item-wire-nuts",
@@ -427,6 +441,7 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     costCents: 220,
     priceCents: 650,
     reorderAt: 20,
+    barcode: "BC-ELE-WN-R",
   }),
   item({
     id: "item-romex-stub",
@@ -436,6 +451,7 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     costCents: 1100,
     priceCents: 2800,
     reorderAt: 8,
+    barcode: "BC-ELE-RM-STUB",
   }),
   item({
     id: "item-silicone",
@@ -445,6 +461,7 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     costCents: 380,
     priceCents: 1200,
     reorderAt: 15,
+    barcode: "BC-GEN-SIL-W",
   }),
 ];
 
@@ -616,6 +633,7 @@ function normalizeItem(raw: Partial<InventoryItem> & { id: string }): InventoryI
     reorderAt: typeof raw.reorderAt === "number" ? raw.reorderAt : 0,
     supplierId: raw.supplierId ?? null,
     supplierSku: raw.supplierSku ?? "",
+    barcode: raw.barcode ?? "",
     lastCostCents:
       typeof raw.lastCostCents === "number" ? raw.lastCostCents : costCents,
     lastReceivedAt: raw.lastReceivedAt ?? null,
@@ -801,10 +819,43 @@ export function searchItems(
         i.name.toLowerCase().includes(q) ||
         i.category.toLowerCase().includes(q) ||
         i.supplierSku.toLowerCase().includes(q) ||
+        i.barcode.toLowerCase().includes(q) ||
         supplierName.includes(q)
       );
     })
     .sort((a, b) => a.sku.localeCompare(b.sku));
+}
+
+/**
+ * Exact scan / USB-wedge lookup: barcode → sku → supplierSku (unique hit only).
+ */
+export function findItemByCode(
+  state: InventoryState,
+  code: string,
+  opts?: { activeOnly?: boolean },
+): InventoryItem | null {
+  const q = code.trim().toLowerCase();
+  if (!q) return null;
+  let items = state.items;
+  if (opts?.activeOnly !== false) {
+    items = items.filter((i) => i.active);
+  }
+
+  const byBarcode = items.filter(
+    (i) => i.barcode.trim().toLowerCase() === q,
+  );
+  if (byBarcode.length === 1) return byBarcode[0];
+  if (byBarcode.length > 1) return null;
+
+  const bySku = items.filter((i) => i.sku.toLowerCase() === q);
+  if (bySku.length === 1) return bySku[0];
+  if (bySku.length > 1) return null;
+
+  const bySupplier = items.filter(
+    (i) => i.supplierSku.trim() !== "" && i.supplierSku.toLowerCase() === q,
+  );
+  if (bySupplier.length === 1) return bySupplier[0];
+  return null;
 }
 
 export function lowStockItems(state: InventoryState): InventoryItem[] {
@@ -1407,6 +1458,7 @@ export function upsertItem(partial: Partial<InventoryItem> & { id?: string }): M
         ? partial.supplierId
         : (existing?.supplierId ?? null),
     supplierSku: partial.supplierSku ?? existing?.supplierSku ?? "",
+    barcode: partial.barcode ?? existing?.barcode ?? "",
     lastCostCents:
       partial.lastCostCents ?? existing?.lastCostCents ?? costCents,
     lastReceivedAt:
@@ -1622,7 +1674,7 @@ export function receivePurchaseOrder(opts: {
   }
 
   let balances = [...state.balances];
-  let items = [...state.items];
+  const items = [...state.items];
   const movements: InventoryMovement[] = [];
   const stamp = nowIso();
   const lineMap = new Map(po.lines.map((l) => [l.itemId, { ...l }]));
@@ -1806,6 +1858,7 @@ function itemFromRow(row: Row): InventoryItem {
     reorderAt: num(row.reorder_at),
     supplierId: row.supplier_id ? str(row.supplier_id) : null,
     supplierSku: str(row.supplier_sku),
+    barcode: str(row.barcode),
     lastCostCents: num(row.last_cost_cents, costCents),
     lastReceivedAt: row.last_received_at ? str(row.last_received_at) : null,
     active: bool(row.active, true),
@@ -1886,6 +1939,7 @@ function itemToRow(i: InventoryItem, orgId: string): Row {
     reorder_at: i.reorderAt,
     supplier_id: i.supplierId,
     supplier_sku: i.supplierSku,
+    barcode: i.barcode,
     last_cost_cents: i.lastCostCents,
     last_received_at: i.lastReceivedAt,
     active: i.active,

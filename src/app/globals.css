@@ -7027,6 +7027,50 @@ textarea.field-control {
   margin: 0;
 }
 
+.inventory-sku-scan {
+  margin: 0;
+}
+
+.inventory-sku-scan-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.45rem;
+  align-items: stretch;
+}
+
+.inventory-scan-btn {
+  min-width: 4.25rem;
+  padding-inline: 0.85rem;
+}
+
+.inventory-scan-ok {
+  color: var(--teal);
+}
+
+.inventory-scan-miss {
+  color: var(--warn);
+}
+
+.inventory-scan-modal .inventory-scan-viewport {
+  margin: 0.65rem 0 0.85rem;
+  border-radius: calc(var(--radius) + 2px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--mist-deep) 55%, black);
+  min-height: 14rem;
+}
+
+.inventory-scan-modal .inventory-scan-viewport video {
+  width: 100%;
+  display: block;
+}
+
+.inventory-scan-error {
+  color: var(--warn);
+  font-size: 0.88rem;
+  margin: 0 0 0.75rem;
+}
+
 .inventory-table-panel {
   padding: 0.85rem 0.95rem 1rem;
   overflow: hidden;

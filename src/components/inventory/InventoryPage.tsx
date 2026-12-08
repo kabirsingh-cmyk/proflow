@@ -35,6 +35,7 @@ import { InventoryCountPanel } from "@/components/inventory/InventoryCountPanel"
 import { InventoryMoveSheet } from "@/components/inventory/InventoryMoveSheet";
 import { InventoryPoReceiveSheet } from "@/components/inventory/InventoryPoReceiveSheet";
 import { InventoryPoSheet } from "@/components/inventory/InventoryPoSheet";
+import { SkuScanField } from "@/components/inventory/SkuScanField";
 
 type TabId = "catalog" | "orders" | "locations" | "transfers" | "ledger";
 
@@ -135,8 +136,8 @@ export function InventoryPage() {
           <p className="section-kicker">Parts network</p>
           <h1 className="page-title">Inventory</h1>
           <p className="page-lede">
-            Warehouse + truck balances, supplier costs, and PO receive — denser
-            than a SKU spreadsheet, still search-only (no barcode, no price APIs).
+            Warehouse + truck balances, supplier costs, and PO receive — scan
+            barcode or SKU into search (USB wedge or camera). No live price APIs.
           </p>
         </div>
         <div className="hero-actions">
@@ -250,16 +251,16 @@ export function InventoryPage() {
 
       {(tab === "catalog" || tab === "ledger") && (
         <div className="inventory-toolbar">
-          <label className="field inventory-search">
-            <span className="field-label">Search SKU or name</span>
-            <input
-              className="field-control"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="e.g. thermostat, HVAC-FLT…"
-              autoComplete="off"
-            />
-          </label>
+          <SkuScanField
+            className="inventory-search"
+            label="Search SKU, barcode, or name"
+            value={query}
+            onChange={setQuery}
+            state={state}
+            placeholder="e.g. BC-HVAC-TH-WIFI, thermostat…"
+            hint="USB scanner types here + Enter. Tap Scan for camera."
+            onResolved={(hit) => setQuery(hit.sku)}
+          />
           {tab === "ledger" ? (
             <label className="field">
               <span className="field-label">Location</span>
@@ -288,6 +289,7 @@ export function InventoryPage() {
                 <tr>
                   <th>SKU</th>
                   <th>Name</th>
+                  <th>Barcode</th>
                   <th>Supplier</th>
                   <th>Supp. SKU</th>
                   <th>On hand</th>
@@ -317,6 +319,7 @@ export function InventoryPage() {
                           <p className="field-hint">{row.category}</p>
                         ) : null}
                       </td>
+                      <td className="inventory-mono">{row.barcode || "—"}</td>
                       <td>{supplier?.name ?? "—"}</td>
                       <td className="inventory-mono">
                         {row.supplierSku || "—"}
