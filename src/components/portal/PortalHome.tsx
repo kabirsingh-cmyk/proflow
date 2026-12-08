@@ -90,7 +90,17 @@ export function PortalHome() {
           <Link href="/portal/invoices">All</Link>
         </div>
         {portal.invoices.length === 0 ? (
-          <p className="portal-empty">No invoices yet.</p>
+          <div className="portal-empty-block">
+            <p className="portal-empty">No invoices yet.</p>
+            <p className="portal-lead">
+              {openQuotes.length > 0
+                ? "Approve open quotes first — invoices show up after your provider bills."
+                : "Approved work bills here. Check quotes if you are waiting on a proposal."}{" "}
+              <Link href="/portal/quotes" className="text-link">
+                Quotes
+              </Link>
+            </p>
+          </div>
         ) : (
           <ul className="portal-list">
             {(openInvoices.length ? openInvoices : portal.invoices)
@@ -121,25 +131,37 @@ export function PortalHome() {
           <Link href="/portal/quotes">All</Link>
         </div>
         {openQuotes.length === 0 && portal.quotes.length === 0 ? (
-          <p className="portal-empty">No quotes to review.</p>
+          <div className="portal-empty-block">
+            <p className="portal-empty">No quotes to review.</p>
+            <p className="portal-lead">
+              When a proposal arrives, approve it here, then follow the invoice
+              step when billing is ready.
+            </p>
+          </div>
         ) : (
           <ul className="portal-list">
-            {(openQuotes.length ? openQuotes : portal.quotes).slice(0, 4).map((quote) => (
-              <li key={quote.id}>
-                <Link href={`/portal/quotes/${quote.id}`} className="portal-row">
-                  <div>
-                    <strong>{formatQuoteNumber(quote.number)}</strong>
-                    <span>{quote.services[0]?.name || "Quote"}</span>
-                  </div>
-                  <div className="portal-row-end">
-                    <span className={`portal-badge status-${quoteEffectiveStatus(quote)}`}>
-                      {quoteStatusLabel(quoteEffectiveStatus(quote))}
-                    </span>
-                    <strong>{formatMoney(quoteTotalCents(quote))}</strong>
-                  </div>
-                </Link>
-              </li>
-            ))}
+            {(openQuotes.length ? openQuotes : portal.quotes).slice(0, 4).map((quote) => {
+              const status = quoteEffectiveStatus(quote);
+              return (
+                <li key={quote.id}>
+                  <Link href={`/portal/quotes/${quote.id}`} className="portal-row">
+                    <div>
+                      <strong>{formatQuoteNumber(quote.number)}</strong>
+                      <span>
+                        {quote.services[0]?.name || "Quote"}
+                        {status === "accepted" ? " · Next: invoice" : ""}
+                      </span>
+                    </div>
+                    <div className="portal-row-end">
+                      <span className={`portal-badge status-${status}`}>
+                        {quoteStatusLabel(status)}
+                      </span>
+                      <strong>{formatMoney(quoteTotalCents(quote))}</strong>
+                    </div>
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

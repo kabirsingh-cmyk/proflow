@@ -1,27 +1,22 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import { displayName, personName, siteAddress } from "@/lib/customers";
 import {
   getPortalContext,
   getServerPortalContext,
-  linkPortalCustomerLocally,
   subscribePortal,
 } from "@/lib/portal";
 import {
-  getWorkspaceState,
-  subscribeWorkspace,
-} from "@/lib/workspace/store";
+  portalAccessLabel,
+  portalAccessStatus,
+} from "@/lib/portal-invite";
 import { formatMoney } from "@/lib/invoices";
 
 export function PortalAccount() {
   const searchParams = useSearchParams();
-  const workspace = useSyncExternalStore(
-    subscribeWorkspace,
-    getWorkspaceState,
-    getWorkspaceState,
-  );
   const portal = useSyncExternalStore(
     subscribePortal,
     () => getPortalContext(searchParams.get("as")),
@@ -33,10 +28,15 @@ export function PortalAccount() {
     return (
       <section className="portal-panel">
         <h2>Account</h2>
-        <p>No customer profile is linked to this session.</p>
+        <p>
+          No customer profile is linked to this session. Ask your provider to
+          send a portal invite and link your login.
+        </p>
       </section>
     );
   }
+
+  const access = portalAccessStatus(customer);
 
   return (
     <section className="portal-panel">
@@ -69,6 +69,10 @@ export function PortalAccount() {
           <dt>Open balance</dt>
           <dd>{formatMoney(portal.owedCents)}</dd>
         </div>
+        <div>
+          <dt>Portal access</dt>
+          <dd>{portalAccessLabel(access)}</dd>
+        </div>
       </dl>
 
       <h3>Sites</h3>
@@ -88,20 +92,14 @@ export function PortalAccount() {
 
       {portal.canPickCustomer ? (
         <div className="portal-link-demo">
-          <h3>Portal link (demo)</h3>
+          <h3>Office note</h3>
           <p>
-            Bind this customer to the current signed-in user for portal-scoped
-            RLS demos. Local preview stores the pick in this browser.
+            You are previewing as staff. Invite and link customers from{" "}
+            <Link href="/support/portal" className="text-link">
+              Support → Customer portal
+            </Link>{" "}
+            or the customer record — not from this account page.
           </p>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() =>
-              linkPortalCustomerLocally(customer.id, workspace.userId)
-            }
-          >
-            Link {personName(customer)} to this session
-          </button>
         </div>
       ) : null}
     </section>

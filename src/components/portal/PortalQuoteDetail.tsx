@@ -3,11 +3,18 @@
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useState, useTransition, useSyncExternalStore } from "react";
-import { formatMoney } from "@/lib/invoices";
+import {
+  effectiveStatus as invoiceEffectiveStatus,
+  formatInvoiceNumber,
+  formatMoney,
+  invoiceTotalCents,
+  statusLabel as invoiceStatusLabel,
+} from "@/lib/invoices";
 import {
   findPortalQuote,
   getPortalContext,
   getServerPortalContext,
+  portalQuoteNextStep,
   portalRespondToQuote,
   subscribePortal,
 } from "@/lib/portal";
@@ -46,12 +53,13 @@ export function PortalQuoteDetail() {
   const currentQuote = quote;
   const status = effectiveStatus(currentQuote);
   const actionable = status === "sent" || status === "expired";
+  const next = portalQuoteNextStep(currentQuote, portal.invoices);
 
   function respond(accept: boolean) {
     startTransition(() => {
       void portalRespondToQuote(currentQuote, accept).then(() => {
-        setToast(accept ? "Quote approved" : "Quote declined");
-        window.setTimeout(() => setToast(null), 2200);
+        setToast(accept ? "Quote approved — see next steps below" : "Quote declined");
+        window.setTimeout(() => setToast(null), 2400);
       });
     });
   }
@@ -108,6 +116,67 @@ export function PortalQuoteDetail() {
             >
               Decline
             </button>
+          </div>
+        ) : null}
+      </section>
+
+      <section className={`portal-panel portal-next-step kind-${next.kind}`}>
+        <p className="section-kicker">Next step</p>
+        <h3>{next.title}</h3>
+        <p className="portal-lead">{next.body}</p>
+
+        {next.kind === "pay_invoice" && next.invoice ? (
+          <div className="portal-next-cta">
+            <div className="portal-next-invoice">
+              <strong>{formatInvoiceNumber(next.invoice.number)}</strong>
+              <span>
+                {invoiceStatusLabel(invoiceEffectiveStatus(next.invoice))} ·{" "}
+                {formatMoney(invoiceTotalCents(next.invoice))}
+              </span>
+            </div>
+            <Link
+              href={`/portal/invoices/${next.invoice.id}`}
+              className="btn btn-primary"
+            >
+              {invoiceEffectiveStatus(next.invoice) === "paid"
+                ? "View invoice"
+                : "Review & pay"}
+            </Link>
+          </div>
+        ) : null}
+
+        {next.kind === "open_invoices" ? (
+          <div className="portal-actions">
+            {next.invoice ? (
+              <Link
+                href={`/portal/invoices/${next.invoice.id}`}
+                className="btn btn-primary"
+              >
+                Open invoice
+              </Link>
+            ) : null}
+            <Link href="/portal/invoices" className="btn btn-ghost">
+              All invoices ({next.openInvoiceCount})
+            </Link>
+          </div>
+        ) : null}
+
+        {next.kind === "waiting_invoice" ? (
+          <div className="portal-actions">
+            <Link href="/portal/invoices" className="btn btn-ghost">
+              Check invoices
+            </Link>
+            <Link href="/portal/jobs" className="btn btn-ghost">
+              View jobs
+            </Link>
+          </div>
+        ) : null}
+
+        {next.kind === "declined" ? (
+          <div className="portal-actions">
+            <Link href="/portal/quotes" className="btn btn-ghost">
+              Back to quotes
+            </Link>
           </div>
         ) : null}
       </section>
