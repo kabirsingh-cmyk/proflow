@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { AccessDenied } from "@/components/auth/AccessDenied";
+import { SupportEnterBanner } from "@/components/support/SupportEnterBanner";
 import { DispatchModal } from "@/components/schedule/DispatchModal";
 import { IntentChooser } from "@/components/schedule/IntentChooser";
 import { QuickCreate } from "@/components/schedule/QuickCreate";
@@ -15,6 +16,7 @@ import {
 } from "@/lib/permissions";
 import { todayIsoDate } from "@/lib/schedule";
 import {
+  ensureWorkspace,
   getWorkspaceState,
   resetWorkspace,
   setDemoMembershipRole,
@@ -68,6 +70,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     pathname.startsWith("/signup") ||
     pathname.startsWith("/auth");
   const isPortalRoute = pathname.startsWith("/portal");
+  const isGodRoute = pathname.startsWith("/god");
+  const supportHint = searchParams.get("support");
 
   useEffect(() => {
     setNavOpen(false);
@@ -91,12 +95,21 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   }, [navOpen]);
 
   useEffect(() => {
-    if (workspace.ready && workspace.portalOnly && !isPortalRoute && !isAuthRoute) {
+    if (workspace.ready && workspace.portalOnly && !isPortalRoute && !isAuthRoute && !isGodRoute) {
       router.replace("/portal");
     }
-  }, [workspace.ready, workspace.portalOnly, isPortalRoute, isAuthRoute, router]);
+  }, [workspace.ready, workspace.portalOnly, isPortalRoute, isAuthRoute, isGodRoute, router]);
 
-  if (isAuthRoute || isPortalRoute) {
+  // After god "enter as", reload workspace onto the support org.
+  useEffect(() => {
+    if (!supportHint) return;
+    if (workspace.supportActive && workspace.orgId === supportHint) return;
+    void ensureWorkspace({ force: true, preferOrgId: supportHint }).then(() => {
+      router.replace("/");
+    });
+  }, [supportHint, workspace.supportActive, workspace.orgId, router]);
+
+  if (isAuthRoute || isPortalRoute || isGodRoute) {
     return <>{children}</>;
   }
 
@@ -495,9 +508,18 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className={`app-shell${navOpen ? " nav-open" : ""}`}>
+    <div
+      className={`app-shell${navOpen ? " nav-open" : ""}${workspace.supportActive ? " has-support-banner" : ""}`}
+    >
       <div className="atmosphere" aria-hidden="true" />
       <div className="grain" aria-hidden="true" />
+
+      {workspace.supportActive && workspace.orgName && workspace.orgSlug ? (
+        <SupportEnterBanner
+          orgName={workspace.orgName}
+          orgSlug={workspace.orgSlug}
+        />
+      ) : null}
 
       <aside className="sidebar sidebar-desktop">{sidebar}</aside>
 

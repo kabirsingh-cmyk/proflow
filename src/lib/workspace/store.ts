@@ -100,6 +100,8 @@ export type WorkspaceState = {
    * organization membership (customer-scoped RLS only).
    */
   portalOnly: boolean;
+  /** True when a platform operator support session is driving this org. */
+  supportActive: boolean;
   customers: Customer[];
   members: TeamMember[];
   crews: Crew[];
@@ -122,6 +124,7 @@ const EMPTY: WorkspaceState = {
   userEmail: null,
   membershipRole: null,
   portalOnly: false,
+  supportActive: false,
   customers: [],
   members: [],
   crews: [],
@@ -538,6 +541,10 @@ function attachRealtime(orgId: string) {
 }
 
 export type EnsureWorkspaceOptions = {
+  /** Drop cached workspace and boot again (support enter/exit). */
+  force?: boolean;
+  /** Prefer this org id when a support session is active. */
+  preferOrgId?: string | null;
   /** Prefer this join slug over localStorage / user metadata. */
   preferJoinSlug?: string | null;
   /** Prefer this invite token (creates membership with invite role). */
@@ -627,6 +634,7 @@ function activateLocalPreview(error: string | null = null) {
     // Local preview defaults to owner; demo screenshots can flip via setDemoMembershipRole.
     membershipRole: demoRole ?? "owner",
     portalOnly: false,
+    supportActive: false,
     customers: keep ? state.customers : DEFAULT_CUSTOMERS,
     members: keep ? state.members : DEFAULT_MEMBERS,
     crews: keep ? state.crews : DEFAULT_CREWS,
@@ -647,12 +655,23 @@ export async function ensureWorkspace(
     return state;
   }
 
+  if (options.force) {
+    if (realtimeChannel) {
+      void client().removeChannel(realtimeChannel);
+      realtimeChannel = null;
+    }
+    state = { ...EMPTY, loading: true };
+    bootPromise = null;
+  }
+
   if (
     state.ready &&
     state.orgId &&
     !options.requireJoin &&
     !options.preferJoinSlug &&
-    !options.preferInviteToken
+    !options.preferInviteToken &&
+    !options.force &&
+    !options.preferOrgId
   ) {
     return state;
   }
@@ -724,7 +743,22 @@ export async function ensureWorkspace(
         Boolean(inviteToken);
 
       let organizationId: string | null = null;
-      if (inviteToken) {
+      let supportActive = false;
+
+      // Platform support enter-as: prefer active support session org.
+      const { data: supportRows } = await sb.rpc("god_active_support_session");
+      const supportRow = Array.isArray(supportRows)
+        ? supportRows[0]
+        : supportRows;
+      if (supportRow?.organization_id) {
+        organizationId = String(supportRow.organization_id);
+        supportActive = true;
+      } else if (options.preferOrgId) {
+        // Hint from redirect (?support=) before RPC settles — still need session.
+        organizationId = options.preferOrgId;
+      }
+
+      if (!organizationId && inviteToken) {
         const { data: accepted, error: inviteError } = await sb.rpc(
           "accept_organization_invite",
           { invite_token: inviteToken },
@@ -741,7 +775,7 @@ export async function ensureWorkspace(
           }
           clearSignupMeta();
         }
-      } else if (joinSlug) {
+      } else if (!organizationId && joinSlug) {
         const { data: joined, error: joinError } = await sb.rpc(
           "join_organization",
           { org_slug: joinSlug },
@@ -804,6 +838,7 @@ export async function ensureWorkspace(
             userEmail: user.email ?? null,
             membershipRole: null,
             portalOnly: true,
+            supportActive: false,
             customers: domain.customers,
             members: [],
             crews: [],
@@ -863,19 +898,22 @@ export async function ensureWorkspace(
         };
       }
 
-      const membershipRole = await loadMembershipRole(organizationId, user.id);
+      const membershipRole = supportActive
+        ? "admin"
+        : await loadMembershipRole(organizationId, user.id);
 
       setState({
         ready: true,
         loading: false,
         error: null,
         orgId: organizationId,
-        orgName: domain.orgName,
-        orgSlug: domain.orgSlug,
+        orgName: domain.orgName || (supportRow?.org_name ? String(supportRow.org_name) : null),
+        orgSlug: domain.orgSlug || (supportRow?.org_slug ? String(supportRow.org_slug) : null),
         userId: user.id,
         userEmail: user.email ?? null,
         membershipRole,
         portalOnly: false,
+        supportActive,
         customers: domain.customers,
         members: domain.members,
         crews: domain.crews,
