@@ -253,6 +253,13 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           capability: "nav.activity",
           match: (path) => path.startsWith("/activity"),
         },
+        {
+          kind: "link",
+          href: "/insights",
+          label: "Insights",
+          capability: "nav.insights",
+          match: (path) => path.startsWith("/insights"),
+        },
       ],
     },
     {
@@ -350,7 +357,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                                   ? "Timesheets"
                                   : pathname.startsWith("/activity")
                                     ? "Activity"
-                                    : "Profile & settings";
+                                    : pathname.startsWith("/insights")
+                                      ? "Insights"
+                                      : "Profile & settings";
 
   const topbarChip = isHome
     ? can(role, "nav.dispatch")
@@ -390,7 +399,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                                   ? "Costing"
                                   : pathname.startsWith("/activity")
                                     ? "Flow"
-                                    : "Settings";
+                                    : pathname.startsWith("/insights")
+                                      ? "Metrics"
+                                      : "Settings";
 
   function renderItem(item: NavItem) {
     if (item.kind === "action") {
