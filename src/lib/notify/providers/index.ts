@@ -3,20 +3,33 @@ import { resendNotifyProvider } from "@/lib/notify/providers/resend";
 import { twilioNotifyProvider } from "@/lib/notify/providers/twilio";
 import type { NotifyProvider } from "@/lib/notify/providers/types";
 import type { NotifyChannel, NotifyProviderId } from "@/lib/notify/types";
+import { isResendKeyPresent } from "@/lib/resend/env";
 
 /**
  * Resolve the delivery provider for a channel.
- * v1 always uses mock unless NOTIFY_USE_LIVE=1 *and* the live provider is
- * configured — which still stubs out until Resend/Twilio PRs land.
+ *
+ * Email: live Resend whenever an API key is present (server). Browser always
+ * routes email through the Resend provider → `/api/notify/email`, which uses
+ * Resend when configured and mock only when the key is missing (local/demo).
+ * Never silently mock-succeeds when a Resend key is present.
+ *
+ * SMS: Twilio stays stubbed until a later PR; mock unless NOTIFY_USE_LIVE=1
+ * and Twilio env is complete.
  */
 export function resolveNotifyProvider(channel: NotifyChannel): NotifyProvider {
-  const forceLive = process.env.NOTIFY_USE_LIVE?.trim() === "1";
-  if (!forceLive) return mockNotifyProvider;
-
-  if (channel === "email" && resendNotifyProvider.configured) {
-    return resendNotifyProvider;
+  if (channel === "email") {
+    // Browser: always use the Resend provider so sends hit the API route.
+    if (typeof window !== "undefined") {
+      return resendNotifyProvider;
+    }
+    if (isResendKeyPresent()) {
+      return resendNotifyProvider;
+    }
+    return mockNotifyProvider;
   }
-  if (channel === "sms" && twilioNotifyProvider.configured) {
+
+  const forceLive = process.env.NOTIFY_USE_LIVE?.trim() === "1";
+  if (forceLive && twilioNotifyProvider.configured) {
     return twilioNotifyProvider;
   }
   return mockNotifyProvider;
@@ -26,11 +39,19 @@ export function notifyProviderStatus(): Record<
   NotifyProviderId,
   { configured: boolean; activeDefault: boolean }
 > {
+  const resendLive =
+    typeof window === "undefined" ? isResendKeyPresent() : false;
   return {
-    mock: { configured: true, activeDefault: true },
+    mock: {
+      configured: true,
+      activeDefault: !resendLive,
+    },
     resend: {
-      configured: resendNotifyProvider.configured,
-      activeDefault: false,
+      configured:
+        typeof window === "undefined"
+          ? resendNotifyProvider.configured
+          : false,
+      activeDefault: resendLive,
     },
     twilio: {
       configured: twilioNotifyProvider.configured,

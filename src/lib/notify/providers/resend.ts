@@ -1,14 +1,20 @@
 import type { NotifyMessage, NotifySendResult } from "@/lib/notify/types";
 import type { NotifyProvider } from "@/lib/notify/providers/types";
+import {
+  getResendConfigStatus,
+  isResendConfigured,
+  isResendKeyPresent,
+} from "@/lib/resend/env";
+import { sendResendEmail } from "@/lib/resend/send";
+
+export { isResendConfigured, isResendKeyPresent, getResendConfigStatus };
 
 /**
- * Resend email stub — not wired until RESEND_API_KEY is set and MVP notify
- * keys are approved. Always reports not_configured so the bus keeps using mock.
+ * Live Resend email provider.
+ * Browser calls go through `/api/notify/email` so the API key stays server-side.
+ * When the key is present but from-address is missing, returns a clear failure
+ * (never silent mock success).
  */
-export function isResendConfigured(): boolean {
-  return Boolean(process.env.RESEND_API_KEY?.trim());
-}
-
 export const resendNotifyProvider: NotifyProvider = {
   id: "resend",
   get configured() {
@@ -16,7 +22,48 @@ export const resendNotifyProvider: NotifyProvider = {
   },
 
   async send(message: NotifyMessage): Promise<NotifySendResult> {
-    if (!isResendConfigured()) {
+    if (typeof window !== "undefined") {
+      try {
+        const response = await fetch("/api/notify/email", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            kind: message.kind,
+            channel: message.channel,
+            to: message.to,
+            subject: message.subject,
+            body: message.body,
+            entityId: message.entityId,
+            customerId: message.customerId,
+            dedupeKey: message.dedupeKey,
+            meta: message.meta,
+          }),
+        });
+        const data = (await response.json()) as NotifySendResult & {
+          error?: string;
+        };
+        if (!response.ok && !data.reason) {
+          return {
+            ok: false,
+            provider: "resend",
+            reason: data.error || `HTTP ${response.status}`,
+          };
+        }
+        return {
+          ok: Boolean(data.ok),
+          provider: data.provider ?? "resend",
+          skipped: data.skipped,
+          reason: data.reason ?? data.error,
+          externalId: data.externalId,
+        };
+      } catch (error) {
+        const reason =
+          error instanceof Error ? error.message : "Resend request failed";
+        return { ok: false, provider: "resend", reason };
+      }
+    }
+
+    if (!isResendKeyPresent()) {
       return {
         ok: false,
         provider: "resend",
@@ -24,13 +71,30 @@ export const resendNotifyProvider: NotifyProvider = {
         reason: "provider_not_configured",
       };
     }
-    // Live Resend send lands in a later PR — refuse accidental live calls.
-    void message;
+
+    const result = await sendResendEmail({
+      to: message.to,
+      subject: message.subject,
+      text: message.body,
+      tags: [
+        { name: "kind", value: message.kind },
+        { name: "channel", value: message.channel },
+      ],
+    });
+
+    if (!result.ok) {
+      return {
+        ok: false,
+        provider: "resend",
+        skipped: result.reason === "provider_not_configured",
+        reason: result.reason || result.error || "provider_error",
+      };
+    }
+
     return {
-      ok: false,
+      ok: true,
       provider: "resend",
-      skipped: true,
-      reason: "provider_not_configured",
+      externalId: result.id,
     };
   },
 };

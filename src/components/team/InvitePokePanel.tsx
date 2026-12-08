@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { useNotifyProviderStatus } from "@/lib/notify/status-client";
 import {
   buildInviteMailto,
   copyTextToClipboard,
   formatShortDate,
   peekInviteLink,
   refreshInvite,
+  sendTeamInviteEmail,
   type TeamMember,
 } from "@/lib/team";
 import { getWorkspaceState } from "@/lib/workspace/store";
@@ -41,6 +43,8 @@ export function InvitePokePanel({
   const [hint, setHint] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const { resendReady, status: notifyStatus, loading: notifyLoading } =
+    useNotifyProviderStatus();
 
   function applyInviteMessage(message: string | null, hasUrl: boolean) {
     if (!message) {
@@ -138,6 +142,27 @@ export function InvitePokePanel({
     });
   }
 
+  function onSendEmail() {
+    if (!resendReady) {
+      flash(
+        notifyStatus.resend.keyPresent
+          ? "Resend key is set but RESEND_FROM_EMAIL is missing"
+          : "Resend is not configured — use Email poke for now",
+      );
+      return;
+    }
+    ensureLink((url) => {
+      startTransition(async () => {
+        const result = await sendTeamInviteEmail({
+          member,
+          inviteUrl: url,
+          orgName: getWorkspaceState().orgName,
+        });
+        flash(result.message);
+      });
+    });
+  }
+
   function onRefresh() {
     startTransition(async () => {
       const result = await refreshInvite(member.id);
@@ -172,8 +197,8 @@ export function InvitePokePanel({
           </h3>
           <p className="invite-poke-copy">
             {invitedLabel}
-            {roleHint}. Copy the link or open a mail draft. Live Resend FROM is
-            still pending.
+            {roleHint}. Copy the link, open a mail draft, or send via Resend when
+            configured.
           </p>
         </div>
       </div>
@@ -220,6 +245,26 @@ export function InvitePokePanel({
           onClick={onEmailPoke}
         >
           Email poke
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          disabled={
+            isPending ||
+            notifyLoading ||
+            !resendReady ||
+            !member.email.trim()
+          }
+          title={
+            resendReady
+              ? "Send invite via Resend"
+              : notifyStatus.resend.keyPresent
+                ? "Set RESEND_FROM_EMAIL to enable Send email"
+                : "Configure Resend to enable Send email"
+          }
+          onClick={onSendEmail}
+        >
+          {resendReady ? "Send email" : "Send email (Resend)"}
         </button>
         <button
           type="button"

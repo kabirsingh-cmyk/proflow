@@ -12,6 +12,7 @@ import {
   unlinkCustomerPortalAuthUser,
 } from "@/lib/portal-invite";
 import { displayName, type Customer } from "@/lib/customers";
+import { useNotifyProviderStatus } from "@/lib/notify/status-client";
 import { getSettingsSnapshot } from "@/lib/settings";
 import { getWorkspaceState } from "@/lib/workspace/store";
 
@@ -34,6 +35,8 @@ export function PortalInvitePanel({
   );
   const [copied, setCopied] = useState(false);
   const [pending, startTransition] = useTransition();
+  const { resendReady, status: notifyStatus, loading: notifyLoading } =
+    useNotifyProviderStatus();
   const workspace = getWorkspaceState();
   const settings = getSettingsSnapshot();
   const businessName =
@@ -92,6 +95,31 @@ export function PortalInvitePanel({
       }).then((result) => {
         if (result.mailtoHref) {
           window.location.href = result.mailtoHref;
+          const next = markPortalInviteDrafted(customer);
+          onCustomerChange?.(next);
+        }
+        flash(result.message);
+      });
+    });
+  }
+
+  function onSendEmail() {
+    if (!resendReady) {
+      flash(
+        notifyStatus.resend.keyPresent
+          ? "Resend key is set but RESEND_FROM_EMAIL is missing"
+          : "Resend is not configured — use Email draft for now",
+      );
+      return;
+    }
+    startTransition(() => {
+      void deliverPortalInvite({
+        channel: "email",
+        customer,
+        portalUrl: loginLink || portalLink,
+        businessName,
+      }).then((result) => {
+        if (result.ok) {
           const next = markPortalInviteDrafted(customer);
           onCustomerChange?.(next);
         }
@@ -245,10 +273,23 @@ export function PortalInvitePanel({
         <button
           type="button"
           className="btn btn-ghost"
-          disabled
-          title="Resend live send is next — not wired yet"
+          disabled={
+            pending ||
+            notifyLoading ||
+            !resendReady ||
+            !customer.email.trim() ||
+            !loginLink
+          }
+          title={
+            resendReady
+              ? "Send portal invite via Resend"
+              : notifyStatus.resend.keyPresent
+                ? "Set RESEND_FROM_EMAIL to enable Send email"
+                : "Configure Resend to enable Send email"
+          }
+          onClick={onSendEmail}
         >
-          Send email (soon)
+          {resendReady ? "Send email" : "Send email (Resend)"}
         </button>
       </div>
 
@@ -302,8 +343,10 @@ export function PortalInvitePanel({
         <Link href={`/portal?as=${customer.id}`} className="text-link">
           Preview as {displayName(customer)}
         </Link>
-        . Live Resend / Twilio portal invites are parked — this panel keeps the
-        hook ready.
+        .{" "}
+        {resendReady
+          ? "Send email uses live Resend. Twilio SMS invites stay parked."
+          : "Send email enables when Resend is configured. Twilio SMS invites stay parked."}
       </p>
     </div>
   );

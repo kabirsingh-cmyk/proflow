@@ -3,7 +3,9 @@
 export type NotifyEventKind =
   | "visit_reminder"
   | "en_route"
-  | "invoice_due";
+  | "invoice_due"
+  | "portal_invite"
+  | "team_invite";
 
 export type NotifyChannel = "email" | "sms";
 
@@ -15,6 +17,8 @@ export type NotifySkipReason =
   | "missing_recipient"
   | "already_sent"
   | "provider_not_configured"
+  | "missing_from_email"
+  | "provider_error"
   | "proflow_messages_off";
 
 export type NotifyMessage = {
@@ -68,6 +72,8 @@ export const NOTIFY_EVENT_LABELS: Record<NotifyEventKind, string> = {
   visit_reminder: "Visit reminder",
   en_route: "En route / on my way",
   invoice_due: "Invoice due",
+  portal_invite: "Portal invite",
+  team_invite: "Team invite poke",
 };
 
 export const DEFAULT_NOTIFY_TOGGLES: NotifyEventToggles = {

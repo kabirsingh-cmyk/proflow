@@ -1662,13 +1662,12 @@ function recordInviteActivity(
   };
 }
 
-/** Prefill a local mail draft — no Resend/Twilio; opens the admin's mail app. */
-export function buildInviteMailto(input: {
+export function buildInviteEmailContent(input: {
   toEmail: string;
   inviteUrl: string;
   inviteeName?: string;
   orgName?: string | null;
-}): string {
+}): { subject: string; body: string } {
   const org = (input.orgName || "Jobsflow").trim() || "Jobsflow";
   const first =
     input.inviteeName?.trim().split(/\s+/)[0] ||
@@ -1685,9 +1684,65 @@ export function buildInviteMailto(input: {
     "",
     "Sign up with this same email address. The link expires in 14 days.",
     "",
-    "— Jobsflow invite (copy link or mail draft until shop email send is configured)",
+    `— ${org}`,
   ].join("\n");
+  return { subject, body };
+}
+
+/** Prefill a local mail draft — opens the admin's mail app. */
+export function buildInviteMailto(input: {
+  toEmail: string;
+  inviteUrl: string;
+  inviteeName?: string;
+  orgName?: string | null;
+}): string {
+  const { subject, body } = buildInviteEmailContent(input);
   return `mailto:${encodeURIComponent(input.toEmail.trim())}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+/** Live Resend send for pending team invites (office poke). */
+export async function sendTeamInviteEmail(input: {
+  member: TeamMember;
+  inviteUrl: string;
+  orgName?: string | null;
+}): Promise<{ ok: boolean; message: string }> {
+  const toEmail = input.member.email.trim();
+  if (!toEmail) {
+    return { ok: false, message: "Invitee needs an email address" };
+  }
+  const content = buildInviteEmailContent({
+    toEmail,
+    inviteUrl: input.inviteUrl,
+    inviteeName: input.member.fullName,
+    orgName: input.orgName,
+  });
+  const { emitNotify } = await import("@/lib/notify/bus");
+  const result = await emitNotify({
+    kind: "team_invite",
+    channel: "email",
+    to: toEmail,
+    subject: content.subject,
+    body: content.body,
+    entityId: input.member.id,
+    customerId: null,
+    dedupeKey: `team_invite:${input.member.id}:${Date.now().toString(36)}`,
+    force: true,
+    meta: { inviteUrl: input.inviteUrl },
+  });
+  if (result.ok) {
+    const via =
+      result.provider === "resend" ? "Resend" : "demo mock (no Resend key)";
+    return { ok: true, message: `Invite emailed via ${via}` };
+  }
+  return {
+    ok: false,
+    message:
+      result.reason === "missing_from_email"
+        ? "Resend key is set but RESEND_FROM_EMAIL is missing"
+        : result.reason === "proflow_messages_off"
+          ? "Turn on customer messages in Business settings to send"
+          : result.reason || "Could not send invite email",
+  };
 }
 
 export async function copyTextToClipboard(text: string): Promise<boolean> {

@@ -64,14 +64,14 @@ Paste in the Render Dashboard (never commit):
 
 See [`workers/README.md`](./workers/README.md).
 
-Notify bus (visit reminder / en route / invoice due) ships with a **mock/console**
-provider — see Profile → Business → Transactional notify. Resend + Twilio stay
-stubbed until keys land (`RESEND_API_KEY`, `TWILIO_*`; live path gated by
-`NOTIFY_USE_LIVE=1`).
+Notify bus (visit reminder / en route / invoice due / portal + team invite email)
+uses **live Resend** when `RESEND_API_KEY` + `RESEND_FROM_EMAIL` are set — see
+Profile → Business → Transactional notify. Without a key, email falls back to
+mock/console (local/demo). Twilio SMS stays stubbed (`TWILIO_*`).
 
 **Flow automation bus** (distinct from notify): named job/quote/invoice/assessment
 events with a durable verified-write log — office UI at `/activity`. Postgres table
 `flow_events`. No Resend/Twilio/QBO/Stripe on this path.
 
-Deferred: live Resend/Twilio sends, OpenRouter, Xero/Sage.
+Deferred: live Twilio SMS, OpenRouter, Xero/Sage.
 En route ETA: tech browser geolocation → Routes (~45s while visible).
