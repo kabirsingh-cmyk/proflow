@@ -31,6 +31,7 @@ export type Capability =
   | "nav.sales"
   | "nav.invoices"
   | "nav.inventory"
+  | "nav.expenses"
   | "nav.parts"
   | "nav.checklists"
   | "nav.priceBook"
@@ -53,6 +54,7 @@ export type Capability =
   | "action.completeVisitInvoice"
   | "action.createJobs"
   | "action.inventoryWarehouse"
+  | "action.expensesManage"
   | "action.approveTimesheets"
   | "action.viewJobMargins";
 
@@ -66,6 +68,7 @@ const ALL: Capability[] = [
   "nav.sales",
   "nav.invoices",
   "nav.inventory",
+  "nav.expenses",
   "nav.parts",
   "nav.checklists",
   "nav.priceBook",
@@ -88,6 +91,7 @@ const ALL: Capability[] = [
   "action.completeVisitInvoice",
   "action.createJobs",
   "action.inventoryWarehouse",
+  "action.expensesManage",
   "action.approveTimesheets",
   "action.viewJobMargins",
 ];
@@ -99,6 +103,7 @@ const TECH_CAPS: Capability[] = [
   "nav.parts",
   "nav.checklists",
   "nav.inventory",
+  "nav.expenses",
   "nav.timesheets",
   "nav.customers",
   "nav.help",
@@ -176,6 +181,7 @@ export function capabilityForPath(pathname: string): Capability | null {
   if (pathname.startsWith("/sales")) return "nav.sales";
   if (pathname.startsWith("/invoices")) return "nav.invoices";
   if (pathname.startsWith("/inventory")) return "nav.inventory";
+  if (pathname.startsWith("/expenses")) return "nav.expenses";
   if (pathname.startsWith("/parts-requests")) return "nav.parts";
   if (pathname.startsWith("/checklists")) return "nav.checklists";
   if (pathname.startsWith("/price-book")) return "nav.priceBook";
@@ -274,6 +280,16 @@ export function deniedCopy(capability: Capability): {
       return {
         title: "Warehouse is office-only",
         body: "Receive, counts, and fulfill stay with the shop. Techs consume from their truck.",
+      };
+    case "nav.expenses":
+      return {
+        title: "Expenses are locked",
+        body: "Receipt capture stays with field and office roles that can open Expenses.",
+      };
+    case "action.expensesManage":
+      return {
+        title: "Expense admin is office-only",
+        body: "Voiding and QuickBooks stub actions stay with office and owners.",
       };
     default:
       return {

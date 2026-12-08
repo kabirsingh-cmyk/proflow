@@ -9,9 +9,12 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@google-cloud/documentai": "^10.4.0",
     "@supabase/ssr": "^0.8.0",
     "@supabase/supabase-js": "^2.89.0",
+    "@vercel/oidc": "^5.0.2",
     "@yudiel/react-qr-scanner": "^2.6.0",
+    "google-auth-library": "^11.4.0",
     "marked": "^18.4.0",
     "next": "16.4.6",
     "react": "19.3.0",
