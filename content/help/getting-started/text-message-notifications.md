@@ -1,10 +1,10 @@
 # Text message notifications
 
-> Choose which text messages Proflow sends you and change your preference at any time
+> Choose which text messages Jobsflow sends you and change your preference at any time
 
 ## Why this matters
 
-Proflow can text you about your business — a customer paid an invoice, a quote was accepted, something needs your attention — as well as send occasional product news. This page explains how you opt in, what each kind of message covers, and how to change your mind later.
+Jobsflow can text you about your business — a customer paid an invoice, a quote was accepted, something needs your attention — as well as send occasional product news. This page explains how you opt in, what each kind of message covers, and how to change your mind later.
 
 > [!NOTE]
 >
@@ -13,17 +13,17 @@ Proflow can text you about your business — a customer paid an invoice, a quote
 ## The two kinds of text messages
 
 * **Transactional messages** — account updates, customer care messages, and service notifications. These are the day-to-day texts about your business.
-* **Marketing messages** — promotional offers and product news from Proflow.
+* **Marketing messages** — promotional offers and product news from Jobsflow.
 
 > [!NOTE]
 >
-> **Consent is never a condition of service.** You can use every part of Proflow without agreeing to receive text messages, and you can turn texts off at any time.
+> **Consent is never a condition of service.** You can use every part of Jobsflow without agreeing to receive text messages, and you can turn texts off at any time.
 
-Standard message and data rates may apply, and message frequency varies. Reply **HELP** for help or **STOP** to unsubscribe from any Proflow text.
+Standard message and data rates may apply, and message frequency varies. Reply **HELP** for help or **STOP** to unsubscribe from any Jobsflow text.
 
 ### Turning texts off (or back on) by replying
 
-Reply **STOP** to a Proflow text and you're unsubscribed for good — Proflow stops sending you its automated texts, and the **SMS notifications** toggle on your profile switches off to match (see [Changing your preference later](#changing-your-preference-later)). **STOPALL**, **UNSUBSCRIBE**, **CANCEL**, **END** and **QUIT** work the same way.
+Reply **STOP** to a Jobsflow text and you're unsubscribed for good — Jobsflow stops sending you its automated texts, and the **SMS notifications** toggle on your profile switches off to match (see [Changing your preference later](#changing-your-preference-later)). **STOPALL**, **UNSUBSCRIBE**, **CANCEL**, **END** and **QUIT** work the same way.
 
 Changed your mind? Reply **START** (or **UNSTOP**) and you're subscribed again — the toggle switches back on.
 
@@ -37,7 +37,7 @@ How you're asked depends on which signup page you used.
 
 ### Standard signup
 
-If you created your account from the normal signup page, **Step 1 of 2 — Set up your account** shows a short disclosure below the form. It explains that by submitting your contact information you agree that Proflow or its representatives may contact you by email, phone, or SMS, including for marketing purposes and by automatic dialing systems, and that consent is not a condition of service.
+If you created your account from the normal signup page, **Step 1 of 2 — Set up your account** shows a short disclosure below the form. It explains that by submitting your contact information you agree that Jobsflow or its representatives may contact you by email, phone, or SMS, including for marketing purposes and by automatic dialing systems, and that consent is not a condition of service.
 
 Your **Phone number** is required on this version of the form, and tapping **Continue** opts you in to text messages automatically.
 
@@ -47,7 +47,7 @@ You can turn texts off straight away from your Profile page — see [Changing yo
 
 ### Pro signup link
 
-If you created your account through a Proflow pro signup link (the signup page at **/register-pro**), the signup screen itself looks the same — email, password, and **Create my free account**, plus **Sign up with Google** when it's available — but the onboarding step that follows asks for your consent **explicitly** instead of assuming it.
+If you created your account through a Jobsflow pro signup link (the signup page at **/register-pro**), the signup screen itself looks the same — email, password, and **Create my free account**, plus **Sign up with Google** when it's available — but the onboarding step that follows asks for your consent **explicitly** instead of assuming it.
 
 ![The pro signup page](https://mintcdn.com/lawnstarter/8vMzP9f4BoGFAtj-/images/proflow/register-pro/01-register-pro-page.png?fit=max&auto=format&n=8vMzP9f4BoGFAtj-&q=85&s=10d895f4d80382c87b42fd43db4b5ff9)
 
@@ -57,8 +57,8 @@ If you created your account through a Proflow pro signup link (the signup page a
 
 On **Step 1 of 2 — Set up your account** you'll see two separate checkboxes, both **unchecked** by default:
 
-* *"Yes, I want to receive marketing text messages from Proflow at the number provided, including promotional offers and product news."*
-* *"Yes, I want to receive transactional text messages from Proflow at the number provided, including account updates, customer care messages, and service notifications."*
+* *"Yes, I want to receive marketing text messages from Jobsflow at the number provided, including promotional offers and product news."*
+* *"Yes, I want to receive transactional text messages from Jobsflow at the number provided, including account updates, customer care messages, and service notifications."*
 
 Below them is the full disclaimer, with links to the **Privacy Policy** and **Terms of Service**.
 
@@ -94,7 +94,7 @@ Open the navigation drawer and select **My Profile** in the footer at the bottom
 
 **2. Find Notification Preferences**
 
-Scroll to the **Notification Preferences** card. It's headed *"Manage how you receive notifications from Proflow."*
+Scroll to the **Notification Preferences** card. It's headed *"Manage how you receive notifications from Jobsflow."*
 
 ![Notification Preferences with SMS notifications on](https://mintcdn.com/lawnstarter/uw2Ao3WofAmfou8v/images/proflow/sms-consent/05-settings-on-initial.png?fit=max&auto=format&n=uw2Ao3WofAmfou8v&q=85&s=148c6c1261a84e7e83b894d7dc0a3123)
 

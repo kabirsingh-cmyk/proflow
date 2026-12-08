@@ -1,12 +1,12 @@
 # Exploring a demo account
 
-> Try a fully-loaded sample Proflow account before you add your own work
+> Try a fully-loaded sample Jobsflow account before you add your own work
 
 ## Overview
 
-A brand-new Proflow account starts empty — no customers, no jobs, nothing on the calendar — which makes it hard to picture how the app looks once your business is running in it.
+A brand-new Jobsflow account starts empty — no customers, no jobs, nothing on the calendar — which makes it hard to picture how the app looks once your business is running in it.
 
-The **demo account** solves that. It's a complete, ready-made Proflow business you can click around in: real-looking customers, jobs on the calendar, invoices, quotes, and completed checklists, all seeded for your line of work. Nothing you tap in the demo touches your own account.
+The **demo account** solves that. It's a complete, ready-made Jobsflow business you can click around in: real-looking customers, jobs on the calendar, invoices, quotes, and completed checklists, all seeded for your line of work. Nothing you tap in the demo touches your own account.
 
 ![The Explore a demo account row on Home](https://mintcdn.com/lawnstarter/u1jtQJqMM1-g7ZX1/images/proflow/demo-entry/01-dashboard-card.png?fit=max&auto=format&n=u1jtQJqMM1-g7ZX1&q=85&s=17f56da664586dbfd7de7855e7a999d5)
 
@@ -16,7 +16,7 @@ The **demo account** solves that. It's a complete, ready-made Proflow business y
 
 ## Ways in
 
-Proflow offers the demo in a few places — use whichever is closest to hand:
+Jobsflow offers the demo in a few places — use whichever is closest to hand:
 
 * **The Explore a demo account row on Home** — a brand-new account sees an **Explore a demo account** section just below the Get started checklist, with one row reading *See customers, jobs, and routes filled in.* This row is for getting your bearings: it leaves Home once you add your first customer or schedule your first visit, and doesn't come back. See [Home](/help/getting-started/homebase#explore-a-demo-account).
 * **The Tour a demo item in the navigation menu** — tap **Help** at the bottom of the menu and it's in the **Help** sheet, below **Support**. It stays available no matter how big your customer book gets, so you can always drop into the demo to try something out.
@@ -34,11 +34,11 @@ Whichever you use, you land in the demo already signed in — there's nothing to
 
 ## Picking your trade
 
-If more than one of the trades you told Proflow about during [onboarding](/help/getting-started/onboarding) has its own sample account, Proflow first asks **Which industry?** — *Pick the trade you want to explore. We'll launch a demo seeded for it.* Tap the trade you want and Proflow opens a demo built for it, or tap **Cancel** to stay where you are.
+If more than one of the trades you told Jobsflow about during [onboarding](/help/getting-started/onboarding) has its own sample account, Jobsflow first asks **Which industry?** — *Pick the trade you want to explore. We'll launch a demo seeded for it.* Tap the trade you want and Jobsflow opens a demo built for it, or tap **Cancel** to stay where you are.
 
 ![Choosing which industry demo to open](https://mintcdn.com/lawnstarter/J4UFJR3vk3eZo_77/images/proflow/demo-entry/02-industry-picker.png?fit=max&auto=format&n=J4UFJR3vk3eZo_77&q=85&s=f84b60874bde936f1765d5298c263d3f)
 
-Today **Pool & Spa Service**, **Lawn Care**, and **Handyman** have their own sample accounts. If you only do one kind of work — or your trade doesn't have its own sample account yet — Proflow skips the question and opens a general home-services demo instead.
+The primary seeded demo world is **Edwards Commercial HVAC** (owner **Greg Edwards**) — commercial rooftop units, VAV, chillers, and property-manager accounts. Older trade pickers that still mention **Pool & Spa Service**, **Lawn Care**, or **Handyman** open the same commercial HVAC sample until more vertical demos ship. If you only do one kind of work — or your trade doesn't have its own sample account yet — Jobsflow skips the question and opens that HVAC demo.
 
 > [!NOTE]
 >
@@ -63,7 +63,7 @@ Tapping **Explore a demo account** on Home brings the **Which industry?** sheet 
 
 > [!NOTE]
 >
-> The empty-screen **Tour demo** cards are the one exception: they never ask, because they're built to be a single tap onto the screen you were already looking at. If you do one trade they open that trade's demo; if you do more than one, Proflow picks one for you.
+> The empty-screen **Tour demo** cards are the one exception: they never ask, because they're built to be a single tap onto the screen you were already looking at. If you do one trade they open that trade's demo; if you do more than one, Jobsflow picks one for you.
 
 ### Trying a different trade
 
@@ -79,15 +79,15 @@ Tap the trade you want to look at, or **Cancel** to stay where you are.
 
 **3. Wait a moment while the demo opens**
 
-If you picked a trade, it swaps to a spinner reading **Opening demo…**; if you tapped the Home row directly, the row dims while Proflow hands you over to the sandbox. It's a full page change, so give it a couple of seconds — there's no need to tap again.
+If you picked a trade, it swaps to a spinner reading **Opening demo…**; if you tapped the Home row directly, the row dims while Jobsflow hands you over to the sandbox. It's a full page change, so give it a couple of seconds — there's no need to tap again.
 
 **4. Look around**
 
-The demo opens as a full Proflow account. Browse the schedule, open a customer, look at an invoice — nothing is off limits.
+The demo opens as a full Jobsflow account. Browse the schedule, open a customer, look at an invoice — nothing is off limits.
 
 **5. Come back with the banner**
 
-An orange bar sits at the top of every demo screen. Tap **Return to my account** to go back to your real Proflow.
+An orange bar sits at the top of every demo screen. Tap **Return to my account** to go back to your real Jobsflow.
 
 ## Tour demo from an empty screen
 
@@ -111,7 +111,7 @@ Tapping **Tour demo** drops you straight onto that part of the demo, so you land
 
 ## What's inside the demo
 
-Each demo account is a busy business already in full swing, so you can see what every part of Proflow looks like with real work flowing through it:
+Each demo account is a busy business already in full swing, so you can see what every part of Jobsflow looks like with real work flowing through it:
 
 * **A staffed team** — an owner, a manager, and crew members, split across two [crews](/help/getting-started/adding-crews) with their own start and end locations
 
@@ -143,30 +143,30 @@ Because it's a working account rather than a guided tour, you can also *do* thin
 
 ## Finding your way back
 
-The demo looks and behaves exactly like your own Proflow, so an orange bar with a small flask icon stays pinned to the top of every screen while you're in it:
+The demo looks and behaves exactly like your own Jobsflow, so an orange bar with a small flask icon stays pinned to the top of every screen while you're in it:
 
 > 🧪 You are currently viewing a demo — experiment here without making changes to your own account. **Return to my account →**
 
 On a phone the same bar shortens to **Viewing a demo**, to fit the narrower screen — the **Return to my account** link is still on the right.
 
-That bar can't be dismissed, so you always know which account you're looking at. Tap **Return to my account** to go back to your real Proflow whenever you're done — the link shows a spinner reading **Leaving demo…** while the switch happens, so one tap is enough.
+That bar can't be dismissed, so you always know which account you're looking at. Tap **Return to my account** to go back to your real Jobsflow whenever you're done — the link shows a spinner reading **Leaving demo…** while the switch happens, so one tap is enough.
 
-There's no separate login for the demo — you always enter it from your own account. If your demo session ends (or you open a demo link without going through Proflow first), you're sent straight back to your real Proflow rather than to a demo sign-in screen.
+There's no separate login for the demo — you always enter it from your own account. If your demo session ends (or you open a demo link without going through Jobsflow first), you're sent straight back to your real Jobsflow rather than to a demo sign-in screen.
 
-If the Proflow team sends you a link to the demo by email, opening it works the same way: it drops you into the sandbox, asking you to sign in to your own Proflow first if you aren't already.
+If the Jobsflow team sends you a link to the demo by email, opening it works the same way: it drops you into the sandbox, asking you to sign in to your own Jobsflow first if you aren't already.
 
 > [!NOTE]
 >
-> Don't bookmark the demo's web address itself. Each trip into the demo uses a fresh, short-lived handoff, so a saved demo address goes stale within a few minutes and shows the "temporarily unavailable" page below. Bookmark your own Proflow instead and enter the demo from the Home row or the menu each time.
+> Don't bookmark the demo's web address itself. Each trip into the demo uses a fresh, short-lived handoff, so a saved demo address goes stale within a few minutes and shows the "temporarily unavailable" page below. Bookmark your own Jobsflow instead and enter the demo from the Home row or the menu each time.
 
 ## If the demo doesn't open
 
-Occasionally the demo can't let you in — most often because the [nightly rebuild](#whats-different-in-the-demo) is still finishing, or because you opened an old demo address instead of entering from your own Proflow. Rather than an error page, you get a plain message:
+Occasionally the demo can't let you in — most often because the [nightly rebuild](#whats-different-in-the-demo) is still finishing, or because you opened an old demo address instead of entering from your own Jobsflow. Rather than an error page, you get a plain message:
 
 > **The demo is temporarily unavailable**
 > We couldn't open the demo right now. Please try again in a few minutes.
 
-A **Back to Proflow** button takes you straight back to your own account.
+A **Back to Jobsflow** button takes you straight back to your own account.
 
 Nothing is wrong with your account when this happens, and there's nothing to fix on your end — wait a couple of minutes and open the demo again from Home or the navigation menu. If it still won't open after a few tries, [contact support](/help/support/contact-support).
 
@@ -174,12 +174,12 @@ Nothing is wrong with your account when this happens, and there's nothing to fix
 
 The demo is deliberately sealed off so nothing you do there reaches the real world:
 
-* **Nobody gets contacted.** Proflow doesn't send any email from the demo, and the automated [text-message notifications](/help/getting-started/text-message-notifications) are switched off there, so a sample customer never receives an invoice, a quote, or a reminder.
+* **Nobody gets contacted.** Jobsflow doesn't send any email from the demo, and the automated [text-message notifications](/help/getting-started/text-message-notifications) are switched off there, so a sample customer never receives an invoice, a quote, or a reminder.
 * **No real money moves.** Live card payments are turned off, so the customer payment screens in the demo show the [payment app](/help/billing/payment-apps) options instead of card entry — and because the tip prompt rides along with card payment, those screens don't ask for a tip either. No charge, refund, or payout can happen from the demo. (The *history* still shows card payments and tips already taken — those are sample records, not live transactions.)
 * **Marketplace accounts can't be linked.** Tapping **Connect** on an [Integrations](/help/marketplace/connecting-accounts) card in the demo leads to a "page not found" instead of the marketplace sign-in, so no real LawnStarter, Lawn Love, or Home Gnome account can be linked or unlinked from the sandbox.
 * **The account itself can't be deleted.** The options to delete the business or the user account are hidden inside the demo, so the sample world stays available for the next visit.
-* **Your email address is locked.** On **My Profile** inside the demo, the **Email** field is read-only and a line below it reads *Your email address can't be changed in the demo environment.* That address is what ties the sample account back to your real Proflow, so changing it would break the link between the two. Everything else on the profile — your name, your photo, your password, your [maps app preference](/help/getting-started/maps-preference) — is still yours to edit, though like everything else in the demo those edits are wiped overnight.
-* **The prompts about *your* account step aside.** Anything that belongs to your real Proflow is hidden while you're inside the demo, so nothing points you back out of the sample world by accident. That means none of the demo invitations (you're already in it) — no **Explore a demo account** row, **Tour a demo** menu item, or empty-screen card — no **Schedule a call** in the **Help** group, and no **Talk to Us** card on Home, since those reach the Proflow team about your real account. They're all waiting for you the moment you tap **Return to my account**.
+* **Your email address is locked.** On **My Profile** inside the demo, the **Email** field is read-only and a line below it reads *Your email address can't be changed in the demo environment.* That address is what ties the sample account back to your real Jobsflow, so changing it would break the link between the two. Everything else on the profile — your name, your photo, your password, your [maps app preference](/help/getting-started/maps-preference) — is still yours to edit, though like everything else in the demo those edits are wiped overnight.
+* **The prompts about *your* account step aside.** Anything that belongs to your real Jobsflow is hidden while you're inside the demo, so nothing points you back out of the sample world by accident. That means none of the demo invitations (you're already in it) — no **Explore a demo account** row, **Tour a demo** menu item, or empty-screen card — no **Schedule a call** in the **Help** group, and no **Talk to Us** card on Home, since those reach the Jobsflow team about your real account. They're all waiting for you the moment you tap **Return to my account**.
 * **Everything resets overnight.** The demo world is wiped and rebuilt from scratch every night (around 3am Central), so any mess you make disappears — and the next time you visit, it's a fresh, tidy business again.
 
 > [!WARNING]
@@ -190,4 +190,4 @@ The demo is deliberately sealed off so nothing you do there reaches the real wor
 
 * [Home](/help/getting-started/homebase) — your own daily dashboard
 * [Your first customer](/help/getting-started/your-first-customer) — start building your real book
-* [Getting around Proflow](/help/getting-started/navigation) — a full tour of the navigation
+* [Getting around Jobsflow](/help/getting-started/navigation) — a full tour of the navigation

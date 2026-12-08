@@ -4,7 +4,7 @@
 
 ## What payment terms do
 
-Payment terms set the **due date** on every invoice you send. When you send an invoice, Proflow counts forward from the send date by the number of days you've chosen and stamps that as the due date. The due date is what decides when an invoice counts as **Overdue** on your [Money](/help/billing/money-overview) page.
+Payment terms set the **due date** on every invoice you send. When you send an invoice, Jobsflow counts forward from the send date by the number of days you've chosen and stamps that as the due date. The due date is what decides when an invoice counts as **Overdue** on your [Money](/help/billing/money-overview) page.
 
 You choose one **default** for the whole business, and you can give any customer their own terms — a commercial account on **Net 30**, say, while everyone else stays on **Net 7**. See [Terms for one customer](#terms-for-one-customer).
 
@@ -42,7 +42,7 @@ Click **Save** when you're done. An *Invoice settings updated.* confirmation app
 
 If none of the presets match how you bill, pick **Custom** from the dropdown. A **Custom due days** field appears underneath — type the number of days after sending that the invoice should be due (for example `45`), then click **Save**.
 
-Custom terms must be between **1 and 180 days**. Leave the field blank or enter a number outside that range and Proflow shows an error under the field instead of saving.
+Custom terms must be between **1 and 180 days**. Leave the field blank or enter a number outside that range and Jobsflow shows an error under the field instead of saving.
 
 > [!NOTE]
 >
@@ -68,7 +68,7 @@ A customer on **Same as my default** follows your business default, including wh
 
 ## Next invoice number
 
-Switching to Proflow from another invoicing tool? You can pick up where your old numbering left off, so your first Proflow invoice doesn't start over at #00001.
+Switching to Jobsflow from another invoicing tool? You can pick up where your old numbering left off, so your first Jobsflow invoice doesn't start over at #00001.
 
 **1. Find the Next invoice number row**
 
@@ -88,7 +88,7 @@ The next invoice you send takes that number, and the ones after it count up from
 
 ![What sending locks names the next invoice number](https://mintcdn.com/lawnstarter/G2sFgBUUvh4EGpBO/images/proflow/invoice-numbering/04-send-locks-430.png?fit=max&auto=format&n=G2sFgBUUvh4EGpBO&q=85&s=f7eaae8f4e77c15e5b75d11313188443)
 
-You can move the number **up** as far as you like — skipping numbers is fine. You can't move it **below** an invoice you've already sent, so no two invoices ever share a number. If you try, Proflow doesn't save the number and explains under the field — for example *Has to be above #00318, your highest invoice so far.*
+You can move the number **up** as far as you like — skipping numbers is fine. You can't move it **below** an invoice you've already sent, so no two invoices ever share a number. If you try, Jobsflow doesn't save the number and explains under the field — for example *Has to be above #00318, your highest invoice so far.*
 
 ![The number refused because it's below an invoice already sent](https://mintcdn.com/lawnstarter/Wlfs0J4rsCbhnHZ8/images/proflow/invoice-numbering/02-refused-430.png?fit=max&auto=format&n=Wlfs0J4rsCbhnHZ8&q=85&s=facd35b5c523d11529263ececead8ddb)
 
@@ -98,7 +98,7 @@ You can move the number **up** as far as you like — skipping numbers is fine. 
 
 ## Automatic late fee
 
-Proflow can add a late fee to an invoice that's still unpaid after its due date. You choose the percentage and how many days of grace to give. Proflow adds the fee once, and the customer is told ahead of time on the invoice itself.
+Jobsflow can add a late fee to an invoice that's still unpaid after its due date. You choose the percentage and how many days of grace to give. Jobsflow adds the fee once, and the customer is told ahead of time on the invoice itself.
 
 ### Setting up your late fee
 
@@ -129,13 +129,13 @@ Click **Save**. The *Invoice settings updated.* confirmation appears. To stop ch
 
 An unpaid invoice that was sent under a late-fee rule shows a notice under its totals, on your copy and on the customer's copy (online, printed and emailed). For example: *A late fee of 8% applies after Oct 14.* The date is the last day the customer can pay without the fee.
 
-The notice only appears when Proflow will actually charge the fee. It's left off a draft, a paid or archived invoice, a LawnStarter marketplace customer's invoice, and any invoice once its late fee has been added. It's also left off while you've [turned off invoicing](/help/billing/how-billing-works#turn-off-invoicing), and when the fee day fell while invoicing was off — so your customer is never warned about a fee that won't come.
+The notice only appears when Jobsflow will actually charge the fee. It's left off a draft, a paid or archived invoice, a LawnStarter marketplace customer's invoice, and any invoice once its late fee has been added. It's also left off while you've [turned off invoicing](/help/billing/how-billing-works#turn-off-invoicing), and when the fee day fell while invoicing was off — so your customer is never warned about a fee that won't come.
 
 ![The late fee notice under the invoice totals](https://mintcdn.com/lawnstarter/U1abhTI3p2kJIgao/images/proflow/late-fee/02-record-notice.png?fit=max&auto=format&n=U1abhTI3p2kJIgao&q=85&s=6b4e2743b0f44a9da2333e4192fd1445)
 
 ### When the fee is added
 
-Every morning, Proflow checks your unpaid invoices. When an invoice is more than the number of grace days past its due date, Proflow:
+Every morning, Jobsflow checks your unpaid invoices. When an invoice is more than the number of grace days past its due date, Jobsflow:
 
 1. Creates **one** charge, called something like **Late fee (8%)**. The fee is the percentage of that invoice's **own** charges still unpaid, so a partly paid invoice is only charged on what's left.
 2. Puts the fee in the customer's [Ready to Invoice](/help/billing/customer-balances#ready-to-invoice) list. The overdue invoice itself doesn't change — its total stays the same and nothing is re-sent to the customer.
@@ -154,7 +154,7 @@ The next time you tap **Create invoice** for that customer, the fee goes on the 
 
 > [!NOTE]
 >
-> A late fee is only ever created **once** for an invoice. It's never added for a draft, a paid invoice, an archived invoice, or a LawnStarter marketplace customer's invoice — nor while invoicing is turned off, or for a fee day that fell while it was off. To waive a fee, delete it from Ready to Invoice (or from the draft it's on) like any other charge. Proflow won't add it again.
+> A late fee is only ever created **once** for an invoice. It's never added for a draft, a paid invoice, an archived invoice, or a LawnStarter marketplace customer's invoice — nor while invoicing is turned off, or for a fee day that fell while it was off. To waive a fee, delete it from Ready to Invoice (or from the draft it's on) like any other charge. Jobsflow won't add it again.
 
 ### A late fee is never charged on another late fee
 

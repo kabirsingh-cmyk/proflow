@@ -6,7 +6,7 @@
 
 An overdue job is a visit that's still sitting there **scheduled** after its day is over — never completed, cancelled or rescheduled. This can happen when a crew couldn't make it, a customer cancelled last-minute, or an appointment was created but never resolved.
 
-Proflow flags these automatically so nothing slips through the cracks.
+Jobsflow flags these automatically so nothing slips through the cracks.
 
 > [!NOTE]
 >
@@ -122,7 +122,7 @@ After you resolve a job the list updates itself. Once every overdue job is dealt
 
 * **Check Home daily** — The Action needed section is the fastest way to spot overdue jobs before they pile up
 * **Reschedule promptly** — Rescheduling keeps the job active and ensures customers get the service they've signed up for
-* **Cancel when appropriate** — If a customer cancelled verbally, record the cancellation in Proflow to keep your schedule accurate
+* **Cancel when appropriate** — If a customer cancelled verbally, record the cancellation in Jobsflow to keep your schedule accurate
 * **Use the search** — If you have a long list, search by customer name to quickly find a specific job
 
 ## Next steps

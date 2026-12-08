@@ -193,13 +193,13 @@ Every stop card carries a **Text on my way** button, and so does the top of a vi
 The sheet is headed **On my way** — *We drafted this. Send when you're ready.* — and holds:
 
 * The customer's name, so you can see who it's going to
-* The message itself, in a box you can edit before sending. Proflow drafts *"Hi \[first name], on my way."* unless you've saved your own wording for this property
+* The message itself, in a box you can edit before sending. Jobsflow drafts *"Hi \[first name], on my way."* unless you've saved your own wording for this property
 * **Save this message for \[address]** — a switch that remembers what's in the box for this property
-* **Send text** or **Send SMS**, depending on your account. **Send text** sends the message from Proflow's own number, led by your business name; **Send SMS** hands the text to your phone's messaging app with the number and message filled in. See [Texting your customers](/help/customers/texting-customers). **Copy** puts the message on your clipboard instead — handy on a computer, and it's what you get if the customer has no phone number on file. **Not now** closes the sheet
+* **Send text** or **Send SMS**, depending on your account. **Send text** sends the message from Jobsflow's own number, led by your business name; **Send SMS** hands the text to your phone's messaging app with the number and message filled in. See [Texting your customers](/help/customers/texting-customers). **Copy** puts the message on your clipboard instead — handy on a computer, and it's what you get if the customer has no phone number on file. **Not now** closes the sheet
 
 ![The On my way sheet with the save switch turned on](https://mintcdn.com/lawnstarter/10TG4rn2JBJBRqaf/images/proflow/schedule-today/27-text-on-my-way-sheet-from-the-list-save-switch-on.png?fit=max&auto=format&n=10TG4rn2JBJBRqaf&q=85&s=eb8fdb8c06b6683bd2e0bedd0c12781c)
 
-![The On my way sheet when Proflow sends the text](https://mintcdn.com/lawnstarter/HaNx8jjNJg5f2o1-/images/proflow/service-appointment-detail/17-on-my-way-sheet-proflow-sends.png?fit=max&auto=format&n=HaNx8jjNJg5f2o1-&q=85&s=ee754211d7f95a81dc8071c68a606c7b)
+![The On my way sheet when Jobsflow sends the text](https://mintcdn.com/lawnstarter/HaNx8jjNJg5f2o1-/images/proflow/service-appointment-detail/17-on-my-way-sheet-proflow-sends.png?fit=max&auto=format&n=HaNx8jjNJg5f2o1-&q=85&s=ee754211d7f95a81dc8071c68a606c7b)
 
 ### Saving your own wording
 
@@ -269,7 +269,7 @@ Above the stops, the Day view puts up to three things in front of you — only w
 A card headed **Needs you** lists what's worth fixing on the day:
 
 * **Jobs with no crew** — *"2 jobs on this day need a crew"*, with the customers named underneath and a count. Tap it to open [Jobs that need a crew](/help/scheduling/jobs-without-assigned-crew) for this day; the back arrow returns you to the day and crew filter you left. Only on teams with more than one crew, and only for roles allowed to assign crews.
-* **Save about 20 min of driving** — what optimizing a crew's route would save, with **Optimize the route** underneath. Tap it to open the [Optimize route](/help/routes/optimizing-routes) preview for that crew on this day. While Proflow is still working the figure out the row reads *"Working out what optimizing would save…"*. These rows only appear before the day's work starts, for crews with at least two stops and a starting address, and only for roles allowed to plan routes. See [Plan your day](/help/scheduling/plan-your-day#on-the-day-view).
+* **Save about 20 min of driving** — what optimizing a crew's route would save, with **Optimize the route** underneath. Tap it to open the [Optimize route](/help/routes/optimizing-routes) preview for that crew on this day. While Jobsflow is still working the figure out the row reads *"Working out what optimizing would save…"*. These rows only appear before the day's work starts, for crews with at least two stops and a starting address, and only for roles allowed to plan routes. See [Plan your day](/help/scheduling/plan-your-day#on-the-day-view).
 
 ![The Needs you card on the day view](https://mintcdn.com/lawnstarter/CkQRF_jt8ZhR9Pw1/images/proflow/schedule-today/26-day-attention-planned-430.png?fit=max&auto=format&n=CkQRF_jt8ZhR9Pw1&q=85&s=ef88aa1edafd57b7c8d0906b9e803dab)
 
@@ -284,7 +284,7 @@ Beneath that sits a single note about whether the crew's day fits its hours:
 
 ![The running-behind note](https://mintcdn.com/lawnstarter/CkQRF_jt8ZhR9Pw1/images/proflow/schedule-today/30-day-attention-running-behind-430.png?fit=max&auto=format&n=CkQRF_jt8ZhR9Pw1&q=85&s=bc9e4e02e56a271034594263614a26e8)
 
-The running-behind note is shown once a day, and again only if the delay doubles — it's a heads-up, not a nag. A crew with no **End time** saved is never warned, because Proflow has nothing to measure the day against. See [Working hours](/help/getting-started/adding-crews#working-hours).
+The running-behind note is shown once a day, and again only if the delay doubles — it's a heads-up, not a nag. A crew with no **End time** saved is never warned, because Jobsflow has nothing to measure the day against. See [Working hours](/help/getting-started/adding-crews#working-hours).
 
 > [!NOTE]
 >
@@ -308,9 +308,9 @@ Beside **Reorder stops** and **Add stop** sits a **⋯** button. It only appears
 
 * **Show inactive visits (N)** / **Hide inactive visits** — the same switch as the toggle at the end of the list, so it's reachable from the map view too.
 
-### When Proflow reorders a day for you
+### When Jobsflow reorders a day for you
 
-With [automatic optimization](/help/getting-started/settings#optimize-my-routes-automatically) switched on, Proflow reorders days in the background — and tells you the next time you open one: *"Proflow reordered this day — 22 min saved."*, or *"Proflow reordered this day and moved 2 jobs to Alex — 41 min saved."* **Undo** sits beside the message, and stays in **⋯ More** for as long as it's good. A day is only reordered when the new order saves driving, and a time figure only appears when time was actually saved — see [Background auto-optimization](/help/routes/optimizing-routes#background-auto-optimization).
+With [automatic optimization](/help/getting-started/settings#optimize-my-routes-automatically) switched on, Jobsflow reorders days in the background — and tells you the next time you open one: *"Jobsflow reordered this day — 22 min saved."*, or *"Jobsflow reordered this day and moved 2 jobs to Alex — 41 min saved."* **Undo** sits beside the message, and stays in **⋯ More** for as long as it's good. A day is only reordered when the new order saves driving, and a time figure only appears when time was actually saved — see [Background auto-optimization](/help/routes/optimizing-routes#background-auto-optimization).
 
 ![The auto-optimize message on the day view](https://mintcdn.com/lawnstarter/10TG4rn2JBJBRqaf/images/proflow/schedule-today/29-auto-optimize-receipt-toast-430.png?fit=max&auto=format&n=10TG4rn2JBJBRqaf&q=85&s=433906092544e1d3413739fd71ca3cf6)
 
@@ -344,7 +344,7 @@ A stop with no crew carries an amber **Not assigned to a crew yet** line on its 
 
 ## Crew depot locations
 
-When you filter to a single crew that has a configured start location, Proflow shows where that crew begins their day so you can see the full route at a glance.
+When you filter to a single crew that has a configured start location, Jobsflow shows where that crew begins their day so you can see the full route at a glance.
 
 ### Home card on the card view
 
@@ -409,7 +409,7 @@ They count toward your stops for the day, can be assigned to a crew, and can be 
 
 The **Reorder stops** button sits at the top of the Day view and is always available — you no longer have to filter to a single crew before it shows up. Tap it to open a drag-and-drop panel where you can rearrange a crew's stops for the day into any order you prefer. The panel includes both appointments and any non-service stops you've added.
 
-Because a route belongs to one crew, Proflow needs to know whose day you're rearranging:
+Because a route belongs to one crew, Jobsflow needs to know whose day you're rearranging:
 
 * **Looking at one crew** — filtered to a single crew, or working on an account with only one crew you can act on — the reorder panel opens straight away for that crew.
 * **Looking at several crews at once** — a short **Pick a crew** window opens first, listing the crews you can plan for with their color dots. Tap one and the reorder panel opens for that crew immediately — no confirm step. **Cancel** backs out without changing anything.
@@ -431,7 +431,7 @@ Like **Reorder stops**, the **Add stop** button is always there — you don't ha
 To add a stop:
 
 1. Tap **Add stop**.
-2. Tell Proflow whose route the stop belongs to. Every stop takes a slot in one crew's day, so:
+2. Tell Jobsflow whose route the stop belongs to. Every stop takes a slot in one crew's day, so:
    * **Looking at one crew** — filtered to a single crew, or working on an account with only one crew you can act on — the stop form opens straight away for that crew.
    * **Looking at several crews at once** — a short **Pick a crew** window opens first, listing the crews you can plan for with their color dots. Tap one and the stop form opens for that crew immediately — there's no confirm step. **Cancel** backs out without adding anything.
 3. Fill in the details:

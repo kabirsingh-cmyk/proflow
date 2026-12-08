@@ -1,10 +1,10 @@
-# Getting around Proflow
+# Getting around Jobsflow
 
 > Find your way around the navigation drawer, the mobile app bar, and the bottom bar
 
 ## Overview
 
-Everything in Proflow is reachable from the **navigation drawer**. On a computer it sits down the left side of every screen. On your phone it tucks away behind the menu (hamburger) icon in the app bar at the top and slides out over the page when you tap it — and it carries the exact same items, so the app works the same whether you're at a desk or in the field.
+Everything in Jobsflow is reachable from the **navigation drawer**. On a computer it sits down the left side of every screen. On your phone it tucks away behind the menu (hamburger) icon in the app bar at the top and slides out over the page when you tap it — and it carries the exact same items, so the app works the same whether you're at a desk or in the field.
 
 ![The navigation drawer with its sections](https://mintcdn.com/lawnstarter/7Z3WTtCqeGvxt7r7/images/proflow/flyout-nav/01-desktop-sections.png?fit=max&auto=format&n=7Z3WTtCqeGvxt7r7&q=85&s=725a19aff056fec30417933ce5d1fc29)
 
@@ -41,7 +41,7 @@ If you own or help manage the business, a single **Business** item sits below **
 * **Materials** — the materials your crews use, with a unit and an optional price ([learn more](/help/getting-started/material-library)). Only shown to people who can edit your business profile, once the material library has reached your account
 * **Team Roster** — your people, crews, and what each role can do ([learn more](/help/team/team-roster))
 * **Payments** — how customers pay you, invoices, and payment apps like Venmo, Cash App and PayPal ([learn more](/help/billing/stripe-setup))
-* **Integrations** — connect accounting (QuickBooks) and, where they're turned on for your account, marketplace accounts that sync customers and jobs into Proflow ([learn more](/help/marketplace/connecting-accounts))
+* **Integrations** — connect accounting (QuickBooks) and, where they're turned on for your account, marketplace accounts that sync customers and jobs into Jobsflow ([learn more](/help/marketplace/connecting-accounts))
 * **Settings** — your business details, logo, scheduling, and messages ([learn more](/help/getting-started/settings))
 
 **Business** stays highlighted in the drawer on the Business page and on every screen you open from it, so you always know where you are. On a computer, the trail at the top of those screens starts at **Business** — for example **Business › Payments** — so one click takes you back to the list.
@@ -52,7 +52,7 @@ If you own or help manage the business, a single **Business** item sits below **
 
 > [!NOTE]
 >
-> Saved a bookmark to one of these screens before they moved under **Business**? It still works — Proflow sends you to the screen's new address automatically.
+> Saved a bookmark to one of these screens before they moved under **Business**? It still works — Jobsflow sends you to the screen's new address automatically.
 
 ## Help
 
@@ -62,9 +62,9 @@ Below **Business**, the **Help** item keeps support one tap away from anywhere i
 
 ![The Help sheet](https://mintcdn.com/lawnstarter/UFGeHn1Wc8VrQHeE/images/proflow/get-help/02-help-sheet.png?fit=max&auto=format&n=UFGeHn1Wc8VrQHeE&q=85&s=0d1843a257c510c9eada1dcc8c59b8a3)
 
-* **Schedule a call** — book a 1:1 with the Proflow team (opens in a new tab, pre-filled with your name and email)
+* **Schedule a call** — book a 1:1 with the Jobsflow team (opens in a new tab, pre-filled with your name and email)
 * **Docs** — open these docs in a new tab
-* **Support** — start a live chat with the Proflow team (or, on some accounts, the [Proflow assistant](/help/support/contact-support#when-support-is-the-proflow-assistant))
+* **Support** — start a live chat with the Jobsflow team (or, on some accounts, the [Jobsflow assistant](/help/support/contact-support#when-support-is-the-proflow-assistant))
 * **Tour a demo** — opens a fully-loaded sample business you can look around in ([learn more](/help/getting-started/exploring-a-demo)) without touching your own work. It appears below **Support** for owners and admins. If you do more than one kind of work, tapping it first asks [which trade](/help/getting-started/exploring-a-demo#picking-your-trade) you want to explore.
 
 ![Tour a demo in the Help sheet](https://mintcdn.com/lawnstarter/w847vRsm9xK8LQtf/images/proflow/demo-industry-picker-nav/01-nav-link-in-help-sheet.png?fit=max&auto=format&n=w847vRsm9xK8LQtf&q=85&s=2edc9a89a66f73caad958e123c0dd535)
@@ -73,7 +73,7 @@ Below **Business**, the **Help** item keeps support one tap away from anywhere i
 
 > [!NOTE]
 >
-> If **Support** is the Proflow assistant on your account, the **Help** item in the drawer carries the assistant's unread count, so you can see a reply is waiting before you open the sheet.
+> If **Support** is the Jobsflow assistant on your account, the **Help** item in the drawer carries the assistant's unread count, so you can see a reply is waiting before you open the sheet.
 
 > [!NOTE]
 >
@@ -85,11 +85,11 @@ A footer is pinned to the bottom of the drawer, below a divider. It stays put wh
 
 * **Updates** — opens the Updates drawer, with a gold pill on the right carrying your unread count ([learn more](/help/getting-started/updates)). This is the computer version of the bell that sits in the phone app bar.
 * **My Profile** — update your name, email, password, and personal settings such as your [maps app preference](/help/getting-started/maps-preference)
-* **Log Out** — sign out of Proflow
+* **Log Out** — sign out of Jobsflow
 
-The **Proflow** wordmark sits below them — in white with a gold **O** — so you always know which app you're in.
+The **Jobsflow** wordmark sits below them — in white with a gold **O** — so you always know which app you're in.
 
-![The navigation drawer with the white Proflow wordmark and its gold O pinned at the bottom](https://mintcdn.com/lawnstarter/uyJFTpVaiuRfPhZg/images/proflow/warm-paper/02-drawer-wordmark-gold-o.png?fit=max&auto=format&n=uyJFTpVaiuRfPhZg&q=85&s=28451ab3e98788ff27db9dfae525cd6f)
+![The navigation drawer with the white Jobsflow wordmark and its gold O pinned at the bottom](https://mintcdn.com/lawnstarter/uyJFTpVaiuRfPhZg/images/proflow/warm-paper/02-drawer-wordmark-gold-o.png?fit=max&auto=format&n=uyJFTpVaiuRfPhZg&q=85&s=28451ab3e98788ff27db9dfae525cd6f)
 
 ### When the list is longer than your screen
 
@@ -177,7 +177,7 @@ Both the trail and the arrow are context-aware — they take you where you came 
 >
 > Your browser's back button (or the back-swipe gesture on a phone) works normally too. The in-app back is there because it knows which list a record belongs to even when you arrived from a bookmark or a link someone sent you.
 >
-> When you go back (or forward) to a page you've already seen, Proflow refreshes it straight away, so it shows what's true now rather than how it looked when you left. For example, if you complete a visit and then swipe back to your day's list, that stop shows as completed instead of still offering **Complete**.
+> When you go back (or forward) to a page you've already seen, Jobsflow refreshes it straight away, so it shows what's true now rather than how it looked when you left. For example, if you complete a visit and then swipe back to your day's list, that stop shows as completed instead of still offering **Complete**.
 
 ## On your phone
 
@@ -186,8 +186,8 @@ Both the trail and the arrow are context-aware — they take you where you came 
 A slim bar is fixed to the top of every screen with these things on it:
 
 * **The menu (hamburger) icon** on the left — slides the navigation drawer out over the page. Tap the **✕** at the top of the drawer, or anywhere on the dimmed page behind it, to close it again. Tapping any screen in the drawer closes it straight away and then loads the page, so the tap always feels like it landed. Items that open something over the page — **Dispatch** and **Help** — close the drawer too, so what they open isn't hidden behind it.
-* **The Proflow wordmark** in the middle — tap it to jump back to Home from anywhere in the app.
-* **The chat icon** on the right — opens a live chat with the Proflow team, so support is reachable without opening the menu.
+* **The Jobsflow wordmark** in the middle — tap it to jump back to Home from anywhere in the app.
+* **The chat icon** on the right — opens a live chat with the Jobsflow team, so support is reachable without opening the menu.
 * **The bell** at the far right edge — opens your [Updates](/help/getting-started/updates), with a gold badge showing how many you haven't read. It sits outermost so it's the easiest thing to reach with your thumb.
 
 ![The mobile app bar on the dashboard](https://mintcdn.com/lawnstarter/LlULsxFQJ--H4-n-/images/proflow/proflow-branding/02-dashboard-hex-header.png?fit=max&auto=format&n=LlULsxFQJ--H4-n-&q=85&s=bccccaa8574dd0994b6800ef2390f3a3)
@@ -214,7 +214,7 @@ Anything that takes over the screen — the [New Job wizard](/help/getting-start
 
 ![The New Job wizard's button bar at the bottom of a phone screen](https://mintcdn.com/lawnstarter/P2JVJflJ_TW6ebQN/images/proflow/job-create/wizard-footer-safe-area-430.png?fit=max&auto=format&n=P2JVJflJ_TW6ebQN&q=85&s=0827a944ebdab5f0485123c5997adb0f)
 
-The bar leaves room for the thin line or bar your phone draws along the very bottom edge — an iPhone's home indicator, or an Android gesture bar — so the buttons stay fully tappable rather than sitting underneath it. That's true in a browser tab and in Proflow [installed to your home screen](/help/getting-started/onboarding#add-the-app-to-your-home-screen-final-step).
+The bar leaves room for the thin line or bar your phone draws along the very bottom edge — an iPhone's home indicator, or an Android gesture bar — so the buttons stay fully tappable rather than sitting underneath it. That's true in a browser tab and in Jobsflow [installed to your home screen](/help/getting-started/onboarding#add-the-app-to-your-home-screen-final-step).
 
 ![The Complete visit button clear of the phone's bottom edge](https://mintcdn.com/lawnstarter/m1KRvbBdHrqv546G/images/proflow/service-completion/complete-footer-safe-area-430.png?fit=max&auto=format&n=m1KRvbBdHrqv546G&q=85&s=6a2501c2341507688f02e6332e5732ff)
 

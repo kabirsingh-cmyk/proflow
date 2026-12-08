@@ -19,7 +19,7 @@ Service templates save time and ensure consistency:
 
 > [!NOTE]
 >
-> When you create your account — or add a trade later from your Business Profile — Proflow adds a starter set of service templates for each trade you pick (lawn care, pool cleaning, residential cleaning, and so on). If two of your trades share a service, such as Pressure Washing, you get it once. You can use these as-is, customize them, add more from [Browse services](#browse-services-to-add), or create your own.
+> When you create your account — or add a trade later from your Business Profile — Jobsflow adds a starter set of service templates for each trade you pick (lawn care, pool cleaning, residential cleaning, and so on). If two of your trades share a service, such as Pressure Washing, you get it once. You can use these as-is, customize them, add more from [Browse services](#browse-services-to-add), or create your own.
 
 ## Viewing your service catalog
 
@@ -37,7 +37,7 @@ Each row shows:
   * Recurring work billed **per service** reads **\$50 / visit**
   * A **subscription** reads per billing period — **/ wk**, **/ mo**, **/ qtr**, **/ 6 mo**, or **/ yr** — for example a weekly service billed monthly reads **$215 / mo**, and a custom plan names its number, such as **$120 / 4 wk** for one billed every 4 weeks
   * A one-time service billed per service shows just the amount
-* For a service you haven't priced yet, the price badge is replaced by a line of guidance — for example *Most pros charge $45–$55 per visit for a small lot.* — on the services Proflow has a reference range for
+* For a service you haven't priced yet, the price badge is replaced by a line of guidance — for example *Most pros charge $45–$55 per visit for a small lot.* — on the services Jobsflow has a reference range for
 * **Not on your request form** — on a job service you've switched off your [contact form](/help/customers/contact-form), so customers can't pick it there
 
 ![My services list](https://mintcdn.com/lawnstarter/hvy6dwMdy5yUHOGh/images/proflow/service-catalog/07-index-with-five-services.png?fit=max&auto=format&n=hvy6dwMdy5yUHOGh&q=85&s=262d0a03e2aef24d036049a5e631ba4b)
@@ -53,15 +53,15 @@ If you haven't created any services yet, you'll see an empty state with a button
 A starting price makes a template ready to drop straight into a quote or job. The My services page makes it easy to spot and fix any that are still missing one.
 
 * Services with a price show a dark badge with the amount — **$50 / visit** on recurring per-service work, **$215 / mo** (or **/ wk**, **/ qtr**, **/ 6 mo**, **/ yr**) on a subscription, or just the amount on a one-time service.
-* Services without a price show no badge. Where Proflow has a reference range for that kind of work, the row shows it instead — *Most pros charge $45–$55 per visit for a small lot.* — so you have a starting point rather than a blank.
+* Services without a price show no badge. Where Jobsflow has a reference range for that kind of work, the row shows it instead — *Most pros charge $45–$55 per visit for a small lot.* — so you have a starting point rather than a blank.
 
 ### Pricing reminders for pool businesses
 
-If your business only does pool work, Proflow nudges you to finish pricing. When one or more services still need a price, a reminder banner appears at the top of the list — for example, *"2 of 3 services need a price. Tap any service to set yours."*
+If your business only does pool work, Jobsflow nudges you to finish pricing. When one or more services still need a price, a reminder banner appears at the top of the list — for example, *"2 of 3 services need a price. Tap any service to set yours."*
 
 ![Pricing reminder banner](https://mintcdn.com/lawnstarter/hvy6dwMdy5yUHOGh/images/proflow/service-catalog/13-index-banner-two-unpriced.png?fit=max&auto=format&n=hvy6dwMdy5yUHOGh&q=85&s=5f598d8c746220f954efab115c6a01cf)
 
-Tap any unpriced service and Proflow takes you straight to its edit form with the price field already selected, so you can type the amount and save without hunting for the field.
+Tap any unpriced service and Jobsflow takes you straight to its edit form with the price field already selected, so you can type the amount and save without hunting for the field.
 
 ![Edit form with the price field ready](https://mintcdn.com/lawnstarter/hvy6dwMdy5yUHOGh/images/proflow/service-catalog/12-edit-focus-price-autofocus.png?fit=max&auto=format&n=hvy6dwMdy5yUHOGh&q=85&s=6c3c476bca43ed9d12feeecee05255ea)
 
@@ -75,7 +75,7 @@ As you price your services, the banner counts down — *"1 of 3 services still n
 
 ### Every other business
 
-If you do any other kind of work — lawn care, cleaning, HVAC, or a mix of trades including pool — there's no reminder banner. Many businesses price each job on the quote instead, so Proflow doesn't push you to set a starting price. A service without a price simply shows no amount, and tapping it opens its details page like any other service. You can add a starting price from there whenever you like (see [The Price section](#the-price-section)).
+If you do any other kind of work — lawn care, cleaning, HVAC, or a mix of trades including pool — there's no reminder banner. Many businesses price each job on the quote instead, so Jobsflow doesn't push you to set a starting price. A service without a price simply shows no amount, and tapping it opens its details page like any other service. You can add a starting price from there whenever you like (see [The Price section](#the-price-section)).
 
 ![My services for a lawn business, with no pricing reminder](https://mintcdn.com/lawnstarter/BV4aYBrKzy2s_aU-/images/proflow/service-catalog/25-non-pool-no-pricing-prompts-mobile.png?fit=max&auto=format&n=BV4aYBrKzy2s_aU-&q=85&s=c63a59984b094b342a462e5931b03847)
 
@@ -117,7 +117,7 @@ If you can manage your business's industries, the chip row ends with **+ Add ind
 
 ## Browse services to add
 
-Rather than typing every service from scratch, you can pick from a ready-made gallery of Proflow services — every industry Proflow supports, from lawn care and pool service to residential cleaning, roofing and pest control. Scroll to the bottom of **My services** and you'll find a **Browse services** button, with a count of what's left for your own trades — for example *26 more Lawn Care services ready to add*.
+Rather than typing every service from scratch, you can pick from a ready-made gallery of Jobsflow services — every industry Jobsflow supports, from lawn care and pool service to residential cleaning, roofing and pest control. Scroll to the bottom of **My services** and you'll find a **Browse services** button, with a count of what's left for your own trades — for example *26 more Lawn Care services ready to add*.
 
 ![Browse services entry at the bottom of My services](https://mintcdn.com/lawnstarter/hvy6dwMdy5yUHOGh/images/proflow/service-catalog/23-browse-services-entry.png?fit=max&auto=format&n=hvy6dwMdy5yUHOGh&q=85&s=db83e9c2207533eb8be90e6aaf495fe5)
 
@@ -125,7 +125,7 @@ The button is always there. Even once you've added every service for your own tr
 
 **1. Open the gallery**
 
-Tap **Browse services**. The page reads *Every Proflow service, from every industry. Open one, set it up the way you work, and save it to My services.* Each service shows a plain-language description, how often the work usually happens, and a price range to guide you — for example *Most pros charge $45–$55 per visit for a small lot.*
+Tap **Browse services**. The page reads *Every Jobsflow service, from every industry. Open one, set it up the way you work, and save it to My services.* Each service shows a plain-language description, how often the work usually happens, and a price range to guide you — for example *Most pros charge $45–$55 per visit for a small lot.*
 
 ![Browse services, showing My industries](https://mintcdn.com/lawnstarter/rTXPdv4Bk93nolcm/images/proflow/service-catalog/browse-industry-filter-mine.png?fit=max&auto=format&n=rTXPdv4Bk93nolcm&q=85&s=2d14842760fe5115e1e0e334cf1b32a7)
 
@@ -134,8 +134,8 @@ Tap **Browse services**. The page reads *Every Proflow service, from every indus
 The **Industry** box at the top decides which services are listed:
 
 * **My industries** — the services for the trades your business has set up. This is where the gallery opens, if you've set up at least one trade.
-* **All industries** — every Proflow service. The gallery opens here if you haven't set up a trade yet.
-* **A single industry** — every trade Proflow supports, grouped under headings such as *Green / Outdoor*, *Cleaning*, *Exterior / Structure* and *Specialty*.
+* **All industries** — every Jobsflow service. The gallery opens here if you haven't set up a trade yet.
+* **A single industry** — every trade Jobsflow supports, grouped under headings such as *Green / Outdoor*, *Cleaning*, *Exterior / Structure* and *Specialty*.
 
 There are a lot of industries, so you can type in the box to find one. For example, typing **roo** narrows the list to **Roofing** (and anything else with those letters). **My industries** and **All industries** always stay at the top.
 
@@ -161,7 +161,7 @@ Tapping **Back** (or **Cancel**) returns you to the gallery with the same indust
 
 **4. Save it to My services**
 
-Tap **Save**. Proflow confirms *Service created successfully* and opens the new template's page. It's now part of your catalog, and the remaining count on My services goes down by one. If Proflow has a checklist for that industry, it's attached to the new service automatically.
+Tap **Save**. Jobsflow confirms *Service created successfully* and opens the new template's page. It's now part of your catalog, and the remaining count on My services goes down by one. If Jobsflow has a checklist for that industry, it's attached to the new service automatically.
 
 ![The saved gallery service on its template page](https://mintcdn.com/lawnstarter/gdy0tzDUAhdZ5uOl/images/proflow/service-catalog/26-gallery-service-added.png?fit=max&auto=format&n=gdy0tzDUAhdZ5uOl&q=85&s=37b62fa9cdeb0127271774325cd1d4fb)
 
@@ -175,13 +175,13 @@ Once every service in the industry you've picked is added, a line above the list
 
 ![Every Residential Cleaning service marked Added](https://mintcdn.com/lawnstarter/rTXPdv4Bk93nolcm/images/proflow/service-catalog/browse-every-industry-service-already-added.png?fit=max&auto=format&n=rTXPdv4Bk93nolcm&q=85&s=b1939fdcfb56decd198bb94c54951827)
 
-Proflow matches services by name, ignoring capital letters and extra spaces — so if you already have *lawn mowing - weekly*, the gallery treats **Lawn Mowing - Weekly** as added.
+Jobsflow matches services by name, ignoring capital letters and extra spaces — so if you already have *lawn mowing - weekly*, the gallery treats **Lawn Mowing - Weekly** as added.
 
-Archiving or deleting a service you added from the gallery doesn't put it back on offer, so a service you removed on purpose won't keep resurfacing. If you've removed every Proflow service, **All industries** shows *No services left to add*; an industry with nothing on offer shows *No services for this industry* with a **Show all industries** button.
+Archiving or deleting a service you added from the gallery doesn't put it back on offer, so a service you removed on purpose won't keep resurfacing. If you've removed every Jobsflow service, **All industries** shows *No services left to add*; an industry with nothing on offer shows *No services for this industry* with a **Show all industries** button.
 
 ### Adding a service from another industry
 
-You can add a service from any industry, not just your own. When you save one from an industry your business hasn't set up yet, Proflow adds that industry to **Your industries** in your [Business Profile](/help/getting-started/industries#managing-your-trades-later) — with just the one service you added, not the industry's whole starter set. From then on, **My industries** in the gallery includes that industry's other services too.
+You can add a service from any industry, not just your own. When you save one from an industry your business hasn't set up yet, Jobsflow adds that industry to **Your industries** in your [Business Profile](/help/getting-started/industries#managing-your-trades-later) — with just the one service you added, not the industry's whole starter set. From then on, **My industries** in the gallery includes that industry's other services too.
 
 ![The new industry under Your industries, with one service](https://mintcdn.com/lawnstarter/fXboZrBfuMqMpHtR/images/proflow/service-catalog/gw-3753-01-your-industries-after-a-browse-add.png?fit=max&auto=format&n=fXboZrBfuMqMpHtR&q=85&s=13c22847fef572001793f70a4a719ef9)
 
@@ -197,7 +197,7 @@ A service can be set to **On demand** in its **How often** field, for work with 
 
 ![The slim add form for a Snow Removal service](https://mintcdn.com/lawnstarter/gdy0tzDUAhdZ5uOl/images/proflow/service-billing-setup/01-slim-add-service.png?fit=max&auto=format&n=gdy0tzDUAhdZ5uOl&q=85&s=3c2c9710afda3e4908acb10f6ac4f08f)
 
-An on-demand service's billing is its **billing setup**, which every new on-demand job for it starts from. Right after you add one, Proflow walks you through it:
+An on-demand service's billing is its **billing setup**, which every new on-demand job for it starts from. Right after you add one, Jobsflow walks you through it:
 
 **1. How do you want to bill this service?**
 
@@ -256,7 +256,7 @@ Fill in the service details:
 
 > [!NOTE]
 >
-> Once your business has declared at least one trade, an **Industry** field appears just below the service name. Tagging a service with a trade — chosen from the trades your business has set up — organizes your catalog, and a **Pool** tag also unlocks chemical-reading fields at job completion. Proflow even suggests a matching trade as you type the service name. It's optional, and the field stays hidden until you've set up a trade. See [Industries (trades)](/help/getting-started/industries) for details.
+> Once your business has declared at least one trade, an **Industry** field appears just below the service name. Tagging a service with a trade — chosen from the trades your business has set up — organizes your catalog, and a **Pool** tag also unlocks chemical-reading fields at job completion. Jobsflow even suggests a matching trade as you type the service name. It's optional, and the field stays hidden until you've set up a trade. See [Industries (trades)](/help/getting-started/industries) for details.
 >
 > ![Industry field with per-trade counts](https://mintcdn.com/lawnstarter/O1KHlS1_fYc9Xpvs/images/proflow/service-catalog-industry/03-create-industry-counts.png?fit=max&auto=format&n=O1KHlS1_fYc9Xpvs&q=85&s=d78c74566e6749957786c62efe8d6cac)
 
@@ -314,7 +314,7 @@ Picking days is optional. Leave them all unchecked and each job simply repeats o
 
 ![A template reading Every week on Mon & Thu](https://mintcdn.com/lawnstarter/YNVig98L4NDDju1Y/images/proflow/template-weekday-rule/04-service-page-label-430.png?fit=max&auto=format&n=YNVig98L4NDDju1Y&q=85&s=019a8be3f97d0bb03e74c4ee34ec57e1)
 
-When you start a new job from that template, the job's schedule opens on the same days. Some Proflow services come with days already set — **Office Cleaning - 2x per Week** is every Monday and Thursday.
+When you start a new job from that template, the job's schedule opens on the same days. Some Jobsflow services come with days already set — **Office Cleaning - 2x per Week** is every Monday and Thursday.
 
 ![A twice-weekly template in the New Job wizard](https://mintcdn.com/lawnstarter/tmmmsxsOV7EWrbgI/images/proflow/template-weekday-rule/01-new-job-template-card-430.png?fit=max&auto=format&n=tmmmsxsOV7EWrbgI&q=85&s=a4cc212fb2d099310ae091a78732e7c5)
 
@@ -340,7 +340,7 @@ When you start a new job from that template, the job's schedule opens on the sam
 **6. Set the time on site and starting price**
 
 * **Time on site** - your estimate in minutes, used to block out time on the schedule
-* **Starting price** - you can leave it blank — the field reminds you: *Leave blank to set the price when you book a job.* A new job always needs a price, so a template without one asks for it when you book. Where Proflow has a reference range for that kind of service, a line of guidance sits under the field — for example *Most pros charge $45–$55 per visit for a small lot.*
+* **Starting price** - you can leave it blank — the field reminds you: *Leave blank to set the price when you book a job.* A new job always needs a price, so a template without one asks for it when you book. Where Jobsflow has a reference range for that kind of service, a line of guidance sits under the field — for example *Most pros charge $45–$55 per visit for a small lot.*
 
 **7. Save the template**
 
@@ -374,7 +374,7 @@ A starting price is optional on a template. The **Price** section shows one of t
 * **With a price** — the amount is shown with *Used as the starting price on quotes and jobs. Never shown on your request form.*, and a **Change default** button opens the edit form.
 * **Without a price** — the section is tagged **Set when you book a job** and reads **You price this on each quote**, with an **Add default** button. When you start a new job from this template, the wizard asks you for the price.
 
-Either way, where Proflow has a reference range for that kind of work, the *Most pros charge …* guidance sits underneath — so you can sanity-check the price you've set, or use it as a starting point if you haven't set one.
+Either way, where Jobsflow has a reference range for that kind of work, the *Most pros charge …* guidance sits underneath — so you can sanity-check the price you've set, or use it as a starting point if you haven't set one.
 
 ![The Price section on an unpriced service, tagged Set when you book a job](https://mintcdn.com/lawnstarter/hvy6dwMdy5yUHOGh/images/proflow/service-catalog/31-show-page-price-optional.png?fit=max&auto=format&n=hvy6dwMdy5yUHOGh&q=85&s=7acc217b0e5dd21f3316d9760704f1a2)
 
@@ -417,7 +417,7 @@ Common edits include:
 
 > [!NOTE]
 >
-> Where Proflow has a reference range for that kind of work, the *Most pros charge …* guidance sits under the **Starting price** field on the edit form, so you have a benchmark in front of you while you set the amount.
+> Where Jobsflow has a reference range for that kind of work, the *Most pros charge …* guidance sits under the **Starting price** field on the edit form, so you have a benchmark in front of you while you set the amount.
 
 ![After price update](https://mintcdn.com/lawnstarter/hvy6dwMdy5yUHOGh/images/proflow/service-catalog/11-after-price-update-on-show.png?fit=max&auto=format&n=hvy6dwMdy5yUHOGh&q=85&s=4bd079f8ea8da406afe3a55ee48dd2ea)
 
@@ -520,7 +520,7 @@ You can attach a **checklist** to a service so your crew captures the same detai
 
 ![Service checklist empty state](https://mintcdn.com/lawnstarter/BV4aYBrKzy2s_aU-/images/proflow/service-catalog/23-checklist-empty-state.png?fit=max&auto=format&n=BV4aYBrKzy2s_aU-&q=85&s=512b2f3c59b0390731588bb95f1d97e6)
 
-The **Add a checklist** sheet lists your own checklists and every Proflow checklist. It has the same **Industry** box as Browse services — it opens on **My industries**, and you can switch to **All industries** or a single industry — plus a **Search checklists…** box. Check the ones you want and tap **Add**.
+The **Add a checklist** sheet lists your own checklists and every Jobsflow checklist. It has the same **Industry** box as Browse services — it opens on **My industries**, and you can switch to **All industries** or a single industry — plus a **Search checklists…** box. Check the ones you want and tap **Add**.
 
 ![The Add a checklist sheet on My industries](https://mintcdn.com/lawnstarter/2PpHg5-5Cwmh3AXw/images/proflow/service-catalog/28-checklist-picker-my-industries.png?fit=max&auto=format&n=2PpHg5-5Cwmh3AXw&q=85&s=237e9136b50b1197abbe597050b86865)
 
@@ -534,7 +534,7 @@ See [Attaching checklists to services](/help/checklists/building-checklists#atta
 
 ## Common service catalog examples
 
-These are some of the ready-made services Proflow offers in [Browse services](#browse-services-to-add). Every industry has its own set.
+These are some of the ready-made services Jobsflow offers in [Browse services](#browse-services-to-add). Every industry has its own set.
 
 ### Lawn Care
 

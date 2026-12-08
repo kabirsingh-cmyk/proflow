@@ -4,7 +4,7 @@
 
 ## What is an invoice?
 
-An invoice is the bill a customer sees and pays. Charges — from a finished visit, a service plan's billing day, or a charge you add — first wait in the customer's [Ready to Invoice](/help/billing/customer-balances#ready-to-invoice) list. Nothing becomes an invoice until you say so: tap **Create invoice** on the customer's Billing History and Proflow puts every ready charge on a new **draft**. A customer can have more than one draft at a time.
+An invoice is the bill a customer sees and pays. Charges — from a finished visit, a service plan's billing day, or a charge you add — first wait in the customer's [Ready to Invoice](/help/billing/customer-balances#ready-to-invoice) list. Nothing becomes an invoice until you say so: tap **Create invoice** on the customer's Billing History and Jobsflow puts every ready charge on a new **draft**. A customer can have more than one draft at a time.
 
 ## Invoice states
 
@@ -148,7 +148,7 @@ Once anyone has changed an invoice, a **History** card appears beneath it. Each 
 * *Removed credit Late fee waived · \$15.00 · 3:20 PM by Callie*
 * *The customer has the old total — resend needed*
 
-A late fee Proflow creates for an overdue invoice reads *automatic* where a name would be, for example *Added Late fee (8%) · \$8.00 · 5:00 AM — automatic*. The fee itself waits in Ready to Invoice for your next invoice. See [Automatic late fee](/help/billing/payment-terms#automatic-late-fee).
+A late fee Jobsflow creates for an overdue invoice reads *automatic* where a name would be, for example *Added Late fee (8%) · \$8.00 · 5:00 AM — automatic*. The fee itself waits in Ready to Invoice for your next invoice. See [Automatic late fee](/help/billing/payment-terms#automatic-late-fee).
 
 Credit or a deposit you apply shows too. When applied money pays the whole invoice, the line reads *Paid with credit*, *Paid with deposit* or *Paid with credit and deposit* — with *— undone* added if you tapped **Undo**.
 
@@ -188,7 +188,7 @@ Tap **⋯** for everything else. You only see what fits the invoice's state and 
 
 * **Send invoice** — on a draft
 * **Resend** — on a sent invoice that's still owed
-* **Preview as customer** — on a draft, a preview inside Proflow; on a sent invoice, opens the customer's real invoice page (in your phone's browser, if you use Proflow from your home screen)
+* **Preview as customer** — on a draft, a preview inside Jobsflow; on a sent invoice, opens the customer's real invoice page (in your phone's browser, if you use Jobsflow from your home screen)
 * **Record payment** — while money is owed
 * **Send a reminder** — while money is owed (**Reminder PDF** instead, when the customer has no phone or email on file)
 * **Download PDF** — on a sent invoice, makes a PDF you can save, share or print (see [Invoice PDFs and printing](/help/billing/printing-invoices))
@@ -263,7 +263,7 @@ You can [refund](/help/billing/tracking-payments#refund-a-payment) a deposit onl
 
 #### An unpaid deposit when the work is sent
 
-A deposit is only asked for until the work is billed. When you send the invoice that holds the job's work and the customer still hasn't paid the deposit, Proflow withdraws the deposit on its own — so a customer who skipped a $250 deposit on a $500 job owes $500 on one invoice, not $750 across two.
+A deposit is only asked for until the work is billed. When you send the invoice that holds the job's work and the customer still hasn't paid the deposit, Jobsflow withdraws the deposit on its own — so a customer who skipped a $250 deposit on a $500 job owes $500 on one invoice, not $750 across two.
 
 * The deposit invoice leaves your invoice lists. Its number is kept and never reused.
 * If the customer paid part of the deposit, that money moves onto the job's invoice and counts toward it — nothing is refunded and nothing is lost.
@@ -321,11 +321,11 @@ Once an invoice is **Paid**, the row doesn't show — new charges wait in Ready 
 
 > [!NOTE]
 >
-> **A draft you leave empty is thrown away.** If you create a draft and leave it without adding anything, Proflow discards it for you, so empty drafts never pile up.
+> **A draft you leave empty is thrown away.** If you create a draft and leave it without adding anything, Jobsflow discards it for you, so empty drafts never pile up.
 
 ## Edit an invoice
 
-You can change an invoice's charges while it's a draft, and after you've sent it, right up until it's **Paid**. A payment landing doesn't lock it — but you can never take the total below what's already been paid. If you try, Proflow tells you, for example, *"That would take the total below the \$150.00 already paid."*
+You can change an invoice's charges while it's a draft, and after you've sent it, right up until it's **Paid**. A payment landing doesn't lock it — but you can never take the total below what's already been paid. If you try, Jobsflow tells you, for example, *"That would take the total below the \$150.00 already paid."*
 
 ![Lowering a charge below what's already paid is refused](https://mintcdn.com/lawnstarter/SCHcAhJXRVkzcAzL/images/proflow/invoice-record/k9-02-paid-minimum-refusal-430.png?fit=max&auto=format&n=SCHcAhJXRVkzcAzL&q=85&s=8e605eca1ecc53261b2f05763998fdc1)
 
@@ -403,7 +403,7 @@ Visit charges billed before this arrived keep the job's rate.
 
 ![Editing a charge](https://mintcdn.com/lawnstarter/SCHcAhJXRVkzcAzL/images/proflow/invoice-record/23-edit-charge-sheet-430.png?fit=max&auto=format&n=SCHcAhJXRVkzcAzL&q=85&s=c3a07686f2c81696fd32fda3ad7dfab2)
 
-On an invoice you've already sent, the last charge that still has money on it can't go to \$0 — Proflow tells you *A sent invoice keeps at least one charge. Archive it instead.* A charge that applied credit covers can't go below that credit — remove the credit first.
+On an invoice you've already sent, the last charge that still has money on it can't go to \$0 — Jobsflow tells you *A sent invoice keeps at least one charge. Archive it instead.* A charge that applied credit covers can't go below that credit — remove the credit first.
 
 ![A credit-covered charge still offers Edit this charge](https://mintcdn.com/lawnstarter/SCHcAhJXRVkzcAzL/images/proflow/invoice-record/43-covered-charge-keeps-edit-430.png?fit=max&auto=format&n=SCHcAhJXRVkzcAzL&q=85&s=2a2ca12860790136e5f1c9fd62ba7b6b)
 
@@ -437,7 +437,7 @@ Open the charge on the invoice and tap **Remove this charge**.
 
 **2. Confirm**
 
-Proflow asks, for example, *"Delete the Hedge trimming, \$125.00? David won't be charged for it."* (For a discount: *David will pay the full price.*) You can add a **Note (for your records)** saying why. Tap **Delete charge**, or **Cancel**.
+Jobsflow asks, for example, *"Delete the Hedge trimming, \$125.00? David won't be charged for it."* (For a discount: *David will pay the full price.*) You can add a **Note (for your records)** saying why. Tap **Delete charge**, or **Cancel**.
 
 ![The Delete charge sheet](https://mintcdn.com/lawnstarter/SCHcAhJXRVkzcAzL/images/proflow/invoice-record/40-delete-charge-sheet-430.png?fit=max&auto=format&n=SCHcAhJXRVkzcAzL&q=85&s=b84bf852a5e894427e7ec6dcf72f0b49)
 
@@ -453,7 +453,7 @@ A deleted charge still shows in the customer's **All activity**, marked *Deleted
 
 ### Remove a credit
 
-Tap the credit's row in the Totals, then **Remove this credit**. Proflow asks, for example, *"Remove this \$19.00 credit?"* and tells you what the customer's balance becomes. Tap **Remove credit** to confirm. Whatever the credit was paying off is unpaid again.
+Tap the credit's row in the Totals, then **Remove this credit**. Jobsflow asks, for example, *"Remove this \$19.00 credit?"* and tells you what the customer's balance becomes. Tap **Remove credit** to confirm. Whatever the credit was paying off is unpaid again.
 
 ![Remove this credit on the credit's sheet](https://mintcdn.com/lawnstarter/SCHcAhJXRVkzcAzL/images/proflow/invoice-record/44-credit-sheet-remove-this-credit-430.png?fit=max&auto=format&n=SCHcAhJXRVkzcAzL&q=85&s=ef59a9bb0f76750addb4303adf492902)
 
@@ -545,7 +545,7 @@ The next draft you create shows the sent invoice under **Also unpaid** while it'
 
 ## Delete a draft
 
-Tap **Delete draft** at the bottom of a draft (or in **⋯ More**). Proflow tells you what happens to its charges — for example *"Its 2 charges (\$185.00) go back to Ready to Invoice."* If the customer has a service plan, it reminds you that the plan bills again on its next billing day and that charge goes to Ready to Invoice too. To stop that, pause the plan on the service. Tap **Delete draft** to confirm, or **Cancel**.
+Tap **Delete draft** at the bottom of a draft (or in **⋯ More**). Jobsflow tells you what happens to its charges — for example *"Its 2 charges (\$185.00) go back to Ready to Invoice."* If the customer has a service plan, it reminds you that the plan bills again on its next billing day and that charge goes to Ready to Invoice too. To stop that, pause the plan on the service. Tap **Delete draft** to confirm, or **Cancel**.
 
 ![Deleting a draft](https://mintcdn.com/lawnstarter/SCHcAhJXRVkzcAzL/images/proflow/invoice-record/40-delete-draft-sheet-safe-area-430.png?fit=max&auto=format&n=SCHcAhJXRVkzcAzL&q=85&s=94f3d69181365e927c1569c5d1057943)
 
@@ -595,15 +595,15 @@ Tap **Preview** at the bottom of the invoice (or **Preview as customer** in **�
 
 > [!NOTE]
 >
-> **Using Proflow from your home screen?** Links that open the customer's own page — **Preview as customer** on a sent invoice, **Open customer portal**, and the report preview on a visit — open in your phone's browser (Safari or Chrome) rather than inside the Proflow app, so you can close it and land straight back where you were.
+> **Using Jobsflow from your home screen?** Links that open the customer's own page — **Preview as customer** on a sent invoice, **Open customer portal**, and the report preview on a visit — open in your phone's browser (Safari or Chrome) rather than inside the Jobsflow app, so you can close it and land straight back where you were.
 
 ## Customer billing address
 
-The invoice shows the customer's billing address. If they don't have one, Proflow uses the service address — the [Send invoice](/help/billing/sending-payment-links) screen tells you so and offers **Use a different address**. You can also edit it on the customer's profile (**Edit** → **Billing Address**).
+The invoice shows the customer's billing address. If they don't have one, Jobsflow uses the service address — the [Send invoice](/help/billing/sending-payment-links) screen tells you so and offers **Use a different address**. You can also edit it on the customer's profile (**Edit** → **Billing Address**).
 
 ## Other unpaid invoices
 
-Proflow no longer carries old charges onto a new invoice. Each invoice bills its own charges, and if the customer has other unpaid invoices, they're listed under **Also unpaid** — for example *Also unpaid: #00001 · \$60.00* — on your copy and the customer's, so they can see everything they owe.
+Jobsflow no longer carries old charges onto a new invoice. Each invoice bills its own charges, and if the customer has other unpaid invoices, they're listed under **Also unpaid** — for example *Also unpaid: #00001 · \$60.00* — on your copy and the customer's, so they can see everything they owe.
 
 ![Also unpaid on the customer's copy](https://mintcdn.com/lawnstarter/L3x_J8Ov7LH2JoCf/images/proflow/invoice-also-unpaid/01-invoice-430.png?fit=max&auto=format&n=L3x_J8Ov7LH2JoCf&q=85&s=663dd6df7c88f9d6632f60cd20c95f45)
 

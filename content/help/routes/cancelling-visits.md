@@ -44,7 +44,7 @@ The visit is now marked **Cancelled** and the page re-renders into the cancelled
 
 Two people on the same job at the same time is normal — you open the cancel sheet in the truck while the office completes, reschedules or cancels that very visit from the desk.
 
-When you confirm, Proflow checks the visit is still scheduled before writing anything. If it isn't, the sheet closes and you get a warning instead of a confirmation:
+When you confirm, Jobsflow checks the visit is still scheduled before writing anything. If it isn't, the sheet closes and you get a warning instead of a confirmation:
 
 > This visit is no longer scheduled — nothing was cancelled.
 
@@ -71,13 +71,13 @@ You get two answers:
 
 ## Nothing is billed for a cancelled visit
 
-Proflow bills a visit when it's **completed**, so a cancelled visit never creates a charge. That's true whether or not you moved the charges forward — if you moved them, they're billed once, when the next visit completes.
+Jobsflow bills a visit when it's **completed**, so a cancelled visit never creates a charge. That's true whether or not you moved the charges forward — if you moved them, they're billed once, when the next visit completes.
 
 ![A cancelled visit creates no charge](https://mintcdn.com/lawnstarter/B6P4wpkmaug3mgqY/images/proflow/visit-cancel/06-cancelled-not-charged.png?fit=max&auto=format&n=B6P4wpkmaug3mgqY&q=85&s=360eec4e40fe7884e2cc2c564d04022e)
 
 ## Offering a credit on a subscription job
 
-Customers on a **subscription** job are billed on their own schedule, whether or not a particular visit happened. So after cancelling a visit on a subscription job, Proflow offers you the chance to put that right:
+Customers on a **subscription** job are billed on their own schedule, whether or not a particular visit happened. So after cancelling a visit on a subscription job, Jobsflow offers you the chance to put that right:
 
 > **Add a credit?**
 > Sarah is billed monthly, so this still bills.
@@ -119,7 +119,7 @@ The **Visit** tab leads with **Why it was cancelled**:
 
 ![A cancelled visit's Visit tab](https://mintcdn.com/lawnstarter/B6P4wpkmaug3mgqY/images/proflow/visit-page/33-cancelled.png?fit=max&auto=format&n=B6P4wpkmaug3mgqY&q=85&s=3e38a1a124af67bbaf2a080ccabc150c)
 
-* The note Proflow recorded — for example *Items moved to Fri, Sep 4* — or the reason entered when the job was cancelled
+* The note Jobsflow recorded — for example *Items moved to Fri, Sep 4* — or the reason entered when the job was cancelled
 * *No reason was recorded.* when there's nothing to say
 * The history line underneath: *Cancelled by Callie Gates · Wed, Aug 26*
 
@@ -139,7 +139,7 @@ You don't have to be on the visit page. Overdue visits can be cleared the same w
 
 Cancelling a visit needs the cancel permission, and only on a visit assigned to a crew you work. Roles that can't cancel don't see the row in the sheet at all. **Cancel job** needs permission over the job itself. See [Roles and permissions](/help/team/roles-and-permissions).
 
-Marketplace visits can't be cancelled from Proflow — that happens in the marketplace app. See [Marketplace jobs](/help/marketplace/marketplace-jobs).
+Marketplace visits can't be cancelled from Jobsflow — that happens in the marketplace app. See [Marketplace jobs](/help/marketplace/marketplace-jobs).
 
 ## Next steps
 

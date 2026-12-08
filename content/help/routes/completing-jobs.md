@@ -64,7 +64,7 @@ Your own record of the visit. It arrives **already filled in** with whatever you
 
 A short, friendly description of what you did. This is what appears on the customer's service report and invoice.
 
-Tap **AI Assist** (✦) and Proflow drafts it for you from your private visit notes, and at the same time pulls any structured records out of them. See [Letting AI write it up](#letting-ai-write-it-up) below.
+Tap **AI Assist** (✦) and Jobsflow drafts it for you from your private visit notes, and at the same time pulls any structured records out of them. See [Letting AI write it up](#letting-ai-write-it-up) below.
 
 ### Records from your notes
 
@@ -267,7 +267,7 @@ On accounts with AI assistance, you don't have to structure anything by hand:
 
 1. Write your notes naturally in the visit's notes pad while you work, or in **Visit notes** on the form
 2. Tap **AI Assist** (✦)
-3. Proflow drafts a **Customer notes** summary and pulls any records out of your text
+3. Jobsflow drafts a **Customer notes** summary and pulls any records out of your text
 4. Check the **Records from your notes** rows — edit or remove anything that isn't right
 5. Tap **Complete visit**
 
@@ -284,7 +284,7 @@ becomes:
 
 > [!NOTE]
 >
-> If the job has checklists with **written** answers on them, Proflow runs this analysis **automatically** the moment you finish the checklist step — you'll see a full-screen **"Analyzing your visit…"** indicator while it drafts. Checklist answers marked **Include in service record** are reconciled against those drafts, so a reading you captured on the checklist is saved once, with the value as you left it on this form. See [One record per reading, even with AI Assist](/help/checklists/completing-checklists#one-record-per-reading-even-with-ai-assist).
+> If the job has checklists with **written** answers on them, Jobsflow runs this analysis **automatically** the moment you finish the checklist step — you'll see a full-screen **"Analyzing your visit…"** indicator while it drafts. Checklist answers marked **Include in service record** are reconciled against those drafts, so a reading you captured on the checklist is saved once, with the value as you left it on this form. See [One record per reading, even with AI Assist](/help/checklists/completing-checklists#one-record-per-reading-even-with-ai-assist).
 >
 > Photos aren't part of that draft. A visit whose checklists hold nothing but pictures — the usual **Before photos** and **After photos** on a job with no other checklist — has nothing to analyse, so no waiting screen appears and you go straight to the form. Tap **AI Assist** yourself once you've written your notes. See [It only drafts from what you wrote](/help/checklists/completing-checklists#it-only-drafts-from-what-you-wrote).
 

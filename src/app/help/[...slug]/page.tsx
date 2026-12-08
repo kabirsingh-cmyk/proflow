@@ -19,9 +19,9 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: PageProps) {
   const { slug } = await params;
   const article = loadHelpArticle(slug.join("/"));
-  if (!article) return { title: "Help · Proflow" };
+  if (!article) return { title: "Help · Jobsflow" };
   return {
-    title: `${article.title} · Help · Proflow`,
+    title: `${article.title} · Help · Jobsflow`,
     description: article.description,
   };
 }

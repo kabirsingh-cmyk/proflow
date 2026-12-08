@@ -8,18 +8,18 @@ Home is the main dashboard you see after logging in. It gives you a quick snapsh
 
 ![Home with Today's stops and Make it yours](https://mintcdn.com/lawnstarter/CN98DsgL54Gdy2Oo/images/proflow/dashboard/01-progress.png?fit=max&auto=format&n=CN98DsgL54Gdy2Oo&q=85&s=ff0259935a478d63114ca8155f203eb6)
 
-On your phone, the **Proflow** wordmark sits in the middle of the top app bar on every page — tap it to jump back to Home from anywhere in the app. Open the side navigation drawer (tap the menu icon on the left of the app bar) and the same wordmark appears pinned at the bottom, so you always know which app you're in.
+On your phone, the **Jobsflow** wordmark sits in the middle of the top app bar on every page — tap it to jump back to Home from anywhere in the app. Open the side navigation drawer (tap the menu icon on the left of the app bar) and the same wordmark appears pinned at the bottom, so you always know which app you're in.
 
-![Phone dashboard with the Proflow wordmark in the top app bar](https://mintcdn.com/lawnstarter/blzkcW5ftR1xG6rQ/images/proflow/proflow-branding/02-dashboard-hex-header.png?fit=max&auto=format&n=blzkcW5ftR1xG6rQ&q=85&s=897ebf25bd50e5652cd209432aef5422)
+![Phone dashboard with the Jobsflow wordmark in the top app bar](https://mintcdn.com/lawnstarter/blzkcW5ftR1xG6rQ/images/proflow/proflow-branding/02-dashboard-hex-header.png?fit=max&auto=format&n=blzkcW5ftR1xG6rQ&q=85&s=897ebf25bd50e5652cd209432aef5422)
 
-![Side navigation drawer with the Proflow wordmark at the bottom](https://mintcdn.com/lawnstarter/_HIZafdyyaVTJLx9/images/proflow/warm-paper/02-drawer-wordmark-gold-o.png?fit=max&auto=format&n=_HIZafdyyaVTJLx9&q=85&s=b546d412940e496136471753e44e38c2)
+![Side navigation drawer with the Jobsflow wordmark at the bottom](https://mintcdn.com/lawnstarter/_HIZafdyyaVTJLx9/images/proflow/warm-paper/02-drawer-wordmark-gold-o.png?fit=max&auto=format&n=_HIZafdyyaVTJLx9&q=85&s=b546d412940e496136471753e44e38c2)
 
 ## What's on the page
 
 Home is made of sections that always appear in the same order, top to bottom. A section only shows up when it has something for you, so a brand-new account and a busy one look quite different:
 
 1. [Reconnect warning](#reconnect-your-marketplace-account) — only while a marketplace connection has expired
-2. [Customer messages banner](#let-proflow-handle-your-customer-updates) — only while your team has both Proflow texts and Proflow emails turned off
+2. [Customer messages banner](#let-proflow-handle-your-customer-updates) — only while your team has both Jobsflow texts and Jobsflow emails turned off
 3. [Date heading](#date-heading)
 4. [Today's stops](#todays-stops)
 5. [Get started](#get-started)
@@ -31,7 +31,7 @@ Home is made of sections that always appear in the same order, top to bottom. A 
 11. [Make it yours](#make-it-yours)
 12. [Refer a pro](#refer-a-pro) — only once your business has completed 10 jobs
 13. [Talk to Us](#talk-to-us)
-14. [Proflow is free, forever](#proflow-is-free-forever) — for the owner and Admins, until you hide it
+14. [Jobsflow is free, forever](#proflow-is-free-forever) — for the owner and Admins, until you hide it
 
 ![Home on a brand-new account](https://mintcdn.com/lawnstarter/Jp0Hv3MlwFp1pcE0/images/proflow/home-base/page-order-fresh-solo.png?fit=max&auto=format&n=Jp0Hv3MlwFp1pcE0&q=85&s=fc87a01d9004472ed10b85b8838e3c5c)
 
@@ -57,9 +57,9 @@ The warning disappears on its own once the connection is active again. See [Reco
 >
 > This warning is for business owners and admins — the same people who manage your [Integrations](/help/marketplace/connecting-accounts). It only appears if you've connected a marketplace account.
 
-## Let Proflow handle your customer updates
+## Let Jobsflow handle your customer updates
 
-If your team has turned off both Proflow texts and Proflow emails, a blue banner sits near the top of Home, above the date, titled **Let Proflow handle your customer updates**. It explains that Proflow can text invoices, service reports and scheduling alerts (like "on my way") for you with one tap, and that these texts are one-way — customers can't reply to them directly.
+If your team has turned off both Jobsflow texts and Jobsflow emails, a blue banner sits near the top of Home, above the date, titled **Let Jobsflow handle your customer updates**. It explains that Jobsflow can text invoices, service reports and scheduling alerts (like "on my way") for you with one tap, and that these texts are one-way — customers can't reply to them directly.
 
 ![The customer messages banner on Home](https://mintcdn.com/lawnstarter/sYalOyzWknK1Y_3R/images/proflow/customer-messaging-opt-in/01-dashboard-banner.png?fit=max&auto=format&n=sYalOyzWknK1Y_3R&q=85&s=322862b505a7c3e02cba17c137901e32)
 
@@ -70,7 +70,7 @@ You have two choices:
 
 ![Home after tapping Not now](https://mintcdn.com/lawnstarter/CN98DsgL54Gdy2Oo/images/proflow/customer-messaging-opt-in/04-banner-snoozed.png?fit=max&auto=format&n=CN98DsgL54Gdy2Oo&q=85&s=3262e16fed38b8057e0dcf699a419044)
 
-Once your team turns on Proflow texts or Proflow emails, the banner goes away.
+Once your team turns on Jobsflow texts or Jobsflow emails, the banner goes away.
 
 > [!NOTE]
 >
@@ -112,8 +112,8 @@ A brand-new account sees a short **Get started** checklist near the top of Home,
 
 The steps, in order:
 
-1. **Create your Proflow account** — *Your login, business name, and phone.* Already done by the time you log in, so it starts checked off
-2. **Set up your crews** — *Do this first so every job goes to the right crew.* Opens your crews. Only shown if you told Proflow during sign-up that you work with a crew (not "Just me")
+1. **Create your Jobsflow account** — *Your login, business name, and phone.* Already done by the time you log in, so it starts checked off
+2. **Set up your crews** — *Do this first so every job goes to the right crew.* Opens your crews. Only shown if you told Jobsflow during sign-up that you work with a crew (not "Just me")
 3. **Add your first customer** — *Their name, address, and how to reach them.* Opens the Add Customer form
 4. **Put your first job on the calendar** — *Pick the service, the day, and the price.* Starts a new job. Once you have a customer without a job, the step names them — for example **Put Jordan Lee on the calendar**
 
@@ -137,7 +137,7 @@ After that, hiding is permanent for your whole business — the checklist won't 
 
 ## Explore a demo account
 
-On a new account, an **Explore a demo account** section sits just below Get started, with one row: **Explore a demo account** — *See customers, jobs, and routes filled in.* Tap it to drop into a fully-loaded sample Proflow business, seeded for your line of work, so you can see what the app looks like in full swing. If you do more than one kind of work, it first asks [which trade](/help/getting-started/exploring-a-demo#picking-your-trade) you want to explore.
+On a new account, an **Explore a demo account** section sits just below Get started, with one row: **Explore a demo account** — *See customers, jobs, and routes filled in.* Tap it to drop into a fully-loaded sample Jobsflow business, seeded for your line of work, so you can see what the app looks like in full swing. If you do more than one kind of work, it first asks [which trade](/help/getting-started/exploring-a-demo#picking-your-trade) you want to explore.
 
 ![The Explore a demo account row on Home](https://mintcdn.com/lawnstarter/CN98DsgL54Gdy2Oo/images/proflow/demo-entry/01-dashboard-card.png?fit=max&auto=format&n=CN98DsgL54Gdy2Oo&q=85&s=fab96e8fa1172997dada5178508b0e6e)
 
@@ -232,7 +232,7 @@ If you've written quotes but not sent them, a **Draft quotes** row appears — *
 
 ### A day that runs late
 
-When a crew's planned work and driving on the day you're planning won't fit its hours, a row appears for that crew — for example **Monday runs 47 min past 5:00 PM**, with **Adjust Monday's route** underneath. On a team with more than one crew the row starts with the crew's name and colour dot (**Alex · Monday runs 47 min past 5:00 PM**), and each crew that runs late gets its own row. Tap it to open the fix Proflow suggests: [Reorder stops](/help/routes/reordering-routes), or — when no reordering can make the day fit on a multi-crew team — that day on the Schedule so you can [rebalance it](/help/routes/rebalancing-the-day). See [Plan your day](/help/scheduling/plan-your-day).
+When a crew's planned work and driving on the day you're planning won't fit its hours, a row appears for that crew — for example **Monday runs 47 min past 5:00 PM**, with **Adjust Monday's route** underneath. On a team with more than one crew the row starts with the crew's name and colour dot (**Alex · Monday runs 47 min past 5:00 PM**), and each crew that runs late gets its own row. Tap it to open the fix Jobsflow suggests: [Reorder stops](/help/routes/reordering-routes), or — when no reordering can make the day fit on a multi-crew team — that day on the Schedule so you can [rebalance it](/help/routes/rebalancing-the-day). See [Plan your day](/help/scheduling/plan-your-day).
 
 > [!NOTE]
 >
@@ -259,13 +259,13 @@ If you've connected a marketplace account and it has work near you waiting to be
 
 ![Available to claim card on Home](https://mintcdn.com/lawnstarter/CN98DsgL54Gdy2Oo/images/proflow/dashboard-claimable-jobs/01-claimable-jobs-card.png?fit=max&auto=format&n=CN98DsgL54Gdy2Oo&q=85&s=397c2023d6e6e7ef4eb5faa7d00bcc38)
 
-Tap **View jobs in LawnStarter** to open the available-jobs list in the marketplace app, where you actually claim the work. Anything you claim lands on your Proflow schedule at the next sync. The section hides itself when nothing is waiting.
+Tap **View jobs in LawnStarter** to open the available-jobs list in the marketplace app, where you actually claim the work. Anything you claim lands on your Jobsflow schedule at the next sync. The section hides itself when nothing is waiting.
 
 The number is checked every few minutes rather than second by second, so it can trail the app slightly. See [Available to claim](/help/marketplace/claiming-jobs) for the full flow.
 
 ## Make it yours
 
-**Make it yours** gathers the optional setups that make Proflow fit your business, grouped into five cards. Each card shows a one-line description and how many of its setups are done (e.g., "0 of 2 done").
+**Make it yours** gathers the optional setups that make Jobsflow fit your business, grouped into five cards. Each card shows a one-line description and how many of its setups are done (e.g., "0 of 2 done").
 
 ![The five Make it yours cards](https://mintcdn.com/lawnstarter/WdHovUW6ev63Zqsi/images/proflow/make-it-yours/five-cards-closed-430.png?fit=max&auto=format&n=WdHovUW6ev63Zqsi&q=85&s=54121bc9a74b823d0f19d2eac41fca97)
 
@@ -285,11 +285,11 @@ You only see the setups that apply to you. Some depend on your role, some on you
 
 ### Recommended for you
 
-If you told Proflow during sign-up what you most wanted help with, the matching card comes first and reads **Recommended for you** beside its title.
+If you told Jobsflow during sign-up what you most wanted help with, the matching card comes first and reads **Recommended for you** beside its title.
 
 ### Done and unfinished setups
 
-* **A finished setup stays checked.** Proflow checks each setup every time you open Home — add a business phone on your Business Profile, come back, and **Add your business details** shows a gold check.
+* **A finished setup stays checked.** Jobsflow checks each setup every time you open Home — add a business phone on your Business Profile, come back, and **Add your business details** shows a gold check.
 
   ![A setup reading done after coming back](https://mintcdn.com/lawnstarter/-ODJNJPXQgYwpkmg/images/proflow/make-it-yours/business-details-done-on-back-430.png?fit=max&auto=format&n=-ODJNJPXQgYwpkmg&q=85&s=d5a9d2bdfcc18b4b5c0ce724a766ad1b)
 
@@ -309,7 +309,7 @@ On **Boost my productivity**, a crew with no starting address gets its own setup
 
 ![The starting point setup](https://mintcdn.com/lawnstarter/-ODJNJPXQgYwpkmg/images/proflow/make-it-yours/starting-point-row-430.png?fit=max&auto=format&n=-ODJNJPXQgYwpkmg&q=85&s=370c5970f29fda3085539fd988dc0338)
 
-A crew's starting address is where Proflow measures the day's drive from, so it's what [suggested start times](/help/scheduling/creating-appointments#the-recommended-start-time) and [route optimization](/help/routes/optimizing-routes) are built around. See [Adding crews](/help/getting-started/adding-crews).
+A crew's starting address is where Jobsflow measures the day's drive from, so it's what [suggested start times](/help/scheduling/creating-appointments#the-recommended-start-time) and [route optimization](/help/routes/optimizing-routes) are built around. See [Adding crews](/help/getting-started/adding-crews).
 
 ### Choose how customers pay you
 
@@ -317,7 +317,7 @@ A crew's starting address is where Proflow measures the day's drive from, so it'
 
 ![The Getting paid guide with nothing set up yet](https://mintcdn.com/lawnstarter/8lWnMZc5gC0tZ3-g/images/proflow/payment-guide/02-nothing-set-up.png?fit=max&auto=format&n=8lWnMZc5gC0tZ3-g&q=85&s=40767de9d968446324817a2af0ddd9bd)
 
-The setup reads done once [Stripe](/help/billing/stripe-setup) or any of [Venmo, Cash App or PayPal](/help/billing/payment-apps) is switched on — any one is enough — or once you tell Proflow you only get paid by hand. The same guide is on **Payments** (open **Business** in the sidebar, then **Payments**), under **See all the ways you can get paid**.
+The setup reads done once [Stripe](/help/billing/stripe-setup) or any of [Venmo, Cash App or PayPal](/help/billing/payment-apps) is switched on — any one is enough — or once you tell Jobsflow you only get paid by hand. The same guide is on **Payments** (open **Business** in the sidebar, then **Payments**), under **See all the ways you can get paid**.
 
 #### Only taking payments by hand?
 
@@ -325,7 +325,7 @@ If you get paid by cash, check, Zelle, or bank transfer and don't plan to take c
 
 ![The cash card with This is how I get paid](https://mintcdn.com/lawnstarter/8lWnMZc5gC0tZ3-g/images/proflow/payment-prompts-dismissal/02-guide-manual-card-open-430.png?fit=max&auto=format&n=8lWnMZc5gC0tZ3-g&q=85&s=111c630d4ff2535a06b82d80267b9d86)
 
-Proflow confirms *"Got it — the Set up payments prompts are off your Home."* and the card now reads *"You chose this on \[date] — the Set up payments prompts are off your Home. Add cards or Venmo here any time."*
+Jobsflow confirms *"Got it — the Set up payments prompts are off your Home."* and the card now reads *"You chose this on \[date] — the Set up payments prompts are off your Home. Add cards or Venmo here any time."*
 
 ![The cash card after choosing it](https://mintcdn.com/lawnstarter/VSMmFx-C7CXne4nf/images/proflow/payment-prompts-dismissal/03-guide-manual-card-chosen-430.png?fit=max&auto=format&n=VSMmFx-C7CXne4nf&q=85&s=637d0b3c2f9475efda6497833f166660)
 
@@ -333,31 +333,31 @@ Your customers' invoices change too: where an invoice would say *\[Your business
 
 > [!NOTE]
 >
-> The choice applies to your whole business. You can still set up Stripe or a payment app from the guide whenever you like. The **This is how I get paid** button only appears for people whose role lets them change payment settings, and only while neither Stripe nor any payment app is set up. If you tap it on a guide you opened before someone switched one on, Proflow says *"You already take online payments — the Set up payments prompts are off your Home."* and changes nothing.
+> The choice applies to your whole business. You can still set up Stripe or a payment app from the guide whenever you like. The **This is how I get paid** button only appears for people whose role lets them change payment settings, and only while neither Stripe nor any payment app is set up. If you tap it on a guide you opened before someone switched one on, Jobsflow says *"You already take online payments — the Set up payments prompts are off your Home."* and changes nothing.
 
 ### Install the app and Enable notifications
 
 These two setups on **Boost my productivity** only appear on your phone — on a computer they're never listed or counted.
 
-**Install the app** — *Get Proflow on your phone so your schedule and routes are with you on site.* What happens when you tap it depends on your phone:
+**Install the app** — *Get Jobsflow on your phone so your schedule and routes are with you on site.* What happens when you tap it depends on your phone:
 
-* **On Android (Chrome)** — Chrome's own install box pops up. Tap **Install** to add Proflow to your home screen.
-* **On iPhone** — a sheet opens with the steps for adding Proflow to your home screen from the Share menu.
-* **Inside Facebook's or Instagram's browser** — those browsers can't install apps, so a sheet headed **Open Proflow in your browser** opens instead, with a **Copy link** button (on Android, an **Open in Chrome** button too), and the by-hand steps for leaving the in-app browser. Once you're in Safari or Chrome, sign in and tap **Install the app** again.
+* **On Android (Chrome)** — Chrome's own install box pops up. Tap **Install** to add Jobsflow to your home screen.
+* **On iPhone** — a sheet opens with the steps for adding Jobsflow to your home screen from the Share menu.
+* **Inside Facebook's or Instagram's browser** — those browsers can't install apps, so a sheet headed **Open Jobsflow in your browser** opens instead, with a **Copy link** button (on Android, an **Open in Chrome** button too), and the by-hand steps for leaving the in-app browser. Once you're in Safari or Chrome, sign in and tap **Install the app** again.
 
 ![The Install the app setup](https://mintcdn.com/lawnstarter/-ODJNJPXQgYwpkmg/images/proflow/make-it-yours/install-the-app-row.png?fit=max&auto=format&n=-ODJNJPXQgYwpkmg&q=85&s=2007edc3ee53978ca8c00769395b8c86)
 
 ![The install sheet](https://mintcdn.com/lawnstarter/8Gfql_B5oOoClvMu/images/proflow/make-it-yours/install-sheet-open-430.png?fit=max&auto=format&n=8Gfql_B5oOoClvMu&q=85&s=ae191fbcbd8602c2f34ead51456f6c52)
 
-![The Open Proflow in your browser sheet](https://mintcdn.com/lawnstarter/sYalOyzWknK1Y_3R/images/proflow/dashboard/in-app-browser-install-sheet.png?fit=max&auto=format&n=sYalOyzWknK1Y_3R&q=85&s=ae04962e01ea6315bf5bed49e9276e69)
+![The Open Jobsflow in your browser sheet](https://mintcdn.com/lawnstarter/sYalOyzWknK1Y_3R/images/proflow/dashboard/in-app-browser-install-sheet.png?fit=max&auto=format&n=sYalOyzWknK1Y_3R&q=85&s=ae04962e01ea6315bf5bed49e9276e69)
 
-Closing the instructions sheet leaves the setup where it is. If you tell Chrome's install box you don't want to install, the setup goes away. Chrome only shows its install box once per browser, so if it can't show it again Proflow opens an **Install Proflow** sheet with the steps for installing from Chrome's **⋮** menu instead.
+Closing the instructions sheet leaves the setup where it is. If you tell Chrome's install box you don't want to install, the setup goes away. Chrome only shows its install box once per browser, so if it can't show it again Jobsflow opens an **Install Jobsflow** sheet with the steps for installing from Chrome's **⋮** menu instead.
 
-![The Install Proflow sheet with Chrome-menu steps](https://mintcdn.com/lawnstarter/Nb13-X8Arr9tFKNI/images/proflow/install-task/02-android-chrome-menu-steps.png?fit=max&auto=format&n=Nb13-X8Arr9tFKNI&q=85&s=f4d9cd1bfcdd4bd88ecd97cd5ffc3091)
+![The Install Jobsflow sheet with Chrome-menu steps](https://mintcdn.com/lawnstarter/Nb13-X8Arr9tFKNI/images/proflow/install-task/02-android-chrome-menu-steps.png?fit=max&auto=format&n=Nb13-X8Arr9tFKNI&q=85&s=f4d9cd1bfcdd4bd88ecd97cd5ffc3091)
 
-The setup is never shown once Proflow is installed and you're running it from your home screen, or on a device that can't install it.
+The setup is never shown once Jobsflow is installed and you're running it from your home screen, or on a device that can't install it.
 
-**Enable notifications** — *Get alerts when customers pay, accept quotes, or need follow-up.* Appears once you're using the installed app. Tap it and your phone asks whether Proflow may send you notifications; tap **Allow** and Proflow registers the phone in the background. If you tap **Don't Allow**, the setup goes away. See [Push notifications](/help/getting-started/push-notifications).
+**Enable notifications** — *Get alerts when customers pay, accept quotes, or need follow-up.* Appears once you're using the installed app. Tap it and your phone asks whether Jobsflow may send you notifications; tap **Allow** and Jobsflow registers the phone in the background. If you tap **Don't Allow**, the setup goes away. See [Push notifications](/help/getting-started/push-notifications).
 
 ![The Enable notifications setup](https://mintcdn.com/lawnstarter/-ODJNJPXQgYwpkmg/images/proflow/make-it-yours/notifications-row-before-the-denied-permission.png?fit=max&auto=format&n=-ODJNJPXQgYwpkmg&q=85&s=cc4023a660fc976086f7c6fea6221eb1)
 
@@ -367,7 +367,7 @@ The setup is never shown once Proflow is installed and you're running it from yo
 
 ## Refer a pro
 
-Once your business has completed **10 jobs** in Proflow, a card appears just above **Have feedback for us?** It shows how many jobs you've completed with Proflow and invites you to tell another pro about it — *It's free forever for them too.*
+Once your business has completed **10 jobs** in Jobsflow, a card appears just above **Have feedback for us?** It shows how many jobs you've completed with Jobsflow and invites you to tell another pro about it — *It's free forever for them too.*
 
 ![The referral card the first time it shows](https://mintcdn.com/lawnstarter/wu94PDTo_YMi7nhC/images/proflow/referral-card/03-referral-card-first-show-430.png?fit=max&auto=format&n=wu94PDTo_YMi7nhC&q=85&s=24cbb6d8c8e2f87c0f68a80ef0592ddb)
 
@@ -393,29 +393,29 @@ Tap the **✕** in the top-right corner to hide the card. It only hides for you,
 
 The last card on Home asks **Have feedback for us?** — *Tell us what felt slow, what you couldn't find, or what didn't work the way you expected.* Only the [free-forever note](#proflow-is-free-forever) sits below it. The card has two buttons:
 
-* **Text us** — shows the Proflow team's number and opens your phone's Messages app with the number already filled in.
-* **Book a call** — opens a calendar in a new tab so you can book a short call with the Proflow team. The booking form is pre-filled with your name and email.
+* **Text us** — shows the Jobsflow team's number and opens your phone's Messages app with the number already filled in.
+* **Book a call** — opens a calendar in a new tab so you can book a short call with the Jobsflow team. The booking form is pre-filled with your name and email.
 
 ![The Talk to Us card](https://mintcdn.com/lawnstarter/SXFcg6wETylQx6N9/images/proflow/home-base/talk-to-us.png?fit=max&auto=format&n=SXFcg6wETylQx6N9&q=85&s=cf36fe1b12ee6443ff2e6d48bf2a8d23)
 
-## Proflow is free, forever
+## Jobsflow is free, forever
 
-Below **Have feedback for us?**, a quiet line at the very bottom of Home reads **Proflow is free, forever.** followed by a **Here's how it works →** link.
+Below **Have feedback for us?**, a quiet line at the very bottom of Home reads **Jobsflow is free, forever.** followed by a **Here's how it works →** link.
 
 ![The free-forever note at the bottom of Home](https://mintcdn.com/lawnstarter/d1ZrX3KF7mxFeeoL/images/proflow/free-forever/02-note-430.png?fit=max&auto=format&n=d1ZrX3KF7mxFeeoL&q=85&s=b7e3265741fc9b81ed32cafa2e75f18a)
 
-Tap **Here's how it works →** to open the **How Proflow works** sheet. It explains, in four short points:
+Tap **Here's how it works →** to open the **How Jobsflow works** sheet. It explains, in four short points:
 
-* **Free, for real** — \$0 a month, no trial, no card. Proflow earns a small commission only on marketplace jobs you choose to take, never on customers you bring.
-* **Your customers stay yours** — Proflow never routes your customers to other pros or uses your customer list for marketplace partner leads.
-* **Zero marketing to your customers** — Proflow never contacts your customers to sell them anything. The only messages they get are the ones you send or turn on, like invoices, reminders, and reports.
+* **Free, for real** — \$0 a month, no trial, no card. Jobsflow earns a small commission only on marketplace jobs you choose to take, never on customers you bring.
+* **Your customers stay yours** — Jobsflow never routes your customers to other pros or uses your customer list for marketplace partner leads.
+* **Zero marketing to your customers** — Jobsflow never contacts your customers to sell them anything. The only messages they get are the ones you send or turn on, like invoices, reminders, and reports.
 * **Take it all with you** — no lock-in. [Export your customers and history](/help/getting-started/exporting-your-records) anytime, and your Stripe account is always yours.
 
-![The How Proflow works sheet](https://mintcdn.com/lawnstarter/5DGmZA6Z2C8uF3RL/images/proflow/free-forever/03-sheet-430.png?fit=max&auto=format&n=5DGmZA6Z2C8uF3RL&q=85&s=397dbcfc9cc15ec4eb5a4065118ed8e7)
+![The How Jobsflow works sheet](https://mintcdn.com/lawnstarter/5DGmZA6Z2C8uF3RL/images/proflow/free-forever/03-sheet-430.png?fit=max&auto=format&n=5DGmZA6Z2C8uF3RL&q=85&s=397dbcfc9cc15ec4eb5a4065118ed8e7)
 
 ### Hiding the note
 
-Tap **Got it** in the sheet, or the **✕** at the end of the line, to hide the note. It's hidden for good, and only for you — your teammates keep theirs. You can always read the sheet again from **Business → Settings** (see [How Proflow works](/help/getting-started/settings#how-proflow-works)).
+Tap **Got it** in the sheet, or the **✕** at the end of the line, to hide the note. It's hidden for good, and only for you — your teammates keep theirs. You can always read the sheet again from **Business → Settings** (see [How Jobsflow works](/help/getting-started/settings#how-proflow-works)).
 
 > [!NOTE]
 >
@@ -429,12 +429,12 @@ A **Help** item sits at the bottom of the sidebar (and inside the side navigatio
 
 ![The Help sheet](https://mintcdn.com/lawnstarter/vgSHru4NA1JfLJnh/images/proflow/get-help/02-help-sheet.png?fit=max&auto=format&n=vgSHru4NA1JfLJnh&q=85&s=7e97262f3bd289038737cab95dcfa7f9)
 
-* **Schedule a call** — book a 1:1 with the Proflow team (opens in a new tab, pre-filled with your name and email)
+* **Schedule a call** — book a 1:1 with the Jobsflow team (opens in a new tab, pre-filled with your name and email)
 * **Docs** — open these docs in a new tab
-* **Support** — start a live chat with the Proflow team
+* **Support** — start a live chat with the Jobsflow team
 * **Tour a demo** — drop into a fully-loaded sample business ([learn more](/help/getting-started/exploring-a-demo)). Appears below **Support** for owners and admins. If you do more than one kind of work it asks [which trade](/help/getting-started/exploring-a-demo#picking-your-trade) to open first
 
-See [Getting around Proflow](/help/getting-started/navigation) for a full tour of the sidebar.
+See [Getting around Jobsflow](/help/getting-started/navigation) for a full tour of the sidebar.
 
 ## Quick Actions (FAB)
 

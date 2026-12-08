@@ -28,7 +28,7 @@ Only one row is open at a time. Tapping another row closes the one you were in �
 
 > [!NOTE]
 >
-> **Checklists don't appear on [marketplace jobs](/help/marketplace/marketplace-jobs).** A marketplace visit is finished in the marketplace app rather than in Proflow, so there's no completion step here for the answers to be filed against — a marketplace visit has no **Visit** tab at all. Your checklists run as normal on all of your own work.
+> **Checklists don't appear on [marketplace jobs](/help/marketplace/marketplace-jobs).** A marketplace visit is finished in the marketplace app rather than in Jobsflow, so there's no completion step here for the answers to be filed against — a marketplace visit has no **Visit** tab at all. Your checklists run as normal on all of your own work.
 
 ## Adding a checklist to one job
 
@@ -42,7 +42,7 @@ On the visit's **Checklists** card, the last row is **Add a checklist**.
 
 **2. Pick the checklists**
 
-A picker slides up — *It goes on this job — every visit of it, this one and the next.* It lists your own checklists and the Proflow checklists for the job's trade. Search by name, check one or more, and tap **Add**.
+A picker slides up — *It goes on this job — every visit of it, this one and the next.* It lists your own checklists and the Jobsflow checklists for the job's trade. Search by name, check one or more, and tap **Add**.
 
 ![The Add a checklist picker](https://mintcdn.com/lawnstarter/fTFHof-MB96Tbr98/images/proflow/visit-ad-hoc-checklist/02-picker.png?fit=max&auto=format&n=fTFHof-MB96Tbr98&q=85&s=d83b23c275d1aa0edba3a35d6d04555f)
 
@@ -88,11 +88,11 @@ Because answers go to the server as you go, your progress is safe even if you cl
 
 Out back of a pool or down a long driveway, your phone may have no signal at all. Keep going — you don't need to wait for bars before you answer or take photos.
 
-Anything Proflow hasn't received yet is **kept on your phone**, even if you close the app or it reloads. Nothing you entered is thrown away.
+Anything Jobsflow hasn't received yet is **kept on your phone**, even if you close the app or it reloads. Nothing you entered is thrown away.
 
 **1. Answer and take photos as normal**
 
-A question that hasn't reached Proflow yet says *Not sent yet — kept on this phone.* underneath it, with a **Retry** link. At the top of the **Checklists** section, a **Not sent yet** box says how much is waiting and when Proflow will try again — for example *1 answer is saved on this phone. We'll try again in a minute — or tap Retry now.*
+A question that hasn't reached Jobsflow yet says *Not sent yet — kept on this phone.* underneath it, with a **Retry** link. At the top of the **Checklists** section, a **Not sent yet** box says how much is waiting and when Jobsflow will try again — for example *1 answer is saved on this phone. We'll try again in a minute — or tap Retry now.*
 
 ![The Not sent yet box above the checklists](https://mintcdn.com/lawnstarter/1z5i9Fd5p1Hj1yXP/images/proflow/visit-checklists/offline/01-answer-kept-on-the-phone.png?fit=max&auto=format&n=1z5i9Fd5p1Hj1yXP&q=85&s=55d6ca436d40312b471f26e612920d67)
 
@@ -108,7 +108,7 @@ Changed your mind about a waiting photo? Tap the red **✕** on its tile to thro
 
 **3. Keep the visit open — it sends on its own**
 
-While the visit is open, Proflow tries again by itself: after about 15 seconds, then 30 seconds, then a minute, and every couple of minutes after that until everything is in. It also tries again as soon as the connection comes back or you return to the app. Tap **Retry now** to send straight away. The **Not sent yet** notes clear as each answer and photo lands.
+While the visit is open, Jobsflow tries again by itself: after about 15 seconds, then 30 seconds, then a minute, and every couple of minutes after that until everything is in. It also tries again as soon as the connection comes back or you return to the app. Tap **Retry now** to send straight away. The **Not sent yet** notes clear as each answer and photo lands.
 
 ![A waiting photo with the box saying it will try again in a minute](https://mintcdn.com/lawnstarter/JI0_JUDFQ6-sfyqX/images/proflow/visit-checklists/offline/05-photo-kept-trying-again.png?fit=max&auto=format&n=JI0_JUDFQ6-sfyqX&q=85&s=ff69a8f1bc5e2b978a687977ed7047a2)
 
@@ -120,7 +120,7 @@ If you left the visit, open it again once you have signal and what's kept is sen
 
 > [!NOTE]
 >
-> A brief hiccup — for example the first tap after waking your phone — isn't treated as being offline. Proflow only says **You're offline** when your phone reports it has no network; otherwise it simply tries again.
+> A brief hiccup — for example the first tap after waking your phone — isn't treated as being offline. Jobsflow only says **You're offline** when your phone reports it has no network; otherwise it simply tries again.
 
 > [!WARNING]
 >
@@ -128,7 +128,7 @@ If you left the visit, open it again once you have signal and what's kept is sen
 
 ### If the visit was finished somewhere else
 
-If the visit was completed, or its service report sent, from another phone before yours got back online, the record is fixed and can't take your kept answers any more. Instead of keeping them forever, Proflow drops them and tells you: the question says *This answer couldn't be saved — this visit can no longer be edited*, and a **Couldn't be saved** box names what was lost.
+If the visit was completed, or its service report sent, from another phone before yours got back online, the record is fixed and can't take your kept answers any more. Instead of keeping them forever, Jobsflow drops them and tells you: the question says *This answer couldn't be saved — this visit can no longer be edited*, and a **Couldn't be saved** box names what was lost.
 
 ![A kept answer refused because the report was already sent](https://mintcdn.com/lawnstarter/1z5i9Fd5p1Hj1yXP/images/proflow/visit-checklists/offline/05-kept-answer-refused-after-report-sent.png?fit=max&auto=format&n=1z5i9Fd5p1Hj1yXP&q=85&s=81d33b6e93a476d074740c15a731966a)
 
@@ -202,14 +202,14 @@ You can keep working while they go — fill in another answer, or scroll the pag
 
 ### If a photo doesn't make it
 
-Field signal drops. Proflow handles the ordinary case for you:
+Field signal drops. Jobsflow handles the ordinary case for you:
 
 * **A photo that fails is retried automatically** — twice more, on a fresh connection each time. When a retry works, all you see is the tile appearing a moment later than usual; there's nothing to tap.
 
 ![A before photo that landed after a retry](https://mintcdn.com/lawnstarter/fTFHof-MB96Tbr98/images/proflow/visit-checklists/10-before-photo-landed-after-retry.png?fit=max&auto=format&n=fTFHof-MB96Tbr98&q=85&s=b3a79a5fdc91d8147cef5978f377f446)
 
 * **One bad photo never takes the rest down with it.** If the last try still fails, the remaining pictures in your pick carry on uploading.
-* **A photo that still won't go is kept, not lost.** It stays on your phone as a **Waiting** tile, and a line under the upload area says so: *"1 photo not sent yet — kept on this phone."* The **Not sent yet** box at the top of the checklists says when Proflow will try again.
+* **A photo that still won't go is kept, not lost.** It stays on your phone as a **Waiting** tile, and a line under the upload area says so: *"1 photo not sent yet — kept on this phone."* The **Not sent yet** box at the top of the checklists says when Jobsflow will try again.
 
 ![The Before photos row with one photo kept to send again](https://mintcdn.com/lawnstarter/fTFHof-MB96Tbr98/images/proflow/visit-checklists/11-before-photos-one-kept-to-send-again.png?fit=max&auto=format&n=fTFHof-MB96Tbr98&q=85&s=60ed8abc94fa4aba4784dd19981b0ba0)
 
@@ -228,7 +228,7 @@ Tiles are small by design, so:
 
 ### Photos from an iPhone
 
-An iPhone saves its pictures in Apple's **HEIC** format unless you've changed the camera setting, and a lot of things can't open that file — Android phones, most web browsers, printers, and some of the apps your customers use. Proflow turns those into an ordinary **JPEG** as it saves them, so the picture shows up everywhere it needs to:
+An iPhone saves its pictures in Apple's **HEIC** format unless you've changed the camera setting, and a lot of things can't open that file — Android phones, most web browsers, printers, and some of the apps your customers use. Jobsflow turns those into an ordinary **JPEG** as it saves them, so the picture shows up everywhere it needs to:
 
 * The tile on the visit shows the photo instead of a blank or broken box, whoever opens the job
 * The **After photos** you share reach the customer's [service report](/help/customers/customer-portal) as a picture they can actually open
@@ -240,11 +240,11 @@ There's nothing to switch on, and you don't need to change your iPhone to **Most
 
 > [!NOTE]
 >
-> Very occasionally a phone produces a file Proflow can't convert. The photo is still saved and still attached to the visit — nothing is lost — it just stays in its original format.
+> Very occasionally a phone produces a file Jobsflow can't convert. The photo is still saved and still attached to the visit — nothing is lost — it just stays in its original format.
 
 ### Why photos open quickly
 
-A photo from a modern phone is a big file, so Proflow doesn't make you download the whole thing just to see a tile:
+A photo from a modern phone is a big file, so Jobsflow doesn't make you download the whole thing just to see a tile:
 
 * **The tile is a small preview.** A scaled-down copy of your picture is what you see in the grid, so a row holding a dozen shots opens in a moment even on a patchy signal out in the field.
 * **The full picture is only fetched when you ask for it** — when you tap the tile to open it full size.
@@ -252,7 +252,7 @@ A photo from a modern phone is a big file, so Proflow doesn't make you download 
 
 > [!NOTE]
 >
-> Pictures taken on your jobs before this improvement may take their old, slower moment the first time their row is opened. Proflow makes a preview for them in the background while you look, so the next time you open that row it loads like everything else — there's nothing for you to do. A photo in a format Proflow can't shrink is still saved and still shown; it just loads at full size every time.
+> Pictures taken on your jobs before this improvement may take their old, slower moment the first time their row is opened. Jobsflow makes a preview for them in the background while you look, so the next time you open that row it loads like everything else — there's nothing for you to do. A photo in a format Jobsflow can't shrink is still saved and still shown; it just loads at full size every time.
 
 On a desktop or laptop you can also **drag an image straight onto the photo area** and drop it — the drop target lights up while you drag, and the picture uploads exactly the same way as picking it from the file browser.
 
@@ -278,7 +278,7 @@ When the job already has notes, checklists can be **pre-filled with AI suggestio
 
 ![After accepting a suggestion](https://mintcdn.com/lawnstarter/lvIUM4HIY0Od5JCi/images/proflow/ai-assist-checklist/03-after-accept.png?fit=max&auto=format&n=lvIUM4HIY0Od5JCi&q=85&s=5865e7b553609d4a5f085655981cf97f)
 
-You can also use the **Dictate notes to fill fields** panel in the same row: speak or type free-form notes (for example, "free chlorine 2 ppm, pH 7.4, pump making noise") and Proflow parses them into the matching checklist fields for you to review.
+You can also use the **Dictate notes to fill fields** panel in the same row: speak or type free-form notes (for example, "free chlorine 2 ppm, pH 7.4, pump making noise") and Jobsflow parses them into the matching checklist fields for you to review.
 
 ![Voice dictation panel](https://mintcdn.com/lawnstarter/-g_qNjE1qGBg3KgF/images/proflow/ai-assist-checklist/04-dictation-panel.png?fit=max&auto=format&n=-g_qNjE1qGBg3KgF&q=85&s=6a41a232ea306ba1038cb78612db49e8)
 
@@ -294,11 +294,11 @@ To speak, tap the **microphone** button in the bottom corner of the text box. Wh
 
 ### Automatic drafting when you finish a checklist
 
-Proflow goes one step further: once you've filled in a visit's checklists and move on into the completion form, it **drafts your service records from the checklist answers automatically**, without you having to press the **AI Assist** button.
+Jobsflow goes one step further: once you've filled in a visit's checklists and move on into the completion form, it **drafts your service records from the checklist answers automatically**, without you having to press the **AI Assist** button.
 
 While it prepares that first draft, a full-screen **"Analyzing your visit…"** indicator covers the form so you know the work is in progress. When it finishes, the completion form is pre-filled with the drafted records and a customer-facing summary, ready for you to review and edit — exactly as if you'd tapped **AI Assist** yourself.
 
-This only happens on a clean slate: if you've already added records or run AI Assist on the visit, Proflow leaves your work untouched rather than overwriting it. See [Letting AI write it up](/help/routes/completing-jobs#letting-ai-write-it-up) for how to review and adjust the drafted results.
+This only happens on a clean slate: if you've already added records or run AI Assist on the visit, Jobsflow leaves your work untouched rather than overwriting it. See [Letting AI write it up](/help/routes/completing-jobs#letting-ai-write-it-up) for how to review and adjust the drafted results.
 
 #### It only drafts from what you wrote
 
@@ -397,7 +397,7 @@ Only questions that were actually answered become records — a blank question i
 
 ### One record per reading, even with AI Assist
 
-On accounts with AI assistance, the same checklist answer can reach the completion form twice: once because Proflow drafts service records from your checklist for you, and once because the question is marked **Include in service record**. Proflow reconciles the two for you, so you never end up with the same reading recorded twice:
+On accounts with AI assistance, the same checklist answer can reach the completion form twice: once because Jobsflow drafts service records from your checklist for you, and once because the question is marked **Include in service record**. Jobsflow reconciles the two for you, so you never end up with the same reading recorded twice:
 
 * If a drafted record already covers a checklist question, that question isn't added again.
 * The version you reviewed on the completion form wins. If you corrected a drafted value — the AI read 7.2 but the strip actually said 7.6 — your corrected record is the one that's saved, and the raw checklist answer doesn't overwrite it.
@@ -413,7 +413,7 @@ On accounts with AI assistance, the same checklist answer can reach the completi
 
 If a visit is rescheduled before it's completed, any answers already entered on its checklists carry over to the rescheduled appointment — photos included. Your crew doesn't lose the work they've already done in the field.
 
-If someone still has the old visit open on their phone when it's rescheduled or cancelled, their next save doesn't land on it. Proflow reopens the visit instead, so they can see where the work went (**Moved to** the new date) or why it was cancelled, and carry on from there.
+If someone still has the old visit open on their phone when it's rescheduled or cancelled, their next save doesn't land on it. Jobsflow reopens the visit instead, so they can see where the work went (**Moved to** the new date) or why it was cancelled, and carry on from there.
 
 ## The customer Service Report
 

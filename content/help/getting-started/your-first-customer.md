@@ -59,7 +59,7 @@ Click **Save Customer**. You'll be taken to the customer page — if you added a
 
 **6. Pick what happens next (optional)**
 
-As soon as the customer is saved, Proflow asks **"Customer added — what's next?"** with shortcuts to keep the momentum going:
+As soon as the customer is saved, Jobsflow asks **"Customer added — what's next?"** with shortcuts to keep the momentum going:
 
 ![Customer added — what's next?](https://mintcdn.com/lawnstarter/-nNR4VNMwL4Y4kXw/images/proflow/customer-create/05b-next-step-prompt.png?fit=max&auto=format&n=-nNR4VNMwL4Y4kXw&q=85&s=ec02f9e5f0ffb7b8b123b64df7e82d71)
 
@@ -80,7 +80,7 @@ You'll see this prompt every time you save a customer, not just the first one.
 
 ## Add a service for the customer
 
-In Proflow you add a service by creating a **job** (confirmed work) or a **quote/assessment** (work that needs approval or a site visit first). The guided wizard handles the customer, property, and service in one flow:
+In Jobsflow you add a service by creating a **job** (confirmed work) or a **quote/assessment** (work that needs approval or a site visit first). The guided wizard handles the customer, property, and service in one flow:
 
 1. Tap the **+** Quick Actions button and choose **New Job** — or, from the customer's page, tap the **+** beside the **Services** heading to start the same wizard with that customer already filled in
 2. Choose **Schedule a Job** for confirmed work
@@ -88,7 +88,7 @@ In Proflow you add a service by creating a **job** (confirmed work) or a **quote
 4. Configure the service details — pick a service template or build a custom one, then set the price, billing, and frequency
 5. Set the start date and create the job
 
-When you create a job, Proflow sets up the service and its first appointment automatically.
+When you create a job, Jobsflow sets up the service and its first appointment automatically.
 
 See [Creating jobs](/help/getting-started/creating-jobs) for the full wizard, and [Managing your service catalog](/help/getting-started/service-catalog) for details on service templates.
 

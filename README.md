@@ -1,4 +1,4 @@
-# Proflow
+# Jobsflow
 
 Paid field service management for 5–30 tech service businesses (commercial + residential).
 
@@ -47,7 +47,11 @@ Open [http://localhost:3000](http://localhost:3000) — unauthenticated users la
 
 Multi-tenant via `organizations` + `organization_members` with RLS. Domain tables: customers, sites, team, jobs (Realtime), quotes, invoices, assessments. Storage buckets: `visit-photos`, `invoice-pdfs`.
 
-Schema: `supabase/migrations/20261204000000_proflow_multiuser.sql`.
+Schema: `supabase/migrations/20261204000000_proflow_multiuser.sql` (file name keeps historical `proflow_` prefix).
+
+## Demo seed (Edwards Commercial HVAC)
+
+Canonical demo org slug: `edwards-hvac` (legacy `simply-simp` still recognized). Primary demo user: **Greg Edwards**. How to apply / optionally wipe hosted Supabase: [`supabase/seed/README.md`](./supabase/seed/README.md). Domain for seed emails is `*.edwardshvac.demo` / product emails say **Jobsflow** — live `jobsflow.com` DNS is TBD.
 
 ## Background workers (Render)
 

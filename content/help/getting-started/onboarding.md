@@ -4,7 +4,7 @@
 
 ## What is onboarding?
 
-When you first create your Proflow account, you'll go through a quick onboarding process to set up your business. This guided wizard helps you get started faster by collecting essential information and setting up your account properly.
+When you first create your Jobsflow account, you'll go through a quick onboarding process to set up your business. This guided wizard helps you get started faster by collecting essential information and setting up your account properly.
 
 ## The onboarding wizard
 
@@ -23,11 +23,11 @@ The first screen reads **Set up your account** with the subheading *"Tell us abo
 
 > [!NOTE]
 >
-> The address field offers autocomplete suggestions as you type — choose your address from the list so Proflow can detect your timezone and use it as the starting point for crew routing.
+> The address field offers autocomplete suggestions as you type — choose your address from the list so Jobsflow can detect your timezone and use it as the starting point for crew routing.
 
 #### Text message consent
 
-Below the form you'll see a short disclosure explaining that, by submitting your contact information, you agree that Proflow or its representatives may contact you by email, phone, or SMS — including for marketing purposes and by automatic dialing systems. The disclosure also notes that **consent is not a condition of service**.
+Below the form you'll see a short disclosure explaining that, by submitting your contact information, you agree that Jobsflow or its representatives may contact you by email, phone, or SMS — including for marketing purposes and by automatic dialing systems. The disclosure also notes that **consent is not a condition of service**.
 
 When you tap **Continue**, your account is opted in to SMS notifications automatically. You can turn SMS off at any time from your Profile page — see [Notification preferences](/help/getting-started/settings#notification-preferences).
 
@@ -35,7 +35,7 @@ When you tap **Continue**, your account is opted in to SMS notifications automat
 
 #### If you signed up from a pro link
 
-Accounts created through a Proflow pro signup link (the signup page at **/register-pro**) see a different version of this step:
+Accounts created through a Jobsflow pro signup link (the signup page at **/register-pro**) see a different version of this step:
 
 * Your **Phone number** is **optional** — no red asterisk.
 * Instead of the disclosure paragraph, there are two independent checkboxes, both **off** by default: one for **marketing** text messages (promotional offers and product news) and one for **transactional** text messages (account updates, customer care messages, and service notifications). The full disclaimer, with links to the Privacy Policy and Terms of Service, sits below them.
@@ -89,7 +89,7 @@ If some of your words don't match any trade, the last suggestion reads **Use "\[
 
 ![Use beekeeping as Other offered as a suggestion](https://mintcdn.com/lawnstarter/8lWnMZc5gC0tZ3-g/images/proflow/onboarding-services/06-other.png?fit=max&auto=format&n=8lWnMZc5gC0tZ3-g&q=85&s=13373bfa95802c8c5b9f2e3632f19f3f)
 
-The chemical-application trades (Lawn Treatment & Fertilization, Pest Control, Mosquito & Tick Control and Termite Control) aren't in the list, but they can show up as a suggestion when you describe that work. They carry a note — *"Proflow doesn't currently support chemical tracking for Pest Control"* — and picking one saves the trade to your business without adding starter services.
+The chemical-application trades (Lawn Treatment & Fertilization, Pest Control, Mosquito & Tick Control and Termite Control) aren't in the list, but they can show up as a suggestion when you describe that work. They carry a note — *"Jobsflow doesn't currently support chemical tracking for Pest Control"* — and picking one saves the trade to your business without adding starter services.
 
 ![A chemical trade suggested with its tracking note](https://mintcdn.com/lawnstarter/8lWnMZc5gC0tZ3-g/images/proflow/onboarding-services/07-pest-control.png?fit=max&auto=format&n=8lWnMZc5gC0tZ3-g&q=85&s=4678b04405db175b0aaedb6f9e26aead)
 
@@ -192,7 +192,7 @@ Because this is the last question, your answers are all saved when you leave it,
 
 ![Skip showing a spinner while the last question saves](https://mintcdn.com/lawnstarter/8Gfql_B5oOoClvMu/images/proflow/onboarding-work/last-question-skip-in-flight-430.png?fit=max&auto=format&n=8Gfql_B5oOoClvMu&q=85&s=5a580832dbfa98ad0d29d07159256578)
 
-The trades you pick in Question 1 determine which service templates Proflow automatically adds to your catalog (see [What gets set up automatically](#what-gets-set-up-automatically) below).
+The trades you pick in Question 1 determine which service templates Jobsflow automatically adds to your catalog (see [What gets set up automatically](#what-gets-set-up-automatically) below).
 
 ### Step 3: Let customers pay from their phone (Step 3 of 3, optional)
 
@@ -205,7 +205,7 @@ You'll see one short list:
 * **Credit & debit cards** — shows the fee (*2.9% + 30¢ per payment*) and a **Stripe rates** link. Tap **Set up** to start your Stripe account. When you finish (or leave) Stripe, you come straight back to this step. If Stripe still needs something from you, the button reads **Complete card setup**; once your account is under review or ready, the button goes away. Only the button and the link respond to taps — tapping elsewhere on the row does nothing. See [Stripe setup](/help/billing/stripe-setup).
 * **Venmo**, **Cash App** and **PayPal** — one row each, with an on/off switch. Venmo and Cash App read *Free to use*; PayPal reads *Fees are between you and PayPal*.
 
-Below the list, a note reminds you that *"Cash, check, Zelle and bank transfers always work. Record them in Proflow when you're paid."* There's nothing to switch on for those.
+Below the list, a note reminds you that *"Cash, check, Zelle and bank transfers always work. Record them in Jobsflow when you're paid."* There's nothing to switch on for those.
 
 ![The Set up button on the cards row](https://mintcdn.com/lawnstarter/9X1sKiK3iVUiHHm_/images/proflow/onboarding-flow/05n-get-paid-set-up-hover.png?fit=max&auto=format&n=9X1sKiK3iVUiHHm_&q=85&s=853f657a7163809dfdf524d00238e721)
 
@@ -243,7 +243,7 @@ Nothing on this step is required. **Skip for now** is always at the bottom. Once
 
 Once your questions are answered, you'll land on a personalized confirmation screen: **"You're all set, \[First name]."** with a note that your business *"is ready to create estimates and jobs."* This is a celebration screen rather than a numbered step, so the progress bar is hidden here.
 
-Whenever Proflow pre-configured services for you, this screen also counts them up (*"13 services pre-configured"*), lists the first three by name, and shows a *"\~30 minutes of setup, done for you"* badge. The count reflects however many templates were added for the trades you picked.
+Whenever Jobsflow pre-configured services for you, this screen also counts them up (*"13 services pre-configured"*), lists the first three by name, and shows a *"\~30 minutes of setup, done for you"* badge. The count reflects however many templates were added for the trades you picked.
 
 ![You're all set](https://mintcdn.com/lawnstarter/9X1sKiK3iVUiHHm_/images/proflow/onboarding-flow/all-set-services-01-collapsed.png?fit=max&auto=format&n=9X1sKiK3iVUiHHm_&q=85&s=b8e2fa9c0d3a23be72f10be6fcde5eaf)
 
@@ -259,21 +259,21 @@ Tap **Open Dashboard →** to continue.
 
 ### Add the app to your home screen (final step)
 
-Proflow works best when installed as an app on your phone. After the "You're all set" screen, this step walks you through adding it to your home screen so you can access it quickly without opening a browser.
+Jobsflow works best when installed as an app on your phone. After the "You're all set" screen, this step walks you through adding it to your home screen so you can access it quickly without opening a browser.
 
-The screen is headed **Add Proflow to your home screen** with the reassurance *"No app store needed. Works just like a native app."* Proflow automatically detects which phone and browser you're using and shows a small **Detected:** badge along with the exact steps for your device.
+The screen is headed **Add Jobsflow to your home screen** with the reassurance *"No app store needed. Works just like a native app."* Jobsflow automatically detects which phone and browser you're using and shows a small **Detected:** badge along with the exact steps for your device.
 
 ![Install step in onboarding](https://mintcdn.com/lawnstarter/ixnkASqrClWEoRr3/images/proflow/onboarding-flow/07-install-step.png?fit=max&auto=format&n=ixnkASqrClWEoRr3&q=85&s=3ccbd844d168206c673ed491bcc1df80)
 
-**On Android**, you'll see a single **Install the app** button. Tap it and your browser prompts you to add Proflow to your home screen — confirm and you're done.
+**On Android**, you'll see a single **Install the app** button. Tap it and your browser prompts you to add Jobsflow to your home screen — confirm and you're done.
 
 ![Android install variant](https://mintcdn.com/lawnstarter/QYwldZxpiRbe4--J/images/proflow/install-step/android-variant.png?fit=max&auto=format&n=QYwldZxpiRbe4--J&q=85&s=69fdaf04d439dae12506983938bb8142)
 
-If you close Chrome's install box without installing, Chrome won't show it a second time. Tap **Install the app** again and Proflow opens an **Install Proflow** sheet with the steps for installing from Chrome's menu instead: tap the **⋮** menu at the top right of Chrome, tap **Add to Home screen** (or **Install app**), then tap **Install**.
+If you close Chrome's install box without installing, Chrome won't show it a second time. Tap **Install the app** again and Jobsflow opens an **Install Jobsflow** sheet with the steps for installing from Chrome's menu instead: tap the **⋮** menu at the top right of Chrome, tap **Add to Home screen** (or **Install app**), then tap **Install**.
 
-![The Install Proflow sheet with Chrome-menu steps](https://mintcdn.com/lawnstarter/Nb13-X8Arr9tFKNI/images/proflow/install-task/02-android-chrome-menu-steps.png?fit=max&auto=format&n=Nb13-X8Arr9tFKNI&q=85&s=f4d9cd1bfcdd4bd88ecd97cd5ffc3091)
+![The Install Jobsflow sheet with Chrome-menu steps](https://mintcdn.com/lawnstarter/Nb13-X8Arr9tFKNI/images/proflow/install-task/02-android-chrome-menu-steps.png?fit=max&auto=format&n=Nb13-X8Arr9tFKNI&q=85&s=f4d9cd1bfcdd4bd88ecd97cd5ffc3091)
 
-**On iPhone (iOS)**, iOS doesn't offer a one-tap install, so Proflow shows a numbered checklist tailored to your browser:
+**On iPhone (iOS)**, iOS doesn't offer a one-tap install, so Jobsflow shows a numbered checklist tailored to your browser:
 
 * **Safari** — five steps: tap the **•••** button at the bottom right of Safari, tap **Share**, scroll down and tap **Add to Home Screen**, turn **Open as Web App** on, then tap **Add** in the top right.
 
@@ -283,21 +283,21 @@ If you close Chrome's install box without installing, Chrome won't show it a sec
 
   ![Chrome iOS install steps](https://mintcdn.com/lawnstarter/QYwldZxpiRbe4--J/images/proflow/install-step/chrome-ios-four-steps.png?fit=max&auto=format&n=QYwldZxpiRbe4--J&q=85&s=3259958abddd9cb52d3fe6435786e5b6)
 
-The checklist on screen is only a picture of the steps — tapping it doesn't install anything. If you tap the list (or the **Detected** badge above the heading), Proflow shows a gold **Tap the real Share button** label with an arrow pointing at your browser's own button: bottom right in Safari, top right in Chrome. Follow the arrow and carry on with the steps.
+The checklist on screen is only a picture of the steps — tapping it doesn't install anything. If you tap the list (or the **Detected** badge above the heading), Jobsflow shows a gold **Tap the real Share button** label with an arrow pointing at your browser's own button: bottom right in Safari, top right in Chrome. Follow the arrow and carry on with the steps.
 
 ![The hint pointing to Safari's real Share button](https://mintcdn.com/lawnstarter/SXFcg6wETylQx6N9/images/proflow/install-step/safari-ios-tap-hint-shown.png?fit=max&auto=format&n=SXFcg6wETylQx6N9&q=85&s=16ad8a49370c412e986fe5004b4a9293)
 
 #### If you signed up from Facebook or Instagram
 
-If you tapped a Proflow ad or link inside the Facebook or Instagram app, Proflow opens in that app's built-in browser. That browser can't add apps to your home screen, so Proflow spots it (the badge reads **Detected: Facebook or Instagram**) and asks you to open Proflow in your phone's real browser first — **Safari** on an iPhone, **Chrome** on Android.
+If you tapped a Jobsflow ad or link inside the Facebook or Instagram app, Jobsflow opens in that app's built-in browser. That browser can't add apps to your home screen, so Jobsflow spots it (the badge reads **Detected: Facebook or Instagram**) and asks you to open Jobsflow in your phone's real browser first — **Safari** on an iPhone, **Chrome** on Android.
 
-![Open Proflow in Safari first](https://mintcdn.com/lawnstarter/vgSHru4NA1JfLJnh/images/proflow/install-step/in-app-browser-ios-variant.png?fit=max&auto=format&n=vgSHru4NA1JfLJnh&q=85&s=b330b6aa0017874bcbf50ee7890640b5)
+![Open Jobsflow in Safari first](https://mintcdn.com/lawnstarter/vgSHru4NA1JfLJnh/images/proflow/install-step/in-app-browser-ios-variant.png?fit=max&auto=format&n=vgSHru4NA1JfLJnh&q=85&s=b330b6aa0017874bcbf50ee7890640b5)
 
-**On an iPhone**, the screen reads **Open Proflow in Safari first**:
+**On an iPhone**, the screen reads **Open Jobsflow in Safari first**:
 
 **1. Tap Copy link**
 
-The gold **Copy link** button at the top copies the link to this page (it changes to **Link copied**). If your phone won't let Proflow copy it, the link is printed under the button — long-press it to copy it yourself.
+The gold **Copy link** button at the top copies the link to this page (it changes to **Link copied**). If your phone won't let Jobsflow copy it, the link is printed under the button — long-press it to copy it yourself.
 
 ![The Copy link button after copying](https://mintcdn.com/lawnstarter/vgSHru4NA1JfLJnh/images/proflow/install-step/in-app-browser-link-copied.png?fit=max&auto=format&n=vgSHru4NA1JfLJnh&q=85&s=97d862e275735e97cc908c38cc1fd20c)
 
@@ -309,11 +309,11 @@ Follow the **Or by hand** steps: tap the **•••** menu button in the corner
 
 In Safari, sign in with the same email and password you just created — your account comes with you — and follow the normal install steps for your phone.
 
-**On Android**, the screen reads **Open Proflow in Chrome first** and leads with an **Open in Chrome** button, which tries to open this same page in Chrome. If the page doesn't move after a couple of seconds, a red line appears: *"Still here? Follow the steps below, or copy the link and paste it into Chrome."* Then tap **Copy link** below it, or follow the **Or by hand** steps: tap the **⋮** menu button in the corner, then **Open in Chrome** (or **Open in browser**). Once you're in Chrome, sign in and tap **Install** when Proflow asks.
+**On Android**, the screen reads **Open Jobsflow in Chrome first** and leads with an **Open in Chrome** button, which tries to open this same page in Chrome. If the page doesn't move after a couple of seconds, a red line appears: *"Still here? Follow the steps below, or copy the link and paste it into Chrome."* Then tap **Copy link** below it, or follow the **Or by hand** steps: tap the **⋮** menu button in the corner, then **Open in Chrome** (or **Open in browser**). Once you're in Chrome, sign in and tap **Install** when Jobsflow asks.
 
 ![The still-here line after tapping Open in Chrome](https://mintcdn.com/lawnstarter/vgSHru4NA1JfLJnh/images/proflow/install-step/in-app-browser-android-open-stayed.png?fit=max&auto=format&n=vgSHru4NA1JfLJnh&q=85&s=61412beeb3f114ea8c4dffb5803768be)
 
-![Open Proflow in Chrome first](https://mintcdn.com/lawnstarter/QYwldZxpiRbe4--J/images/proflow/install-step/in-app-browser-android-variant.png?fit=max&auto=format&n=QYwldZxpiRbe4--J&q=85&s=cb9cd24a695c1e2b81dbbe07faec813c)
+![Open Jobsflow in Chrome first](https://mintcdn.com/lawnstarter/QYwldZxpiRbe4--J/images/proflow/install-step/in-app-browser-android-variant.png?fit=max&auto=format&n=QYwldZxpiRbe4--J&q=85&s=cb9cd24a695c1e2b81dbbe07faec813c)
 
 You can still tap **Skip for now** here. The first tap shows a reminder to copy the link into your browser and sign in with the same email and password, plus a **Continue without installing** link.
 
@@ -321,7 +321,7 @@ You can still tap **Skip for now** here. The first tap shows a reminder to copy 
 
 #### Turn on notifications
 
-Once Proflow is added to your home screen, you'll see a **Turn on notifications** screen marked with an **App installed** badge — *"Know when customers pay, accept quotes, or need follow-up."* Tap **Enable notifications**, then tap **Allow** when your phone asks. Proflow registers the phone in the background, so there's nothing else to confirm. Or tap **I'll do this later — not now** to skip.
+Once Jobsflow is added to your home screen, you'll see a **Turn on notifications** screen marked with an **App installed** badge — *"Know when customers pay, accept quotes, or need follow-up."* Tap **Enable notifications**, then tap **Allow** when your phone asks. Jobsflow registers the phone in the background, so there's nothing else to confirm. Or tap **I'll do this later — not now** to skip.
 
 ![Turn on notifications screen](https://mintcdn.com/lawnstarter/QYwldZxpiRbe4--J/images/proflow/install-step/notifications-view.png?fit=max&auto=format&n=QYwldZxpiRbe4--J&q=85&s=1e7cf0ea5a2d96165bd87873cd5f552b)
 
@@ -331,17 +331,17 @@ Once Proflow is added to your home screen, you'll see a **Turn on notifications*
 
 > [!NOTE]
 >
-> If notifications are turned off for Proflow — either because you tapped **Don't Allow** when your phone asked, or because you'd blocked them before — a message appears letting you know: *"Notifications are blocked. Enable them for Proflow in your device's Settings app, then come back here."* Open your phone's **Settings** app, find Proflow, and switch notifications on, then return to this screen. You can also tap **I'll do this later — not now** to move on and turn them on later.
+> If notifications are turned off for Jobsflow — either because you tapped **Don't Allow** when your phone asked, or because you'd blocked them before — a message appears letting you know: *"Notifications are blocked. Enable them for Jobsflow in your device's Settings app, then come back here."* Open your phone's **Settings** app, find Jobsflow, and switch notifications on, then return to this screen. You can also tap **I'll do this later — not now** to move on and turn them on later.
 
 > [!NOTE]
 >
-> These steps only appear on mobile devices. On a desktop or laptop — or if Proflow is already installed and you're opening it from your home screen — they're automatically skipped and you go straight to the dashboard.
+> These steps only appear on mobile devices. On a desktop or laptop — or if Jobsflow is already installed and you're opening it from your home screen — they're automatically skipped and you go straight to the dashboard.
 
 > [!NOTE]
 >
 > Installing is optional. Tap the **skip for now** link to continue without installing. Tapping it once reveals a **Continue without installing** link, so you're never stuck — you can always install the app later from **Install the app** under **Make it yours → Boost my productivity** on your dashboard.
 >
-> On iPhone, if you opened Proflow from a link in a text or email (rather than in Safari itself), that first tap also shows a short tip: *"If you opened this from a text or email, tap Open in Safari first — then follow the steps above."*
+> On iPhone, if you opened Jobsflow from a link in a text or email (rather than in Safari itself), that first tap also shows a short tip: *"If you opened this from a text or email, tap Open in Safari first — then follow the steps above."*
 >
 > ![Skip help card revealed after the first tap](https://mintcdn.com/lawnstarter/QYwldZxpiRbe4--J/images/proflow/install-step/safari-ios-skip-help-card.png?fit=max&auto=format&n=QYwldZxpiRbe4--J&q=85&s=cf21499eab1d4bdc48c3237bb8fe823d)
 >
@@ -368,7 +368,7 @@ Once you complete the onboarding wizard:
 
 ## What gets set up automatically
 
-Based on the trades you pick, Proflow creates a starter service catalog so you can begin booking jobs immediately. Every trade on the signup list comes with its own starter services — for example, **Residential Cleaning** adds Residential Cleaning - Weekly, Residential Cleaning - Biweekly and Deep Cleaning. Pick several and you get each set — a service two trades share, like **Pressure Washing**, is added once. A few examples:
+Based on the trades you pick, Jobsflow creates a starter service catalog so you can begin booking jobs immediately. Every trade on the signup list comes with its own starter services — for example, **Residential Cleaning** adds Residential Cleaning - Weekly, Residential Cleaning - Biweekly and Deep Cleaning. Pick several and you get each set — a service two trades share, like **Pressure Washing**, is added once. A few examples:
 
 * **Lawn** — 13 starter templates (Lawn Mowing - Weekly, Lawn Mowing - Biweekly, Aeration & Overseeding, Bush Trimming, Gutter Cleaning, Junk Removal, Lawn Fertilization, Leaf Removal, Mulching, Pressure Washing, Weed Pulling, Yard Cleanup, and Full Service Yard Care). A further 15 lawn services are held back so your catalog stays short — add any of them later from **Browse services**.
 * **Pool** — 8 service templates (Pool Cleaning, Deep Pool Cleaning, Pool Open/Close, Filter Cleaning, Filter Replacement, Pump Repair, Leak Detection, Pressure Washing).
@@ -405,7 +405,7 @@ Your browser's back button (or back-swipe gesture on mobile) also moves you back
 If you have questions or run into issues while completing onboarding:
 
 * Required fields are marked and will show errors if left blank
-* If **Continue** doesn't move you forward, something needs fixing — Proflow scrolls that field into view and puts your cursor in it, with the reason shown underneath in red
+* If **Continue** doesn't move you forward, something needs fixing — Jobsflow scrolls that field into view and puts your cursor in it, with the reason shown underneath in red
 * Use the **Back** button on any question to review or change an earlier answer
 * Contact our support team if you need assistance
 

@@ -273,7 +273,7 @@ async function loadDomain(orgId: string) {
     assessments: (assessmentsRes.data ?? []).map((row) =>
       assessmentFromRow(row as Record<string, unknown>),
     ),
-    orgName: (orgRes.data as { name?: string } | null)?.name ?? "Proflow",
+    orgName: (orgRes.data as { name?: string } | null)?.name ?? "Jobsflow",
     orgSlug: (orgRes.data as { slug?: string } | null)?.slug ?? null,
     settings: settingsFromJson(
       (orgRes.data as { settings?: unknown } | null)?.settings,
@@ -465,7 +465,7 @@ async function persistSeed(
       .update({
         settings: seed.settings,
         seeded_at: new Date().toISOString(),
-        name: seed.settings.businessName || "Proflow workspace",
+        name: seed.settings.businessName || "Jobsflow workspace",
       })
       .eq("id", orgId),
   ];
@@ -866,7 +866,7 @@ export async function ensureWorkspace(
               user.user_metadata?.business_name ||
               pendingMeta?.full_name ||
               user.user_metadata?.full_name ||
-              "Proflow workspace",
+              "Jobsflow workspace",
           },
         );
         if (bootError) throw bootError;
@@ -881,7 +881,7 @@ export async function ensureWorkspace(
         domain.members.length === 0;
 
       if (empty && !domain.seededAt) {
-        // Full Simply Simp demo world only for the named demo org.
+        // Full Edwards HVAC demo world only for named demo org slugs.
         // Other tenants get empty Postgres truth — no fixed cus-chen PKs.
         if (isDemoSeedOrgSlug(domain.orgSlug)) {
           const seed = gatherSeedOrMigrate();

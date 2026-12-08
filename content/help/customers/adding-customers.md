@@ -4,7 +4,7 @@
 
 ## Ways to add customers
 
-You can add customers to Proflow in several ways:
+You can add customers to Jobsflow in several ways:
 
 1. **Quick Actions (Job creation)** - Create customer + property + service + appointment all at once using the floating action button. See [Creating jobs](/help/getting-started/creating-jobs).
 2. **Add customers manually** - Enter customer information one at a time through the customer creation form (described below).
@@ -43,11 +43,11 @@ Enter the customer's basic information:
 * **First name** and **Last name** — enter at least one of the two. You can save a customer with just a first name, just a last name (handy for a company or a contact you only know by surname), or both. If you leave both blank, you'll see "Enter at least a first or last name." and the customer won't be saved.
 * **Phone number** (optional) — capture it so you can reach customers about scheduled work and send them payment links by SMS, but it's no longer required to save.
 * **Email address** (optional, but recommended for sending payment links)
-* **Invoices & reports** — **By text** (the default) or **By email**: how this customer gets their invoices, reminders, receipts and service reports. You only see this when [Proflow sends your emails](/help/getting-started/settings#proflow-sends-emails-on-my-behalf). See [How invoices and reports reach the customer](/help/customers/customer-history#how-invoices-and-reports-reach-the-customer).
+* **Invoices & reports** — **By text** (the default) or **By email**: how this customer gets their invoices, reminders, receipts and service reports. You only see this when [Jobsflow sends your emails](/help/getting-started/settings#proflow-sends-emails-on-my-behalf). See [How invoices and reports reach the customer](/help/customers/customer-history#how-invoices-and-reports-reach-the-customer).
 
 The phone field automatically formats your entry as you type. Enter a 10-digit phone number and it will be formatted as (555) 555-5555.
 
-You can type or paste a number with the US country code in front — `+1 512 555 1234`, `+15125551234` or `1 (512) 555-1234` — and Proflow drops the leading 1 for you, so it still reads **(512) 555-1234** with all ten digits kept.
+You can type or paste a number with the US country code in front — `+1 512 555 1234`, `+15125551234` or `1 (512) 555-1234` — and Jobsflow drops the leading 1 for you, so it still reads **(512) 555-1234** with all ten digits kept.
 
 ![A number typed with +1 in front reads as ten digits](https://mintcdn.com/lawnstarter/blzkcW5ftR1xG6rQ/images/proflow/phone-input/01-typed-e164-reads-as-ten-digits.png?fit=max&auto=format&n=blzkcW5ftR1xG6rQ&q=85&s=74386fe55a8fccdb948d56ea1a9526c8)
 
@@ -135,7 +135,7 @@ While the customer is being saved, the form fields and buttons are locked and th
 
 ### Closing the form without saving
 
-If you tap **Cancel** or press **Esc** after typing anything into the form, Proflow asks **Discard this customer?** — *What you've entered won't be saved.*
+If you tap **Cancel** or press **Esc** after typing anything into the form, Jobsflow asks **Discard this customer?** — *What you've entered won't be saved.*
 
 * **Keep editing** — goes back to the form with everything you typed still there.
 * **Discard** — closes the form and clears it, so the next time you open **Add customer** it starts empty.
@@ -148,7 +148,7 @@ If you haven't typed anything yet, the form simply closes without asking.
 
 ## What's next?
 
-Every time you tap **Save Customer**, the new customer's page opens and Proflow asks what you'd like to do with them:
+Every time you tap **Save Customer**, the new customer's page opens and Jobsflow asks what you'd like to do with them:
 
 > **Customer added — what's next?**
 
@@ -205,7 +205,7 @@ Make your changes to:
 * Last name
 * Email address
 * Phone number (automatically formatted as you type)
-* **Invoices & reports** — By text or By email (shown when Proflow sends your emails)
+* **Invoices & reports** — By text or By email (shown when Jobsflow sends your emails)
 
 The edit page also includes a **Billing Address** section. Adding a billing address will display the customer's address on their invoices. Fill in Address Line 1, Address Line 2 (optional), City, State, ZIP Code, and Country. Start typing in the Address Line 1 field and suggestions will appear — selecting one auto-fills the city, state, ZIP code, and country automatically. See [Address suggestions as you type](/help/customers/properties-and-addresses#address-suggestions-as-you-type).
 
@@ -231,7 +231,7 @@ Use the search bar at the top of the **Customers** page to find customers by nam
 
 ![Finding a customer by their full name](https://mintcdn.com/lawnstarter/ElFYyNKUbENyIxBt/images/proflow/customers-list/10-full-name-search.png?fit=max&auto=format&n=ElFYyNKUbENyIxBt&q=85&s=951a99af4b68c9a08c01af09229fce80)
 
-**You can also search by the work itself.** Type a service name — *Leaf Removal*, *Gutter Cleaning* — and Proflow finds every customer who has ever had that service, whatever its status today. Those rows carry a **Matched:** line naming what the term hit, so you can see why each customer is on the list.
+**You can also search by the work itself.** Type a service name — *Leaf Removal*, *Gutter Cleaning* — and Jobsflow finds every customer who has ever had that service, whatever its status today. Those rows carry a **Matched:** line naming what the term hit, so you can see why each customer is on the list.
 
 ![Searching the customer list by service name](https://mintcdn.com/lawnstarter/CN98DsgL54Gdy2Oo/images/proflow/customers-list/09-service-name-search.png?fit=max&auto=format&n=CN98DsgL54Gdy2Oo&q=85&s=e09d48bc4239815b0dc9e301baec8ddd)
 

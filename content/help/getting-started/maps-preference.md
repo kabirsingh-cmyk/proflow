@@ -4,7 +4,7 @@
 
 ## Google Maps or Apple Maps
 
-Throughout Proflow, **Directions** buttons and address links open a maps app with turn-by-turn directions to the property — for example, the **Directions** button on a job that's due today. You can choose whether those links open in **Google Maps** or **Apple Maps**.
+Throughout Jobsflow, **Directions** buttons and address links open a maps app with turn-by-turn directions to the property — for example, the **Directions** button on a job that's due today. You can choose whether those links open in **Google Maps** or **Apple Maps**.
 
 This is a personal preference tied to your own login, so each person on your team can pick the app they prefer.
 
@@ -30,4 +30,4 @@ Choose **Google Maps** or **Apple Maps**. Your choice saves immediately — you'
 >
 > New accounts default to **Google Maps**. Switching to **Apple Maps** is handy on iPhones and iPads, where directions then open straight into the built-in Maps app.
 
-Your choice applies everywhere Proflow shows a directions or address link, including the **Directions** button on the [appointment detail page](/help/customers/managing-services) and across your [daily crew schedules](/help/routes/daily-crew-schedules).
+Your choice applies everywhere Jobsflow shows a directions or address link, including the **Directions** button on the [appointment detail page](/help/customers/managing-services) and across your [daily crew schedules](/help/routes/daily-crew-schedules).

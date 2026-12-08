@@ -27,7 +27,7 @@ Tap **Send all N charges — \$185.00** at the bottom (or **⋯ More → Send in
 The **Send invoice** screen opens. Under **Send as**, pick:
 
 * **Text** — to the customer's phone number
-* **Email** — to the customer's email (only shown when [Proflow sends your emails](/help/getting-started/settings#proflow-sends-emails-on-my-behalf) and the customer has a working email address on file)
+* **Email** — to the customer's email (only shown when [Jobsflow sends your emails](/help/getting-started/settings#proflow-sends-emails-on-my-behalf) and the customer has a working email address on file)
 * **Print / PDF** — numbers the invoice and makes a PDF you can save, share or print (see [Invoice PDFs and printing](/help/billing/printing-invoices))
 
   ![The Send invoice screen](https://mintcdn.com/lawnstarter/dSGyQ569-7-qKJN1/images/proflow/invoicing/send-invoice-screen-text-430.png?fit=max&auto=format&n=dSGyQ569-7-qKJN1&q=85&s=eaceaa324875d77efec7e821e94779cd)
@@ -40,9 +40,9 @@ If the customer is set to email but has no email on file, or the one on file isn
 
 * **The recipient** — the number or email it goes to. Tap it to type another or add one. See [Send to a different address](#send-to-a-different-address) below.
 * **Preview as customer** — see exactly what the customer will see.
-* **Message** — when Proflow sends texts for you and **Text** is selected, the invoice text appears here, ready to edit. Proflow writes it from your [Invoice message template](/help/customers/message-templates); whatever you change goes out to this customer only, unless you turn on **Save as the default Invoice text** underneath.
+* **Message** — when Jobsflow sends texts for you and **Text** is selected, the invoice text appears here, ready to edit. Jobsflow writes it from your [Invoice message template](/help/customers/message-templates); whatever you change goes out to this customer only, unless you turn on **Save as the default Invoice text** underneath.
 
-If the visits on the invoice have service notes for the customer, Proflow adds them to the message as their own paragraph, before the link. With two or more visits, each note starts with the visit's date, for example *Nov 3: …*. If the notes are very long, Proflow shortens them and ends them with "..." so the whole text stays within the [length limit for texts](/help/customers/texting-customers#texts-that-are-too-long). The notes are never saved into your template.
+If the visits on the invoice have service notes for the customer, Jobsflow adds them to the message as their own paragraph, before the link. With two or more visits, each note starts with the visit's date, for example *Nov 3: …*. If the notes are very long, Jobsflow shortens them and ends them with "..." so the whole text stays within the [length limit for texts](/help/customers/texting-customers#texts-that-are-too-long). The notes are never saved into your template.
 
 ![The Message box on the Send invoice screen](https://mintcdn.com/lawnstarter/dSGyQ569-7-qKJN1/images/proflow/invoicing/send-invoice-screen-message-block-430.png?fit=max&auto=format&n=dSGyQ569-7-qKJN1&q=85&s=b7e0dadf53a4cebbcb4c38b65407cb68)
 
@@ -62,7 +62,7 @@ Tap **Send by text** (or **Send by email**, or **Generate PDF**). The invoice is
 
 ### When your phone does the texting
 
-Depending on your account, Proflow either sends the text for you from its own number, or hands it to your phone. When it's your phone, tapping **Send by text** opens a ready-made message with the customer's link:
+Depending on your account, Jobsflow either sends the text for you from its own number, or hands it to your phone. When it's your phone, tapping **Send by text** opens a ready-made message with the customer's link:
 
 * **Send SMS** — opens your messaging app with the message filled in (shown when a phone number is on file)
 * **Copy Message** — copies the message, when there's no phone number on file
@@ -76,11 +76,11 @@ Because this message goes from your own phone, it's just the message itself — 
 
 > [!NOTE]
 >
-> **When Proflow sends the text for you**, it starts the message with your business name and ends it with *Replies aren't monitored. Call or text \[your business phone]. Reply STOP to opt out.* An emailed invoice ends with your business name, plus your phone and email when you've added them. See [Texting your customers](/help/customers/texting-customers#when-proflow-sends-the-text).
+> **When Jobsflow sends the text for you**, it starts the message with your business name and ends it with *Replies aren't monitored. Call or text \[your business phone]. Reply STOP to opt out.* An emailed invoice ends with your business name, plus your phone and email when you've added them. See [Texting your customers](/help/customers/texting-customers#when-proflow-sends-the-text).
 
 ### Sending by email
 
-An emailed invoice comes from Proflow but carries your business name, and replies go to your business email. It shows the invoice's charges and totals and a **View and pay invoice** button.
+An emailed invoice comes from Jobsflow but carries your business name, and replies go to your business email. It shows the invoice's charges and totals and a **View and pay invoice** button.
 
 ![Email selected on the Send invoice screen](https://mintcdn.com/lawnstarter/CQATGbww7SGZc_up/images/proflow/invoicing/send-invoice-screen-email-430.png?fit=max&auto=format&n=CQATGbww7SGZc_up&q=85&s=7e573c8fd4bb798858d4138530c850cf)
 
@@ -121,7 +121,7 @@ Later reminders and resends of the same invoice go to the address you typed for 
 
 When an invoice is unpaid, overdue, or partly paid, tap **Send a reminder** at the bottom of the invoice (or in **⋯ More**, or **Text David** on its Invoices list card).
 
-The reminder screen works like the Send invoice screen: pick **Text** or **Email**, check the recipient, and edit the message if you like. Proflow writes a polite first draft for you — for example *"Hi David, just a reminder that invoice #00041 for \$80.00 was due Sep 25. You can pay here: …"* Tap **Send reminder by text** (or email).
+The reminder screen works like the Send invoice screen: pick **Text** or **Email**, check the recipient, and edit the message if you like. Jobsflow writes a polite first draft for you — for example *"Hi David, just a reminder that invoice #00041 for \$80.00 was due Sep 25. You can pay here: …"* Tap **Send reminder by text** (or email).
 
 The draft comes from your [Payment reminder template](/help/customers/message-templates). To make the wording you've just written the new starting point for every reminder, turn on **Save as the default Payment reminder text** before sending.
 
@@ -137,7 +137,7 @@ Need to send it again — because the customer lost it, or you changed a charge 
 
 ## Delivery status
 
-Once an invoice is sent, its page shows how it went out — *Sent Oct 1 by text*, or *Sent 2 times · last Oct 3 by text*. When Proflow sends the text for you, it also shows what the carrier reported:
+Once an invoice is sent, its page shows how it went out — *Sent Oct 1 by text*, or *Sent 2 times · last Oct 3 by text*. When Jobsflow sends the text for you, it also shows what the carrier reported:
 
 * **Delivered** — the text reached the customer's phone
 * **Delivery failed** — it didn't
@@ -150,7 +150,7 @@ When a message doesn't arrive, the invoice is flagged **Couldn't be delivered**,
 
 ![An invoice that couldn't be delivered](https://mintcdn.com/lawnstarter/3UFXDccvv6G_SMFQ/images/proflow/invoice-record/05-overdue-undelivered-430.png?fit=max&auto=format&n=3UFXDccvv6G_SMFQ&q=85&s=b3bef756639c7a5b361dcc8004fd49c5)
 
-Emails work a little differently. An email shows as **Sent** — Proflow never gets a "delivered" confirmation for email. But if the email **bounces** (the address doesn't exist or the customer's mail server refuses it), Proflow hears about it: the invoice is flagged **Couldn't be delivered** just like a failed text, and the invoice page reads, for example, *"Email didn't reach David — bounced Oct 1. They have not seen this invoice."* The same applies when an earlier bounce means the address can't be emailed at all. Tap **Try another way** to fix the address or send it by text instead.
+Emails work a little differently. An email shows as **Sent** — Jobsflow never gets a "delivered" confirmation for email. But if the email **bounces** (the address doesn't exist or the customer's mail server refuses it), Jobsflow hears about it: the invoice is flagged **Couldn't be delivered** just like a failed text, and the invoice page reads, for example, *"Email didn't reach David — bounced Oct 1. They have not seen this invoice."* The same applies when an earlier bounce means the address can't be emailed at all. Tap **Try another way** to fix the address or send it by text instead.
 
 > [!NOTE]
 >

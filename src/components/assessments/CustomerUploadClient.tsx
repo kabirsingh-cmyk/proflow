@@ -53,7 +53,7 @@ export function CustomerUploadClient() {
   return (
     <div className="customer-upload-page">
       <div className="customer-upload-card">
-        <p className="section-kicker">Proflow</p>
+        <p className="section-kicker">Jobsflow</p>
         {!valid ? (
           <>
             <h1>Link unavailable</h1>

@@ -34,7 +34,7 @@ export function IntegrationsTab() {
       <SectionCard
         id="receptionists"
         title="AI receptionists & marketplaces"
-        description="Plug-in voice/chat agents and lead marketplaces call into Proflow — GetBecca ships in a separate PR. Priority stays: receptionists → marketplaces → accounting → payments."
+        description="Plug-in voice/chat agents and lead marketplaces call into Jobsflow — GetBecca ships in a separate PR. Priority stays: receptionists → marketplaces → accounting → payments."
       >
         <p className="field-hint">
           Business phone on file: <strong>{settings.businessPhone || "—"}</strong>.

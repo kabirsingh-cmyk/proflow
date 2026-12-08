@@ -177,7 +177,7 @@ The **Charges** card — and with it **Add a charge** and **Add discount** — i
 
 ## What happens to charges if the visit is cancelled
 
-Nothing is billed for a cancelled visit. If the visit you're cancelling has charges of its own and another visit is already booked, Proflow asks whether to move them forward rather than losing them — they'll be billed when that visit completes instead. See [Cancelling a visit](/help/routes/cancelling-visits#moving-charges-and-notes-forward).
+Nothing is billed for a cancelled visit. If the visit you're cancelling has charges of its own and another visit is already booked, Jobsflow asks whether to move them forward rather than losing them — they'll be billed when that visit completes instead. See [Cancelling a visit](/help/routes/cancelling-visits#moving-charges-and-notes-forward).
 
 ## Next steps
 

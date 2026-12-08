@@ -4,7 +4,7 @@
 
 ## Why this matters
 
-Crews are the teams that perform your services. Setting them up in Proflow allows you to schedule work efficiently, optimize daily routes, and track which crew completed each job. Even if you're a one-person operation, you'll have a crew for yourself.
+Crews are the teams that perform your services. Setting them up in Jobsflow allows you to schedule work efficiently, optimize daily routes, and track which crew completed each job. Even if you're a one-person operation, you'll have a crew for yourself.
 
 ## Where crews live
 
@@ -14,7 +14,7 @@ Your crews sit under **Team Roster** — open **Business** in the sidebar, then 
 
 ## Your default crew
 
-When you create your Proflow account, a default crew named "My Crew" is automatically created for you. This crew is ready to use immediately for scheduling appointments. You can:
+When you create your Jobsflow account, a default crew named "My Crew" is automatically created for you. This crew is ready to use immediately for scheduling appointments. You can:
 
 * Edit it to add a more descriptive name
 * Add the people who work on it
@@ -43,7 +43,7 @@ Tap **New crew**. The crew form opens as a full-screen flow headed **New crew**,
 Enter the crew information:
 
 * **Crew name** — A descriptive label for the crew (e.g., "Team 1", "South Crew")
-* **Crew color** — Pick a color from the palette. This color is used on the calendar, the map pins, and crew labels to make it easy to tell crews apart. Proflow auto-picks the first color that isn't already in use, so you only need to change it if you want a different one.
+* **Crew color** — Pick a color from the palette. This color is used on the calendar, the map pins, and crew labels to make it easy to tell crews apart. Jobsflow auto-picks the first color that isn't already in use, so you only need to change it if you want a different one.
 * **Working hours** — **Start time**, **End time**, and the days the crew works. See [Working hours](#working-hours) below.
 * **Start & end locations** — where the crew begins and finishes the day. See [Start and end locations](#start-and-end-locations) below.
 * **Members** — Tap the people who work on this crew to add them (see [Add members to a crew](#add-members-to-a-crew) below).
@@ -62,12 +62,12 @@ Enter the crew information:
 
 ## Working hours
 
-Working hours tell Proflow when the crew can actually be out on the road. They're used to anchor the day, to warn you when a day won't fit, and to keep work off days the crew doesn't run.
+Working hours tell Jobsflow when the crew can actually be out on the road. They're used to anchor the day, to warn you when a day won't fit, and to keep work off days the crew doesn't run.
 
 ![The working hours fields on the crew form](https://mintcdn.com/lawnstarter/b-amTw7xkfPfJmH1/images/proflow/crews/14-working-hours-filled.png?fit=max&auto=format&n=b-amTw7xkfPfJmH1&q=85&s=49f1ed17696a99852d251548afdbb6d6)
 
 * **Start time** — when the crew begins each day. Routes start here, and it's the anchor used when stop times are recalculated after reordering or optimizing.
-* **End time** — when the day is supposed to be over. Leave it blank and Proflow simply won't warn you; a helper appears the moment you clear the field — *"No set end — Proflow won't warn you when a day runs long."*
+* **End time** — when the day is supposed to be over. Leave it blank and Jobsflow simply won't warn you; a helper appears the moment you clear the field — *"No set end — Jobsflow won't warn you when a day runs long."*
 * **Work days** — tap the S M T W T F S row to switch each day on or off.
 
 Under the two time fields sits the line that explains what they're for: *"Routes start at this time. You'll be alerted if total job and drive times exceed the end time."*
@@ -82,7 +82,7 @@ Under the two time fields sits the line that explains what they're for: *"Routes
 
 ### Scheduling on a day the crew doesn't work
 
-Proflow never *proposes* a day the crew doesn't work — when a form suggests "tomorrow", it rolls forward to the crew's next working day.
+Jobsflow never *proposes* a day the crew doesn't work — when a form suggests "tomorrow", it rolls forward to the crew's next working day.
 
 If you deliberately pick an off day, it asks once before booking:
 
@@ -95,7 +95,7 @@ If you deliberately pick an off day, it asks once before booking:
 
 > [!NOTE]
 >
-> Crews created before working hours existed haven't been asked about their days, so Proflow treats them as working every day with no set end, and never warns about their hours. Open the crew, set its hours, and save — nothing else about the crew changes.
+> Crews created before working hours existed haven't been asked about their days, so Jobsflow treats them as working every day with no set end, and never warns about their hours. Open the crew, set its hours, and save — nothing else about the crew changes.
 
 ## Start and end locations
 
@@ -116,7 +116,7 @@ A crew with no end location reads **Last job on the route** on its page.
 
 ## Add members to a crew
 
-Assigning people to a crew tells Proflow who's doing the work and lets those crew members see the jobs scheduled for them.
+Assigning people to a crew tells Jobsflow who's doing the work and lets those crew members see the jobs scheduled for them.
 
 You can manage a crew's members in two places:
 
@@ -146,7 +146,7 @@ Go to **Team Roster → Crews** and tap a crew to open its page. The crew's colo
 
 The map draws the crew's endpoints as themselves: a **home** pin where the day starts, a **flag** pin where it ends, and a single home pin when the crew ends where it starts.
 
-If Proflow couldn't find a spot on the map for the start or end address, a short line under that address says *"We couldn't place this address. Check the street, city and state."* Tap **Edit**, correct the address and save — Proflow looks it up again as soon as you save. Until it's placed, that end of the day can't be used for routing or drive times.
+If Jobsflow couldn't find a spot on the map for the start or end address, a short line under that address says *"We couldn't place this address. Check the street, city and state."* Tap **Edit**, correct the address and save — Jobsflow looks it up again as soon as you save. Until it's placed, that end of the day can't be used for routing or drive times.
 
 ![A crew that starts and ends in the same place](https://mintcdn.com/lawnstarter/EA38rfNnx8T6_eT6/images/proflow/crews/25-show-map-combined-depot-pin.png?fit=max&auto=format&n=EA38rfNnx8T6_eT6&q=85&s=d808ab4113f0f62de798aee5d203e23f)
 
@@ -168,13 +168,13 @@ Clearing the **End time** is a real choice, not a blank field — the form tells
 
 ### If a crew has no start address
 
-A crew with no start address can't be routed at all, and Proflow says so in three places.
+A crew with no start address can't be routed at all, and Jobsflow says so in three places.
 
-Its card in the Crews list carries an amber line — *"No start address — Proflow can't build routes for this crew."* — followed by an **Add a start address** link.
+Its card in the Crews list carries an amber line — *"No start address — Jobsflow can't build routes for this crew."* — followed by an **Add a start address** link.
 
 ![A crew card with the amber line and its Add a start address link](https://mintcdn.com/lawnstarter/-J2db63K1NAxc0qM/images/proflow/crews/38-card-amber-line-add-a-start-address.png?fit=max&auto=format&n=-J2db63K1NAxc0qM&q=85&s=3eb2dbd3b45cc8827151ef12c7379c20)
 
-Its page replaces the locations with a short empty state — *"No start address set for this crew. Proflow can't build routes for this crew without one."* — and an **Add start address** button.
+Its page replaces the locations with a short empty state — *"No start address set for this crew. Jobsflow can't build routes for this crew without one."* — and an **Add start address** button.
 
 ![The crew page with no start address](https://mintcdn.com/lawnstarter/WMnJ-oomlD5DwzDS/images/proflow/crews/35-crew-page-no-start-address-empty-state.png?fit=max&auto=format&n=WMnJ-oomlD5DwzDS&q=85&s=420dfcf8a2dc5be7f5712f6614f5635d)
 
@@ -186,7 +186,7 @@ Tap **Add a start address** on the card, or **Add start address** on the crew pa
 
 ![Edit crew opened on Start location](https://mintcdn.com/lawnstarter/aoWmR-JNAn0s4uO7/images/proflow/crews/39-edit-crew-lands-on-start-location.png?fit=max&auto=format&n=aoWmR-JNAn0s4uO7&q=85&s=e36b9f07ad49b9f1cb06a14f310e8106)
 
-If your business address is saved in [settings](/help/getting-started/settings), Proflow offers it just above the empty field under **Use your business address**. Tap **Use this address** to fill the field with it — or type a different address instead. Then tap **Save**.
+If your business address is saved in [settings](/help/getting-started/settings), Jobsflow offers it just above the empty field under **Use your business address**. Tap **Use this address** to fill the field with it — or type a different address instead. Then tap **Save**.
 
 ![Start location filled from the business address](https://mintcdn.com/lawnstarter/-J2db63K1NAxc0qM/images/proflow/crews/40-start-location-filled-from-business-address.png?fit=max&auto=format&n=-J2db63K1NAxc0qM&q=85&s=b90b1fd4c2e0f1ec78bf895b1c13df30)
 
@@ -229,7 +229,7 @@ When the crew has scheduled appointments, a warning shows how many will be reass
 
 When you run more than one crew:
 
-* Each crew gets its own color on the calendar — Proflow auto-picks an unused color when you create a crew, and you can change it anytime from the create or edit form
+* Each crew gets its own color on the calendar — Jobsflow auto-picks an unused color when you create a crew, and you can change it anytime from the create or edit form
 * Use distinct names for easy identification
 * Set realistic start locations and working hours so route planning and the day-fit warnings mean something
 * Assign specific service types to specific crews if they specialize

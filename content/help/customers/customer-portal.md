@@ -46,13 +46,13 @@ You don't have to wait for an invoice to go out. Open a customer's page and, und
 
 The **Customer portal** sheet opens with:
 
-* **The link itself**, with a **Copy link** button. Paste it into a text or an email. When Proflow sends texts for your account, a **Send text** button above it texts the link to the customer for you — see [Texting your customers](/help/customers/texting-customers).
+* **The link itself**, with a **Copy link** button. Paste it into a text or an email. When Jobsflow sends texts for your account, a **Send text** button above it texts the link to the customer for you — see [Texting your customers](/help/customers/texting-customers).
 * **The text** — the message that goes with the link appears in an editable box above the buttons, written from your **Customer portal link** [message template](/help/customers/message-templates). Edit it for this customer, or turn on **Save as the default Customer portal link text** to make your wording the new default.
 
 ![The Customer portal sheet with the editable text and Save as default switch](https://mintcdn.com/lawnstarter/QE1FnfrQrgB46K6n/images/proflow/customer-portal/04-share-sheet-save-as-default-off.png?fit=max&auto=format&n=QE1FnfrQrgB46K6n&q=85&s=b78b5978b9625a952794169632653eee)
 
 * **What \[name] sees** — a preview of their portal: your business name, their name, and each invoice or service report with its status badge (**Paid**, **Refunded**, **Unpaid**, or **Completed**). If there's nothing for them to see yet, the preview says so rather than showing an empty page.
-* **Open customer portal**, which opens their page in a new tab so you can check it yourself. If you use Proflow from your home screen, it opens in your phone's browser instead of inside the app.
+* **Open customer portal**, which opens their page in a new tab so you can check it yourself. If you use Jobsflow from your home screen, it opens in your phone's browser instead of inside the app.
 
 ![The Customer portal sheet with the link and preview](https://mintcdn.com/lawnstarter/QE1FnfrQrgB46K6n/images/proflow/customer-portal/02-portal-sheet.png?fit=max&auto=format&n=QE1FnfrQrgB46K6n&q=85&s=b2048b7a07358bec0edf015ae3520210)
 
@@ -90,7 +90,7 @@ Your business name — with your logo beside it, if you've uploaded one in [Busi
 
 ![The portal home, with no back chevron](https://mintcdn.com/lawnstarter/UA7oIDul-toOGsSI/images/proflow/portal-shell/02-home-no-back-430.png?fit=max&auto=format&n=UA7oIDul-toOGsSI&q=85&s=d35432d8622dfc5f05047dfe9ba8dc8d)
 
-**Contact us** opens a sheet with **Call**, **Text message** and **Email** rows, built from the business phone and email you set in [Business Profile settings](/help/getting-started/settings). With no business phone saved, the **Call** and **Text message** rows use the phone number you signed up with. A detail Proflow has no value for is left out.
+**Contact us** opens a sheet with **Call**, **Text message** and **Email** rows, built from the business phone and email you set in [Business Profile settings](/help/getting-started/settings). With no business phone saved, the **Call** and **Text message** rows use the phone number you signed up with. A detail Jobsflow has no value for is left out.
 
 ![The Contact us sheet](https://mintcdn.com/lawnstarter/VrVQxuQ13EtSfDKK/images/proflow/portal-shell/04-contact-us-sheet-430.png?fit=max&auto=format&n=VrVQxuQ13EtSfDKK&q=85&s=389cf1e6f8d0f5e3bee1f10b97e366ee)
 
@@ -273,11 +273,11 @@ Then the card form appears, and a **Pay this invoice** bar with the amount — f
 
 ![An invoice that takes two apps and no card](https://mintcdn.com/lawnstarter/OKCqevtpxZiwklHC/images/proflow/portal-invoice/17-apps-only-two-apps-430.png?fit=max&auto=format&n=OKCqevtpxZiwklHC&q=85&s=91e3057a867126d88a2e1c8b8eb7ff26)
 
-**You don't take payments online.** Above the bill, the customer sees *\[Your business] will let you know how to pay.* with two full-width buttons stacked one above the other — **Call** and **Text**, each with your first name (for example **Call Callie** and **Text Callie**; if no name is on file, the first word of your business name is used instead) — and an **Or email** line beneath. They're built from the business phone and email in your [Business Profile](/help/getting-started/settings). If you haven't saved a business phone yet, Proflow uses the phone number you gave when you signed up, so your customers always have a number to call. An email you haven't filled in is left out. With neither filled in, they see *Contact your service provider to find out how to pay.* instead.
+**You don't take payments online.** Above the bill, the customer sees *\[Your business] will let you know how to pay.* with two full-width buttons stacked one above the other — **Call** and **Text**, each with your first name (for example **Call Callie** and **Text Callie**; if no name is on file, the first word of your business name is used instead) — and an **Or email** line beneath. They're built from the business phone and email in your [Business Profile](/help/getting-started/settings). If you haven't saved a business phone yet, Jobsflow uses the phone number you gave when you signed up, so your customers always have a number to call. An email you haven't filled in is left out. With neither filled in, they see *Contact your service provider to find out how to pay.* instead.
 
 ![An invoice with no online payment, showing Call and Text](https://mintcdn.com/lawnstarter/OKCqevtpxZiwklHC/images/proflow/portal-invoice/04-neither-how-to-pay-430.png?fit=max&auto=format&n=OKCqevtpxZiwklHC&q=85&s=695df0cfca7936061f1c451754718f60)
 
-If you've told Proflow you only get paid by hand — **This is how I get paid** on the **Cash, Check, Zelle, or Bank Transfer** card in the **Getting paid** guide (see [Only taking payments by hand?](/help/getting-started/homebase#only-taking-payments-by-hand)) — the line above the buttons reads *Pay \[your business] by cash, check, Zelle or bank transfer.* instead. The **Call** and **Text** buttons and the **Or email** line stay underneath, so the customer can still reach you. Once you switch on Stripe or a payment app, the invoice shows those ways to pay instead.
+If you've told Jobsflow you only get paid by hand — **This is how I get paid** on the **Cash, Check, Zelle, or Bank Transfer** card in the **Getting paid** guide (see [Only taking payments by hand?](/help/getting-started/homebase#only-taking-payments-by-hand)) — the line above the buttons reads *Pay \[your business] by cash, check, Zelle or bank transfer.* instead. The **Call** and **Text** buttons and the **Or email** line stay underneath, so the customer can still reach you. Once you switch on Stripe or a payment app, the invoice shows those ways to pay instead.
 
 ![An invoice that says Pay by cash, check, Zelle or bank transfer above Call and Text](https://mintcdn.com/lawnstarter/OKCqevtpxZiwklHC/images/proflow/portal-invoice/04c-cash-or-check-how-to-pay-430.png?fit=max&auto=format&n=OKCqevtpxZiwklHC&q=85&s=779ff1a0b627c7b40c519842e77bbccf)
 
@@ -287,15 +287,15 @@ That block above the bill is the invoice's only how-to-pay. Below the bill there
 
 > [!NOTE]
 >
-> If your Stripe connection has a problem and the card form can't load, the customer sees *Paying by card isn't available right now.* and Proflow shows whatever else you offer — your payment app blocks, or the Call and Text buttons. The pinned **Pay this invoice** bar is hidden too, so it never points them at a card form that isn't there. Check your connection under **Payments** — see [Setting up payment processing](/help/billing/stripe-setup).
+> If your Stripe connection has a problem and the card form can't load, the customer sees *Paying by card isn't available right now.* and Jobsflow shows whatever else you offer — your payment app blocks, or the Call and Text buttons. The pinned **Pay this invoice** bar is hidden too, so it never points them at a card form that isn't there. Check your connection under **Payments** — see [Setting up payment processing](/help/billing/stripe-setup).
 
 > [!NOTE]
 >
-> A customer whose email address or phone number Stripe won't accept — a typo in the address, or a phone number that's too long — can still pay by card. Proflow leaves that detail off the customer's record in Stripe and keeps the card form on their invoice. What you typed in Proflow isn't changed, so it's still worth fixing the detail on the customer's page.
+> A customer whose email address or phone number Stripe won't accept — a typo in the address, or a phone number that's too long — can still pay by card. Jobsflow leaves that detail off the customer's record in Stripe and keeps the card form on their invoice. What you typed in Jobsflow isn't changed, so it's still worth fixing the detail on the customer's page.
 
 ![An invoice whose card form couldn't load, with no pinned pay bar](https://mintcdn.com/lawnstarter/OKCqevtpxZiwklHC/images/proflow/portal-invoice/04-card-form-down-no-pay-bar-430.png?fit=max&auto=format&n=OKCqevtpxZiwklHC&q=85&s=d053dddbe940b4239b03a172c007277a)
 
-Sometimes the card form fails to appear on the customer's own phone or browser even though your Stripe connection is fine — a weak connection or a browser hiccup, most often on iPhones. Instead of leaving the customer looking at an empty box, Proflow shows the same *Paying by card isn't available right now.* sentence and whatever else you offer, plus a **Try again** link right under the sentence. Tapping **Try again** loads a fresh card form, and the **Pay this invoice** bar comes back with it.
+Sometimes the card form fails to appear on the customer's own phone or browser even though your Stripe connection is fine — a weak connection or a browser hiccup, most often on iPhones. Instead of leaving the customer looking at an empty box, Jobsflow shows the same *Paying by card isn't available right now.* sentence and whatever else you offer, plus a **Try again** link right under the sentence. Tapping **Try again** loads a fresh card form, and the **Pay this invoice** bar comes back with it.
 
 ![The card form couldn't load in the customer's browser — Try again above the payment app block](https://mintcdn.com/lawnstarter/OKCqevtpxZiwklHC/images/proflow/portal-invoice/11-card-form-failed-fallback-430.png?fit=max&auto=format&n=OKCqevtpxZiwklHC&q=85&s=29ae14697a81ee464e14fc0ce1b2f751)
 
@@ -303,7 +303,7 @@ Sometimes the card form fails to appear on the customer's own phone or browser e
 
 #### The card form
 
-The card form is powered by Stripe and is fully PCI-compliant. Card details are never sent to Proflow — they go directly to Stripe, and the line under the pay button says so: *Card details go straight to Stripe. \[Your business] never sees your card number.*
+The card form is powered by Stripe and is fully PCI-compliant. Card details are never sent to Jobsflow — they go directly to Stripe, and the line under the pay button says so: *Card details go straight to Stripe. \[Your business] never sees your card number.*
 
 The card fields load from Stripe a moment after the rest of the page, so the pay button only works once the card fields are ready. On a slow connection that can take a second or two.
 

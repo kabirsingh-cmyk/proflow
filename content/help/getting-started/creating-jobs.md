@@ -4,7 +4,7 @@
 
 ## What is a job?
 
-A "job" in Proflow is confirmed work that's ready to schedule and perform. Jobs are created through a guided multi-step wizard that asks one question per screen:
+A "job" in Jobsflow is confirmed work that's ready to schedule and perform. Jobs are created through a guided multi-step wizard that asks one question per screen:
 
 * Who is it for? (customer)
 * Where is it? (property)
@@ -32,7 +32,7 @@ Use the job creation wizard when:
 
 Tap **New Job** from the Quick Actions menu (the floating **+** button), or start from the customer you're scheduling for: open their page and tap the **+** button in the **Services** section header.
 
-Starting from a customer or property pre-fills what Proflow already knows and skips those questions, making the process even faster.
+Starting from a customer or property pre-fills what Jobsflow already knows and skips those questions, making the process even faster.
 
 The wizard opens over whatever page you were on, as a full-screen window titled **New Job**. Closing it with the **✕** leaves you exactly where you were and throws the answers away — nothing is saved until the last screen.
 
@@ -131,7 +131,7 @@ Each row from your [service catalog](/help/getting-started/service-catalog) show
 
 * The service name
 * How often the work happens and how it's billed — for example *Weekly · subscription billed monthly* or *One-time · per service*
-* Pricing guidance where Proflow has a reference range for that kind of work — for example *Most pros charge $45–$55 per visit for a small lot.*
+* Pricing guidance where Jobsflow has a reference range for that kind of work — for example *Most pros charge $45–$55 per visit for a small lot.*
 
 The service you've used most in the last 30 days sits at the top with a **Most used** badge, so the common case is one tap. Use **Search services...** at the top to find one by name or description.
 
@@ -155,11 +155,11 @@ The next screen asks **What does it cost?** When you picked a saved service it a
 
 * **Service Name** (required) — What you're doing (e.g. "Weekly Pool Cleaning"), filled in from the service you picked
 * **Description** (optional) — Details about what's included, also carried over
-* **Price** (required) — What the customer pays per visit or per billing period. Pre-filled from the template's starting price as an editable starting point (blank on a custom service), with the *Most pros charge …* guidance underneath where Proflow has a reference range
-* **Tax rate** (optional) — The tax percentage for this job, entered as a number (e.g. `8.25` for 8.25%). It **defaults to 0%** — leave it alone if you don't charge tax. *Proflow doesn't set or verify tax rates for you*, so confirm the correct rate for the service and the customer's location. Three decimal places are supported for precise local rates.
-* **Industry** — Only asked for a custom service, and only if you've set up more than one trade. If you only do one trade, Proflow fills it in for you. See [Industries (trades)](/help/getting-started/industries).
+* **Price** (required) — What the customer pays per visit or per billing period. Pre-filled from the template's starting price as an editable starting point (blank on a custom service), with the *Most pros charge …* guidance underneath where Jobsflow has a reference range
+* **Tax rate** (optional) — The tax percentage for this job, entered as a number (e.g. `8.25` for 8.25%). It **defaults to 0%** — leave it alone if you don't charge tax. *Jobsflow doesn't set or verify tax rates for you*, so confirm the correct rate for the service and the customer's location. Three decimal places are supported for precise local rates.
+* **Industry** — Only asked for a custom service, and only if you've set up more than one trade. If you only do one trade, Jobsflow fills it in for you. See [Industries (trades)](/help/getting-started/industries).
 
-If the name matches a job that already exists at this property, Proflow warns you — **Same name as a job already here** — *You already have a … here — give this one its own name.* It's a nudge, not a block: you can carry on with the same name if you mean to.
+If the name matches a job that already exists at this property, Jobsflow warns you — **Same name as a job already here** — *You already have a … here — give this one its own name.* It's a nudge, not a block: you can carry on with the same name if you mean to.
 
 ![The same-name nudge on the pricing step](https://mintcdn.com/lawnstarter/bDicRKIX2kJ6BLIw/images/proflow/gw2550/pricing-name-collision-nudge-430.png?fit=max&auto=format&n=bDicRKIX2kJ6BLIw&q=85&s=8db672449bb3f1920faa903b724784ea)
 
@@ -167,7 +167,7 @@ If the name matches a job that already exists at this property, Proflow warns yo
 
 ![A charge added on the pricing step](https://mintcdn.com/lawnstarter/mVS7HnKAzoPiHkGR/images/proflow/gw2550/pricing-charge-added-430.png?fit=max&auto=format&n=mVS7HnKAzoPiHkGR&q=85&s=b17f7dee4dd4a6850476be6a28f1d251)
 
-**Discount.** **Add discount** opens an amount field with a \**$/ %** toggle beside it, and shows what it works out to underneath — *Comes off this job:$10.00.* On a recurring job Proflow then asks *Apply this discount every time … is billed, or just once?* — choose **Every time** or **Just once**. The trash button removes the discount again.
+**Discount.** **Add discount** opens an amount field with a \**$/ %** toggle beside it, and shows what it works out to underneath — *Comes off this job:$10.00.* On a recurring job Jobsflow then asks *Apply this discount every time … is billed, or just once?* — choose **Every time** or **Just once**. The trash button removes the discount again.
 
 ![A charge and a discount on the pricing step](https://mintcdn.com/lawnstarter/0xCqlVaT7214d6n-/images/proflow/gw2550/pricing-charge-discount-question-430.png?fit=max&auto=format&n=0xCqlVaT7214d6n-&q=85&s=c99249bf442840cf125b4fa3f747fb7d)
 
@@ -175,7 +175,7 @@ If the name matches a job that already exists at this property, Proflow warns yo
 
 ![The Checklists section on a custom service](https://mintcdn.com/lawnstarter/0tc9JmM-v4stJvvt/images/proflow/job-create/ad-hoc-checklist-01-section-empty.png?fit=max&auto=format&n=0tc9JmM-v4stJvvt&q=85&s=6b60dd16b2a6fcbe9f84f2dd74927435)
 
-Tap **Add a checklist** to open a picker of your own checklists and the Proflow checklists for the job's trade. Check the ones you want and tap **Done**.
+Tap **Add a checklist** to open a picker of your own checklists and the Jobsflow checklists for the job's trade. Check the ones you want and tap **Done**.
 
 ![Picking a checklist for a custom service](https://mintcdn.com/lawnstarter/4PTmMZr_HauUvIDT/images/proflow/job-create/ad-hoc-checklist-02-picker.png?fit=max&auto=format&n=4PTmMZr_HauUvIDT&q=85&s=c7a5e0d3d6f12364a6e60c30974fa534)
 
@@ -221,7 +221,7 @@ Tap the **Start Date** field to open a calendar:
 
 Dates always read month, day, year (for example *12 / 03 / 2026*), and times use AM and PM. This doesn't change with your browser's language.
 
-The start date can't be earlier than today. If you pick a past day, Proflow explains: *Pick today or a later day — a job schedules work from today on. To bill work you've already done, open the customer's Billing History and tap Create invoice.* See [Ready to Invoice](/help/billing/customer-balances#ready-to-invoice) for billing work you've already done. The date is checked as soon as you change it: pick today or a later day and the red message goes away straight away, without tapping **Next**.
+The start date can't be earlier than today. If you pick a past day, Jobsflow explains: *Pick today or a later day — a job schedules work from today on. To bill work you've already done, open the customer's Billing History and tap Create invoice.* See [Ready to Invoice](/help/billing/customer-balances#ready-to-invoice) for billing work you've already done. The date is checked as soon as you change it: pick today or a later day and the red message goes away straight away, without tapping **Next**.
 
 ![A past start date explained under the field](https://mintcdn.com/lawnstarter/sQprR_DM-aAXX1xl/images/proflow/job-schedule-step/t8-01-past-start-date-error-430.png?fit=max&auto=format&n=sQprR_DM-aAXX1xl&q=85&s=f6eecf178b122eb7d0480deebf44b991)
 
@@ -229,9 +229,9 @@ The start date can't be earlier than today. If you pick a past day, Proflow expl
 
 Dates can be up to January 17, 2038 — a later date shows *Pick a date on or before Jan 17, 2038.* under the field. A date that isn't a real day — for example a year typed with five digits — shows *Enter a real date.* until you fix it.
 
-* **Crew** — Only asked if you have more than one crew. Tap the crew row and a sheet opens listing every crew with what its day would look like with this job on it; **Decide later** is the first choice. With a single crew, Proflow assigns it for you. See [Picking the crew](#picking-the-crew) below.
+* **Crew** — Only asked if you have more than one crew. Tap the crew row and a sheet opens listing every crew with what its day would look like with this job on it; **Decide later** is the first choice. With a single crew, Jobsflow assigns it for you. See [Picking the crew](#picking-the-crew) below.
 
-Under a dividing line, the same day timeline the rest of the app uses shows the chosen crew's other stops for that day, with a pulsing block for this job at the **Start Time** and **Duration (min)** you set. Proflow also suggests a start time under the fields — for example **Recommended: 8:50 AM**, *Fits around your other stops that day, drive time included.* Tap the suggestion to use it — or tap an empty half-hour on the timeline (or an hour label) to set **Start Time** to that time. See [Seeing the rest of the day while you pick a time](/help/scheduling/creating-appointments#seeing-the-rest-of-the-day-while-you-pick-a-time) for the full explanation.
+Under a dividing line, the same day timeline the rest of the app uses shows the chosen crew's other stops for that day, with a pulsing block for this job at the **Start Time** and **Duration (min)** you set. Jobsflow also suggests a start time under the fields — for example **Recommended: 8:50 AM**, *Fits around your other stops that day, drive time included.* Tap the suggestion to use it — or tap an empty half-hour on the timeline (or an hour label) to set **Start Time** to that time. See [Seeing the rest of the day while you pick a time](/help/scheduling/creating-appointments#seeing-the-rest-of-the-day-while-you-pick-a-time) for the full explanation.
 
 ![The crew's day and the recommended start time on the schedule step](https://mintcdn.com/lawnstarter/QgZp-sesM3lbjkRz/images/proflow/job-schedule-step/01-single-crew-ready-430.png?fit=max&auto=format&n=QgZp-sesM3lbjkRz&q=85&s=7a4954bab77ce706a6cdab012d12e9dc)
 
@@ -247,7 +247,7 @@ A crew with no recommendation shows *Not enough location data to recommend a tim
 
 ![No recommendation available for this crew](https://mintcdn.com/lawnstarter/QgZp-sesM3lbjkRz/images/proflow/job-schedule-step/08-no-location-430.png?fit=max&auto=format&n=QgZp-sesM3lbjkRz&q=85&s=813fdfffe54faa46d3f16bb5210a15b3)
 
-Every visit needs a start time. **Next** is always tappable, so if you haven't set one yet, tap it and Proflow tells you where the gap is: *The start time field is required.* appears under the **Start Time** field and the screen scrolls that field into view. Pick a time — or tap the recommendation — and the message clears; **Next** carries on.
+Every visit needs a start time. **Next** is always tappable, so if you haven't set one yet, tap it and Jobsflow tells you where the gap is: *The start time field is required.* appears under the **Start Time** field and the screen scrolls that field into view. Pick a time — or tap the recommendation — and the message clears; **Next** carries on.
 
 ![The start time flagged after tapping Next without one](https://mintcdn.com/lawnstarter/8Gfql_B5oOoClvMu/images/proflow/job-schedule-step/09-next-without-time-inline-error-430.png?fit=max&auto=format&n=8Gfql_B5oOoClvMu&q=85&s=6194cb7546d3a3ffd9d77ee16afc4221)
 
@@ -268,7 +268,7 @@ Pick **Custom** to bill every so many weeks or months. An **Every** row opens: t
 
 **A one-time job is always billed per visit.** If you chose **One-time** as the service frequency, this step offers **Per visit** only — even when the service you picked is normally a subscription. A subscription needs repeating visits to bill against. Go back and pick a repeating frequency, and the service's own subscription billing comes back.
 
-There's no billing day to fill in. Proflow uses the day you create the job: a monthly subscription created on the 7th charges on the 7th of each month, a weekly one repeats on that weekday, an annual one on the same day each year, and a custom one every 4 weeks (or however many you chose) from the day you create it. Quarterly charges land on the 1st of each calendar quarter (January, April, July, October) and semi-annual charges on the 1st of January and July. Whatever the interval, the first charge is added as soon as the job is created.
+There's no billing day to fill in. Jobsflow uses the day you create the job: a monthly subscription created on the 7th charges on the 7th of each month, a weekly one repeats on that weekday, an annual one on the same day each year, and a custom one every 4 weeks (or however many you chose) from the day you create it. Quarterly charges land on the 1st of each calendar quarter (January, April, July, October) and semi-annual charges on the 1st of January and July. Whatever the interval, the first charge is added as soon as the job is created.
 
 See [Understanding billing types](/help/billing/one-time-vs-subscription) for the full comparison.
 
@@ -300,7 +300,7 @@ Each row has a pencil button. Tap it and the wizard reopens that question with y
 
 ![Editing pricing from the receipt — Next reads Done](https://mintcdn.com/lawnstarter/4PTmMZr_HauUvIDT/images/proflow/job-create/confirm/02-edit-pricing-reads-done.png?fit=max&auto=format&n=4PTmMZr_HauUvIDT&q=85&s=5d5285277366a745f2f3117fed9b2a1f)
 
-Tap **Confirm and create job** to save everything. If an answer is still missing, Proflow lists what needs another look at the top of the screen instead of creating the job.
+Tap **Confirm and create job** to save everything. If an answer is still missing, Jobsflow lists what needs another look at the top of the screen instead of creating the job.
 
 **One tap is enough.** While the job is being written the button shows a spinner and stops accepting taps, so a double tap on a slow connection can't create the same job twice. Tapping **Done** on the next screen behaves the same way while the job's page loads.
 
@@ -314,7 +314,7 @@ On a subscription job the same **How this plan bills** note appears here too, so
 
 ![How this plan bills on the Job created screen](https://mintcdn.com/lawnstarter/QgZp-sesM3lbjkRz/images/proflow/job-create/created-how-this-plan-bills.png?fit=max&auto=format&n=QgZp-sesM3lbjkRz&q=85&s=3ae6afc6145855119c904388759942fe)
 
-If the customer has a phone number, Proflow offers to tell them: **Tell \[name] it's booked?** — *We drafted this. Send when you're ready.* The message is written for you (*"Hi David, you're booked for Thu, Sep 10. See you then."*) and you choose **Send text** (or **Send SMS**), **Copy**, or **Not now**. Nothing is sent unless you tap send. See [Texting your customers](/help/customers/texting-customers).
+If the customer has a phone number, Jobsflow offers to tell them: **Tell \[name] it's booked?** — *We drafted this. Send when you're ready.* The message is written for you (*"Hi David, you're booked for Thu, Sep 10. See you then."*) and you choose **Send text** (or **Send SMS**), **Copy**, or **Not now**. Nothing is sent unless you tap send. See [Texting your customers](/help/customers/texting-customers).
 
 From here:
 
@@ -323,11 +323,11 @@ From here:
 
 > [!WARNING]
 >
-> Occasionally Proflow creates the job but can't book a visit for it yet. You'll see **Job created without a visit** — *The job was created, but no visit could be scheduled yet — you can schedule one from the job's page.* The job is safe; open it and schedule a visit by hand.
+> Occasionally Jobsflow creates the job but can't book a visit for it yet. You'll see **Job created without a visit** — *The job was created, but no visit could be scheduled yet — you can schedule one from the job's page.* The job is safe; open it and schedule a visit by hand.
 
 ## Picking the crew
 
-The **Crew** question only appears when you have more than one crew — with a single crew Proflow assigns it for you and doesn't ask.
+The **Crew** question only appears when you have more than one crew — with a single crew Jobsflow assigns it for you and doesn't ask.
 
 It's a row you tap rather than a dropdown, because each crew comes with a line about its day.
 
@@ -345,7 +345,7 @@ Choose **Decide later** if you'd rather staff the job afterwards. The visits are
 
 > [!NOTE]
 >
-> If the crew you picked doesn't work the day you picked, Proflow asks once before booking — *"Tuesday isn't a working day for this crew. Schedule it anyway?"* See [Scheduling on a day the crew doesn't work](/help/getting-started/adding-crews#scheduling-on-a-day-the-crew-doesnt-work).
+> If the crew you picked doesn't work the day you picked, Jobsflow asks once before booking — *"Tuesday isn't a working day for this crew. Schedule it anyway?"* See [Scheduling on a day the crew doesn't work](/help/getting-started/adding-crews#scheduling-on-a-day-the-crew-doesnt-work).
 >
 > ![The off-day question on the schedule step](https://mintcdn.com/lawnstarter/sQprR_DM-aAXX1xl/images/proflow/job-schedule-step/10-off-day-ask-430.png?fit=max&auto=format&n=sQprR_DM-aAXX1xl&q=85&s=db3f7c4b917292f3b6d4b5970cfc3f7d)
 
@@ -397,7 +397,7 @@ Starting **New Job** from the Quick Actions **+** button instead opens the wizar
 
 > [!NOTE]
 >
-> The **+** doesn't appear on [marketplace](/help/marketplace/marketplace-customers) or [archived](/help/customers/archiving-customers) customers — their work isn't scheduled in Proflow.
+> The **+** doesn't appear on [marketplace](/help/marketplace/marketplace-customers) or [archived](/help/customers/archiving-customers) customers — their work isn't scheduled in Jobsflow.
 
 ## Billing type options
 
@@ -420,7 +420,7 @@ See [Per-Service vs Subscription billing](/help/billing/one-time-vs-subscription
 
 ## What happens after creating a job
 
-After you tap **Confirm and create job**, Proflow automatically:
+After you tap **Confirm and create job**, Jobsflow automatically:
 
 1. **Creates the customer** (if new) - Adds them to your customer list with all contact information
 2. **Creates the property** (if new) - Links it to the customer with the full address

@@ -4,7 +4,7 @@
 
 ## What is customer status?
 
-Every customer in Proflow carries an automatic status that tells you, at a glance, whether they're still a prospect or someone you've actually done work for. You never set it by hand — Proflow keeps it up to date as work is created.
+Every customer in Jobsflow carries an automatic status that tells you, at a glance, whether they're still a prospect or someone you've actually done work for. You never set it by hand — Jobsflow keeps it up to date as work is created.
 
 ## The two statuses
 
@@ -42,7 +42,7 @@ Someone you've created work for.
 
 ### Archived
 
-**Archived** isn't really a third status — it's what happens when you [archive a customer](/help/customers/archiving-customers) you've stopped working with. Archived customers are hidden from your list by default and show a grey **Archived** badge in place of Lead or Active. [Unarchiving](/help/customers/archiving-customers#bring-a-customer-back) restores them and Proflow works out their Lead or Active status again from scratch.
+**Archived** isn't really a third status — it's what happens when you [archive a customer](/help/customers/archiving-customers) you've stopped working with. Archived customers are hidden from your list by default and show a grey **Archived** badge in place of Lead or Active. [Unarchiving](/help/customers/archiving-customers#bring-a-customer-back) restores them and Jobsflow works out their Lead or Active status again from scratch.
 
 ## How status is calculated
 
@@ -53,7 +53,7 @@ The rule is deliberately simple:
 
 The job's own state doesn't matter. An active job, a finished job, even a cancelled one all count — once you've booked work for someone, they're a customer, not a lead.
 
-Proflow recalculates the status automatically whenever a customer is created and whenever a service is created, updated, or cancelled.
+Jobsflow recalculates the status automatically whenever a customer is created and whenever a service is created, updated, or cancelled.
 
 ## Viewing customer status
 
@@ -81,7 +81,7 @@ The status badge sits right beside the customer's name at the top of their page.
 
 1. A prospect fills in your contact form — they arrive as a **Lead**
 2. You send a quote; they're still a **Lead**
-3. They accept, and Proflow creates the job — the badge flips to **Active**
+3. They accept, and Jobsflow creates the job — the badge flips to **Active**
 
 ### Active stays Active
 
@@ -92,12 +92,12 @@ The status badge sits right beside the customer's name at the top of their page.
 
 * **Filter by Lead** to see everyone you've quoted or captured but never booked — your follow-up list.
 * **Filter by Active** to see the book of business you're actually servicing.
-* **Ask the assistant** — if your **Support** chat is the [Proflow assistant](/help/support/contact-support#what-you-can-ask-the-assistant), *"Who are my leads?"* lists your leads right in the chat.
+* **Ask the assistant** — if your **Support** chat is the [Jobsflow assistant](/help/support/contact-support#what-you-can-ask-the-assistant), *"Who are my leads?"* lists your leads right in the chat.
 * **Sort by Last visit** (see [Sorting your customer list](/help/customers/adding-customers#sort-the-list)) to spot Active customers going quiet.
 
 ## Last and next visit dates
 
-Alongside status, Proflow tracks two dates per customer:
+Alongside status, Jobsflow tracks two dates per customer:
 
 * **Last Job** — the most recent completed visit
 * **Next Job** — the next scheduled visit. A visit booked for today still counts until it's finished or becomes [overdue](/help/scheduling/overdue-jobs), even after its start time has passed

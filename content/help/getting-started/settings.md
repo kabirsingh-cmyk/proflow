@@ -6,15 +6,15 @@
 
 The **Business Profile** page lets you update your business information and control how scheduling works for your team. Go to **Business** in the sidebar, then **Settings** to access it.
 
-## How Proflow works
+## How Jobsflow works
 
-At the very top of the page, a **How Proflow works** card reminds you that *Proflow is free, forever.* Tap **Here's how it works** to open a sheet explaining how Proflow stays free, that your customers stay yours, that Proflow never markets to your customers, and that you can take your data with you anytime. Tap **Got it** to close it — if you still see the free-forever note on Home, **Got it** hides that note for you too.
+At the very top of the page, a **How Jobsflow works** card reminds you that *Jobsflow is free, forever.* Tap **Here's how it works** to open a sheet explaining how Jobsflow stays free, that your customers stay yours, that Jobsflow never markets to your customers, and that you can take your data with you anytime. Tap **Got it** to close it — if you still see the free-forever note on Home, **Got it** hides that note for you too.
 
 This is the permanent home of the same sheet the [free-forever note on Home](/help/getting-started/homebase#proflow-is-free-forever) opens, so you can come back to it even after hiding that note.
 
 ## Bulk data
 
-Next, a **Bulk data** card offers to bring your existing customer list into Proflow — *upload a spreadsheet, CSV, or a photo of a list and we'll turn it into customer records.* Tap **Import customers** to open your imports and start a new one. See [Importing customers in bulk](/help/customers/importing-customers).
+Next, a **Bulk data** card offers to bring your existing customer list into Jobsflow — *upload a spreadsheet, CSV, or a photo of a list and we'll turn it into customer records.* Tap **Import customers** to open your imports and start a new one. See [Importing customers in bulk](/help/customers/importing-customers).
 
 > [!NOTE]
 >
@@ -84,7 +84,7 @@ If you want to remove your logo:
 
 * **Business name** — Your company name as it appears on invoices. If you didn't enter one when you signed up, this field starts empty — type your company name here and save.
 * **Business address** — Your primary business address. Start typing and address suggestions will appear — select one to fill in the full address. This address also decides which addresses come up first everywhere else you type one, so suggestions favor your own service area. See [Address suggestions as you type](/help/customers/properties-and-addresses#address-suggestions-as-you-type).
-* **Phone** — Your business phone number, shown on invoices, quotes, texts and customer-facing pages. Until you save one, Proflow shows customers the phone number you signed up with, so they always have a way to reach you.
+* **Phone** — Your business phone number, shown on invoices, quotes, texts and customer-facing pages. Until you save one, Jobsflow shows customers the phone number you signed up with, so they always have a way to reach you.
 * **Email** — Your business email address, shown on invoices
 * **Website** — Your website URL, shown on invoices
 
@@ -92,13 +92,13 @@ After making changes, click **Save** to apply them.
 
 #### Entering your website
 
-You can type your website with or without the `https://` prefix — both work. If you enter a bare domain like `mycompany.com`, Proflow saves it as `https://mycompany.com` automatically.
+You can type your website with or without the `https://` prefix — both work. If you enter a bare domain like `mycompany.com`, Jobsflow saves it as `https://mycompany.com` automatically.
 
 ![Bare domain typed into the website field](https://mintcdn.com/lawnstarter/7GYAXvmy-8q_Oxtu/images/proflow/business-website/01-bare-domain-typed.png?fit=max&auto=format&n=7GYAXvmy-8q_Oxtu&q=85&s=7a8adadc647ec8a4a9dd7de54dace505)
 
 After saving, the value is normalized and ready to use on invoices and customer-facing pages.
 
-If you copied your website from a Facebook post or an ad, the link may carry tracking codes on the end, such as `?fbclid=…` or `utm_source=…`. Proflow removes those codes when you save, so your customers see a clean link. Any other part of your address is kept as you typed it.
+If you copied your website from a Facebook post or an ad, the link may carry tracking codes on the end, such as `?fbclid=…` or `utm_source=…`. Jobsflow removes those codes when you save, so your customers see a clean link. Any other part of your address is kept as you typed it.
 
 ![Website saved with https:// prefix](https://mintcdn.com/lawnstarter/nf20SuId0Zu9m6p-/images/proflow/business-website/02-saved.png?fit=max&auto=format&n=nf20SuId0Zu9m6p-&q=85&s=6fde34ccd8bb0c1c84315fadff67c0d0)
 
@@ -140,12 +140,12 @@ Customers see your entries exactly as you typed them, at the foot of the page. O
 
 ## Manage Industries
 
-The Business Profile section also includes a **Manage Industries** card where you can add or remove the trades you do. The **Add a trade** picker offers Proflow's full catalog of trades — Pool, Lawn, Pest Control, Pressure Washing, HVAC, and many more.
+The Business Profile section also includes a **Manage Industries** card where you can add or remove the trades you do. The **Add a trade** picker offers Jobsflow's full catalog of trades — Pool, Lawn, Pest Control, Pressure Washing, HVAC, and many more.
 
 ![Manage Industries card](https://mintcdn.com/lawnstarter/z3aUJpKZMbqYAk2p/images/proflow/industries/business-details/01-manage-industries-card.png?fit=max&auto=format&n=z3aUJpKZMbqYAk2p&q=85&s=bc129edfee9cd7e50461cd9df007a6a1)
 
 * **Add a trade** to tag services with it and get trade-specific fields at job completion. Adding a trade changes nothing on its own — no existing services or jobs are affected until you tag a service.
-* **Remove a trade** (trash icon) to stop offering it. Proflow confirms first and lists exactly which services will be archived.
+* **Remove a trade** (trash icon) to stop offering it. Jobsflow confirms first and lists exactly which services will be archived.
 
 > [!WARNING]
 >
@@ -155,7 +155,7 @@ For the complete walkthrough, see [Industries (trades)](/help/getting-started/in
 
 ## Contact Form
 
-The **Contact Form** section lets you turn on a branded **Request service** form. Share its link or QR code anywhere — customers pick the services they want, choose a day and add photos, and every request lands in Proflow as a new lead with an assessment.
+The **Contact Form** section lets you turn on a branded **Request service** form. Share its link or QR code anywhere — customers pick the services they want, choose a day and add photos, and every request lands in Jobsflow as a new lead with an assessment.
 
 ![Contact Form section in Business Profile settings](https://mintcdn.com/lawnstarter/uw2Ao3WofAmfou8v/images/proflow/settings/contact-form/02-enabled.png?fit=max&auto=format&n=uw2Ao3WofAmfou8v&q=85&s=f3a37aab777ee2d52a0fd3833819cfd0)
 
@@ -181,7 +181,7 @@ A **Quote terms** section holds the terms and conditions attached to every new q
 
 > [!WARNING]
 >
-> Proflow starts you off with sample wording as a convenience. It's a starting point, not legal advice — have a professional review your terms before you rely on them.
+> Jobsflow starts you off with sample wording as a convenience. It's a starting point, not legal advice — have a professional review your terms before you rely on them.
 
 This section is only shown to team members whose role lets them change billing defaults. See [Creating quotes](/help/customers/creating-quotes) for how terms appear on an individual quote.
 
@@ -229,16 +229,16 @@ The time you pick applies everywhere at once — the badge on a card, the pill o
 
 ### Drive time buffer
 
-Real driving takes longer than the map says — traffic, parking, a gate to get through. The buffer pads every drive time Proflow plans with, so the schedule it builds is the one your crews can actually keep.
+Real driving takes longer than the map says — traffic, parking, a gate to get through. The buffer pads every drive time Jobsflow plans with, so the schedule it builds is the one your crews can actually keep.
 
 Three choices: **None**, **Add 25%**, **Add 50%**. *"Pads estimated drive times to account for traffic or delays. (e.g., a 20-min drive is scheduled as 25 mins)."*
 
 ![The drive time buffer set to None](https://mintcdn.com/lawnstarter/p-1YlH0oHNP_hjWt/images/proflow/scheduling-settings/04-buffer-none.png?fit=max&auto=format&n=p-1YlH0oHNP_hjWt&q=85&s=28cc20b0ffec93f6b5e1b3dce24a092e)
 
-Changing it asks you to confirm, because it changes every time Proflow suggests from here on:
+Changing it asks you to confirm, because it changes every time Jobsflow suggests from here on:
 
 > **Change the drive time buffer to Add 25%?**
-> This changes the times Proflow suggests from now on. It won't move anything already booked.
+> This changes the times Jobsflow suggests from now on. It won't move anything already booked.
 
 **Change buffer** saves it; **Cancel** puts the pills back on the value you had.
 
@@ -252,11 +252,11 @@ The padded figure is the one you see everywhere — the drive badges in [Reorder
 
 > [!NOTE]
 >
-> Nothing already on the calendar moves when you change the buffer. Only times Proflow works out from that point on use the new value.
+> Nothing already on the calendar moves when you change the buffer. Only times Jobsflow works out from that point on use the new value.
 
 ### Optimize my routes automatically
 
-When this is on, Proflow reorders a crew's day in the background as jobs are added or updated — *"Automatically reorders stops when jobs are added or updated to minimize drive time. Pinned stops will not be moved."*
+When this is on, Jobsflow reorders a crew's day in the background as jobs are added or updated — *"Automatically reorders stops when jobs are added or updated to minimize drive time. Pinned stops will not be moved."*
 
 ![Auto-optimize off](https://mintcdn.com/lawnstarter/p-1YlH0oHNP_hjWt/images/proflow/scheduling-settings/01-auto-optimize-off.png?fit=max&auto=format&n=p-1YlH0oHNP_hjWt&q=85&s=cf3c617b632fe6aece5e167e6ffb5032)
 
@@ -266,11 +266,11 @@ When this is on, Proflow reorders a crew's day in the background as jobs are add
 >
 > On a team with more than one crew there's a second line: *"Multi-crew schedules may reassign jobs between crews to build the most efficient routes."* If you'd rather decide who does what yourself, leave this off and use [Rebalance this day](/help/routes/rebalancing-the-day) when you want it.
 
-You're always told afterwards. The next time you open a day Proflow reordered, a message says what it did — *"Proflow reordered this day — 22 min saved."* — with **Undo** beside it. See [Background auto-optimization](/help/routes/optimizing-routes#background-auto-optimization).
+You're always told afterwards. The next time you open a day Jobsflow reordered, a message says what it did — *"Jobsflow reordered this day — 22 min saved."* — with **Undo** beside it. See [Background auto-optimization](/help/routes/optimizing-routes#background-auto-optimization).
 
 > [!NOTE]
 >
-> Automatic optimization needs the crew to have a start address saved and properties with addresses Proflow can find. See [Adding crews](/help/getting-started/adding-crews).
+> Automatic optimization needs the crew to have a start address saved and properties with addresses Jobsflow can find. See [Adding crews](/help/getting-started/adding-crews).
 
 ### Show upcoming visits on customer pages
 
@@ -284,37 +284,37 @@ For more on the optimization options themselves, see [Route optimization](/help/
 
 ## Customer messages
 
-The **Customer messages** card lets you choose how Proflow sends invoices, service reports, quotes and visit updates to your customers. It has two separate switches — one for texts and one for emails — so you can turn on either, both or neither.
+The **Customer messages** card lets you choose how Jobsflow sends invoices, service reports, quotes and visit updates to your customers. It has two separate switches — one for texts and one for emails — so you can turn on either, both or neither.
 
 ![The Customer messages card with both switches off](https://mintcdn.com/lawnstarter/CN98DsgL54Gdy2Oo/images/proflow/customer-messaging-opt-in/02-settings-card-both-off.png?fit=max&auto=format&n=CN98DsgL54Gdy2Oo&q=85&s=e53e6d2a294dff1acb3dfd55b3f32220)
 
 Each switch saves straight away — there's no Save button — and a message confirms the change.
 
-### Proflow sends texts on my behalf
+### Jobsflow sends texts on my behalf
 
 ![The Customer messages card with texts on](https://mintcdn.com/lawnstarter/CN98DsgL54Gdy2Oo/images/proflow/customer-messaging-opt-in/03-settings-card-texts-on.png?fit=max&auto=format&n=CN98DsgL54Gdy2Oo&q=85&s=9e93ae89a8cabde4b710c4970abb64b5)
 
-* **When on:** Proflow sends one-way texts from a dedicated Proflow number with one tap. Customers can't reply to them directly. The message *Proflow will send your texts.* confirms it.
-* **When off:** Proflow opens your phone's texting app with the message already filled in, and you send it yourself. The message *You'll send texts from your phone.* confirms it.
+* **When on:** Jobsflow sends one-way texts from a dedicated Jobsflow number with one tap. Customers can't reply to them directly. The message *Jobsflow will send your texts.* confirms it.
+* **When off:** Jobsflow opens your phone's texting app with the message already filled in, and you send it yourself. The message *You'll send texts from your phone.* confirms it.
 
-With texts off, a few texts that Proflow would otherwise send on its own aren't sent at all — for example the *request received* text after someone fills in your [contact form](/help/customers/contact-form), and the texts at the end of a [dispatch](/help/scheduling/dispatch). When you [send invoices in batch](/help/billing/sending-invoices-in-batch), customers who'd get their invoice by text are left out with *Not sent: you text these customers yourself.* — send those from each invoice instead.
+With texts off, a few texts that Jobsflow would otherwise send on its own aren't sent at all — for example the *request received* text after someone fills in your [contact form](/help/customers/contact-form), and the texts at the end of a [dispatch](/help/scheduling/dispatch). When you [send invoices in batch](/help/billing/sending-invoices-in-batch), customers who'd get their invoice by text are left out with *Not sent: you text these customers yourself.* — send those from each invoice instead.
 
-### Proflow sends emails on my behalf
+### Jobsflow sends emails on my behalf
 
 ![The Customer messages card with emails on](https://mintcdn.com/lawnstarter/CN98DsgL54Gdy2Oo/images/proflow/customer-messaging-opt-in/05-settings-card-emails-on.png?fit=max&auto=format&n=CN98DsgL54Gdy2Oo&q=85&s=b5b33cb12a77e96205b5cadcf4806766)
 
-* **When on:** Proflow emails invoices, payment reminders, receipts, service reports and quotes using your business name, and replies go to your business email. You choose whether each customer gets text or email with the [Invoices & reports](/help/customers/customer-history#how-invoices-and-reports-reach-the-customer) row on their customer page. The message *Proflow will send your emails.* confirms it.
+* **When on:** Jobsflow emails invoices, payment reminders, receipts, service reports and quotes using your business name, and replies go to your business email. You choose whether each customer gets text or email with the [Invoices & reports](/help/customers/customer-history#how-invoices-and-reports-reach-the-customer) row on their customer page. The message *Jobsflow will send your emails.* confirms it.
 * **When off:** all customer messages go by text, and no send screen offers **Email**. The message *Everything will go by text.* confirms it.
 
-Either way, nothing goes out without you tapping send. The only exception: if you've set up an [automatic late fee](/help/billing/payment-terms#automatic-late-fee), Proflow re-sends the updated invoice when the fee is added.
+Either way, nothing goes out without you tapping send. The only exception: if you've set up an [automatic late fee](/help/billing/payment-terms#automatic-late-fee), Jobsflow re-sends the updated invoice when the fee is added.
 
 > [!TIP]
 >
-> **Recommended for teams.** If more than one person on your team handles jobs, turn on Proflow texts — every text then comes from one central Proflow number instead of each team member's own phone.
+> **Recommended for teams.** If more than one person on your team handles jobs, turn on Jobsflow texts — every text then comes from one central Jobsflow number instead of each team member's own phone.
 
 ### Your business phone and email
 
-Every Proflow message includes your business phone and email so customers know how to reach you directly, and you can check delivery status right on each invoice. The bottom of the card shows your business **Phone** and **Email** — the same ones on your [Business profile](#business-profile). A row reads **Add** until you've saved one.
+Every Jobsflow message includes your business phone and email so customers know how to reach you directly, and you can check delivery status right on each invoice. The bottom of the card shows your business **Phone** and **Email** — the same ones on your [Business profile](#business-profile). A row reads **Add** until you've saved one.
 
 Tap a row to change it in a sheet, then tap **Save**. A message confirms: *Business profile updated.* Close the sheet without saving and nothing changes.
 
@@ -326,7 +326,7 @@ Tap a row to change it in a sheet, then tap **Save**. A message confirms: *Busin
 
 ## Customer texts
 
-The **Customer texts** card — *Customize default text messages sent to customers* — opens your **Message templates**, where you can change the starting wording of every text Proflow writes for your customers. The row underneath shows how many templates there are and how many you've customized.
+The **Customer texts** card — *Customize default text messages sent to customers* — opens your **Message templates**, where you can change the starting wording of every text Jobsflow writes for your customers. The row underneath shows how many templates there are and how many you've customized.
 
 ![The Customer texts card](https://mintcdn.com/lawnstarter/82V5nohFpZN05Qdg/images/proflow/message-templates/01-business-settings-customer-texts-card.png?fit=max&auto=format&n=82V5nohFpZN05Qdg&q=85&s=0d93b24dbfa3666184dc079d9683ccbd)
 
@@ -370,7 +370,7 @@ Your photo replaces the placeholder icon straight away so you can see how it wil
 
 > [!NOTE]
 >
-> An iPhone **HEIC** photo doesn't preview in the circle — the icon stays put after you pick it. That's expected: tap **Save** anyway and Proflow converts it to a regular photo as it saves.
+> An iPhone **HEIC** photo doesn't preview in the circle — the icon stays put after you pick it. That's expected: tap **Save** anyway and Jobsflow converts it to a regular photo as it saves.
 
 **3. Save**
 
@@ -394,8 +394,8 @@ The same section holds your **Name** and **Email** — both required. Your name 
 
 Below Profile Information are the security sections:
 
-* **Update Password** — enter your current password, then your new one twice. Proflow asks for a reasonably strong password and confirms when it's changed.
-* **Two Factor Authentication** — add a second step at login using an authenticator app on your phone. Tap **Enable**, confirm your password, scan the QR code with your authenticator app, then type the six-digit code it shows to finish switching it on. Proflow also gives you **recovery codes** — store them somewhere safe, as they're the way back in if you lose your phone. Once it's on, you can **Show Recovery Codes**, **Regenerate Recovery Codes**, or **Disable** it (each asks for your password first).
+* **Update Password** — enter your current password, then your new one twice. Jobsflow asks for a reasonably strong password and confirms when it's changed.
+* **Two Factor Authentication** — add a second step at login using an authenticator app on your phone. Tap **Enable**, confirm your password, scan the QR code with your authenticator app, then type the six-digit code it shows to finish switching it on. Jobsflow also gives you **recovery codes** — store them somewhere safe, as they're the way back in if you lose your phone. Once it's on, you can **Show Recovery Codes**, **Regenerate Recovery Codes**, or **Disable** it (each asks for your password first).
 * **Browser Sessions** — shows where you're currently signed in. Tap **Log Out Other Browser Sessions** and enter your password to sign out everywhere except the device you're on. Useful if you've logged in on a shared or lost device.
 * **Delete Account** — permanently deletes your user account and its data. This can't be undone. See [Deleting your account](#deleting-your-account) below.
 
@@ -404,7 +404,7 @@ Below Profile Information are the security sections:
 Tap **Delete Account** at the bottom of My Profile. A popup asks you to confirm. How you confirm depends on how you sign in:
 
 * **You sign in with an email and password** — type your password and tap **Delete Account**.
-* **You signed up with Google** — you never set a Proflow password, so the popup shows a **Confirm with Google** button instead. Tap it and pick the same Google account you sign in with. Proflow deletes your account and signs you out.
+* **You signed up with Google** — you never set a Jobsflow password, so the popup shows a **Confirm with Google** button instead. Tap it and pick the same Google account you sign in with. Jobsflow deletes your account and signs you out.
 
 ![Delete Account popup with Confirm with Google](https://mintcdn.com/lawnstarter/rYDoqBRdS-MFtnzY/images/proflow/profile/delete-account-confirm-with-google.png?fit=max&auto=format&n=rYDoqBRdS-MFtnzY&q=85&s=ba8943b09f3b709ce251752372342bfe)
 
@@ -430,7 +430,7 @@ Your personal notification preferences also live on the **My Profile** page desc
 
 ### SMS notifications
 
-The **Notification Preferences** section lets you turn SMS notifications on or off. When enabled, you'll receive transactional and marketing text messages from Proflow, including account updates, service notifications, and promotional offers.
+The **Notification Preferences** section lets you turn SMS notifications on or off. When enabled, you'll receive transactional and marketing text messages from Jobsflow, including account updates, service notifications, and promotional offers.
 
 ![SMS notifications turned on](https://mintcdn.com/lawnstarter/uw2Ao3WofAmfou8v/images/proflow/sms-consent/04-settings-on.png?fit=max&auto=format&n=uw2Ao3WofAmfou8v&q=85&s=f837d5a83a902f188ee365a84c61b767)
 
@@ -442,7 +442,7 @@ Toggle **SMS notifications** to enable or disable text messages at any time. You
 
 > [!NOTE]
 >
-> Most new accounts are opted in to SMS notifications when they finish the business step of onboarding. If you signed up through a Proflow pro link, this toggle starts **on** only if you checked the **marketing** text messages box during onboarding — checking only the transactional box leaves it off. Either way, this toggle is where you change it. See [Text message notifications](/help/getting-started/text-message-notifications) for the full picture.
+> Most new accounts are opted in to SMS notifications when they finish the business step of onboarding. If you signed up through a Jobsflow pro link, this toggle starts **on** only if you checked the **marketing** text messages box during onboarding — checking only the transactional box leaves it off. Either way, this toggle is where you change it. See [Text message notifications](/help/getting-started/text-message-notifications) for the full picture.
 
 ### Push notifications
 
@@ -452,7 +452,7 @@ This one is **per device**. Turning it on for your phone doesn't turn it on for 
 
 * **Switching it on** asks your phone for permission, the same as tapping **Enable notifications** elsewhere in the app. Once you tap **Allow**, the toggle settles into the on position.
 * **Switching it off** stops alerts reaching this device. Your other devices keep theirs.
-* If you've previously blocked notifications for Proflow, the toggle can't turn itself on — a line appears underneath: *"Notifications are blocked for Proflow in your browser settings — allow them there first."* Change it in your phone's Settings app, then come back.
+* If you've previously blocked notifications for Jobsflow, the toggle can't turn itself on — a line appears underneath: *"Notifications are blocked for Jobsflow in your browser settings — allow them there first."* Change it in your phone's Settings app, then come back.
 * On a device that can't receive push notifications at all — a plain browser tab rather than the installed app — the toggle is greyed out.
 
 See [Push notifications](/help/getting-started/push-notifications) for the full walkthrough, including installing the app first.

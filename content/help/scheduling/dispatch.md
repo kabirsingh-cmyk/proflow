@@ -4,7 +4,7 @@
 
 # Dispatch
 
-**Dispatch** adds visits to your [on-demand jobs](/help/scheduling/on-demand-jobs) in one tap. It's built for work that happens when it's needed, such as plowing after a storm. Pick the service, check the jobs that need a visit, and Proflow adds a visit to each one for the day you choose. Then you can text every customer at once.
+**Dispatch** adds visits to your [on-demand jobs](/help/scheduling/on-demand-jobs) in one tap. It's built for work that happens when it's needed, such as plowing after a storm. Pick the service, check the jobs that need a visit, and Jobsflow adds a visit to each one for the day you choose. Then you can text every customer at once.
 
 > [!NOTE]
 >
@@ -96,7 +96,7 @@ Check the jobs that need a visit, or tap **Select all** to check every job that 
 
 ### Smart Dispatch: describe what you need
 
-When **Snow depth** shows on the list, a **Smart Dispatch** box appears above it. Instead of setting everything by hand, describe the storm in your own words, for example *"3 inches overnight, everyone out tomorrow, skip the Hendersons"* or *"Plow run only, skip the salting"*. Proflow reads your note and fills in the list for you.
+When **Snow depth** shows on the list, a **Smart Dispatch** box appears above it. Instead of setting everything by hand, describe the storm in your own words, for example *"3 inches overnight, everyone out tomorrow, skip the Hendersons"* or *"Plow run only, skip the salting"*. Jobsflow reads your note and fills in the list for you.
 
 > [!NOTE]
 >
@@ -124,7 +124,7 @@ Your note is read when you stop typing for a couple of seconds, or when you tap 
 
 **3. Check what changed**
 
-Proflow sets the **Snow depth**, the **Visit date** and the checkmarks to match your note. Everything it changed is marked **From your note** — under the depth and date fields, and under each job it checked or unchecked.
+Jobsflow sets the **Snow depth**, the **Visit date** and the checkmarks to match your note. Everything it changed is marked **From your note** — under the depth and date fields, and under each job it checked or unchecked.
 
 **4. Dispatch**
 
@@ -143,7 +143,7 @@ A few things to know:
 
 > [!NOTE]
 >
-> Only the sentence you type is sent to be read. Your customers' names, addresses and jobs are matched inside Proflow.
+> Only the sentence you type is sent to be read. Your customers' names, addresses and jobs are matched inside Jobsflow.
 
 ### What the lines under a job mean
 
@@ -253,7 +253,7 @@ When you first land on the Done screen, a sheet opens over it offering to text t
 
 After you tap **Send**, the sheet closes and the rows on the Done screen change to **Texting…**, then **Texted**. If you tap **Not now**, the sheet closes and you stay on the Done screen. The sheet only opens once per dispatch — it won't come back when you return to the Done screen from a job page or the schedule.
 
-Proflow sends the text from its number, signed with your business name and contact details. This needs [customer texting](/help/customers/texting-customers) turned on for your business, and permission to text customers.
+Jobsflow sends the text from its number, signed with your business name and contact details. This needs [customer texting](/help/customers/texting-customers) turned on for your business, and permission to text customers.
 
 ### Jobs that couldn't be dispatched
 

@@ -4,7 +4,7 @@
 
 # Repeating on chosen days
 
-Some customers want more than "every 7 days". A pool might need cleaning every Monday **and** Thursday. A lawn might be mowed every other week on Wednesday. A monthly inspection might fall on the 1st and 3rd Friday. Proflow lets you pick those exact days, and every visit is booked on them.
+Some customers want more than "every 7 days". A pool might need cleaning every Monday **and** Thursday. A lawn might be mowed every other week on Wednesday. A monthly inspection might fall on the 1st and 3rd Friday. Jobsflow lets you pick those exact days, and every visit is booked on them.
 
 You can choose days in four places:
 
@@ -19,7 +19,7 @@ You can choose days in four places:
 
 ## Picking days of the week
 
-Pick **Weekly** or **Bi-weekly** under **Service Frequency**. A row of seven day buttons labelled **On** appears, Sunday to Saturday. Proflow checks the start date's weekday for you. Tap any other day to add it, and tap a checked day to remove it.
+Pick **Weekly** or **Bi-weekly** under **Service Frequency**. A row of seven day buttons labelled **On** appears, Sunday to Saturday. Jobsflow checks the start date's weekday for you. Tap any other day to add it, and tap a checked day to remove it.
 
 ![Weekly on Monday and Thursday in the New Job wizard](https://mintcdn.com/lawnstarter/pB1Pt7qvy_aB2fVY/images/proflow/custom-recurrence/01-mon-and-thu-schedule-step-430.png?fit=max&auto=format&n=pB1Pt7qvy_aB2fVY&q=85&s=aef40fca7db9de95c26b07005fd18a61)
 
@@ -29,7 +29,7 @@ Under the days you'll see:
 * **A summary in plain words** — for example *Every week on Mon & Thu*
 * **The next four visit dates** — for example *Next: Mon Nov 2 · Thu Nov 5 · Mon Nov 9 · Thu Nov 12*
 
-Uncheck every day and Proflow shows *Pick at least one day.* A schedule needs at least one day.
+Uncheck every day and Jobsflow shows *Pick at least one day.* A schedule needs at least one day.
 
 ### Every few weeks
 
@@ -60,9 +60,9 @@ Each day is its own row. Tap **Add another day** for a second row (up to four), 
 
 In the New Job wizard, **Ends** sits under the start date:
 
-* **Never** — the job keeps going (Proflow books a year ahead and keeps the calendar topped up)
+* **Never** — the job keeps going (Jobsflow books a year ahead and keeps the calendar topped up)
 * **On a date** — pick an end date
-* **After** — type a **Number of visits**. Proflow shows the date of the final visit underneath, for example *Last visit: Thu, Dec 10*, and the summary adds the count: *Every week on Mon & Thu · 12 visits*
+* **After** — type a **Number of visits**. Jobsflow shows the date of the final visit underneath, for example *Last visit: Thu, Dec 10*, and the summary adds the count: *Every week on Mon & Thu · 12 visits*
 
 ![Ending a job after 12 visits](https://mintcdn.com/lawnstarter/74Tg4OWAAafkvQZD/images/proflow/custom-recurrence/04-ends-after-twelve-visits-430.png?fit=max&auto=format&n=74Tg4OWAAafkvQZD&q=85&s=37289e384218bf6d6691c640a881d46b)
 
@@ -70,18 +70,18 @@ The receipt at the end of the wizard shows the same thing.
 
 ![The receipt for a job that ends after 12 visits](https://mintcdn.com/lawnstarter/pB1Pt7qvy_aB2fVY/images/proflow/custom-recurrence/05-confirm-ends-after-twelve-visits-430.png?fit=max&auto=format&n=pB1Pt7qvy_aB2fVY&q=85&s=49226e1570a6f9cee76c182627cebe08)
 
-If no visit falls between the start and end you chose, Proflow says *No visits fall between these dates.* Move the start or end date, or pick different days.
+If no visit falls between the start and end you chose, Jobsflow says *No visits fall between these dates.* Move the start or end date, or pick different days.
 
 ## When a day is the crew's day off
 
-If one of the days you picked is a day the crew doesn't work, Proflow asks once before saving. For example: **Schedule on an off day?** *My Crew doesn't work Thursdays. Thursday visits will still go to My Crew.*
+If one of the days you picked is a day the crew doesn't work, Jobsflow asks once before saving. For example: **Schedule on an off day?** *My Crew doesn't work Thursdays. Thursday visits will still go to My Crew.*
 
 * **Schedule it** — keep the days. Those visits still go to that crew.
 * **Pick other days** — go back to the day buttons and change them.
 
 ![The off-day question for Thursday visits](https://mintcdn.com/lawnstarter/pB1Pt7qvy_aB2fVY/images/proflow/custom-recurrence/02-off-day-ask-thursdays-430.png?fit=max&auto=format&n=pB1Pt7qvy_aB2fVY&q=85&s=7194807909cd770e4f3fc723ce90be6f)
 
-For days of the month (like the 1st and the 15th), Proflow checks the next dozen visits and asks if any of them land on the crew's day off.
+For days of the month (like the 1st and the 15th), Jobsflow checks the next dozen visits and asks if any of them land on the crew's day off.
 
 ## The receipt
 
@@ -111,7 +111,7 @@ Change Schedule uses its **End Date** field instead of the **Ends** buttons. The
 
 If the new days include the crew's day off, you get the same **Schedule on an off day?** question before anything is saved.
 
-If you tap **Save** without changing anything, Proflow says *No changes to save.* and leaves the visits alone. When you save a change, the job page updates straight away — the header and **Service plan** read the new pattern, for example *Every 2 weeks on Mon & Wed*.
+If you tap **Save** without changing anything, Jobsflow says *No changes to save.* and leaves the visits alone. When you save a change, the job page updates straight away — the header and **Service plan** read the new pattern, for example *Every 2 weeks on Mon & Wed*.
 
 ![The job page reading every 2 weeks on Mon and Wed](https://mintcdn.com/lawnstarter/n7dxiD9Ek7Pya8OM/images/proflow/gw3586-every-other-week/03-job-reads-every-2-weeks-on-mon-and-wed.png?fit=max&auto=format&n=n7dxiD9Ek7Pya8OM&q=85&s=692aa5f7effcfb4b0f4419d13d540189)
 
@@ -123,7 +123,7 @@ In a quote's service editor, the **Service Frequency** picker in the **Confirm f
 
 ![Picking Monday and Thursday on a quote line](https://mintcdn.com/lawnstarter/pB1Pt7qvy_aB2fVY/images/proflow/custom-recurrence/quote-01-editor-mon-thu.png?fit=max&auto=format&n=pB1Pt7qvy_aB2fVY&q=85&s=3624b9874608e01273e7e4a958670165)
 
-Under **Proposed job start date**, Proflow shows when the first visit would be — for example *First visit: Thu, Nov 19 — Nov 18 is a Wednesday.*
+Under **Proposed job start date**, Jobsflow shows when the first visit would be — for example *First visit: Thu, Nov 19 — Nov 18 is a Wednesday.*
 
 ![The first visit under the quote's start date](https://mintcdn.com/lawnstarter/pB1Pt7qvy_aB2fVY/images/proflow/custom-recurrence/quote-02-editor-first-visit.png?fit=max&auto=format&n=pB1Pt7qvy_aB2fVY&q=85&s=19c0021c5a8076f201c43fd37c4b528d)
 
@@ -141,7 +141,7 @@ Quotes don't have the **Ends** buttons.
 
 ## Where the pattern shows up
 
-Once a job repeats on chosen days, Proflow uses the same wording everywhere — the job page, the customer's Services card, the receipt, quotes and the visit's details. Pinning uses it too: on a Mon & Thu job, the pin question reads **Pin every Mon & Thu**, and the confirmation reads *Pinned every Mon & Thu at 9:00 AM — 8 visits.* See [Pinning visit times](/help/routes/pinning-visit-times).
+Once a job repeats on chosen days, Jobsflow uses the same wording everywhere — the job page, the customer's Services card, the receipt, quotes and the visit's details. Pinning uses it too: on a Mon & Thu job, the pin question reads **Pin every Mon & Thu**, and the confirmation reads *Pinned every Mon & Thu at 9:00 AM — 8 visits.* See [Pinning visit times](/help/routes/pinning-visit-times).
 
 ## Related pages
 

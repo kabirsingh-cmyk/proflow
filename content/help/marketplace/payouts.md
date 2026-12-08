@@ -4,7 +4,7 @@
 
 ## Overview
 
-The marketplace bills the customer and pays *you*, so marketplace money is tracked separately from the invoices you send. Proflow keeps it all on **one customer record named after the marketplace** — a customer called **LawnStarter** (or **Lawn Love** / **Home Gnome**) that appears in your customer list once money starts syncing.
+The marketplace bills the customer and pays *you*, so marketplace money is tracked separately from the invoices you send. Jobsflow keeps it all on **one customer record named after the marketplace** — a customer called **LawnStarter** (or **Lawn Love** / **Home Gnome**) that appears in your customer list once money starts syncing.
 
 That record's **Billing History** is your marketplace money ledger: every job you've earned on, every tip and fee, and every deposit the marketplace has sent you.
 
@@ -63,7 +63,7 @@ Entries are grouped under the date the money moved on the marketplace, newest fi
 
 > [!NOTE]
 >
-> **Deposits reach Proflow two ways, and both count the same.** The marketplace announces a payout on its deposit feed (*Direct Deposit Initiated*) and also records the payout itself on your billing history (*Payout Confirmation …*). Whichever one it is, Proflow treats it as money sent: it shows in green, sits under the **Payments** tab, and settles everything above it.
+> **Deposits reach Jobsflow two ways, and both count the same.** The marketplace announces a payout on its deposit feed (*Direct Deposit Initiated*) and also records the payout itself on your billing history (*Payout Confirmation …*). Whichever one it is, Jobsflow treats it as money sent: it shows in green, sits under the **Payments** tab, and settles everything above it.
 
 > [!NOTE]
 >
@@ -75,7 +75,7 @@ Tap any entry to open a read-only panel with the amount breakdown (subtotal, tax
 
 > [!NOTE]
 >
-> Some entries have no job attached — a bonus, a general adjustment, or earnings from a visit that happened before you connected and so was never on your Proflow schedule. Those are full ledger entries all the same (and count toward the balance when they fall after your last deposit); their detail panel simply has no property, service, or visit to show.
+> Some entries have no job attached — a bonus, a general adjustment, or earnings from a visit that happened before you connected and so was never on your Jobsflow schedule. Those are full ledger entries all the same (and count toward the balance when they fall after your last deposit); their detail panel simply has no property, service, or visit to show.
 
 ### Finding an entry
 
@@ -109,7 +109,7 @@ Marketplace money also refreshes on its own with the **nightly full refresh**, a
 
 Because a deposit settles everything above it, an entry filed as the wrong kind can throw the running total off — a payout that wasn't recognized as a deposit, for example, wouldn't close the books the way it should.
 
-Tap **Refresh** at the top of the Billing History (or run a [**Full re-sync**](/help/marketplace/connecting-accounts#sync-status-and-a-full-re-sync) on the account's card under **Integrations**). Proflow re-reads your marketplace history and, as well as picking up anything new, re-checks how every entry it already has is filed — correcting any that were sorted wrongly and working the balance out again.
+Tap **Refresh** at the top of the Billing History (or run a [**Full re-sync**](/help/marketplace/connecting-accounts#sync-status-and-a-full-re-sync) on the account's card under **Integrations**). Jobsflow re-reads your marketplace history and, as well as picking up anything new, re-checks how every entry it already has is filed — correcting any that were sorted wrongly and working the balance out again.
 
 > [!NOTE]
 >
@@ -117,10 +117,10 @@ Tap **Refresh** at the top of the Billing History (or run a [**Full re-sync**](/
 
 ## What marketplace money does *not* affect
 
-* The **Needs your attention** rows, **Unpaid**, **Draft Invoices**, and the invoice lists on the [Money](/help/billing/money-overview) page count only your own Proflow invoices. Deposits the marketplace sent do show in the **Received** figure, but on their own line — *LawnStarter pays you directly. Nothing to collect.* — kept apart from what **Your customers** paid you
+* The **Needs your attention** rows, **Unpaid**, **Draft Invoices**, and the invoice lists on the [Money](/help/billing/money-overview) page count only your own Jobsflow invoices. Deposits the marketplace sent do show in the **Received** figure, but on their own line — *LawnStarter pays you directly. Nothing to collect.* — kept apart from what **Your customers** paid you
 * Marketplace jobs don't create invoices, so nothing to send or collect appears when one is completed
 * Marketplace entries carry no **Paid** / **Unpaid** status, because there's nothing for you to collect — the marketplace already handled the customer's payment
-* The marketplace customers you serve have no balance or billing history of their own in Proflow; the money sits on the marketplace's record instead
+* The marketplace customers you serve have no balance or billing history of their own in Jobsflow; the money sits on the marketplace's record instead
 
 See [Money overview](/help/billing/money-overview) for the rest of the Money page and [How billing works](/help/billing/how-billing-works) for your own charges and invoices.
 
@@ -130,7 +130,7 @@ See [Money overview](/help/billing/money-overview) for the rest of the Money pag
 
 > [!NOTE]
 >
-> The ledger holds your **complete** marketplace billing history, not just the visits sitting on your Proflow schedule — it goes all the way back through your marketplace record, however many years that is. Earnings from a job that was never synced — older history, or work finished before you connected — appear here too; they just aren't linked to a visit you can tap through to.
+> The ledger holds your **complete** marketplace billing history, not just the visits sitting on your Jobsflow schedule — it goes all the way back through your marketplace record, however many years that is. Earnings from a job that was never synced — older history, or work finished before you connected — appear here too; they just aren't linked to a visit you can tap through to.
 >
 > Because it pulls everything, the very first time your money history syncs it can take a few minutes to land, and it arrives in chunks rather than all at once. See the note on [reading the balance mid-sync](#reading-the-balance).
 

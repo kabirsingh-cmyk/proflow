@@ -4,7 +4,7 @@
 
 # On-demand jobs
 
-Some work doesn't happen on a calendar. You plow after it snows, or you go out when a customer calls. An **On demand** job is made for this kind of work. It has a Start Date and an optional End Date, but Proflow doesn't book any visits by itself. You add a visit when the job needs one, either one at a time or many at once with [Dispatch](/help/scheduling/dispatch).
+Some work doesn't happen on a calendar. You plow after it snows, or you go out when a customer calls. An **On demand** job is made for this kind of work. It has a Start Date and an optional End Date, but Jobsflow doesn't book any visits by itself. You add a visit when the job needs one, either one at a time or many at once with [Dispatch](/help/scheduling/dispatch).
 
 > [!NOTE]
 >
@@ -42,7 +42,7 @@ You can also switch an existing job to On demand from **Change Schedule** on the
 
 ### Using a custom service
 
-If you pick **Custom service** instead of a service from your catalog, Proflow still needs a name for the job. When the job is already set to On demand (for example, when you start it from the [Dispatch](/help/scheduling/dispatch) explainer), the step after the service reads **Describe this job**. It asks for:
+If you pick **Custom service** instead of a service from your catalog, Jobsflow still needs a name for the job. When the job is already set to On demand (for example, when you start it from the [Dispatch](/help/scheduling/dispatch) explainer), the step after the service reads **Describe this job**. It asks for:
 
 * **Service Name** (required), such as "Roof raking"
 * **Description** (optional)
@@ -148,7 +148,7 @@ An on-demand job's page shows its price in words, such as "$75.00 per visit", "$
 
 ![The two-part price on the job page](https://mintcdn.com/lawnstarter/KI_-zNoSjZYjqLap/images/proflow/on-demand-job-page/03-two-part-price-430.png?fit=max&auto=format&n=KI_-zNoSjZYjqLap&q=85&s=9007a3ff8b56867de198babc76e2b399)
 
-Wherever Proflow names how an on-demand job is billed, it uses the same words you picked when you set it up: **By the visit**, or **Ongoing recurring** followed by how often it bills, such as *Ongoing recurring · Monthly*. You see these words on the job's **Service plan** section, on the visit's **Details** tab, on the visit cards in your schedule and on the **Edit pricing** page.
+Wherever Jobsflow names how an on-demand job is billed, it uses the same words you picked when you set it up: **By the visit**, or **Ongoing recurring** followed by how often it bills, such as *Ongoing recurring · Monthly*. You see these words on the job's **Service plan** section, on the visit's **Details** tab, on the visit cards in your schedule and on the **Edit pricing** page.
 
 On a plan with no per-visit charge, Service details offers **Add a per-visit charge**. It opens Change Pricing with the charge field ready. Use **Remove charge** to take it off again.
 

@@ -143,35 +143,35 @@ export const OVERDUE_AT_OPTIONS: { value: OverdueAt; label: string }[] = [
 ];
 
 export const DEFAULT_SETTINGS: WorkspaceSettings = {
-  ownerName: "Alex Rivera",
-  ownerEmail: "alex@greenlinecrew.com",
+  ownerName: "Greg Edwards",
+  ownerEmail: "greg@edwardshvac.demo",
   ownerPhone: "(415) 555-0142",
   ownerPhotoDataUrl: null,
   mapsApp: "google",
   smsNotifications: true,
   pushNotifications: false,
 
-  businessName: "Greenline Crew",
-  businessAddress: "1840 Mission St, San Francisco, CA 94103",
-  businessPhone: "(415) 555-0198",
-  businessEmail: "hello@greenlinecrew.com",
-  website: "https://greenlinecrew.com",
+  businessName: "Edwards Commercial HVAC",
+  businessAddress: "1840 Industrial Blvd, Oakland, CA 94607",
+  businessPhone: "(510) 555-0198",
+  businessEmail: "hello@edwardshvac.demo",
+  website: "https://edwardshvac.demo",
   logoDataUrl: null,
 
-  industries: ["Lawn Care", "Landscaping"],
+  industries: ["HVAC"],
 
   licenses: [
     {
       id: "lic-1",
-      name: "General liability insurance",
-      number: "GL-44821",
+      name: "C-20 HVAC contractor license",
+      number: "C20-88421",
       expires: "2027-06-30",
-      details: "Coverage $1M / $2M aggregate",
+      details: "State of California · GL $2M / $4M aggregate",
     },
   ],
 
   contactFormEnabled: false,
-  contactFormSlug: "greenline-crew",
+  contactFormSlug: "edwards-hvac",
   contactFormButtonColor: "#18181B",
   contactFormServicesShown: 5,
   contactFormServicesTotal: 6,
@@ -188,7 +188,7 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
   tipMode: "suggested",
 
   quoteTerms:
-    "This quote is valid for 30 days. Work begins after written acceptance. Customer is responsible for site access and any required permits unless otherwise noted.",
+    "This quote is valid for 30 days. Work begins after written acceptance. Customer is responsible for rooftop/mechanical-room access, badges, and any required permits unless otherwise noted.",
 
   timezone: "America/Los_Angeles",
   overdueAt: "21:00",
@@ -207,11 +207,11 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
 
   stripeConnected: true,
   venmoEnabled: true,
-  venmoUsername: "greenline-crew",
+  venmoUsername: "edwards-hvac",
   cashAppEnabled: true,
-  cashAppTag: "GreenlineCrew",
+  cashAppTag: "EdwardsHVAC",
   paypalEnabled: true,
-  paypalHandle: "greenlinecrew",
+  paypalHandle: "edwardshvac",
 
   howItWorksDismissed: false,
   updatedAt: null,

@@ -6,7 +6,7 @@
 
 Many snow customers pay one price for the whole winter, not per push. A **Fixed term total** plan is made for this. It's a contract: one total price for a set timeframe, such as Nov 1 to Mar 31. The customer pays it all at once or in monthly payments. You can also limit how many visits or days the price includes, and charge for any extra.
 
-A contract is always an [on-demand job](/help/scheduling/on-demand-jobs). Proflow doesn't book its visits by itself. You add visits when they're needed, one at a time or with [Dispatch](/help/scheduling/dispatch).
+A contract is always an [on-demand job](/help/scheduling/on-demand-jobs). Jobsflow doesn't book its visits by itself. You add visits when they're needed, one at a time or with [Dispatch](/help/scheduling/dispatch).
 
 > [!NOTE]
 >
@@ -14,7 +14,7 @@ A contract is always an [on-demand job](/help/scheduling/on-demand-jobs). Proflo
 
 ## How a contract bills
 
-* **The payments add up to the contract price.** Proflow charges each payment on its date, overnight, and adds it to the customer's invoice as *\[job] — payment 1 of 6*. Each payment is charged once, even if you edit the list later.
+* **The payments add up to the contract price.** Jobsflow charges each payment on its date, overnight, and adds it to the customer's invoice as *\[job] — payment 1 of 6*. Each payment is charged once, even if you edit the list later.
 * **Charges and discounts go on the first payment.** Any extra charges on the job bill once, with the first payment. A discount also comes off the first payment.
 * **Visits don't add a charge.** A completed visit adds a \$0 line with a note such as *Visit 4 of 10 in your contract*, so the customer can see how much of the contract they've used.
 * **Extra visits.** With a visit limit, each visit completed past the limit adds an *extra visit* charge at your overage price. With a day limit, the first visit on each extra day adds an *extra day* charge, and later visits that day are free. A visit counts on the day it was scheduled for, not the day you marked it done — a push scheduled for Nov 9 that you complete early on Nov 6 counts as Nov 9. The bill, the job page's used count and the Dispatch list all count it the same way.
@@ -46,7 +46,7 @@ To split it your own way, edit the **Payment pattern**. Each row is a share of t
 
 ![A two-payment pattern](https://mintcdn.com/lawnstarter/uJ0Az2FIa6v2krKi/images/proflow/service-billing-setup/13-contract-pattern-split.png?fit=max&auto=format&n=uJ0Az2FIa6v2krKi&q=85&s=af3e71991f3436d6a779105cd6fa6dad)
 
-If you switch between Single payment and Monthly installments after editing the pattern, Proflow asks **Rebuild the payment list?** first. Choose **Keep my payments** to keep your edits.
+If you switch between Single payment and Monthly installments after editing the pattern, Jobsflow asks **Rebuild the payment list?** first. Choose **Keep my payments** to keep your edits.
 
 ![Rebuild the payment list?](https://mintcdn.com/lawnstarter/uJ0Az2FIa6v2krKi/images/proflow/service-billing-setup/14-contract-rebuild-ask.png?fit=max&auto=format&n=uJ0Az2FIa6v2krKi&q=85&s=f2e5a69b642fdd224b2cdbeb7d3f9d77)
 
@@ -131,7 +131,7 @@ Tap the **Invoice: Contract** line to open the **Payment list**. Change a paymen
 
 ![The Payment list](https://mintcdn.com/lawnstarter/YoJR3xrA8UoE3xx0/images/proflow/contracts/08-contract-payment-list.png?fit=max&auto=format&n=YoJR3xrA8UoE3xx0&q=85&s=40f562fa2a83e2c3bd6d6232c6f6e08c)
 
-When you change one amount, Proflow spreads the difference over the payments that follow, and a note tells you which changed — for example *Payments 3 to 6 changed to $275.00 so the total stays $1,800.00.* Removing a payment spreads its amount over the payments that follow, and the note names each payment's old and new amount, including one you typed yourself — for example *Payment 2, the $400.00 you entered, is now $468.75 and Payments 3 to 5 $275.00 → $343.75: they share the removed payment's $275.00, so the total stays $1,800.00.*
+When you change one amount, Jobsflow spreads the difference over the payments that follow, and a note tells you which changed — for example *Payments 3 to 6 changed to $275.00 so the total stays $1,800.00.* Removing a payment spreads its amount over the payments that follow, and the note names each payment's old and new amount, including one you typed yourself — for example *Payment 2, the $400.00 you entered, is now $468.75 and Payments 3 to 5 $275.00 → $343.75: they share the removed payment's $275.00, so the total stays $1,800.00.*
 
 ![Payments re-split after an edit](https://mintcdn.com/lawnstarter/5Ur8CtIP5tHRgf-F/images/proflow/contracts/08-contract-payment-list-resplit-edit.png?fit=max&auto=format&n=5Ur8CtIP5tHRgf-F&q=85&s=29ede55ca9320b864cc42756b01b8cf7)
 
@@ -139,11 +139,11 @@ When you change one amount, Proflow spreads the difference over the payments tha
 
 You don't have to wait for one change to finish before making the next, even on a weak signal. An amount you type stays on the payment you typed it into — even when a date you just changed moves that payment to a new place in the list.
 
-Tap **Save changes** to keep them — Proflow confirms with *Payments updated.* If a payment was charged while you had the list open, your other edits are still saved and that payment stays as it was charged.
+Tap **Save changes** to keep them — Jobsflow confirms with *Payments updated.* If a payment was charged while you had the list open, your other edits are still saved and that payment stays as it was charged.
 
 ![Payments updated after saving](https://mintcdn.com/lawnstarter/5Ur8CtIP5tHRgf-F/images/proflow/contracts/09-contract-payment-list-charged-mid-edit-saved.png?fit=max&auto=format&n=5Ur8CtIP5tHRgf-F&q=85&s=33e7f1ef709a73577f9b58a9f705c826)
 
-If you close the list with unsaved edits, Proflow asks **Discard changes?**
+If you close the list with unsaved edits, Jobsflow asks **Discard changes?**
 
 ![Discard changes?](https://mintcdn.com/lawnstarter/YoJR3xrA8UoE3xx0/images/proflow/contracts/08-contract-payment-list-discard-ask.png?fit=max&auto=format&n=YoJR3xrA8UoE3xx0&q=85&s=24fcb6b158f5343ffa85de06b1a9b4eb)
 
@@ -169,7 +169,7 @@ While a contract has payments left to charge, it stays **On demand**. Change Sch
 
 ![The frequency is locked](https://mintcdn.com/lawnstarter/YoJR3xrA8UoE3xx0/images/proflow/contracts/10-change-schedule-frequency-locked.png?fit=max&auto=format&n=YoJR3xrA8UoE3xx0&q=85&s=cb1eed481be19a1ac026a3588e03dc47)
 
-The End Date can't move before a payment that hasn't been charged. If an earlier End Date would leave scheduled visits after it, Proflow asks first — for example *This cancels 1 scheduled visit after \[date]*. Choose **Cancel those visits** or **Keep the End Date as it is**.
+The End Date can't move before a payment that hasn't been charged. If an earlier End Date would leave scheduled visits after it, Jobsflow asks first — for example *This cancels 1 scheduled visit after \[date]*. Choose **Cancel those visits** or **Keep the End Date as it is**.
 
 ![Moving the End Date earlier](https://mintcdn.com/lawnstarter/YoJR3xrA8UoE3xx0/images/proflow/contracts/10-change-schedule-end-date-prompt.png?fit=max&auto=format&n=YoJR3xrA8UoE3xx0&q=85&s=d61be19663e536a42f4d78df08bc9bab)
 
@@ -195,7 +195,7 @@ On a quote, set an on-demand line's service to one whose billing setup is **Fixe
 
 ![The quote waits for an End Date](https://mintcdn.com/lawnstarter/2cZHrr6At26juavL/images/proflow/quote-contract/05-send-waits-for-the-end-date.png?fit=max&auto=format&n=2cZHrr6At26juavL&q=85&s=0ac76d0e7d507880757800accf537526)
 
-A contract collects up front with its first payment, so a quote with a contract line takes no deposit. If the quote already has a deposit, Proflow asks whether to **Remove the deposit** or **Don't add this line**.
+A contract collects up front with its first payment, so a quote with a contract line takes no deposit. If the quote already has a deposit, Jobsflow asks whether to **Remove the deposit** or **Don't add this line**.
 
 ![Remove the deposit?](https://mintcdn.com/lawnstarter/rdRYJtJKfhBRqonn/images/proflow/quote-contract/02-remove-the-deposit.png?fit=max&auto=format&n=rdRYJtJKfhBRqonn&q=85&s=672746b86cf9343230c77219be39dc5f)
 
@@ -207,7 +207,7 @@ The customer reads the contract price and every payment date, for example *Payme
 
 After approving, the customer is told when their first payment is charged — for example *Your first payment of $375.00 is charged today, Nov 4.* or *…is charged on Dec 1.* The quote's Activity names the same day, such as *first payment $375.00 on Nov 4*, and links to the jobs it created.
 
-When the customer approves, or you mark the quote accepted, Proflow creates the contract job with exactly the payments and dates the quote showed, even if you change the service's setup later. No visit is booked.
+When the customer approves, or you mark the quote accepted, Jobsflow creates the contract job with exactly the payments and dates the quote showed, even if you change the service's setup later. No visit is booked.
 
 ## Importing contracts
 

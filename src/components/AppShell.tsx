@@ -432,7 +432,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         <span className="brand-mark" aria-hidden="true">
           ◆
         </span>
-        <span className="brand-word">Proflow</span>
+        <span className="brand-word">Jobsflow</span>
       </Link>
 
       <nav className="nav" aria-label="Primary">

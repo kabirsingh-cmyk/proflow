@@ -235,7 +235,7 @@ export function JobForm({ initial, mode, defaultDate }: Props) {
             <input
               className="field-control"
               value={job.title}
-              placeholder="Weekly lawn + edge"
+              placeholder="RTU filter + belt PM"
               onChange={(event) => update("title", event.target.value)}
               required
             />
@@ -245,7 +245,7 @@ export function JobForm({ initial, mode, defaultDate }: Props) {
             <input
               className="field-control"
               value={job.service}
-              placeholder="Lawn Care, HVAC, Facilities…"
+              placeholder="HVAC, RTU PM, Chiller…"
               onChange={(event) => update("service", event.target.value)}
             />
           </label>

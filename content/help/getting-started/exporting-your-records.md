@@ -4,7 +4,7 @@
 
 ## Overview
 
-**Export your records** lets the business Owner download Proflow data as a CSV spreadsheet file. There are two files to choose from:
+**Export your records** lets the business Owner download Jobsflow data as a CSV spreadsheet file. There are two files to choose from:
 
 * **Accounting** — *Every charge, credit, tip and payment, in the order it happened. What an accountant reconciles from.*
 * **Customers** — *Your book: every customer, their contact details, their properties and their services.*
@@ -49,7 +49,7 @@ With **Custom range**, choose a **From** and a **To** date. The end date has to 
 
 **4. Export**
 
-Tap the button at the bottom — it names the file you'll get: **Export accounting CSV** or **Export customer CSV**. You'll see *Preparing your export…* while Proflow builds it.
+Tap the button at the bottom — it names the file you'll get: **Export accounting CSV** or **Export customer CSV**. You'll see *Preparing your export…* while Jobsflow builds it.
 
 **5. Your download starts**
 

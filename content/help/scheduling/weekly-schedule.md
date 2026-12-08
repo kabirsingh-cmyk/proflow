@@ -14,7 +14,7 @@ Click **Schedule** in the sidebar, then tap **Week** in the **Month / Week / Day
 
 ![Week selected in the view picker](https://mintcdn.com/lawnstarter/cTLOLVeZW9I6QfSd/images/proflow/calendar-view-picker/02-week-active.png?fit=max&auto=format&n=cTLOLVeZW9I6QfSd&q=85&s=d9b0bc2ae4f3734107680bf0ee40583a)
 
-Proflow remembers the view you last used, so once you switch to Week you'll keep landing there until you choose a different view. Your crew filter is remembered too. The focused date always resets to today at the start of a new day.
+Jobsflow remembers the view you last used, so once you switch to Week you'll keep landing there until you choose a different view. Your crew filter is remembered too. The focused date always resets to today at the start of a new day.
 
 ## Reading the week grid
 
@@ -85,7 +85,7 @@ A week with nothing on the books still shows the full grid with a zeroed-out rol
 
 ![Empty week with a zeroed rollup strip](https://mintcdn.com/lawnstarter/gF1V5p5OtNCqvtEv/images/proflow/schedule-week/07-empty-week-zeroed-rollup.png?fit=max&auto=format&n=gF1V5p5OtNCqvtEv&q=85&s=5ce8f20628315daec5c696bae39edceb)
 
-When you drill into a single **Day** that has nothing scheduled, Proflow shows a friendly prompt that points you at the next useful step. What it says depends on where you are in setting up your business:
+When you drill into a single **Day** that has nothing scheduled, Jobsflow shows a friendly prompt that points you at the next useful step. What it says depends on where you are in setting up your business:
 
 * **You haven't added any customers yet** — the prompt reads "Nothing scheduled yet. Add a customer first, then come back to schedule their first job." and shows an **Add a customer** button. Tapping it opens the customer creation form right on the schedule, so you can add your first customer without leaving the page.
 
@@ -121,7 +121,7 @@ The funnel button shows colored circles for the crews you've selected, so you ca
 
 ![Filtered to a single crew](https://mintcdn.com/lawnstarter/gF1V5p5OtNCqvtEv/images/proflow/schedule-week/09-filtered-by-crew.png?fit=max&auto=format&n=gF1V5p5OtNCqvtEv&q=85&s=20f5279ec117e401bf2699bbfbea9a2b)
 
-The crew filter works the same way across the Month, Week, and Day views, and Proflow remembers your selection between visits.
+The crew filter works the same way across the Month, Week, and Day views, and Jobsflow remembers your selection between visits.
 
 ### Show cancelled and rescheduled visits
 
@@ -136,7 +136,7 @@ To see them, tap the **eye** button beside the crew filter. On a computer it's l
 
 ![The week with cancelled and rescheduled visits shown in grey](https://mintcdn.com/lawnstarter/nWeZdhg5XlxkCUa7/images/proflow/calendar-show-inactive/02-week-shown.png?fit=max&auto=format&n=nWeZdhg5XlxkCUa7&q=85&s=340c7fe39b8318f80e5d1e22ecc5513f)
 
-Tap the button again to hide them. Week and Month share the same choice, and Proflow remembers it on your account — so it stays the way you left it when you reload, switch views, or sign in on another device. The [Day view](/help/routes/daily-crew-schedules) has its own separate toggle for these visits.
+Tap the button again to hide them. Week and Month share the same choice, and Jobsflow remembers it on your account — so it stays the way you left it when you reload, switch views, or sign in on another device. The [Day view](/help/routes/daily-crew-schedules) has its own separate toggle for these visits.
 
 ### Search
 
@@ -188,13 +188,13 @@ Switching between **Month**, **Week**, and **Day** keeps whatever date you're cu
 
 > [!NOTE]
 >
-> When you open a job from the week and then tap the back arrow on the appointment detail page, Proflow returns you to the exact view you came from — the same week, crew filter, and search. You won't lose your place or have to re-apply filters after checking a job.
+> When you open a job from the week and then tap the back arrow on the appointment detail page, Jobsflow returns you to the exact view you came from — the same week, crew filter, and search. You won't lose your place or have to re-apply filters after checking a job.
 
 ![Back from a job restores the week and filters](https://mintcdn.com/lawnstarter/gF1V5p5OtNCqvtEv/images/proflow/schedule-week/06-back-restored-week-and-filters.png?fit=max&auto=format&n=gF1V5p5OtNCqvtEv&q=85&s=49e21f5f30c3fec34b904aa9b0678d4d)
 
 ## Day, Week, and Month views
 
-Proflow offers three calendar views to fit different workflows. Switch between them with the **Month / Week / Day** picker at the top of the Schedule page.
+Jobsflow offers three calendar views to fit different workflows. Switch between them with the **Month / Week / Day** picker at the top of the Schedule page.
 
 ### Day view
 
@@ -232,7 +232,7 @@ All three views show the same appointments and respect the same crew filter and 
 
 ## Drag a visit to another day
 
-On a computer, pick a visit's box up with the mouse and drop it on another day or another half-hour slot. Proflow asks you to confirm — *"Move Sarah's visit to Thu, Sep 3?"* — and nothing is written until you tap **Move visit**.
+On a computer, pick a visit's box up with the mouse and drop it on another day or another half-hour slot. Jobsflow asks you to confirm — *"Move Sarah's visit to Thu, Sep 3?"* — and nothing is written until you tap **Move visit**.
 
 ![The confirm sheet after dropping a visit on the week grid](https://mintcdn.com/lawnstarter/gF1V5p5OtNCqvtEv/images/proflow/schedule-week/02-drag-to-reschedule-confirm-sheet-1440.png?fit=max&auto=format&n=gF1V5p5OtNCqvtEv&q=85&s=8a9114bfe97f1b4a8f8fc7712001c1f0)
 
@@ -240,7 +240,7 @@ A plain click still opens the visit, so dragging never gets in your way. See [Dr
 
 ## Reorder stops and add stops
 
-Reordering a crew's stops is done from the **Day** view: switch to Day view, navigate to the day you want, then use the **Reorder stops** button. It's always available — if the day is showing several crews, Proflow asks which crew's route you want before the panel opens. See [Reordering stops](/help/routes/reordering-routes) for full instructions.
+Reordering a crew's stops is done from the **Day** view: switch to Day view, navigate to the day you want, then use the **Reorder stops** button. It's always available — if the day is showing several crews, Jobsflow asks which crew's route you want before the panel opens. See [Reordering stops](/help/routes/reordering-routes) for full instructions.
 
 You can add a non-service stop straight from the week grid using the [Add menu on any empty slot](#add-work-from-an-empty-slot), or from the Day view — see [Daily crew schedules](/help/routes/daily-crew-schedules#add-a-stop) for details.
 

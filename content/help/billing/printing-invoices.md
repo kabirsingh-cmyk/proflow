@@ -4,7 +4,7 @@
 
 ## Overview
 
-Some customers still want paper — a copy left in the door, handed over at the end of a visit, or mailed out. Others just want a file attached to an email. Any invoice in Proflow can be turned into a **PDF**: a ready-made file you can save, share, email or print straight from your phone or computer.
+Some customers still want paper — a copy left in the door, handed over at the end of a visit, or mailed out. Others just want a file attached to an email. Any invoice in Jobsflow can be turned into a **PDF**: a ready-made file you can save, share, email or print straight from your phone or computer.
 
 You don't need to set anything up. The PDF is laid out for you: your business letterhead at the top, a **Bill to** block for the customer, the line items (with any description you typed beneath each title) and totals, and a **How to pay** section — a QR code the customer can scan to pay online, or your contact details if you don't take payments online.
 
@@ -26,9 +26,9 @@ The **⋯ More** button sits in the top-right corner of the invoice. **Download 
 
 **3. Tap Save or share PDF**
 
-A sheet slides up reading, for example, *Invoice #01187 is ready.* — *Save it, share it, or print it from your phone.* The button reads **Preparing PDF…** for a moment while Proflow makes the file, then changes to **Save or share PDF**. Tap it:
+A sheet slides up reading, for example, *Invoice #01187 is ready.* — *Save it, share it, or print it from your phone.* The button reads **Preparing PDF…** for a moment while Jobsflow makes the file, then changes to **Save or share PDF**. Tap it:
 
-* **In the Proflow app on your phone's home screen** — your phone's share sheet opens, with **Print**, **Save to Files**, **Mail** and the rest of your apps.
+* **In the Jobsflow app on your phone's home screen** — your phone's share sheet opens, with **Print**, **Save to Files**, **Mail** and the rest of your apps.
 * **In a web browser or on a computer** — the PDF downloads.
 
   ![The PDF ready sheet with Save or share PDF](https://mintcdn.com/lawnstarter/-0IDty1y9sNx2awH/images/proflow/invoice-pdf/01-pro-invoice-pdf-ready-sheet.png?fit=max&auto=format&n=-0IDty1y9sNx2awH&q=85&s=cb4ba9adeb14875e28799b682925fba4)
@@ -39,7 +39,7 @@ The file is already named for you — for example *Invoice-00042-David-Chen.pdf*
 
 ### A draft
 
-A draft gets its PDF by sending it on paper. Open the draft, tap **Send invoice**, choose **Print / PDF** under **Send as**, and tap **Generate PDF**. Proflow gives the invoice its number and locks in your business and customer details — just like sending it by text or email — and then opens the same **Save or share PDF** sheet. Nothing is sent to the customer. Once the file is made, the invoice's header and History read *PDF created*; if the file couldn't be made, they read *Sent* instead. See [Sending invoices and reminders](/help/billing/sending-payment-links).
+A draft gets its PDF by sending it on paper. Open the draft, tap **Send invoice**, choose **Print / PDF** under **Send as**, and tap **Generate PDF**. Jobsflow gives the invoice its number and locks in your business and customer details — just like sending it by text or email — and then opens the same **Save or share PDF** sheet. Nothing is sent to the customer. Once the file is made, the invoice's header and History read *PDF created*; if the file couldn't be made, they read *Sent* instead. See [Sending invoices and reminders](/help/billing/sending-payment-links).
 
 The same **Print / PDF** choice works from the Invoices list: when an invoice couldn't be delivered, tap **Try another way**, pick **Print / PDF**, and tap **Generate PDF** — the PDF sheet opens right there on the list.
 
@@ -51,7 +51,7 @@ When a customer has no phone number and no email on file, an unpaid invoice offe
 
 > [!NOTE]
 >
-> **Why a PDF and not the print dialog?** On an iPhone, the Proflow app on your home screen only lets a page print once per session. A PDF file always works — your phone's share sheet still has **Print** in it, along with saving and emailing.
+> **Why a PDF and not the print dialog?** On an iPhone, the Jobsflow app on your home screen only lets a page print once per session. A PDF file always works — your phone's share sheet still has **Print** in it, along with saving and emailing.
 
 ## What the PDF looks like
 
@@ -84,7 +84,7 @@ While money is still owed, the PDF ends with a **How to pay** section that match
 * **You take cards** — a **Pay online** QR code with the invoice's link spelled out underneath. The customer points their phone camera at the code and their [payment portal](/help/customers/customer-portal) opens on that exact invoice, ready to pay.
 * **You take Venmo, Cash App or PayPal** — a **Pay with Venmo**, **Pay with Cash App** or **Pay with PayPal** row for each app you take, marked with the app's logo: a QR code that opens the app, with your handle, the amount, and the note to use.
 * **You take cards and apps** — every row, cards first, then Venmo, Cash App and PayPal.
-* **You don't take payments online** — *Contact \[your business] to arrange payment.* above your business phone and email. If you've told Proflow you only get paid by hand (**This is how I get paid** in the **Getting paid** guide), the line reads *Pay \[your business] by cash, check, Zelle or bank transfer.* instead.
+* **You don't take payments online** — *Contact \[your business] to arrange payment.* above your business phone and email. If you've told Jobsflow you only get paid by hand (**This is how I get paid** in the **Getting paid** guide), the line reads *Pay \[your business] by cash, check, Zelle or bank transfer.* instead.
 
 ![How to pay with cards plus three app rows](https://mintcdn.com/lawnstarter/-0IDty1y9sNx2awH/images/proflow/invoice-print/05-pro-invoice-print-four-rows.png?fit=max&auto=format&n=-0IDty1y9sNx2awH&q=85&s=d49f3c586e9d77785ad403018567e8f9)
 

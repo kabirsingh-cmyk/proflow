@@ -4,7 +4,7 @@
 
 ## The whole schedule, planned up front
 
-When you create a **recurring** service (weekly, bi-weekly, monthly, every 2 months, quarterly, every 6 months, or a custom cadence like every 10 days), Proflow doesn't just book the next visit — it pre-schedules the **entire chain of future appointments** at once. Every visit from your start date through the end date appears on the calendar immediately, so customers and crews can see exactly what's coming.
+When you create a **recurring** service (weekly, bi-weekly, monthly, every 2 months, quarterly, every 6 months, or a custom cadence like every 10 days), Jobsflow doesn't just book the next visit — it pre-schedules the **entire chain of future appointments** at once. Every visit from your start date through the end date appears on the calendar immediately, so customers and crews can see exactly what's coming.
 
 ![A recurring service with its full chain of future visits](https://mintcdn.com/lawnstarter/PVuRLzoq5B2jBG0j/images/proflow/future-visits-lifecycle/01-chain-created.png?fit=max&auto=format&n=PVuRLzoq5B2jBG0j&q=85&s=b372f39f435d610d8f843ba575c15ba9)
 
@@ -47,7 +47,7 @@ If there's nothing to show, the tab says so plainly — **No recent activity yet
 
 ## Changing the schedule rebuilds the chain
 
-When you edit a recurring service's schedule from the **Change Schedule** modal, Proflow keeps the future chain in sync with your changes:
+When you edit a recurring service's schedule from the **Change Schedule** modal, Jobsflow keeps the future chain in sync with your changes:
 
 **1. Open Change Schedule**
 
@@ -71,7 +71,7 @@ If you change the **Start Date** or **Service Frequency**, a warning appears let
 
 **3. Save**
 
-Tap **Save**. Proflow reshapes the chain and shows a green confirmation of how many visits changed. The job page updates straight away. If nothing was changed, you'll see *No changes to save.* instead.
+Tap **Save**. Jobsflow reshapes the chain and shows a green confirmation of how many visits changed. The job page updates straight away. If nothing was changed, you'll see *No changes to save.* instead.
 
 ![Confirmation after the chain is rebuilt](https://mintcdn.com/lawnstarter/FMM_tB7SkOoZAnY9/images/proflow/gw1494-edit-schedule/04-after-rebuild-toast.png?fit=max&auto=format&n=FMM_tB7SkOoZAnY9&q=85&s=ad1438fae7ca1fbaf96c724b01a73a3b)
 
@@ -80,7 +80,7 @@ If the change can't be applied, nothing on the calendar changes and you're told 
 How the chain is reshaped depends on what you changed:
 
 * **Start date or frequency changed** (or the chosen days) — future scheduled visits are rebuilt on the new cadence. Visits you've already started work on, moved, added by hand, or pinned are kept (see below).
-* **End date pushed out (or cleared)** — Proflow fills in the additional visits up to the new horizon.
+* **End date pushed out (or cleared)** — Jobsflow fills in the additional visits up to the new horizon.
 * **End date pulled in** — visits scheduled past the new end date are removed, unless work has already started on them.
 
 ![The service page after the chain was rebuilt on a new frequency](https://mintcdn.com/lawnstarter/FMM_tB7SkOoZAnY9/images/proflow/future-visits-lifecycle/11-schedule-updated.png?fit=max&auto=format&n=FMM_tB7SkOoZAnY9&q=85&s=383df69d670fd16ef8cdc25e063df6c6)
@@ -99,13 +99,13 @@ An upcoming visit that already has work on it stays put when you change the sche
 * added a note
 * added a charge or a discount to that one visit
 
-The visit keeps its date and everything on it, and Proflow doesn't put a blank copy on the same day. For example, if your crew started Thursday's visit and saved before photos, then you switch the job from weekly to every two weeks, Thursday's visit and its photos are still there. The rest of the chain is rebuilt around it. The same holds when you pull the end date in: a started visit past the new end date stays on the calendar.
+The visit keeps its date and everything on it, and Jobsflow doesn't put a blank copy on the same day. For example, if your crew started Thursday's visit and saved before photos, then you switch the job from weekly to every two weeks, Thursday's visit and its photos are still there. The rest of the chain is rebuilt around it. The same holds when you pull the end date in: a started visit past the new end date stays on the calendar.
 
 ### Visits you moved, added or pinned are kept
 
 A rebuild also leaves alone the upcoming visits you arranged yourself:
 
-* **Moved** — a visit you moved to another day with **Reschedule** stays on its new day, and Proflow doesn't book a fresh visit on the day it came from.
+* **Moved** — a visit you moved to another day with **Reschedule** stays on its new day, and Jobsflow doesn't book a fresh visit on the day it came from.
 * **Added** — a visit you booked by hand (for example with **Schedule a visit** or from Dispatch) stays.
 * **Pinned** — a visit you pinned on its own (**Just this one**) keeps its date and time. On a job where you chose **Pin every …**, the whole chain is rebuilt and the new visits come back pinned at the same time.
 
@@ -192,7 +192,7 @@ Confirming shows *Service cancelled.* and the service plan drops its scheduled d
 
 > [!NOTE]
 >
-> **Marketplace services don't work this way.** A service that came from a connected marketplace has its recurrence set by the marketplace, so Proflow never builds a chain for it — each visit arrives as the marketplace schedules it. The **Change Schedule** control isn't available on those services either. See [Marketplace customers](/help/marketplace/marketplace-customers#the-service-page).
+> **Marketplace services don't work this way.** A service that came from a connected marketplace has its recurrence set by the marketplace, so Jobsflow never builds a chain for it — each visit arrives as the marketplace schedules it. The **Change Schedule** control isn't available on those services either. See [Marketplace customers](/help/marketplace/marketplace-customers#the-service-page).
 
 ## Next steps
 

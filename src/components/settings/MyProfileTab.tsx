@@ -131,7 +131,7 @@ export function MyProfileTab({ settings }: { settings: WorkspaceSettings }) {
       <SectionCard
         id="notification-preferences"
         title="Notification Preferences"
-        description="Manage how you receive notifications from Proflow."
+        description="Manage how you receive notifications from Jobsflow."
       >
         <ToggleRow
           label="SMS notifications"

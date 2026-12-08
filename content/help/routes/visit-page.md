@@ -78,7 +78,7 @@ Under the title sit the rows that place the visit — the customer, the property
 
   ![The change time or reschedule chooser](https://mintcdn.com/lawnstarter/Ynk2NHpMILG_Yh_j/images/proflow/visit-header/13-date-time-row-sheet.png?fit=max&auto=format&n=Ynk2NHpMILG_Yh_j&q=85&s=9ead0364a3f98b43af85b8f20c07471d)
 
-* **The crew** — opens the **Assign a crew** sheet, one row per crew with that crew's day described underneath; tapping a row assigns the visit. This row only appears when your team has **more than one crew** — with a single crew there's nothing to choose, so Proflow leaves it out entirely
+* **The crew** — opens the **Assign a crew** sheet, one row per crew with that crew's day described underneath; tapping a row assigns the visit. This row only appears when your team has **more than one crew** — with a single crew there's nothing to choose, so Jobsflow leaves it out entirely
 
   ![A visit on a single-crew team, with no crew row](https://mintcdn.com/lawnstarter/Ynk2NHpMILG_Yh_j/images/proflow/visit-header/10-today-one-crew.png?fit=max&auto=format&n=Ynk2NHpMILG_Yh_j&q=85&s=7865c2be548b8ca77e471b83aeea14cf)
 
@@ -166,7 +166,7 @@ By default only this visit moves — the job's later visits keep the crew they h
 
 ### Pin this time
 
-Pinning locks the visit to its current time so nothing Proflow does — optimizing, rebalancing, assigning or the background pass — will move it. Once pinned, the visit's date-and-time row carries **Pinned to 8:00 AM** with a line explaining why.
+Pinning locks the visit to its current time so nothing Jobsflow does — optimizing, rebalancing, assigning or the background pass — will move it. Once pinned, the visit's date-and-time row carries **Pinned to 8:00 AM** with a line explaining why.
 
 ![The pin line under the visit's date and time](https://mintcdn.com/lawnstarter/I9EdDUvhZDnzxzCw/images/proflow/GW-2738/pin-02-header-pin-line-430.png?fit=max&auto=format&n=I9EdDUvhZDnzxzCw&q=85&s=3e91fb14ea273dff7c4caffcb5354c1b)
 
@@ -188,7 +188,7 @@ On accounts with AI assistance, a cream card headed **What you need for this vis
 
 ![The briefing card on a visit](https://mintcdn.com/lawnstarter/NO3qg0DhSxhXIeZB/images/proflow/ai-briefing/expanded.png?fit=max&auto=format&n=NO3qg0DhSxhXIeZB&q=85&s=28b639d4f162842da64b86b8930f3706)
 
-Tap the header row to collapse it once you've read it. Proflow remembers that on your device, so it stays collapsed next time — and it's yours alone: collapsing it doesn't change anything for the rest of your crew.
+Tap the header row to collapse it once you've read it. Jobsflow remembers that on your device, so it stays collapsed next time — and it's yours alone: collapsing it doesn't change anything for the rest of your crew.
 
 ![The briefing collapsed to a single row](https://mintcdn.com/lawnstarter/NO3qg0DhSxhXIeZB/images/proflow/ai-briefing/collapsed.png?fit=max&auto=format&n=NO3qg0DhSxhXIeZB&q=85&s=3d82fa9810ae83cc4671a4b0121bdb21)
 
@@ -282,7 +282,7 @@ A visit that came from a connected marketplace uses this same page. The header c
 
 A marketplace visit has a **Details** tab, plus a **Notes** tab only when there are notes on the customer or property — the marketplace's, or your own — there are no checklists or charges to capture.
 
-Its **⋯ More** sheet holds only what applies: **Directions**, **Pin this time** / **Unpin**, **Move to another crew** (with more than one crew) and **Open in App**. The marketplace owns the date and the outcome; the crew and the time of day are Proflow's. See [Marketplace jobs](/help/marketplace/marketplace-jobs#the-more-sheet).
+Its **⋯ More** sheet holds only what applies: **Directions**, **Pin this time** / **Unpin**, **Move to another crew** (with more than one crew) and **Open in App**. The marketplace owns the date and the outcome; the crew and the time of day are Jobsflow's. See [Marketplace jobs](/help/marketplace/marketplace-jobs#the-more-sheet).
 
 ![A marketplace visit on the visit page](https://mintcdn.com/lawnstarter/1fyjN4D4jB2LePCC/images/proflow/platform-job-detail/08-synced-visit-details-with-notes-tab.png?fit=max&auto=format&n=1fyjN4D4jB2LePCC&q=85&s=b3e5cd047eefd3d0d8010e62c9fa087c)
 

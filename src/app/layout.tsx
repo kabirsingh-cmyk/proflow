@@ -18,9 +18,9 @@ const outfit = Outfit({
 });
 
 export const metadata: Metadata = {
-  title: "Proflow",
+  title: "Jobsflow",
   description:
-    "Proflow field service management — profile, customers, team, schedule, assessments, and invoices for 5–30 tech service businesses.",
+    "Jobsflow field service management — profile, customers, team, schedule, assessments, and invoices for 5–30 tech service businesses.",
 };
 
 export default function RootLayout({

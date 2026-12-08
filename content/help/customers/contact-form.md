@@ -4,9 +4,9 @@
 
 ## What is the contact form?
 
-The contact form is a branded **Request service** page you can share anywhere — link it from your social media bio, print a QR code on your truck or a flyer, or drop the link into an email. Customers pick the services they want, choose a day that suits them, add photos of the job, and send it. Their request lands in Proflow automatically as a new **lead** with an assessment ready for you to price.
+The contact form is a branded **Request service** page you can share anywhere — link it from your social media bio, print a QR code on your truck or a flyer, or drop the link into an email. Customers pick the services they want, choose a day that suits them, add photos of the job, and send it. Their request lands in Jobsflow automatically as a new **lead** with an assessment ready for you to price.
 
-The form lives at its own web address (for example `yoursite.com/f/your-business`) and shows your business name and logo. Visitors don't need a Proflow account — anyone with the link can reach out to you.
+The form lives at its own web address (for example `yoursite.com/f/your-business`) and shows your business name and logo. Visitors don't need a Jobsflow account — anyone with the link can reach out to you.
 
 > [!NOTE]
 >
@@ -34,7 +34,7 @@ Turn on the **Enable contact form** switch. There's no Save button — the form 
 
 > [!NOTE]
 >
-> Every on/off switch in Proflow looks the same. When it's **off**, the track is grey and the knob on the left shows a small **✕**. When it's **on**, the track turns green and the knob slides to the right with a **✓** in it. A switch is never red, so grey just means off — nothing is wrong.
+> Every on/off switch in Jobsflow looks the same. When it's **off**, the track is grey and the knob on the left shows a small **✕**. When it's **on**, the track turns green and the knob slides to the right with a **✓** in it. A switch is never red, so grey just means off — nothing is wrong.
 >
 > ![The Enable contact form switch turned off — grey, with an ✕](https://mintcdn.com/lawnstarter/8Zd-LRE-p2FgXFKg/images/proflow/settings/toggle/01-off.png?fit=max&auto=format&n=8Zd-LRE-p2FgXFKg&q=85&s=4054e93b3c422f73147f70c18119f59f)
 >
@@ -114,7 +114,7 @@ The embed code always uses your saved form address, so if you change the address
 
 ![A button color saved in the Contact Form card](https://mintcdn.com/lawnstarter/uw2Ao3WofAmfou8v/images/proflow/settings/contact-form/gw-4044-button-color-saved-390.png?fit=max&auto=format&n=uw2Ao3WofAmfou8v&q=85&s=a798f6d062ec5827487d36cc1dfaa82f)
 
-Your color is used on the form for the **Send request** button, the service cards a customer picks, and the day they choose. Proflow writes the label on top in white or black — whichever is easier to read against your color. Your Google stars stay gold. Leave the default color (`#18181B`) for the standard look.
+Your color is used on the form for the **Send request** button, the service cards a customer picks, and the day they choose. Jobsflow writes the label on top in white or black — whichever is easier to read against your color. Your Google stars stay gold. Leave the default color (`#18181B`) for the standard look.
 
 ![Send request in a custom button color](https://mintcdn.com/lawnstarter/Hty4YEpVjRO2ao2Q/images/proflow/request-form/gw-4044-send-request-custom-color-390.png?fit=max&auto=format&n=Hty4YEpVjRO2ao2Q&q=85&s=fb85e967d067a60c5201cd8a1ab1c263)
 
@@ -130,7 +130,7 @@ Edit the **Form URL** field and tap away from it (or press Enter). The new addre
 >
 > Changing your web address breaks printed QR codes, previously shared links, and the form on your website **after 30 days**. Your old address keeps working for 30 days and automatically forwards visitors to the new one — giving you time to reprint signage and update your links. After 30 days, the old address stops working.
 
-Proflow shows this reminder under the field before you change it, so the 30-day window is never a surprise. If you clear the field and leave it empty, your current address is put back.
+Jobsflow shows this reminder under the field before you change it, so the 30-day window is never a surprise. If you clear the field and leave it empty, your current address is put back.
 
 ## What your customers see
 
@@ -203,7 +203,7 @@ If the customer taps their browser's **Back** button from **Request sent**, they
 
 ![Back on the form after sending, with the photos still showing](https://mintcdn.com/lawnstarter/6FPmnAvKxQGwuFed/images/proflow/request-form/s1-back-from-request-sent.png?fit=max&auto=format&n=6FPmnAvKxQGwuFed&q=85&s=a1036fb3de7b64e3883efe549e31a72e)
 
-If you text customers through Proflow, they also get a **Request received** text with the same link, so they can add photos later — you can change its wording in [Message templates](/help/customers/message-templates). The page then reads *We also texted you this link.*
+If you text customers through Jobsflow, they also get a **Request received** text with the same link, so they can add photos later — you can change its wording in [Message templates](/help/customers/message-templates). The page then reads *We also texted you this link.*
 
 ### Adding photos later
 
@@ -223,7 +223,7 @@ A request can hold up to 40 photos in total. Once it's full, the page says that'
 
 ### Putting the form on your own website
 
-You can link to the form from your website, or place it right inside one of your site's pages by pasting the [Embed code](#embed-code) from your Contact Form settings. Either way, requests arrive in Proflow just like they do from the link — even when the visitor's browser blocks cookies or your website builder locks down the embedded frame.
+You can link to the form from your website, or place it right inside one of your site's pages by pasting the [Embed code](#embed-code) from your Contact Form settings. Either way, requests arrive in Jobsflow just like they do from the link — even when the visitor's browser blocks cookies or your website builder locks down the embedded frame.
 
 On your website, the form blends into your page: its background is see-through, your logo is left off (your site already shows it), and the form grows and shrinks to fit, so visitors don't scroll inside a box. If your website builder strips out part of the snippet, the form still shows — just in a fixed-height box that scrolls.
 
@@ -247,15 +247,15 @@ If you've turned the form **off**, anyone who visits the link sees a short "Form
 
 ## What happens to a request
 
-Every request lands in Proflow on its own, ready for you to work:
+Every request lands in Jobsflow on its own, ready for you to work:
 
-* **The person.** Proflow checks the phone number they typed against the customers you already have — archived ones included — so someone who has used you before doesn't turn into a second record. No match, and a new customer is created with the **Lead** status.
+* **The person.** Jobsflow checks the phone number they typed against the customers you already have — archived ones included — so someone who has used you before doesn't turn into a second record. No match, and a new customer is created with the **Lead** status.
 * **The property.** An address that matches one of that customer's existing properties exactly attaches to it; anything else becomes a new property.
 * **An assessment** opens on your [Assessments](/help/customers/assessments) screen in the **New** group. It's named after the services they checked (up to three, then *+ N more*), or **Contact form request** if they didn't check any. It carries the services they asked for, their preferred day, their words, any photos sorted by service, the time it arrived, and the address exactly as they typed it. That's where you ask for more photos, book a look, or price the work.
 * If they checked the text-message consent box, that agreement is recorded with the date for your records, and the lead's contact preference starts out as **Prefers text** — a starting point you can change or clear from the customer's page at any time. See [Contact preference](/help/customers/customer-history#contact-preference).
 * You get an email letting you know the request came in through your form. It lists what they asked for, their preferred day, and how many photos they sent.
-* If you text customers through Proflow, they get the **Request received** text with a link back to their request.
-* **Sent the same request twice?** If the same phone number sends an identical request within 10 minutes, Proflow keeps the first one and adds any new photos to it — no second lead, email, text or update.
+* If you text customers through Jobsflow, they get the **Request received** text with a link back to their request.
+* **Sent the same request twice?** If the same phone number sends an identical request within 10 minutes, Jobsflow keeps the first one and adds any new photos to it — no second lead, email, text or update.
 * An [update](/help/getting-started/updates) appears behind the bell for everyone on your team whose role lets them see customers and leads — **New contact** for somebody new, **New request** when the phone number matched a customer you already had. Tapping it opens their page and marks the update read for you at the same time. If push notifications are switched on for your phone, the same message arrives there too.
 
 ### Their words sit at the top of their page
@@ -282,11 +282,11 @@ The **Contact Form** settings card shows a running count — for example, "2 lea
 
 > [!NOTE]
 >
-> New leads appear in your customer list with the **Lead** status. See [Understanding customer status](/help/customers/customer-status) for how leads move to Active once you start work, and [Adding new customers](/help/customers/adding-customers) for the other ways customers get into Proflow.
+> New leads appear in your customer list with the **Lead** status. See [Understanding customer status](/help/customers/customer-status) for how leads move to Active once you start work, and [Adding new customers](/help/customers/adding-customers) for the other ways customers get into Jobsflow.
 
 ## Spam protection
 
-Proflow quietly filters out automated spam submissions and limits how often the same visitor can send requests and photos, so your lead list stays clean. This happens behind the scenes — you don't need to configure anything.
+Jobsflow quietly filters out automated spam submissions and limits how often the same visitor can send requests and photos, so your lead list stays clean. This happens behind the scenes — you don't need to configure anything.
 
 ## Next steps
 

@@ -6,7 +6,7 @@
 
 Archiving is the way to clean up your customer list when you stop working with someone — a customer who moved away, cancelled for good, or was added by mistake. Archiving is **not deleting**: nothing is permanently removed.
 
-When you archive a customer, Proflow:
+When you archive a customer, Jobsflow:
 
 * **Removes them from your active customer list**, so your list only shows people you're currently working with
 * **Unschedules their upcoming visits** and takes them off the calendar and route optimizer
@@ -48,7 +48,7 @@ Click **Archive customer** to confirm. You'll be returned to the customer list, 
 
 > [!NOTE]
 >
-> If you (or a teammate) happen to have one of the customer's job pages open when they're archived, Proflow won't leave you stranded on a job that no longer exists. The next time that page updates, it shows a **"That job is no longer available"** notice and returns you to your schedule.
+> If you (or a teammate) happen to have one of the customer's job pages open when they're archived, Jobsflow won't leave you stranded on a job that no longer exists. The next time that page updates, it shows a **"That job is no longer available"** notice and returns you to your schedule.
 >
 > ![Returned to the schedule after the job's customer was archived](https://mintcdn.com/lawnstarter/Fq6PcTYJfwhXxIv7/images/proflow/gw-1768-job-detail-archive/01-redirected-to-schedule.png?fit=max&auto=format&n=Fq6PcTYJfwhXxIv7&q=85&s=95c44cd6efd0effd771968d48ddf9c5d)
 
@@ -101,7 +101,7 @@ On an archived customer's page the usual **Edit** button is replaced by a single
 
 **3. They're back**
 
-Proflow confirms with *"Customer unarchived."* and reloads the page as a normal customer profile — the **Archived** badge gives way to their live status, **Edit** returns, and the **+** for booking new work is back beside the Services heading.
+Jobsflow confirms with *"Customer unarchived."* and reloads the page as a normal customer profile — the **Archived** badge gives way to their live status, **Edit** returns, and the **+** for booking new work is back beside the Services heading.
 
 ![The customer's page after unarchiving](https://mintcdn.com/lawnstarter/Zxfhdju18IYOpz4l/images/proflow/customer-archive/05-unarchived-page.png?fit=max&auto=format&n=Zxfhdju18IYOpz4l&q=85&s=4f35a47ecd6c24610a04fce5a4b6f954)
 
@@ -113,7 +113,7 @@ Unarchiving restores the properties, services, and appointments that were archiv
 
 > [!NOTE]
 >
-> [Marketplace customers](/help/marketplace/marketplace-customers) can't be archived or unarchived in Proflow — their lifecycle belongs to the marketplace.
+> [Marketplace customers](/help/marketplace/marketplace-customers) can't be archived or unarchived in Jobsflow — their lifecycle belongs to the marketplace.
 
 ## Next steps
 

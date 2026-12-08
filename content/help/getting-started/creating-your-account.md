@@ -1,10 +1,10 @@
 # Creating your account
 
-> Get started with Proflow by setting up your business account
+> Get started with Jobsflow by setting up your business account
 
 ## Why this matters
 
-Your account is the foundation of your business operations in Proflow. Setting it up correctly ensures you can manage customers, schedule work, and track billing from day one.
+Your account is the foundation of your business operations in Jobsflow. Setting it up correctly ensures you can manage customers, schedule work, and track billing from day one.
 
 ## Create your account
 
@@ -12,7 +12,7 @@ Your account is the foundation of your business operations in Proflow. Setting i
 
 The signup form is intentionally minimal — just your email and a password. You'll fill in your name, business name, and other details on the onboarding screens that follow. The top of the page reads **Run your field service business without the monthly bill** with the tagline **Create your free account. No credit card, ever.**
 
-1. Go to the Proflow signup page
+1. Go to the Jobsflow signup page
 2. Enter your **Email**
 3. Create a **Password** (at least 8 characters)
 4. Click **Create my free account**
@@ -21,7 +21,7 @@ The signup form is intentionally minimal — just your email and a password. You
 
 A short line under the form reads **By creating an account, you agree to our Privacy Policy & Terms of Service** with links to each — tapping the button counts as agreeing.
 
-Below that, a short quote from Proflow founder Steve Corcoran ("The whole time I kept hearing the same thing from pros…") sets context — no action required.
+Below that, a short quote from Jobsflow founder Steve Corcoran ("The whole time I kept hearing the same thing from pros…") sets context — no action required.
 
 > [!NOTE]
 >
@@ -33,20 +33,20 @@ Below that, a short quote from Proflow founder Steve Corcoran ("The whole time I
 
 > [!NOTE]
 >
-> **No credit card required.** Proflow is free to start — you won't be asked for a credit card at signup or during onboarding.
+> **No credit card required.** Jobsflow is free to start — you won't be asked for a credit card at signup or during onboarding.
 
 #### Already have an account?
 
-If you've used Proflow before, you don't need to sign up again. Right under the heading at the top of the signup page is a line that reads **Already have an account? Log in** — tap **Log in** to go to the login page instead.
+If you've used Jobsflow before, you don't need to sign up again. Right under the heading at the top of the signup page is a line that reads **Already have an account? Log in** — tap **Log in** to go to the login page instead.
 
 ![The Already have an account? Log in line at the top of the signup page](https://mintcdn.com/lawnstarter/vYtALz8SfVnIgtYH/images/proflow/sign-up-returning-pro/01-log-in-link-at-the-top.png?fit=max&auto=format&n=vYtALz8SfVnIgtYH&q=85&s=e18c268ba2078335d3d1e746b0565462)
 
-If you fill in the form with an email that already has a Proflow account, the page comes back with a blue notice: **You already have a Proflow account with this email.** It gives you two choices:
+If you fill in the form with an email that already has a Jobsflow account, the page comes back with a blue notice: **You already have a Jobsflow account with this email.** It gives you two choices:
 
 * **Log in** — opens the login page with your email already filled in, so you only need to enter your password
 * **Forgot your password?** — opens the password-reset page with your email already filled in, so you can send yourself a reset link
 
-![The You already have a Proflow account notice with Log in and Forgot your password? links](https://mintcdn.com/lawnstarter/vYtALz8SfVnIgtYH/images/proflow/sign-up-returning-pro/02-existing-account-notice.png?fit=max&auto=format&n=vYtALz8SfVnIgtYH&q=85&s=4806d5bf46bb87c5c97d7d146acf1e9f)
+![The You already have a Jobsflow account notice with Log in and Forgot your password? links](https://mintcdn.com/lawnstarter/vYtALz8SfVnIgtYH/images/proflow/sign-up-returning-pro/02-existing-account-notice.png?fit=max&auto=format&n=vYtALz8SfVnIgtYH&q=85&s=4806d5bf46bb87c5c97d7d146acf1e9f)
 
 > [!NOTE]
 >
@@ -54,7 +54,7 @@ If you fill in the form with an email that already has a Proflow account, the pa
 
 > [!NOTE]
 >
-> **Signing up from a Proflow pro link?** Some Proflow campaigns point at a pro signup page (**/register-pro**) instead. It looks and behaves exactly like the standard signup screen — same heading, same email and password fields, same **Create my free account** button (and the same **Sign up with Google** option when it's available) — but the onboarding step that follows asks you to opt in to text messages explicitly, and your phone number is optional there. See [Text message notifications](/help/getting-started/text-message-notifications#pro-signup-link).
+> **Signing up from a Jobsflow pro link?** Some Jobsflow campaigns point at a pro signup page (**/register-pro**) instead. It looks and behaves exactly like the standard signup screen — same heading, same email and password fields, same **Create my free account** button (and the same **Sign up with Google** option when it's available) — but the onboarding step that follows asks you to opt in to text messages explicitly, and your phone number is optional there. See [Text message notifications](/help/getting-started/text-message-notifications#pro-signup-link).
 >
 > ![Pro signup page](https://mintcdn.com/lawnstarter/VjoMARjd7lVMyMaL/images/proflow/register-pro/01-register-pro-page.png?fit=max&auto=format&n=VjoMARjd7lVMyMaL&q=85&s=7711231af55d61ebdd4c5afca387eb21)
 
@@ -71,7 +71,7 @@ First, you'll provide your contact information:
 * **Business address** *(optional)* - Your business or home address. Pick it from the autocomplete suggestions — it sets your timezone and puts your address on your invoices. (Routes start from each crew's own starting address, set on the crew's page.) You can skip it for now and add it later.
 * **Phone number** *(required, formatted as (555) 555-5555)* - Used for appointment reminders and customer communication
 
-Under the form is a disclosure that, by submitting your contact information, you agree to be contacted by Proflow via email, phone, or SMS (including marketing messages and automatic dialing). It also notes that **consent is not a condition of service**. When you tap **Continue**, you're opted in to SMS notifications automatically — you can turn this off at any time from your Profile page. See [Notification preferences](/help/getting-started/settings#notification-preferences).
+Under the form is a disclosure that, by submitting your contact information, you agree to be contacted by Jobsflow via email, phone, or SMS (including marketing messages and automatic dialing). It also notes that **consent is not a condition of service**. When you tap **Continue**, you're opted in to SMS notifications automatically — you can turn this off at any time from your Profile page. See [Notification preferences](/help/getting-started/settings#notification-preferences).
 
 Tap **Continue** to move to the next step.
 
@@ -91,16 +91,16 @@ Tap **Continue** to move to the next step.
 
 #### A few quick questions (Step 2 of 3)
 
-Proflow asks a short series of questions **one at a time** to customize your account. A counter shows your place — *Step 2 · Question X of 6*. Tapping an answer advances you to the next question automatically. The first question is a multi-select with its own **Continue** button. Questions 1 to 4 are required; questions 5 and 6 are optional. Each question has a **Back** button.
+Jobsflow asks a short series of questions **one at a time** to customize your account. A counter shows your place — *Step 2 · Question X of 6*. Tapping an answer advances you to the next question automatically. The first question is a multi-select with its own **Continue** button. Questions 1 to 4 are required; questions 5 and 6 are optional. Each question has a **Back** button.
 
 * **What services do you offer?** *(required)* — describe your work in your own words (typed or spoken) and check the matching suggestions, or check trades from the **Popular** and **All industries** lists, or check **Other** if none fits. See [Industries (trades)](/help/getting-started/industries#choosing-your-trades-during-onboarding).
 * **How big is your team?** *(required)* — Just me, 2-5 crews, 6-10 crews, or 10+ crews.
-* **What's your current customer count?** *(required)* — I don't have customers yet, Under 25, 25–75, 75–150, or 150+. A quick estimate so Proflow can tailor your experience.
+* **What's your current customer count?** *(required)* — I don't have customers yet, Under 25, 25–75, 75–150, or 150+. A quick estimate so Jobsflow can tailor your experience.
 * **How do you manage your work right now?** *(required)* — the common options (Pen and Paper, Spreadsheets, Jobber, Housecall Pro, Other) plus any software specific to your trade — picking Pool adds Skimmer and PoolBrain, picking Lawn adds Yardbook and LawnPro, and picking both adds all four.
 * **What should we help you with first?** *(optional)* — a list of common goals, or "Something else". Tap **Skip**, or tap an answer to continue.
 * **How quickly do you want to be up and running?** *(optional)* — your timeline. Again, tap **Skip** or tap an answer to continue.
 
-The trades you pick determine which service templates Proflow creates for you (see below).
+The trades you pick determine which service templates Jobsflow creates for you (see below).
 
 #### How you'd like to get paid (Step 3 of 3)
 
@@ -108,13 +108,13 @@ An optional list where you can set up card payments and switch on Venmo, Cash Ap
 
 #### You're all set
 
-You'll see a personalized confirmation — **"You're all set, \[First name]."** — letting you know your business is ready to create estimates and jobs. Whenever Proflow pre-configured services for you, this screen also counts them up, lists the first three by name (tap **+N more** to see the rest), and shows a *"\~30 minutes of setup, done for you"* badge. (This celebration screen doesn't count as a numbered step, so the progress bar is hidden here.)
+You'll see a personalized confirmation — **"You're all set, \[First name]."** — letting you know your business is ready to create estimates and jobs. Whenever Jobsflow pre-configured services for you, this screen also counts them up, lists the first three by name (tap **+N more** to see the rest), and shows a *"\~30 minutes of setup, done for you"* badge. (This celebration screen doesn't count as a numbered step, so the progress bar is hidden here.)
 
 Tap **Open Dashboard →** to continue to the install step.
 
 #### Add the app to your home screen (optional)
 
-Proflow works best when installed as an app on your phone. This step, headed **Add Proflow to your home screen**, walks you through it. Proflow detects your phone and browser, shows a **Detected:** badge, and gives you the matching steps:
+Jobsflow works best when installed as an app on your phone. This step, headed **Add Jobsflow to your home screen**, walks you through it. Jobsflow detects your phone and browser, shows a **Detected:** badge, and gives you the matching steps:
 
 ![Install step primary view](https://mintcdn.com/lawnstarter/QYwldZxpiRbe4--J/images/proflow/install-step/02-install-primary-view.png?fit=max&auto=format&n=QYwldZxpiRbe4--J&q=85&s=295b89f47c8e522c5a074154301f6147)
 
@@ -127,11 +127,11 @@ Proflow works best when installed as an app on your phone. This step, headed **A
 
 ![The numbered install steps shown for Chrome on iPhone](https://mintcdn.com/lawnstarter/wu94PDTo_YMi7nhC/images/proflow/pwa-install-redesign/02-step-list-chrome.png?fit=max&auto=format&n=wu94PDTo_YMi7nhC&q=85&s=714206cc64b0e9a3f64b813f3dc7304c)
 
-Once installed, Proflow shows a **Turn on notifications** screen. Tap **Enable notifications** and then **Allow** when your phone asks, so you're alerted when customers pay, accept quotes, or need follow-up — or skip it and turn them on later from your dashboard. See [Push notifications](/help/getting-started/push-notifications) for the details.
+Once installed, Jobsflow shows a **Turn on notifications** screen. Tap **Enable notifications** and then **Allow** when your phone asks, so you're alerted when customers pay, accept quotes, or need follow-up — or skip it and turn them on later from your dashboard. See [Push notifications](/help/getting-started/push-notifications) for the details.
 
 > [!NOTE]
 >
-> This step only appears on mobile devices. On a desktop or laptop — or if Proflow is already installed and you're opening it from your home screen — it is automatically skipped and you go straight to your dashboard.
+> This step only appears on mobile devices. On a desktop or laptop — or if Jobsflow is already installed and you're opening it from your home screen — it is automatically skipped and you go straight to your dashboard.
 
 Installing is optional. Tap the **skip for now** link to continue — it reveals a quick troubleshooting tip plus a **Continue without installing** link, so you're never stuck on this screen.
 
@@ -154,13 +154,13 @@ At this point:
 
 To log in to your account:
 
-1. Go to the Proflow login page
+1. Go to the Jobsflow login page
 2. Enter your email address in the **Username** field
 3. Enter your **Password**
 4. Optionally check **Remember me** to stay signed in on this device
 5. Click **Log in**
 
-![Proflow login page with wordmark](https://mintcdn.com/lawnstarter/SnOGA5v7fU00dGSt/images/proflow/proflow-branding/01-login-wordmark.png?fit=max&auto=format&n=SnOGA5v7fU00dGSt&q=85&s=da5fa1aec92707ea3a29e5e535658a45)
+![Jobsflow login page with wordmark](https://mintcdn.com/lawnstarter/SnOGA5v7fU00dGSt/images/proflow/proflow-branding/01-login-wordmark.png?fit=max&auto=format&n=SnOGA5v7fU00dGSt&q=85&s=da5fa1aec92707ea3a29e5e535658a45)
 
 > [!NOTE]
 >
@@ -172,7 +172,7 @@ To log in to your account:
 
 > [!NOTE]
 >
-> **Coming from the signup page?** If you tapped **Log in** or **Forgot your password?** in the *You already have a Proflow account* notice, the email you typed on the signup page is already filled in for you.
+> **Coming from the signup page?** If you tapped **Log in** or **Forgot your password?** in the *You already have a Jobsflow account* notice, the email you typed on the signup page is already filled in for you.
 >
 > ![The login page with the email already filled in](https://mintcdn.com/lawnstarter/vYtALz8SfVnIgtYH/images/proflow/sign-up-returning-pro/03-login-prefilled.png?fit=max&auto=format&n=vYtALz8SfVnIgtYH&q=85&s=fe294536ef5c93f21893c628f4756987)
 
@@ -182,7 +182,7 @@ To log in to your account:
 
 ## What gets set up automatically
 
-When you complete the onboarding wizard, Proflow automatically sets up your account with:
+When you complete the onboarding wizard, Jobsflow automatically sets up your account with:
 
 ### Default crew
 
@@ -196,7 +196,7 @@ See [Adding crews](/help/getting-started/adding-crews) for details on managing y
 
 ### Service templates
 
-Based on the trades you pick during onboarding, Proflow automatically creates service templates in your service catalog. Every trade on the signup list has its own starter set — for example, **Residential Cleaning** adds Residential Cleaning - Weekly, Residential Cleaning - Biweekly and Deep Cleaning. Two of the largest sets:
+Based on the trades you pick during onboarding, Jobsflow automatically creates service templates in your service catalog. Every trade on the signup list has its own starter set — for example, **Residential Cleaning** adds Residential Cleaning - Weekly, Residential Cleaning - Biweekly and Deep Cleaning. Two of the largest sets:
 
 **Lawn Care** creates 13 starter service templates:
 
@@ -253,7 +253,7 @@ The sign-up page shows **Join \{company name}** with your email already filled i
 
 ![Registration form filled in](https://mintcdn.com/lawnstarter/d6IrsN9nKcULuuNH/images/proflow/crew-member-joins-team/03-registration-filled.png?fit=max&auto=format&n=d6IrsN9nKcULuuNH&q=85&s=3c53534a8b1ae55c6058b548d5b50cd3)
 
-If you went to the regular sign-up page instead of using the invitation link, that's okay — enter the email you were invited with. Proflow will ask you to **add your name to join your team**, and once you do, you're added to the team that invited you.
+If you went to the regular sign-up page instead of using the invitation link, that's okay — enter the email you were invited with. Jobsflow will ask you to **add your name to join your team**, and once you do, you're added to the team that invited you.
 
 ![The sign-up form asking an invited person for their name](https://mintcdn.com/lawnstarter/QmK6ecoJX42ODrsX/images/proflow/invited-sign-up/01-plain-register-asks-for-the-name.png?fit=max&auto=format&n=QmK6ecoJX42ODrsX&q=85&s=92a81ec51d4acea6089c0400cd99d694)
 
@@ -261,7 +261,7 @@ If you went to the regular sign-up page instead of using the invitation link, th
 
 Next you'll see a **Welcome to \{company name}** screen — or **Welcome to the team** if the business hasn't added its company name yet. Your admin may have filled in some details for you already. Check your name and add your phone number, and optionally a profile photo and your home address, then tap **Continue**.
 
-A short disclosure below the phone field notes that submitting your contact information opts you in to email, phone, and SMS messages from Proflow (including marketing messages and automatic dialing) and that **consent is not a condition of service**. Submitting the form opts you in to SMS automatically — you can turn it off later from your Profile page. See [Notification preferences](/help/getting-started/settings#notification-preferences).
+A short disclosure below the phone field notes that submitting your contact information opts you in to email, phone, and SMS messages from Jobsflow (including marketing messages and automatic dialing) and that **consent is not a condition of service**. Submitting the form opts you in to SMS automatically — you can turn it off later from your Profile page. See [Notification preferences](/help/getting-started/settings#notification-preferences).
 
 ![Welcome screen for completing your profile](https://mintcdn.com/lawnstarter/ooYIU6ym5Q2V1SoM/images/proflow/crew-member-joins-team/04-join-team-page.png?fit=max&auto=format&n=ooYIU6ym5Q2V1SoM&q=85&s=70798d7e75b5fe5f4a1b8400603645ac)
 
@@ -281,7 +281,7 @@ That's it — you're immediately added to the team and taken to the dashboard. N
 
 Now that your account is set up, you can:
 
-* [Choose your text message preferences](/help/getting-started/text-message-notifications) to control which texts Proflow sends you
+* [Choose your text message preferences](/help/getting-started/text-message-notifications) to control which texts Jobsflow sends you
 * [Turn on push notifications](/help/getting-started/push-notifications) to get alerts on your phone
 * [Use Quick Actions](/help/getting-started/quick-actions) to quickly add customers and jobs
 * [Manage your service catalog](/help/getting-started/service-catalog) to customize your service templates

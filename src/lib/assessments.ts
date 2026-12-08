@@ -123,7 +123,7 @@ export const DEFAULT_ASSESSMENTS: Assessment[] = [
     status: "waiting_on_customer",
     method: "photos",
     photoQuestion:
-      "Can you send a few pictures of the exterior facade and the roof edge?",
+      "Can you send a few pictures of the rooftop RTUs, curb flashings, and the VAV boxes in the OR wing?",
     photoLinkToken: "lnk-nguyen-demo",
     photoLinkCreatedAt: seedAt,
     createdAt: seedAt,
@@ -139,7 +139,7 @@ export const DEFAULT_ASSESSMENTS: Assessment[] = [
     visitDate: "2026-12-03",
     visitStartTime: "09:00",
     visitDurationMinutes: 30,
-    notes: "Seeded on-site Assessment linked to schedule stop.",
+    notes: "Seeded on-site Assessment for outpatient heat-pump / pharmacy cooler scope.",
     createdAt: seedAt,
     updatedAt: seedAt,
   }),

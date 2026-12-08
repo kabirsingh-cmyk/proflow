@@ -1,10 +1,10 @@
 # Message templates
 
-> Change the default wording of the texts Proflow writes for your customers — once, in one place
+> Change the default wording of the texts Jobsflow writes for your customers — once, in one place
 
 ## Overview
 
-Every time Proflow offers to text a customer — on my way, a visit confirmation, an invoice, a payment reminder and more — it writes the message for you. **Message templates** let you change that starting wording once, so every future text of that kind opens with your words instead of Proflow's.
+Every time Jobsflow offers to text a customer — on my way, a visit confirmation, an invoice, a payment reminder and more — it writes the message for you. **Message templates** let you change that starting wording once, so every future text of that kind opens with your words instead of Jobsflow's.
 
 You can still edit any single text before you send it. A template only changes the wording each text *starts* with.
 
@@ -31,7 +31,7 @@ The list groups every template by when it's sent:
 
 ![The Message templates list](https://mintcdn.com/lawnstarter/9X1sKiK3iVUiHHm_/images/proflow/message-templates/02-list-430.png?fit=max&auto=format&n=9X1sKiK3iVUiHHm_&q=85&s=68309b4d1361cbe1cbf7d1d6bea5a0c1)
 
-Each row shows the template's name, the start of its wording, and a short line saying where it's used. Words in curly brackets, like `{first name}`, are **placeholders** — Proflow fills them in with the real details for each customer when the text is written.
+Each row shows the template's name, the start of its wording, and a short line saying where it's used. Words in curly brackets, like `{first name}`, are **placeholders** — Jobsflow fills them in with the real details for each customer when the text is written.
 
 A template you've changed wears a **Custom** badge.
 
@@ -61,11 +61,11 @@ Tap any row in the list. The editor shows the template's name, where it's sent, 
 
 Type in the **Message** box as you would anywhere else. Placeholders appear as small labels inside the text — each one behaves as a single unit, so Backspace removes the whole placeholder at once.
 
-To add a placeholder, tap one of the buttons under the box (for example **+ First name** or **+ Invoice link**) and it drops in where your cursor is. A counter in the corner shows how long the message is and how much room is left. For a text template, the counter measures the message the way it's actually sent — with your business name and contact line added — so the limit is a little lower than 1,600 characters. Typing an emoji or a curly quote shrinks the limit to less than half, and you'll see the number drop. If the message is over the limit when you tap **Save**, Proflow asks you to shorten it.
+To add a placeholder, tap one of the buttons under the box (for example **+ First name** or **+ Invoice link**) and it drops in where your cursor is. A counter in the corner shows how long the message is and how much room is left. For a text template, the counter measures the message the way it's actually sent — with your business name and contact line added — so the limit is a little lower than 1,600 characters. Typing an emoji or a curly quote shrinks the limit to less than half, and you'll see the number drop. If the message is over the limit when you tap **Save**, Jobsflow asks you to shorten it.
 
 **3. Check the preview**
 
-Under the buttons, **What your customer gets** shows the text as a customer would receive it, with sample details filled in (in bold) and your business name and contact line added the way Proflow adds them to a real text.
+Under the buttons, **What your customer gets** shows the text as a customer would receive it, with sample details filled in (in bold) and your business name and contact line added the way Jobsflow adds them to a real text.
 
 **4. Save**
 
@@ -75,7 +75,7 @@ Tap **Save**. You're taken back to the list, a **Saved** message confirms it, an
 
 ### If you remove a placeholder
 
-You can delete any placeholder — Proflow never blocks you from saving. When a placeholder the message normally relies on is missing, its button is highlighted with **Not sent to customer**, so you know that detail (a date, or a link, for example) won't be in the text.
+You can delete any placeholder — Jobsflow never blocks you from saving. When a placeholder the message normally relies on is missing, its button is highlighted with **Not sent to customer**, so you know that detail (a date, or a link, for example) won't be in the text.
 
 ![A missing placeholder marked Not sent to customer](https://mintcdn.com/lawnstarter/9f5VZPhReLoqBBE4/images/proflow/message-templates/editor-missing-required-430.png?fit=max&auto=format&n=9f5VZPhReLoqBBE4&q=85&s=4d732854283d06c267344024444df29c)
 
@@ -83,13 +83,13 @@ The only thing that stops **Save** is an empty message — the button then reads
 
 ### Leaving without saving
 
-If you tap the back arrow with unsaved changes, Proflow asks **Discard changes to …?** Tap **Discard** to leave without saving, or **Keep editing** to go back.
+If you tap the back arrow with unsaved changes, Jobsflow asks **Discard changes to …?** Tap **Discard** to leave without saving, or **Keep editing** to go back.
 
 ![The Discard changes dialog](https://mintcdn.com/lawnstarter/9f5VZPhReLoqBBE4/images/proflow/message-templates/discard-dialog-430.png?fit=max&auto=format&n=9f5VZPhReLoqBBE4&q=85&s=fe04db520312a6697ab9a7b05dc9d0dc)
 
 ## Going back to the default wording
 
-Open a customized template and tap **Reset to default message** under the preview. Proflow asks you to confirm — *Your custom text will be deleted. Future texts will use the default message.*
+Open a customized template and tap **Reset to default message** under the preview. Jobsflow asks you to confirm — *Your custom text will be deleted. Future texts will use the default message.*
 
 ![The Reset to default dialog](https://mintcdn.com/lawnstarter/9f5VZPhReLoqBBE4/images/proflow/message-templates/reset-dialog-430.png?fit=max&auto=format&n=9f5VZPhReLoqBBE4&q=85&s=e87fd934ca63fcb25a5e67cfedc42f7b)
 
@@ -99,7 +99,7 @@ Tap **Reset to default** to confirm, or **Keep custom text** to change your mind
 
 > [!TIP]
 >
-> Typing the default wording back in by hand works too — saving a message that matches Proflow's default simply puts the template back on the default.
+> Typing the default wording back in by hand works too — saving a message that matches Jobsflow's default simply puts the template back on the default.
 
 ## When your payment settings change
 
@@ -114,7 +114,7 @@ Open the template to see the notice: *Your payment settings were updated — Rev
 
 ![The editor after keeping the custom text](https://mintcdn.com/lawnstarter/9f5VZPhReLoqBBE4/images/proflow/message-templates/editor-kept-custom-text-430.png?fit=max&auto=format&n=9f5VZPhReLoqBBE4&q=85&s=3dd821881d612f240cdb657839253b3c)
 
-Templates still on the default wording never need review — Proflow's default already matches your payment settings.
+Templates still on the default wording never need review — Jobsflow's default already matches your payment settings.
 
 ## Saving a text as the default while you send it
 

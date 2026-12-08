@@ -8,7 +8,7 @@
         {
           "slug": "getting-started/creating-your-account",
           "title": "Creating your account",
-          "description": "Get started with Proflow by setting up your business account"
+          "description": "Get started with Jobsflow by setting up your business account"
         },
         {
           "slug": "getting-started/onboarding",
@@ -18,22 +18,22 @@
         {
           "slug": "getting-started/exploring-a-demo",
           "title": "Exploring a demo account",
-          "description": "Try a fully-loaded sample Proflow account before you add your own work"
+          "description": "Try a fully-loaded sample Jobsflow account before you add your own work"
         },
         {
           "slug": "getting-started/text-message-notifications",
           "title": "Text message notifications",
-          "description": "Choose which text messages Proflow sends you and change your preference at any time"
+          "description": "Choose which text messages Jobsflow sends you and change your preference at any time"
         },
         {
           "slug": "getting-started/push-notifications",
           "title": "Push notifications",
-          "description": "Turn on phone alerts from Proflow, and what to do when they stop arriving"
+          "description": "Turn on phone alerts from Jobsflow, and what to do when they stop arriving"
         },
         {
           "slug": "getting-started/updates",
           "title": "Updates",
-          "description": "The bell, the Updates drawer, and how Proflow tells you something needs your attention"
+          "description": "The bell, the Updates drawer, and how Jobsflow tells you something needs your attention"
         },
         {
           "slug": "getting-started/homebase",
@@ -42,7 +42,7 @@
         },
         {
           "slug": "getting-started/navigation",
-          "title": "Getting around Proflow",
+          "title": "Getting around Jobsflow",
           "description": "Find your way around the navigation drawer, the mobile app bar, and the bottom bar"
         },
         {
@@ -63,7 +63,7 @@
         {
           "slug": "getting-started/industries",
           "title": "Industries (trades)",
-          "description": "Tag your services by trade so Proflow tailors your catalog and job-completion fields"
+          "description": "Tag your services by trade so Jobsflow tailors your catalog and job-completion fields"
         },
         {
           "slug": "getting-started/creating-jobs",
@@ -105,12 +105,12 @@
         {
           "slug": "marketplace/connecting-accounts",
           "title": "Connecting a marketplace account",
-          "description": "Connect your marketplace accounts to sync customers and jobs into Proflow"
+          "description": "Connect your marketplace accounts to sync customers and jobs into Jobsflow"
         },
         {
           "slug": "marketplace/how-syncing-works",
           "title": "How marketplace syncing works",
-          "description": "When marketplace customers, jobs, and payouts refresh in Proflow \u2014 and how to pull the latest right now"
+          "description": "When marketplace customers, jobs, and payouts refresh in Jobsflow \u2014 and how to pull the latest right now"
         },
         {
           "slug": "marketplace/claiming-jobs",
@@ -120,12 +120,12 @@
         {
           "slug": "marketplace/marketplace-jobs",
           "title": "Marketplace jobs",
-          "description": "Working a LawnStarter, Lawn Love, or Home Gnome job from your Proflow schedule"
+          "description": "Working a LawnStarter, Lawn Love, or Home Gnome job from your Jobsflow schedule"
         },
         {
           "slug": "marketplace/marketplace-customers",
           "title": "Marketplace customers",
-          "description": "How marketplace customers, properties, and services look in Proflow"
+          "description": "How marketplace customers, properties, and services look in Jobsflow"
         },
         {
           "slug": "marketplace/payouts",
@@ -152,7 +152,7 @@
         {
           "slug": "customers/importing-customers",
           "title": "Importing customers in bulk",
-          "description": "Bring your existing customer list into Proflow from a CSV, PDF, text file, or photo, then set up their services and visits"
+          "description": "Bring your existing customer list into Jobsflow from a CSV, PDF, text file, or photo, then set up their services and visits"
         },
         {
           "slug": "customers/customer-status",
@@ -177,12 +177,12 @@
         {
           "slug": "customers/texting-customers",
           "title": "Texting your customers",
-          "description": "How the Send text button works \u2014 Proflow sends the text from its own number, led by your business name"
+          "description": "How the Send text button works \u2014 Jobsflow sends the text from its own number, led by your business name"
         },
         {
           "slug": "customers/message-templates",
           "title": "Message templates",
-          "description": "Change the default wording of the texts Proflow writes for your customers \u2014 once, in one place"
+          "description": "Change the default wording of the texts Jobsflow writes for your customers \u2014 once, in one place"
         },
         {
           "slug": "customers/customer-history",
@@ -289,7 +289,7 @@
         {
           "slug": "scheduling/route-planning",
           "title": "Planning routes",
-          "description": "The tools Proflow gives you for getting your crews around the day efficiently"
+          "description": "The tools Jobsflow gives you for getting your crews around the day efficiently"
         }
       ]
     },
@@ -361,7 +361,7 @@
         {
           "slug": "routes/optimizing-routes",
           "title": "Route optimization",
-          "description": "Let Proflow work out the most efficient driving order, then review it before it's applied"
+          "description": "Let Jobsflow work out the most efficient driving order, then review it before it's applied"
         },
         {
           "slug": "routes/rebalancing-the-day",
@@ -387,7 +387,7 @@
         },
         {
           "slug": "checklists/system-checklists",
-          "title": "Proflow system checklists",
+          "title": "Jobsflow system checklists",
           "description": "Ready-made checklist templates that match your industry"
         },
         {
@@ -519,7 +519,7 @@
         {
           "slug": "support/contact-support",
           "title": "Contact support",
-          "description": "Get help from the Proflow team"
+          "description": "Get help from the Jobsflow team"
         }
       ]
     }
@@ -529,7 +529,7 @@
       "slug": "getting-started/creating-your-account",
       "section": "getting-started",
       "title": "Creating your account",
-      "description": "Get started with Proflow by setting up your business account",
+      "description": "Get started with Jobsflow by setting up your business account",
       "path": "content/help/getting-started/creating-your-account.md"
     },
     {
@@ -543,28 +543,28 @@
       "slug": "getting-started/exploring-a-demo",
       "section": "getting-started",
       "title": "Exploring a demo account",
-      "description": "Try a fully-loaded sample Proflow account before you add your own work",
+      "description": "Try a fully-loaded sample Jobsflow account before you add your own work",
       "path": "content/help/getting-started/exploring-a-demo.md"
     },
     {
       "slug": "getting-started/text-message-notifications",
       "section": "getting-started",
       "title": "Text message notifications",
-      "description": "Choose which text messages Proflow sends you and change your preference at any time",
+      "description": "Choose which text messages Jobsflow sends you and change your preference at any time",
       "path": "content/help/getting-started/text-message-notifications.md"
     },
     {
       "slug": "getting-started/push-notifications",
       "section": "getting-started",
       "title": "Push notifications",
-      "description": "Turn on phone alerts from Proflow, and what to do when they stop arriving",
+      "description": "Turn on phone alerts from Jobsflow, and what to do when they stop arriving",
       "path": "content/help/getting-started/push-notifications.md"
     },
     {
       "slug": "getting-started/updates",
       "section": "getting-started",
       "title": "Updates",
-      "description": "The bell, the Updates drawer, and how Proflow tells you something needs your attention",
+      "description": "The bell, the Updates drawer, and how Jobsflow tells you something needs your attention",
       "path": "content/help/getting-started/updates.md"
     },
     {
@@ -577,7 +577,7 @@
     {
       "slug": "getting-started/navigation",
       "section": "getting-started",
-      "title": "Getting around Proflow",
+      "title": "Getting around Jobsflow",
       "description": "Find your way around the navigation drawer, the mobile app bar, and the bottom bar",
       "path": "content/help/getting-started/navigation.md"
     },
@@ -606,7 +606,7 @@
       "slug": "getting-started/industries",
       "section": "getting-started",
       "title": "Industries (trades)",
-      "description": "Tag your services by trade so Proflow tailors your catalog and job-completion fields",
+      "description": "Tag your services by trade so Jobsflow tailors your catalog and job-completion fields",
       "path": "content/help/getting-started/industries.md"
     },
     {
@@ -655,14 +655,14 @@
       "slug": "marketplace/connecting-accounts",
       "section": "marketplace",
       "title": "Connecting a marketplace account",
-      "description": "Connect your marketplace accounts to sync customers and jobs into Proflow",
+      "description": "Connect your marketplace accounts to sync customers and jobs into Jobsflow",
       "path": "content/help/marketplace/connecting-accounts.md"
     },
     {
       "slug": "marketplace/how-syncing-works",
       "section": "marketplace",
       "title": "How marketplace syncing works",
-      "description": "When marketplace customers, jobs, and payouts refresh in Proflow \u2014 and how to pull the latest right now",
+      "description": "When marketplace customers, jobs, and payouts refresh in Jobsflow \u2014 and how to pull the latest right now",
       "path": "content/help/marketplace/how-syncing-works.md"
     },
     {
@@ -676,14 +676,14 @@
       "slug": "marketplace/marketplace-jobs",
       "section": "marketplace",
       "title": "Marketplace jobs",
-      "description": "Working a LawnStarter, Lawn Love, or Home Gnome job from your Proflow schedule",
+      "description": "Working a LawnStarter, Lawn Love, or Home Gnome job from your Jobsflow schedule",
       "path": "content/help/marketplace/marketplace-jobs.md"
     },
     {
       "slug": "marketplace/marketplace-customers",
       "section": "marketplace",
       "title": "Marketplace customers",
-      "description": "How marketplace customers, properties, and services look in Proflow",
+      "description": "How marketplace customers, properties, and services look in Jobsflow",
       "path": "content/help/marketplace/marketplace-customers.md"
     },
     {
@@ -711,7 +711,7 @@
       "slug": "customers/importing-customers",
       "section": "customers",
       "title": "Importing customers in bulk",
-      "description": "Bring your existing customer list into Proflow from a CSV, PDF, text file, or photo, then set up their services and visits",
+      "description": "Bring your existing customer list into Jobsflow from a CSV, PDF, text file, or photo, then set up their services and visits",
       "path": "content/help/customers/importing-customers.md"
     },
     {
@@ -746,14 +746,14 @@
       "slug": "customers/texting-customers",
       "section": "customers",
       "title": "Texting your customers",
-      "description": "How the Send text button works \u2014 Proflow sends the text from its own number, led by your business name",
+      "description": "How the Send text button works \u2014 Jobsflow sends the text from its own number, led by your business name",
       "path": "content/help/customers/texting-customers.md"
     },
     {
       "slug": "customers/message-templates",
       "section": "customers",
       "title": "Message templates",
-      "description": "Change the default wording of the texts Proflow writes for your customers \u2014 once, in one place",
+      "description": "Change the default wording of the texts Jobsflow writes for your customers \u2014 once, in one place",
       "path": "content/help/customers/message-templates.md"
     },
     {
@@ -893,7 +893,7 @@
       "slug": "scheduling/route-planning",
       "section": "scheduling",
       "title": "Planning routes",
-      "description": "The tools Proflow gives you for getting your crews around the day efficiently",
+      "description": "The tools Jobsflow gives you for getting your crews around the day efficiently",
       "path": "content/help/scheduling/route-planning.md"
     },
     {
@@ -984,7 +984,7 @@
       "slug": "routes/optimizing-routes",
       "section": "routes",
       "title": "Route optimization",
-      "description": "Let Proflow work out the most efficient driving order, then review it before it's applied",
+      "description": "Let Jobsflow work out the most efficient driving order, then review it before it's applied",
       "path": "content/help/routes/optimizing-routes.md"
     },
     {
@@ -1011,7 +1011,7 @@
     {
       "slug": "checklists/system-checklists",
       "section": "checklists",
-      "title": "Proflow system checklists",
+      "title": "Jobsflow system checklists",
       "description": "Ready-made checklist templates that match your industry",
       "path": "content/help/checklists/system-checklists.md"
     },
@@ -1166,7 +1166,7 @@
       "slug": "support/contact-support",
       "section": "support",
       "title": "Contact support",
-      "description": "Get help from the Proflow team",
+      "description": "Get help from the Jobsflow team",
       "path": "content/help/support/contact-support.md"
     }
   ]

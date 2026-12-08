@@ -14,7 +14,7 @@ Most of the checklist is filled in before the crew arrives. The depth comes from
 
 ## The Snow Depth & Materials checklist
 
-It's a [Proflow checklist](/help/checklists/system-checklists) with four questions:
+It's a [Jobsflow checklist](/help/checklists/system-checklists) with four questions:
 
 | Question | What the crew records |
 | - | - |
@@ -25,13 +25,13 @@ It's a [Proflow checklist](/help/checklists/system-checklists) with four questio
 
 Every question is optional, so the checklist never stops you from completing a visit.
 
-**Which visits get it.** Proflow adds it to every Snow Removal service in your catalog, including services you had before it reached your account. A job made without a catalog service gets it too when the job's trade is Snow Removal. If you take it off a service or a job, it stays off — Proflow never puts it back.
+**Which visits get it.** Jobsflow adds it to every Snow Removal service in your catalog, including services you had before it reached your account. A job made without a catalog service gets it too when the job's trade is Snow Removal. If you take it off a service or a job, it stays off — Jobsflow never puts it back.
 
-You can [make your own copy](/help/checklists/system-checklists#making-your-own-copy) to change the wording, like any other Proflow checklist.
+You can [make your own copy](/help/checklists/system-checklists#making-your-own-copy) to change the wording, like any other Jobsflow checklist.
 
 ## Before the crew arrives
 
-When you book a snow visit — from Dispatch, from the job's schedule, or by asking the Pro Assistant — Proflow fills in two answers for you:
+When you book a snow visit — from Dispatch, from the job's schedule, or by asking the Pro Assistant — Jobsflow fills in two answers for you:
 
 * **Snow depth** — the snow depth you entered for that Dispatch pass. A visit booked some other way starts with this empty.
 * **Materials used** — the job's default materials and amounts, such as *Rock salt (50 lb bag), 2 bags*.

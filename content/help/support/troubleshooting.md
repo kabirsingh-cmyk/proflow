@@ -33,7 +33,7 @@
 
 **A schedule change didn't save**
 
-When you save the **Change Schedule** window on a service, Proflow shows a green confirmation naming how many visits changed. If it shows a **red message** instead, the change was *not* applied and your visit chain is untouched.
+When you save the **Change Schedule** window on a service, Jobsflow shows a green confirmation naming how many visits changed. If it shows a **red message** instead, the change was *not* applied and your visit chain is untouched.
 
 **Possible causes and what the message says:**
 
@@ -43,7 +43,7 @@ When you save the **Change Schedule** window on a service, Proflow shows a green
 * *"The end date can't be before the start date."* — the End Date you entered lands earlier than the Start Date.
 * *"A start date is required."* — the Start Date field was left empty.
 * *"Enter a real date."* — a date field holds something that isn't a real calendar day, such as a year typed with five digits (20226 instead of 2026).
-* *"Pick a date on or before Jan 17, 2038."* — the date is later than January 17, 2038, the furthest ahead Proflow can schedule. A date already saved on the job that's later than that is left as it is when you change other fields.
+* *"Pick a date on or before Jan 17, 2038."* — the date is later than January 17, 2038, the furthest ahead Jobsflow can schedule. A date already saved on the job that's later than that is left as it is when you change other fields.
 * *"Schedule could not be updated."* — something else went wrong on the way through.
 
 **Solutions:**
@@ -57,9 +57,9 @@ See [Change Schedule](/help/customers/managing-services#change-schedule) for wha
 
 **A job link takes me somewhere else instead of the job**
 
-If you open a job from a bookmark, the browser back button, or an older link — and that job has since been removed (for example its service was cancelled, or the job was rescheduled or deleted) — Proflow no longer shows a "Not Found" error. Instead it returns you to the surrounding page you came from and shows a brief notice: **"That job is no longer available."**
+If you open a job from a bookmark, the browser back button, or an older link — and that job has since been removed (for example its service was cancelled, or the job was rescheduled or deleted) — Jobsflow no longer shows a "Not Found" error. Instead it returns you to the surrounding page you came from and shows a brief notice: **"That job is no longer available."**
 
-Proflow picks the most useful place to land based on where the link pointed: a job opened from your schedule sends you back to that schedule, one opened from the dashboard or overdue-jobs list returns you there, and a job opened from a customer's service sends you to the parent service page.
+Jobsflow picks the most useful place to land based on where the link pointed: a job opened from your schedule sends you back to that schedule, one opened from the dashboard or overdue-jobs list returns you there, and a job opened from a customer's service sends you to the parent service page.
 
 ![Redirected to the parent service when a job no longer exists](https://mintcdn.com/lawnstarter/1bZd-tyoAMt5lI5R/images/proflow/gw-1680-deleted-job/01-redirected-to-service.png?fit=max&auto=format&n=1bZd-tyoAMt5lI5R&q=85&s=6473afa585a016ce2920bc1e4ca90fea)
 
@@ -72,7 +72,7 @@ If **Optimize drive** doesn't appear in the **Reorder stops** panel at all, the 
 **Possible causes:**
 
 * Properties don't have valid geocoded addresses
-* A property address is in another country — Proflow saves and maps addresses anywhere in the world, but a crew's route can't include a stop overseas from its start location
+* A property address is in another country — Jobsflow saves and maps addresses anywhere in the world, but a crew's route can't include a stop overseas from its start location
 * Crew doesn't have a start location configured
 * Too few appointments to optimize (need at least 2)
 
@@ -90,7 +90,7 @@ If **Optimize drive** doesn't appear in the **Reorder stops** panel at all, the 
 
 **Drive path line missing from the map view**
 
-The Day view's map draws a line along the crew's driving route. If Proflow can't work out a path between two of the day's stops, the line is left off and a notice appears along the bottom of the map: **"Route could not be computed between some of these stops, so the drive path isn't shown."** In the **Reorder stops** panel, the same stops show a grey dash (**—**) instead of a drive time.
+The Day view's map draws a line along the crew's driving route. If Jobsflow can't work out a path between two of the day's stops, the line is left off and a notice appears along the bottom of the map: **"Route could not be computed between some of these stops, so the drive path isn't shown."** In the **Reorder stops** panel, the same stops show a grey dash (**—**) instead of a drive time.
 
 ![Notice on the map when the drive path can't be computed](https://mintcdn.com/lawnstarter/S2Fgvx6DszCXRvPs/images/proflow/schedule-today/21-route-unavailable-notice.png?fit=max&auto=format&n=S2Fgvx6DszCXRvPs&q=85&s=8c3d6c176637003a889b2eaef95676ad)
 
@@ -135,7 +135,7 @@ Your appointments, times, and crew assignments are not affected by this — only
 
 **Solutions:**
 
-1. Open the invoice and read the line under its number — it says when and how it was sent, for example *Sent Sep 18 by text*. If Proflow sent it for you and the text couldn't be delivered — or the email bounced — the invoice says so, and it's listed under **Couldn't be delivered** on your Invoices list
+1. Open the invoice and read the line under its number — it says when and how it was sent, for example *Sent Sep 18 by text*. If Jobsflow sent it for you and the text couldn't be delivered — or the email bounced — the invoice says so, and it's listed under **Couldn't be delivered** on your Invoices list
 2. Check the customer's phone number and email — on the **Send invoice** screen you can tap who it's going to and correct it
 3. Send it again with **Resend** (or **Resend this invoice** at the bottom, when it couldn't be delivered), or try another way, such as email instead of text. See [Sending invoices and reminders](/help/billing/sending-payment-links#delivery-status)
 4. The link always shows the invoice's current balance when opened
@@ -162,7 +162,7 @@ If they see *Paying by card isn't available right now.* with a **Try again** lin
 
 If they see *Paying by card isn't available right now.* with no **Try again** link, or only **Call** and **Text** buttons where the card form should be, your card payments aren't live.
 
-A mistyped email address or phone number on the customer doesn't cause this — Proflow still offers them the card form, leaving that detail off on Stripe's side.
+A mistyped email address or phone number on the customer doesn't cause this — Jobsflow still offers them the card form, leaving that detail off on Stripe's side.
 
 **Possible causes:**
 
@@ -174,7 +174,7 @@ A mistyped email address or phone number on the customer doesn't cause this — 
 1. Go to **Business** in the sidebar, then **Payments** and check your Stripe connection status
 2. If not connected, click **Connect with Stripe** to set up payment processing
 3. If status is "Pending" or "Restricted", read the reason and the **Stripe still needs:** list on the card, then click **Continue Setup** or **Update Information** to supply those items
-4. If the card says Stripe rejected the account, use **Contact Stripe Support** — setup can't be reopened from Proflow
+4. If the card says Stripe rejected the account, use **Contact Stripe Support** — setup can't be reopened from Jobsflow
 5. Once Stripe status is "Active", customers will be able to complete payments
 6. Until then, arrange payment via cash, check, or another method and record it against the invoice
 
@@ -194,7 +194,7 @@ The **Pay** button stays disabled until the card fields have finished loading fr
 2. Every one of these messages says *You weren't charged.* — tapping **Pay** again is safe and won't double-charge
 3. To use a different card, they can type it straight into the card fields that come back under the message and tap **Pay** — no need to reload the page
 4. If they had navigated away and come back, the card fields reload themselves; they can enter the card again and pay without reopening the link
-5. Check the invoice in Proflow before asking them to retry — a payment that succeeded shows the invoice as **Paid**
+5. Check the invoice in Jobsflow before asking them to retry — a payment that succeeded shows the invoice as **Paid**
 
 ## Marketplace connection issues
 
@@ -205,7 +205,7 @@ These apply if you've [connected a marketplace account](/help/marketplace/connec
 **Possible causes:**
 
 * The connection has expired, so nothing new is coming across
-* The change is newer than the last sync (Proflow re-reads each account about every 15 minutes; a brand-new customer is usually caught sooner, by the head-count check that runs every few minutes)
+* The change is newer than the last sync (Jobsflow re-reads each account about every 15 minutes; a brand-new customer is usually caught sooner, by the head-count check that runs every few minutes)
 
 **Solutions:**
 
@@ -213,12 +213,12 @@ These apply if you've [connected a marketplace account](/help/marketplace/connec
 2. On the customer, property, service, or job that looks stale, tap **Refresh** next to **Last synced**
 3. Still off? Tap **Full re-sync** on the account's card to pull the whole book again. It works in the background and takes a few minutes — the card shows a progress bar counting your customers through, and updates itself when it's done, so there's no need to reload
 4. If the card reads *The last full re-sync didn't finish*, the run stopped early — tap **Try again** to start a fresh one
-5. If the card is still reading **Syncing…** long after you tapped it, the run never got going. Proflow releases the card on its own after about half an hour and puts **Full re-sync** back, so you can start a clean run — nothing is stuck permanently. See [If the card seems stuck on Syncing](/help/marketplace/connecting-accounts#if-the-card-seems-stuck-on-syncing)
-6. Use **Test** on the card to confirm Proflow can still reach the marketplace and is looking at the right account
+5. If the card is still reading **Syncing…** long after you tapped it, the run never got going. Jobsflow releases the card on its own after about half an hour and puts **Full re-sync** back, so you can start a clean run — nothing is stuck permanently. See [If the card seems stuck on Syncing](/help/marketplace/connecting-accounts#if-the-card-seems-stuck-on-syncing)
+6. Use **Test** on the card to confirm Jobsflow can still reach the marketplace and is looking at the right account
 
 > [!NOTE]
 >
-> A card that reads **Syncing…** when nobody tapped anything isn't a fault. Proflow starts a pull for you whenever its few-minute check finds your marketplace book and your Proflow book out of step — usually because you just claimed a job. Let it finish rather than starting another run on top of it.
+> A card that reads **Syncing…** when nobody tapped anything isn't a fault. Jobsflow starts a pull for you whenever its few-minute check finds your marketplace book and your Jobsflow book out of step — usually because you just claimed a job. Let it finish rather than starting another run on top of it.
 
 See [How marketplace syncing works](/help/marketplace/how-syncing-works).
 
@@ -230,7 +230,7 @@ The money side refreshes on a slower rhythm than your schedule — the 15-minute
 
 1. Open the customer record named after the marketplace, then **Billing History**, and tap **Refresh** next to **Last synced**
 2. Or run **Full re-sync** on the account's card, which forces the money feeds along with everything else
-3. If the entry is there but has no property, service, or visit attached, that's normal — bonuses, general adjustments, and earnings from work that was never on your Proflow schedule are full ledger entries, they just have no job to link to
+3. If the entry is there but has no property, service, or visit attached, that's normal — bonuses, general adjustments, and earnings from work that was never on your Jobsflow schedule are full ledger entries, they just have no job to link to
 4. If an older entry is in the ledger but doesn't seem to be reflected in the balance, that's expected: the balance only counts what came after your most recent deposit. See [Reading the balance](/help/marketplace/payouts#reading-the-balance)
 
 See [Marketplace earnings & payouts](/help/marketplace/payouts).
@@ -252,7 +252,7 @@ See [If the balance doesn't look right](/help/marketplace/payouts#if-the-balance
 
 **The amount on a marketplace service isn't what the customer was charged**
 
-That's the right amount — it's just not the customer's bill. On a marketplace service the row reads **Payout**: what the marketplace pays *you* for one visit. What the marketplace charges the homeowner stays on the marketplace and never comes into Proflow, and completing the visit doesn't create a charge or invoice on your side. See [the service page](/help/marketplace/marketplace-customers#the-service-page) and [Marketplace earnings & payouts](/help/marketplace/payouts).
+That's the right amount — it's just not the customer's bill. On a marketplace service the row reads **Payout**: what the marketplace pays *you* for one visit. What the marketplace charges the homeowner stays on the marketplace and never comes into Jobsflow, and completing the visit doesn't create a charge or invoice on your side. See [the service page](/help/marketplace/marketplace-customers#the-service-page) and [Marketplace earnings & payouts](/help/marketplace/payouts).
 
 **A marketplace service page has no schedule or invoice details**
 
@@ -268,50 +268,50 @@ That's expected, and you're still in the right place. Buttons like **Open in App
 
 If you'd rather work in the app, install it from your phone's app store and tap the button again. See [If you don't have the app installed](/help/marketplace/marketplace-jobs#if-you-dont-have-the-app-installed).
 
-**I can't complete, reschedule, or cancel a marketplace job in Proflow**
+**I can't complete, reschedule, or cancel a marketplace job in Jobsflow**
 
-This is expected. The marketplace owns that work: Proflow's own **Complete visit**, **Reschedule**, **Cancel**, **Send service report**, and **Send Confirmation** actions don't appear on a marketplace job, and adding charges isn't offered either. Tap **Open in App** to work the visit in the marketplace app instead, and the result syncs back to Proflow.
+This is expected. The marketplace owns that work: Jobsflow's own **Complete visit**, **Reschedule**, **Cancel**, **Send service report**, and **Send Confirmation** actions don't appear on a marketplace job, and adding charges isn't offered either. Tap **Open in App** to work the visit in the marketplace app instead, and the result syncs back to Jobsflow.
 
-What you *can* do in Proflow is plan and time the visit: assign a crew, change the start time to fit your day, and run your own clock with **Start visit**, **Pause** and **Resume**. See [Marketplace jobs](/help/marketplace/marketplace-jobs).
+What you *can* do in Jobsflow is plan and time the visit: assign a crew, change the start time to fit your day, and run your own clock with **Start visit**, **Pause** and **Resume**. See [Marketplace jobs](/help/marketplace/marketplace-jobs).
 
-There are no per-action shortcuts like **Reschedule in LawnStarter** — the marketplace app has one screen for the job and everything happens there, so Proflow offers the single **Open in App** button. It flips to **Complete in App** once the marketplace itself shows the job as started.
+There are no per-action shortcuts like **Reschedule in LawnStarter** — the marketplace app has one screen for the job and everything happens there, so Jobsflow offers the single **Open in App** button. It flips to **Complete in App** once the marketplace itself shows the job as started.
 
 **A finished marketplace job doesn't open the job screen any more**
 
-Expected. Once a marketplace visit is completed, rescheduled, or cancelled, the marketplace app no longer has a job screen for it — so instead of a button that would land nowhere, Proflow shows a line naming the status, such as *Viewing a completed job is not currently possible in the LawnStarter app.*, and an **Open in App** button that takes you to that customer's profile in the marketplace app instead. Anything still to sort out on that visit is handled from there. See [Once the visit is finished](/help/marketplace/marketplace-jobs#once-the-visit-is-finished).
+Expected. Once a marketplace visit is completed, rescheduled, or cancelled, the marketplace app no longer has a job screen for it — so instead of a button that would land nowhere, Jobsflow shows a line naming the status, such as *Viewing a completed job is not currently possible in the LawnStarter app.*, and an **Open in App** button that takes you to that customer's profile in the marketplace app instead. Anything still to sort out on that visit is handled from there. See [Once the visit is finished](/help/marketplace/marketplace-jobs#once-the-visit-is-finished).
 
 **A marketplace job has no Checklists section, and I can't add a service record**
 
-Expected too. Both belong to Proflow's own completion step, which never runs on a marketplace visit — you finish those in the marketplace app. Checklists still work normally on your own jobs. Notes from the marketplace, and any you added to the customer or property, show on the visit's **Notes** tab. See [Tabs: Details, and Notes when there are notes](/help/marketplace/marketplace-jobs#tabs-details-and-notes-when-there-are-notes).
+Expected too. Both belong to Jobsflow's own completion step, which never runs on a marketplace visit — you finish those in the marketplace app. Checklists still work normally on your own jobs. Notes from the marketplace, and any you added to the customer or property, show on the visit's **Notes** tab. See [Tabs: Details, and Notes when there are notes](/help/marketplace/marketplace-jobs#tabs-details-and-notes-when-there-are-notes).
 
-**A job I have in the marketplace never showed up in Proflow**
+**A job I have in the marketplace never showed up in Jobsflow**
 
-This is the opposite of a job that vanished: it was never there in the first place. A marketplace visit reaches your Proflow schedule only when the marketplace has the job **down to you as the pro**, the visit **assigned to you**, and a **day** on it. A visit missing any one of those stays out rather than landing on your schedule as work Proflow can't place.
+This is the opposite of a job that vanished: it was never there in the first place. A marketplace visit reaches your Jobsflow schedule only when the marketplace has the job **down to you as the pro**, the visit **assigned to you**, and a **day** on it. A visit missing any one of those stays out rather than landing on your schedule as work Jobsflow can't place.
 
 **Solutions:**
 
-1. Open the job in the marketplace app and confirm all three — you're the pro on it, the visit is assigned to you, and it has a day on it. That screen is the truth; Proflow can only show what the marketplace hands over
+1. Open the job in the marketplace app and confirm all three — you're the pro on it, the visit is assigned to you, and it has a day on it. That screen is the truth; Jobsflow can only show what the marketplace hands over
 2. An offer you haven't accepted yet is not your job, so it never syncs, and neither do its visits. Claim it first — see [Available to claim](/help/marketplace/claiming-jobs). Work the marketplace has on another pro doesn't sync either
 3. Run **Full re-sync** on the account's card under **Integrations** to pull your whole book again
-4. Check the synced counts on that card. If the marketplace's count and Proflow's agree, the marketplace isn't handing that visit over yet
+4. Check the synced counts on that card. If the marketplace's count and Jobsflow's agree, the marketplace isn't handing that visit over yet
 5. Still missing with all three conditions met? [Contact support](/help/support/contact-support) with the customer's name, the address, and the date the visit should be on — support can check what the marketplace is actually sending for that customer and which condition isn't met
 
 See [Why a marketplace job might not appear at all](/help/marketplace/how-syncing-works#why-a-marketplace-job-might-not-appear-at-all).
 
 **A marketplace job vanished from my schedule**
 
-If a visit you'd seen before is gone from your calendar and daily route, the most likely reason is that the marketplace no longer has it assigned to you — it was taken back, handed to a different pro, or returned to the pool to be picked up by someone else. Proflow removes those on the next sync instead of leaving work on your schedule that isn't yours any more. A visit the customer or marketplace **cancelled** behaves differently: it stays put, marked **Cancelled**.
+If a visit you'd seen before is gone from your calendar and daily route, the most likely reason is that the marketplace no longer has it assigned to you — it was taken back, handed to a different pro, or returned to the pool to be picked up by someone else. Jobsflow removes those on the next sync instead of leaving work on your schedule that isn't yours any more. A visit the customer or marketplace **cancelled** behaves differently: it stays put, marked **Cancelled**.
 
 Check the job in the marketplace app to confirm. If it's assigned back to you later, it syncs in again as a new job. See [If a job goes back to the marketplace](/help/marketplace/marketplace-jobs#if-a-job-goes-back-to-the-marketplace).
 
 **The "Available to claim" count doesn't match the marketplace app**
 
-The count on Home is the offers the marketplace currently has open for you — the same list **View jobs in LawnStarter** opens. Proflow checks it every few minutes and reuses that answer in between, so it can trail the app by a little, and an offer can be claimed by another pro right after Proflow counted it.
+The count on Home is the offers the marketplace currently has open for you — the same list **View jobs in LawnStarter** opens. Jobsflow checks it every few minutes and reuses that answer in between, so it can trail the app by a little, and an offer can be claimed by another pro right after Jobsflow counted it.
 
 **Solutions:**
 
 1. Tap **View jobs in LawnStarter** and work from the list in the app — that list is always the truth
-2. If the card has disappeared entirely, there's nothing open to claim right now (or Proflow couldn't reach the marketplace when it last checked — it hides the card rather than showing a wrong number)
+2. If the card has disappeared entirely, there's nothing open to claim right now (or Jobsflow couldn't reach the marketplace when it last checked — it hides the card rather than showing a wrong number)
 3. Work already on your schedule never appears here; check your [calendar](/help/scheduling/weekly-schedule) for jobs you've already claimed
 
 See [Available to claim](/help/marketplace/claiming-jobs).
@@ -346,23 +346,23 @@ Also expected — the marketplace sets the price and schedule for its own custom
 
 **I pressed Save and nothing happened**
 
-On a long form — the role builder, a new customer, a quote, a job — the **Save** button sits at the bottom of the screen while the field that needs your attention can be far above it, out of sight. When a save can't go through, Proflow takes you straight to the problem: the page scrolls the first field that needs fixing into the middle of the screen, puts your cursor in it, and shows the reason in red underneath.
+On a long form — the role builder, a new customer, a quote, a job — the **Save** button sits at the bottom of the screen while the field that needs your attention can be far above it, out of sight. When a save can't go through, Jobsflow takes you straight to the problem: the page scrolls the first field that needs fixing into the middle of the screen, puts your cursor in it, and shows the reason in red underneath.
 
 ![The first field needing attention scrolled into view with its message](https://mintcdn.com/lawnstarter/4BFaehWj5q4_Z83G/images/proflow/scroll-to-first-error/01-first-error-scrolled-into-view.png?fit=max&auto=format&n=4BFaehWj5q4_Z83G&q=85&s=66761b7aee45c9995294c5fb1365db0c)
 
-Correct that field and press **Save** again. If several fields need attention they all show their own message at once, and Proflow takes you to the topmost one.
+Correct that field and press **Save** again. If several fields need attention they all show their own message at once, and Jobsflow takes you to the topmost one.
 
 > [!NOTE]
 >
-> This applies to Proflow's forms throughout the app — on phone and desktop, and on forms inside pop-up windows. If the field was already on screen nothing moves; your cursor simply lands in it. If your device has "reduce motion" turned on, the page jumps to the field instead of scrolling smoothly.
+> This applies to Jobsflow's forms throughout the app — on phone and desktop, and on forms inside pop-up windows. If the field was already on screen nothing moves; your cursor simply lands in it. If your device has "reduce motion" turned on, the page jumps to the field instead of scrolling smoothly.
 >
-> Proflow doesn't jump around while you're still typing — it only happens when you press a Save or Continue button.
+> Jobsflow doesn't jump around while you're still typing — it only happens when you press a Save or Continue button.
 
 **I tapped Save more than once — did I create two of everything?**
 
 No. Most saves finish by taking you to the page for what you just created — the new job, the new customer, the new template. On a slow connection the form you were filling in can stay on screen for a second or two while that next page loads, which makes it look like nothing happened.
 
-**Proflow ignores taps during that gap.** Taps, form submissions, and the Enter key are all set aside from the moment the save goes through until the next page appears, everywhere in the app — on your phone and on a computer, on full pages and inside pop-up windows. So a double tap on **Save Customer**, **Done** at the end of the job wizard, or a crew, role, checklist, or service template save creates one record, not two.
+**Jobsflow ignores taps during that gap.** Taps, form submissions, and the Enter key are all set aside from the moment the save goes through until the next page appears, everywhere in the app — on your phone and on a computer, on full pages and inside pop-up windows. So a double tap on **Save Customer**, **Done** at the end of the job wizard, or a crew, role, checklist, or service template save creates one record, not two.
 
 ![The new record's page after Save was tapped twice — one record, one confirmation](https://mintcdn.com/lawnstarter/WdHovUW6ev63Zqsi/images/proflow/navigate-lock/01-catalog-show-after-double-tap.png?fit=max&auto=format&n=WdHovUW6ev63Zqsi&q=85&s=bb19222ed8652c76fa40fdd6b463b93e)
 
@@ -380,7 +380,7 @@ If the page never arrives — you dropped off Wi-Fi mid-save, for example — th
 
 > [!NOTE]
 >
-> This covers saves inside Proflow once you're signed in. Creating your account is a separate sign-up form, where a double tap can still bring back **"You already have a Proflow account with this email."** — that means the account was created on the first tap, so just log in. See [Account access issues](/help/support/troubleshooting#account-access-issues).
+> This covers saves inside Jobsflow once you're signed in. Creating your account is a separate sign-up form, where a double tap can still bring back **"You already have a Jobsflow account with this email."** — that means the account was created on the first tap, so just log in. See [Account access issues](/help/support/troubleshooting#account-access-issues).
 
 **I tapped a button twice and its pop-up sheet opened — is that a problem?**
 
@@ -388,7 +388,7 @@ No. Buttons that open a sheet — such as **More** on a quote — open it once, 
 
 **I completed a visit twice — was the customer charged twice?**
 
-No. A visit can only be completed once. If a second **Complete** goes through — a double tap, or a teammate finishing the same visit on another phone — Proflow writes nothing and shows *This visit is already completed.* There's no second charge, no extra next visit, and your notes aren't overwritten. See [A visit is only ever completed once](/help/routes/completing-jobs#a-visit-is-only-ever-completed-once).
+No. A visit can only be completed once. If a second **Complete** goes through — a double tap, or a teammate finishing the same visit on another phone — Jobsflow writes nothing and shows *This visit is already completed.* There's no second charge, no extra next visit, and your notes aren't overwritten. See [A visit is only ever completed once](/help/routes/completing-jobs#a-visit-is-only-ever-completed-once).
 
 **The day's schedule still showed Complete on a visit I'd just finished**
 
@@ -414,11 +414,11 @@ Address fields suggest real addresses once you've typed two characters (see [Add
 
 **"Copy failed. Try again."**
 
-Proflow has **Copy** buttons in a few places — **Copy** and **Copy Message** in the pre-filled text-message window (for invoices, quotes, and balance reminders), and **Copy customer link** in a paid invoice's **⋯ More** menu.
+Jobsflow has **Copy** buttons in a few places — **Copy** and **Copy Message** in the pre-filled text-message window (for invoices, quotes, and balance reminders), and **Copy customer link** in a paid invoice's **⋯ More** menu.
 
-Occasionally your device refuses the copy — most often on a phone, when the tap lands while another app, a browser prompt, or a notification still has hold of the screen. When that happens Proflow tells you with a red **"Copy failed. Try again."** message rather than pretending it worked.
+Occasionally your device refuses the copy — most often on a phone, when the tap lands while another app, a browser prompt, or a notification still has hold of the screen. When that happens Jobsflow tells you with a red **"Copy failed. Try again."** message rather than pretending it worked.
 
-**Solution:** Tap the button again. Bring Proflow back to the front first if something else is on top of it, and the second attempt almost always goes through.
+**Solution:** Tap the button again. Bring Jobsflow back to the front first if something else is on top of it, and the second attempt almost always goes through.
 
 > [!NOTE]
 >
@@ -436,7 +436,7 @@ On mobile devices and tablets, you can refresh the page by pulling down from the
 4. Keep pulling — the arrow flips direction once you've pulled far enough
 5. Release to refresh
 
-The page will reload with updated information — once per pull, no matter how many pages you've moved through since you opened Proflow.
+The page will reload with updated information — once per pull, no matter how many pages you've moved through since you opened Jobsflow.
 
 ![Pull to refresh indicator](https://mintcdn.com/lawnstarter/hr8sWwisdMjLL9Vd/images/proflow/pull-to-refresh/01-pulling-indicator.png?fit=max&auto=format&n=hr8sWwisdMjLL9Vd&q=85&s=783d6eb40a55ff4a7d3eac23b7bedf39)
 
@@ -444,9 +444,9 @@ The page will reload with updated information — once per pull, no matter how m
 >
 > Pull-to-refresh only works when you're at the top of the page. If you're scrolled down, scroll to the top first.
 
-**I can't install Proflow — I opened it from Facebook or Instagram**
+**I can't install Jobsflow — I opened it from Facebook or Instagram**
 
-Facebook's and Instagram's built-in browsers can't add apps to your home screen. Proflow notices when you're inside one and shows an **Open Proflow in Safari first** (or **Chrome first**) screen instead of the usual install steps.
+Facebook's and Instagram's built-in browsers can't add apps to your home screen. Jobsflow notices when you're inside one and shows an **Open Jobsflow in Safari first** (or **Chrome first**) screen instead of the usual install steps.
 
 **Solutions:**
 
@@ -468,12 +468,12 @@ See [Add the app to your home screen](/help/getting-started/onboarding#if-you-si
 
 **A photo or answer says "Not sent yet"**
 
-Photos on a visit's checklists go up one at a time, and the upload area tells you where it stands — **Uploading 1 of 2 · 45%**. A photo the signal drops on is retried for you, twice. If it still doesn't land — or you had no signal at all — the photo is **kept on your phone** as a **Waiting** tile, with a line such as *"1 photo not sent yet — kept on this phone."* Checklist answers work the same way: a question Proflow hasn't received says *Not sent yet — kept on this phone*.
+Photos on a visit's checklists go up one at a time, and the upload area tells you where it stands — **Uploading 1 of 2 · 45%**. A photo the signal drops on is retried for you, twice. If it still doesn't land — or you had no signal at all — the photo is **kept on your phone** as a **Waiting** tile, with a line such as *"1 photo not sent yet — kept on this phone."* Checklist answers work the same way: a question Jobsflow hasn't received says *Not sent yet — kept on this phone*.
 
 **Possible causes:**
 
 * Weak or no cellular signal out in the field
-* A brief dropped connection, even with full bars — Proflow tries again by itself
+* A brief dropped connection, even with full bars — Jobsflow tries again by itself
 * The pick was very large — a dozen shots in one go on a poor signal
 
 **Solutions:**
@@ -501,7 +501,7 @@ See [Working without signal](/help/checklists/completing-checklists#working-with
 
 **A photo shows as a blank or broken tile**
 
-iPhones save pictures in Apple's **HEIC** format, which Android phones, browsers and printers often can't display. Proflow converts those to an ordinary JPEG as it saves them, so this shouldn't happen on photos taken now.
+iPhones save pictures in Apple's **HEIC** format, which Android phones, browsers and printers often can't display. Jobsflow converts those to an ordinary JPEG as it saves them, so this shouldn't happen on photos taken now.
 
 **Possible causes:**
 
@@ -512,13 +512,13 @@ iPhones save pictures in Apple's **HEIC** format, which Android phones, browsers
 
 1. Open the visit's photo row, give it a moment, then reload the page — older iPhone photos are converted in the background the first time that row is opened, and there's nothing for you to do
 2. Reload the page (or pull down to refresh on a phone) to pick up a photo that was still uploading
-3. You do **not** need to change your iPhone to **Most Compatible** in **Settings → Camera → Formats**; Proflow handles the format for you
+3. You do **not** need to change your iPhone to **Most Compatible** in **Settings → Camera → Formats**; Jobsflow handles the format for you
 
 See [Photos from an iPhone](/help/checklists/completing-checklists#photos-from-an-iphone).
 
 **My profile picture won't save**
 
-The round photo on **My Profile** takes any ordinary photo — JPG, PNG, WebP, AVIF, or an iPhone HEIC photo — at any size. Proflow squares it and shrinks it for you when you tap **Save**.
+The round photo on **My Profile** takes any ordinary photo — JPG, PNG, WebP, AVIF, or an iPhone HEIC photo — at any size. Jobsflow squares it and shrinks it for you when you tap **Save**.
 
 **Possible causes:**
 
@@ -538,17 +538,17 @@ See [My Profile](/help/getting-started/settings#profile-information).
 **Possible causes:**
 
 * The alerts themselves are still being switched on — if you've never received one, this is the most likely reason, and nothing is wrong with your phone
-* Proflow isn't installed on your home screen — on an iPhone, notifications aren't available in a plain browser tab
+* Jobsflow isn't installed on your home screen — on an iPhone, notifications aren't available in a plain browser tab
 * You haven't tapped **Enable notifications** yet on this particular phone
 * The **Push notifications** toggle in **Notification Preferences** on your profile is switched off for this device
-* Notifications are blocked for Proflow in your phone's settings
+* Notifications are blocked for Jobsflow in your phone's settings
 * Focus or Do Not Disturb is holding notifications back
 
 **Solutions:**
 
-1. Open Proflow from the icon on your home screen, not a browser tab
+1. Open Jobsflow from the icon on your home screen, not a browser tab
 2. Look for **Enable notifications** under **Boost my productivity** in the **Make it yours** section of Home and tap it, then tap **Allow** (or switch on **Push notifications** under **My Profile → Notification Preferences**)
-3. If you see *"Notifications are blocked"*, open your phone's **Settings** app, find Proflow, switch notifications back on, then reopen Proflow
+3. If you see *"Notifications are blocked"*, open your phone's **Settings** app, find Jobsflow, switch notifications back on, then reopen Jobsflow
 4. Check Focus / Do Not Disturb is off
 5. Remember permission is per device — a second phone or tablet needs its own **Enable notifications** tap
 6. Open **My Profile → Notification Preferences** and check the **Push notifications** toggle is on for this device
@@ -557,7 +557,7 @@ See [Push notifications](/help/getting-started/push-notifications) for the full 
 
 > [!NOTE]
 >
-> Nothing is lost while notifications aren't reaching you. Everything Proflow would have sent is still waiting behind the bell — see [Updates](/help/getting-started/updates).
+> Nothing is lost while notifications aren't reaching you. Everything Jobsflow would have sent is still waiting behind the bell — see [Updates](/help/getting-started/updates).
 
 > [!NOTE]
 >
@@ -565,7 +565,7 @@ See [Push notifications](/help/getting-started/push-notifications) for the full 
 
 ## Performance issues
 
-**Proflow is slow**
+**Jobsflow is slow**
 
 **Solutions:**
 
@@ -577,7 +577,7 @@ See [Push notifications](/help/getting-started/push-notifications) for the full 
 
 **Photos on a visit take a while to load**
 
-Proflow shows photo tiles as small previews and only fetches the full picture when you tap a tile, so a **Before photos** or **After photos** row should open in a moment. A closed row loads nothing at all.
+Jobsflow shows photo tiles as small previews and only fetches the full picture when you tap a tile, so a **Before photos** or **After photos** row should open in a moment. A closed row loads nothing at all.
 
 **Possible causes:**
 
@@ -587,7 +587,7 @@ Proflow shows photo tiles as small previews and only fetches the full picture wh
 
 **Solutions:**
 
-1. Open the row, let it finish, then open it again — Proflow makes previews for older photos in the background while you look, so the second visit is quick and there's nothing for you to do
+1. Open the row, let it finish, then open it again — Jobsflow makes previews for older photos in the background while you look, so the second visit is quick and there's nothing for you to do
 2. Leave rows you don't need closed — a closed row downloads none of its pictures
 3. On a weak signal, wait for the tiles rather than tapping them to open full size; the full pictures are much bigger files
 
@@ -604,17 +604,17 @@ Proflow shows photo tiles as small previews and only fetches the full picture wh
 
 Some recent iPhone software versions can leave the screen slightly out of place after the on-screen keyboard closes. This can happen when you type checklist readings on the number pad, for example. When it does, the bars pinned to the edges of the screen can drift away from those edges: the bottom menu bar, the **+** button, a form's bottom button bar, and the top bar. A drifted bottom bar can also sit on top of a field and block taps on it. This is an Apple issue, and it affects Safari and the home-screen app alike.
 
-Proflow now corrects this for you. Once the keyboard has finished closing and the screen has settled, it moves those bars back to the top and bottom edges of the screen. It waits that brief moment on purpose, so a bar doesn't jump around while the keyboard is still sliding away — for example when you type in the day view's search and then tap the map. While you're still typing in a field, the keyboard covers the bottom of the screen as usual.
+Jobsflow now corrects this for you. Once the keyboard has finished closing and the screen has settled, it moves those bars back to the top and bottom edges of the screen. It waits that brief moment on purpose, so a bar doesn't jump around while the keyboard is still sliding away — for example when you type in the day view's search and then tap the map. While you're still typing in a field, the keyboard covers the bottom of the screen as usual.
 
-**Solution:** Nothing to do. If a bar ever looks out of place, tap or scroll the page — Proflow checks the bars again on your next tap, scroll, or page change. If it still looks wrong, close and reopen Proflow (or the Safari tab).
+**Solution:** Nothing to do. If a bar ever looks out of place, tap or scroll the page — Jobsflow checks the bars again on your next tap, scroll, or page change. If it still looks wrong, close and reopen Jobsflow (or the Safari tab).
 
 **The page reloaded itself while I was working**
 
-If Proflow has been left open for a long stretch — a tab you never close, or the app sitting on your home screen between jobs — a new version of Proflow can be released while your page is still running the old one. The first time you do something after that release, Proflow reloads the page so the screen and the app are back on the same version.
+If Jobsflow has been left open for a long stretch — a tab you never close, or the app sitting on your home screen between jobs — a new version of Jobsflow can be released while your page is still running the old one. The first time you do something after that release, Jobsflow reloads the page so the screen and the app are back on the same version.
 
 This is expected, and it's deliberately safe:
 
-* **What you just saved is saved.** The reload happens *after* Proflow has processed and stored your change — a note you typed, a checklist answer, a charge you added.
+* **What you just saved is saved.** The reload happens *after* Jobsflow has processed and stored your change — a note you typed, a checklist answer, a charge you added.
 * **It happens once**, not on every tap.
 * **It waits while you're in a sheet.** If the new version arrives while you have a sheet open — **New Job**, **Add customer**, **Record payment** and the like — the sheet stays open and keeps working, and the reload waits until you save or close it.
 
@@ -624,20 +624,20 @@ This is expected, and it's deliberately safe:
 
 **Solution:** Nothing to do. If a page instead starts behaving oddly — a button that does nothing, a section that won't open — reload it yourself (or pull down to refresh on a phone) and it will come back on the current version.
 
-**"Proflow was updated" with a Reload now button**
+**"Jobsflow was updated" with a Reload now button**
 
-A reload right after an update can take a few seconds — especially on a slow connection — and Proflow waits for it rather than interrupting you. The page simply lands on the new version with no message:
+A reload right after an update can take a few seconds — especially on a slow connection — and Jobsflow waits for it rather than interrupting you. The page simply lands on the new version with no message:
 
 ![A visit page after a slow reload landed on the new version, no prompt shown](https://mintcdn.com/lawnstarter/zWCw41ipgoZPBb6C/images/proflow/stale-shell/slow-reload-lands-without-a-prompt.png?fit=max&auto=format&n=zWCw41ipgoZPBb6C&q=85&s=c1e73e3490c85499635db106a0057aa4)
 
 A few more things it handles for you:
 
-* **Tapping Back mid-reload** cancels that reload, so Proflow asks for it again straight away — you still end up on the current version.
-* **Time in the background doesn't count.** If you switch apps or lock your phone while the reload is pending, Proflow only judges it once you're looking at the page again.
+* **Tapping Back mid-reload** cancels that reload, so Jobsflow asks for it again straight away — you still end up on the current version.
+* **Time in the background doesn't count.** If you switch apps or lock your phone while the reload is pending, Jobsflow only judges it once you're looking at the page again.
 
-Occasionally the reload still doesn't take effect — a browser that ignored it, or one that never finished loading the new version while you were looking at it. Rather than leave you on a page that quietly stops updating (a section stuck on its grey placeholder lines is the usual sign), Proflow puts the choice in front of you:
+Occasionally the reload still doesn't take effect — a browser that ignored it, or one that never finished loading the new version while you were looking at it. Rather than leave you on a page that quietly stops updating (a section stuck on its grey placeholder lines is the usual sign), Jobsflow puts the choice in front of you:
 
-> **Proflow was updated** — A newer version of Proflow is ready. Reload to keep everything in sync — nothing you saved is lost.
+> **Jobsflow was updated** — A newer version of Jobsflow is ready. Reload to keep everything in sync — nothing you saved is lost.
 
 **Solution:** Tap **Reload now**. As with the automatic reload, anything you'd already saved is saved; only text you'd typed and not yet saved is lost. Until you tap it, the page keeps working as best it can rather than going silent.
 
@@ -645,13 +645,13 @@ Occasionally the reload still doesn't take effect — a browser that ignored it,
 
 **"Your session expired" prompt with a Reload button**
 
-If you leave Proflow open in the background for a while — especially on a phone where the browser or app has been backgrounded — your login session can time out for security. The next time something on the page tries to save or refresh, Proflow shows a clear in-app message:
+If you leave Jobsflow open in the background for a while — especially on a phone where the browser or app has been backgrounded — your login session can time out for security. The next time something on the page tries to save or refresh, Jobsflow shows a clear in-app message:
 
 ![The friendly session-expired prompt with a Reload page button](https://mintcdn.com/lawnstarter/1bZd-tyoAMt5lI5R/images/proflow/gw-1728-session-expired/01-session-expired-prompt.png?fit=max&auto=format&n=1bZd-tyoAMt5lI5R&q=85&s=eb32e45e3f6698d17d86128ca1030ffe)
 
 > **Your session expired** — For your security you were signed out after a period of inactivity. Reload the page to pick up where you left off.
 
-**Solution:** Tap **Reload page**. Reloading signs you back in fresh and picks up where you left off. This is expected behavior, not an error — you don't need to log out manually or clear anything. If the prompt keeps reappearing, close the tab completely and open Proflow again.
+**Solution:** Tap **Reload page**. Reloading signs you back in fresh and picks up where you left off. This is expected behavior, not an error — you don't need to log out manually or clear anything. If the prompt keeps reappearing, close the tab completely and open Jobsflow again.
 
 > [!NOTE]
 >
@@ -659,7 +659,7 @@ If you leave Proflow open in the background for a while — especially on a phon
 
 **"Your session expired — please try again." on the login or sign-up page**
 
-This one appears while you're *signed out*, on the sign-in screens themselves. If a login, sign-up, or password-reset page sits open for a long stretch — a tab left open overnight, or an iPhone that put the tab to sleep and then woke it back up — the page goes stale. When you fill it in and tap the button, Proflow brings you straight back to the same page with an amber notice across the top:
+This one appears while you're *signed out*, on the sign-in screens themselves. If a login, sign-up, or password-reset page sits open for a long stretch — a tab left open overnight, or an iPhone that put the tab to sleep and then woke it back up — the page goes stale. When you fill it in and tap the button, Jobsflow brings you straight back to the same page with an amber notice across the top:
 
 > **Your session expired — please try again.**
 
@@ -677,13 +677,13 @@ Nothing is wrong with your account, and nothing was submitted. What you typed is
 
 **"You no longer have access" prompt on a job page**
 
-If you belong to more than one business and switch which one you're working in, a job you still have open from the previous business is no longer yours to view. The next time that page tries to load or save, Proflow shows a clear in-app message instead of a confusing error:
+If you belong to more than one business and switch which one you're working in, a job you still have open from the previous business is no longer yours to view. The next time that page tries to load or save, Jobsflow shows a clear in-app message instead of a confusing error:
 
 ![The friendly "You no longer have access" prompt with a Go to dashboard button](https://mintcdn.com/lawnstarter/1bZd-tyoAMt5lI5R/images/proflow/gw-1808-forbidden/01-forbidden-prompt.png?fit=max&auto=format&n=1bZd-tyoAMt5lI5R&q=85&s=f6b009cc5b2762d561674453b2ba4913)
 
 > **You no longer have access** — Your access to this job changed — you may have switched teams. Head back to your dashboard to continue.
 
-**Solution:** Tap **Go to dashboard**. Unlike the session-expired prompt, reloading won't help here — the job belongs to a different business, so Proflow sends you back to your current business's dashboard where everything works normally. This is expected behavior, not an error.
+**Solution:** Tap **Go to dashboard**. Unlike the session-expired prompt, reloading won't help here — the job belongs to a different business, so Jobsflow sends you back to your current business's dashboard where everything works normally. This is expected behavior, not an error.
 
 **Stuck on a redirect loop, blank page, or "session expired" after an update**
 
@@ -691,11 +691,11 @@ This is almost always a stale browser session — your device is holding on to a
 
 **Solution:** Visit `/logout` directly in your address bar (for example `https://manage.proflow.app/logout`). This signs you out cleanly and drops you on the login page so you can sign back in. If support sends you a "recovery link" by email or text, this is the same thing — clicking it is safe and just clears your session.
 
-**"You already have a Proflow account with this email." when creating an account**
+**"You already have a Jobsflow account with this email." when creating an account**
 
-An account already exists for that email address. It's also what you'll see if the **Create my free account** button gets tapped twice — some in-app browsers (opening Proflow from a link inside Facebook, for example) submit the form twice on a slow connection, and the second attempt lands after the account was already created on the first.
+An account already exists for that email address. It's also what you'll see if the **Create my free account** button gets tapped twice — some in-app browsers (opening Jobsflow from a link inside Facebook, for example) submit the form twice on a slow connection, and the second attempt lands after the account was already created on the first.
 
-![The You already have a Proflow account notice on the signup page](https://mintcdn.com/lawnstarter/vYtALz8SfVnIgtYH/images/proflow/sign-up-returning-pro/02-existing-account-notice.png?fit=max&auto=format&n=vYtALz8SfVnIgtYH&q=85&s=4806d5bf46bb87c5c97d7d146acf1e9f)
+![The You already have a Jobsflow account notice on the signup page](https://mintcdn.com/lawnstarter/vYtALz8SfVnIgtYH/images/proflow/sign-up-returning-pro/02-existing-account-notice.png?fit=max&auto=format&n=vYtALz8SfVnIgtYH&q=85&s=4806d5bf46bb87c5c97d7d146acf1e9f)
 
 **Solution:** Tap **Log in** in the notice — the login page opens with your email already filled in, so just enter your password. If you can't remember the password, tap **Forgot your password?** in the notice instead; the reset page opens with your email filled in, ready to send you a reset link. See [Already have an account?](/help/getting-started/creating-your-account#already-have-an-account).
 
@@ -713,7 +713,7 @@ If your user account still exists but no longer belongs to any business — your
 
 The blue panel on that screen spells out what's going on:
 
-> **Your account isn't linked to a business** — You're signed in as *[your@email.com](mailto:your@email.com)* and your login is working. This account just isn't connected to a business anymore — usually because the business was deleted or you were removed from it. If that's unexpected, contact Proflow support before creating a new business here.
+> **Your account isn't linked to a business** — You're signed in as *[your@email.com](mailto:your@email.com)* and your login is working. This account just isn't connected to a business anymore — usually because the business was deleted or you were removed from it. If that's unexpected, contact Jobsflow support before creating a new business here.
 
 > [!NOTE]
 >
@@ -733,16 +733,16 @@ The blue panel on that screen spells out what's going on:
 
 **Something doesn't work while I'm in the demo**
 
-Check the top of the screen first: if an orange bar reads *"You are currently viewing a demo — experiment here without making changes to your own account"* (or just **Viewing a demo** on a phone), you're in the sample account, not your own. Parts of Proflow are deliberately switched off there:
+Check the top of the screen first: if an orange bar reads *"You are currently viewing a demo — experiment here without making changes to your own account"* (or just **Viewing a demo** on a phone), you're in the sample account, not your own. Parts of Jobsflow are deliberately switched off there:
 
 * Tapping **Connect** on an [Integrations](/help/marketplace/connecting-accounts) card leads to a "page not found"
 * Customer payment screens show the [payment app](/help/billing/payment-apps) options instead of card entry, and no card payment can be taken
 * No email or automated text message is sent to anyone
 * The business and user-account delete options are hidden
-* The **Email** field on **My Profile** is read-only — that address is what links the sample account back to your real Proflow
+* The **Email** field on **My Profile** is read-only — that address is what links the sample account back to your real Jobsflow
 * **Schedule a call**, the **Talk to Us** card, and every demo invitation (the **Explore a demo account** row on Home, the **Tour a demo** menu item, the empty-screen **Tour demo** cards) are hidden — those all belong to your real account
 
-**Solution:** Tap **Return to my account** in the orange bar to go back to your real Proflow, where all of these work normally. See [Exploring a demo account](/help/getting-started/exploring-a-demo).
+**Solution:** Tap **Return to my account** in the orange bar to go back to your real Jobsflow, where all of these work normally. See [Exploring a demo account](/help/getting-started/exploring-a-demo).
 
 **The demo won't open — "The demo is temporarily unavailable"**
 
@@ -750,7 +750,7 @@ You tapped one of the demo invitations and instead of the sample business you go
 
 The usual cause is timing: the demo rebuilds itself from scratch every night, and for the few minutes that takes it can't let anyone in. The other cause is opening a saved demo address directly — each trip into the demo uses a fresh, short-lived handoff, so a bookmarked demo link stops working soon after it was created.
 
-**Solution:** Tap **Back to Proflow** to return to your own account, wait a couple of minutes, then open the demo again from the **Explore a demo account** row on Home or **Tour a demo** in the navigation menu. Enter it that way each time rather than from a bookmark. Nothing is wrong with your own account when this happens. If it still won't open after a few tries, [contact support](/help/support/contact-support). See [If the demo doesn't open](/help/getting-started/exploring-a-demo#if-the-demo-doesnt-open).
+**Solution:** Tap **Back to Jobsflow** to return to your own account, wait a couple of minutes, then open the demo again from the **Explore a demo account** row on Home or **Tour a demo** in the navigation menu. Enter it that way each time rather than from a bookmark. Nothing is wrong with your own account when this happens. If it still won't open after a few tries, [contact support](/help/support/contact-support). See [If the demo doesn't open](/help/getting-started/exploring-a-demo#if-the-demo-doesnt-open).
 
 **Something I created in the demo is gone**
 

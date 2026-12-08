@@ -267,20 +267,20 @@ export const DEFAULT_INVOICES: Invoice[] = [
     lineItems: [
       {
         id: "line-chen-1",
-        description: "Bi-weekly lawn service — Nov 10 & Nov 24",
+        description: "Bi-weekly RTU filter PM — Nov 10 & Nov 24",
         quantity: 2,
         unitCents: 4500,
       },
       {
         id: "line-chen-2",
-        description: "Leaf cleanup add-on",
+        description: "Belt replacement add-on · RTU-2",
         quantity: 1,
         unitCents: 3500,
       },
     ],
     taxRateBps: 875,
-    notes: "Maya prefers morning windows.",
-    memo: "Thanks for being a Greenline customer.",
+    notes: "Maya prefers morning rooftop windows.",
+    memo: "Thanks for being an Edwards Commercial HVAC customer.",
     sentAt: "2026-11-20T19:10:00.000Z",
     paidAt: null,
     paymentMethod: null,
@@ -300,20 +300,20 @@ export const DEFAULT_INVOICES: Invoice[] = [
     lineItems: [
       {
         id: "line-ortiz-1",
-        description: "Monthly exterior grounds — Telegraph office",
+        description: "Monthly chiller plant PM — Telegraph office",
         quantity: 1,
         unitCents: 185000,
       },
       {
         id: "line-ortiz-2",
-        description: "Pressure wash entry plaza",
+        description: "Condenser coil clean + approach check",
         quantity: 1,
         unitCents: 42000,
       },
     ],
     taxRateBps: 1025,
     notes: "PO #OFG-4421",
-    memo: "Net 7 per facilities agreement.",
+    memo: "Net 7 per facilities HVAC agreement.",
     sentAt: "2026-11-05T17:30:00.000Z",
     paidAt: "2026-11-10T16:05:00.000Z",
     paymentMethod: null,
@@ -333,13 +333,13 @@ export const DEFAULT_INVOICES: Invoice[] = [
     lineItems: [
       {
         id: "line-ortiz-3",
-        description: "Broadway retail — frontage refresh",
+        description: "Broadway retail — packaged RTU coil clean",
         quantity: 1,
         unitCents: 96000,
       },
       {
         id: "line-ortiz-4",
-        description: "Dock area debris haul",
+        description: "Rooftop filter change · RTU bank",
         quantity: 3,
         unitCents: 7500,
       },
@@ -366,20 +366,20 @@ export const DEFAULT_INVOICES: Invoice[] = [
     lineItems: [
       {
         id: "line-chen-labor-320",
-        description: "Labor — Irrigation (0.75h @ $95.00/hr)",
+        description: "Labor — HVAC diagnostic (0.75h @ $95.00/hr)",
         quantity: 0.75,
         unitCents: 9500,
       },
       {
         id: "line-chen-chg-320",
-        description: "Zone valve parts",
+        description: "Dual run capacitor",
         quantity: 1,
         unitCents: 4500,
       },
     ],
     taxRateBps: 875,
-    notes: "Order replacement valve — Zone 3 stuck.",
-    memo: "Irrigation check completed Dec 1.",
+    notes: "Order capacitor — Suite 200 short-cycle.",
+    memo: "Split-system diagnostic completed Dec 1.",
     sentAt: null,
     paidAt: null,
     paymentMethod: null,
@@ -399,7 +399,7 @@ export const DEFAULT_INVOICES: Invoice[] = [
     lineItems: [
       {
         id: "line-nguyen-1",
-        description: "Exterior refresh estimate deposit",
+        description: "VAV rebalance estimate deposit",
         quantity: 1,
         unitCents: 25000,
       },

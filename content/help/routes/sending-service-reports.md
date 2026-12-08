@@ -12,7 +12,7 @@ The send step opens by itself the moment you finish a visit, so telling the cust
 
 > [!NOTE]
 >
-> Proflow writes the message for you, and nothing goes out until you tap send. Depending on your account, the solid button is either **Send text** — Proflow sends it from its own number — or **Send SMS**, which opens your phone's Messages app. See [Texting your customers](/help/customers/texting-customers).
+> Jobsflow writes the message for you, and nothing goes out until you tap send. Depending on your account, the solid button is either **Send text** — Jobsflow sends it from its own number — or **Send SMS**, which opens your phone's Messages app. See [Texting your customers](/help/customers/texting-customers).
 
 ## Where the step comes from
 
@@ -38,9 +38,9 @@ The row in the sheet reads **Send the report again** once the report has actuall
 
 Top to bottom:
 
-**1. Send as — Text or Email (when Proflow sends your emails)**
+**1. Send as — Text or Email (when Jobsflow sends your emails)**
 
-When [Proflow sends your emails](/help/getting-started/settings#proflow-sends-emails-on-my-behalf), the step starts with a **Send as** choice — **Text** or **Email** — and a row showing who it goes to, such as *Sarah's email — tap to change*. Tap that row to send to a different phone number or email. What you type is **for this send only** — the row then reads *Not the email on file — tap to change*. Check **Save to customer** if you also want it saved on the customer's record. To email the report to several people, separate the addresses with commas (Save to customer hides when there's more than one).
+When [Jobsflow sends your emails](/help/getting-started/settings#proflow-sends-emails-on-my-behalf), the step starts with a **Send as** choice — **Text** or **Email** — and a row showing who it goes to, such as *Sarah's email — tap to change*. Tap that row to send to a different phone number or email. What you type is **for this send only** — the row then reads *Not the email on file — tap to change*. Check **Save to customer** if you also want it saved on the customer's record. To email the report to several people, separate the addresses with commas (Save to customer hides when there's more than one).
 
 The step opens on the customer's [Invoices & reports](/help/customers/customer-history#how-invoices-and-reports-reach-the-customer) setting: **Email** for a customer set to email, **Text** for everyone else. You can switch for this one send. **Email** only shows when the customer has a working email address.
 
@@ -68,7 +68,7 @@ Your choice is recorded when you actually **send**, so re-sending the link later
 
 **4. Preview as customer**
 
-A row at the bottom of the card opens the real report page in a new tab (or in your phone's browser, if you use Proflow from your home screen), exactly as the customer will get it. Use it before you send if you want to check the wording.
+A row at the bottom of the card opens the real report page in a new tab (or in your phone's browser, if you use Jobsflow from your home screen), exactly as the customer will get it. Use it before you send if you want to check the wording.
 
 The preview follows the **Include before photos** switch as it stands right now: turn the switch on, tap **Preview as customer**, and the page shows the **Before** group the customer would get — even though nothing has been sent yet. Turn it off and preview again and the group is gone.
 
@@ -78,7 +78,7 @@ The preview follows the **Include before photos** switch as it stands right now:
 
 > [!NOTE]
 >
-> That pending choice is only ever shown to **you**, signed in to Proflow. If you paste the same link to the customer, they see what you actually sent — the preview can't leak photos you haven't decided to send.
+> That pending choice is only ever shown to **you**, signed in to Jobsflow. If you paste the same link to the customer, they see what you actually sent — the preview can't leak photos you haven't decided to send.
 
 **5. The invoice switch (only when there's money on the table)**
 
@@ -95,7 +95,7 @@ A visit your customer's service plan already covers adds no charge of its own, s
 
 ![A visit paid in full offers the customer's unpaid balance instead](https://mintcdn.com/lawnstarter/PWCG9unZl08arSZT/images/proflow/send-report/gw-4028-02-paid-visit-offers-the-balance-430.png?fit=max&auto=format&n=PWCG9unZl08arSZT&q=85&s=b32d96a11a5947834ebc89e8a808bf95)
 
-With the switch on, the send button re-words itself — **Send SMS — report and invoice** (or **Send text — report and invoice** when Proflow sends your texts), or **… and balance** — so you can see what's about to go out.
+With the switch on, the send button re-words itself — **Send SMS — report and invoice** (or **Send text — report and invoice** when Jobsflow sends your texts), or **… and balance** — so you can see what's about to go out.
 
 ![The send step with a bill due and the switch off](https://mintcdn.com/lawnstarter/PWCG9unZl08arSZT/images/proflow/send-report/02-billing-date-off-430.png?fit=max&auto=format&n=PWCG9unZl08arSZT&q=85&s=4bcba34f4e94f766c53a45c735314a31)
 
@@ -115,29 +115,29 @@ The invoice that rode along shows as *Sent with the report* on the invoice itsel
 
 A text box holds the message, already written: *Hi Sarah, here's what I did today at 128 Maple St: \[link]*. Edit it however you like before you send.
 
-On **Email** there's no message box. Instead a short line says where replies go — for example *Proflow emails this under Green Acres's name. If Sarah replies, it goes to [you@greenacres.com](mailto:you@greenacres.com).* If you haven't added a business email, it asks you to add one so replies reach you.
+On **Email** there's no message box. Instead a short line says where replies go — for example *Jobsflow emails this under Green Acres's name. If Sarah replies, it goes to [you@greenacres.com](mailto:you@greenacres.com).* If you haven't added a business email, it asks you to add one so replies reach you.
 
 **7. Send it**
 
 These buttons close the step:
 
-* **Send text** — when Proflow sends texts for your account, it sends the message from its own number, starting with your business name and ending with a line telling the customer how to reach you (see [Texting your customers](/help/customers/texting-customers#when-proflow-sends-the-text)). A toast confirms it: *Report texted to Sarah.*
-* **Send SMS** — on accounts where your phone does the texting, this opens Messages on your phone with the message and link ready. A short toast reminds you: *Opens Messages on your phone — Proflow never sends for you.*
-* **Send email** — on **Email**, Proflow emails the report (see [What the emailed report looks like](#what-the-emailed-report-looks-like)). With the invoice switch on, the button reads **Send email — report and invoice** (or **… and balance**). A toast confirms where it went: *Emailed to [sarah@example.com](mailto:sarah@example.com) — report and Invoice #00043*.
+* **Send text** — when Jobsflow sends texts for your account, it sends the message from its own number, starting with your business name and ending with a line telling the customer how to reach you (see [Texting your customers](/help/customers/texting-customers#when-proflow-sends-the-text)). A toast confirms it: *Report texted to Sarah.*
+* **Send SMS** — on accounts where your phone does the texting, this opens Messages on your phone with the message and link ready. A short toast reminds you: *Opens Messages on your phone — Jobsflow never sends for you.*
+* **Send email** — on **Email**, Jobsflow emails the report (see [What the emailed report looks like](#what-the-emailed-report-looks-like)). With the invoice switch on, the button reads **Send email — report and invoice** (or **… and balance**). A toast confirms where it went: *Emailed to [sarah@example.com](mailto:sarah@example.com) — report and Invoice #00043*.
 * **Copy link** — puts **the report link alone** on your clipboard, so you can paste it into an email, WhatsApp, or wherever else you talk to this customer. The button reads **Copied!** for a moment.
 * **Not now** — closes the step and writes nothing. The visit stays completed; the report is still there to send later.
 
   ![The copy button confirming](https://mintcdn.com/lawnstarter/tmmmsxsOV7EWrbgI/images/proflow/sms-compose/stack-copy-text-copied.png?fit=max&auto=format&n=tmmmsxsOV7EWrbgI&q=85&s=0dd6e79b428a2985708ad57daa51d7a2)
 
-  ![The send step when Proflow sends the text](https://mintcdn.com/lawnstarter/PWCG9unZl08arSZT/images/proflow/service-appointment-detail/18-send-report-step-proflow-sends.png?fit=max&auto=format&n=PWCG9unZl08arSZT&q=85&s=ef9c1f1cc088360a22b745fcdd250ceb)
+  ![The send step when Jobsflow sends the text](https://mintcdn.com/lawnstarter/PWCG9unZl08arSZT/images/proflow/service-appointment-detail/18-send-report-step-proflow-sends.png?fit=max&auto=format&n=PWCG9unZl08arSZT&q=85&s=ef9c1f1cc088360a22b745fcdd250ceb)
 
 If the email couldn't go out, a red message says so — *The report is ready, but the email didn't go out. Try again, or send it by text.*
 
-If Proflow couldn't send the text, a red message says so — *The report is ready, but the text didn't go out.* followed by the reason. The report is still marked sent on the visit; tap **Send text** again, or use **Copy link**.
+If Jobsflow couldn't send the text, a red message says so — *The report is ready, but the text didn't go out.* followed by the reason. The report is still marked sent on the visit; tap **Send text** again, or use **Copy link**.
 
 > [!NOTE]
 >
-> Without a phone number on file there is no text option. The solid button becomes **Copy link** — or, when Proflow sends your emails and the customer has an email address, you can send the report by **Email**.
+> Without a phone number on file there is no text option. The solid button becomes **Copy link** — or, when Jobsflow sends your emails and the customer has an email address, you can send the report by **Email**.
 
 ## Once it's sent
 
@@ -161,7 +161,7 @@ The first send is the one that's recorded. Re-sending the link later doesn't mov
 
 ## What the emailed report looks like
 
-An emailed report comes from Proflow but carries your business name at the top, and replies go to your business email. The subject reads *Service report from Green Acres*, or *Service report and invoice #00043 from Green Acres* when the invoice rides along.
+An emailed report comes from Jobsflow but carries your business name at the top, and replies go to your business email. The subject reads *Service report from Green Acres*, or *Service report and invoice #00043 from Green Acres* when the invoice rides along.
 
 Inside, the customer gets:
 

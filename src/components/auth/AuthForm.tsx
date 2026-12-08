@@ -249,7 +249,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
           options: {
             data: {
               full_name: fullName.trim(),
-              business_name: businessName.trim() || "Proflow workspace",
+              business_name: businessName.trim() || "Jobsflow workspace",
               join_slug: joinSlug,
               invite_token: token,
             },
@@ -303,7 +303,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
             mode === "signup"
               ? {
                   full_name: fullName.trim(),
-                  business_name: businessName.trim() || "Proflow workspace",
+                  business_name: businessName.trim() || "Jobsflow workspace",
                   join_slug: joinSlug,
                   invite_token: token,
                 }
@@ -411,7 +411,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 value={businessName}
                 onChange={(e) => setBusinessName(e.target.value)}
                 autoComplete="organization"
-                placeholder="Greenline Crew"
+                placeholder="Edwards Commercial HVAC"
                 disabled={Boolean(workspaceCode.trim())}
               />
             </label>
@@ -420,7 +420,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
               <input
                 value={workspaceCode}
                 onChange={(e) => setWorkspaceCode(e.target.value)}
-                placeholder="greenline-crew"
+                placeholder="edwards-hvac"
                 autoComplete="off"
               />
             </label>
@@ -436,7 +436,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
           <span className="brand-mark" aria-hidden="true">
             ◆
           </span>
-          <span className="brand-word">Proflow</span>
+          <span className="brand-word">Jobsflow</span>
         </p>
         <h1 className="auth-title">
           {mode === "login"

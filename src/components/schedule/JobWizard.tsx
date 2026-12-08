@@ -66,10 +66,10 @@ const STEPS = [
 ] as const;
 
 const SERVICE_PRESETS = [
-  { name: "Lawn Care", duration: 60, priceCents: 12500 },
-  { name: "Property Maintenance", duration: 120, priceCents: 48000 },
   { name: "HVAC", duration: 90, priceCents: 32000 },
-  { name: "Facilities walk", duration: 90, priceCents: 35000 },
+  { name: "RTU / packaged unit", duration: 75, priceCents: 28000 },
+  { name: "Chiller / plant", duration: 180, priceCents: 62000 },
+  { name: "VAV / controls", duration: 90, priceCents: 35000 },
   { name: "Assessment", duration: 60, priceCents: 0 },
   { name: "Custom service", duration: 60, priceCents: null },
 ];
@@ -105,10 +105,10 @@ export function JobWizard({ defaultDate }: Props) {
   const [customerQuery, setCustomerQuery] = useState("");
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [siteId, setSiteId] = useState<string | null>(null);
-  const [service, setService] = useState("Lawn Care");
-  const [title, setTitle] = useState("Weekly lawn + edge");
-  const [durationMinutes, setDurationMinutes] = useState(60);
-  const [priceCents, setPriceCents] = useState<number | null>(12500);
+  const [service, setService] = useState("HVAC");
+  const [title, setTitle] = useState("RTU filter + belt PM");
+  const [durationMinutes, setDurationMinutes] = useState(90);
+  const [priceCents, setPriceCents] = useState<number | null>(32000);
   const [billingType, setBillingType] =
     useState<JobBillingType>("time_and_materials");
   const [priceBookLines, setPriceBookLines] = useState<JobPriceBookLine[]>([]);

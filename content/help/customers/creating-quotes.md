@@ -55,7 +55,7 @@ When you start from a customer's page, this is the only question you're asked.
 
 ![A new customer with no property yet](https://mintcdn.com/lawnstarter/QmK6ecoJX42ODrsX/images/proflow/gw4127/02-quote-property-step-no-address.png?fit=max&auto=format&n=QmK6ecoJX42ODrsX&q=85&s=c13854c24e5bcade21426efdcd939ed5)
 
-Tap **New property**, type the address and tap **Use this address**. Proflow saves the property to the customer and opens the quote for it. Tap **Cancel** to go back to the list.
+Tap **New property**, type the address and tap **Use this address**. Jobsflow saves the property to the customer and opens the quote for it. Tap **Cancel** to go back to the list.
 
 ![Adding a property without leaving New quote](https://mintcdn.com/lawnstarter/fxiS-UgzkJwUc5x-/images/proflow/gw4127/03-quote-add-a-property.png?fit=max&auto=format&n=fxiS-UgzkJwUc5x-&q=85&s=1bf06dd6973a19097588a493f14dbed5)
 
@@ -148,7 +148,7 @@ Each card shows the service name plus how often the work happens and how it's bi
 * **Billing interval** (subscription only) — Weekly, Monthly, Quarterly, Semi-annual, Annual, or **Custom** (type a number and tap **Weeks** or **Months**, such as every 4 weeks). The recurring billing day is set automatically from the day the quote is accepted, so there's no separate field to fill in.
 * **Service frequency** — One-time, Weekly, Bi-weekly, Monthly, Every 2 months, Quarterly, Every 6 months, or **Custom** (pick Custom and type the number of days between visits, from 1 to 365). If your account has chosen days, you can also check the days of the week the visits fall on — for example Monday and Thursday — and the quote line shows it to the customer as *Every week on Mon & Thu*. See [Repeating on chosen days](/help/scheduling/repeating-on-chosen-days#choosing-days-on-a-quote). Once on-demand jobs reach your account, **On demand** is offered too — see [Quoting an on-demand service](#quoting-an-on-demand-service)
 * **Price** (required) — what the customer pays per service or per billing period
-* **Tax rate** (optional) — entered as a number, e.g. `6.625` for 6.625% tax. Defaults to 0% — leave it if you don't charge tax. Proflow never sets, suggests, or verifies a rate for you, so confirm the correct rate for the service and the customer's location. Three decimal places are supported for precise local rates.
+* **Tax rate** (optional) — entered as a number, e.g. `6.625` for 6.625% tax. Defaults to 0% — leave it if you don't charge tax. Jobsflow never sets, suggests, or verifies a rate for you, so confirm the correct rate for the service and the customer's location. Three decimal places are supported for precise local rates.
 * **Start date and time** (optional) — when this service would first run. Setting it means accepting the quote books the first visit for you — and for a repeating service, the visits after it too. See [Mark it accepted](/help/customers/managing-quotes#mark-it-accepted).
 
 ![The add-service form filled in](https://mintcdn.com/lawnstarter/gCWxZVgwXiVKjwGZ/images/proflow/proposal-service-editor/03-filled.png?fit=max&auto=format&n=gCWxZVgwXiVKjwGZ&q=85&s=4c67a20e4662cd47614b81c47f82f597)
@@ -178,7 +178,7 @@ The customer reads the same price on their copy. The per-visit charge isn't part
 
 ![The customer reads the on-demand line](https://mintcdn.com/lawnstarter/lMGqJHc23NQKgdDK/images/proflow/quote-on-demand/04-customer-reads-the-on-demand-line.png?fit=max&auto=format&n=lMGqJHc23NQKgdDK&q=85&s=19b9038d4ee0c1305517eb486f05f8dc)
 
-When the customer approves, Proflow creates an on-demand job billed exactly as the line was quoted, even if you change the service's setup later. No visit is booked; the Start Date is the line's date, or the day it was accepted. Add visits from the job page or with [Dispatch](/help/scheduling/dispatch).
+When the customer approves, Jobsflow creates an on-demand job billed exactly as the line was quoted, even if you change the service's setup later. No visit is booked; the Start Date is the line's date, or the day it was accepted. Add visits from the job page or with [Dispatch](/help/scheduling/dispatch).
 
 ![The approved quote](https://mintcdn.com/lawnstarter/lMGqJHc23NQKgdDK/images/proflow/quote-on-demand/05-approved.png?fit=max&auto=format&n=lMGqJHc23NQKgdDK&q=85&s=298122fa340ca1145aed1593ea55db85)
 
@@ -216,7 +216,7 @@ Discounts can go on a single service or across the whole quote. Either way the c
 
 ### Discount one service
 
-In the service editor, type a value into the **Discount** field. As soon as you do, Proflow asks how often it should apply:
+In the service editor, type a value into the **Discount** field. As soon as you do, Jobsflow asks how often it should apply:
 
 * **Every time** — comes off every invoice for this service
 * **Just once** — comes off the first invoice only
@@ -265,9 +265,9 @@ Tap **Require deposit**. The totals now show a line under the first-invoice figu
 
 ![A quote with a deposit, as the customer sees it](https://mintcdn.com/lawnstarter/lMGqJHc23NQKgdDK/images/proflow/quote-deposit/01-quote-with-deposit.png?fit=max&auto=format&n=lMGqJHc23NQKgdDK&q=85&s=306b653408e700c4a2675ce7c904c87c)
 
-To change or drop it, tap **Edit the deposit** on the totals card, then **Save changes** or **Remove the deposit**. If the quote has already been sent, Proflow offers to send the customer the updated link — it never re-sends on its own.
+To change or drop it, tap **Edit the deposit** on the totals card, then **Save changes** or **Remove the deposit**. If the quote has already been sent, Jobsflow offers to send the customer the updated link — it never re-sends on its own.
 
-When the customer approves, Proflow sends the deposit as its own invoice, and the customer can pay it however you take payment. Once it's paid, it comes off the job's first invoice, so the customer never pays that money twice. If it still isn't paid when you send the invoice for the job's work, Proflow withdraws it so the customer is billed once. See [They approve](/help/customers/managing-quotes#they-approve).
+When the customer approves, Jobsflow sends the deposit as its own invoice, and the customer can pay it however you take payment. Once it's paid, it comes off the job's first invoice, so the customer never pays that money twice. If it still isn't paid when you send the invoice for the job's work, Jobsflow withdraws it so the customer is billed once. See [They approve](/help/customers/managing-quotes#they-approve).
 
 > [!NOTE]
 >

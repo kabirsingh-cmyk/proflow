@@ -4,7 +4,7 @@
 
 ## Why this matters
 
-Proflow offers two billing methods: per-service billing (bill when work is done) and subscription billing (bill on a schedule). Understanding the difference helps you choose the right approach for your business and customers.
+Jobsflow offers two billing methods: per-service billing (bill when work is done) and subscription billing (bill on a schedule). Understanding the difference helps you choose the right approach for your business and customers.
 
 ## Per-service billing
 
@@ -40,8 +40,8 @@ Bill customers on a recurring schedule, regardless of when individual visits are
 
 **How it works:**
 
-1. Set up the service with a billing interval (weekly, monthly, quarterly, semi-annual, annual, or a custom every-so-many weeks or months). Proflow works out the recurring billing day for you — there's no extra input to fill in.
-2. The first charge is added as soon as the job is created and waits in the customer's **Ready to Invoice** until you put it on an invoice. After that, on each billing date, Proflow **automatically** creates a charge for the subscription amount
+1. Set up the service with a billing interval (weekly, monthly, quarterly, semi-annual, annual, or a custom every-so-many weeks or months). Jobsflow works out the recurring billing day for you — there's no extra input to fill in.
+2. The first charge is added as soon as the job is created and waits in the customer's **Ready to Invoice** until you put it on an invoice. After that, on each billing date, Jobsflow **automatically** creates a charge for the subscription amount
 3. Work is performed separately from billing — completing a visit does not create a charge for the base subscription service or for the job's standing charges (those are part of the recurring amount and are billed on its schedule). Any [charges you added on the visit itself](/help/routes/visit-charges), however, are still billed when the visit is completed
 
 **Best for:**
@@ -53,7 +53,7 @@ Bill customers on a recurring schedule, regardless of when individual visits are
 **Example:**
 
 * Customer pays \$160/month for weekly mowing
-* You create the service on the 7th, so this month's $160 charge is added straight away, and Proflow automatically adds a $160 charge on the 7th of each month after that
+* You create the service on the 7th, so this month's $160 charge is added straight away, and Jobsflow automatically adds a $160 charge on the 7th of each month after that
 * Work is performed weekly throughout the month
 * Customer sees one monthly charge on their payment link
 
@@ -125,7 +125,7 @@ The recurring billing day is set automatically — no extra input needed. For we
 
 > [!NOTE]
 >
-> A monthly plan (or a custom plan billed every few months) created on the 29th, 30th or 31st bills on the last day of any shorter month — Proflow says so wherever it names the billing day: *Bills on the 31st of each month (or the last day of a shorter month)*.
+> A monthly plan (or a custom plan billed every few months) created on the 29th, 30th or 31st bills on the last day of any shorter month — Jobsflow says so wherever it names the billing day: *Bills on the 31st of each month (or the last day of a shorter month)*.
 
 ## When a plan bills
 
@@ -151,7 +151,7 @@ These rows show amounts, so only team members who can see money see them. Everyo
 
 ### When charges are ready to send
 
-On the night a billing day comes round, the new charges wait on each customer's draft invoice — nothing is sent automatically. Proflow posts one update to your [Updates](/help/getting-started/updates) feed — **Your plan charges are ready to send**, for example *12 customers · \$13,200.00. Review and send.* — and tapping it opens the [Ready to Invoice](/help/billing/sending-invoices-in-batch). You get one update per night, never one per customer, and only team members who can view invoices see it.
+On the night a billing day comes round, the new charges wait on each customer's draft invoice — nothing is sent automatically. Jobsflow posts one update to your [Updates](/help/getting-started/updates) feed — **Your plan charges are ready to send**, for example *12 customers · \$13,200.00. Review and send.* — and tapping it opens the [Ready to Invoice](/help/billing/sending-invoices-in-batch). You get one update per night, never one per customer, and only team members who can view invoices see it.
 
 ## Set up per-service billing
 
@@ -218,6 +218,6 @@ For both billing types:
 * Customer balance updates automatically
 * Send the invoice so customers can view and pay it online
 * On the invoice, a subscription visit that's covered by the plan shows an **Included** tag instead of a price, with the subscription named underneath
-* A draft holding only covered visits has nothing to bill, so Proflow offers to send the visit's service report instead of an invoice — see [A draft of visits your plan already covers](/help/billing/invoices#a-draft-of-visits-your-plan-already-covers)
+* A draft holding only covered visits has nothing to bill, so Jobsflow offers to send the visit's service report instead of an invoice — see [A draft of visits your plan already covers](/help/billing/invoices#a-draft-of-visits-your-plan-already-covers)
 
 See [Sending invoices and reminders](/help/billing/sending-payment-links) for getting invoices to your customers.

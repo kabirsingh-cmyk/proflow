@@ -20,7 +20,7 @@ Venmo, Cash App and PayPal give your customers more ways to pay their invoice �
 
 > [!NOTE]
 >
-> Payments through these apps are handled entirely inside the app. Proflow doesn't connect to your Venmo, Cash App or PayPal account or track the money automatically — once a payment arrives, you record it in Proflow yourself using **Record payment** (see [Recording payments](/help/billing/tracking-payments)). This is different from [Stripe](/help/billing/stripe-setup), where card payments are recorded for you.
+> Payments through these apps are handled entirely inside the app. Jobsflow doesn't connect to your Venmo, Cash App or PayPal account or track the money automatically — once a payment arrives, you record it in Jobsflow yourself using **Record payment** (see [Recording payments](/help/billing/tracking-payments)). This is different from [Stripe](/help/billing/stripe-setup), where card payments are recorded for you.
 
 ## Turn on a payment app
 
@@ -44,9 +44,9 @@ Type the name customers pay you at:
 
 | App | Field | What to enter |
 | - | - | - |
-| **Venmo** | **Venmo username** | Your Venmo username. A leading `@` is optional — Proflow strips it for you. |
+| **Venmo** | **Venmo username** | Your Venmo username. A leading `@` is optional — Jobsflow strips it for you. |
 | **Cash App** | **Cash App \$cashtag** | Your $cashtag. A leading `$\` is optional. Your cashtag must be turned on in Cash App for the customer's link to work. |
-| **PayPal** | **PayPal.Me handle** | Your PayPal.Me handle. You can paste your full PayPal.Me link if you like — Proflow keeps just the handle. |
+| **PayPal** | **PayPal.Me handle** | Your PayPal.Me handle. You can paste your full PayPal.Me link if you like — Jobsflow keeps just the handle. |
 
 As soon as you enter a handle, a live **Preview — what your customer sees** appears below the form, showing the exact pay block your customers will get.
 
@@ -58,7 +58,7 @@ Click **Save**. A confirmation such as *"Cash App settings updated."* appears an
 
 ![Cash App settings saved](https://mintcdn.com/lawnstarter/uw2Ao3WofAmfou8v/images/proflow/settings/cash-app/03-saved.png?fit=max&auto=format&n=uw2Ao3WofAmfou8v&q=85&s=85d8f34b0df8379eaff80af43ceb92bf)
 
-If you turn the switch on but leave the handle blank, Proflow asks you to enter it (for example *"Enter your \$cashtag to enable Cash App payments."*) and nothing is saved.
+If you turn the switch on but leave the handle blank, Jobsflow asks you to enter it (for example *"Enter your \$cashtag to enable Cash App payments."*) and nothing is saved.
 
 > [tab] Venmo
 >
@@ -76,7 +76,7 @@ If you turn the switch on but leave the handle blank, Proflow asks you to enter 
 
 > [!WARNING]
 >
-> Double-check your handle is spelled exactly right. Proflow does not verify it with Venmo, Cash App or PayPal, so a typo would send customers to the wrong account.
+> Double-check your handle is spelled exactly right. Jobsflow does not verify it with Venmo, Cash App or PayPal, so a typo would send customers to the wrong account.
 
 ## What customers see
 
@@ -112,13 +112,13 @@ With a single app and no cards, that app's block shows on its own. Customers are
 
 ## Recording an app payment
 
-Because these apps run outside Proflow, marking an invoice paid is a manual step:
+Because these apps run outside Jobsflow, marking an invoice paid is a manual step:
 
 **1. Confirm the payment in the app**
 
 Check your Venmo, Cash App or PayPal account for the incoming payment. The note on the payment (for example `PBINV#00001`) tells you which invoice it's for — when the customer included it.
 
-**2. Record it in Proflow**
+**2. Record it in Jobsflow**
 
 Open the matching invoice and tap **Record payment** (or use **Record payment** on the **Money** page and pick the customer and invoice). Enter the amount, choose **Venmo**, **Cash App** or **PayPal** as the method, and tap **Record payment**. The invoice and the customer's balance update immediately.
 

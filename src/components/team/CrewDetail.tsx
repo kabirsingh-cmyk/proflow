@@ -97,7 +97,7 @@ export function CrewDetail({ crewId }: { crewId: string }) {
       {!crew.startLocation ? (
         <section className="panel settings-panel">
           <p className="crew-warn">
-            No start address set for this crew. Proflow can&apos;t build routes
+            No start address set for this crew. Jobsflow can&apos;t build routes
             without one.
           </p>
           <Link href={`/team/crews/${crew.id}/edit`} className="btn btn-ghost">

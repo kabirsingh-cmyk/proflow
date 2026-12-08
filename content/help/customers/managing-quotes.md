@@ -64,11 +64,11 @@ A message composer opens with the customer's unique quote link already written i
 
 ### Emailing the quote instead
 
-When [Proflow sends your emails](/help/getting-started/settings#proflow-sends-emails-on-my-behalf) and the customer has an email address on file, the sheet also shows a **Send as** switch with **Text** and **Email**. It starts on **Text**.
+When [Jobsflow sends your emails](/help/getting-started/settings#proflow-sends-emails-on-my-behalf) and the customer has an email address on file, the sheet also shows a **Send as** switch with **Text** and **Email**. It starts on **Text**.
 
 ![The Send as switch on Text](https://mintcdn.com/lawnstarter/blzkcW5ftR1xG6rQ/images/proflow/proposal-send/04-send-as-text.png?fit=max&auto=format&n=blzkcW5ftR1xG6rQ&q=85&s=6229d9b30986677f0b329f9f83159fdc)
 
-Tap **Email** to send the same message by email instead. The sheet shows who it's going to (*To:* and the customer's email address), and the button changes to **Send email**. A short line explains: *Proflow emails this from its address, signed with your business name and contact details.* The customer gets an email with the subject *Your quote from \[your business name]* and the quote link inside.
+Tap **Email** to send the same message by email instead. The sheet shows who it's going to (*To:* and the customer's email address), and the button changes to **Send email**. A short line explains: *Jobsflow emails this from its address, signed with your business name and contact details.* The customer gets an email with the subject *Your quote from \[your business name]* and the quote link inside.
 
 ![The Send as switch on Email](https://mintcdn.com/lawnstarter/blzkcW5ftR1xG6rQ/images/proflow/proposal-send/05-send-as-email.png?fit=max&auto=format&n=blzkcW5ftR1xG6rQ&q=85&s=070e2b9641fd88dc872e6a123e876055)
 
@@ -112,7 +112,7 @@ The customer taps **Approve** and confirms the total.
 
 ![The approve confirmation](https://mintcdn.com/lawnstarter/-jPh00VxIjDO8tvQ/images/proflow/quote/02-accept-confirmation.png?fit=max&auto=format&n=-jPh00VxIjDO8tvQ&q=85&s=6a9b577af575d6561d3ada3d4da20ad1)
 
-They see a "Quote Approved!" message, and in Proflow the quote flips to **Accepted** and the job is created. The quote's Activity names the jobs it created as links, so you can open each one straight from the quote.
+They see a "Quote Approved!" message, and in Jobsflow the quote flips to **Accepted** and the job is created. The quote's Activity names the jobs it created as links, so you can open each one straight from the quote.
 
 ![The approved state the customer sees](https://mintcdn.com/lawnstarter/-jPh00VxIjDO8tvQ/images/proflow/quote/03-accepted-state.png?fit=max&auto=format&n=-jPh00VxIjDO8tvQ&q=85&s=362b817f8ceb3974d494b10fa07e5937)
 
@@ -122,7 +122,7 @@ If you [required a deposit](/help/customers/creating-quotes#requiring-a-deposit)
 
 ![The approve confirmation with a deposit](https://mintcdn.com/lawnstarter/blzkcW5ftR1xG6rQ/images/proflow/quote-deposit/02-approve-confirmation.png?fit=max&auto=format&n=blzkcW5ftR1xG6rQ&q=85&s=a640717a2ea8b456bb1b2c96e411b731)
 
-When they confirm, Proflow sends the deposit as its own invoice and takes the customer straight to it, so they can pay it right away.
+When they confirm, Jobsflow sends the deposit as its own invoice and takes the customer straight to it, so they can pay it right away.
 
 ![The deposit invoice the customer lands on](https://mintcdn.com/lawnstarter/blzkcW5ftR1xG6rQ/images/proflow/quote-deposit/03-deposit-invoice.png?fit=max&auto=format&n=blzkcW5ftR1xG6rQ&q=85&s=927deaaed92babb9b88419ed75f8b46c)
 
@@ -132,7 +132,7 @@ If they leave without paying, their quote page keeps a link in the approved bann
 
 On your side, the accepted quote shows a line under the outcome — **Awaiting $100.00 deposit** while it's owed, **$100.00 deposit paid** once it's paid. Tap it to open the deposit invoice. Once the deposit is paid, it comes off the job's first invoice — see [Deposits on an invoice](/help/billing/invoices#deposits-on-an-invoice).
 
-If the deposit still isn't paid when you send the invoice for the job's work, Proflow withdraws it so the customer isn't asked for the same money twice. The line then reads *\$100.00 deposit withdrawn · billed on Invoice #00068* and opens the job's invoice. The customer's link to the old deposit invoice tells them it's no longer due and points them to the new one. See [An unpaid deposit when the work is sent](/help/billing/invoices#an-unpaid-deposit-when-the-work-is-sent).
+If the deposit still isn't paid when you send the invoice for the job's work, Jobsflow withdraws it so the customer isn't asked for the same money twice. The line then reads *\$100.00 deposit withdrawn · billed on Invoice #00068* and opens the job's invoice. The customer's link to the old deposit invoice tells them it's no longer due and points them to the new one. See [An unpaid deposit when the work is sent](/help/billing/invoices#an-unpaid-deposit-when-the-work-is-sent).
 
 ### They decline
 
@@ -198,7 +198,7 @@ A service that [repeats on chosen days](/help/scheduling/repeating-on-chosen-day
 
 > [!NOTE]
 >
-> **A date that's already gone by books nothing.** Rather than quietly putting a visit in the past, Proflow sends that job to **Needs scheduling** and tells you so on the sheet.
+> **A date that's already gone by books nothing.** Rather than quietly putting a visit in the past, Jobsflow sends that job to **Needs scheduling** and tells you so on the sheet.
 
 #### Accepting a quote with no dates on it
 
@@ -252,7 +252,7 @@ You can still edit a sent quote, but never silently. The sheet warns you up fron
 
 ![Editing a quote that's already sent](https://mintcdn.com/lawnstarter/wu94PDTo_YMi7nhC/images/proflow/proposal-edit/05-sent-proposal-edited.png?fit=max&auto=format&n=wu94PDTo_YMi7nhC&q=85&s=22d21faeb49f6667661701c756b7a49f)
 
-After saving, Proflow offers the link straight away — *You changed a sent quote — re-share so nothing is silent.* The quote wears an **Updated** badge so you can see at a glance that the customer's copy has moved on.
+After saving, Jobsflow offers the link straight away — *You changed a sent quote — re-share so nothing is silent.* The quote wears an **Updated** badge so you can see at a glance that the customer's copy has moved on.
 
 ![The re-share offer after editing a sent quote](https://mintcdn.com/lawnstarter/blzkcW5ftR1xG6rQ/images/proflow/proposal-edit/06-sent-proposal-reshare-offer.png?fit=max&auto=format&n=blzkcW5ftR1xG6rQ&q=85&s=795722f2f2162d5b280ce9f8b063131b)
 
@@ -306,7 +306,7 @@ If the customer opens their link to an archived quote, they see **This quote is 
 
 > [!NOTE]
 >
-> **Expired** isn't a status you set — Proflow works it out from the valid-until date. Extend the date (or revise the quote) and it's live again.
+> **Expired** isn't a status you set — Jobsflow works it out from the valid-until date. Extend the date (or revise the quote) and it's live again.
 
 ## Best practices
 

@@ -8,7 +8,7 @@ At the end of a week or month you may have a pile of drafts and charges waiting 
 
 > [!NOTE]
 >
-> Sending in one go needs Proflow to send the texts and emails for your business. When that isn't on for your account yet, the same screen is a review list: you can see every draft and open each one to send it from there — *"Sending in one go isn't on for your business yet."*
+> Sending in one go needs Jobsflow to send the texts and emails for your business. When that isn't on for your account yet, the same screen is a review list: you can see every draft and open each one to send it from there — *"Sending in one go isn't on for your business yet."*
 
 ## Open the Ready to Invoice page
 
@@ -44,7 +44,7 @@ If a customer has credit or a paid deposit held on their account, their row star
 
 ### Opening a row
 
-Tap a row's name to open that customer's draft. For a customer whose charges are still in Ready to Invoice, Proflow creates the draft for them as you open it. When you come back, your checks are just as you left them.
+Tap a row's name to open that customer's draft. For a customer whose charges are still in Ready to Invoice, Jobsflow creates the draft for them as you open it. When you come back, your checks are just as you left them.
 
 ![Opening a ready-charges row creates its draft](https://mintcdn.com/lawnstarter/IMUUqxnqR1inQVMe/images/proflow/batch/31-ready-card-opens-its-new-draft-430.png?fit=max&auto=format&n=IMUUqxnqR1inQVMe&q=85&s=4f4fdcd84e8e5e45800f48df986828bc)
 
@@ -90,7 +90,7 @@ To bill them, add a phone or email to their profile. The next time you open **Re
 
 ### Customers you text yourself
 
-If your team has [Proflow emails](/help/getting-started/settings#proflow-sends-emails-on-my-behalf) on but [Proflow texts](/help/getting-started/settings#proflow-sends-texts-on-my-behalf) off, customers who'd get their invoice by text can't go out in a batch. Their rows sit greyed out and unchecked with the line *Not sent: you text these customers yourself.* — open their invoice and send it from there. If one is left out of a send, **Send results** lists it under **Didn't go out** with the same line.
+If your team has [Jobsflow emails](/help/getting-started/settings#proflow-sends-emails-on-my-behalf) on but [Jobsflow texts](/help/getting-started/settings#proflow-sends-texts-on-my-behalf) off, customers who'd get their invoice by text can't go out in a batch. Their rows sit greyed out and unchecked with the line *Not sent: you text these customers yourself.* — open their invoice and send it from there. If one is left out of a send, **Send results** lists it under **Didn't go out** with the same line.
 
 ## Send results
 

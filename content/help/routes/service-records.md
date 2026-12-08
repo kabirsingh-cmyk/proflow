@@ -83,7 +83,7 @@ Track other materials or supplies used on a completed appointment:
 >
 > Materials recorded here are a note to yourself, not a charge. For anything you want the customer billed for, add it to the visit as a [charge](/help/routes/visit-charges) instead.
 
-When the same material is recorded on two or more visits and isn't in your [material library](/help/getting-started/material-library#suggestions-from-your-crews-visits) yet, Proflow suggests adding it there.
+When the same material is recorded on two or more visits and isn't in your [material library](/help/getting-started/material-library#suggestions-from-your-crews-visits) yet, Jobsflow suggests adding it there.
 
 ## How service records get created
 
@@ -91,7 +91,7 @@ There are two ways a record lands on a visit, and neither one is a form you fill
 
 ### From your notes, with AI Assist
 
-Write what you did in plain language — in the visit's [notes pad](/help/routes/job-notes-and-photos#the-visit-notes-pad) while you work, or in **Visit notes** on the completion form — then tap **AI Assist** (✦). Proflow reads your text and pulls the records out of it.
+Write what you did in plain language — in the visit's [notes pad](/help/routes/job-notes-and-photos#the-visit-notes-pad) while you work, or in **Visit notes** on the completion form — then tap **AI Assist** (✦). Jobsflow reads your text and pulls the records out of it.
 
 A note that parses well:
 
@@ -123,13 +123,13 @@ Each row leads with what kind of record it is — **Reading**, **Adjustment**, *
 
 ### From a checklist
 
-When a checklist question is marked **Include in service record**, its answer is saved as a record automatically when you complete the visit — a numeric "pH" answer becomes a chemical reading without you entering it twice. This is how pool chemistry reaches the service history on accounts using the Proflow pool checklists.
+When a checklist question is marked **Include in service record**, its answer is saved as a record automatically when you complete the visit — a numeric "pH" answer becomes a chemical reading without you entering it twice. This is how pool chemistry reaches the service history on accounts using the Jobsflow pool checklists.
 
 See [Answers that become service records](/help/checklists/completing-checklists#answers-that-become-service-records).
 
 > [!NOTE]
 >
-> If AI Assist already drafted a record for the same reading, Proflow saves it **once** — and keeps the version you reviewed on the completion form, including any correction you made. See [One record per reading, even with AI Assist](/help/checklists/completing-checklists#one-record-per-reading-even-with-ai-assist).
+> If AI Assist already drafted a record for the same reading, Jobsflow saves it **once** — and keeps the version you reviewed on the completion form, including any correction you made. See [One record per reading, even with AI Assist](/help/checklists/completing-checklists#one-record-per-reading-even-with-ai-assist).
 
 ## What each type holds
 
@@ -167,7 +167,7 @@ If you spot a mistake immediately after completing, you can still reopen the vis
 
 > [!NOTE]
 >
-> **Service records don't apply to [marketplace jobs](/help/marketplace/marketplace-jobs).** Those visits are worked and completed in the marketplace app, so there's no Proflow completion for records to be filed against. Keep your notes for a marketplace visit on the customer or property instead — see [Marketplace customers](/help/marketplace/marketplace-customers#notes).
+> **Service records don't apply to [marketplace jobs](/help/marketplace/marketplace-jobs).** Those visits are worked and completed in the marketplace app, so there's no Jobsflow completion for records to be filed against. Keep your notes for a marketplace visit on the customer or property instead — see [Marketplace customers](/help/marketplace/marketplace-customers#notes).
 
 ## Viewing service records
 
