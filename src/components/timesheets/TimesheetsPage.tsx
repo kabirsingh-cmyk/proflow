@@ -963,6 +963,10 @@ export function TimesheetsPage() {
                         <strong>{formatMoney(row.partsCostCents)}</strong>
                       </div>
                       <div>
+                        <span className="field-label">Receipts</span>
+                        <strong>{formatMoney(row.expensesCostCents)}</strong>
+                      </div>
+                      <div>
                         <span className="field-label">Margin</span>
                         <strong className="timesheets-job-margin">
                           {formatMoney(row.marginCents)}

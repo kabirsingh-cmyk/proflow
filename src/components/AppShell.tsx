@@ -220,6 +220,13 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         },
         {
           kind: "link",
+          href: "/expenses",
+          label: "Expenses",
+          capability: "nav.expenses",
+          match: (path) => path.startsWith("/expenses"),
+        },
+        {
+          kind: "link",
           href: "/parts-requests",
           label: "Parts queue",
           capability: "nav.parts",
@@ -347,19 +354,21 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                         ? "Invoices"
                         : pathname.startsWith("/inventory")
                           ? "Inventory"
-                          : pathname.startsWith("/parts-requests")
-                            ? "Parts queue"
-                            : pathname.startsWith("/checklists")
-                              ? "Checklists"
-                              : pathname.startsWith("/price-book")
-                                ? "Price book"
-                                : pathname.startsWith("/timesheets")
-                                  ? "Timesheets"
-                                  : pathname.startsWith("/activity")
-                                    ? "Activity"
-                                    : pathname.startsWith("/insights")
-                                      ? "Insights"
-                                      : "Profile & settings";
+                          : pathname.startsWith("/expenses")
+                            ? "Expenses"
+                            : pathname.startsWith("/parts-requests")
+                              ? "Parts queue"
+                              : pathname.startsWith("/checklists")
+                                ? "Checklists"
+                                : pathname.startsWith("/price-book")
+                                  ? "Price book"
+                                  : pathname.startsWith("/timesheets")
+                                    ? "Timesheets"
+                                    : pathname.startsWith("/activity")
+                                      ? "Activity"
+                                      : pathname.startsWith("/insights")
+                                        ? "Insights"
+                                        : "Profile & settings";
 
   const topbarChip = isHome
     ? can(role, "nav.dispatch")
@@ -389,19 +398,21 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                         ? "AR"
                         : pathname.startsWith("/inventory")
                           ? "Stock"
-                          : pathname.startsWith("/parts-requests")
-                            ? "Shop"
-                            : pathname.startsWith("/checklists")
-                              ? "Forms"
-                              : pathname.startsWith("/price-book")
-                                ? "Rates"
-                                : pathname.startsWith("/timesheets")
-                                  ? "Costing"
-                                  : pathname.startsWith("/activity")
-                                    ? "Flow"
-                                    : pathname.startsWith("/insights")
-                                      ? "Metrics"
-                                      : "Settings";
+                          : pathname.startsWith("/expenses")
+                            ? "OCR"
+                            : pathname.startsWith("/parts-requests")
+                              ? "Shop"
+                              : pathname.startsWith("/checklists")
+                                ? "Forms"
+                                : pathname.startsWith("/price-book")
+                                  ? "Rates"
+                                  : pathname.startsWith("/timesheets")
+                                    ? "Costing"
+                                    : pathname.startsWith("/activity")
+                                      ? "Flow"
+                                      : pathname.startsWith("/insights")
+                                        ? "Metrics"
+                                        : "Settings";
 
   function renderItem(item: NavItem) {
     if (item.kind === "action") {

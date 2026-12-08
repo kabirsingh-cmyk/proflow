@@ -51,6 +51,7 @@ export function JobCostPanel({ jobId, compact }: Props) {
     costing.hours <= 0 &&
     costing.billableCents <= 0 &&
     costing.partsCostCents <= 0 &&
+    costing.expensesCostCents <= 0 &&
     costing.entries.length === 0
   ) {
     return (
@@ -143,9 +144,16 @@ export function JobCostPanel({ jobId, compact }: Props) {
           <p className="job-cost-sub">Inventory COGS</p>
         </div>
         <div>
+          <p className="field-label">Receipts</p>
+          <p className="summary-value">
+            {formatMoney(costing.expensesCostCents)}
+          </p>
+          <p className="job-cost-sub">Linked expenses</p>
+        </div>
+        <div>
           <p className="field-label">Total cost</p>
           <p className="summary-value">{formatMoney(costing.totalCostCents)}</p>
-          <p className="job-cost-sub">Labor + parts</p>
+          <p className="job-cost-sub">Labor + parts + receipts</p>
         </div>
       </div>
 

@@ -76,6 +76,7 @@ import {
   type JobPartsDraft,
 } from "@/components/inventory/JobPartsPicker";
 import { PartsRequestPanel } from "@/components/parts/PartsRequestPanel";
+import { JobExpensesPanel } from "@/components/expenses/JobExpensesPanel";
 import { JobCostPanel } from "@/components/timesheets/JobCostPanel";
 import { ensureTimesheetsHydrated } from "@/lib/timesheets";
 import {
@@ -1283,7 +1284,10 @@ export function JobDetail({ jobId }: Props) {
           ) : null}
 
           {job.kind === "job" ? (
-            <JobCostPanel jobId={job.id} compact />
+            <>
+              <JobExpensesPanel jobId={job.id} compact />
+              <JobCostPanel jobId={job.id} compact />
+            </>
           ) : null}
         </div>
       ) : null}

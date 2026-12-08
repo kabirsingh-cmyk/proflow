@@ -21,6 +21,7 @@ import {
   type InventoryItem,
   type InventoryMovement,
 } from "@/lib/inventory";
+import { expensesCostCentsForJob } from "@/lib/expenses";
 import {
   getTeamSnapshot,
   memberDisplayName,
@@ -85,6 +86,7 @@ export type JobCosting = {
   durationMs: number;
   laborCostCents: number;
   partsCostCents: number;
+  expensesCostCents: number;
   totalCostCents: number;
   billableCents: number;
   marginCents: number;
@@ -881,6 +883,7 @@ export function computeJobCosting(jobId: string): JobCosting {
   }
 
   const partsCostCents = partsCostForJob(jobId);
+  const expensesCostCents = expensesCostCentsForJob(jobId);
   const invoice = findInvoiceForJob(jobId);
   let billableCents = 0;
   if (invoice && invoice.status !== "void") {
@@ -903,7 +906,7 @@ export function computeJobCosting(jobId: string): JobCosting {
     }
   }
 
-  const totalCostCents = laborCost + partsCostCents;
+  const totalCostCents = laborCost + partsCostCents + expensesCostCents;
   const marginCents = billableCents - totalCostCents;
   const marginPct =
     billableCents > 0
@@ -917,6 +920,7 @@ export function computeJobCosting(jobId: string): JobCosting {
     durationMs,
     laborCostCents: laborCost,
     partsCostCents,
+    expensesCostCents,
     totalCostCents,
     billableCents,
     marginCents,
@@ -955,6 +959,7 @@ export function listJobCostings(): JobCosting[] {
         row.hours > 0 ||
         row.billableCents > 0 ||
         row.partsCostCents > 0 ||
+        row.expensesCostCents > 0 ||
         row.entries.length > 0,
     )
     .sort((a, b) => {

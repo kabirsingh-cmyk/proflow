@@ -11489,3 +11489,165 @@ a.god-stat:hover {
     grid-template-columns: 1fr;
   }
 }
+
+/* —— Expenses receipt OCR —— */
+
+.expenses-page .expenses-toolbar {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.expenses-table-wrap {
+  overflow-x: auto;
+}
+
+.expenses-vendor-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  align-items: flex-start;
+}
+
+.expenses-ocr-chip {
+  display: inline-block;
+  margin-top: 0.2rem;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid color-mix(in srgb, var(--teal) 45%, var(--line));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--teal-soft) 55%, transparent);
+  color: var(--ink-soft);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.expenses-ocr-chip.is-demo {
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
+  background: color-mix(in srgb, var(--warn) 12%, white);
+}
+
+.expenses-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  justify-content: flex-end;
+}
+
+.expenses-sheet {
+  max-width: min(36rem, 100%);
+  max-height: min(92vh, 54rem);
+  overflow: auto;
+  background: var(--panel);
+  box-shadow: var(--shadow-soft);
+}
+
+.expenses-sheet-lede {
+  margin-top: 0;
+}
+
+.expenses-upload-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin: 0.85rem 0 1rem;
+}
+
+.expenses-receipt-preview {
+  display: block;
+  width: 100%;
+  max-height: 12rem;
+  object-fit: cover;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  margin-bottom: 0.85rem;
+}
+
+.expenses-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+
+.expenses-lines {
+  margin: 0.5rem 0 1rem;
+}
+
+.expenses-lines ul {
+  list-style: none;
+  margin: 0.45rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.expenses-lines li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-strong);
+  font-size: 0.9rem;
+}
+
+.expenses-sheet-actions {
+  margin-top: 0.75rem;
+}
+
+.expenses-warn,
+.expenses-error {
+  margin: 0.55rem 0;
+  padding: 0.55rem 0.7rem;
+  border-radius: 10px;
+  font-size: 0.9rem;
+}
+
+.expenses-warn {
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line));
+  background: color-mix(in srgb, var(--warn) 10%, var(--panel));
+}
+
+.expenses-error {
+  border: 1px solid color-mix(in srgb, #b42318 40%, var(--line));
+  background: color-mix(in srgb, #b42318 8%, var(--panel));
+  color: #7a1c14;
+}
+
+.job-expenses-panel .expenses-job-list {
+  list-style: none;
+  margin: 0.55rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.job-expenses-panel .expenses-job-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.job-expenses-panel .expenses-job-list li:last-child {
+  border-bottom: none;
+}
+
+.job-expenses-panel .expenses-job-list div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.expenses-job-total {
+  margin: 0;
+}
+
+@media (max-width: 720px) {
+  .expenses-form-grid {
+    grid-template-columns: 1fr;
+  }
+}
