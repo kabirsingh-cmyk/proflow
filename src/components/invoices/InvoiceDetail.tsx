@@ -37,6 +37,7 @@ import {
 import {
   paymentMethodLabel,
   portalPaymentRails,
+  portalUsualPaymentMethod,
 } from "@/lib/portal";
 import {
   formatDayHeading,
@@ -106,8 +107,18 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
   const toastTimerRef = useRef<number | null>(null);
   const [isPending, startTransition] = useTransition();
   const [payOpen, setPayOpen] = useState(false);
-  const [payMethod, setPayMethod] = useState<PaymentMethod>("cash");
+  const [payMethodOverride, setPayMethodOverride] =
+    useState<PaymentMethod | null>(null);
   const rails = useMemo(() => portalPaymentRails(settings), [settings]);
+  const customerUsual = useMemo(() => {
+    if (!invoice) return null;
+    return portalUsualPaymentMethod(
+      invoiceState.invoices.filter(
+        (item) => item.customerId === invoice.customerId,
+      ),
+    );
+  }, [invoice, invoiceState.invoices]);
+  const payMethod = payMethodOverride ?? customerUsual ?? "cash";
 
   if (!invoice) {
     return (
@@ -290,25 +301,30 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
             </div>
           </div>
           <div className="portal-rails is-grid" role="radiogroup" aria-label="Payment method">
-            {rails.map((rail) => (
-              <button
-                key={rail.id}
-                type="button"
-                className={`portal-rail${payMethod === rail.id ? " is-selected" : ""}`}
-                onClick={() => setPayMethod(rail.id)}
-                aria-pressed={payMethod === rail.id}
-              >
-                <strong>
-                  {rail.label}
-                  {rail.connected ? (
-                    <span className="portal-rail-usual">Enabled</span>
-                  ) : (
-                    <span className="portal-rail-usual is-muted">Stub</span>
-                  )}
-                </strong>
-                <span>{rail.hint}</span>
-              </button>
-            ))}
+            {rails.map((rail) => {
+              const isUsual = customerUsual === rail.id;
+              return (
+                <button
+                  key={rail.id}
+                  type="button"
+                  className={`portal-rail${payMethod === rail.id ? " is-selected" : ""}`}
+                  onClick={() => setPayMethodOverride(rail.id)}
+                  aria-pressed={payMethod === rail.id}
+                >
+                  <strong>
+                    {rail.label}
+                    {isUsual ? (
+                      <span className="portal-rail-usual">Usual</span>
+                    ) : rail.connected ? (
+                      <span className="portal-rail-usual">Enabled</span>
+                    ) : (
+                      <span className="portal-rail-usual is-muted">Stub</span>
+                    )}
+                  </strong>
+                  <span>{rail.hint}</span>
+                </button>
+              );
+            })}
           </div>
           <div className="hero-actions">
             <button
