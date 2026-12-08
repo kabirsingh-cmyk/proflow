@@ -60,11 +60,19 @@ export function PortalJobDetail() {
             <p>{job.visitNotes}</p>
           </div>
         ) : null}
-        {job.invoiceId ? (
-          <Link href={`/portal/invoices/${job.invoiceId}`} className="btn btn-ghost">
-            Related invoice
+        <div className="portal-actions">
+          {job.invoiceId ? (
+            <Link
+              href={`/portal/invoices/${job.invoiceId}`}
+              className="btn btn-ghost"
+            >
+              Related invoice
+            </Link>
+          ) : null}
+          <Link href="/portal/quotes" className="btn btn-ghost">
+            Quotes
           </Link>
-        ) : null}
+        </div>
       </section>
     </div>
   );

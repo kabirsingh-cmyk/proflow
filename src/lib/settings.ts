@@ -183,7 +183,7 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
   lateFeeEnabled: false,
   lateFeePercent: 8,
   lateFeeGraceDays: 0,
-  showOverdueToCustomers: false,
+  showOverdueToCustomers: true,
   requireRatingBeforePay: false,
   tipMode: "suggested",
 

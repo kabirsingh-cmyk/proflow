@@ -7,6 +7,7 @@ import {
   effectiveStatus as invoiceEffectiveStatus,
   formatInvoiceNumber,
   formatMoney,
+  formatTaxRate,
   invoiceTotalCents,
   statusLabel as invoiceStatusLabel,
 } from "@/lib/invoices";
@@ -20,7 +21,10 @@ import {
 } from "@/lib/portal";
 import {
   effectiveStatus,
+  formatQuoteDate,
   formatQuoteNumber,
+  quoteSubtotalCents,
+  quoteTaxCents,
   quoteTotalCents,
   serviceSubtotalCents,
   statusLabel,
@@ -54,6 +58,8 @@ export function PortalQuoteDetail() {
   const status = effectiveStatus(currentQuote);
   const actionable = status === "sent" || status === "expired";
   const next = portalQuoteNextStep(currentQuote, portal.invoices);
+  const subtotal = quoteSubtotalCents(currentQuote);
+  const tax = quoteTaxCents(currentQuote);
 
   function respond(accept: boolean) {
     startTransition(() => {
@@ -64,13 +70,23 @@ export function PortalQuoteDetail() {
     });
   }
 
+  function printQuote() {
+    window.print();
+  }
+
   return (
-    <div className="portal-detail">
-      {toast ? <div className="toast">{toast}</div> : null}
-      <Link href="/portal/quotes" className="portal-back">
-        ← Quotes
-      </Link>
-      <section className="portal-panel">
+    <div className="portal-detail portal-print-root">
+      {toast ? <div className="toast no-print">{toast}</div> : null}
+      <div className="portal-detail-toolbar no-print">
+        <Link href="/portal/quotes" className="portal-back">
+          ← Quotes
+        </Link>
+        <button type="button" className="btn btn-ghost btn-tiny" onClick={printQuote}>
+          Print / save
+        </button>
+      </div>
+
+      <section className="portal-panel portal-panel-dense portal-doc">
         <p className="section-kicker">{portal.businessName}</p>
         <div className="portal-detail-head">
           <h2>{formatQuoteNumber(currentQuote.number)}</h2>
@@ -78,28 +94,79 @@ export function PortalQuoteDetail() {
             {statusLabel(status)}
           </span>
         </div>
-        <ul className="portal-lines">
+
+        <dl className="portal-doc-meta">
+          {currentQuote.validUntil ? (
+            <div>
+              <dt>Valid until</dt>
+              <dd>{formatQuoteDate(currentQuote.validUntil)}</dd>
+            </div>
+          ) : null}
+          {currentQuote.depositCents > 0 ? (
+            <div>
+              <dt>Deposit</dt>
+              <dd>{formatMoney(currentQuote.depositCents)}</dd>
+            </div>
+          ) : null}
+          <div>
+            <dt>Tax</dt>
+            <dd>{formatTaxRate(currentQuote.taxRateBps)}</dd>
+          </div>
+          <div>
+            <dt>Lines</dt>
+            <dd>{currentQuote.services.length}</dd>
+          </div>
+        </dl>
+
+        {currentQuote.customerMessage ? (
+          <div className="portal-notes">
+            <h3>Message</h3>
+            <p>{currentQuote.customerMessage}</p>
+          </div>
+        ) : null}
+
+        <ul className="portal-lines portal-lines-dense">
           {currentQuote.services.map((service) => (
             <li key={service.id}>
               <span>
-                {service.name}
+                <strong className="portal-line-name">{service.name}</strong>
                 {service.quantity !== 1 ? ` · qty ${service.quantity}` : ""}
+                {service.scheduleNote ? (
+                  <span className="portal-line-note">{service.scheduleNote}</span>
+                ) : null}
               </span>
               <strong>{formatMoney(serviceSubtotalCents(service))}</strong>
             </li>
           ))}
         </ul>
+
         <dl className="portal-totals">
+          <div>
+            <dt>Subtotal</dt>
+            <dd>{formatMoney(subtotal)}</dd>
+          </div>
+          <div>
+            <dt>Tax ({formatTaxRate(currentQuote.taxRateBps)})</dt>
+            <dd>{formatMoney(tax)}</dd>
+          </div>
+          {currentQuote.depositCents > 0 ? (
+            <div>
+              <dt>Deposit due</dt>
+              <dd>{formatMoney(currentQuote.depositCents)}</dd>
+            </div>
+          ) : null}
           <div className="is-strong">
             <dt>Total</dt>
             <dd>{formatMoney(quoteTotalCents(currentQuote))}</dd>
           </div>
         </dl>
+
         {currentQuote.terms ? (
           <p className="portal-terms">{currentQuote.terms}</p>
         ) : null}
+
         {actionable ? (
-          <div className="portal-actions">
+          <div className="portal-actions portal-actions-sticky no-print">
             <button
               type="button"
               className="btn btn-primary"
@@ -120,7 +187,9 @@ export function PortalQuoteDetail() {
         ) : null}
       </section>
 
-      <section className={`portal-panel portal-next-step kind-${next.kind}`}>
+      <section
+        className={`portal-panel portal-panel-dense portal-next-step kind-${next.kind} no-print`}
+      >
         <p className="section-kicker">Next step</p>
         <h3>{next.title}</h3>
         <p className="portal-lead">{next.body}</p>
