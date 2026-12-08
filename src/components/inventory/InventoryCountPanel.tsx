@@ -1,13 +1,16 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import {
+  bumpCountItem,
   getInventorySnapshot,
   getServerInventorySnapshot,
   postCount,
   subscribeInventory,
   updateCountLine,
+  zeroCountLines,
 } from "@/lib/inventory";
+import { SkuScanField } from "@/components/inventory/SkuScanField";
 
 type Props = {
   countId: string;
@@ -21,10 +24,30 @@ export function InventoryCountPanel({ countId, onClose, onPosted }: Props) {
     getInventorySnapshot,
     getServerInventorySnapshot,
   );
+  const [scanQuery, setScanQuery] = useState("");
+  const [scanHint, setScanHint] = useState<string | null>(null);
   const count = state.counts.find((c) => c.id === countId);
   const location = count
     ? state.locations.find((l) => l.id === count.locationId)
     : null;
+
+  const varianceLines = useMemo(() => {
+    if (!count) return [];
+    return count.lines.filter((l) => l.countedQty !== l.systemQty);
+  }, [count]);
+
+  const varianceTotal = useMemo(() => {
+    if (!count) return 0;
+    return count.lines.reduce(
+      (sum, line) => sum + Math.abs(line.countedQty - line.systemQty),
+      0,
+    );
+  }, [count]);
+
+  const touched = useMemo(() => {
+    if (!count) return 0;
+    return count.lines.filter((l) => l.countedQty !== l.systemQty).length;
+  }, [count]);
 
   if (!count) {
     return (
@@ -39,10 +62,19 @@ export function InventoryCountPanel({ countId, onClose, onPosted }: Props) {
     );
   }
 
-  const varianceTotal = count.lines.reduce(
-    (sum, line) => sum + Math.abs(line.countedQty - line.systemQty),
-    0,
-  );
+  function applyBump(
+    result: ReturnType<typeof bumpCountItem>,
+  ) {
+    if (!result.ok) {
+      setScanHint(result.reason);
+      return;
+    }
+    const item = state.items.find((i) => i.id === result.itemId);
+    setScanHint(
+      `Bumped ${item?.sku ?? "SKU"} → counted ${result.countedQty} ea`,
+    );
+    setScanQuery("");
+  }
 
   return (
     <div
@@ -64,9 +96,54 @@ export function InventoryCountPanel({ countId, onClose, onPosted }: Props) {
         </header>
         <h2 className="visit-complete-title">{location?.name ?? "Location"}</h2>
         <p className="field-hint">
-          Enter physical counts. Posting writes variance movements — it does not
-          silently overwrite qty.
+          Scan or type counted qty. Posting writes variance movements — it does
+          not silently overwrite qty.
         </p>
+
+        {count.status === "draft" ? (
+          <div className="inventory-count-scan">
+            <div className="inventory-count-scan-toolbar">
+              <button
+                type="button"
+                className="btn btn-ghost btn-tiny"
+                onClick={() => {
+                  const result = zeroCountLines(countId);
+                  setScanHint(
+                    result.ok
+                      ? "Counted set to 0 — scan each unit to rebuild"
+                      : result.reason,
+                  );
+                }}
+              >
+                Zero counted (scan mode)
+              </button>
+            </div>
+            <SkuScanField
+              label="Scan to bump counted qty"
+              value={scanQuery}
+              onChange={(v) => {
+                setScanQuery(v);
+                setScanHint(null);
+              }}
+              state={state}
+              placeholder="e.g. BC-HVAC-TH-WIFI"
+              hint="USB wedge Enter or camera Scan adds +1. Use Zero counted first for a full recount."
+              onResolved={(hit) => applyBump(bumpCountItem(countId, hit.id))}
+            />
+            {scanHint ? (
+              <p className="inventory-count-scan-hint" role="status">
+                {scanHint}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className="inventory-count-progress">
+          <span>
+            {count.lines.length} lines · {touched} with variance ·{" "}
+            {varianceTotal} abs units
+          </span>
+        </div>
 
         <div className="inventory-table-wrap">
           <table className="inventory-table">
@@ -83,10 +160,18 @@ export function InventoryCountPanel({ countId, onClose, onPosted }: Props) {
                 const item = state.items.find((i) => i.id === line.itemId);
                 const delta = line.countedQty - line.systemQty;
                 return (
-                  <tr key={line.itemId}>
+                  <tr
+                    key={line.itemId}
+                    className={delta !== 0 ? "is-warn-row" : undefined}
+                  >
                     <td>
                       <strong>{item?.sku}</strong>
                       <div className="field-hint">{item?.name}</div>
+                      {item?.barcode ? (
+                        <div className="field-hint inventory-mono">
+                          {item.barcode}
+                        </div>
+                      ) : null}
                     </td>
                     <td>{line.systemQty}</td>
                     <td>
@@ -115,6 +200,29 @@ export function InventoryCountPanel({ countId, onClose, onPosted }: Props) {
             </tbody>
           </table>
         </div>
+
+        {varianceLines.length && count.status === "draft" ? (
+          <section className="inventory-count-variance" aria-label="Variance review">
+            <p className="section-kicker">Variance review</p>
+            <ul className="inventory-count-variance-list">
+              {varianceLines.map((line) => {
+                const item = state.items.find((i) => i.id === line.itemId);
+                const delta = line.countedQty - line.systemQty;
+                return (
+                  <li key={`var-${line.itemId}`}>
+                    <strong>{item?.sku}</strong>
+                    {" · "}
+                    {line.systemQty} → {line.countedQty}
+                    <span className="is-warn-text">
+                      {" "}
+                      ({delta > 0 ? `+${delta}` : delta})
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ) : null}
 
         <p className="field-hint">
           Absolute variance units: {varianceTotal}
