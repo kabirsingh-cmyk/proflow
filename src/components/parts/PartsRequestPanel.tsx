@@ -11,6 +11,7 @@ import {
   subscribeInventory,
   warehouseLocation,
 } from "@/lib/inventory";
+import { SkuScanField } from "@/components/inventory/SkuScanField";
 import {
   canScheduleReturnVisit,
   createPartsRequest,
@@ -267,16 +268,14 @@ export function PartsRequestPanel({
 
       {!request || request.status === "draft" ? (
         <>
-          <label className="field">
-            <span className="field-label">Catalog search</span>
-            <input
-              className="field-control"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="SKU or name…"
-              autoComplete="off"
-            />
-          </label>
+          <SkuScanField
+            label="Catalog search"
+            value={query}
+            onChange={setQuery}
+            state={inv}
+            placeholder="Scan barcode or SKU…"
+            onResolved={(hit) => addCatalog(hit.id)}
+          />
           {(query.trim() || !draftLines.length) && (
             <ul className="job-parts-search-results">
               {searchHits.map((item) => {

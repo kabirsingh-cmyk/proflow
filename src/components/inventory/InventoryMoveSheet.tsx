@@ -1,7 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import type { InventoryItem, InventoryLocation } from "@/lib/inventory";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import {
+  getInventorySnapshot,
+  getServerInventorySnapshot,
+  searchItems,
+  subscribeInventory,
+  type InventoryItem,
+  type InventoryLocation,
+} from "@/lib/inventory";
+import { SkuScanField } from "@/components/inventory/SkuScanField";
 
 type Mode = "receive" | "transfer" | "adjust";
 
@@ -34,6 +42,11 @@ export function InventoryMoveSheet({
   onClose,
   onSubmit,
 }: Props) {
+  const inventoryState = useSyncExternalStore(
+    subscribeInventory,
+    getInventorySnapshot,
+    getServerInventorySnapshot,
+  );
   const [query, setQuery] = useState("");
   const [itemId, setItemId] = useState(lockedItemId || items[0]?.id || "");
   const [fromLocationId, setFromLocationId] = useState(defaultFromId || "");
@@ -45,18 +58,18 @@ export function InventoryMoveSheet({
   const [shortageReason, setShortageReason] = useState("");
   const [adjustSign, setAdjustSign] = useState<"add" | "remove">("add");
 
+  const scopedState = useMemo(
+    () => ({ ...inventoryState, items }),
+    [inventoryState, items],
+  );
+
   const choices = useMemo(() => {
     if (lockedItemId) return items.filter((i) => i.id === lockedItemId);
-    const q = query.trim().toLowerCase();
-    const active = items.filter((i) => i.active);
-    if (!q) return active;
-    return active.filter(
-      (i) =>
-        i.sku.toLowerCase().includes(q) ||
-        i.name.toLowerCase().includes(q) ||
-        i.category.toLowerCase().includes(q),
-    );
-  }, [items, query, lockedItemId]);
+    const q = query.trim();
+    if (!q) return items.filter((i) => i.active);
+    const allowed = new Set(items.map((i) => i.id));
+    return searchItems(scopedState, q).filter((i) => allowed.has(i.id));
+  }, [items, query, lockedItemId, scopedState]);
 
   const title =
     mode === "receive"
@@ -86,16 +99,18 @@ export function InventoryMoveSheet({
         <h2 className="visit-complete-title">{title}</h2>
 
         {!lockedItemId ? (
-          <label className="field">
-            <span className="field-label">Find part (SKU / name)</span>
-            <input
-              className="field-control"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search catalog…"
-              autoComplete="off"
-            />
-          </label>
+          <SkuScanField
+            label="Find part (SKU / barcode / name)"
+            value={query}
+            onChange={setQuery}
+            state={scopedState}
+            placeholder="Scan or search catalog…"
+            hint="USB wedge: focus field, scan, Enter. Or tap Scan for camera."
+            onResolved={(hit) => {
+              setItemId(hit.id);
+              setQuery(hit.sku);
+            }}
+          />
         ) : null}
 
         <label className="field">

@@ -1,12 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import {
   formatMoney,
+  getInventorySnapshot,
+  getServerInventorySnapshot,
+  searchItems,
+  subscribeInventory,
   type InventoryItem,
   type InventoryLocation,
   type InventorySupplier,
 } from "@/lib/inventory";
+import { SkuScanField } from "@/components/inventory/SkuScanField";
 
 type DraftLine = {
   key: string;
@@ -57,6 +62,11 @@ export function InventoryPoSheet({
   onClose,
   onSubmit,
 }: Props) {
+  const inventoryState = useSyncExternalStore(
+    subscribeInventory,
+    getInventorySnapshot,
+    getServerInventorySnapshot,
+  );
   const activeSuppliers = suppliers.filter((s) => s.active);
   const [supplierId, setSupplierId] = useState(
     defaultSupplierId || activeSuppliers[0]?.id || "",
@@ -67,20 +77,20 @@ export function InventoryPoSheet({
   const [markOrdered, setMarkOrdered] = useState(true);
   const [lines, setLines] = useState<DraftLine[]>([]);
 
+  const scopedState = useMemo(
+    () => ({ ...inventoryState, items }),
+    [inventoryState, items],
+  );
+
   const choices = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = query.trim();
     const active = items.filter((i) => i.active);
     if (!q) return active.slice(0, 12);
-    return active
-      .filter(
-        (i) =>
-          i.sku.toLowerCase().includes(q) ||
-          i.name.toLowerCase().includes(q) ||
-          i.supplierSku.toLowerCase().includes(q) ||
-          i.category.toLowerCase().includes(q),
-      )
+    const allowed = new Set(items.map((i) => i.id));
+    return searchItems(scopedState, q)
+      .filter((i) => allowed.has(i.id))
       .slice(0, 12);
-  }, [items, query]);
+  }, [items, query, scopedState]);
 
   const totalCents = lines.reduce(
     (sum, l) => sum + l.qtyOrdered * l.unitCostCents,
@@ -130,8 +140,8 @@ export function InventoryPoSheet({
         </header>
         <h2 className="visit-complete-title">Build PO</h2>
         <p className="field-hint">
-          Multi-line order into {warehouse.name}. Enter supplier unit costs here
-          — no barcode scan, no live price API.
+          Multi-line order into {warehouse.name}. Scan or search to add lines;
+          enter supplier unit costs by hand — no live price API.
         </p>
 
         <div className="inventory-po-meta">
@@ -162,16 +172,15 @@ export function InventoryPoSheet({
           </label>
         </div>
 
-        <label className="field">
-          <span className="field-label">Add part (SKU / name / supplier SKU)</span>
-          <input
-            className="field-control"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search catalog…"
-            autoComplete="off"
-          />
-        </label>
+        <SkuScanField
+          label="Add part (SKU / barcode / supplier SKU)"
+          value={query}
+          onChange={setQuery}
+          state={scopedState}
+          placeholder="Scan or search catalog…"
+          hint="USB wedge Enter adds the line when the code is unique."
+          onResolved={(hit) => addItem(hit)}
+        />
         {query.trim() ? (
           <ul className="inventory-po-search">
             {choices.map((item) => (

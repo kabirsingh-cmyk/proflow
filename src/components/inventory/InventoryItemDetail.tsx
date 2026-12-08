@@ -60,6 +60,7 @@ export function InventoryItemDetail({ itemId }: Props) {
   const [priceInput, setPriceInput] = useState("");
   const [supplierId, setSupplierId] = useState("");
   const [supplierSku, setSupplierSku] = useState("");
+  const [barcode, setBarcode] = useState("");
 
   useEffect(() => {
     if (!item) return;
@@ -67,6 +68,7 @@ export function InventoryItemDetail({ itemId }: Props) {
     setPriceInput(centsToInput(item.priceCents));
     setSupplierId(item.supplierId ?? "");
     setSupplierSku(item.supplierSku);
+    setBarcode(item.barcode);
   }, [item]);
 
   const balances = useMemo(
@@ -222,6 +224,10 @@ export function InventoryItemDetail({ itemId }: Props) {
                 <dd className="inventory-mono">{item.supplierSku || "—"}</dd>
               </div>
               <div>
+                <dt>Barcode</dt>
+                <dd className="inventory-mono">{item.barcode || "—"}</dd>
+              </div>
+              <div>
                 <dt>Book cost</dt>
                 <dd>{formatMoney(item.costCents)}</dd>
               </div>
@@ -276,6 +282,16 @@ export function InventoryItemDetail({ itemId }: Props) {
                 />
               </label>
               <label className="field">
+                <span className="field-label">Barcode</span>
+                <input
+                  className="field-control"
+                  value={barcode}
+                  onChange={(e) => setBarcode(e.target.value)}
+                  placeholder="UPC / EAN / Code128…"
+                  autoComplete="off"
+                />
+              </label>
+              <label className="field">
                 <span className="field-label">Cost (USD)</span>
                 <input
                   className="field-control"
@@ -303,6 +319,7 @@ export function InventoryItemDetail({ itemId }: Props) {
                     id: item.id,
                     supplierId: supplierId || null,
                     supplierSku,
+                    barcode: barcode.trim(),
                     costCents,
                     lastCostCents: costCents,
                     priceCents,
