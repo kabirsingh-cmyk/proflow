@@ -7626,15 +7626,22 @@ textarea.field-control {
   gap: 0.4rem;
 }
 
+.parts-visit-rail > li {
+  min-width: 0;
+}
+
 .parts-visit-slot {
   display: grid;
   gap: 0.15rem;
+  width: 100%;
   padding: 0.45rem 0.4rem;
   border-radius: 12px;
   border: 1px solid var(--line);
   background: color-mix(in srgb, var(--mist-deep) 40%, var(--panel));
   font-size: 0.72rem;
   color: var(--ink-soft);
+  text-align: left;
+  cursor: pointer;
 }
 
 .parts-visit-slot strong {
@@ -7648,12 +7655,159 @@ textarea.field-control {
   background: color-mix(in srgb, var(--teal-soft) 55%, var(--panel));
 }
 
+.parts-visit-slot.is-current:not(.is-active) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
 .parts-visit-slot.is-parts {
   border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
 }
 
 .parts-visit-slot.is-done:not(.is-parts) {
   opacity: 0.72;
+}
+
+.parts-visit-slot-date {
+  font-size: 0.64rem;
+  color: var(--ink-soft);
+}
+
+.parts-visit-history-card {
+  margin: 0 0 0.85rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--mist-deep) 35%, var(--panel));
+  display: grid;
+  gap: 0.35rem;
+}
+
+.parts-visit-history-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.parts-visit-empty,
+.parts-wo-vs-visit {
+  margin: 0 0 0.75rem;
+}
+
+.parts-quote-badge {
+  font-size: 0.68rem;
+  color: var(--ink-soft);
+}
+
+.parts-diag-billing {
+  padding-top: 0.35rem;
+}
+
+.parts-diag-options {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.parts-diag-option {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.55rem;
+  align-items: start;
+  padding: 0.55rem 0.65rem;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel-strong);
+  cursor: pointer;
+}
+
+.parts-diag-option strong {
+  display: block;
+}
+
+.parts-diag-option .field-hint {
+  display: block;
+  margin-top: 0.15rem;
+}
+
+.parts-gate-checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.parts-gate-checklist li {
+  display: grid;
+  grid-template-columns: 1.1rem 1fr;
+  gap: 0.45rem;
+  align-items: start;
+  padding: 0.45rem 0.55rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-strong);
+  font-size: 0.86rem;
+}
+
+.parts-gate-checklist li.is-done {
+  border-color: color-mix(in srgb, var(--teal) 40%, var(--line));
+  background: color-mix(in srgb, var(--teal-soft) 40%, var(--panel));
+}
+
+.parts-gate-check-body {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.parts-gate-check-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.65rem;
+  align-items: center;
+}
+
+.parts-gate-check-actions .text-link {
+  white-space: nowrap;
+}
+
+.parts-shop-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 1rem;
+}
+
+.parts-shop-tab {
+  border: 1px solid var(--line);
+  background: var(--panel-strong);
+  color: var(--ink-soft);
+  border-radius: 999px;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.parts-shop-tab.is-active {
+  border-color: color-mix(in srgb, var(--teal) 50%, var(--line));
+  background: color-mix(in srgb, var(--teal-soft) 50%, var(--panel));
+  color: var(--ink);
+}
+
+.parts-ready-cta {
+  margin: 0 0 1rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--teal) 45%, var(--line));
+  background: color-mix(in srgb, var(--teal-soft) 45%, var(--panel));
+  display: grid;
+  gap: 0.45rem;
+}
+
+.job-wo-phase-chip {
+  font-size: 0.68rem;
+  padding: 0.15rem 0.45rem;
 }
 
 .parts-freetext-row {

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import {
   STATUS_LABELS,
+  WORK_ORDER_PHASE_LABELS,
   formatDuration,
   formatOnSiteClock,
   formatTime,
@@ -168,6 +169,19 @@ export function JobCard({
           <span className={`job-status ${statusTone(job.status)}`}>
             {STATUS_LABELS[job.status]}
           </span>
+          {job.kind === "job" &&
+          job.workOrderPhase &&
+          job.workOrderPhase !== "open" &&
+          job.workOrderPhase !== "completed" &&
+          job.workOrderPhase !== "cancelled" ? (
+            <span
+              className={`status-badge status-wo-${job.workOrderPhase} job-wo-phase-chip`}
+              title={`Work order · Visit ${job.currentVisitIndex || 1}`}
+            >
+              {WORK_ORDER_PHASE_LABELS[job.workOrderPhase]}
+              {job.currentVisitIndex ? ` · V${job.currentVisitIndex}` : ""}
+            </span>
+          ) : null}
         </div>
       </div>
 

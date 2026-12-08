@@ -5,6 +5,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
   getInventorySnapshot,
   qtyAt,
+  truckForMember,
   warehouseLocation,
   type InventoryItem,
   type InventoryState,
@@ -330,9 +331,8 @@ export function lineDisplayName(
 }
 
 /**
- * Parts-ready gate = warehouse availability for catalog lines (or already
- * pulled/received/staged). Free-text unmatched lines do not block the warehouse
- * gate while needed; once marked ordered they block until received.
+ * Warehouse-only cover (shop pull UI). Pulled/received/staged count as covered.
+ * Free-text unmatched lines do not block while needed; ordered blocks until received.
  */
 export function warehouseCanCoverLine(
   inv: InventoryState,
@@ -353,13 +353,66 @@ export function warehouseCanCoverLine(
   return qtyAt(inv, wh.id, line.itemId) >= line.qty;
 }
 
-export function requestWarehouseReady(
+/** Tech-truck cover for a catalog line (assigned truck when known, else any truck). */
+export function truckCanCoverLine(
+  inv: InventoryState,
+  line: PartsRequestLine,
+  techMemberId?: string | null,
+): boolean {
+  if (line.status === "cancelled" || line.status === "consumed") return true;
+  if (
+    line.status === "pulled" ||
+    line.status === "received" ||
+    line.status === "staged"
+  ) {
+    return true;
+  }
+  if (line.status === "ordered") return false;
+  if (!line.itemId) return true;
+  const assigned = truckForMember(inv, techMemberId);
+  if (assigned && qtyAt(inv, assigned.id, line.itemId) >= line.qty) {
+    return true;
+  }
+  return inv.locations.some(
+    (loc) =>
+      loc.locationType === "truck" &&
+      loc.active &&
+      qtyAt(inv, loc.id, line.itemId!) >= line.qty,
+  );
+}
+
+/**
+ * Parts-ready cover = warehouse **or** tech truck (locked product rule).
+ * Shop may still pull from WH; truck stock alone can flip the WO ready flag.
+ */
+export function partsCanCoverLine(
+  inv: InventoryState,
+  line: PartsRequestLine,
+  techMemberId?: string | null,
+): boolean {
+  return (
+    warehouseCanCoverLine(inv, line) ||
+    truckCanCoverLine(inv, line, techMemberId)
+  );
+}
+
+export function requestPartsReady(
   inv: InventoryState,
   lines: PartsRequestLine[],
+  techMemberId?: string | null,
 ): boolean {
   const active = lines.filter((l) => l.status !== "cancelled");
   if (!active.length) return false;
-  return active.every((line) => warehouseCanCoverLine(inv, line));
+  return active.every((line) => partsCanCoverLine(inv, line, techMemberId));
+}
+
+/** @deprecated Prefer requestPartsReady — alias kept for call sites. */
+export function requestWarehouseReady(
+  inv: InventoryState,
+  lines: PartsRequestLine[],
+  techMemberId?: string | null,
+): boolean {
+  return requestPartsReady(inv, lines, techMemberId);
 }
 
 export type MutationResult =
@@ -616,7 +669,8 @@ export function pullLineFromWarehouse(opts: {
   };
 
   const allLines = linesForRequest(next, nextRequest.id);
-  if (requestWarehouseReady(inv, allLines)) {
+  const techId = getJob(nextRequest.jobId)?.assigneeId;
+  if (requestPartsReady(inv, allLines, techId)) {
     nextRequest = {
       ...nextRequest,
       status: "ready",
@@ -727,7 +781,8 @@ export function markLineReceived(opts: {
   };
 
   const allLines = linesForRequest(next, nextRequest.id);
-  if (requestWarehouseReady(inv, allLines)) {
+  const techId = getJob(nextRequest.jobId)?.assigneeId;
+  if (requestPartsReady(inv, allLines, techId)) {
     nextRequest = {
       ...nextRequest,
       status: "ready",
@@ -757,7 +812,8 @@ export function recomputePartsReady(requestId: string): MutationResult {
   if (!request) return { ok: false, reason: "Request not found" };
   const inv = getInventorySnapshot();
   const allLines = linesForRequest(state, requestId);
-  const ready = requestWarehouseReady(inv, allLines);
+  const techId = getJob(request.jobId)?.assigneeId;
+  const ready = requestPartsReady(inv, allLines, techId);
   const now = nowIso();
 
   if (ready && request.status !== "ready" && request.status !== "fulfilled_on_return") {
@@ -801,44 +857,130 @@ export function recomputePartsReady(requestId: string): MutationResult {
   return { ok: true, state, request };
 }
 
-export function canScheduleReturnVisit(jobId: string): {
+export type ReturnVisitGateChecks = {
+  hasRequest: boolean;
+  visit1PartsNeeded: boolean;
+  partsReady: boolean;
+  quoteApproved: boolean;
+  slotsAvailable: boolean;
+};
+
+export type ReturnVisitGate = {
   ok: boolean;
   reason?: string;
-} {
+  checks: ReturnVisitGateChecks;
+  quoteId: string | null;
+  quoteStatus: string | null;
+};
+
+export function returnVisitGate(jobId: string): ReturnVisitGate {
+  const emptyChecks: ReturnVisitGateChecks = {
+    hasRequest: false,
+    visit1PartsNeeded: false,
+    partsReady: false,
+    quoteApproved: false,
+    slotsAvailable: true,
+  };
   const job = getJob(jobId);
-  if (!job) return { ok: false, reason: "Job not found" };
+  if (!job) {
+    return {
+      ok: false,
+      reason: "Job not found",
+      checks: emptyChecks,
+      quoteId: null,
+      quoteStatus: null,
+    };
+  }
   const state = readLocal();
   const request = requestForJob(state, jobId);
-  if (!request) return { ok: false, reason: "No parts request on this WO" };
+  const visit1 =
+    (job.visits || []).find((v) => v.index === 1) || (job.visits || [])[0];
+  const quote = request?.quoteId
+    ? getQuotesSnapshot().quotes.find((q) => q.id === request.quoteId)
+    : undefined;
 
-  const visit1 = (job.visits || [])[0];
-  if (!visit1 || visit1.outcome !== "parts_needed") {
+  const checks: ReturnVisitGateChecks = {
+    hasRequest: Boolean(request),
+    visit1PartsNeeded: Boolean(visit1 && visit1.outcome === "parts_needed"),
+    partsReady: Boolean(
+      request &&
+        (request.status === "ready" ||
+          request.status === "fulfilled_on_return"),
+    ),
+    quoteApproved: Boolean(quote && quote.status === "accepted"),
+    slotsAvailable: (job.currentVisitIndex || 1) < MAX_VISITS,
+  };
+
+  if (!checks.hasRequest) {
+    return {
+      ok: false,
+      reason: "No parts request on this WO",
+      checks,
+      quoteId: null,
+      quoteStatus: null,
+    };
+  }
+  if (!checks.visit1PartsNeeded) {
     return {
       ok: false,
       reason: "Close Visit 1 as parts needed before scheduling return",
+      checks,
+      quoteId: request?.quoteId ?? null,
+      quoteStatus: quote?.status ?? null,
     };
   }
-
-  if (request.status !== "ready" && request.status !== "fulfilled_on_return") {
-    return { ok: false, reason: "Parts are not warehouse-ready yet" };
+  if (!checks.partsReady) {
+    return {
+      ok: false,
+      reason: "Parts are not ready yet (warehouse or truck cover)",
+      checks,
+      quoteId: request?.quoteId ?? null,
+      quoteStatus: quote?.status ?? null,
+    };
   }
-
-  if (!request.quoteId) {
-    return { ok: false, reason: "Parts quote missing" };
+  if (!request?.quoteId) {
+    return {
+      ok: false,
+      reason: "Parts quote missing",
+      checks,
+      quoteId: null,
+      quoteStatus: null,
+    };
   }
-  const quote = getQuotesSnapshot().quotes.find((q) => q.id === request.quoteId);
-  if (!quote || quote.status !== "accepted") {
+  if (!checks.quoteApproved) {
     return {
       ok: false,
       reason: "Return visit locked until the parts quote is approved",
+      checks,
+      quoteId: request.quoteId,
+      quoteStatus: quote?.status ?? null,
+    };
+  }
+  if (!checks.slotsAvailable) {
+    return {
+      ok: false,
+      reason: "Max visit slots (5) reached",
+      checks,
+      quoteId: request.quoteId,
+      quoteStatus: quote?.status ?? null,
     };
   }
 
-  if ((job.currentVisitIndex || 1) >= MAX_VISITS) {
-    return { ok: false, reason: "Max visit slots (5) reached" };
-  }
+  return {
+    ok: true,
+    checks,
+    quoteId: request.quoteId,
+    quoteStatus: quote?.status ?? null,
+  };
+}
 
-  return { ok: true };
+export function canScheduleReturnVisit(jobId: string): {
+  ok: boolean;
+  reason?: string;
+  checks?: ReturnVisitGateChecks;
+} {
+  const gate = returnVisitGate(jobId);
+  return { ok: gate.ok, reason: gate.reason, checks: gate.checks };
 }
 
 export function scheduleReturnVisit(opts: {
@@ -1174,7 +1316,7 @@ export function ensurePartsDemoSeeds(): void {
       durationMinutes: 75,
       status: "done",
       priority: "high",
-      priceCents: 12900,
+      priceCents: 9500,
       lat: 37.7649,
       lng: -122.4218,
       notes: "Customer reports short-cycling since weekend heat.",
@@ -1185,6 +1327,18 @@ export function ensurePartsDemoSeeds(): void {
       partsRequestId: "preq-chen-capacitor",
       partsQuoteId: "quo-parts-demo-capacitor",
       completedAt: "2026-12-05T17:25:00.000Z",
+      priceBookLines: [
+        {
+          id: "jpbl-parts-demo-diag",
+          priceBookItemId: "pbi-diagnostic",
+          name: "Diagnostic visit",
+          description:
+            "On-site diagnose — flat rate, waived if repair booked same trip.",
+          quantity: 1,
+          unitCents: 9500,
+          itemType: "labor",
+        },
+      ],
       visits: [
         {
           index: 1,
@@ -1202,8 +1356,8 @@ export function ensurePartsDemoSeeds(): void {
       charges: [
         {
           id: "chg-diag-fee",
-          label: "Diagnostic fee",
-          amountCents: 12900,
+          label: "Diagnostic visit",
+          amountCents: 9500,
           kind: "charge",
         },
       ],

@@ -618,7 +618,11 @@ export function JobDetail({ jobId }: Props) {
               ? "Assessment visit"
               : job.kind === "stop"
                 ? "Route stop"
-                : "Visit execution"}
+                : job.workOrderPhase &&
+                    job.workOrderPhase !== "open" &&
+                    job.status === "done"
+                  ? `Visit done · WO ${WORK_ORDER_PHASE_LABELS[job.workOrderPhase].toLowerCase()}`
+                  : "Visit execution"}
           </p>
           <h1 className="page-title visit-exec-title">
             {job.kind === "assessment" ? "Assessment" : job.title}
