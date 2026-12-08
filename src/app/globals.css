@@ -10451,3 +10451,545 @@ textarea.field-control {
     transition: none;
   }
 }
+
+/* —— God admin (platform operator) —— */
+
+.god-shell {
+  position: relative;
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  min-height: 100vh;
+  color: #e8f0ec;
+  isolation: isolate;
+}
+
+.god-atmosphere {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  background:
+    radial-gradient(900px 520px at 8% -8%, rgba(214, 255, 63, 0.18) 0%, transparent 55%),
+    radial-gradient(700px 480px at 96% 4%, rgba(31, 122, 104, 0.35) 0%, transparent 48%),
+    radial-gradient(800px 600px at 60% 110%, rgba(12, 40, 36, 0.9) 0%, transparent 55%),
+    linear-gradient(165deg, #071612 0%, #0c1f1c 42%, #102820 100%);
+}
+
+.god-grain {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.18;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  mix-blend-mode: soft-light;
+}
+
+.god-sidebar {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-height: 100vh;
+  padding: 1.4rem 1rem 1.25rem;
+  border-right: 1px solid rgba(232, 240, 236, 0.1);
+  background: rgba(7, 22, 18, 0.55);
+  backdrop-filter: blur(18px);
+}
+
+.god-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.god-brand-mark {
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 0.55rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+.god-brand-name {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  letter-spacing: -0.02em;
+}
+
+.god-brand-sub {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(232, 240, 236, 0.55);
+}
+
+.god-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.god-nav-link {
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.7rem;
+  color: rgba(232, 240, 236, 0.72);
+  transition: background 160ms ease, color 160ms ease;
+}
+
+.god-nav-link:hover,
+.god-nav-link.is-active {
+  background: rgba(214, 255, 63, 0.12);
+  color: #f4ffd0;
+}
+
+.god-sidebar-foot {
+  margin-top: auto;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.god-operator-email {
+  margin: 0;
+  font-size: 0.78rem;
+  color: rgba(232, 240, 236, 0.5);
+  word-break: break-all;
+}
+
+.god-back-shop {
+  font-size: 0.85rem;
+  color: var(--accent);
+}
+
+.god-main {
+  padding: 1.5rem 1.5rem 3rem;
+}
+
+.god-page {
+  max-width: 960px;
+  animation: god-rise 420ms ease both;
+}
+
+@keyframes god-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.god-kicker {
+  margin: 0 0 0.35rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(214, 255, 63, 0.8);
+}
+
+.god-hero h1,
+.god-denied-panel h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.85rem, 3vw, 2.5rem);
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.god-lede {
+  margin: 0.65rem 0 0;
+  max-width: 40rem;
+  color: rgba(232, 240, 236, 0.72);
+  line-height: 1.5;
+}
+
+.god-hero-compact h1 {
+  font-size: clamp(1.55rem, 2.4vw, 2rem);
+}
+
+.god-hero-actions {
+  margin-top: 1rem;
+}
+
+.god-stat-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 1.5rem 0;
+}
+
+.god-stat {
+  display: grid;
+  gap: 0.2rem;
+  padding: 1rem 1.05rem;
+  border: 1px solid rgba(232, 240, 236, 0.1);
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.04);
+  transition: border-color 160ms ease, transform 180ms ease;
+}
+
+a.god-stat:hover {
+  border-color: rgba(214, 255, 63, 0.35);
+  transform: translateY(-1px);
+}
+
+.god-stat-value {
+  font-family: var(--font-display);
+  font-size: 1.65rem;
+  letter-spacing: -0.03em;
+}
+
+.god-stat-label {
+  font-size: 0.8rem;
+  color: rgba(232, 240, 236, 0.55);
+}
+
+.god-callout,
+.god-section,
+.god-flags-panel,
+.god-denied-panel {
+  margin-top: 1.25rem;
+  padding: 1.15rem 1.2rem;
+  border: 1px solid rgba(232, 240, 236, 0.1);
+  border-radius: 1.15rem;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.god-section-head,
+.god-panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.god-section-head h2,
+.god-panel-head h2,
+.god-callout h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+}
+
+.god-section-head a {
+  color: var(--accent);
+  font-size: 0.85rem;
+}
+
+.god-panel-head p,
+.god-callout p {
+  margin: 0.35rem 0 0;
+  color: rgba(232, 240, 236, 0.65);
+}
+
+.god-simple-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.god-simple-list a {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.65rem 0.7rem;
+  border-radius: 0.75rem;
+  transition: background 160ms ease;
+}
+
+.god-simple-list a:hover {
+  background: rgba(214, 255, 63, 0.08);
+}
+
+.god-simple-list span {
+  font-size: 0.82rem;
+  color: rgba(232, 240, 236, 0.55);
+}
+
+.god-search {
+  display: flex;
+  gap: 0.55rem;
+  margin-bottom: 1rem;
+}
+
+.god-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid rgba(232, 240, 236, 0.14);
+  border-radius: 0.8rem;
+  background: rgba(0, 0, 0, 0.25);
+  color: inherit;
+}
+
+.god-table-wrap {
+  overflow-x: auto;
+  border: 1px solid rgba(232, 240, 236, 0.1);
+  border-radius: 1rem;
+}
+
+.god-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.god-table th,
+.god-table td {
+  padding: 0.75rem 0.85rem;
+  text-align: left;
+  border-bottom: 1px solid rgba(232, 240, 236, 0.08);
+}
+
+.god-table th {
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(232, 240, 236, 0.5);
+}
+
+.god-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.god-tenant-name {
+  font-weight: 600;
+}
+
+.god-row-actions {
+  display: flex;
+  gap: 0.4rem;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+
+.god-empty {
+  color: rgba(232, 240, 236, 0.5);
+  padding: 1rem 0.25rem;
+}
+
+.god-flag-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.god-flag-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 0.9rem;
+  border-radius: 0.9rem;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.god-flag-key {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.god-flag-desc {
+  margin: 0.25rem 0 0;
+  font-size: 0.82rem;
+  color: rgba(232, 240, 236, 0.55);
+}
+
+.god-pill {
+  display: inline-flex;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.65rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.god-pill.is-global {
+  background: rgba(183, 228, 214, 0.15);
+  color: #b7e4d6;
+}
+
+.god-pill.is-org {
+  background: rgba(214, 255, 63, 0.15);
+  color: #e8ff8a;
+}
+
+.god-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 4.6rem;
+  padding: 0.25rem 0.4rem 0.25rem 0.25rem;
+  border: 1px solid rgba(232, 240, 236, 0.18);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.3);
+  color: inherit;
+  cursor: pointer;
+}
+
+.god-toggle.is-on {
+  border-color: rgba(214, 255, 63, 0.45);
+  background: rgba(214, 255, 63, 0.16);
+}
+
+.god-toggle-knob {
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 999px;
+  background: rgba(232, 240, 236, 0.45);
+  transition: transform 160ms ease, background 160ms ease;
+}
+
+.god-toggle.is-on .god-toggle-knob {
+  transform: translateX(0.15rem);
+  background: var(--accent);
+}
+
+.god-toggle-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.god-audit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.god-audit-item {
+  padding: 0.75rem 0.85rem;
+  border-radius: 0.85rem;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.god-audit-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.25rem;
+  font-size: 0.78rem;
+  color: rgba(232, 240, 236, 0.55);
+}
+
+.god-audit-action {
+  color: var(--accent);
+  font-weight: 600;
+  text-transform: lowercase;
+}
+
+.god-support-banner,
+.support-enter-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.7rem 1rem;
+  background: linear-gradient(90deg, #c45c26, #a84a1c);
+  color: #fff8f2;
+}
+
+.god-support-banner {
+  grid-column: 1 / -1;
+}
+
+.support-enter-banner {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  grid-column: 1 / -1;
+}
+
+.app-shell.has-support-banner {
+  grid-template-rows: auto 1fr;
+}
+
+.god-support-actions,
+.support-enter-actions {
+  display: flex;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.god-banner-btn {
+  font-size: 0.8rem;
+}
+
+.god-denied {
+  position: relative;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  color: #e8f0ec;
+}
+
+.god-denied-panel {
+  max-width: 28rem;
+  margin: 0;
+  animation: god-rise 420ms ease both;
+}
+
+.god-denied-actions {
+  margin-top: 1.15rem;
+}
+
+@media (max-width: 860px) {
+  .god-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .god-sidebar {
+    position: relative;
+    min-height: 0;
+    border-right: 0;
+    border-bottom: 1px solid rgba(232, 240, 236, 0.1);
+  }
+
+  .god-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .god-stat-row {
+    grid-template-columns: 1fr;
+  }
+
+  .god-support-banner,
+  .support-enter-banner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .god-row-actions {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .god-page,
+  .god-denied-panel,
+  .god-nav-link,
+  .god-stat,
+  .god-toggle-knob {
+    animation: none;
+    transition: none;
+  }
+}
