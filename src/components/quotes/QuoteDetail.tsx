@@ -338,6 +338,17 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
           </p>
         </div>
         <div className="hero-actions quote-hero-actions">
+          {customer ? (
+            <Link
+              href={`/portal/quotes/${current.id}?as=${customer.id}`}
+              className="btn btn-ghost"
+            >
+              Preview in portal
+            </Link>
+          ) : null}
+          {status === "sent" || status === "expired" ? (
+            <span className="batch-channel-chip">Awaiting portal reply</span>
+          ) : null}
           {status === "draft" || status === "sent" || status === "expired" ? (
             <div className="quote-send-group" role="group" aria-label="Send quote">
               <button
