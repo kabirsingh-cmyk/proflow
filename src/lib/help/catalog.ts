@@ -2,7 +2,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import catalogJson from "./catalog.json";
 import { markdownToHtml } from "./markdown";
-import type { HelpArticle, HelpCatalog, HelpSection } from "./types";
+import type {
+  HelpArticle,
+  HelpArticleMeta,
+  HelpCatalog,
+  HelpSection,
+  HelpTocItem,
+} from "./types";
 
 const catalog = catalogJson as HelpCatalog;
 
@@ -26,6 +32,48 @@ export function getHelpArticleMeta(slug: string) {
   return catalog.articles.find((article) => article.slug === slug);
 }
 
+export function getSectionArticles(sectionId: string): HelpArticleMeta[] {
+  return getHelpSection(sectionId)?.articles ?? [];
+}
+
+/** Featured “Start here” topics for Help home — must exist in catalog. */
+export const HELP_START_HERE_SLUGS = [
+  "getting-started/creating-your-account",
+  "getting-started/navigation",
+  "scheduling/weekly-schedule",
+  "billing/invoices",
+  "billing/insights",
+] as const;
+
+export function getHelpStartHere(): HelpArticleMeta[] {
+  return HELP_START_HERE_SLUGS.map((slug) => getHelpArticleMeta(slug)).filter(
+    (article): article is NonNullable<typeof article> => Boolean(article),
+  );
+}
+
+function extractToc(markdown: string): HelpTocItem[] {
+  const toc: HelpTocItem[] = [];
+  const seen = new Set<string>();
+  for (const line of markdown.split("\n")) {
+    const match = line.match(/^##\s+(.+)$/);
+    if (!match) continue;
+    const label = match[1].replace(/[#*_`]/g, "").trim();
+    if (!label || /^overview$/i.test(label) || /^next steps$/i.test(label)) {
+      continue;
+    }
+    const id = label
+      .toLowerCase()
+      .replace(/[^a-z0-9\s-]/g, "")
+      .trim()
+      .replace(/\s+/g, "-")
+      .replace(/-+/g, "-");
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    toc.push({ id, label });
+  }
+  return toc;
+}
+
 export function loadHelpArticle(slug: string): HelpArticle | null {
   const meta = getHelpArticleMeta(slug);
   if (!meta) return null;
@@ -40,6 +88,7 @@ export function loadHelpArticle(slug: string): HelpArticle | null {
   markdown = markdown.replace(/^>\s+.+\n+/, "");
   const section = getHelpSection(meta.section);
   const html = markdownToHtml(markdown);
+  const toc = extractToc(markdown);
 
   return {
     slug: meta.slug,
@@ -49,6 +98,7 @@ export function loadHelpArticle(slug: string): HelpArticle | null {
     sectionLabel: section?.label ?? meta.section,
     markdown,
     html,
+    toc,
   };
 }
 

@@ -422,7 +422,7 @@
     {
       "id": "billing",
       "label": "Billing & money",
-      "blurb": "Invoices, payments, reports, Stripe, tips, and reviews.",
+      "blurb": "Invoices, payments, Insights, reports, Stripe, tips, and reviews.",
       "articles": [
         {
           "slug": "billing/how-billing-works",
@@ -468,6 +468,11 @@
           "slug": "billing/business-reports",
           "title": "Business reports",
           "description": "See what came in, how many jobs you did, and how it compares with the period before"
+        },
+        {
+          "slug": "billing/insights",
+          "title": "Insights",
+          "description": "Shop pulse for the week or month — completions, invoiced, AR, attention lists, and drill-through"
         },
         {
           "slug": "billing/payment-terms",
@@ -1105,6 +1110,13 @@
       "title": "Business reports",
       "description": "See what came in, how many jobs you did, and how it compares with the period before",
       "path": "content/help/billing/business-reports.md"
+    },
+    {
+      "slug": "billing/insights",
+      "section": "billing",
+      "title": "Insights",
+      "description": "Shop pulse for the week or month — completions, invoiced, AR, attention lists, and drill-through",
+      "path": "content/help/billing/insights.md"
     },
     {
       "slug": "billing/payment-terms",

@@ -2,6 +2,25 @@ import { marked, type Tokens } from "marked";
 
 const renderer = new marked.Renderer();
 
+function slugifyHeading(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/<[^>]+>/g, "")
+    .replace(/&[a-z]+;/gi, " ")
+    .replace(/[^a-z0-9\s-]/g, "")
+    .trim()
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-");
+}
+
+renderer.heading = function heading({ tokens, depth }: Tokens.Heading) {
+  const text = this.parser.parseInline(tokens);
+  const plain = text.replace(/<[^>]+>/g, "");
+  const id = slugifyHeading(plain);
+  const idAttr = id ? ` id="${escapeAttr(id)}"` : "";
+  return `<h${depth}${idAttr}>${text}</h${depth}>\n`;
+};
+
 renderer.link = ({ href, title, text }: Tokens.Link) => {
   const safeHref = href ?? "#";
   const titleAttr = title ? ` title="${escapeAttr(title)}"` : "";

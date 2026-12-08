@@ -146,6 +146,11 @@ export function InsightsPage() {
     ? snapshot.techUtilization.filter((row) => row.thin).slice(0, 4)
     : [];
 
+  const quietPeriod =
+    snapshot != null &&
+    snapshot.jobsCompleted.value === 0 &&
+    snapshot.invoicedCents.value === 0;
+
   return (
     <div className="profile-page settings-page insights-page">
       <header className="page-hero insights-hero">
@@ -188,6 +193,27 @@ export function InsightsPage() {
             </span>
           </p>
 
+          {quietPeriod ? (
+            <div className="insights-quiet" role="status">
+              <p className="insights-quiet-title">Quiet period so far</p>
+              <p className="insights-quiet-copy">
+                No completions or invoices issued in this window yet. The board
+                and open AR below still show what needs a look.
+              </p>
+              <div className="insights-quiet-actions">
+                <Link href={snapshot.drill.board} className="insights-inline-link">
+                  Open board jobs
+                </Link>
+                <Link href={snapshot.drill.ar} className="insights-inline-link">
+                  Open unpaid
+                </Link>
+                <Link href="/schedule?view=day" className="insights-inline-link">
+                  Day board
+                </Link>
+              </div>
+            </div>
+          ) : null}
+
           <section className="insights-composition" aria-label="Key metrics">
             <Link
               href={snapshot.drill.jobsCompleted}
@@ -202,6 +228,11 @@ export function InsightsPage() {
                 series="jobsCompleted"
                 ariaLabel="Daily jobs completed in period"
               />
+              <p className="insights-metric-hint">
+                {snapshot.jobsCompleted.value === 0
+                  ? "No visits marked done in this period"
+                  : "Done in period · tap to open filtered Jobs"}
+              </p>
               <Delta
                 tone={jobsTone}
                 label={formatDeltaCount(snapshot.jobsCompleted.delta)}
@@ -220,7 +251,11 @@ export function InsightsPage() {
                 series="invoicedCents"
                 ariaLabel="Daily invoiced amount in period"
               />
-              <p className="insights-metric-hint">Issued in period · tax in</p>
+              <p className="insights-metric-hint">
+                {snapshot.invoicedCents.value === 0
+                  ? "No invoices issued in this period"
+                  : "Issued in period · tax in · tap to filter"}
+              </p>
               <Delta
                 tone={invoicedTone}
                 label={formatDeltaMoney(snapshot.invoicedCents.delta)}
@@ -236,8 +271,8 @@ export function InsightsPage() {
               </p>
               <p className="insights-metric-hint">
                 {snapshot.outstandingArCount === 0
-                  ? "No open invoices"
-                  : `${snapshot.outstandingArCount} unpaid · now`}
+                  ? "No open invoices right now"
+                  : `${snapshot.outstandingArCount} unpaid · point-in-time, not period`}
               </p>
               <span className="insights-inline-link">Open unpaid</span>
             </Link>
@@ -248,39 +283,70 @@ export function InsightsPage() {
               <div>
                 <p className="insights-metric-label">Board this {kind}</p>
                 <p className="insights-board-total">
-                  {snapshot.board.total} visits on the calendar
+                  {snapshot.board.total === 0
+                    ? "No visits dated in this period"
+                    : `${snapshot.board.total} visits on the calendar`}
                 </p>
               </div>
               <Link href={snapshot.drill.board} className="insights-inline-link">
                 Open jobs
               </Link>
             </div>
-            <div className="insights-board-bars" aria-hidden={snapshot.board.total === 0}>
-              {(
-                [
-                  ["done", snapshot.board.done, "Done"],
-                  ["live", snapshot.board.live, "Live"],
-                  ["scheduled", snapshot.board.scheduled, "Scheduled"],
-                ] as const
-              ).map(([key, count, label]) => {
-                const pct =
-                  snapshot.board.total > 0
-                    ? Math.round((count / snapshot.board.total) * 100)
-                    : 0;
-                return (
-                  <div key={key} className="insights-board-row">
-                    <span>{label}</span>
-                    <span className="insights-board-track">
-                      <span
-                        className={`insights-board-fill insights-board-fill-${key}`}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </span>
-                    <span className="insights-board-count">{count}</span>
-                  </div>
-                );
-              })}
-            </div>
+            {snapshot.board.total === 0 ? (
+              <div className="insights-board-empty">
+                <p>
+                  Nothing scheduled in this window yet. Jump to the day board to
+                  place work, or widen to the month.
+                </p>
+                <div className="insights-quiet-actions">
+                  <Link href="/schedule?view=day" className="insights-inline-link">
+                    Day board
+                  </Link>
+                  {kind === "week" ? (
+                    <button
+                      type="button"
+                      className="insights-inline-link insights-inline-btn"
+                      onClick={() => setKind("month")}
+                    >
+                      Switch to month
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            ) : (
+              <div className="insights-board-bars">
+                {(
+                  [
+                    ["done", snapshot.board.done, "Done", snapshot.drill.boardDone],
+                    ["live", snapshot.board.live, "Live", snapshot.drill.boardLive],
+                    [
+                      "scheduled",
+                      snapshot.board.scheduled,
+                      "Scheduled",
+                      snapshot.drill.boardScheduled,
+                    ],
+                  ] as const
+                ).map(([key, count, label, href]) => {
+                  const pct = Math.round((count / snapshot.board.total) * 100);
+                  return (
+                    <Link
+                      key={key}
+                      href={href}
+                      className="insights-board-row insights-board-row-link"
+                    >
+                      <span>{label}</span>
+                      <span className="insights-board-track">
+                        <span
+                          className={`insights-board-fill insights-board-fill-${key}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </span>
+                      <span className="insights-board-count">{count}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
             {snapshot.board.unassigned > 0 ? (
               <p className="insights-board-note">
                 <Link href={snapshot.drill.unassigned}>
@@ -288,6 +354,8 @@ export function InsightsPage() {
                 </Link>{" "}
                 still need a crew.
               </p>
+            ) : snapshot.board.total > 0 ? (
+              <p className="insights-board-note">Every open visit has a crew.</p>
             ) : null}
           </section>
 
@@ -302,16 +370,23 @@ export function InsightsPage() {
               <ul className="insights-aging">
                 {snapshot.arAging.map((bucket) => (
                   <li key={bucket.id}>
-                    <span>{bucket.label}</span>
-                    <span>
-                      {bucket.count} · {formatInsightsMoney(bucket.cents)}
-                    </span>
+                    <Link href={bucket.href} className="insights-aging-link">
+                      <span>{bucket.label}</span>
+                      <span>
+                        {bucket.count} · {formatInsightsMoney(bucket.cents)}
+                      </span>
+                    </Link>
                   </li>
                 ))}
               </ul>
               <ul className="insights-attention-list">
                 {snapshot.attentionInvoices.length === 0 ? (
-                  <li className="insights-empty-row">No open AR right now.</li>
+                  <li className="insights-empty-row">
+                    No open AR right now.{" "}
+                    <Link href={snapshot.drill.ar} className="insights-inline-link">
+                      Browse invoices
+                    </Link>
+                  </li>
                 ) : (
                   snapshot.attentionInvoices.map((invoice) => (
                     <li key={invoice.id}>
@@ -345,7 +420,13 @@ export function InsightsPage() {
               <ul className="insights-attention-list">
                 {snapshot.attentionJobs.length === 0 ? (
                   <li className="insights-empty-row">
-                    Board looks covered for this period.
+                    Board looks covered for this period.{" "}
+                    <Link
+                      href={snapshot.drill.board}
+                      className="insights-inline-link"
+                    >
+                      Open jobs
+                    </Link>
                   </li>
                 ) : (
                   snapshot.attentionJobs.map((job) => (
@@ -370,7 +451,15 @@ export function InsightsPage() {
               <p className="insights-metric-label">Crew hours</p>
               <ul className="insights-rank">
                 {snapshot.byCrew.length === 0 ? (
-                  <li className="insights-empty-row">No timesheet hours yet.</li>
+                  <li className="insights-empty-row">
+                    No timesheet hours yet.{" "}
+                    <Link
+                      href={snapshot.drill.timesheets}
+                      className="insights-inline-link"
+                    >
+                      Timesheets
+                    </Link>
+                  </li>
                 ) : (
                   snapshot.byCrew.map((row) => (
                     <li key={row.id}>
@@ -388,7 +477,13 @@ export function InsightsPage() {
               <ul className="insights-rank">
                 {snapshot.topCustomers.length === 0 ? (
                   <li className="insights-empty-row">
-                    No invoices issued in period.
+                    No invoices issued in period.{" "}
+                    <Link
+                      href={snapshot.drill.invoiced}
+                      className="insights-inline-link"
+                    >
+                      Invoices
+                    </Link>
                   </li>
                 ) : (
                   snapshot.topCustomers.map((row) => (
@@ -407,7 +502,13 @@ export function InsightsPage() {
               <ul className="insights-rank">
                 {snapshot.topServices.length === 0 ? (
                   <li className="insights-empty-row">
-                    No completions in period.
+                    No completions in period.{" "}
+                    <Link
+                      href={snapshot.drill.jobsCompleted}
+                      className="insights-inline-link"
+                    >
+                      Jobs
+                    </Link>
                   </li>
                 ) : (
                   snapshot.topServices.map((row) => (
@@ -516,7 +617,12 @@ export function InsightsPage() {
       <p className="insights-trust">
         Numbers come from jobs, invoices, and timesheets already in Jobsflow —
         mock payment rails count as paid when recorded. Not a bank balance or
-        live payroll export.
+        live payroll export.{" "}
+        {snapshot ? (
+          <Link href={snapshot.drill.help} className="insights-inline-link">
+            How Insights works
+          </Link>
+        ) : null}
       </p>
     </div>
   );
