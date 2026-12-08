@@ -86,6 +86,7 @@ export type InsightsArBucket = {
   label: string;
   count: number;
   cents: number;
+  href: string;
 };
 
 export type InsightsAttentionInvoice = {
@@ -151,9 +152,13 @@ export type InsightsSnapshot = {
     invoiced: string;
     ar: string;
     board: string;
+    boardDone: string;
+    boardLive: string;
+    boardScheduled: string;
     unassigned: string;
     timesheets: string;
     margins: string;
+    help: string;
   };
 };
 
@@ -609,11 +614,36 @@ function arAgingBuckets(
   invoices: Invoice[],
   asOf: string,
 ): InsightsArBucket[] {
+  const unpaidHref = "/invoices?status=unpaid";
   const buckets: Record<InsightsArBucket["id"], InsightsArBucket> = {
-    current: { id: "current", label: "Due today / future", count: 0, cents: 0 },
-    d1_7: { id: "d1_7", label: "1–7 days past", count: 0, cents: 0 },
-    d8_30: { id: "d8_30", label: "8–30 days past", count: 0, cents: 0 },
-    d31: { id: "d31", label: "31+ days past", count: 0, cents: 0 },
+    current: {
+      id: "current",
+      label: "Due today / future",
+      count: 0,
+      cents: 0,
+      href: unpaidHref,
+    },
+    d1_7: {
+      id: "d1_7",
+      label: "1–7 days past",
+      count: 0,
+      cents: 0,
+      href: "/invoices?status=overdue",
+    },
+    d8_30: {
+      id: "d8_30",
+      label: "8–30 days past",
+      count: 0,
+      cents: 0,
+      href: "/invoices?status=overdue",
+    },
+    d31: {
+      id: "d31",
+      label: "31+ days past",
+      count: 0,
+      cents: 0,
+      href: "/invoices?status=overdue",
+    },
   };
   for (const inv of invoices) {
     if (inv.status !== "sent" && inv.status !== "overdue") continue;
@@ -790,9 +820,13 @@ export function computeInsightsSnapshot(
       invoiced: `/invoices?from=${period.start}&to=${period.end}`,
       ar: `/invoices?status=unpaid`,
       board: `/jobs?from=${period.start}&to=${period.end}`,
+      boardDone: `/jobs?from=${period.start}&to=${period.end}&status=done`,
+      boardLive: `/jobs?from=${period.start}&to=${period.end}&status=en_route,in_progress,paused`,
+      boardScheduled: `/jobs?from=${period.start}&to=${period.end}&status=scheduled`,
       unassigned: `/jobs?from=${period.start}&to=${period.end}&unassigned=1`,
       timesheets: `/timesheets`,
       margins: `/timesheets?tab=jobs`,
+      help: `/help/billing/insights`,
     },
   };
 }
