@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useDeferredValue, useMemo, useState } from "react";
-import type { HelpSection } from "@/lib/help/types";
+import type { HelpArticleMeta, HelpSection } from "@/lib/help/types";
 
 type FlatArticle = {
   slug: string;
@@ -12,7 +12,13 @@ type FlatArticle = {
   sectionLabel: string;
 };
 
-export function HelpHome({ sections }: { sections: HelpSection[] }) {
+export function HelpHome({
+  sections,
+  startHere,
+}: {
+  sections: HelpSection[];
+  startHere: HelpArticleMeta[];
+}) {
   const [query, setQuery] = useState("");
   const deferred = useDeferredValue(query);
 
@@ -40,6 +46,7 @@ export function HelpHome({ sections }: { sections: HelpSection[] }) {
   }, [deferred, flat]);
 
   const total = flat.length;
+  const searching = Boolean(deferred.trim());
 
   return (
     <div className="help-page">
@@ -47,7 +54,7 @@ export function HelpHome({ sections }: { sections: HelpSection[] }) {
         <p className="help-kicker">Help</p>
         <h1 className="help-title">Jobsflow Help</h1>
         <p className="help-lede">
-          Full field-service guide — {total} articles across getting started,
+          Field-service guide — {total} articles across getting started,
           customers, scheduling, visits, team, billing, and support.
         </p>
         <label className="help-search">
@@ -60,6 +67,15 @@ export function HelpHome({ sections }: { sections: HelpSection[] }) {
             autoComplete="off"
           />
         </label>
+        {!searching && sections.length > 0 ? (
+          <nav className="help-jump" aria-label="Help sections">
+            {sections.map((section) => (
+              <a key={section.id} href={`#${section.id}`} className="help-jump-link">
+                {section.label}
+              </a>
+            ))}
+          </nav>
+        ) : null}
       </header>
 
       {filtered ? (
@@ -68,37 +84,55 @@ export function HelpHome({ sections }: { sections: HelpSection[] }) {
             {filtered.length} result{filtered.length === 1 ? "" : "s"} for “
             {deferred.trim()}”
           </p>
-          <ul className="help-article-list">
-            {filtered.map((article) => (
-              <li key={article.slug}>
-                <Link href={`/help/${article.slug}`} className="help-article-link">
-                  <span className="help-article-section">{article.sectionLabel}</span>
-                  <span className="help-article-title">{article.title}</span>
-                  <span className="help-article-desc">{article.description}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          {filtered.length === 0 ? (
+            <div className="help-empty">
+              <p className="help-empty-title">No articles match that search.</p>
+              <p className="help-empty-copy">
+                Try a shorter word, or clear search and jump a section below.
+              </p>
+              <button
+                type="button"
+                className="help-empty-clear"
+                onClick={() => setQuery("")}
+              >
+                Clear search
+              </button>
+            </div>
+          ) : (
+            <ul className="help-article-list">
+              {filtered.map((article) => (
+                <li key={article.slug}>
+                  <Link
+                    href={`/help/${article.slug}`}
+                    className="help-article-link"
+                  >
+                    <span className="help-article-section">
+                      {article.sectionLabel}
+                    </span>
+                    <span className="help-article-title">{article.title}</span>
+                    <span className="help-article-desc">
+                      {article.description}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       ) : (
-        <div className="help-sections">
-          {sections.map((section, index) => (
-            <section
-              key={section.id}
-              id={section.id}
-              className="help-section"
-              style={{ ["--help-i" as string]: String(index) }}
-            >
+        <>
+          {startHere.length > 0 ? (
+            <section className="help-start" aria-label="Start here">
               <div className="help-section-head">
-                <h2>{section.label}</h2>
-                <p>{section.blurb}</p>
+                <h2>Start here</h2>
+                <p>Common Jobsflow topics — open one, or browse by section.</p>
               </div>
-              <ul className="help-article-list">
-                {section.articles.map((article) => (
+              <ul className="help-start-list">
+                {startHere.map((article) => (
                   <li key={article.slug}>
                     <Link
                       href={`/help/${article.slug}`}
-                      className="help-article-link"
+                      className="help-start-link"
                     >
                       <span className="help-article-title">{article.title}</span>
                       <span className="help-article-desc">
@@ -109,8 +143,39 @@ export function HelpHome({ sections }: { sections: HelpSection[] }) {
                 ))}
               </ul>
             </section>
-          ))}
-        </div>
+          ) : null}
+
+          <div className="help-sections">
+            {sections.map((section, index) => (
+              <section
+                key={section.id}
+                id={section.id}
+                className="help-section"
+                style={{ ["--help-i" as string]: String(index) }}
+              >
+                <div className="help-section-head">
+                  <h2>{section.label}</h2>
+                  <p>{section.blurb}</p>
+                </div>
+                <ul className="help-article-list">
+                  {section.articles.map((article) => (
+                    <li key={article.slug}>
+                      <Link
+                        href={`/help/${article.slug}`}
+                        className="help-article-link"
+                      >
+                        <span className="help-article-title">{article.title}</span>
+                        <span className="help-article-desc">
+                          {article.description}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        </>
       )}
     </div>
   );

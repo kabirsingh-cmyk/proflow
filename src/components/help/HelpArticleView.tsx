@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { HelpMarkdown } from "@/components/help/HelpMarkdown";
-import type { HelpArticle } from "@/lib/help/types";
+import type { HelpArticle, HelpArticleMeta, HelpTocItem } from "@/lib/help/types";
 
 type Neighbor = {
   slug: string;
@@ -11,11 +11,16 @@ export function HelpArticleView({
   article,
   prev,
   next,
+  siblings,
 }: {
   article: HelpArticle;
   prev: Neighbor;
   next: Neighbor;
+  siblings: HelpArticleMeta[];
 }) {
+  const otherSiblings = siblings.filter((item) => item.slug !== article.slug);
+  const toc = article.toc;
+
   return (
     <article className="help-page help-article-page">
       <nav className="help-breadcrumb" aria-label="Breadcrumb">
@@ -32,7 +37,40 @@ export function HelpArticleView({
         <p className="help-lede">{article.description}</p>
       </header>
 
-      <HelpMarkdown html={article.html} />
+      <div className="help-article-layout">
+        {toc.length > 0 || otherSiblings.length > 0 ? (
+          <aside className="help-aside" aria-label="Article navigation">
+            {toc.length > 0 ? (
+              <nav className="help-toc" aria-label="On this page">
+                <p className="help-aside-label">On this page</p>
+                <ol>
+                  {toc.map((item: HelpTocItem) => (
+                    <li key={item.id}>
+                      <a href={`#${item.id}`}>{item.label}</a>
+                    </li>
+                  ))}
+                </ol>
+              </nav>
+            ) : null}
+            {otherSiblings.length > 0 ? (
+              <nav className="help-siblings" aria-label="More in this section">
+                <p className="help-aside-label">In {article.sectionLabel}</p>
+                <ul>
+                  {otherSiblings.map((item) => (
+                    <li key={item.slug}>
+                      <Link href={`/help/${item.slug}`}>{item.title}</Link>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            ) : null}
+          </aside>
+        ) : null}
+
+        <div className="help-article-main">
+          <HelpMarkdown html={article.html} />
+        </div>
+      </div>
 
       <nav className="help-pager" aria-label="Article pager">
         {prev ? (

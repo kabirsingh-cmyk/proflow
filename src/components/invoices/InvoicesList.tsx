@@ -8,7 +8,7 @@ import {
   useSyncExternalStore,
   useTransition,
 } from "react";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCan } from "@/components/auth/RoleGate";
 import {
   displayName,
@@ -74,6 +74,8 @@ function parseInvoiceFilters(raw: string | null): InvoiceStatusFilter[] {
 
 export function InvoicesList() {
   const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const invoiceState = useSyncExternalStore(
     subscribeInvoices,
     getInvoicesSnapshot,
@@ -245,6 +247,33 @@ export function InvoicesList() {
     });
   }
 
+  const insightsFilterActive =
+    Boolean(issueFrom) ||
+    Boolean(issueTo) ||
+    Boolean(customerFilter) ||
+    Boolean(searchParams.get("status"));
+
+  const customerFilterName = customerFilter
+    ? customerById.get(customerFilter)
+      ? displayName(customerById.get(customerFilter)!)
+      : customerFilter
+    : null;
+
+  const insightsFilterSummary = [
+    issueFrom || issueTo
+      ? `issued ${issueFrom || "…"}${issueTo ? ` → ${issueTo}` : ""}`
+      : null,
+    filters.length ? `status ${filters.join(", ")}` : null,
+    customerFilterName ? `customer ${customerFilterName}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  function clearInsightsFilters() {
+    setFilters([]);
+    router.replace(pathname);
+  }
+
   return (
     <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
       {toast ? <div className="toast">{toast}</div> : null}
@@ -269,6 +298,30 @@ export function InvoicesList() {
           </Link>
         </div>
       </section>
+
+      {insightsFilterActive ? (
+        <div className="insights-filter-banner" role="status">
+          <div>
+            <p className="insights-filter-kicker">From Insights</p>
+            <p className="insights-filter-copy">
+              Showing filtered invoices
+              {insightsFilterSummary ? ` · ${insightsFilterSummary}` : ""}.
+            </p>
+          </div>
+          <div className="insights-filter-actions">
+            <Link href="/insights" className="text-link">
+              Back to Insights
+            </Link>
+            <button
+              type="button"
+              className="btn btn-ghost btn-tiny"
+              onClick={clearInsightsFilters}
+            >
+              Clear filters
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {readySummary.draftCount > 0 ? (
         <Link

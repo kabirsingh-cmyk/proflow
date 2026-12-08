@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCan } from "@/components/auth/RoleGate";
 import {
   displayName,
@@ -69,6 +69,8 @@ function parseStatusFilters(raw: string | null): ScheduleFilter[] {
 
 export function JobsList() {
   const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const schedule = useSyncExternalStore(
     subscribeSchedule,
     getScheduleSnapshot,
@@ -143,9 +145,9 @@ export function JobsList() {
   ]);
 
   const summary = useMemo(() => {
-    const active = schedule.jobs.filter(
-      (job) => job.kind !== "stop" && !isGhostStatus(job.status),
-    );
+    // Match chips to the filtered result set so Insights drills don't
+    // show board-wide totals above a narrower list.
+    const active = rows.filter((job) => !isGhostStatus(job.status));
     const byStatus = (status: JobStatus) =>
       active.filter((job) => job.status === status).length;
     return {
@@ -156,7 +158,7 @@ export function JobsList() {
       done: byStatus("done"),
       today: active.filter((job) => job.date === todayIsoDate()).length,
     };
-  }, [schedule.jobs]);
+  }, [rows]);
 
   function toggleFilter(value: ScheduleFilter) {
     setFilters((current) =>
@@ -164,6 +166,41 @@ export function JobsList() {
         ? current.filter((item) => item !== value)
         : [...current, value],
     );
+  }
+
+  const insightsFilterActive =
+    Boolean(searchParams.get("from")) ||
+    Boolean(searchParams.get("to")) ||
+    Boolean(searchParams.get("status")) ||
+    searchParams.get("unassigned") === "1" ||
+    Boolean(searchParams.get("crew"));
+
+  const insightsFilterSummary = [
+    dateFrom || dateTo
+      ? `dates ${dateFrom || "…"}${dateTo ? ` → ${dateTo}` : ""}`
+      : null,
+    filters.length
+      ? filters
+          .map(
+            (value) =>
+              STATUS_FILTERS.find((option) => option.value === value)?.label ??
+              value,
+          )
+          .join(", ")
+      : null,
+    crewId
+      ? `crew ${team.crews.find((crew) => crew.id === crewId)?.name ?? crewId}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  function clearInsightsFilters() {
+    setFilters([]);
+    setCrewId("");
+    setDateFrom("");
+    setDateTo("");
+    router.replace(pathname);
   }
 
   return (
@@ -190,6 +227,30 @@ export function JobsList() {
           )}
         </div>
       </section>
+
+      {insightsFilterActive ? (
+        <div className="insights-filter-banner" role="status">
+          <div>
+            <p className="insights-filter-kicker">From Insights</p>
+            <p className="insights-filter-copy">
+              Showing filtered jobs
+              {insightsFilterSummary ? ` · ${insightsFilterSummary}` : ""}.
+            </p>
+          </div>
+          <div className="insights-filter-actions">
+            <Link href="/insights" className="text-link">
+              Back to Insights
+            </Link>
+            <button
+              type="button"
+              className="btn btn-ghost btn-tiny"
+              onClick={clearInsightsFilters}
+            >
+              Clear filters
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <div className="status-row schedule-summary">
         <span>

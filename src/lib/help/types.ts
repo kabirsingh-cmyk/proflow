@@ -21,9 +21,15 @@ export type HelpCatalog = {
   >;
 };
 
+export type HelpTocItem = {
+  id: string;
+  label: string;
+};
+
 export type HelpArticle = HelpArticleMeta & {
   section: string;
   sectionLabel: string;
   markdown: string;
   html: string;
+  toc: HelpTocItem[];
 };
