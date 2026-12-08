@@ -1494,6 +1494,10 @@ export function JobDetail({ jobId }: Props) {
                 assigneeId={job.assigneeId}
                 value={partsDraft}
                 onChange={setPartsDraft}
+                jobTitle={job.title}
+                jobService={job.service}
+                jobNotes={job.notes}
+                jobInternalNotes={job.internalNotes}
               />
             ) : null}
 

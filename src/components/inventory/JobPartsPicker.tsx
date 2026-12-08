@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import {
   formatMoney,
   getInventorySnapshot,
@@ -12,6 +12,7 @@ import {
   warehouseLocation,
   type ConsumePartLine,
 } from "@/lib/inventory";
+import { suggestPartsForJob } from "@/lib/inventory-suggestions";
 import { SkuScanField } from "@/components/inventory/SkuScanField";
 
 export type JobPartsDraft = {
@@ -23,19 +24,33 @@ type Props = {
   assigneeId: string | null;
   value: JobPartsDraft;
   onChange: (next: JobPartsDraft) => void;
+  /** Soft part suggestions from job text — optional accept only. */
+  jobTitle?: string;
+  jobService?: string;
+  jobNotes?: string;
+  jobInternalNotes?: string;
 };
 
 export function emptyPartsDraft(locationId = ""): JobPartsDraft {
   return { locationId, lines: [] };
 }
 
-export function JobPartsPicker({ assigneeId, value, onChange }: Props) {
+export function JobPartsPicker({
+  assigneeId,
+  value,
+  onChange,
+  jobTitle,
+  jobService,
+  jobNotes,
+  jobInternalNotes,
+}: Props) {
   const state = useSyncExternalStore(
     subscribeInventory,
     getInventorySnapshot,
     getServerInventorySnapshot,
   );
   const [query, setQuery] = useState("");
+  const [dismissed, setDismissed] = useState<Set<string>>(() => new Set());
 
   const truck = truckForMember(state, assigneeId);
   const warehouse = warehouseLocation(state);
@@ -47,11 +62,28 @@ export function JobPartsPicker({ assigneeId, value, onChange }: Props) {
     ? state.items.filter((i) => i.active).slice(0, 8)
     : searchItems(state, query).slice(0, 12);
 
+  const suggestions = useMemo(
+    () =>
+      suggestPartsForJob(state, {
+        title: jobTitle,
+        service: jobService,
+        notes: jobNotes,
+        internalNotes: jobInternalNotes,
+        limit: 5,
+      }),
+    [state, jobTitle, jobService, jobNotes, jobInternalNotes],
+  );
+
+  const visibleSuggestions = suggestions.filter(
+    (s) =>
+      !dismissed.has(s.id) && !value.lines.some((l) => l.itemId === s.itemId),
+  );
+
   function setLocation(nextId: string) {
     onChange({ ...value, locationId: nextId });
   }
 
-  function addItem(itemId: string) {
+  function addItem(itemId: string, qty = 1) {
     if (value.lines.some((l) => l.itemId === itemId)) return;
     onChange({
       locationId,
@@ -60,7 +92,7 @@ export function JobPartsPicker({ assigneeId, value, onChange }: Props) {
         {
           key: `${itemId}-${Date.now()}`,
           itemId,
-          qty: 1,
+          qty,
           shortageReason: "",
         },
       ],
@@ -114,6 +146,44 @@ export function JobPartsPicker({ assigneeId, value, onChange }: Props) {
             ))}
         </select>
       </label>
+
+      {visibleSuggestions.length ? (
+        <div className="job-parts-suggest" aria-label="Part suggestions">
+          <p className="section-kicker">Soft AI · optional</p>
+          <p className="field-hint">
+            Suggested from this visit&apos;s title and notes — Accept adds a
+            draft line only.
+          </p>
+          <ul className="job-parts-suggest-list">
+            {visibleSuggestions.map((s) => (
+              <li key={s.id} className="job-parts-suggest-row">
+                <div>
+                  <strong>{s.sku}</strong> {s.itemName}
+                  <p className="field-hint">{s.reason}</p>
+                </div>
+                <div className="job-parts-suggest-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-tiny"
+                    onClick={() => addItem(s.itemId, s.qty)}
+                  >
+                    Accept
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-tiny"
+                    onClick={() =>
+                      setDismissed((prev) => new Set(prev).add(s.id))
+                    }
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       <SkuScanField
         label="Find part on truck / catalog"
