@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
+import { useSearchParams } from "next/navigation";
 import { useCan } from "@/components/auth/RoleGate";
 import {
   displayName,
@@ -55,7 +56,19 @@ const STATUS_FILTERS: { value: ScheduleFilter; label: string }[] = [
   { value: "time_and_materials", label: "T&M" },
 ];
 
+function parseStatusFilters(raw: string | null): ScheduleFilter[] {
+  if (!raw) return [];
+  const allowed = new Set(STATUS_FILTERS.map((option) => option.value));
+  return raw
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part): part is ScheduleFilter =>
+      allowed.has(part as ScheduleFilter),
+    );
+}
+
 export function JobsList() {
+  const searchParams = useSearchParams();
   const schedule = useSyncExternalStore(
     subscribeSchedule,
     getScheduleSnapshot,
@@ -78,11 +91,19 @@ export function JobsList() {
   );
   const canCreateJobs = useCan("action.createJobs");
 
+  const initialStatus = parseStatusFilters(searchParams.get("status"));
+  const initialUnassigned = searchParams.get("unassigned") === "1";
   const [query, setQuery] = useState("");
-  const [filters, setFilters] = useState<ScheduleFilter[]>([]);
-  const [crewId, setCrewId] = useState("");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
+  const [filters, setFilters] = useState<ScheduleFilter[]>(() => {
+    const next = [...initialStatus];
+    if (initialUnassigned && !next.includes("unassigned")) {
+      next.push("unassigned");
+    }
+    return next;
+  });
+  const [crewId, setCrewId] = useState(searchParams.get("crew") ?? "");
+  const [dateFrom, setDateFrom] = useState(searchParams.get("from") ?? "");
+  const [dateTo, setDateTo] = useState(searchParams.get("to") ?? "");
   const [showGhosts, setShowGhosts] = useState(false);
 
   const customerById = useMemo(

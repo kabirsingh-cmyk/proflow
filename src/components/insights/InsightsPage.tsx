@@ -9,8 +9,10 @@ import {
   formatDeltaMoney,
   formatDeltaPoints,
   formatInsightsMoney,
+  sparklinePoints,
   type InsightsPeriodKind,
   type InsightsSnapshot,
+  type InsightsSparkPoint,
 } from "@/lib/insights";
 import {
   ensureTimesheetsHydrated,
@@ -35,44 +37,48 @@ function Delta({
   );
 }
 
-function MetricBlock({
-  label,
-  value,
-  hint,
-  delta,
-  tone,
-  href,
+function Sparkline({
+  points,
+  series,
+  ariaLabel,
 }: {
-  label: string;
-  value: string;
-  hint?: string;
-  delta: string;
-  tone: "up" | "down" | "flat";
-  href?: string;
+  points: InsightsSparkPoint[];
+  series: "jobsCompleted" | "invoicedCents";
+  ariaLabel: string;
 }) {
-  const body = (
-    <>
-      <p className="insights-metric-label">{label}</p>
-      <p className="insights-metric-value">{value}</p>
-      {hint ? <p className="insights-metric-hint">{hint}</p> : null}
-      <Delta tone={tone} label={delta} />
-    </>
+  const values = points.map((point) => point[series]);
+  const poly = sparklinePoints(values);
+  const empty = values.every((value) => value === 0);
+  return (
+    <svg
+      className={`insights-spark${empty ? " is-empty" : ""}`}
+      viewBox="0 0 100 28"
+      preserveAspectRatio="none"
+      role="img"
+      aria-label={ariaLabel}
+    >
+      <polyline
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        points={poly || "0,26 100,26"}
+      />
+    </svg>
   );
-  if (href) {
-    return (
-      <Link href={href} className="insights-metric insights-metric-link">
-        {body}
-      </Link>
-    );
-  }
-  return <div className="insights-metric">{body}</div>;
 }
 
 function headlineFor(snapshot: InsightsSnapshot): string {
   const jobs = snapshot.jobsCompleted.value;
   const invoiced = snapshot.invoicedCents.value;
+  const attention =
+    snapshot.attentionInvoices.length + snapshot.attentionJobs.length;
+  if (attention > 0 && (jobs > 0 || invoiced > 0)) {
+    return `${jobs} done · ${formatInsightsMoney(invoiced)} invoiced · ${attention} need a look.`;
+  }
   if (jobs === 0 && invoiced === 0) {
-    return "Quiet period — nothing completed or invoiced yet.";
+    return "Quiet on completions — watch the board and open AR below.";
   }
   if (snapshot.outstandingArCents > 0 && jobs > 0) {
     return `${jobs} jobs done · ${formatInsightsMoney(invoiced)} invoiced · AR still open.`;
@@ -81,6 +87,17 @@ function headlineFor(snapshot: InsightsSnapshot): string {
     return `${jobs} jobs completed · ${formatInsightsMoney(invoiced)} on the books.`;
   }
   return `${formatInsightsMoney(invoiced)} invoiced this ${snapshot.period.kind}.`;
+}
+
+function reasonLabel(reason: "unassigned" | "live" | "high_priority"): string {
+  switch (reason) {
+    case "unassigned":
+      return "Unassigned";
+    case "live":
+      return "Live now";
+    case "high_priority":
+      return "High priority";
+  }
 }
 
 export function InsightsPage() {
@@ -125,6 +142,10 @@ export function InsightsPage() {
     ? deltaTone(snapshot.utilizationPct.delta.absolute)
     : "flat";
 
+  const thinTechs = snapshot
+    ? snapshot.techUtilization.filter((row) => row.thin).slice(0, 4)
+    : [];
+
   return (
     <div className="profile-page settings-page insights-page">
       <header className="page-hero insights-hero">
@@ -168,22 +189,47 @@ export function InsightsPage() {
           </p>
 
           <section className="insights-composition" aria-label="Key metrics">
-            <MetricBlock
-              label="Jobs completed"
-              value={String(snapshot.jobsCompleted.value)}
-              delta={formatDeltaCount(snapshot.jobsCompleted.delta)}
-              tone={jobsTone}
-              href="/jobs"
-            />
-            <MetricBlock
-              label="Invoiced"
-              value={formatInsightsMoney(snapshot.invoicedCents.value)}
-              hint="Issued in period · includes tax"
-              delta={formatDeltaMoney(snapshot.invoicedCents.delta)}
-              tone={invoicedTone}
-              href="/invoices"
-            />
-            <div className="insights-metric insights-metric-ar">
+            <Link
+              href={snapshot.drill.jobsCompleted}
+              className="insights-metric insights-metric-link"
+            >
+              <p className="insights-metric-label">Jobs completed</p>
+              <p className="insights-metric-value">
+                {snapshot.jobsCompleted.value}
+              </p>
+              <Sparkline
+                points={snapshot.sparkline}
+                series="jobsCompleted"
+                ariaLabel="Daily jobs completed in period"
+              />
+              <Delta
+                tone={jobsTone}
+                label={formatDeltaCount(snapshot.jobsCompleted.delta)}
+              />
+            </Link>
+            <Link
+              href={snapshot.drill.invoiced}
+              className="insights-metric insights-metric-link"
+            >
+              <p className="insights-metric-label">Invoiced</p>
+              <p className="insights-metric-value">
+                {formatInsightsMoney(snapshot.invoicedCents.value)}
+              </p>
+              <Sparkline
+                points={snapshot.sparkline}
+                series="invoicedCents"
+                ariaLabel="Daily invoiced amount in period"
+              />
+              <p className="insights-metric-hint">Issued in period · tax in</p>
+              <Delta
+                tone={invoicedTone}
+                label={formatDeltaMoney(snapshot.invoicedCents.delta)}
+              />
+            </Link>
+            <Link
+              href={snapshot.drill.ar}
+              className="insights-metric insights-metric-link insights-metric-ar"
+            >
               <p className="insights-metric-label">Outstanding AR</p>
               <p className="insights-metric-value">
                 {formatInsightsMoney(snapshot.outstandingArCents)}
@@ -191,11 +237,189 @@ export function InsightsPage() {
               <p className="insights-metric-hint">
                 {snapshot.outstandingArCount === 0
                   ? "No open invoices"
-                  : `${snapshot.outstandingArCount} sent / overdue · now`}
+                  : `${snapshot.outstandingArCount} unpaid · now`}
               </p>
-              <Link href="/invoices" className="insights-inline-link">
-                Open invoices
+              <span className="insights-inline-link">Open unpaid</span>
+            </Link>
+          </section>
+
+          <section className="insights-board" aria-label="Board mix">
+            <div className="insights-board-head">
+              <div>
+                <p className="insights-metric-label">Board this {kind}</p>
+                <p className="insights-board-total">
+                  {snapshot.board.total} visits on the calendar
+                </p>
+              </div>
+              <Link href={snapshot.drill.board} className="insights-inline-link">
+                Open jobs
               </Link>
+            </div>
+            <div className="insights-board-bars" aria-hidden={snapshot.board.total === 0}>
+              {(
+                [
+                  ["done", snapshot.board.done, "Done"],
+                  ["live", snapshot.board.live, "Live"],
+                  ["scheduled", snapshot.board.scheduled, "Scheduled"],
+                ] as const
+              ).map(([key, count, label]) => {
+                const pct =
+                  snapshot.board.total > 0
+                    ? Math.round((count / snapshot.board.total) * 100)
+                    : 0;
+                return (
+                  <div key={key} className="insights-board-row">
+                    <span>{label}</span>
+                    <span className="insights-board-track">
+                      <span
+                        className={`insights-board-fill insights-board-fill-${key}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </span>
+                    <span className="insights-board-count">{count}</span>
+                  </div>
+                );
+              })}
+            </div>
+            {snapshot.board.unassigned > 0 ? (
+              <p className="insights-board-note">
+                <Link href={snapshot.drill.unassigned}>
+                  {snapshot.board.unassigned} unassigned
+                </Link>{" "}
+                still need a crew.
+              </p>
+            ) : null}
+          </section>
+
+          <section className="insights-attention" aria-label="Needs attention">
+            <div className="insights-attention-col">
+              <div className="insights-attention-head">
+                <p className="insights-metric-label">AR aging</p>
+                <Link href={snapshot.drill.ar} className="insights-inline-link">
+                  Unpaid list
+                </Link>
+              </div>
+              <ul className="insights-aging">
+                {snapshot.arAging.map((bucket) => (
+                  <li key={bucket.id}>
+                    <span>{bucket.label}</span>
+                    <span>
+                      {bucket.count} · {formatInsightsMoney(bucket.cents)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <ul className="insights-attention-list">
+                {snapshot.attentionInvoices.length === 0 ? (
+                  <li className="insights-empty-row">No open AR right now.</li>
+                ) : (
+                  snapshot.attentionInvoices.map((invoice) => (
+                    <li key={invoice.id}>
+                      <Link href={invoice.href}>
+                        <span className="insights-attention-title">
+                          {invoice.numberLabel} · {invoice.customerName}
+                        </span>
+                        <span className="insights-attention-meta">
+                          {invoice.ageDays > 0
+                            ? `${invoice.ageDays}d past due`
+                            : `Due ${invoice.dueDate}`}{" "}
+                          · {formatInsightsMoney(invoice.cents)}
+                        </span>
+                      </Link>
+                    </li>
+                  ))
+                )}
+              </ul>
+            </div>
+
+            <div className="insights-attention-col">
+              <div className="insights-attention-head">
+                <p className="insights-metric-label">Jobs to watch</p>
+                <Link
+                  href={snapshot.drill.unassigned}
+                  className="insights-inline-link"
+                >
+                  Unassigned
+                </Link>
+              </div>
+              <ul className="insights-attention-list">
+                {snapshot.attentionJobs.length === 0 ? (
+                  <li className="insights-empty-row">
+                    Board looks covered for this period.
+                  </li>
+                ) : (
+                  snapshot.attentionJobs.map((job) => (
+                    <li key={job.id}>
+                      <Link href={job.href}>
+                        <span className="insights-attention-title">
+                          {job.title}
+                        </span>
+                        <span className="insights-attention-meta">
+                          {reasonLabel(job.reason)} · {job.date}
+                        </span>
+                      </Link>
+                    </li>
+                  ))
+                )}
+              </ul>
+            </div>
+          </section>
+
+          <section className="insights-breakdowns" aria-label="Breakdowns">
+            <div>
+              <p className="insights-metric-label">Crew hours</p>
+              <ul className="insights-rank">
+                {snapshot.byCrew.length === 0 ? (
+                  <li className="insights-empty-row">No timesheet hours yet.</li>
+                ) : (
+                  snapshot.byCrew.map((row) => (
+                    <li key={row.id}>
+                      <Link href={row.href}>
+                        <span>{row.label}</span>
+                        <span>{row.value}h</span>
+                      </Link>
+                    </li>
+                  ))
+                )}
+              </ul>
+            </div>
+            <div>
+              <p className="insights-metric-label">Top customers invoiced</p>
+              <ul className="insights-rank">
+                {snapshot.topCustomers.length === 0 ? (
+                  <li className="insights-empty-row">
+                    No invoices issued in period.
+                  </li>
+                ) : (
+                  snapshot.topCustomers.map((row) => (
+                    <li key={row.id}>
+                      <Link href={row.href}>
+                        <span>{row.label}</span>
+                        <span>{formatInsightsMoney(row.value)}</span>
+                      </Link>
+                    </li>
+                  ))
+                )}
+              </ul>
+            </div>
+            <div>
+              <p className="insights-metric-label">Completed by service</p>
+              <ul className="insights-rank">
+                {snapshot.topServices.length === 0 ? (
+                  <li className="insights-empty-row">
+                    No completions in period.
+                  </li>
+                ) : (
+                  snapshot.topServices.map((row) => (
+                    <li key={row.id}>
+                      <Link href={row.href}>
+                        <span>{row.label}</span>
+                        <span>{row.value}</span>
+                      </Link>
+                    </li>
+                  ))
+                )}
+              </ul>
             </div>
           </section>
 
@@ -225,7 +449,7 @@ export function InsightsPage() {
                   />
                 ) : null}
                 <Link
-                  href="/timesheets?tab=jobs"
+                  href={snapshot.drill.margins}
                   className="insights-inline-link"
                 >
                   Job margins
@@ -255,11 +479,32 @@ export function InsightsPage() {
                   tone={utilTone}
                   label={formatDeltaPoints(snapshot.utilizationPct.delta)}
                 />
-                <Link href="/timesheets" className="insights-inline-link">
+                <Link
+                  href={snapshot.drill.timesheets}
+                  className="insights-inline-link"
+                >
                   Timesheets
                 </Link>
               </div>
             </div>
+
+            {thinTechs.length > 0 ? (
+              <div className="insights-thin">
+                <p className="insights-metric-label">Thin utilization</p>
+                <ul className="insights-rank">
+                  {thinTechs.map((tech) => (
+                    <li key={tech.id}>
+                      <Link href={tech.href}>
+                        <span>{tech.label}</span>
+                        <span>
+                          {tech.pct}% · {tech.hours}h
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
           </section>
         </>
       ) : (

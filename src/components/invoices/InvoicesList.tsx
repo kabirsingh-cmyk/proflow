@@ -1,7 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import {
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+} from "react";
+import { useSearchParams } from "next/navigation";
 import { useCan } from "@/components/auth/RoleGate";
 import {
   displayName,
@@ -53,7 +60,19 @@ const FILTER_OPTIONS: { value: InvoiceStatusFilter; label: string }[] = [
   { value: "void", label: "Void" },
 ];
 
+function parseInvoiceFilters(raw: string | null): InvoiceStatusFilter[] {
+  if (!raw) return [];
+  const allowed = new Set(FILTER_OPTIONS.map((option) => option.value));
+  return raw
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part): part is InvoiceStatusFilter =>
+      allowed.has(part as InvoiceStatusFilter),
+    );
+}
+
 export function InvoicesList() {
+  const searchParams = useSearchParams();
   const invoiceState = useSyncExternalStore(
     subscribeInvoices,
     getInvoicesSnapshot,
@@ -75,9 +94,14 @@ export function InvoicesList() {
     getServerQuickBooksMeta,
   );
   const canSend = useCan("action.invoiceMoney");
+  const issueFrom = searchParams.get("from") ?? "";
+  const issueTo = searchParams.get("to") ?? "";
+  const customerFilter = searchParams.get("customer") ?? "";
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<InvoiceSortKey>("newest");
-  const [filters, setFilters] = useState<InvoiceStatusFilter[]>([]);
+  const [filters, setFilters] = useState<InvoiceStatusFilter[]>(() =>
+    parseInvoiceFilters(searchParams.get("status")),
+  );
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -98,17 +122,34 @@ export function InvoicesList() {
     [invoiceState.invoices],
   );
 
-  const visible = useMemo(
-    () =>
-      filterInvoices(
-        invoiceState.invoices,
-        query,
-        filters,
-        sort,
-        customerState.customers,
-      ),
-    [invoiceState.invoices, query, filters, sort, customerState.customers],
-  );
+  const visible = useMemo(() => {
+    let list = filterInvoices(
+      invoiceState.invoices,
+      query,
+      filters,
+      sort,
+      customerState.customers,
+    );
+    if (issueFrom) {
+      list = list.filter((invoice) => invoice.issueDate >= issueFrom);
+    }
+    if (issueTo) {
+      list = list.filter((invoice) => invoice.issueDate <= issueTo);
+    }
+    if (customerFilter) {
+      list = list.filter((invoice) => invoice.customerId === customerFilter);
+    }
+    return list;
+  }, [
+    invoiceState.invoices,
+    query,
+    filters,
+    sort,
+    customerState.customers,
+    issueFrom,
+    issueTo,
+    customerFilter,
+  ]);
 
   const customerById = useMemo(
     () => new Map(customerState.customers.map((customer) => [customer.id, customer])),
