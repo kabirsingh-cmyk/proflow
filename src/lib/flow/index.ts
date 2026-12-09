@@ -29,6 +29,7 @@ export {
   flowEmitSeriesGenerated,
   flowEmitTimesheetCreated,
   flowEmitTimesheetStatus,
+  flowEmitBackofficeProposal,
 } from "@/lib/flow/emitters";
 
 export {

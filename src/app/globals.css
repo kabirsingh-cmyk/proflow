@@ -7832,6 +7832,78 @@ textarea.field-control {
   padding: 0.35rem 0.45rem;
 }
 
+.exception-desk {
+  margin-bottom: 1.1rem;
+  background:
+    radial-gradient(
+      110% 90% at 100% 0%,
+      color-mix(in srgb, var(--teal) 10%, transparent),
+      transparent 50%
+    ),
+    var(--panel);
+}
+
+.exception-desk-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: flex-start;
+  margin-bottom: 0.55rem;
+}
+
+.exception-desk-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.exception-desk-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.85rem;
+  align-items: flex-start;
+  padding: 0.65rem 0.75rem;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--teal) 22%, var(--line));
+  background: color-mix(in srgb, var(--panel-strong) 88%, var(--mist-deep));
+}
+
+.exception-desk-copy {
+  display: grid;
+  gap: 0.12rem;
+  min-width: 0;
+}
+
+.exception-desk-type {
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--teal);
+  font-weight: 650;
+}
+
+.exception-desk-reason {
+  margin: 0.15rem 0 0;
+  font-size: 0.86rem;
+  color: var(--ink-soft);
+}
+
+.exception-desk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.insights-desk-toast {
+  margin: -0.35rem 0 0.85rem;
+  font-size: 0.9rem;
+  color: var(--teal);
+  font-weight: 600;
+}
+
 .inventory-suggest-band {
   margin-bottom: 1rem;
   background:

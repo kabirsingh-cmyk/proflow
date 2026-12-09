@@ -1,3 +1,4 @@
+import type { BackofficeProposal } from "@/lib/backoffice/types";
 import { emitFlowEventAsync } from "@/lib/flow/bus";
 import type { FlowEventKind } from "@/lib/flow/types";
 
@@ -339,6 +340,38 @@ export function flowEmitTimesheetStatus(
       workDate: entry.workDate ?? null,
       status: entry.status ?? null,
       source: entry.source ?? null,
+    },
+  });
+}
+
+export function flowEmitBackofficeProposal(opts: {
+  kind: Extract<
+    FlowEventKind,
+    | "backoffice.proposal.created"
+    | "backoffice.proposal.confirmed"
+    | "backoffice.proposal.rejected"
+    | "backoffice.proposal.expired"
+  >;
+  proposal: BackofficeProposal;
+  summary: string;
+}): void {
+  emitFlowEventAsync({
+    kind: opts.kind,
+    entityType: "proposal",
+    entityId: opts.proposal.id,
+    summary: opts.summary,
+    source: "agent",
+    payload: {
+      proposalId: opts.proposal.id,
+      skill: opts.proposal.skill,
+      type: opts.proposal.type,
+      status: opts.proposal.status,
+      fingerprint: opts.proposal.fingerprint,
+      reason: opts.proposal.reason,
+      confidence: opts.proposal.confidence,
+      entityType: opts.proposal.entityType,
+      linkedEntityId: opts.proposal.entityId,
+      orgId: opts.proposal.orgId,
     },
   });
 }

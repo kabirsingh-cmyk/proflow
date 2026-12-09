@@ -11,7 +11,8 @@ export type FlowEntityType =
   | "assessment"
   | "customer"
   | "parts_request"
-  | "timesheet";
+  | "timesheet"
+  | "proposal";
 
 /** Named events agents / workflows subscribe to. */
 export type FlowEventKind =
@@ -38,7 +39,11 @@ export type FlowEventKind =
   | "timesheet.created"
   | "timesheet.submitted"
   | "timesheet.approved"
-  | "timesheet.locked";
+  | "timesheet.locked"
+  | "backoffice.proposal.created"
+  | "backoffice.proposal.confirmed"
+  | "backoffice.proposal.rejected"
+  | "backoffice.proposal.expired";
 
 export type FlowEventSource = "app" | "agent" | "system";
 
@@ -113,6 +118,10 @@ export const FLOW_EVENT_LABELS: Record<FlowEventKind, string> = {
   "timesheet.submitted": "Timesheet submitted",
   "timesheet.approved": "Timesheet approved",
   "timesheet.locked": "Timesheet locked",
+  "backoffice.proposal.created": "Backoffice proposal",
+  "backoffice.proposal.confirmed": "Proposal confirmed",
+  "backoffice.proposal.rejected": "Proposal rejected",
+  "backoffice.proposal.expired": "Proposal expired",
 };
 
 export const FLOW_ENTITY_LABELS: Record<FlowEntityType, string> = {
@@ -123,4 +132,5 @@ export const FLOW_ENTITY_LABELS: Record<FlowEntityType, string> = {
   customer: "Customer",
   parts_request: "Parts request",
   timesheet: "Timesheet",
+  proposal: "Proposal",
 };

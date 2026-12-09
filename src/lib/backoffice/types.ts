@@ -1,0 +1,80 @@
+/**
+ * Jobsflow Backoffice Agent — propose→confirm contract types (v1 parts-first).
+ * AI never silently mutates money/stock; office confirms via Exception desk.
+ */
+
+export type BackofficeSkill =
+  | "en_route"
+  | "parts"
+  | "quote"
+  | "invoice"
+  | "expense";
+
+export type BackofficeProposalType =
+  | "en_route.notify_propose"
+  | "parts.transfer_propose"
+  | "parts.po_hint_propose"
+  | "parts.job_pick_propose"
+  | "parts.return_visit_unlock_propose"
+  | "quote.lines_propose"
+  | "invoice.ready_propose"
+  | "invoice.followup_propose"
+  | "invoice.underbill_flag"
+  | "expense.categorize_propose"
+  | "expense.job_cost_gap_flag";
+
+export type BackofficeProposalStatus =
+  | "pending"
+  | "confirmed"
+  | "rejected"
+  | "expired"
+  | "superseded";
+
+export type PartsTransferPayload = {
+  itemId: string;
+  fromLocationId: string;
+  toLocationId: string;
+  qty: number;
+  sku: string;
+  itemName: string;
+  truckName: string;
+  warehouseQty: number;
+  truckQty: number;
+};
+
+export type BackofficeProposal = {
+  id: string;
+  orgId: string | null;
+  skill: BackofficeSkill;
+  type: BackofficeProposalType;
+  status: BackofficeProposalStatus;
+  /** Stable dedupe key within org (e.g. transfer fingerprint). */
+  fingerprint: string;
+  payload: Record<string, unknown>;
+  reason: string;
+  confidence: number;
+  sourceFlowEventId: string | null;
+  entityType: string | null;
+  entityId: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+  decidedBy: string | null;
+  decisionNote: string | null;
+};
+
+export const BACKOFFICE_PROPOSAL_TYPE_LABELS: Record<
+  BackofficeProposalType,
+  string
+> = {
+  "en_route.notify_propose": "En-route notify",
+  "parts.transfer_propose": "Parts transfer",
+  "parts.po_hint_propose": "PO / reorder hint",
+  "parts.job_pick_propose": "Job part pick",
+  "parts.return_visit_unlock_propose": "Return-visit unlock",
+  "quote.lines_propose": "Quote lines",
+  "invoice.ready_propose": "Ready to invoice",
+  "invoice.followup_propose": "Invoice follow-up",
+  "invoice.underbill_flag": "Underbill flag",
+  "expense.categorize_propose": "Expense categorize",
+  "expense.job_cost_gap_flag": "Job-cost gap",
+};
