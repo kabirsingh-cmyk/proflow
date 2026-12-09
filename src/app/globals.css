@@ -6233,6 +6233,126 @@ textarea.field-control {
   cursor: wait;
 }
 
+.onboarding-shell {
+  animation: onboarding-fade 480ms ease-out;
+}
+
+@keyframes onboarding-fade {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.onboarding-card {
+  width: min(520px, 100%);
+}
+
+.onboarding-progress {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.35rem;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.onboarding-progress li {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: center;
+  opacity: 0.45;
+  transition: opacity 220ms ease;
+}
+
+.onboarding-progress li.is-current,
+.onboarding-progress li.is-done {
+  opacity: 1;
+}
+
+.onboarding-progress-index {
+  display: grid;
+  place-items: center;
+  width: 1.55rem;
+  height: 1.55rem;
+  border-radius: 999px;
+  background: rgba(12, 31, 28, 0.08);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.onboarding-progress li.is-current .onboarding-progress-index {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.onboarding-progress li.is-done .onboarding-progress-index {
+  background: var(--teal);
+  color: #fff;
+}
+
+.onboarding-progress-label {
+  font-size: 0.68rem;
+  letter-spacing: 0.02em;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+.onboarding-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-items: center;
+}
+
+.onboarding-actions-stack {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.onboarding-actions .btn-primary,
+.onboarding-actions button.btn-primary {
+  border: 0;
+  border-radius: 999px;
+  padding: 0.75rem 1rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.onboarding-invite-ready {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.onboarding-invite-url {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+@media (max-width: 560px) {
+  .onboarding-progress-label {
+    font-size: 0.62rem;
+  }
+
+  .onboarding-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
 .auth-switch {
   margin: 1.1rem 0 0;
   font-size: 0.9rem;

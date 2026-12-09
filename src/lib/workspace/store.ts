@@ -27,6 +27,7 @@ import {
   type Job,
 } from "@/lib/schedule";
 import {
+  blankWorkspaceSettings,
   DEFAULT_SETTINGS,
   SETTINGS_STORAGE_KEY,
   type WorkspaceSettings,
@@ -875,6 +876,7 @@ export async function ensureWorkspace(
         }
       }
 
+      let justBootstrapped = false;
       if (!organizationId) {
         if (requireJoin && (joinSlug || inviteToken)) {
           throw new Error("Workspace not found");
@@ -892,6 +894,7 @@ export async function ensureWorkspace(
         );
         if (bootError) throw bootError;
         organizationId = String(orgId);
+        justBootstrapped = true;
         clearSignupMeta();
       }
 
@@ -917,6 +920,43 @@ export async function ensureWorkspace(
           ...domain,
           jobs: await ensureDayOfBoardJobs(organizationId, domain.jobs),
         };
+      }
+
+      // Jobber-style first-run: only brand-new owner orgs (not join/invite).
+      if (
+        justBootstrapped &&
+        !isDemoSeedOrgSlug(domain.orgSlug) &&
+        empty
+      ) {
+        const initial = blankWorkspaceSettings({
+          businessName:
+            domain.orgName ||
+            pendingMeta?.business_name ||
+            user.user_metadata?.business_name ||
+            "Jobsflow workspace",
+          ownerName:
+            pendingMeta?.full_name ||
+            (typeof user.user_metadata?.full_name === "string"
+              ? user.user_metadata.full_name
+              : "") ||
+            "",
+          ownerEmail: user.email ?? "",
+          onboardingComplete: false,
+        });
+        const { error: settingsError } = await sb
+          .from("organizations")
+          .update({
+            settings: initial,
+            name: initial.businessName,
+          })
+          .eq("id", organizationId);
+        if (!settingsError) {
+          domain = {
+            ...domain,
+            settings: initial,
+            orgName: initial.businessName,
+          };
+        }
       }
 
       const membershipRole = supportActive

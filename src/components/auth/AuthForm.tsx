@@ -12,6 +12,7 @@ import {
   stashSignupMeta,
   type JoinMembershipRole,
 } from "@/lib/auth/pending-signup";
+import { shouldEnterOnboardingAfterAuth } from "@/lib/onboarding";
 import { createClient } from "@/lib/supabase/client";
 import { ensureWorkspace, resetWorkspace } from "@/lib/workspace/store";
 
@@ -220,16 +221,22 @@ export function AuthForm({ mode }: { mode: Mode }) {
     role: JoinMembershipRole | null,
   ) {
     resetWorkspace();
+    const joinedExisting = Boolean(joinSlug || token);
     const workspace = await ensureWorkspace({
       preferJoinSlug: joinSlug,
       preferInviteToken: token,
       preferJoinRole: role,
-      requireJoin: Boolean((joinSlug || token) && mode === "signup"),
+      requireJoin: Boolean(joinedExisting && mode === "signup"),
     });
     if (workspace.error) {
       throw new Error(workspace.error);
     }
-    router.replace(safeNextPath());
+    const nextPath = safeNextPath();
+    const enterOnboarding =
+      mode === "signup" &&
+      shouldEnterOnboardingAfterAuth(workspace, joinedExisting) &&
+      (nextPath === "/" || !searchParams.get("next"));
+    router.replace(enterOnboarding ? "/onboarding" : nextPath);
     router.refresh();
   }
 
