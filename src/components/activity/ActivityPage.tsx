@@ -42,6 +42,8 @@ function entityHref(event: FlowEvent): string | null {
       return `/assessments/${encodeURIComponent(event.entityId)}`;
     case "timesheet":
       return "/timesheets";
+    case "proposal":
+      return "/insights#exception-desk";
     default:
       return null;
   }
@@ -73,6 +75,10 @@ const KIND_FILTERS: Array<FlowEventKind | "all"> = [
   "timesheet.submitted",
   "timesheet.approved",
   "timesheet.locked",
+  "backoffice.proposal.created",
+  "backoffice.proposal.confirmed",
+  "backoffice.proposal.rejected",
+  "backoffice.proposal.expired",
 ];
 
 export function ActivityPage() {
@@ -90,6 +96,15 @@ export function ActivityPage() {
 
   useEffect(() => {
     void ensureFlowEventsHydrated();
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const kind = params.get("kind");
+    if (kind && KIND_FILTERS.includes(kind as FlowEventKind)) {
+      setKindFilter(kind as FlowEventKind);
+    }
   }, []);
 
   function flash(message: string) {

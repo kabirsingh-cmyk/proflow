@@ -20,6 +20,7 @@ import {
   getTimesheetsSnapshot,
   subscribeTimesheets,
 } from "@/lib/timesheets";
+import { ExceptionDesk } from "@/components/backoffice/ExceptionDesk";
 import {
   getWorkspaceState,
   subscribeWorkspace,
@@ -117,6 +118,7 @@ export function InsightsPage() {
     () => false,
   );
   const [kind, setKind] = useState<InsightsPeriodKind>("week");
+  const [deskToast, setDeskToast] = useState<string | null>(null);
 
   useEffect(() => {
     void ensureTimesheetsHydrated();
@@ -182,6 +184,19 @@ export function InsightsPage() {
           </button>
         </div>
       </header>
+
+      <ExceptionDesk
+        compact
+        onDecided={(message) => {
+          setDeskToast(message);
+          window.setTimeout(() => setDeskToast(null), 2800);
+        }}
+      />
+      {deskToast ? (
+        <p className="insights-desk-toast" role="status">
+          {deskToast}
+        </p>
+      ) : null}
 
       {snapshot ? (
         <>
