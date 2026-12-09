@@ -16,6 +16,7 @@ import type {
   NotifySkipReason,
 } from "@/lib/notify/types";
 import { DEFAULT_NOTIFY_TOGGLES } from "@/lib/notify/types";
+import { getWorkspaceState } from "@/lib/workspace/store";
 
 export type EmitNotifyInput = {
   kind: NotifyEventKind;
@@ -83,6 +84,26 @@ function skipResult(
 export async function emitNotify(
   input: EmitNotifyInput,
 ): Promise<EmitNotifyResult> {
+  const settings = getSettingsSnapshot();
+  // Only stamp shop From from a ready client workspace — avoid demo defaults.
+  const shopFromSettings =
+    typeof window !== "undefined" && getWorkspaceState().ready
+      ? settings.businessName?.trim() || null
+      : null;
+  const hasShopMeta = Boolean(
+    (typeof input.meta?.shopDisplayName === "string" &&
+      input.meta.shopDisplayName.trim()) ||
+      (typeof input.meta?.businessName === "string" &&
+        input.meta.businessName.trim()) ||
+      (typeof input.meta?.orgName === "string" && input.meta.orgName.trim()),
+  );
+  const meta = {
+    ...(input.meta || {}),
+    ...(shopFromSettings && !hasShopMeta
+      ? { shopDisplayName: shopFromSettings }
+      : {}),
+  };
+
   const message: NotifyMessage = {
     kind: input.kind,
     channel: input.channel,
@@ -92,10 +113,8 @@ export async function emitNotify(
     entityId: input.entityId,
     customerId: input.customerId,
     dedupeKey: input.dedupeKey,
-    meta: input.meta,
+    meta: Object.keys(meta).length ? meta : undefined,
   };
-
-  const settings = getSettingsSnapshot();
   const officeInvite =
     message.kind === "portal_invite" || message.kind === "team_invite";
   // Office-initiated invites are not blocked by the customer-messages master switch.

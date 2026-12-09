@@ -3,6 +3,7 @@ import {
   getResendFromEmail,
   isResendKeyPresent,
 } from "@/lib/resend/env";
+import { buildResendFromAddress } from "@/lib/resend/from";
 
 export type ResendSendInput = {
   to: string;
@@ -12,6 +13,11 @@ export type ResendSendInput = {
   html?: string;
   /** Override default from address (must be a verified Resend domain/sender). */
   from?: string;
+  /**
+   * Shop / company display name for per-tenant From branding.
+   * Combined with the verified mailbox from RESEND_FROM_EMAIL.
+   */
+  fromDisplayName?: string | null;
   replyTo?: string;
   tags?: Array<{ name: string; value: string }>;
 };
@@ -57,7 +63,12 @@ export async function sendResendEmail(
     };
   }
 
-  const from = (input.from || getResendFromEmail() || "").trim();
+  const from = (
+    input.from ||
+    buildResendFromAddress({ shopDisplayName: input.fromDisplayName }) ||
+    getResendFromEmail() ||
+    ""
+  ).trim();
   if (!from) {
     return {
       ok: false,

@@ -114,7 +114,7 @@ export function NotifyPanel({
             Email provider:{" "}
             <strong>
               {resendReady
-                ? "Resend (live)"
+                ? "Resend (live · shop From)"
                 : providers.resend.keyPresent
                   ? "Resend (needs RESEND_FROM_EMAIL)"
                   : "mock (console)"}

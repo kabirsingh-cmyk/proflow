@@ -157,7 +157,11 @@ export async function deliverPortalInvite(input: {
       customerId: customer.id,
       dedupeKey: `portal_invite:${customer.id}:${Date.now().toString(36)}`,
       force: true,
-      meta: { portalUrl },
+      meta: {
+        portalUrl,
+        businessName: businessName || undefined,
+        shopDisplayName: businessName || undefined,
+      },
     });
     if (result.ok) {
       const via =
