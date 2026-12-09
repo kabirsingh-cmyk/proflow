@@ -1,10 +1,11 @@
-/** Office portal invite / link helpers — copy + mailto first; Resend/Twilio later. */
+/** Office portal invite / link helpers — copy + mailto + live Resend email. */
 
 import {
   displayName,
   upsertCustomer,
   type Customer,
 } from "@/lib/customers";
+import { emitNotify } from "@/lib/notify/bus";
 import { linkPortalCustomerLocally } from "@/lib/portal";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -44,13 +45,12 @@ export function portalAccessLabel(status: PortalAccessStatus): string {
   }
 }
 
-/** Prefill a local mail draft — no Resend; opens the office user's mail app. */
-export function buildPortalInviteMailto(input: {
+export function buildPortalInviteContent(input: {
   toEmail: string;
   portalUrl: string;
   customerName?: string;
   businessName?: string | null;
-}): string {
+}): { subject: string; body: string } {
   const business =
     (input.businessName || "your service provider").trim() ||
     "your service provider";
@@ -69,14 +69,25 @@ export function buildPortalInviteMailto(input: {
     "",
     "Use this email address when you create your account so we can match your records.",
     "",
-    "— portal invite draft (copy/paste until live email ships)",
+    `— ${business}`,
   ].join("\n");
+  return { subject, body };
+}
+
+/** Prefill a local mail draft — opens the office user's mail app. */
+export function buildPortalInviteMailto(input: {
+  toEmail: string;
+  portalUrl: string;
+  customerName?: string;
+  businessName?: string | null;
+}): string {
+  const { subject, body } = buildPortalInviteContent(input);
   return `mailto:${encodeURIComponent(input.toEmail.trim())}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
 /**
- * Delivery hook for future Resend (email) / Twilio (sms).
- * Today only copy + mailto are live; email/sms return deferred.
+ * Delivery: copy + mailto always; live Resend email via notify bus;
+ * SMS stays deferred (Twilio).
  */
 export async function deliverPortalInvite(input: {
   channel: PortalInviteChannel;
@@ -122,12 +133,50 @@ export async function deliverPortalInvite(input: {
     };
   }
 
-  // Clean hook for next connectors — do not pretend they sent.
   if (channel === "email") {
+    if (!customer.email.trim()) {
+      return {
+        ok: false,
+        deferred: false,
+        message: "Add an email on the customer before sending an invite",
+      };
+    }
+    const content = buildPortalInviteContent({
+      toEmail: customer.email,
+      portalUrl,
+      customerName: displayName(customer),
+      businessName,
+    });
+    const result = await emitNotify({
+      kind: "portal_invite",
+      channel: "email",
+      to: customer.email,
+      subject: content.subject,
+      body: content.body,
+      entityId: customer.id,
+      customerId: customer.id,
+      dedupeKey: `portal_invite:${customer.id}:${Date.now().toString(36)}`,
+      force: true,
+      meta: { portalUrl },
+    });
+    if (result.ok) {
+      const via =
+        result.provider === "resend" ? "Resend" : "demo mock (no Resend key)";
+      return {
+        ok: true,
+        deferred: false,
+        message: `Portal invite emailed via ${via}`,
+      };
+    }
     return {
       ok: false,
-      deferred: true,
-      message: "Live Resend portal invite is next — use Copy link or Email draft for now",
+      deferred: Boolean(result.skipped && result.reason === "provider_not_configured"),
+      message:
+        result.reason === "missing_from_email"
+          ? "Resend key is set but RESEND_FROM_EMAIL is missing"
+          : result.reason === "proflow_messages_off"
+            ? "Turn on customer messages in Business settings to send"
+            : result.reason || "Could not send portal invite email",
     };
   }
 
@@ -197,7 +246,7 @@ export function markPortalInviteDrafted(customer: Customer): Customer {
     notes: [
       {
         id: `note-portal-invite-${Date.now().toString(36)}`,
-        body: "Portal invite drafted (link/mailto) — waiting for customer to sign in",
+        body: "Portal invite drafted / emailed — waiting for customer to sign in",
         createdAt: stamp,
         scope: "customer",
         siteId: null,

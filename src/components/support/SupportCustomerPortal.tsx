@@ -78,8 +78,8 @@ export function SupportCustomerPortal() {
         </div>
         <ul className="support-portal-points">
           <li>
-            <strong>Copy link / email draft</strong> — no live Resend or Twilio yet;
-            those stay as deferred hooks.
+            <strong>Copy link / email draft / Send email</strong> — Resend sends
+            when configured; Twilio SMS stays deferred.
           </li>
           <li>
             <strong>Link / re-link</strong> — paste an auth UUID or bind the
@@ -96,7 +96,10 @@ export function SupportCustomerPortal() {
         <div className="panel-head panel-head-spread">
           <div>
             <h2>Invite a customer</h2>
-            <p>Pick an account, then copy the deep link or draft email.</p>
+            <p>
+              Pick an account, then copy the deep link, draft email, or send via
+              Resend.
+            </p>
           </div>
           <label className="field support-portal-picker">
             <span className="field-label">Customer</span>

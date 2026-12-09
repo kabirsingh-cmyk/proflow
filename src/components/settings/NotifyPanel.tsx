@@ -7,12 +7,12 @@ import {
   getNotifySentLog,
   getServerNotifySentLog,
   NOTIFY_EVENT_LABELS,
-  notifyProviderStatus,
   scanInvoiceDue,
   scanVisitReminders,
   subscribeNotifySentLog,
   type NotifySentEntry,
 } from "@/lib/notify";
+import { useNotifyProviderStatus } from "@/lib/notify/status-client";
 import { saveSettings, type WorkspaceSettings } from "@/lib/settings";
 
 function formatWhen(iso: string): string {
@@ -48,7 +48,7 @@ export function NotifyPanel({
     getNotifySentLog,
     getServerNotifySentLog,
   );
-  const providers = notifyProviderStatus();
+  const { status: providers, resendReady } = useNotifyProviderStatus();
   const masterOn = settings.proflowSendsCustomerMessages;
 
   function runScan(kind: "visit" | "invoice") {
@@ -68,7 +68,7 @@ export function NotifyPanel({
       <SectionCard
         id="notify-bus"
         title="Transactional notify"
-        description="Visit reminder, en route, and invoice due. Mock/console provider now — Resend + Twilio later."
+        description="Visit reminder, en route, and invoice due. Email uses live Resend when configured; otherwise mock/console. Twilio SMS stays stubbed."
       >
         <ToggleRow
           label="Visit reminder"
@@ -111,8 +111,17 @@ export function NotifyPanel({
 
         <div className="notify-provider-row">
           <p className="toggle-desc">
-            Provider: <strong>mock</strong> (console)
-            {providers.resend.configured ? " · Resend key present" : " · Resend stub"}
+            Email provider:{" "}
+            <strong>
+              {resendReady
+                ? "Resend (live)"
+                : providers.resend.keyPresent
+                  ? "Resend (needs RESEND_FROM_EMAIL)"
+                  : "mock (console)"}
+            </strong>
+            {providers.resend.keyPresent && !providers.resend.fromPresent
+              ? " · key present, from address missing"
+              : null}
             {providers.twilio.configured ? " · Twilio key present" : " · Twilio stub"}
           </p>
         </div>
@@ -151,7 +160,7 @@ export function NotifyPanel({
       <SectionCard
         id="notify-sent-log"
         title="Notify sent log"
-        description={`${entries.length} recent send${entries.length === 1 ? "" : "s"} (local mock log).`}
+        description={`${entries.length} recent send${entries.length === 1 ? "" : "s"} (local sent log).`}
         actions={
           <button
             type="button"
