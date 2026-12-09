@@ -14,6 +14,7 @@ import {
   membershipRoleLabel,
   type Capability,
 } from "@/lib/permissions";
+import { needsOnboarding } from "@/lib/onboarding";
 import { todayIsoDate } from "@/lib/schedule";
 import {
   ensureWorkspace,
@@ -69,6 +70,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     pathname.startsWith("/login") ||
     pathname.startsWith("/signup") ||
     pathname.startsWith("/auth");
+  const isOnboardingRoute = pathname.startsWith("/onboarding");
   const isPortalRoute = pathname.startsWith("/portal");
   const isGodRoute = pathname.startsWith("/god");
   const supportHint = searchParams.get("support");
@@ -95,10 +97,34 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   }, [navOpen]);
 
   useEffect(() => {
-    if (workspace.ready && workspace.portalOnly && !isPortalRoute && !isAuthRoute && !isGodRoute) {
+    if (workspace.ready && workspace.portalOnly && !isPortalRoute && !isAuthRoute && !isGodRoute && !isOnboardingRoute) {
       router.replace("/portal");
     }
-  }, [workspace.ready, workspace.portalOnly, isPortalRoute, isAuthRoute, isGodRoute, router]);
+  }, [workspace.ready, workspace.portalOnly, isPortalRoute, isAuthRoute, isGodRoute, isOnboardingRoute, router]);
+
+  // Jobber-style first-run gate for new empty owner orgs.
+  useEffect(() => {
+    if (!workspace.ready || isAuthRoute || isPortalRoute || isGodRoute) return;
+    if (needsOnboarding(workspace)) {
+      if (!isOnboardingRoute) router.replace("/onboarding");
+      return;
+    }
+    if (isOnboardingRoute) {
+      router.replace(`/schedule?date=${todayIsoDate()}`);
+    }
+  }, [
+    workspace.ready,
+    workspace.orgId,
+    workspace.portalOnly,
+    workspace.supportActive,
+    workspace.membershipRole,
+    workspace.settings.onboardingComplete,
+    isAuthRoute,
+    isPortalRoute,
+    isGodRoute,
+    isOnboardingRoute,
+    router,
+  ]);
 
   // After god "enter as", reload workspace onto the support org.
   useEffect(() => {
@@ -109,7 +135,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     });
   }, [supportHint, workspace.supportActive, workspace.orgId, router]);
 
-  if (isAuthRoute || isPortalRoute || isGodRoute) {
+  if (isAuthRoute || isOnboardingRoute || isPortalRoute || isGodRoute) {
     return <>{children}</>;
   }
 

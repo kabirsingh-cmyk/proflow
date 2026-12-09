@@ -109,6 +109,11 @@ export type WorkspaceSettings = {
 
   // Meta
   howItWorksDismissed: boolean;
+  /**
+   * Jobber-style first-run wizard. Existing orgs / demo / join-invite default
+   * complete; only freshly bootstrapped owner orgs start false.
+   */
+  onboardingComplete: boolean;
   updatedAt: string | null;
 };
 
@@ -214,8 +219,48 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
   paypalHandle: "edwardshvac",
 
   howItWorksDismissed: false,
+  onboardingComplete: true,
   updatedAt: null,
 };
+
+/** Fresh owner org — no Edwards demo bleed, wizard still open. */
+export function blankWorkspaceSettings(
+  partial: Partial<WorkspaceSettings> = {},
+): WorkspaceSettings {
+  return {
+    ...DEFAULT_SETTINGS,
+    ownerName: "",
+    ownerEmail: "",
+    ownerPhone: "",
+    ownerPhotoDataUrl: null,
+    businessName: "",
+    businessAddress: "",
+    businessPhone: "",
+    businessEmail: "",
+    website: "",
+    logoDataUrl: null,
+    industries: [],
+    licenses: [],
+    contactFormEnabled: false,
+    contactFormSlug: "jobsflow",
+    contactFormButtonColor: "#0c1f1c",
+    contactFormServicesShown: 0,
+    contactFormServicesTotal: 0,
+    contactFormLeadsReceived: 0,
+    nextInvoiceNumber: 1001,
+    stripeConnected: false,
+    venmoEnabled: false,
+    venmoUsername: "",
+    cashAppEnabled: false,
+    cashAppTag: "",
+    paypalEnabled: false,
+    paypalHandle: "",
+    howItWorksDismissed: false,
+    onboardingComplete: false,
+    updatedAt: new Date().toISOString(),
+    ...partial,
+  };
+}
 
 function parseSettings(raw: string | null): WorkspaceSettings {
   if (!raw) return DEFAULT_SETTINGS;
