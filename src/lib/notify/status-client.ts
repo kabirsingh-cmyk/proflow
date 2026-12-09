@@ -88,7 +88,6 @@ export function useNotifyProviderStatus(): {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(!cached);
     void fetchNotifyProviderStatus().then((next) => {
       if (cancelled) return;
       setStatus(next);
