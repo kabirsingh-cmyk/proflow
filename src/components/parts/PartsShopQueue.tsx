@@ -8,6 +8,7 @@ import {
   getServerInventorySnapshot,
   qtyAt,
   subscribeInventory,
+  truckForMember,
   warehouseLocation,
 } from "@/lib/inventory";
 import {
@@ -22,10 +23,13 @@ import {
   openShopQueue,
   PARTS_LINE_STATUS_LABELS,
   PARTS_REQUEST_STATUS_LABELS,
+  partsCanCoverLine,
   pullLineFromWarehouse,
   recomputePartsReady,
+  returnVisitGate,
   subscribePartsRequests,
   warehouseCanCoverLine,
+  type PartsRequestStatus,
 } from "@/lib/parts-requests";
 import {
   getScheduleSnapshot,
@@ -39,6 +43,18 @@ import {
   subscribeQuotes,
   effectiveStatus,
 } from "@/lib/quotes";
+
+type QueueTab = "all" | "submitted" | "in_shop" | "ready";
+
+function agingLabel(iso: string | null): string {
+  if (!iso) return "";
+  const ms = Date.now() - new Date(iso).getTime();
+  if (!Number.isFinite(ms) || ms < 0) return "";
+  const hours = Math.floor(ms / 3_600_000);
+  if (hours < 1) return "<1h";
+  if (hours < 48) return `${hours}h`;
+  return `${Math.floor(hours / 24)}d`;
+}
 
 export function PartsShopQueue() {
   const parts = useSyncExternalStore(
@@ -64,6 +80,7 @@ export function PartsShopQueue() {
   const [toast, setToast] = useState<string | null>(null);
   const [partnerDraft, setPartnerDraft] = useState<Record<string, string>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [tab, setTab] = useState<QueueTab>("all");
 
   useEffect(() => {
     ensurePartsDemoSeeds();
@@ -76,8 +93,26 @@ export function PartsShopQueue() {
   }
 
   const queue = useMemo(() => openShopQueue(parts), [parts]);
+  const filtered = useMemo(() => {
+    if (tab === "all") return queue;
+    return queue.filter((r) => r.status === (tab as PartsRequestStatus));
+  }, [queue, tab]);
+
+  const counts = useMemo(() => {
+    const base = { all: queue.length, submitted: 0, in_shop: 0, ready: 0 };
+    for (const r of queue) {
+      if (r.status === "submitted") base.submitted += 1;
+      if (r.status === "in_shop") base.in_shop += 1;
+      if (r.status === "ready") base.ready += 1;
+    }
+    return base;
+  }, [queue]);
+
   const selected =
-    queue.find((r) => r.id === selectedId) || queue[0] || null;
+    filtered.find((r) => r.id === selectedId) ||
+    queue.find((r) => r.id === selectedId) ||
+    filtered[0] ||
+    null;
   const selectedLines = selected
     ? linesForRequest(parts, selected.id)
     : [];
@@ -88,6 +123,8 @@ export function PartsShopQueue() {
     ? quotes.quotes.find((q) => q.id === selected.quoteId)
     : undefined;
   const wh = warehouseLocation(inv);
+  const truck = truckForMember(inv, job?.assigneeId);
+  const gate = selected ? returnVisitGate(selected.jobId) : null;
 
   useEffect(() => {
     if (selected && selected.id !== selectedId) {
@@ -128,6 +165,13 @@ export function PartsShopQueue() {
     if (result.ok) recomputePartsReady(selected.id);
   }
 
+  const tabs: { id: QueueTab; label: string }[] = [
+    { id: "all", label: `All (${counts.all})` },
+    { id: "submitted", label: `Submitted (${counts.submitted})` },
+    { id: "in_shop", label: `In shop (${counts.in_shop})` },
+    { id: "ready", label: `Ready (${counts.ready})` },
+  ];
+
   return (
     <div className="profile-page settings-page inventory-page parts-shop-page">
       <header className="profile-hero inventory-hero">
@@ -136,34 +180,70 @@ export function PartsShopQueue() {
           <h1 className="profile-title">Shop parts queue</h1>
           <p className="profile-lede">
             Fulfill open requests — pull warehouse stock or mark
-            order-from-partner. Parts-ready flags the WO when warehouse can cover
-            every line.
+            order-from-partner. Parts-ready flags the WO when warehouse{" "}
+            <em>or</em> tech truck can cover every line.
           </p>
         </div>
         <div className="hero-actions">
           <Link href="/inventory" className="btn btn-ghost">
             Inventory
           </Link>
+          <Link
+            href="/schedule/job-parts-demo-capacitor"
+            className="btn btn-ghost"
+          >
+            Demo WO
+          </Link>
         </div>
       </header>
 
       {toast ? <p className="toast-banner">{toast}</p> : null}
+
+      <div className="parts-shop-tabs" role="tablist" aria-label="Queue status">
+        {tabs.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.id}
+            className={`parts-shop-tab${tab === item.id ? " is-active" : ""}`}
+            onClick={() => {
+              setTab(item.id);
+              setSelectedId(null);
+            }}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
 
       <div className="parts-shop-layout">
         <section className="panel settings-panel">
           <header className="panel-head">
             <div>
               <p className="section-kicker">Open requests</p>
-              <h2 className="panel-title">{queue.length} in flight</h2>
+              <h2 className="panel-title">{filtered.length} showing</h2>
             </div>
           </header>
-          {!queue.length ? (
-            <p className="field-hint">No submitted parts requests.</p>
+          {!filtered.length ? (
+            <p className="field-hint">
+              No requests in this tab.{" "}
+              <Link href="/schedule/job-parts-demo-capacitor" className="text-link">
+                Open Edwards capacitor demo WO
+              </Link>
+            </p>
           ) : (
             <ul className="parts-shop-list">
-              {queue.map((req) => {
+              {filtered.map((req) => {
                 const j = schedule.jobs.find((item) => item.id === req.jobId);
                 const active = selected?.id === req.id;
+                const reqLines = linesForRequest(parts, req.id);
+                const shortCount = reqLines.filter(
+                  (line) =>
+                    line.itemId &&
+                    !partsCanCoverLine(inv, line, j?.assigneeId),
+                ).length;
+                const age = agingLabel(req.submittedAt || req.createdAt);
                 return (
                   <li key={req.id}>
                     <button
@@ -180,8 +260,9 @@ export function PartsShopQueue() {
                         </span>
                       </div>
                       <p className="field-hint">
-                        {req.requestedByName} ·{" "}
-                        {linesForRequest(parts, req.id).length} lines
+                        {req.requestedByName} · {reqLines.length} lines
+                        {age ? ` · ${age}` : ""}
+                        {shortCount > 0 ? ` · ${shortCount} short` : " · covered"}
                         {j?.workOrderPhase
                           ? ` · WO ${j.workOrderPhase.replace(/_/g, " ")}`
                           : ""}
@@ -231,12 +312,36 @@ export function PartsShopQueue() {
                 {selected.problemNotes || "No diagnose notes."}
               </p>
 
+              {selected.status === "ready" && job ? (
+                <div className="parts-ready-cta">
+                  <p className="section-kicker">Parts ready on WO</p>
+                  <p className="field-hint">
+                    Warehouse or truck can cover catalog lines. Schedule the
+                    return visit on the same work order
+                    {gate && !gate.ok ? ` — still locked: ${gate.reason}` : "."}
+                  </p>
+                  <Link
+                    href={`/schedule/${job.id}`}
+                    className="btn btn-primary btn-tiny"
+                  >
+                    {gate?.ok
+                      ? "Schedule return on WO"
+                      : "Open WO · finish unlock checklist"}
+                  </Link>
+                </div>
+              ) : null}
+
               <ul className="parts-fulfill-lines">
                 {selectedLines.map((line) => {
-                  const cover = warehouseCanCoverLine(inv, line);
+                  const cover = partsCanCoverLine(inv, line, job?.assigneeId);
+                  const whCover = warehouseCanCoverLine(inv, line);
                   const onHand =
                     line.itemId && wh
                       ? qtyAt(inv, wh.id, line.itemId)
+                      : null;
+                  const truckOnHand =
+                    line.itemId && truck
+                      ? qtyAt(inv, truck.id, line.itemId)
                       : null;
                   return (
                     <li key={line.id} className="parts-fulfill-line">
@@ -249,13 +354,14 @@ export function PartsShopQueue() {
                             Need {line.qty} ea · sell{" "}
                             {formatMoney(line.unitPriceCents)} ·{" "}
                             {PARTS_LINE_STATUS_LABELS[line.status]}
-                            {onHand != null
-                              ? ` · WH ${onHand}`
-                              : " · unmatched (no WH gate)"}
+                            {onHand != null ? ` · WH ${onHand}` : " · unmatched"}
+                            {truckOnHand != null ? ` · truck ${truckOnHand}` : ""}
                             {line.itemId
                               ? cover
-                                ? " · WH can cover"
-                                : " · WH short / on order"
+                                ? whCover
+                                  ? " · WH can cover"
+                                  : " · truck can cover"
+                                : " · short / on order"
                               : line.status === "ordered"
                                 ? " · waiting receive"
                                 : " · partner stub optional"}
@@ -323,8 +429,9 @@ export function PartsShopQueue() {
               </ul>
 
               <p className="field-hint" style={{ marginTop: "0.85rem" }}>
-                Staging to a truck is optional via Inventory transfers — the
-                parts-ready gate is warehouse availability on this WO.
+                Staging to a truck remains optional via Inventory transfers.
+                Parts-ready flips when WH <em>or</em> truck stock covers every
+                catalog line.
               </p>
             </>
           )}

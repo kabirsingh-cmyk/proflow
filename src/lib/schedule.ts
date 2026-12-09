@@ -621,6 +621,35 @@ export function closeVisitPartsNeeded(
   return writeStorage({ ...state, jobs });
 }
 
+/** Link an invoice onto a visit slot (Visit 1 diagnostic, etc.). */
+export function linkVisitInvoice(
+  jobId: string,
+  visitIndex: number,
+  invoiceId: string | null,
+): ScheduleState {
+  const state = readStorage();
+  const nowIso = new Date().toISOString();
+  const jobs = state.jobs.map((job) => {
+    if (job.id !== jobId) return job;
+    const withVisits = ensureJobVisits(job);
+    const visits = withVisits.visits.map((visit) =>
+      visit.index === visitIndex
+        ? { ...visit, invoiceId }
+        : visit,
+    );
+    return ensureJobVisits({
+      ...withVisits,
+      visits,
+      invoiceId:
+        visitIndex === (withVisits.currentVisitIndex || 1)
+          ? invoiceId
+          : withVisits.invoiceId,
+      updatedAt: nowIso,
+    });
+  });
+  return writeStorage({ ...state, jobs });
+}
+
 /** Schedule Visit 2+ on the same WO after parts ready + quote accepted. */
 export function scheduleReturnVisitOnJob(opts: {
   jobId: string;

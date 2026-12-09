@@ -9,11 +9,11 @@ import {
   qtyAt,
   searchItems,
   subscribeInventory,
+  truckForMember,
   warehouseLocation,
 } from "@/lib/inventory";
 import { SkuScanField } from "@/components/inventory/SkuScanField";
 import {
-  canScheduleReturnVisit,
   createPartsRequest,
   ensurePartsDemoSeeds,
   ensurePartsRequestsHydrated,
@@ -23,8 +23,10 @@ import {
   linesForRequest,
   PARTS_LINE_STATUS_LABELS,
   PARTS_REQUEST_STATUS_LABELS,
+  partsCanCoverLine,
   phaseLabel,
   requestForJob,
+  returnVisitGate,
   scheduleReturnVisit,
   subscribePartsRequests,
   warehouseCanCoverLine,
@@ -33,7 +35,9 @@ import {
 import {
   addDaysIso,
   closeVisitPartsNeeded,
+  linkVisitInvoice,
   todayIsoDate,
+  upsertJob,
   type Job,
 } from "@/lib/schedule";
 import {
@@ -41,12 +45,20 @@ import {
   formatQuoteNumber,
   getQuotesSnapshot,
   getServerQuotesSnapshot,
+  markQuoteSent,
   subscribeQuotes,
+  upsertQuote,
 } from "@/lib/quotes";
 import {
   createOrOpenInvoiceForJob,
   formatInvoiceNumber,
 } from "@/lib/invoices";
+import {
+  DEFAULT_PRICE_BOOK_ITEMS,
+  getPriceBookItem,
+  getPriceBookSnapshot,
+} from "@/lib/price-book";
+import { createEntityId } from "@/lib/ids";
 
 type DraftRow = DraftLineInput & { key: string };
 
@@ -57,6 +69,18 @@ type Props = {
   onFlash: (message: string) => void;
   onInvoice?: (invoiceId: string) => void;
 };
+
+function visitSlotLabel(
+  index: number,
+  visit: Job["visits"][number] | undefined,
+): string {
+  if (!visit) return index === 1 ? "Diagnose" : "—";
+  if (visit.outcome === "parts_needed") return "Parts needed";
+  if (visit.outcome === "repaired") return "Repaired";
+  if (visit.kind === "diagnose") return "Diagnose";
+  if (visit.kind === "repair") return "Repair";
+  return "Follow-up";
+}
 
 export function PartsRequestPanel({
   job,
@@ -87,6 +111,10 @@ export function PartsRequestPanel({
   const [draftLines, setDraftLines] = useState<DraftRow[]>([]);
   const [returnDate, setReturnDate] = useState(() => addDaysIso(todayIsoDate(), 1));
   const [returnTime, setReturnTime] = useState("09:30");
+  const [billDiagnostic, setBillDiagnostic] = useState(true);
+  const [selectedVisit, setSelectedVisit] = useState(
+    () => job.currentVisitIndex || 1,
+  );
 
   useEffect(() => {
     ensurePartsDemoSeeds();
@@ -97,13 +125,23 @@ export function PartsRequestPanel({
     setProblemNotes(job.diagnoseNotes || "");
   }, [job.id, job.diagnoseNotes]);
 
+  useEffect(() => {
+    setSelectedVisit(job.currentVisitIndex || 1);
+  }, [job.id, job.currentVisitIndex]);
+
   const request = requestForJob(parts, job.id);
   const lines = request ? linesForRequest(parts, request.id) : [];
   const quote = request?.quoteId
     ? quotes.quotes.find((q) => q.id === request.quoteId)
     : undefined;
-  const gate = canScheduleReturnVisit(job.id);
+  const gate = returnVisitGate(job.id);
   const wh = warehouseLocation(inv);
+  const truck = truckForMember(inv, job.assigneeId);
+  const visits = job.visits || [];
+  const phase = job.workOrderPhase || "open";
+  const visit1Closed = visits.some((v) => v.outcome === "parts_needed");
+  const focusedVisit = visits.find((v) => v.index === selectedVisit);
+  const quoteStatus = quote ? effectiveStatus(quote) : null;
 
   const searchHits = useMemo(() => {
     const q = query.trim();
@@ -160,30 +198,105 @@ export function PartsRequestPanel({
     );
   }
 
+  function ensureDiagnosticCharge(current: Job): Job {
+    if (current.charges.some((c) => c.kind === "charge" && c.amountCents > 0)) {
+      return current;
+    }
+    const book =
+      getPriceBookItem(getPriceBookSnapshot(), "pbi-diagnostic") ||
+      DEFAULT_PRICE_BOOK_ITEMS.find((i) => i.id === "pbi-diagnostic");
+    const label = book?.name || "Diagnostic visit";
+    const amountCents = book?.unitCents ?? 9500;
+    const description =
+      book?.description ||
+      "On-site diagnose — flat rate, waived if repair booked same trip.";
+    const next: Job = {
+      ...current,
+      charges: [
+        ...current.charges,
+        {
+          id: createEntityId("chg"),
+          label,
+          amountCents,
+          kind: "charge",
+        },
+      ],
+      priceBookLines: current.priceBookLines.some(
+        (l) => l.priceBookItemId === "pbi-diagnostic",
+      )
+        ? current.priceBookLines
+        : [
+            ...current.priceBookLines,
+            {
+              id: createEntityId("jpbl"),
+              priceBookItemId: "pbi-diagnostic",
+              name: label,
+              description,
+              quantity: 1,
+              unitCents: amountCents,
+              itemType: "labor",
+            },
+          ],
+      priceCents: current.priceCents ?? amountCents,
+    };
+    upsertJob(next, { skipFlow: true });
+    return next;
+  }
+
   function closePartsNeeded() {
     if (!request) {
       onFlash("Submit a parts request before closing Visit 1 as parts needed.");
       return;
     }
-    closeVisitPartsNeeded(job.id, {
+
+    let working = job;
+    if (billDiagnostic) {
+      working = ensureDiagnosticCharge(job);
+    }
+
+    closeVisitPartsNeeded(working.id, {
       visitNotes: problemNotes,
       diagnoseNotes: problemNotes,
       customerReportNotes:
         "Diagnostic complete — parts ordered / running. Return visit to follow after approval.",
     });
 
-    // Visit 1 may invoice diagnostic fee (existing charges).
-    if (job.customerId && job.charges.length) {
-      const result = createOrOpenInvoiceForJob(job.id);
+    if (billDiagnostic && working.customerId) {
+      const result = createOrOpenInvoiceForJob(working.id);
       if (result.ok) {
+        linkVisitInvoice(working.id, 1, result.invoice.id);
         onFlash(
-          `Visit 1 closed · parts running · ${formatInvoiceNumber(result.invoice.number)}`,
+          `Visit 1 closed · WO parts running · diagnostic ${formatInvoiceNumber(result.invoice.number)}`,
         );
         onInvoice?.(result.invoice.id);
         return;
       }
+      onFlash(
+        result.reason ||
+          "Visit 1 closed · WO parts running — diagnostic invoice failed",
+      );
+      return;
     }
-    onFlash("Visit 1 closed as parts needed — WO stays open.");
+
+    onFlash(
+      billDiagnostic
+        ? "Visit 1 closed · WO parts running (add customer to invoice diagnostic)."
+        : "Visit 1 closed · diagnostic deferred · WO stays parts running.",
+    );
+  }
+
+  function onSendQuote() {
+    if (!quote) {
+      onFlash("No parts quote on this WO yet.");
+      return;
+    }
+    if (quote.status === "accepted") {
+      onFlash("Quote already approved.");
+      return;
+    }
+    const next = markQuoteSent(quote, "email");
+    upsertQuote(next);
+    onFlash(`${formatQuoteNumber(quote.number)} marked sent — await approval`);
   }
 
   function onScheduleReturn() {
@@ -203,8 +316,11 @@ export function PartsRequestPanel({
     );
   }
 
-  const visits = job.visits || [];
-  const phase = job.workOrderPhase || "open";
+  const visitDoneButWoOpen =
+    job.status === "done" &&
+    (phase === "parts_running" ||
+      phase === "parts_ready" ||
+      phase === "return_scheduled");
 
   return (
     <section className="panel settings-panel visit-dense-panel parts-request-panel">
@@ -217,6 +333,11 @@ export function PartsRequestPanel({
               ? ` · Visit ${job.currentVisitIndex}`
               : ""}
           </h2>
+          {visitDoneButWoOpen ? (
+            <p className="field-hint parts-wo-vs-visit">
+              Visit complete · WO still open ({phaseLabel(phase).toLowerCase()})
+            </p>
+          ) : null}
         </div>
         <Link href="/parts-requests" className="text-link">
           Shop queue
@@ -227,32 +348,62 @@ export function PartsRequestPanel({
         {Array.from({ length: 5 }, (_, i) => {
           const index = i + 1;
           const visit = visits.find((v) => v.index === index);
-          const active = (job.currentVisitIndex || 1) === index;
+          const active = selectedVisit === index;
+          const current = (job.currentVisitIndex || 1) === index;
           return (
-            <li
-              key={index}
-              className={`parts-visit-slot${active ? " is-active" : ""}${
-                visit?.outcome === "parts_needed" ? " is-parts" : ""
-              }${visit?.status === "done" ? " is-done" : ""}`}
-            >
-              <strong>V{index}</strong>
-              <span>
-                {visit
-                  ? visit.outcome === "parts_needed"
-                    ? "Parts needed"
-                    : visit.kind === "diagnose"
-                      ? "Diagnose"
-                      : visit.kind === "repair"
-                        ? "Repair"
-                        : "Follow-up"
-                  : index === 1
-                    ? "Diagnose"
-                    : "—"}
-              </span>
+            <li key={index}>
+              <button
+                type="button"
+                className={`parts-visit-slot${active ? " is-active" : ""}${
+                  visit?.outcome === "parts_needed" ? " is-parts" : ""
+                }${visit?.status === "done" ? " is-done" : ""}${
+                  current ? " is-current" : ""
+                }`}
+                onClick={() => setSelectedVisit(index)}
+                aria-pressed={active}
+              >
+                <strong>V{index}</strong>
+                <span>{visitSlotLabel(index, visit)}</span>
+                {visit?.date ? (
+                  <span className="parts-visit-slot-date">{visit.date}</span>
+                ) : null}
+              </button>
             </li>
           );
         })}
       </ol>
+
+      {focusedVisit ? (
+        <div className="parts-visit-history-card">
+          <div className="parts-visit-history-top">
+            <strong>
+              Visit {focusedVisit.index} · {visitSlotLabel(focusedVisit.index, focusedVisit)}
+            </strong>
+            <span className="field-hint">
+              {focusedVisit.date} {focusedVisit.startTime} · {focusedVisit.status}
+            </span>
+          </div>
+          {focusedVisit.notes ? (
+            <p className="field-hint pre-wrap">{focusedVisit.notes}</p>
+          ) : (
+            <p className="field-hint">No visit notes yet.</p>
+          )}
+          {focusedVisit.invoiceId ? (
+            <Link
+              href={`/invoices/${focusedVisit.invoiceId}`}
+              className="text-link"
+            >
+              Diagnostic / visit invoice
+            </Link>
+          ) : focusedVisit.index === 1 && focusedVisit.outcome === "parts_needed" ? (
+            <p className="field-hint">Diagnostic invoice deferred or not linked.</p>
+          ) : null}
+        </div>
+      ) : (
+        <p className="field-hint parts-visit-empty">
+          Slot V{selectedVisit} empty — schedule when return unlocks.
+        </p>
+      )}
 
       <label className="field">
         <span className="field-label">Diagnose / problem notes</span>
@@ -280,6 +431,7 @@ export function PartsRequestPanel({
             <ul className="job-parts-search-results">
               {searchHits.map((item) => {
                 const available = wh ? qtyAt(inv, wh.id, item.id) : 0;
+                const truckQty = truck ? qtyAt(inv, truck.id, item.id) : 0;
                 return (
                   <li key={item.id}>
                     <button
@@ -291,7 +443,9 @@ export function PartsRequestPanel({
                         <strong>{item.sku}</strong> {item.name}
                       </span>
                       <span className="field-hint">
-                        WH {available} ea · {formatMoney(item.priceCents)}
+                        WH {available}
+                        {truck ? ` · truck ${truckQty}` : ""} ea ·{" "}
+                        {formatMoney(item.priceCents)}
                       </span>
                     </button>
                   </li>
@@ -412,14 +566,16 @@ export function PartsRequestPanel({
             </span>
             {quote ? (
               <Link href={`/quotes/${quote.id}`} className="text-link">
-                {formatQuoteNumber(quote.number)} · {effectiveStatus(quote)}
+                {formatQuoteNumber(quote.number)} · {quoteStatus}
+                <span className="parts-quote-badge"> Parts return</span>
               </Link>
             ) : null}
           </div>
 
           <ul className="parts-request-lines">
             {lines.map((line) => {
-              const cover = warehouseCanCoverLine(inv, line);
+              const cover = partsCanCoverLine(inv, line, job.assigneeId);
+              const whCover = warehouseCanCoverLine(inv, line);
               return (
                 <li key={line.id}>
                   <div>
@@ -427,7 +583,13 @@ export function PartsRequestPanel({
                     <p className="field-hint">
                       {line.qty} ea · {formatMoney(line.unitPriceCents)} ·{" "}
                       {PARTS_LINE_STATUS_LABELS[line.status]}
-                      {!line.itemId ? " · unmatched" : cover ? " · WH ok" : " · WH short"}
+                      {!line.itemId
+                        ? " · unmatched"
+                        : cover
+                          ? whCover
+                            ? " · WH/truck ok"
+                            : " · truck ok"
+                          : " · short"}
                     </p>
                   </div>
                 </li>
@@ -437,8 +599,39 @@ export function PartsRequestPanel({
 
           {(job.currentVisitIndex || 1) === 1 &&
           job.status !== "done" &&
-          !visits.some((v) => v.outcome === "parts_needed") ? (
-            <div className="parts-actions">
+          !visit1Closed ? (
+            <div className="parts-actions parts-diag-billing">
+              <p className="section-kicker">Visit 1 diagnostic billing</p>
+              <div className="parts-diag-options" role="radiogroup" aria-label="Diagnostic billing">
+                <label className="parts-diag-option">
+                  <input
+                    type="radio"
+                    name={`diag-bill-${job.id}`}
+                    checked={billDiagnostic}
+                    onChange={() => setBillDiagnostic(true)}
+                  />
+                  <span>
+                    <strong>Bill diagnostic now</strong>
+                    <span className="field-hint">
+                      Snaps price-book Diagnostic visit ($95) if no charge yet
+                    </span>
+                  </span>
+                </label>
+                <label className="parts-diag-option">
+                  <input
+                    type="radio"
+                    name={`diag-bill-${job.id}`}
+                    checked={!billDiagnostic}
+                    onChange={() => setBillDiagnostic(false)}
+                  />
+                  <span>
+                    <strong>Defer diagnostic</strong>
+                    <span className="field-hint">
+                      Parts bill on repair Complete; no Visit 1 invoice yet
+                    </span>
+                  </span>
+                </label>
+              </div>
               <button
                 type="button"
                 className="btn btn-primary"
@@ -447,16 +640,55 @@ export function PartsRequestPanel({
                 Close Visit 1 as parts needed
               </button>
               <p className="field-hint">
-                Keeps this WO open. Diagnostic charges invoice now; parts bill on
-                repair Complete.
+                Keeps this WO open as parts running. Visit status becomes done.
               </p>
             </div>
           ) : null}
 
-          {visits.some((v) => v.outcome === "parts_needed") &&
-          (job.currentVisitIndex || 1) === 1 ? (
+          {visit1Closed ? (
             <div className="parts-return-schedule">
-              <p className="section-kicker">Return visit (same WO)</p>
+              <p className="section-kicker">Return visit unlock (same WO)</p>
+              <ul className="parts-gate-checklist" aria-label="Return visit checklist">
+                <li className={gate.checks.visit1PartsNeeded ? "is-done" : ""}>
+                  <span aria-hidden>{gate.checks.visit1PartsNeeded ? "✓" : "○"}</span>
+                  Visit 1 closed as parts needed
+                </li>
+                <li className={gate.checks.quoteApproved ? "is-done" : ""}>
+                  <span aria-hidden>{gate.checks.quoteApproved ? "✓" : "○"}</span>
+                  <div className="parts-gate-check-body">
+                    <span>Quote approved at sell prices</span>
+                    {quote && !gate.checks.quoteApproved ? (
+                      <div className="parts-gate-check-actions">
+                        <Link href={`/quotes/${quote.id}`} className="text-link">
+                          {formatQuoteNumber(quote.number)} ({quoteStatus})
+                        </Link>
+                        {quote.status === "draft" || quote.status === "sent" ? (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-tiny"
+                            onClick={onSendQuote}
+                          >
+                            {quote.status === "draft" ? "Send quote" : "Resend stub"}
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                </li>
+                <li className={gate.checks.partsReady ? "is-done" : ""}>
+                  <span aria-hidden>{gate.checks.partsReady ? "✓" : "○"}</span>
+                  Parts ready (warehouse or truck)
+                  {!gate.checks.partsReady ? (
+                    <>
+                      {" · "}
+                      <Link href="/parts-requests" className="text-link">
+                        Shop queue
+                      </Link>
+                    </>
+                  ) : null}
+                </li>
+              </ul>
+
               {!gate.ok ? (
                 <p className="field-hint parts-lock-hint">{gate.reason}</p>
               ) : (
