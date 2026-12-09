@@ -1685,7 +1685,7 @@ export function buildInviteMailto(input: {
     "",
     "Sign up with this same email address. The link expires in 14 days.",
     "",
-    "— sent via Jobsflow invite poke (copy/paste until live email ships)",
+    "— Jobsflow invite (copy link or mail draft until shop email send is configured)",
   ].join("\n");
   return `mailto:${encodeURIComponent(input.toEmail.trim())}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
@@ -1715,17 +1715,12 @@ async function createInviteToken(input: {
   const roleId = input.roleId === "owner" ? "admin" : input.roleId;
 
   if (!isSupabaseConfigured() || !getWorkspaceState().orgId) {
-    const token = `local-${input.teamMemberId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
-    const expiresAt = new Date(
-      Date.now() + 14 * 24 * 60 * 60 * 1000,
-    ).toISOString();
-    cacheInviteLink(input.teamMemberId, token, null, expiresAt);
     return {
-      token,
+      token: null,
       membershipRole: null,
-      expiresAt,
+      expiresAt: null,
       error:
-        "Demo link only — Auth invite needs a live Supabase workspace. Live email send is deferred.",
+        "Sign in to a live Jobsflow workspace to create membership invites. Local preview cannot mint invite links.",
       offlineDemo: true,
     };
   }
@@ -1923,7 +1918,7 @@ export async function refreshInvite(
   const next = recordInviteActivity(
     member,
     created.offlineDemo
-      ? "Invite poke ready — demo link (live Auth needs Supabase)"
+      ? "Invite blocked — need a signed-in live workspace"
       : "Invite link refreshed — copy or email poke from Team",
   );
   const state = upsertMember(next);

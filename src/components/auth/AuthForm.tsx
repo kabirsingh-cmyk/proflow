@@ -5,9 +5,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   normalizePhone,
+  parseJoinMembershipRole,
   stashInviteToken,
+  stashJoinRole,
   stashJoinSlug,
   stashSignupMeta,
+  type JoinMembershipRole,
 } from "@/lib/auth/pending-signup";
 import { createClient } from "@/lib/supabase/client";
 import { ensureWorkspace, resetWorkspace } from "@/lib/workspace/store";
@@ -110,6 +113,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [businessName, setBusinessName] = useState("");
   const [fullName, setFullName] = useState("");
   const [workspaceCode, setWorkspaceCode] = useState(joinFromUrl);
+  const [joinRole, setJoinRole] = useState<JoinMembershipRole>(
+    parseJoinMembershipRole(searchParams.get("role")),
+  );
   const [inviteToken, setInviteToken] = useState(inviteFromUrl);
   const [inviteOrgName, setInviteOrgName] = useState<string | null>(null);
   const [inviteRole, setInviteRole] = useState<string | null>(null);
@@ -185,7 +191,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
     const joinSlug = inviteToken
       ? null
       : workspaceCode.trim().toLowerCase() || null;
+    const roleForJoin = joinSlug ? joinRole : null;
     stashJoinSlug(joinSlug);
+    stashJoinRole(roleForJoin);
     stashInviteToken(inviteToken || null);
     if (mode === "signup") {
       stashSignupMeta({
@@ -194,21 +202,28 @@ export function AuthForm({ mode }: { mode: Mode }) {
           ? undefined
           : businessName.trim() || undefined,
         require_join: Boolean(joinSlug || inviteToken),
+        join_role: roleForJoin || undefined,
       });
     } else {
       stashSignupMeta(null);
     }
-    return { joinSlug, inviteToken: inviteToken || null };
+    return {
+      joinSlug,
+      inviteToken: inviteToken || null,
+      joinRole: roleForJoin,
+    };
   }
 
   async function finishAuthenticated(
     joinSlug: string | null,
     token: string | null,
+    role: JoinMembershipRole | null,
   ) {
     resetWorkspace();
     const workspace = await ensureWorkspace({
       preferJoinSlug: joinSlug,
       preferInviteToken: token,
+      preferJoinRole: role,
       requireJoin: Boolean((joinSlug || token) && mode === "signup"),
     });
     if (workspace.error) {
@@ -238,7 +253,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
     setInfo(null);
     try {
       const supabase = createClient();
-      const { joinSlug, inviteToken: token } = preparePendingSignup();
+      const {
+        joinSlug,
+        inviteToken: token,
+        joinRole: role,
+      } = preparePendingSignup();
       await validateJoinIfNeeded(joinSlug);
 
       if (mode === "signup") {
@@ -251,6 +270,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
               full_name: fullName.trim(),
               business_name: businessName.trim() || "Jobsflow workspace",
               join_slug: joinSlug,
+              join_role: role,
               invite_token: token,
             },
           },
@@ -271,7 +291,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
         if (signError) throw signError;
       }
 
-      await finishAuthenticated(joinSlug, token);
+      await finishAuthenticated(joinSlug, token, role);
     } catch (err) {
       setError(
         humanizeAuthError(
@@ -290,7 +310,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
     setInfo(null);
     try {
       const supabase = createClient();
-      const { joinSlug, inviteToken: token } = preparePendingSignup();
+      const {
+        joinSlug,
+        inviteToken: token,
+        joinRole: role,
+      } = preparePendingSignup();
       await validateJoinIfNeeded(joinSlug);
       const e164 = normalizePhone(phone);
       if (!e164 || e164.length < 8) {
@@ -305,6 +329,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   full_name: fullName.trim(),
                   business_name: businessName.trim() || "Jobsflow workspace",
                   join_slug: joinSlug,
+                  join_role: role,
                   invite_token: token,
                 }
               : undefined,
@@ -332,7 +357,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
     setInfo(null);
     try {
       const supabase = createClient();
-      const { joinSlug, inviteToken: token } = preparePendingSignup();
+      const {
+        joinSlug,
+        inviteToken: token,
+        joinRole: role,
+      } = preparePendingSignup();
       const e164 = normalizePhone(phone);
       const { error: verifyError } = await supabase.auth.verifyOtp({
         phone: e164,
@@ -340,7 +369,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
         type: "sms",
       });
       if (verifyError) throw verifyError;
-      await finishAuthenticated(joinSlug, token);
+      await finishAuthenticated(joinSlug, token, role);
     } catch (err) {
       setError(
         humanizeAuthError(
@@ -424,6 +453,36 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 autoComplete="off"
               />
             </label>
+            {workspaceCode.trim() ? (
+              <fieldset className="field">
+                <legend className="field-label">Joining as</legend>
+                <div className="auth-channel" role="radiogroup" aria-label="Membership role">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={joinRole === "tech"}
+                    className={joinRole === "tech" ? "is-active" : undefined}
+                    onClick={() => setJoinRole("tech")}
+                    disabled={busy}
+                  >
+                    Field tech
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={joinRole === "office"}
+                    className={joinRole === "office" ? "is-active" : undefined}
+                    onClick={() => setJoinRole("office")}
+                    disabled={busy}
+                  >
+                    Office
+                  </button>
+                </div>
+                <span className="field-hint">
+                  Join codes never grant admin — owners invite admins from Team.
+                </span>
+              </fieldset>
+            ) : null}
           </>
         )}
       </>
