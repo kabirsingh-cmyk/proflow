@@ -1727,7 +1727,11 @@ export async function sendTeamInviteEmail(input: {
     customerId: null,
     dedupeKey: `team_invite:${input.member.id}:${Date.now().toString(36)}`,
     force: true,
-    meta: { inviteUrl: input.inviteUrl },
+    meta: {
+      inviteUrl: input.inviteUrl,
+      orgName: input.orgName || undefined,
+      shopDisplayName: input.orgName || undefined,
+    },
   });
   if (result.ok) {
     const via =

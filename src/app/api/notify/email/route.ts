@@ -19,6 +19,8 @@ type EmailBody = {
   customerId?: unknown;
   dedupeKey?: unknown;
   meta?: unknown;
+  /** Shop / company display name for Resend From branding. */
+  fromDisplayName?: unknown;
 };
 
 const KINDS = new Set<NotifyEventKind>([
@@ -110,10 +112,25 @@ export async function POST(request: Request) {
     });
   }
 
+  const fromDisplayName =
+    typeof body.fromDisplayName === "string" && body.fromDisplayName.trim()
+      ? body.fromDisplayName.trim()
+      : typeof parsed.meta?.shopDisplayName === "string" &&
+          parsed.meta.shopDisplayName.trim()
+        ? parsed.meta.shopDisplayName.trim()
+        : typeof parsed.meta?.businessName === "string" &&
+            parsed.meta.businessName.trim()
+          ? parsed.meta.businessName.trim()
+          : typeof parsed.meta?.orgName === "string" &&
+              parsed.meta.orgName.trim()
+            ? parsed.meta.orgName.trim()
+            : null;
+
   const result = await sendResendEmail({
     to: parsed.to,
     subject: parsed.subject,
     text: parsed.body,
+    fromDisplayName,
     tags: [
       { name: "kind", value: parsed.kind },
       { name: "channel", value: "email" },

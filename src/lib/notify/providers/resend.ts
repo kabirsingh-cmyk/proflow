@@ -6,6 +6,7 @@ import {
   isResendKeyPresent,
 } from "@/lib/resend/env";
 import { sendResendEmail } from "@/lib/resend/send";
+import { resolveShopDisplayName } from "@/lib/resend/shop-name";
 
 export { isResendConfigured, isResendKeyPresent, getResendConfigStatus };
 
@@ -14,6 +15,7 @@ export { isResendConfigured, isResendKeyPresent, getResendConfigStatus };
  * Browser calls go through `/api/notify/email` so the API key stays server-side.
  * When the key is present but from-address is missing, returns a clear failure
  * (never silent mock success).
+ * From display name is the shop/company name (per-tenant branding).
  */
 export const resendNotifyProvider: NotifyProvider = {
   id: "resend",
@@ -22,6 +24,8 @@ export const resendNotifyProvider: NotifyProvider = {
   },
 
   async send(message: NotifyMessage): Promise<NotifySendResult> {
+    const fromDisplayName = resolveShopDisplayName(message);
+
     if (typeof window !== "undefined") {
       try {
         const response = await fetch("/api/notify/email", {
@@ -37,6 +41,7 @@ export const resendNotifyProvider: NotifyProvider = {
             customerId: message.customerId,
             dedupeKey: message.dedupeKey,
             meta: message.meta,
+            fromDisplayName,
           }),
         });
         const data = (await response.json()) as NotifySendResult & {
@@ -76,6 +81,7 @@ export const resendNotifyProvider: NotifyProvider = {
       to: message.to,
       subject: message.subject,
       text: message.body,
+      fromDisplayName,
       tags: [
         { name: "kind", value: message.kind },
         { name: "channel", value: message.channel },
