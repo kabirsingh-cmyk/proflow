@@ -440,16 +440,25 @@ function parseState(raw: string | null): TimesheetsState {
 
 let memoryState: TimesheetsState = cloneDefault();
 let cachedRaw: string | null = null;
+let cachedStorageKey: string | null = null;
 const SERVER_SNAPSHOT = cloneDefault();
 let hydratedFromRemote = false;
+let hydratedOrgId: string | null = null;
 let hydratePromise: Promise<void> | null = null;
 let backfillDone = false;
 
+function timesheetsStorageKey(orgId: string | null | undefined): string {
+  return orgId ? `${TIMESHEETS_STORAGE_KEY}:${orgId}` : TIMESHEETS_STORAGE_KEY;
+}
+
 function readLocal(): TimesheetsState {
   if (typeof window === "undefined") return memoryState;
-  const raw = window.localStorage.getItem(TIMESHEETS_STORAGE_KEY);
-  if (raw === cachedRaw) return memoryState;
+  const ws = getWorkspaceState();
+  const key = timesheetsStorageKey(ws.orgId);
+  const raw = window.localStorage.getItem(key);
+  if (raw === cachedRaw && key === cachedStorageKey) return memoryState;
   cachedRaw = raw;
+  cachedStorageKey = key;
   memoryState = parseState(raw);
   return memoryState;
 }
@@ -463,9 +472,12 @@ export function getTimesheetsSyncError(): string | null {
 function writeLocal(next: TimesheetsState, opts?: { skipRemote?: boolean }) {
   memoryState = { ...next, updatedAt: nowIso() };
   if (typeof window !== "undefined") {
+    const ws = getWorkspaceState();
+    const key = timesheetsStorageKey(ws.orgId);
     const raw = JSON.stringify(memoryState);
     cachedRaw = raw;
-    window.localStorage.setItem(TIMESHEETS_STORAGE_KEY, raw);
+    cachedStorageKey = key;
+    window.localStorage.setItem(key, raw);
     window.dispatchEvent(new Event(TIMESHEETS_CHANGE_EVENT));
   }
   if (!opts?.skipRemote) {
@@ -491,7 +503,10 @@ export function subscribeTimesheets(onStoreChange: () => void): () => void {
   if (typeof window === "undefined") return () => undefined;
   const onEvent = () => onStoreChange();
   window.addEventListener(TIMESHEETS_CHANGE_EVENT, onEvent);
-  const unsubWs = subscribeWorkspace(() => onStoreChange());
+  const unsubWs = subscribeWorkspace(() => {
+    void ensureTimesheetsHydrated();
+    onStoreChange();
+  });
   return () => {
     window.removeEventListener(TIMESHEETS_CHANGE_EVENT, onEvent);
     unsubWs();
@@ -1289,21 +1304,18 @@ function entryFromRow(row: EntryRow): TimesheetEntry | null {
 }
 
 async function loadRemote(orgId: string): Promise<TimesheetsState | null> {
-  try {
-    const sb = createClient();
-    const { data, error } = await sb
-      .from("timesheet_entries")
-      .select("*")
-      .eq("organization_id", orgId);
-    if (error || !data?.length) return null;
-    const entries = data
-      .map((row) => entryFromRow(row as EntryRow))
-      .filter((entry): entry is TimesheetEntry => Boolean(entry));
-    if (!entries.length) return null;
-    return { entries, updatedAt: nowIso() };
-  } catch {
-    return null;
-  }
+  const sb = createClient();
+  const { data, error } = await sb
+    .from("timesheet_entries")
+    .select("*")
+    .eq("organization_id", orgId);
+  if (error) throw error;
+  if (!data?.length) return null;
+  const entries = data
+    .map((row) => entryFromRow(row as EntryRow))
+    .filter((entry): entry is TimesheetEntry => Boolean(entry));
+  if (!entries.length) return null;
+  return { entries, updatedAt: nowIso() };
 }
 
 async function persistRemote(state: TimesheetsState): Promise<void> {
@@ -1324,12 +1336,18 @@ export async function ensureTimesheetsHydrated(): Promise<void> {
 
   const ws = getWorkspaceState();
   if (!ws.ready || !ws.orgId || !isSupabaseConfigured()) return;
-  if (hydratedFromRemote) return;
+  if (hydratedFromRemote && hydratedOrgId === ws.orgId) return;
   if (hydratePromise) return hydratePromise;
+
+  const orgId = ws.orgId;
+  if (hydratedOrgId !== orgId) {
+    hydratedFromRemote = false;
+    hydratedOrgId = orgId;
+  }
 
   hydratePromise = (async () => {
     try {
-      const remote = await loadRemote(ws.orgId!);
+      const remote = await loadRemote(orgId);
       if (remote && remote.entries.length) {
         writeLocal(
           { entries: remote.entries, updatedAt: nowIso() },
@@ -1339,6 +1357,7 @@ export async function ensureTimesheetsHydrated(): Promise<void> {
         // Push any job-backfill rows that were missing remotely.
         await persistRemote(readLocal());
         hydratedFromRemote = true;
+        hydratedOrgId = orgId;
         lastSyncError = null;
         return;
       }
@@ -1347,12 +1366,14 @@ export async function ensureTimesheetsHydrated(): Promise<void> {
       await persistRemote(local);
       writeLocal(local, { skipRemote: true });
       hydratedFromRemote = true;
+      hydratedOrgId = orgId;
       lastSyncError = null;
     } catch (err) {
       lastSyncError =
         err instanceof Error
           ? err.message
           : "Timesheets could not sync from Postgres";
+      hydratedFromRemote = false;
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event(TIMESHEETS_CHANGE_EVENT));
       }

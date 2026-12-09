@@ -9106,7 +9106,8 @@ textarea.field-control {
   text-align: right;
 }
 
-.timesheets-sync-error {
+.timesheets-sync-error,
+.module-sync-error {
   margin: 0 0 1rem;
   padding: 0.65rem 0.9rem;
   border-radius: 12px;

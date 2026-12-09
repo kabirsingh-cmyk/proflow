@@ -12,6 +12,7 @@ import {
   fulfillTransfer,
   formatMoney,
   getInventorySnapshot,
+  getInventorySyncError,
   getServerInventorySnapshot,
   lowStockItems,
   marginPercent,
@@ -75,6 +76,8 @@ export function InventoryPage() {
   useEffect(() => {
     void ensureInventoryHydrated();
   }, []);
+
+  const syncError = hydrated ? getInventorySyncError() : null;
 
   function flash(message: string) {
     setToast(message);
@@ -198,6 +201,12 @@ export function InventoryPage() {
           </button>
         </div>
       </section>
+
+      {syncError ? (
+        <p className="module-sync-error" role="status">
+          Sync failed — Postgres is source of truth: {syncError}
+        </p>
+      ) : null}
 
       <InventorySuggestionsPanel
         state={state}
