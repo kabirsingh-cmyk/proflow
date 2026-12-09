@@ -54,7 +54,7 @@ export function RosterTab({ state }: { state: TeamState }) {
             <h2>Pending invites</h2>
             <p>
               Waiting to accept — copy the link or email-poke without leaving
-              the roster. Live Resend is deferred.
+              the roster. Live Resend FROM is still pending.
             </p>
           </div>
           <ul className="pending-invite-grid">

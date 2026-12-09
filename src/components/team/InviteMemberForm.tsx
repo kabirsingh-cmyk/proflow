@@ -94,9 +94,10 @@ export function InviteMemberForm({
             <div>
               <h2 id="invite-title">Invite ready</h2>
               <p>
-                Auth invite created
+                Membership invite created
                 {membershipRole ? ` as ${membershipRole}` : ""}. Share the link
-                or open an email draft — live Resend send is deferred.
+                or open an email draft. Live Resend FROM is still pending —
+                mail draft works now.
               </p>
             </div>
             <button type="button" className="btn btn-ghost" onClick={onClose}>
@@ -116,7 +117,7 @@ export function InviteMemberForm({
           {error ? (
             <p
               className={
-                /demo link|deferred|supabase workspace/i.test(error)
+                /live workspace|deferred|resend|pending/i.test(error)
                   ? "field-hint"
                   : "form-error"
               }
@@ -147,9 +148,9 @@ export function InviteMemberForm({
           <div>
             <h2 id="invite-title">Invite team member</h2>
             <p>
-              Creates a pending roster row and an Auth invite link. They join
-              with the membership role mapped from the team role you pick
-              (admin / office / tech).
+              Creates a pending roster row and a signup invite link. They join
+              as Auth users with membership role mapped from the team role you
+              pick (admin / office / tech).
             </p>
           </div>
           <button type="button" className="btn btn-ghost" onClick={onClose}>

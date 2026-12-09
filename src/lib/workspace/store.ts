@@ -33,11 +33,16 @@ import {
 } from "@/lib/settings";
 import {
   clearInviteToken,
+  clearJoinRole,
   clearSignupMeta,
   INVITE_TOKEN_KEY,
+  JOIN_ROLE_KEY,
   JOIN_SLUG_KEY,
+  parseJoinMembershipRole,
   readInviteToken,
+  readJoinRole,
   readSignupMeta,
+  type JoinMembershipRole,
 } from "@/lib/auth/pending-signup";
 import { isDemoSeedOrgSlug } from "@/lib/ids";
 import { createClient } from "@/lib/supabase/client";
@@ -549,6 +554,8 @@ export type EnsureWorkspaceOptions = {
   preferJoinSlug?: string | null;
   /** Prefer this invite token (creates membership with invite role). */
   preferInviteToken?: string | null;
+  /** Join-by-slug membership role (office | tech). Ignored for invites. */
+  preferJoinRole?: JoinMembershipRole | null;
   /**
    * When true, a failed join must not fall back to creating a new org.
    * Used right after signup-with-join-code.
@@ -737,6 +744,13 @@ export async function ensureWorkspace(
         (options.preferJoinSlug?.trim().toLowerCase() || null) ||
         storedJoin ||
         metaJoin;
+      const metaJoinRole = parseJoinMembershipRole(
+        user.user_metadata?.join_role ?? pendingMeta?.join_role,
+      );
+      const joinRole: JoinMembershipRole =
+        options.preferJoinRole ||
+        (typeof window !== "undefined" ? readJoinRole() : null) ||
+        metaJoinRole;
       const requireJoin =
         Boolean(options.requireJoin) ||
         Boolean(pendingMeta?.require_join) ||
@@ -766,19 +780,24 @@ export async function ensureWorkspace(
         if (inviteError) {
           throw new Error(inviteError.message || "Invite could not be accepted");
         }
-        if (accepted) {
+          if (accepted) {
           organizationId = String(accepted);
           clearInviteToken();
+          clearJoinRole();
           if (typeof window !== "undefined") {
             window.localStorage.removeItem(INVITE_TOKEN_KEY);
             window.localStorage.removeItem(JOIN_SLUG_KEY);
+            window.localStorage.removeItem(JOIN_ROLE_KEY);
           }
           clearSignupMeta();
         }
       } else if (!organizationId && joinSlug) {
         const { data: joined, error: joinError } = await sb.rpc(
           "join_organization",
-          { org_slug: joinSlug },
+          {
+            org_slug: joinSlug,
+            p_membership_role: joinRole,
+          },
         );
         if (joinError) {
           if (requireJoin || storedJoin || metaJoin) {
@@ -786,8 +805,10 @@ export async function ensureWorkspace(
           }
         } else if (joined) {
           organizationId = String(joined);
+          clearJoinRole();
           if (typeof window !== "undefined") {
             window.localStorage.removeItem(JOIN_SLUG_KEY);
+            window.localStorage.removeItem(JOIN_ROLE_KEY);
           }
           clearSignupMeta();
         } else if (requireJoin) {

@@ -49,7 +49,7 @@ export function InvitePokePanel({
       return;
     }
     // Offline/demo copy is expected — keep it as a hint, not a hard error.
-    if (hasUrl && /demo link|deferred|supabase workspace/i.test(message)) {
+    if (hasUrl && /deferred|resend|pending|mail draft/i.test(message)) {
       setHint(message);
       setError(null);
       return;
@@ -172,8 +172,8 @@ export function InvitePokePanel({
           </h3>
           <p className="invite-poke-copy">
             {invitedLabel}
-            {roleHint}. Copy the link or open a mail draft — live Resend send is
-            deferred.
+            {roleHint}. Copy the link or open a mail draft. Live Resend FROM is
+            still pending.
           </p>
         </div>
       </div>

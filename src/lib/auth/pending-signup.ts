@@ -1,15 +1,27 @@
 /** Client-only keys for OAuth / phone signup handoff into ensureWorkspace. */
 
 export const JOIN_SLUG_KEY = "proflow.join.slug";
+export const JOIN_ROLE_KEY = "proflow.join.role";
 export const INVITE_TOKEN_KEY = "proflow.invite.token";
 export const SIGNUP_META_KEY = "proflow.signup.meta";
+
+/** Join-by-slug may only mint office or tech (never admin/owner). */
+export type JoinMembershipRole = "office" | "tech";
 
 export type PendingSignupMeta = {
   full_name?: string;
   business_name?: string;
   /** When true, join failure must not create a new org. */
   require_join?: boolean;
+  /** Join-by-slug membership role (ignored for invite accept). */
+  join_role?: JoinMembershipRole;
 };
+
+export function parseJoinMembershipRole(
+  raw: unknown,
+): JoinMembershipRole {
+  return raw === "office" ? "office" : "tech";
+}
 
 export function stashJoinSlug(slug: string | null) {
   if (typeof window === "undefined") return;
@@ -19,6 +31,25 @@ export function stashJoinSlug(slug: string | null) {
   } else {
     window.localStorage.removeItem(JOIN_SLUG_KEY);
   }
+}
+
+export function stashJoinRole(role: JoinMembershipRole | null) {
+  if (typeof window === "undefined") return;
+  if (role === "office" || role === "tech") {
+    window.localStorage.setItem(JOIN_ROLE_KEY, role);
+  } else {
+    window.localStorage.removeItem(JOIN_ROLE_KEY);
+  }
+}
+
+export function readJoinRole(): JoinMembershipRole {
+  if (typeof window === "undefined") return "tech";
+  return parseJoinMembershipRole(window.localStorage.getItem(JOIN_ROLE_KEY));
+}
+
+export function clearJoinRole() {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(JOIN_ROLE_KEY);
 }
 
 export function stashInviteToken(token: string | null) {
@@ -44,7 +75,13 @@ export function clearInviteToken() {
 
 export function stashSignupMeta(meta: PendingSignupMeta | null) {
   if (typeof window === "undefined") return;
-  if (!meta || (!meta.full_name && !meta.business_name && !meta.require_join)) {
+  if (
+    !meta ||
+    (!meta.full_name &&
+      !meta.business_name &&
+      !meta.require_join &&
+      !meta.join_role)
+  ) {
     window.localStorage.removeItem(SIGNUP_META_KEY);
     return;
   }
