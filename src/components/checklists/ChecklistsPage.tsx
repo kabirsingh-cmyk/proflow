@@ -8,6 +8,7 @@ import {
   duplicateTemplate,
   ensureChecklistsHydrated,
   getChecklistsSnapshot,
+  getChecklistsSyncError,
   getServerChecklistsSnapshot,
   ITEM_TYPE_LABELS,
   restoreTemplate,
@@ -33,6 +34,8 @@ export function ChecklistsPage() {
   useEffect(() => {
     void ensureChecklistsHydrated();
   }, []);
+
+  const syncError = hydrated ? getChecklistsSyncError() : null;
 
   function flash(message: string) {
     setToast(message);
@@ -92,6 +95,12 @@ export function ChecklistsPage() {
           </Link>
         </div>
       </header>
+
+      {syncError ? (
+        <p className="module-sync-error" role="status">
+          Sync failed — Postgres is source of truth: {syncError}
+        </p>
+      ) : null}
 
       <section className="panel settings-panel">
         <div className="checklists-toolbar">

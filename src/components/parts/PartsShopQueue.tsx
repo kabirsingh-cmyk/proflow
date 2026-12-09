@@ -15,6 +15,7 @@ import {
   ensurePartsDemoSeeds,
   ensurePartsRequestsHydrated,
   getPartsRequestsSnapshot,
+  getPartsRequestsSyncError,
   getServerPartsRequestsSnapshot,
   lineDisplayName,
   linesForRequest,
@@ -82,10 +83,18 @@ export function PartsShopQueue() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tab, setTab] = useState<QueueTab>("all");
 
+  const hydrated = useSyncExternalStore(
+    () => () => undefined,
+    () => true,
+    () => false,
+  );
+
   useEffect(() => {
     ensurePartsDemoSeeds();
     void ensurePartsRequestsHydrated();
   }, []);
+
+  const syncError = hydrated ? getPartsRequestsSyncError() : null;
 
   function flash(message: string) {
     setToast(message);
@@ -196,6 +205,12 @@ export function PartsShopQueue() {
           </Link>
         </div>
       </header>
+
+      {syncError ? (
+        <p className="module-sync-error" role="status">
+          Sync failed — Postgres is source of truth: {syncError}
+        </p>
+      ) : null}
 
       {toast ? <p className="toast-banner">{toast}</p> : null}
 

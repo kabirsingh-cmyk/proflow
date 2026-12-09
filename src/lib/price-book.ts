@@ -2,7 +2,7 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { createEntityId, orgScopedSeedId } from "@/lib/ids";
+import { createEntityId, isDemoSeedOrgSlug, orgScopedSeedId } from "@/lib/ids";
 import {
   getWorkspaceState,
   subscribeWorkspace,
@@ -253,18 +253,36 @@ export function migrateJobPriceBookLines(raw: unknown): JobPriceBookLine[] {
     .filter((row): row is JobPriceBookLine => Boolean(row));
 }
 
+function emptyPriceBook(): PriceBookState {
+  return { items: [], updatedAt: null };
+}
+
+function preferDemoFallback(): boolean {
+  const ws = getWorkspaceState();
+  if (!ws.orgId) return true;
+  return isDemoSeedOrgSlug(ws.orgSlug);
+}
+
+function priceBookStorageKey(orgId: string | null | undefined): string {
+  return orgId ? `${PRICE_BOOK_STORAGE_KEY}:${orgId}` : PRICE_BOOK_STORAGE_KEY;
+}
+
 function parseState(raw: string | null): PriceBookState {
-  if (!raw) return cloneDefault();
+  const fallback = preferDemoFallback() ? cloneDefault() : emptyPriceBook();
+  if (!raw) return fallback;
   try {
     const parsed = JSON.parse(raw) as Partial<PriceBookState>;
     const items = Array.isArray(parsed.items)
       ? parsed.items
           .map((row) => normalizePriceBookItem(row))
           .filter((row): row is PriceBookItem => Boolean(row))
-      : cloneDefault().items;
+      : fallback.items;
     const byId = new Map(items.map((row) => [row.id, row]));
-    for (const seed of DEFAULT_PRICE_BOOK_ITEMS) {
-      if (!byId.has(seed.id)) byId.set(seed.id, { ...seed });
+    // Only merge fixed demo PKs for local preview / named demo orgs.
+    if (preferDemoFallback()) {
+      for (const seed of DEFAULT_PRICE_BOOK_ITEMS) {
+        if (!byId.has(seed.id)) byId.set(seed.id, { ...seed });
+      }
     }
     return {
       items: Array.from(byId.values()).sort((a, b) =>
@@ -273,14 +291,16 @@ function parseState(raw: string | null): PriceBookState {
       updatedAt: parsed.updatedAt ?? null,
     };
   } catch {
-    return cloneDefault();
+    return fallback;
   }
 }
 
 let memoryState: PriceBookState = cloneDefault();
 let cachedRaw: string | null = null;
+let cachedStorageKey: string | null = null;
 const SERVER_SNAPSHOT = cloneDefault();
 let hydratedFromRemote = false;
+let hydratedOrgId: string | null = null;
 let hydratePromise: Promise<void> | null = null;
 let lastSyncError: string | null = null;
 
@@ -295,9 +315,12 @@ function emitPriceBook() {
 
 function readLocal(): PriceBookState {
   if (typeof window === "undefined") return memoryState;
-  const raw = window.localStorage.getItem(PRICE_BOOK_STORAGE_KEY);
-  if (raw === cachedRaw) return memoryState;
+  const ws = getWorkspaceState();
+  const key = priceBookStorageKey(ws.orgId);
+  const raw = window.localStorage.getItem(key);
+  if (raw === cachedRaw && key === cachedStorageKey) return memoryState;
   cachedRaw = raw;
+  cachedStorageKey = key;
   memoryState = parseState(raw);
   return memoryState;
 }
@@ -305,9 +328,12 @@ function readLocal(): PriceBookState {
 function writeLocal(next: PriceBookState, opts?: { skipRemote?: boolean }) {
   memoryState = { ...next, updatedAt: nowIso() };
   if (typeof window !== "undefined") {
+    const ws = getWorkspaceState();
+    const key = priceBookStorageKey(ws.orgId);
     const raw = JSON.stringify(memoryState);
     cachedRaw = raw;
-    window.localStorage.setItem(PRICE_BOOK_STORAGE_KEY, raw);
+    cachedStorageKey = key;
+    window.localStorage.setItem(key, raw);
     emitPriceBook();
   }
   if (!opts?.skipRemote) {
@@ -528,21 +554,18 @@ function itemFromRow(row: ItemRow): PriceBookItem | null {
 }
 
 async function loadRemote(orgId: string): Promise<PriceBookState | null> {
-  try {
-    const sb = createClient();
-    const { data, error } = await sb
-      .from("price_book_items")
-      .select("*")
-      .eq("organization_id", orgId);
-    if (error || !data?.length) return null;
-    const items = data
-      .map((row) => itemFromRow(row as ItemRow))
-      .filter((row): row is PriceBookItem => Boolean(row));
-    if (!items.length) return null;
-    return { items, updatedAt: nowIso() };
-  } catch {
-    return null;
-  }
+  const sb = createClient();
+  const { data, error } = await sb
+    .from("price_book_items")
+    .select("*")
+    .eq("organization_id", orgId);
+  if (error) throw error;
+  if (!data?.length) return null;
+  const items = data
+    .map((row) => itemFromRow(row as ItemRow))
+    .filter((row): row is PriceBookItem => Boolean(row));
+  if (!items.length) return null;
+  return { items, updatedAt: nowIso() };
 }
 
 async function seedRemote(orgId: string, orgSlug: string | null): Promise<PriceBookState> {
@@ -575,29 +598,39 @@ export async function ensurePriceBookHydrated(): Promise<void> {
   if (typeof window === "undefined") return;
   const ws = getWorkspaceState();
   if (!ws.ready || !ws.orgId || !isSupabaseConfigured()) return;
-  if (hydratedFromRemote) return;
+  if (hydratedFromRemote && hydratedOrgId === ws.orgId) return;
   if (hydratePromise) return hydratePromise;
+
+  const orgId = ws.orgId;
+  const orgSlug = ws.orgSlug;
+  if (hydratedOrgId !== orgId) {
+    hydratedFromRemote = false;
+    hydratedOrgId = orgId;
+  }
 
   hydratePromise = (async () => {
     try {
-      const remote = await loadRemote(ws.orgId!);
+      const remote = await loadRemote(orgId);
       if (remote) {
         writeLocal(remote, { skipRemote: true });
         hydratedFromRemote = true;
+        hydratedOrgId = orgId;
         lastSyncError = null;
         return;
       }
-      const seeded = await seedRemote(ws.orgId!, ws.orgSlug);
+      // Starter catalog with org-scoped ids (not Greg world customers/jobs).
+      const seeded = await seedRemote(orgId, orgSlug);
       writeLocal(seeded, { skipRemote: true });
       hydratedFromRemote = true;
+      hydratedOrgId = orgId;
       lastSyncError = null;
     } catch (err) {
       lastSyncError =
         err instanceof Error
           ? err.message
           : "Price book could not sync from Postgres";
+      hydratedFromRemote = false;
       emitPriceBook();
-      // Do not claim remote truth — keep cache but surface the error.
     }
   })().finally(() => {
     hydratePromise = null;

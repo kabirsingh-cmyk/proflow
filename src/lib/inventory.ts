@@ -600,7 +600,9 @@ const SERVER_SNAPSHOT: InventoryState = { ...DEFAULT_INVENTORY };
 
 let memoryState: InventoryState = { ...DEFAULT_INVENTORY };
 let cachedRaw: string | null = null;
+let cachedStorageKey: string | null = null;
 let hydratedFromRemote = false;
+let hydratedOrgId: string | null = null;
 let hydratePromise: Promise<void> | null = null;
 
 function cloneDefault(): InventoryState {
@@ -618,6 +620,31 @@ function cloneDefault(): InventoryState {
     })),
     updatedAt: null,
   };
+}
+
+/** Empty Postgres truth for non-demo tenants (no Greg / Simply Simp stock). */
+function emptyInventory(): InventoryState {
+  return {
+    locations: [],
+    items: [],
+    balances: [],
+    movements: [],
+    transfers: [],
+    counts: [],
+    suppliers: [],
+    purchaseOrders: [],
+    updatedAt: null,
+  };
+}
+
+function preferDemoFallback(): boolean {
+  const ws = getWorkspaceState();
+  if (!ws.orgId) return true;
+  return isDemoSeedOrgSlug(ws.orgSlug);
+}
+
+function inventoryStorageKey(orgId: string | null | undefined): string {
+  return orgId ? `${INVENTORY_STORAGE_KEY}:${orgId}` : INVENTORY_STORAGE_KEY;
 }
 
 function normalizeItem(raw: Partial<InventoryItem> & { id: string }): InventoryItem {
@@ -670,10 +697,10 @@ function normalizeMovement(
 }
 
 function parseState(raw: string | null): InventoryState {
-  if (!raw) return cloneDefault();
+  const fallback = preferDemoFallback() ? cloneDefault() : emptyInventory();
+  if (!raw) return fallback;
   try {
     const parsed = JSON.parse(raw) as Partial<InventoryState>;
-    const fallback = cloneDefault();
     return {
       locations: Array.isArray(parsed.locations)
         ? (parsed.locations as InventoryLocation[])
@@ -706,15 +733,18 @@ function parseState(raw: string | null): InventoryState {
       updatedAt: parsed.updatedAt ?? null,
     };
   } catch {
-    return cloneDefault();
+    return fallback;
   }
 }
 
 function readLocal(): InventoryState {
   if (typeof window === "undefined") return memoryState;
-  const raw = window.localStorage.getItem(INVENTORY_STORAGE_KEY);
-  if (raw === cachedRaw) return memoryState;
+  const ws = getWorkspaceState();
+  const key = inventoryStorageKey(ws.orgId);
+  const raw = window.localStorage.getItem(key);
+  if (raw === cachedRaw && key === cachedStorageKey) return memoryState;
   cachedRaw = raw;
+  cachedStorageKey = key;
   memoryState = parseState(raw);
   return memoryState;
 }
@@ -728,9 +758,12 @@ export function getInventorySyncError(): string | null {
 function writeLocal(next: InventoryState) {
   memoryState = { ...next, updatedAt: nowIso() };
   if (typeof window !== "undefined") {
+    const ws = getWorkspaceState();
+    const key = inventoryStorageKey(ws.orgId);
     const raw = JSON.stringify(memoryState);
     cachedRaw = raw;
-    window.localStorage.setItem(INVENTORY_STORAGE_KEY, raw);
+    cachedStorageKey = key;
+    window.localStorage.setItem(key, raw);
     window.dispatchEvent(new Event(INVENTORY_CHANGE_EVENT));
   }
 }
@@ -2174,7 +2207,7 @@ async function loadRemote(orgId: string): Promise<InventoryState | null> {
       .order("created_at", { ascending: false }),
   ]);
 
-  if (
+  const firstError =
     locRes.error ||
     itemRes.error ||
     balRes.error ||
@@ -2182,9 +2215,9 @@ async function loadRemote(orgId: string): Promise<InventoryState | null> {
     xferRes.error ||
     cntRes.error ||
     supRes.error ||
-    poRes.error
-  ) {
-    return null;
+    poRes.error;
+  if (firstError) {
+    throw firstError;
   }
 
   if (!(locRes.data?.length || itemRes.data?.length)) {
@@ -2503,27 +2536,42 @@ export async function ensureInventoryHydrated(): Promise<void> {
   if (typeof window === "undefined") return;
   const ws = getWorkspaceState();
   if (!ws.ready || !ws.orgId || !isSupabaseConfigured()) return;
-  if (hydratedFromRemote) return;
+  if (hydratedFromRemote && hydratedOrgId === ws.orgId) return;
   if (hydratePromise) return hydratePromise;
+
+  const orgId = ws.orgId;
+  const orgSlug = ws.orgSlug;
+  if (hydratedOrgId !== orgId) {
+    hydratedFromRemote = false;
+    hydratedOrgId = orgId;
+  }
 
   hydratePromise = (async () => {
     try {
-      const remote = await loadRemote(ws.orgId!);
+      const remote = await loadRemote(orgId);
       if (remote) {
         writeLocal(remote);
         hydratedFromRemote = true;
+        hydratedOrgId = orgId;
         lastSyncError = null;
         return;
       }
-      const seeded = await seedRemote(ws.orgId!, ws.orgSlug);
-      writeLocal(seeded);
+      // Empty remote is valid. Demo orgs may seed; production tenants stay empty.
+      if (isDemoSeedOrgSlug(orgSlug)) {
+        const seeded = await seedRemote(orgId, orgSlug);
+        writeLocal(seeded);
+      } else {
+        writeLocal(emptyInventory());
+      }
       hydratedFromRemote = true;
+      hydratedOrgId = orgId;
       lastSyncError = null;
     } catch (err) {
       lastSyncError =
         err instanceof Error
           ? err.message
           : "Inventory could not sync from Postgres";
+      hydratedFromRemote = false;
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event(INVENTORY_CHANGE_EVENT));
       }

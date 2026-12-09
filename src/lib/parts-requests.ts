@@ -224,13 +224,32 @@ let memoryState: PartsRequestsState = {
   updatedAt: DEFAULT_PARTS_REQUESTS.updatedAt,
 };
 let cachedRaw: string | null = null;
+let cachedStorageKey: string | null = null;
+let hydratedOrgId: string | null = null;
+
+function emptyPartsRequests(): PartsRequestsState {
+  return { requests: [], lines: [], updatedAt: null };
+}
+
+function preferDemoFallback(): boolean {
+  const ws = getWorkspaceState();
+  if (!ws.orgId) return true;
+  return isDemoSeedOrgSlug(ws.orgSlug);
+}
+
+function partsStorageKey(orgId: string | null | undefined): string {
+  return orgId
+    ? `${PARTS_REQUESTS_STORAGE_KEY}:${orgId}`
+    : PARTS_REQUESTS_STORAGE_KEY;
+}
 
 function parseState(raw: string | null): PartsRequestsState {
-  if (!raw) return cloneDefault();
+  const fallback = preferDemoFallback() ? cloneDefault() : emptyPartsRequests();
+  if (!raw) return fallback;
   try {
     const parsed = JSON.parse(raw) as Partial<PartsRequestsState>;
     if (!Array.isArray(parsed.requests) || !Array.isArray(parsed.lines)) {
-      return cloneDefault();
+      return fallback;
     }
     return {
       requests: parsed.requests as PartsRequest[],
@@ -238,23 +257,27 @@ function parseState(raw: string | null): PartsRequestsState {
       updatedAt: parsed.updatedAt ?? null,
     };
   } catch {
-    return cloneDefault();
+    return fallback;
   }
 }
 
 function readLocal(): PartsRequestsState {
   if (typeof window === "undefined") return memoryState;
-  const raw = window.localStorage.getItem(PARTS_REQUESTS_STORAGE_KEY);
-  if (raw === cachedRaw) return memoryState;
+  const ws = getWorkspaceState();
+  const key = partsStorageKey(ws.orgId);
+  const raw = window.localStorage.getItem(key);
+  if (raw === cachedRaw && key === cachedStorageKey) return memoryState;
   if (!raw) {
-    const seed = cloneDefault();
+    const seed = preferDemoFallback() ? cloneDefault() : emptyPartsRequests();
     const encoded = JSON.stringify(seed);
     cachedRaw = encoded;
+    cachedStorageKey = key;
     memoryState = seed;
-    window.localStorage.setItem(PARTS_REQUESTS_STORAGE_KEY, encoded);
+    window.localStorage.setItem(key, encoded);
     return memoryState;
   }
   cachedRaw = raw;
+  cachedStorageKey = key;
   memoryState = parseState(raw);
   return memoryState;
 }
@@ -262,9 +285,12 @@ function readLocal(): PartsRequestsState {
 function writeLocal(state: PartsRequestsState): PartsRequestsState {
   memoryState = { ...state, updatedAt: nowIso() };
   if (typeof window !== "undefined") {
+    const ws = getWorkspaceState();
+    const key = partsStorageKey(ws.orgId);
     const raw = JSON.stringify(memoryState);
     cachedRaw = raw;
-    window.localStorage.setItem(PARTS_REQUESTS_STORAGE_KEY, raw);
+    cachedStorageKey = key;
+    window.localStorage.setItem(key, raw);
     window.dispatchEvent(new Event(PARTS_REQUESTS_CHANGE_EVENT));
   }
   return memoryState;
@@ -1195,7 +1221,9 @@ async function loadRemote(orgId: string): Promise<PartsRequestsState | null> {
       .select("*")
       .eq("organization_id", orgId),
   ]);
-  if (reqRes.error || lineRes.error) return null;
+  if (reqRes.error || lineRes.error) {
+    throw reqRes.error || lineRes.error;
+  }
   if (!(reqRes.data?.length || lineRes.data?.length)) return null;
   return {
     requests: (reqRes.data ?? []).map((r) => requestFromRow(r as Row)),
@@ -1257,33 +1285,43 @@ export async function ensurePartsRequestsHydrated(): Promise<void> {
   if (typeof window === "undefined") return;
   const ws = getWorkspaceState();
   if (!ws.ready || !ws.orgId || !isSupabaseConfigured()) return;
-  if (hydratedFromRemote) return;
+  if (hydratedFromRemote && hydratedOrgId === ws.orgId) return;
   if (hydratePromise) return hydratePromise;
+
+  const orgId = ws.orgId;
+  const orgSlug = ws.orgSlug;
+  if (hydratedOrgId !== orgId) {
+    hydratedFromRemote = false;
+    hydratedOrgId = orgId;
+  }
 
   hydratePromise = (async () => {
     try {
-      const remote = await loadRemote(ws.orgId!);
+      const remote = await loadRemote(orgId);
       if (remote) {
         writeLocal(remote);
         hydratedFromRemote = true;
+        hydratedOrgId = orgId;
         lastSyncError = null;
         return;
       }
       // Empty remote is valid — do not force demo seed for non-demo orgs.
-      if (isDemoSeedOrgSlug(ws.orgSlug)) {
+      if (isDemoSeedOrgSlug(orgSlug)) {
         const seed = cloneDefault();
         writeLocal(seed);
         await persistRemote(seed);
       } else {
-        writeLocal({ requests: [], lines: [], updatedAt: nowIso() });
+        writeLocal(emptyPartsRequests());
       }
       hydratedFromRemote = true;
+      hydratedOrgId = orgId;
       lastSyncError = null;
     } catch (err) {
       lastSyncError =
         err instanceof Error
           ? err.message
           : "Parts requests could not sync from Postgres";
+      hydratedFromRemote = false;
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event(PARTS_REQUESTS_CHANGE_EVENT));
       }

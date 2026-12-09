@@ -9,6 +9,7 @@ import {
   ensurePriceBookHydrated,
   formatPriceBookMoney,
   getPriceBookSnapshot,
+  getPriceBookSyncError,
   getServerPriceBookSnapshot,
   ITEM_TYPE_LABELS,
   restorePriceBookItem,
@@ -34,6 +35,8 @@ export function PriceBookPage() {
   useEffect(() => {
     void ensurePriceBookHydrated();
   }, []);
+
+  const syncError = hydrated ? getPriceBookSyncError() : null;
 
   function flash(message: string) {
     setToast(message);
@@ -97,6 +100,12 @@ export function PriceBookPage() {
           </Link>
         </div>
       </header>
+
+      {syncError ? (
+        <p className="module-sync-error" role="status">
+          Sync failed — Postgres is source of truth: {syncError}
+        </p>
+      ) : null}
 
       <section className="panel settings-panel">
         <div className="checklists-toolbar price-book-toolbar">
