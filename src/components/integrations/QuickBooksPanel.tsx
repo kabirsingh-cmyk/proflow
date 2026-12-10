@@ -17,11 +17,25 @@ import {
   writeClientQuickBooksMeta,
   type ClientQuickBooksMeta,
 } from "@/lib/quickbooks/client-meta";
+import { QB_ORG_HEADER } from "@/lib/quickbooks/constants";
+import {
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 import type { Customer } from "@/lib/customers";
 import type { Invoice } from "@/lib/invoices";
 import { SectionCard, Toast } from "@/components/settings/ui";
 
-type StatusResponse = ClientQuickBooksMeta & { ok?: boolean };
+type StatusResponse = ClientQuickBooksMeta & {
+  ok?: boolean;
+  error?: string;
+  code?: string;
+};
+
+function orgHeaders(extra?: Record<string, string>): Record<string, string> {
+  const orgId = getWorkspaceState().orgId;
+  return { ...(orgId ? { [QB_ORG_HEADER]: orgId } : {}), ...(extra || {}) };
+}
 
 type SyncResponse =
   | {
@@ -32,8 +46,11 @@ type SyncResponse =
       customers: Customer[];
       invoices: Invoice[];
       syncedAt: string;
+      tokenRefreshed?: boolean;
+      connectedAt?: string | null;
+      environment?: "sandbox" | "production" | null;
     }
-  | { ok: false; error: string };
+  | { ok: false; error: string; code?: string };
 
 function formatSyncStamp(iso: string | null): string {
   if (!iso) return "Never";
@@ -69,6 +86,12 @@ export function QuickBooksPanel({
     getServerQuickBooksMeta,
   );
 
+  const orgId = useSyncExternalStore(
+    subscribeWorkspace,
+    () => getWorkspaceState().orgId,
+    () => null,
+  );
+
   const flash = useCallback((message: string) => {
     setToast(message);
     window.setTimeout(() => setToast(null), 2600);
@@ -81,30 +104,47 @@ export function QuickBooksPanel({
       try {
         const res = await fetch("/api/integrations/quickbooks/status", {
           cache: "no-store",
+          headers: orgHeaders(),
         });
         const contentType = res.headers.get("content-type") || "";
-        if (!res.ok || !contentType.includes("application/json")) {
+        if (!contentType.includes("application/json")) {
           throw new Error(
             "Could not read QuickBooks status. Refresh this page, then try Connect again.",
           );
         }
         const json = (await res.json()) as StatusResponse;
+        if (!res.ok && json.code !== "forbidden") {
+          throw new Error(json.error || "QuickBooks status check failed.");
+        }
+        // Server is the source of truth (org-scoped). Local meta only fills
+        // sync counts in local-cookie dev mode, where the server keeps none.
         const local = readClientQuickBooksMeta();
+        const cookieMode = json.storage === "browser_cookie";
         const next: ClientQuickBooksMeta = {
-          ...local,
-          connected: Boolean(json.connected || local.connected),
-          mode: json.mode ?? local.mode,
-          realmId: json.realmId ?? local.realmId,
-          companyName: json.companyName ?? local.companyName,
-          environment: json.environment ?? local.environment,
-          connectedAt: json.connectedAt ?? local.connectedAt,
+          connected: Boolean(json.connected),
+          mode: json.mode ?? null,
+          realmId: json.realmId ?? null,
+          companyName: json.companyName ?? null,
+          environment: json.environment ?? null,
+          connectedAt: json.connectedAt ?? null,
           configured: Boolean(json.configured),
           missingEnv: json.missingEnv ?? [],
-          lastSyncAt: local.lastSyncAt,
-          lastSyncCustomers: local.lastSyncCustomers,
-          lastSyncInvoices: local.lastSyncInvoices,
+          configuredEnvironment: json.configuredEnvironment ?? null,
+          legacyEnvAliases: json.legacyEnvAliases ?? [],
+          storage: json.storage ?? null,
+          lastSyncAt:
+            json.lastSyncAt ?? (cookieMode && json.connected ? local.lastSyncAt : null),
+          lastSyncCustomers:
+            json.lastSyncCustomers ||
+            (cookieMode && json.connected ? local.lastSyncCustomers : 0),
+          lastSyncInvoices:
+            json.lastSyncInvoices ||
+            (cookieMode && json.connected ? local.lastSyncInvoices : 0),
         };
         writeClientQuickBooksMeta(next);
+        if (json.code === "forbidden") {
+          setStatusError(json.error || "Only owners, admins, or office can manage QuickBooks.");
+        }
       } catch (error) {
         setStatusError(
           error instanceof Error
@@ -119,23 +159,24 @@ export function QuickBooksPanel({
 
   useEffect(() => {
     refreshStatus();
-  }, [refreshStatus]);
+  }, [refreshStatus, orgId]);
 
   function connect(demo: boolean) {
     startTransition(async () => {
       if (demo) {
         const res = await fetch("/api/integrations/quickbooks/connect", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ demo: true }),
+          headers: orgHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ demo: true, orgId }),
         });
         const json = (await res.json()) as {
           ok?: boolean;
           companyName?: string;
           realmId?: string;
+          error?: string;
         };
         if (!json.ok) {
-          flash("Could not start demo connect");
+          flash(json.error || "Could not start demo connect");
           return;
         }
         writeClientQuickBooksMeta({
@@ -153,8 +194,8 @@ export function QuickBooksPanel({
 
       const res = await fetch("/api/integrations/quickbooks/connect", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ demo: false }),
+        headers: orgHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ demo: false, orgId }),
       });
       const json = (await res.json()) as {
         ok?: boolean;
@@ -185,10 +226,14 @@ export function QuickBooksPanel({
     startTransition(async () => {
       const res = await fetch("/api/integrations/quickbooks/sync", {
         method: "POST",
+        headers: orgHeaders(),
       });
       const json = (await res.json()) as SyncResponse;
       if (!json.ok) {
         flash(json.error || "Sync failed");
+        if (json.code === "reauth_required" || json.code === "not_connected") {
+          refreshStatus();
+        }
         return;
       }
       const counts = applyQuickBooksSync({
@@ -198,8 +243,8 @@ export function QuickBooksPanel({
         customers: json.customers,
         invoices: json.invoices,
         syncedAt: json.syncedAt,
-        connectedAt: meta.connectedAt,
-        environment: meta.environment,
+        connectedAt: json.connectedAt ?? meta.connectedAt,
+        environment: json.environment ?? meta.environment,
       });
       flash(
         `Synced ${counts.customers} customers · ${counts.invoices} invoices`,
@@ -209,9 +254,26 @@ export function QuickBooksPanel({
 
   function disconnect() {
     startTransition(async () => {
-      await fetch("/api/integrations/quickbooks/disconnect", { method: "POST" });
+      const res = await fetch("/api/integrations/quickbooks/disconnect", {
+        method: "POST",
+        headers: orgHeaders(),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        revoked?: boolean | null;
+      };
+      if (!json.ok) {
+        flash(json.error || "Disconnect failed");
+        return;
+      }
       clearClientQuickBooksMeta();
-      flash("QuickBooks disconnected");
+      flash(
+        json.revoked === false
+          ? "Disconnected (Intuit revoke did not confirm — token is dropped here)"
+          : "QuickBooks disconnected",
+      );
+      refreshStatus();
     });
   }
 
@@ -254,8 +316,8 @@ export function QuickBooksPanel({
                 <>
                   <span className="integration-dot is-on" aria-hidden="true" />
                   {meta.mode === "demo"
-                    ? "Demo connected"
-                    : "QuickBooks connected"}
+                    ? "Demo books connected (not live QuickBooks)"
+                    : `QuickBooks connected · ${meta.environment || "live"}`}
                 </>
               ) : (
                 <>
@@ -349,6 +411,14 @@ export function QuickBooksPanel({
           </div>
         </div>
 
+        {meta.legacyEnvAliases && meta.legacyEnvAliases.length > 0 ? (
+          <p className="field-hint integration-warn">
+            Using legacy env names {meta.legacyEnvAliases.join(", ")}. Rename
+            to INTUIT_CLIENT_ID / INTUIT_CLIENT_SECRET in Vercel — the alias
+            will be removed.
+          </p>
+        ) : null}
+
         {!meta.configured && meta.missingEnv.length > 0 ? (
           <p className="field-hint integration-warn">
             Missing env for live OAuth: {meta.missingEnv.join(", ")}. Kabir
@@ -366,7 +436,9 @@ export function QuickBooksPanel({
           <Link href="/customers" className="text-link">
             Customers
           </Link>
-          . IDs stay namespaced as <code>qb-cus-*</code> / <code>qb-inv-*</code>.
+          . IDs stay namespaced per workspace as <code>qb-cus-*</code> /{" "}
+          <code>qb-inv-*</code>. Sync is manual — QuickBooks changes appear
+          after the next Sync now.
         </p>
 
         {variant === "settings" ? (
