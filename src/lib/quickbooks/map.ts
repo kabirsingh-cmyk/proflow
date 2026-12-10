@@ -253,3 +253,42 @@ export function mapQbInvoice(raw: QbInvoice): Invoice | null {
   };
 }
 
+
+/**
+ * Domain tables use a global `id text primary key`, and every QBO sandbox
+ * company reuses the same small Customer/Invoice Ids. Without a tenant key,
+ * org B's sync would collide with org A's `qb-cus-1` row. We insert a short,
+ * stable per-org key after the `qb-<kind>-` prefix so the `qb-inv-*` /
+ * `qb-cus-*` prefixes (used by the Invoices banner) still match.
+ */
+export function scopeQuickBooksId(id: string, key: string | null): string {
+  if (!key) return id;
+  return id.replace(/^qb-(cus|site|note|line|inv)-/, `qb-$1-${key}-`);
+}
+
+export function scopeQuickBooksRecords(
+  input: { customers: Customer[]; invoices: Invoice[] },
+  key: string | null,
+): { customers: Customer[]; invoices: Invoice[] } {
+  if (!key) return input;
+  const s = (id: string) => scopeQuickBooksId(id, key);
+  return {
+    customers: input.customers.map((customer) => ({
+      ...customer,
+      id: s(customer.id),
+      sites: customer.sites.map((site) => ({ ...site, id: s(site.id) })),
+      notes: customer.notes.map((note) => ({
+        ...note,
+        id: s(note.id),
+        siteId: note.siteId ? s(note.siteId) : note.siteId,
+      })),
+    })),
+    invoices: input.invoices.map((invoice) => ({
+      ...invoice,
+      id: s(invoice.id),
+      customerId: s(invoice.customerId),
+      siteId: invoice.siteId ? s(invoice.siteId) : invoice.siteId,
+      lineItems: invoice.lineItems.map((line) => ({ ...line, id: s(line.id) })),
+    })),
+  };
+}

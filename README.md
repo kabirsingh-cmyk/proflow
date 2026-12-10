@@ -15,7 +15,7 @@ Copy `.env.example` → `.env.local` and set:
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - Optional Google Places/Maps: `GOOGLE_PLACES_API_KEY` (or `GOOGLE_MAPS_API_KEY`) for address/job location work.
-- Optional QuickBooks (Kabir’s Intuit app only): `INTUIT_CLIENT_ID`, `INTUIT_CLIENT_SECRET`, `INTUIT_REDIRECT_URI`, `INTUIT_ENVIRONMENT=sandbox|production`
+- Optional QuickBooks (Kabir’s Intuit app only): `INTUIT_CLIENT_ID`, `INTUIT_CLIENT_SECRET`, `INTUIT_REDIRECT_URI`, `INTUIT_ENVIRONMENT=sandbox|production`, `QUICKBOOKS_COOKIE_SECRET` (strong random in production). `QUICKBOOKS_CLIENT_ID/SECRET` are read only as a temporary fallback — `INTUIT_*` is canonical. See [QuickBooks Online](#quickbooks-online).
 
 Never put the service role key in the Next app. Demo QuickBooks connect works without Intuit keys.
 
@@ -42,6 +42,17 @@ Open [http://localhost:3000](http://localhost:3000) — unauthenticated users la
 | `npm run build` | Production build |
 | `npm start` | Serve production build |
 | `npm run lint` | ESLint |
+
+## QuickBooks Online
+
+Direct Intuit OAuth (no aggregator). Routes: `/api/integrations/quickbooks/{connect,callback,status,sync,disconnect}`.
+
+- **Storage:** one row per org in `public.quickbooks_connections` (migration `20261209200000_quickbooks_connections.sql`). Tokens are AES-GCM sealed server-side with `QUICKBOOKS_COOKIE_SECRET`; RLS limits the row to owner/admin/office of that org. Without Supabase configured (local demo), tokens fall back to a sealed browser cookie.
+- **Sync:** manual **Sync now** pulls Customers + Invoices (paged, up to 5,000 each). Synced ids are namespaced per org (`qb-cus-<orgkey>-<id>`) because QBO sandbox Ids repeat across companies. No webhooks/CDC in v1.
+- **Tokens:** access token refreshes within 5 minutes of expiry; rotated refresh token is persisted. `POST /sync?forceRefresh=1` forces a refresh (smoke test).
+- **Demo:** **Connect demo books** stays available and is always labelled demo, never live.
+- **Out of v1:** expense/purchase/bill push (`qbo_sync_status` stays a stub), payments, Items/CoA/TimeActivity, Jobsflow → QBO invoice create, Xero/Sage.
+- **Intuit app:** scope `com.intuit.quickbooks.accounting`; redirect URIs must match exactly (`https://<host>/api/integrations/quickbooks/callback`, plus `http://localhost:3000/...` for local).
 
 ## Data model
 
