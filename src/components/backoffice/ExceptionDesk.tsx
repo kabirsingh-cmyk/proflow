@@ -8,6 +8,7 @@ import {
   getBackofficeProposals,
   getBackofficeStoreMode,
   getServerBackofficeProposals,
+  rejectBackofficeProposal,
   rejectPartsTransferProposal,
   subscribeBackofficeProposals,
   syncPartsTransferProposals,
@@ -47,10 +48,19 @@ function transferCopy(p: BackofficeProposal): {
 
 function rowCopy(p: BackofficeProposal): { title: string; detail: string } {
   if (p.type === "parts.transfer_propose") return transferCopy(p);
+  const title = p.payload.title;
   return {
-    title: BACKOFFICE_PROPOSAL_TYPE_LABELS[p.type] ?? p.type,
+    title:
+      typeof title === "string"
+        ? title
+        : (BACKOFFICE_PROPOSAL_TYPE_LABELS[p.type] ?? p.type),
     detail: p.reason,
   };
+}
+
+/** Types with a confirm path today; the rest can only be rejected (dismissed). */
+function canConfirm(p: BackofficeProposal): boolean {
+  return p.type === "parts.transfer_propose";
 }
 
 function pendingForOrg(
@@ -136,7 +146,12 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
         flash("Rejected — proposal closed.");
         return;
       }
-      flash("Reject path for this proposal type ships in a later slice.");
+      const result = await rejectBackofficeProposal(p.id);
+      if (!result.ok) {
+        flash(result.reason);
+        return;
+      }
+      flash("Dismissed — the agent won't propose this again.");
     } finally {
       setBusyId(null);
     }
@@ -219,7 +234,12 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
                 <button
                   type="button"
                   className="btn btn-primary btn-tiny"
-                  disabled={busyId === p.id}
+                  disabled={busyId === p.id || !canConfirm(p)}
+                  title={
+                    canConfirm(p)
+                      ? undefined
+                      : "Confirm for this proposal type ships in the next slice"
+                  }
                   onClick={() => confirm(p)}
                 >
                   Confirm
@@ -230,7 +250,7 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
                   disabled={busyId === p.id}
                   onClick={() => reject(p)}
                 >
-                  Reject
+                  {canConfirm(p) ? "Reject" : "Dismiss"}
                 </button>
               </div>
             </li>
