@@ -63,10 +63,35 @@ async function qbQuery<T>(
 export async function fetchCompanyName(
   bundle: QuickBooksTokenBundle,
 ): Promise<string | null> {
+  // Dedicated read endpoint; `select CompanyName from CompanyInfo`
+  // (column projection) came back empty against live sandbox.
+  try {
+    const base = apiBaseUrl(bundle.environment);
+    const realm = encodeURIComponent(bundle.realmId);
+    const url = new URL(`${base}/v3/company/${realm}/companyinfo/${realm}`);
+    url.searchParams.set("minorversion", MINOR_VERSION);
+    const res = await fetch(url, {
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${bundle.accessToken}`,
+      },
+    });
+    if (res.ok) {
+      const json = (await res.json().catch(() => ({}))) as {
+        CompanyInfo?: { CompanyName?: string; LegalName?: string };
+      };
+      const name =
+        json.CompanyInfo?.CompanyName?.trim() ||
+        json.CompanyInfo?.LegalName?.trim();
+      if (name) return name;
+    }
+  } catch {
+    // fall through to query
+  }
   try {
     const rows = await qbQuery<{ CompanyName?: string }>(
       bundle,
-      "select CompanyName from CompanyInfo",
+      "select * from CompanyInfo",
     );
     return rows[0]?.CompanyName?.trim() || null;
   } catch {
