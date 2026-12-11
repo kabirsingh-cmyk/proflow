@@ -69,7 +69,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const isAuthRoute =
     pathname.startsWith("/login") ||
     pathname.startsWith("/signup") ||
-    pathname.startsWith("/auth");
+    pathname.startsWith("/auth") ||
+    pathname.startsWith("/legal");
   const isOnboardingRoute = pathname.startsWith("/onboarding");
   const isPortalRoute = pathname.startsWith("/portal");
   const isGodRoute = pathname.startsWith("/god");
