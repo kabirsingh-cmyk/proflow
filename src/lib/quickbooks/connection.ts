@@ -10,7 +10,6 @@ import { openJson, sealJson } from "@/lib/quickbooks/crypto";
 import {
   intuitEnvironment,
   isIntuitConfigured,
-  legacyIntuitEnvAliasesInUse,
   missingIntuitEnvKeys,
 } from "@/lib/quickbooks/env";
 import type {
@@ -152,7 +151,6 @@ export function emptyConnectionMeta(): QuickBooksConnectionMeta {
     configured: isIntuitConfigured(),
     missingEnv: missingIntuitEnvKeys(),
     configuredEnvironment: intuitEnvironment(),
-    legacyEnvAliases: legacyIntuitEnvAliasesInUse(),
     storage: null,
   };
 }

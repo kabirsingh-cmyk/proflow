@@ -15,7 +15,7 @@ Copy `.env.example` → `.env.local` and set:
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - Optional Google Places/Maps: `GOOGLE_PLACES_API_KEY` (or `GOOGLE_MAPS_API_KEY`) for address/job location work.
-- Optional QuickBooks (Kabir’s Intuit app only): `INTUIT_CLIENT_ID`, `INTUIT_CLIENT_SECRET`, `INTUIT_REDIRECT_URI`, `INTUIT_ENVIRONMENT=sandbox|production`, `QUICKBOOKS_COOKIE_SECRET` (strong random in production). `QUICKBOOKS_CLIENT_ID/SECRET` are read only as a temporary fallback — `INTUIT_*` is canonical. See [QuickBooks Online](#quickbooks-online).
+- Optional QuickBooks (Kabir’s Intuit app only): `INTUIT_CLIENT_ID`, `INTUIT_CLIENT_SECRET`, `INTUIT_REDIRECT_URI`, `INTUIT_ENVIRONMENT=sandbox|production`, `QUICKBOOKS_COOKIE_SECRET` (strong random in production). See [QuickBooks Online](#quickbooks-online).
 
 Never put the service role key in the Next app. Demo QuickBooks connect works without Intuit keys.
 

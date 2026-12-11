@@ -130,7 +130,6 @@ export function QuickBooksPanel({
           configured: Boolean(json.configured),
           missingEnv: json.missingEnv ?? [],
           configuredEnvironment: json.configuredEnvironment ?? null,
-          legacyEnvAliases: json.legacyEnvAliases ?? [],
           storage: json.storage ?? null,
           lastSyncAt:
             json.lastSyncAt ?? (cookieMode && json.connected ? local.lastSyncAt : null),
@@ -410,14 +409,6 @@ export function QuickBooksPanel({
             <p className="qb-stat-value">{meta.lastSyncInvoices}</p>
           </div>
         </div>
-
-        {meta.legacyEnvAliases && meta.legacyEnvAliases.length > 0 ? (
-          <p className="field-hint integration-warn">
-            Using legacy env names {meta.legacyEnvAliases.join(", ")}. Rename
-            to INTUIT_CLIENT_ID / INTUIT_CLIENT_SECRET in Vercel — the alias
-            will be removed.
-          </p>
-        ) : null}
 
         {!meta.configured && meta.missingEnv.length > 0 ? (
           <p className="field-hint integration-warn">

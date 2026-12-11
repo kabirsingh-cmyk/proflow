@@ -17,8 +17,6 @@ export type QuickBooksConnectionMeta = {
   missingEnv: string[];
   /** INTUIT_ENVIRONMENT this deployment would use for a new live connect. */
   configuredEnvironment?: "sandbox" | "production" | null;
-  /** Legacy QUICKBOOKS_CLIENT_* names in use instead of canonical INTUIT_*. */
-  legacyEnvAliases?: string[];
   /** Where tokens live for this request: org row (prod) or local cookie (dev). */
   storage?: "organization" | "browser_cookie" | null;
 };

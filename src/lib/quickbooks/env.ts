@@ -1,11 +1,6 @@
 /**
- * Intuit / QuickBooks Online env.
- *
- * Canonical names are `INTUIT_*` (see `.env.example`). `QUICKBOOKS_CLIENT_ID`
- * and `QUICKBOOKS_CLIENT_SECRET` are read as a TEMPORARY fallback only, because
- * Vercel Production was provisioned with those names. Migrate Vercel to
- * `INTUIT_CLIENT_ID` / `INTUIT_CLIENT_SECRET` and then delete the aliases.
- * Do not add a third naming scheme.
+ * Intuit / QuickBooks Online env. Names are `INTUIT_*` (see `.env.example`).
+ * Do not add another naming scheme (`QUICKBOOKS_CLIENT_*`, `QBO_*`).
  */
 
 export type IntuitEnv = {
@@ -15,29 +10,13 @@ export type IntuitEnv = {
   environment: "sandbox" | "production";
 };
 
-type EnvSource = "canonical" | "legacy_alias" | null;
-
 function read(name: string): string | undefined {
   return process.env[name]?.trim() || undefined;
 }
 
-function clientId(): { value?: string; source: EnvSource } {
-  const canonical = read("INTUIT_CLIENT_ID");
-  if (canonical) return { value: canonical, source: "canonical" };
-  const legacy = read("QUICKBOOKS_CLIENT_ID");
-  return legacy ? { value: legacy, source: "legacy_alias" } : { source: null };
-}
-
-function clientSecret(): { value?: string; source: EnvSource } {
-  const canonical = read("INTUIT_CLIENT_SECRET");
-  if (canonical) return { value: canonical, source: "canonical" };
-  const legacy = read("QUICKBOOKS_CLIENT_SECRET");
-  return legacy ? { value: legacy, source: "legacy_alias" } : { source: null };
-}
-
 export function getIntuitEnv(): IntuitEnv | null {
-  const id = clientId().value;
-  const secret = clientSecret().value;
+  const id = read("INTUIT_CLIENT_ID");
+  const secret = read("INTUIT_CLIENT_SECRET");
   const redirectUri = read("INTUIT_REDIRECT_URI");
   const environment =
     (read("INTUIT_ENVIRONMENT") || "sandbox").toLowerCase() === "production"
@@ -50,20 +29,10 @@ export function getIntuitEnv(): IntuitEnv | null {
 
 export function missingIntuitEnvKeys(): string[] {
   const missing: string[] = [];
-  if (!clientId().value) missing.push("INTUIT_CLIENT_ID");
-  if (!clientSecret().value) missing.push("INTUIT_CLIENT_SECRET");
+  if (!read("INTUIT_CLIENT_ID")) missing.push("INTUIT_CLIENT_ID");
+  if (!read("INTUIT_CLIENT_SECRET")) missing.push("INTUIT_CLIENT_SECRET");
   if (!read("INTUIT_REDIRECT_URI")) missing.push("INTUIT_REDIRECT_URI");
   return missing;
-}
-
-/** Names of legacy aliases currently being used — surfaced in status so we migrate. */
-export function legacyIntuitEnvAliasesInUse(): string[] {
-  const used: string[] = [];
-  if (clientId().source === "legacy_alias") used.push("QUICKBOOKS_CLIENT_ID");
-  if (clientSecret().source === "legacy_alias") {
-    used.push("QUICKBOOKS_CLIENT_SECRET");
-  }
-  return used;
 }
 
 export function isIntuitConfigured(): boolean {
@@ -81,12 +50,12 @@ export function intuitEnvironment(): "sandbox" | "production" {
 export function getQuickBooksCookieSecret(): string {
   return (
     read("QUICKBOOKS_COOKIE_SECRET") ||
-    clientSecret().value ||
+    read("INTUIT_CLIENT_SECRET") ||
     "proflow-qb-demo-local-secret"
   );
 }
 
 /** True when live tokens would be sealed with the hard-coded demo secret. */
 export function usingDemoSealSecret(): boolean {
-  return !read("QUICKBOOKS_COOKIE_SECRET") && !clientSecret().value;
+  return !read("QUICKBOOKS_COOKIE_SECRET") && !read("INTUIT_CLIENT_SECRET");
 }
