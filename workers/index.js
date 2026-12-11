@@ -15,6 +15,7 @@
  */
 
 import { createClient } from "@supabase/supabase-js";
+import { getAiModel, isOpenAiConfigured } from "./lib/ai-propose.js";
 import { consumeEvents } from "./lib/events.js";
 import { CONFIG, runSweep, SWEEPS } from "./lib/sweeps.js";
 
@@ -146,6 +147,9 @@ async function main() {
     sweepMs: SWEEP_MS,
     once: ONCE,
     config: CONFIG,
+    openai: isOpenAiConfigured()
+      ? { configured: true, model: getAiModel() }
+      : { configured: false },
   });
 
   process.on("SIGTERM", () => void shutdown("SIGTERM"));

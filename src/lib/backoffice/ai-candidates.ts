@@ -1,0 +1,369 @@
+/**
+ * Org-scoped candidate list for AI propose tools.
+ * Fingerprints match workers/lib/sweeps.js so AI + worker share the same
+ * pending/confirmed/rejected blocking set.
+ */
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { BackofficeProposalType, BackofficeSkill } from "@/lib/backoffice/types";
+
+const LOOKBACK_DAYS = 60;
+const UNINVOICED_GRACE_HOURS = 2;
+const QUOTE_FOLLOWUP_DAYS = 3;
+
+export type AiCandidate = {
+  id: string;
+  type: BackofficeProposalType;
+  skill: BackofficeSkill;
+  fingerprint: string;
+  entityType: string;
+  entityId: string;
+  reasonHint: string;
+  payload: Record<string, unknown>;
+  summary: string;
+};
+
+function todayIn(timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
+  } catch {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Los_Angeles",
+    }).format(new Date());
+  }
+}
+
+function utc(iso: string): number {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+
+function addDays(iso: string, days: number): string {
+  return new Date(utc(iso) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+function daysBetween(fromIso: string, toIso: string): number {
+  return Math.round((utc(toIso) - utc(fromIso)) / 86_400_000);
+}
+
+function mondayOf(iso: string): string {
+  const day = new Date(utc(iso)).getUTCDay();
+  return addDays(iso, day === 0 ? -6 : 1 - day);
+}
+
+function money(cents: number): string {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+  }).format((cents || 0) / 100);
+}
+
+function invoiceNumber(n: number): string {
+  return `#${String(n).padStart(5, "0")}`;
+}
+
+function stageFor(days: number, stages: number[]): number {
+  let stage = stages[0]!;
+  for (const s of stages) if (days >= s) stage = s;
+  return stage;
+}
+
+function customerLabel(c: {
+  company_name?: string | null;
+  first_name?: string | null;
+  last_name?: string | null;
+}): string {
+  return (
+    c.company_name?.trim() ||
+    `${c.first_name ?? ""} ${c.last_name ?? ""}`.trim() ||
+    "Customer"
+  );
+}
+
+async function customerNames(
+  sb: SupabaseClient,
+  orgId: string,
+  ids: string[],
+): Promise<Map<string, string>> {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (!unique.length) return new Map();
+  const { data, error } = await sb
+    .from("customers")
+    .select("id, company_name, first_name, last_name")
+    .eq("organization_id", orgId)
+    .in("id", unique);
+  if (error) throw error;
+  return new Map(
+    (data ?? []).map((c) => [c.id as string, customerLabel(c)]),
+  );
+}
+
+export async function loadAiCandidates(
+  sb: SupabaseClient,
+  orgId: string,
+  timeZone = "America/Los_Angeles",
+): Promise<AiCandidate[]> {
+  const today = todayIn(timeZone);
+  const since = addDays(today, -LOOKBACK_DAYS);
+  const graceCutoffMs = Date.now() - UNINVOICED_GRACE_HOURS * 3_600_000;
+  const out: AiCandidate[] = [];
+
+  // --- uninvoiced completed jobs (fingerprint: invoice.ready:${jobId})
+  {
+    const { data: jobs, error } = await sb
+      .from("jobs")
+      .select("id, title, service, customer_id, date, completed_at, price_cents")
+      .eq("organization_id", orgId)
+      .eq("kind", "job")
+      .eq("status", "done")
+      .is("invoice_id", null)
+      .gte("date", since)
+      .limit(40);
+    if (error) throw error;
+
+    const due = (jobs ?? []).filter((j) => {
+      if (j.completed_at) return Date.parse(j.completed_at as string) <= graceCutoffMs;
+      return (j.date as string) < today;
+    });
+
+    const invoiced = new Set<string>();
+    if (due.length) {
+      const { data: invs, error: invErr } = await sb
+        .from("invoices")
+        .select("job_id")
+        .eq("organization_id", orgId)
+        .in(
+          "job_id",
+          due.map((j) => j.id as string),
+        )
+        .neq("status", "void");
+      if (invErr) throw invErr;
+      for (const i of invs ?? []) {
+        if (i.job_id) invoiced.add(i.job_id as string);
+      }
+    }
+
+    const todo = due.filter((j) => !invoiced.has(j.id as string));
+    const names = await customerNames(
+      sb,
+      orgId,
+      todo.map((j) => j.customer_id as string),
+    );
+    for (const job of todo) {
+      const customerName = names.get(job.customer_id as string) ?? "Customer";
+      const label =
+        (job.title as string)?.trim() ||
+        (job.service as string)?.trim() ||
+        "Visit";
+      const fingerprint = `invoice.ready:${job.id}`;
+      out.push({
+        id: fingerprint,
+        type: "invoice.ready_propose",
+        skill: "invoice",
+        fingerprint,
+        entityType: "job",
+        entityId: job.id as string,
+        reasonHint: `${label} for ${customerName} was completed ${job.date} and has no invoice yet.`,
+        payload: {
+          title: `Invoice ${customerName} — ${label}`,
+          jobId: job.id,
+          customerId: job.customer_id,
+          customerName,
+          completedAt: job.completed_at,
+          jobDate: job.date,
+          priceCents: job.price_cents,
+        },
+        summary: `uninvoiced job ${job.id}: ${label} / ${customerName} / ${money(Number(job.price_cents) || 0)}`,
+      });
+    }
+  }
+
+  // --- overdue invoices (fingerprint: invoice.followup:${id}:d${stage})
+  {
+    const { data: invoices, error } = await sb
+      .from("invoices")
+      .select("id, number, customer_id, due_date, status")
+      .eq("organization_id", orgId)
+      .in("status", ["sent", "overdue"])
+      .lt("due_date", today)
+      .limit(40);
+    if (error) throw error;
+    const names = await customerNames(
+      sb,
+      orgId,
+      (invoices ?? []).map((i) => i.customer_id as string),
+    );
+    for (const inv of invoices ?? []) {
+      const days = Math.max(1, daysBetween(inv.due_date as string, today));
+      const stage = stageFor(days, [1, 7, 14, 30]);
+      const customerName = names.get(inv.customer_id as string) ?? "Customer";
+      const number = invoiceNumber(Number(inv.number));
+      const fingerprint = `invoice.followup:${inv.id}:d${stage}`;
+      out.push({
+        id: fingerprint,
+        type: "invoice.followup_propose",
+        skill: "invoice",
+        fingerprint,
+        entityType: "invoice",
+        entityId: inv.id as string,
+        reasonHint: `Invoice ${number} to ${customerName} is ${days} day(s) past due.`,
+        payload: {
+          title: `Follow up ${number} — ${customerName}, ${days}d overdue`,
+          invoiceId: inv.id,
+          invoiceNumber: inv.number,
+          customerId: inv.customer_id,
+          customerName,
+          dueDate: inv.due_date,
+          daysOverdue: days,
+          stage,
+        },
+        summary: `overdue invoice ${inv.id}: ${number} / ${customerName} / ${days}d`,
+      });
+    }
+  }
+
+  // --- quiet quotes (fingerprint: quote.followup:${id}:d${stage})
+  {
+    const sentBefore = new Date(
+      Date.now() - QUOTE_FOLLOWUP_DAYS * 86_400_000,
+    ).toISOString();
+    const { data: quotes, error } = await sb
+      .from("quotes")
+      .select("id, number, title, customer_id, sent_at, valid_until")
+      .eq("organization_id", orgId)
+      .eq("status", "sent")
+      .not("sent_at", "is", null)
+      .lte("sent_at", sentBefore)
+      .limit(40);
+    if (error) throw error;
+    const names = await customerNames(
+      sb,
+      orgId,
+      (quotes ?? []).map((q) => q.customer_id as string),
+    );
+    for (const quote of quotes ?? []) {
+      let sentDay: string;
+      try {
+        sentDay = new Intl.DateTimeFormat("en-CA", { timeZone }).format(
+          new Date(quote.sent_at as string),
+        );
+      } catch {
+        sentDay = (quote.sent_at as string).slice(0, 10);
+      }
+      const days = daysBetween(sentDay, today);
+      const stage = stageFor(
+        days,
+        [QUOTE_FOLLOWUP_DAYS, 7, 14].filter((s) => s >= QUOTE_FOLLOWUP_DAYS),
+      );
+      const customerName = names.get(quote.customer_id as string) ?? "Customer";
+      const fingerprint = `quote.followup:${quote.id}:d${stage}`;
+      out.push({
+        id: fingerprint,
+        type: "quote.followup_propose",
+        skill: "quote",
+        fingerprint,
+        entityType: "quote",
+        entityId: quote.id as string,
+        reasonHint: `Quote #${quote.number} to ${customerName} sent ${sentDay} — no response in ${days} days.`,
+        payload: {
+          title: `Follow up quote #${quote.number} — ${customerName}, ${days}d no reply`,
+          quoteId: quote.id,
+          quoteNumber: quote.number,
+          customerId: quote.customer_id,
+          customerName,
+          sentAt: quote.sent_at,
+          daysSinceSent: days,
+          stage,
+        },
+        summary: `quiet quote ${quote.id}: #${quote.number} / ${customerName} / ${days}d`,
+      });
+    }
+  }
+
+  // --- draft timesheets in closed weeks (fingerprint: timesheet.submit:${memberId}:${week})
+  {
+    const currentWeek = mondayOf(today);
+    const { data: entries, error } = await sb
+      .from("timesheet_entries")
+      .select("id, member_id, work_date, hours")
+      .eq("organization_id", orgId)
+      .eq("status", "draft")
+      .lt("work_date", currentWeek)
+      .gte("work_date", addDays(currentWeek, -28))
+      .limit(200);
+    if (error) throw error;
+
+    type Group = {
+      memberId: string | null;
+      week: string;
+      ids: string[];
+      hours: number;
+    };
+    const groups = new Map<string, Group>();
+    for (const e of entries ?? []) {
+      const week = mondayOf(e.work_date as string);
+      const memberId = (e.member_id as string) || null;
+      const key = `${memberId ?? "unassigned"}:${week}`;
+      const g = groups.get(key) ?? {
+        memberId,
+        week,
+        ids: [],
+        hours: 0,
+      };
+      g.ids.push(e.id as string);
+      g.hours += Number(e.hours) || 0;
+      groups.set(key, g);
+    }
+
+    const memberIds = [
+      ...new Set(
+        [...groups.values()]
+          .map((g) => g.memberId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const nameById = new Map<string, string>();
+    if (memberIds.length) {
+      const { data: members, error: mErr } = await sb
+        .from("team_members")
+        .select("id, full_name")
+        .eq("organization_id", orgId)
+        .in("id", memberIds);
+      if (mErr) throw mErr;
+      for (const m of members ?? []) {
+        nameById.set(m.id as string, (m.full_name as string) || "Team member");
+      }
+    }
+
+    for (const [key, g] of groups) {
+      const name = g.memberId
+        ? (nameById.get(g.memberId) ?? "Team member")
+        : "Unassigned";
+      const end = addDays(g.week, 6);
+      const hours = Math.round(g.hours * 100) / 100;
+      const fingerprint = `timesheet.submit:${key}`;
+      out.push({
+        id: fingerprint,
+        type: "timesheet.submit_propose",
+        skill: "timesheet",
+        fingerprint,
+        entityType: "team_member",
+        entityId: g.memberId ?? "unassigned",
+        reasonHint: `${name} has ${g.ids.length} draft timesheet entries (${hours}h) for closed week ${g.week}.`,
+        payload: {
+          title: `Timesheet not submitted — ${name}, week of ${g.week}`,
+          memberId: g.memberId,
+          memberName: name,
+          periodStart: g.week,
+          periodEnd: end,
+          entryCount: g.ids.length,
+          hours,
+          entryIds: g.ids,
+        },
+        summary: `timesheet ${fingerprint}: ${name} / ${g.ids.length} drafts`,
+      });
+    }
+  }
+
+  return out;
+}

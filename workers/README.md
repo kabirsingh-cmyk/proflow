@@ -31,6 +31,10 @@ What Confirm does on the Exception desk (`src/lib/backoffice/confirm.ts`, claim 
 | `quote.followup_propose` | Emails a quote follow-up (`quote_followup`), same path. |
 | `timesheet.submit_propose` | Emails the tech a nudge (`timesheet_nudge`, internal). Never submits for them. |
 
+### Optional OpenAI selection
+
+When `OPENAI_API_KEY` is set on the worker, each sweep still loads the full candidate set (for expiry), then asks OpenAI which fingerprints to **create**. The model never emails, invoices, or mutates stock — it only chooses pending `backoffice_proposals`. Without a key, behavior is unchanged (create all candidates). Fingerprint / pending-unique rules still apply.
+
 The service role bypasses RLS, so every tenant query filters by `organization_id`. The only cross-org reads are the org list and the global event stream.
 
 ## Local
