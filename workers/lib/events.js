@@ -36,6 +36,7 @@ const KIND_TO_SWEEPS = {
   "quote.accepted": ["quote_followup"],
   "quote.declined": ["quote_followup"],
   "quote.voided": ["quote_followup"],
+  "quote.created": ["quote_lines"],
   "timesheet.submitted": ["timesheet_submit"],
   "timesheet.approved": ["timesheet_submit"],
   "timesheet.locked": ["timesheet_submit"],

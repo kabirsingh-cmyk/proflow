@@ -5,6 +5,9 @@ export type {
   BackofficeProposalType,
   BackofficeSkill,
   PartsTransferPayload,
+  QuoteLinesAdd,
+  QuoteLinesProposePayload,
+  QuoteLinesUpdate,
 } from "@/lib/backoffice/types";
 export { BACKOFFICE_PROPOSAL_TYPE_LABELS } from "@/lib/backoffice/types";
 
@@ -42,3 +45,12 @@ export {
   confirmTimesheetNudgeProposal,
   type ConfirmResult,
 } from "@/lib/backoffice/confirm";
+
+export {
+  confirmQuoteLinesProposal,
+  payloadNeedsPricing,
+  priceQuoteLinesProposal,
+  quoteLinesFingerprint,
+  syncQuoteLinesProposals,
+  type QuoteLinesConfirmResult,
+} from "@/lib/backoffice/quote-lines";
