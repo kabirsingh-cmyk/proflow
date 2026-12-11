@@ -20,7 +20,6 @@ const EMPTY: ClientQuickBooksMeta = {
   configured: false,
   missingEnv: [],
   configuredEnvironment: null,
-  legacyEnvAliases: [],
   storage: null,
 };
 
