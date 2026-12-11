@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
   ensureFreshTokens,
+  fetchCompanyName,
   pullQuickBooksData,
   QuickBooksAuthError,
 } from "@/lib/quickbooks/api";
@@ -34,9 +35,17 @@ export async function POST(request: NextRequest) {
 
   try {
     const force = request.nextUrl.searchParams.get("forceRefresh") === "1";
-    const fresh = await ensureFreshTokens(existing.bundle, { force });
-    const refreshed = fresh !== existing.bundle;
-    if (refreshed) await writeConnection(scope, fresh);
+    let fresh = await ensureFreshTokens(existing.bundle, { force });
+    let changed = fresh !== existing.bundle;
+    const refreshed = changed;
+    if (fresh.mode === "live" && !fresh.companyName) {
+      const companyName = await fetchCompanyName(fresh);
+      if (companyName) {
+        fresh = { ...fresh, companyName };
+        changed = true;
+      }
+    }
+    if (changed) await writeConnection(scope, fresh);
 
     const payload = await pullQuickBooksData(fresh);
     const scoped = scopeQuickBooksRecords(
@@ -57,6 +66,7 @@ export async function POST(request: NextRequest) {
       tokenRefreshed: refreshed,
       connectedAt: fresh.connectedAt,
       environment: fresh.environment,
+      companyName: fresh.companyName,
     });
   } catch (err) {
     const reauth = err instanceof QuickBooksAuthError;
