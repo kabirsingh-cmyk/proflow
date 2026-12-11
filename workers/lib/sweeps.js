@@ -556,6 +556,179 @@ async function quoteLinesFromParts(sb, org) {
   };
 }
 
+function assessmentQuoteContentRevision(notes, photoQuestion) {
+  const raw = `${String(notes || "").trim()}\n${String(photoQuestion || "").trim()}`;
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < raw.length; i += 1) {
+    hash ^= raw.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+function findAssessmentBookItem(bookItems, id, nameIncludes) {
+  const byId = bookItems.find((b) => b.id === id);
+  if (byId) return byId;
+  for (const needle of nameIncludes) {
+    const hit = bookItems.find((b) =>
+      normalizeBookName(b.name).includes(needle),
+    );
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function buildAssessmentQuoteAdds(assessment, bookItems) {
+  const text = normalizeBookName(
+    `${assessment.notes || ""}\n${assessment.photo_question || ""}\n${assessment.method || ""}`,
+  );
+  const adds = [];
+  const push = (item, source) => {
+    if (!item) return;
+    if (adds.some((a) => a.priceBookItemId === item.id)) return;
+    adds.push({
+      name: item.name,
+      description: item.description || "From assessment → quote propose",
+      quantity: 1,
+      unitCentsSnapshot: item.unitCents,
+      priceBookItemId: item.id,
+      itemType: item.itemType,
+      needsPricing: false,
+      source,
+    });
+  };
+
+  push(findAssessmentBookItem(bookItems, "pbi-diagnostic", ["diagnostic"]), "labor_suggest");
+
+  if (/\b(repair|replace|leak|fail|broken|capacitor|contactor|motor)\b/.test(text)) {
+    push(findAssessmentBookItem(bookItems, "pbi-flat-repair", ["repair"]), "labor_suggest");
+  } else if (/\b(service|maintain|tune|filter)\b/.test(text)) {
+    push(
+      findAssessmentBookItem(bookItems, "pbi-standard-service", ["standard service", "service"]),
+      "labor_suggest",
+    );
+  }
+
+  if (/\b(after.?hours|night|weekend|holiday|emergency)\b/.test(text)) {
+    push(
+      findAssessmentBookItem(bookItems, "pbi-after-hours", ["after hours"]),
+      "related_part",
+    );
+  }
+
+  if (/\bfilter\b/.test(text)) {
+    push(
+      findAssessmentBookItem(bookItems, "pbi-filter-replacement", ["filter"]),
+      "related_part",
+    );
+  }
+
+  if (!adds.length) {
+    const labor = bookItems.find((b) => b.itemType === "labor");
+    if (labor) {
+      adds.push({
+        name: labor.name,
+        description: labor.description || "Suggested labor from price book",
+        quantity: 1,
+        unitCentsSnapshot: labor.unitCents,
+        priceBookItemId: labor.id,
+        itemType: labor.itemType,
+        needsPricing: false,
+        source: "labor_suggest",
+      });
+    }
+  }
+
+  return adds;
+}
+
+/**
+ * Completed assessments without a linked quote → quote.from_assessment_propose.
+ * Confirm creates the draft quote + lines and writes assessments.quote_id.
+ * Fingerprint includes content revision so note edits re-propose.
+ */
+async function quotesFromAssessments(sb, org) {
+  const { data: assessments, error } = await sb
+    .from("assessments")
+    .select(
+      "id, customer_id, site_id, status, method, notes, photo_question, quote_id, updated_at",
+    )
+    .eq("organization_id", org.id)
+    .eq("status", "completed")
+    .is("quote_id", null)
+    .neq("customer_id", "")
+    .neq("site_id", "")
+    .limit(ROW_CAP);
+  if (error) throw error;
+  if (!assessments.length) return { candidates: [], complete: true };
+
+  const { data: book, error: bErr } = await sb
+    .from("price_book_items")
+    .select("id, name, description, unit_cents, item_type, archived")
+    .eq("organization_id", org.id)
+    .eq("archived", false)
+    .limit(ROW_CAP);
+  if (bErr) throw bErr;
+
+  const bookItems = (book || []).map((b) => ({
+    id: b.id,
+    name: b.name,
+    description: b.description || "",
+    unitCents: Number(b.unit_cents) || 0,
+    itemType:
+      b.item_type === "material" || b.item_type === "other" ? b.item_type : "labor",
+    archived: Boolean(b.archived),
+  }));
+
+  const names = await customerNames(
+    sb,
+    org.id,
+    assessments.map((a) => a.customer_id),
+  );
+
+  const candidates = [];
+  for (const assessment of assessments) {
+    const adds = buildAssessmentQuoteAdds(assessment, bookItems);
+    if (!adds.length) continue;
+
+    const revision = assessmentQuoteContentRevision(
+      assessment.notes,
+      assessment.photo_question,
+    );
+    const customer = names.get(assessment.customer_id) || "Customer";
+    const notes = String(assessment.notes || "").trim()
+      || String(assessment.photo_question || "").trim();
+
+    candidates.push({
+      fingerprint: `quote.assessment:${assessment.id}:${revision}`,
+      entityType: "assessment",
+      entityId: assessment.id,
+      confidence: 0.7,
+      reason:
+        `Completed assessment for ${customer}: propose draft quote with ${adds.length} price-book line(s).` +
+        (notes ? ` Notes: ${notes.slice(0, 160)}` : ""),
+      related: { assessmentId: assessment.id, customerId: assessment.customer_id },
+      payload: {
+        title: `Quote from assessment — ${customer}`,
+        assessmentId: assessment.id,
+        customerId: assessment.customer_id,
+        customerName: customer,
+        siteId: assessment.site_id,
+        method: assessment.method,
+        notesSnapshot: notes,
+        assessmentUpdatedAtAtPropose: assessment.updated_at,
+        contentRevision: revision,
+        adds,
+      },
+    });
+  }
+
+  return {
+    candidates,
+    complete: assessments.length < ROW_CAP && (book || []).length < ROW_CAP,
+  };
+}
+
 /** Draft timesheets in a closed pay week → timesheet.submit_propose (per tech per week) */
 async function unsubmittedTimesheets(sb, org) {
   const currentWeek = mondayOf(org.today);
@@ -622,6 +795,11 @@ export const SWEEPS = {
   invoice_followup: { type: "invoice.followup_propose", skill: "invoice", run: overdueInvoices },
   quote_followup: { type: "quote.followup_propose", skill: "quote", run: staleQuotes },
   quote_lines: { type: "quote.lines_propose", skill: "quote", run: quoteLinesFromParts },
+  quote_from_assessment: {
+    type: "quote.from_assessment_propose",
+    skill: "quote",
+    run: quotesFromAssessments,
+  },
   timesheet_submit: { type: "timesheet.submit_propose", skill: "timesheet", run: unsubmittedTimesheets },
 };
 

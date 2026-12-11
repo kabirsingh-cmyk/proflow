@@ -54,6 +54,8 @@ export type Assessment = {
   visitStartTime: string | null;
   visitDurationMinutes: number | null;
   notes: string;
+  /** Draft quote created via Backoffice quote.from_assessment_propose. */
+  quoteId: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -107,6 +109,7 @@ export function emptyAssessment(
     visitStartTime: null,
     visitDurationMinutes: null,
     notes: "",
+    quoteId: null,
     createdAt: now,
     updatedAt: now,
     ...partial,
@@ -199,6 +202,7 @@ function migrateAssessment(raw: Record<string, unknown>): Assessment | null {
         ? Math.round(raw.visitDurationMinutes)
         : null,
     notes: typeof raw.notes === "string" ? raw.notes : "",
+    quoteId: typeof raw.quoteId === "string" ? raw.quoteId : null,
     createdAt:
       typeof raw.createdAt === "string" ? raw.createdAt : seedAt,
     updatedAt:

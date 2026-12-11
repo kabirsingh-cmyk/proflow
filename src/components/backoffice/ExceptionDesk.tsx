@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   BACKOFFICE_PROPOSAL_TYPE_LABELS,
+  confirmAssessmentQuoteProposal,
   confirmInvoiceFollowupProposal,
   confirmInvoiceReadyProposal,
   confirmPartsTransferProposal,
@@ -18,6 +19,7 @@ import {
   rejectBackofficeProposal,
   rejectPartsTransferProposal,
   subscribeBackofficeProposals,
+  syncAssessmentQuoteProposals,
   syncPartsTransferProposals,
   syncQuoteLinesProposals,
   type BackofficeProposal,
@@ -77,6 +79,7 @@ const CONFIRMERS: Partial<
   "invoice.followup_propose": confirmInvoiceFollowupProposal,
   "quote.followup_propose": confirmQuoteFollowupProposal,
   "quote.lines_propose": confirmQuoteLinesProposal,
+  "quote.from_assessment_propose": confirmAssessmentQuoteProposal,
   "timesheet.submit_propose": confirmTimesheetNudgeProposal,
 };
 
@@ -88,6 +91,8 @@ const CONFIRM_HINTS: Partial<Record<BackofficeProposalType, string>> = {
   "quote.followup_propose": "Email the customer a quote follow-up",
   "quote.lines_propose":
     "Add/update draft quote lines (price-book re-read; never auto-sends)",
+  "quote.from_assessment_propose":
+    "Create a draft quote from this assessment (price-book re-read; never sends)",
   "timesheet.submit_propose":
     "Email the tech a reminder to submit (does not submit for them)",
 };
@@ -144,6 +149,7 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
 
   useEffect(() => {
     void syncQuoteLinesProposals();
+    void syncAssessmentQuoteProposals();
   }, [workspace.orgId]);
 
   useEffect(() => {
@@ -467,13 +473,17 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
                   disabled={
                     busyId === p.id ||
                     !canConfirm(p) ||
-                    (p.type === "quote.lines_propose" &&
+                    ((p.type === "quote.lines_propose" ||
+                      p.type === "quote.from_assessment_propose") &&
                       payloadNeedsPricing(p.payload))
                   }
                   title={
-                    p.type === "quote.lines_propose" &&
+                    (p.type === "quote.lines_propose" ||
+                      p.type === "quote.from_assessment_propose") &&
                     payloadNeedsPricing(p.payload)
-                      ? "Price unlinked lines first (Set prices)"
+                      ? p.type === "quote.lines_propose"
+                        ? "Price unlinked lines first (Set prices)"
+                        : "Unpriced lines — dismiss for a fresh book-backed suggestion"
                       : canConfirm(p)
                         ? CONFIRM_HINTS[p.type]
                         : "Confirm for this proposal type ships in the next slice"

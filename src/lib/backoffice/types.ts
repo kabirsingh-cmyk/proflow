@@ -18,6 +18,7 @@ export type BackofficeProposalType =
   | "parts.job_pick_propose"
   | "parts.return_visit_unlock_propose"
   | "quote.lines_propose"
+  | "quote.from_assessment_propose"
   | "quote.followup_propose"
   | "invoice.ready_propose"
   | "invoice.followup_propose"
@@ -90,6 +91,22 @@ export type QuoteLinesProposePayload = {
   updates: QuoteLinesUpdate[];
 };
 
+/** Create a draft quote from a completed assessment (Confirm creates the quote). */
+export type QuoteFromAssessmentPayload = {
+  title: string;
+  assessmentId: string;
+  customerId: string;
+  customerName: string;
+  siteId: string;
+  method: "photos" | "onsite" | null;
+  notesSnapshot: string;
+  /** Stale check — Confirm refuses if assessment.updatedAt differs. */
+  assessmentUpdatedAtAtPropose: string;
+  contentRevision: string;
+  /** Suggested book-backed lines to place on the new draft quote. */
+  adds: QuoteLinesAdd[];
+};
+
 export type BackofficeProposal = {
   id: string;
   orgId: string | null;
@@ -121,6 +138,7 @@ export const BACKOFFICE_PROPOSAL_TYPE_LABELS: Record<
   "parts.job_pick_propose": "Job part pick",
   "parts.return_visit_unlock_propose": "Return-visit unlock",
   "quote.lines_propose": "Quote lines",
+  "quote.from_assessment_propose": "Quote from assessment",
   "quote.followup_propose": "Quote follow-up",
   "invoice.ready_propose": "Ready to invoice",
   "invoice.followup_propose": "Invoice follow-up",
