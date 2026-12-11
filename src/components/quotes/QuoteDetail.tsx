@@ -30,6 +30,7 @@ import {
   convertQuoteToJob,
   createServiceId,
   customerFirstName,
+  depositCentsForPercent,
   effectiveStatus,
   emptyService,
   formatActivityAt,
@@ -39,11 +40,11 @@ import {
   formatTaxRate,
   markQuoteAccepted,
   markQuoteDeclined,
-  markQuoteSent,
   markQuoteVoid,
   moneyInputValue,
   parseMoneyInput,
   parseTaxPercentInput,
+  quoteOptionalServices,
   quoteSubtotalCents,
   quoteTaxCents,
   quoteTotalCents,
@@ -58,7 +59,15 @@ import {
   type QuoteSendChannel,
   type QuoteService,
 } from "@/lib/quotes";
+import { deliverQuoteSend } from "@/lib/quote-send";
+import { useNotifyProviderStatus } from "@/lib/notify/status-client";
+import {
+  getNotifySentLog,
+  getServerNotifySentLog,
+  subscribeNotifySentLog,
+} from "@/lib/notify/sent-log";
 import { onPartsQuoteAccepted } from "@/lib/parts-requests";
+import { getSettingsSnapshot } from "@/lib/settings";
 
 export function QuoteDetail({ quoteId }: { quoteId: string }) {
   const router = useRouter();
@@ -102,6 +111,12 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
     useState<JobBillingType | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const [isPending, startTransition] = useTransition();
+  const { resendReady, status: notifyStatus } = useNotifyProviderStatus();
+  const sentLog = useSyncExternalStore(
+    subscribeNotifySentLog,
+    getNotifySentLog,
+    getServerNotifySentLog,
+  );
 
   function moneyField(
     key: string,
@@ -153,9 +168,20 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
   const subtotal = quoteSubtotalCents(current);
   const tax = quoteTaxCents(current);
   const total = quoteTotalCents(current);
+  const baseTotal = quoteTotalCents(current, "required");
+  const optionalLines = quoteOptionalServices(current);
   const locked = status === "accepted" || status === "void";
   const preferred: QuoteSendChannel =
     customer?.deliveryPreference === "email" ? "email" : "sms";
+  const quoteNotifyEntries = sentLog.filter(
+    (entry) =>
+      entry.entityId === current.id &&
+      (entry.kind === "quote_sent" || entry.kind === "quote_followup"),
+  );
+  const sendActivity = current.activity.filter((entry) =>
+    /sent by|email stub|sms stub|emailed/i.test(entry.label),
+  );
+  const messagesOn = getSettingsSnapshot().proflowSendsCustomerMessages !== false;
 
   function flash(message: string) {
     if (toastTimerRef.current != null) {
@@ -235,19 +261,37 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
   }
 
   function sendVia(channel: QuoteSendChannel) {
+    if (channel === "email" && !messagesOn) {
+      flash("Turn on customer messages in Business settings to send");
+      return;
+    }
+    if (channel === "email" && !customer?.email?.trim()) {
+      flash("Add an email on the customer before sending");
+      return;
+    }
+    if (channel === "sms" && !customer?.phone?.trim()) {
+      flash("Add a phone on the customer before SMS stub");
+      return;
+    }
     startTransition(() => {
-      const next = markQuoteSent(current, channel);
-      upsertQuote(next);
-      const target =
-        channel === "email"
-          ? customer?.email || "no email"
-          : customer?.phone || "no phone";
-      flash(
-        channel === "email"
-          ? `Email stub → ${target}`
-          : `SMS stub → ${target}`,
-      );
+      void deliverQuoteSend({
+        quote: current,
+        customer,
+        channel,
+      }).then((result) => {
+        flash(result.message);
+      });
     });
+  }
+
+  function setDepositPercent(percent: number) {
+    const depositCents = depositCentsForPercent(total, percent);
+    patch(
+      { depositCents },
+      depositCents > 0
+        ? `Deposit set to ${percent}% (${formatMoney(depositCents)})`
+        : "Deposit cleared",
+    );
   }
 
   function runStatus(action: "accept" | "decline" | "void") {
@@ -353,19 +397,43 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
             <div className="quote-send-group" role="group" aria-label="Send quote">
               <button
                 type="button"
-                className={`btn ${preferred === "sms" ? "btn-primary" : "btn-ghost"}`}
-                disabled={isPending || current.services.length === 0}
-                onClick={() => sendVia("sms")}
+                className={`btn ${preferred === "email" ? "btn-primary" : "btn-ghost"}`}
+                disabled={
+                  isPending ||
+                  current.services.length === 0 ||
+                  !customer?.email?.trim()
+                }
+                title={
+                  !customer?.email?.trim()
+                    ? "Add customer email first"
+                    : resendReady
+                      ? "Send quote via Resend"
+                      : notifyStatus.resend.keyPresent
+                        ? "Set RESEND_FROM_EMAIL to enable live send"
+                        : "Resend not configured — demo mock send"
+                }
+                onClick={() => sendVia("email")}
               >
-                {status === "draft" ? "Send SMS" : "Resend SMS"}
+                {status === "draft"
+                  ? resendReady
+                    ? "Send email"
+                    : "Send email (demo)"
+                  : resendReady
+                    ? "Resend email"
+                    : "Resend email (demo)"}
               </button>
               <button
                 type="button"
-                className={`btn ${preferred === "email" ? "btn-primary" : "btn-ghost"}`}
-                disabled={isPending || current.services.length === 0}
-                onClick={() => sendVia("email")}
+                className={`btn ${preferred === "sms" ? "btn-primary" : "btn-ghost"}`}
+                disabled={
+                  isPending ||
+                  current.services.length === 0 ||
+                  !customer?.phone?.trim()
+                }
+                title="SMS stays stub until Twilio is unparked"
+                onClick={() => sendVia("sms")}
               >
-                {status === "draft" ? "Send email" : "Resend email"}
+                {status === "draft" ? "SMS (stub)" : "Resend SMS (stub)"}
               </button>
             </div>
           ) : null}
@@ -438,12 +506,19 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
 
       <section className="summary-grid summary-grid-dense quote-summary-strip">
         <div className="panel settings-panel">
-          <p className="field-label">Total</p>
+          <p className="field-label">
+            {optionalLines.length > 0 ? "Total (all options)" : "Total"}
+          </p>
           <p className="summary-value">{formatMoney(total)}</p>
+          {optionalLines.length > 0 ? (
+            <p className="field-hint quote-strip-hint">
+              Base {formatMoney(baseTotal)} · {optionalLines.length} optional
+            </p>
+          ) : null}
         </div>
-        <div className="panel settings-panel">
+        <div className="panel settings-panel quote-deposit-panel">
           <label className="field quote-strip-field">
-            <span className="field-label">Deposit ($)</span>
+            <span className="field-label">Deposit due ($)</span>
             <input
               className="field-control"
               disabled={locked}
@@ -453,6 +528,34 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
               )}
             />
           </label>
+          {!locked ? (
+            <div className="quote-deposit-presets" role="group" aria-label="Deposit presets">
+              {[25, 50].map((percent) => (
+                <button
+                  key={percent}
+                  type="button"
+                  className="text-link"
+                  disabled={isPending || total <= 0}
+                  onClick={() => setDepositPercent(percent)}
+                >
+                  {percent}%
+                </button>
+              ))}
+              <button
+                type="button"
+                className="text-link"
+                disabled={isPending || current.depositCents === 0}
+                onClick={() => patch({ depositCents: 0 }, "Deposit cleared")}
+              >
+                Clear
+              </button>
+            </div>
+          ) : null}
+          <p className="field-hint quote-strip-hint">
+            {current.depositCents > 0
+              ? "Shown on portal — collect after approve (no financing)"
+              : "Optional hold amount for the schedule"}
+          </p>
         </div>
         <div className="panel settings-panel">
           <label className="field quote-strip-field">
@@ -481,6 +584,12 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
               }
             />
           </label>
+          <p className="field-hint quote-strip-hint">
+            Status · {statusLabel(status)}
+            {current.sentAt
+              ? ` · Sent ${formatActivityAt(current.sentAt)}`
+              : " · Not sent"}
+          </p>
         </div>
       </section>
 
@@ -574,10 +683,16 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
           ) : (
             <div className="quote-line-editor">
               {current.services.map((service, index) => (
-                <div key={service.id} className="quote-line-row">
+                <div
+                  key={service.id}
+                  className={`quote-line-row${service.optional ? " is-optional" : ""}`}
+                >
                   <label className="field quote-line-name">
                     <span className="field-label">
                       {index === 0 ? "Service" : "\u00a0"}
+                      {service.optional ? (
+                        <span className="quote-optional-chip">Optional</span>
+                      ) : null}
                     </span>
                     <input
                       className="field-control"
@@ -672,6 +787,20 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
                       }
                     />
                   </label>
+                  {!locked ? (
+                    <label className="quote-line-optional">
+                      <input
+                        type="checkbox"
+                        checked={service.optional}
+                        onChange={(event) =>
+                          updateService(service.id, {
+                            optional: event.target.checked,
+                          })
+                        }
+                      />
+                      <span>Optional / alternate — customer can skip on approve</span>
+                    </label>
+                  ) : null}
                 </div>
               ))}
             </div>
@@ -686,6 +815,12 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
               <dt>Tax ({formatTaxRate(current.taxRateBps)})</dt>
               <dd>{formatMoney(tax)}</dd>
             </div>
+            {optionalLines.length > 0 ? (
+              <div>
+                <dt>Base (required)</dt>
+                <dd>{formatMoney(baseTotal)}</dd>
+              </div>
+            ) : null}
             {current.depositCents > 0 ? (
               <div>
                 <dt>Deposit due</dt>
@@ -776,29 +911,87 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
         ) : null}
       </section>
 
-      <section className="panel settings-panel">
-        <h2 className="panel-title">Activity</h2>
-        <ul className="quote-activity-list">
-          {[...current.activity].reverse().map((entry) => (
-            <li key={entry.id}>
-              <strong>{entry.label}</strong>
-              <span>{formatActivityAt(entry.at)}</span>
-            </li>
-          ))}
-        </ul>
-        {!locked ? (
-          <div className="panel-actions form-actions">
-            <button
-              type="button"
-              className="btn btn-ghost"
-              disabled={isPending}
-              onClick={() => runStatus("void")}
-            >
-              {status === "draft" ? "Void draft" : "Void quote"}
-            </button>
-          </div>
-        ) : null}
-      </section>
+      <div className="quote-extra-grid">
+        <section className="panel settings-panel quote-send-history">
+          <h2 className="panel-title">Send history</h2>
+          <dl className="quote-send-meta">
+            <div>
+              <dt>Status</dt>
+              <dd>{statusLabel(status)}</dd>
+            </div>
+            <div>
+              <dt>Last channel</dt>
+              <dd>{current.sentVia ? current.sentVia.toUpperCase() : "—"}</dd>
+            </div>
+            <div>
+              <dt>First sent</dt>
+              <dd>
+                {current.sentAt ? formatActivityAt(current.sentAt) : "Not sent"}
+              </dd>
+            </div>
+            <div>
+              <dt>Deposit</dt>
+              <dd>
+                {current.depositCents > 0
+                  ? formatMoney(current.depositCents)
+                  : "None"}
+              </dd>
+            </div>
+          </dl>
+          {sendActivity.length === 0 && quoteNotifyEntries.length === 0 ? (
+            <p className="field-hint">
+              No sends yet. Email uses live Resend when configured; SMS is stub
+              until Twilio.
+            </p>
+          ) : (
+            <ul className="quote-activity-list quote-send-list">
+              {[...sendActivity].reverse().map((entry) => (
+                <li key={entry.id}>
+                  <strong>{entry.label}</strong>
+                  <span>{formatActivityAt(entry.at)}</span>
+                </li>
+              ))}
+              {quoteNotifyEntries.map((entry) => (
+                <li key={entry.id}>
+                  <strong>
+                    {entry.ok
+                      ? `Notify ${entry.kind.replace(/_/g, " ")} · ${entry.provider}`
+                      : `Notify failed · ${entry.reason || "error"}`}
+                  </strong>
+                  <span>
+                    {formatActivityAt(entry.at)}
+                    {entry.to ? ` · ${entry.to}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="panel settings-panel">
+          <h2 className="panel-title">Activity</h2>
+          <ul className="quote-activity-list">
+            {[...current.activity].reverse().map((entry) => (
+              <li key={entry.id}>
+                <strong>{entry.label}</strong>
+                <span>{formatActivityAt(entry.at)}</span>
+              </li>
+            ))}
+          </ul>
+          {!locked ? (
+            <div className="panel-actions form-actions">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={isPending}
+                onClick={() => runStatus("void")}
+              >
+                {status === "draft" ? "Void draft" : "Void quote"}
+              </button>
+            </div>
+          ) : null}
+        </section>
+      </div>
 
       <PriceBookPicker
         open={bookOpen}

@@ -53,6 +53,7 @@ function eventEnabled(kind: NotifyEventKind, toggles: NotifyEventToggles): boole
     kind === "team_invite" ||
     kind === "invoice_followup" ||
     kind === "quote_followup" ||
+    kind === "quote_sent" ||
     kind === "timesheet_nudge"
   ) {
     return true;

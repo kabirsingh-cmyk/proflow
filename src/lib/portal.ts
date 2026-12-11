@@ -15,6 +15,7 @@ import {
   type PaymentMethod,
 } from "@/lib/invoices";
 import {
+  applyOptionalSelections,
   effectiveStatus as quoteEffectiveStatus,
   getQuotesSnapshot,
   markQuoteAccepted,
@@ -373,7 +374,17 @@ export async function portalPayInvoice(
 export async function portalRespondToQuote(
   quote: Quote,
   accept: boolean,
+  opts?: { selectedOptionalIds?: ReadonlySet<string> },
 ): Promise<Quote> {
+  const selected =
+    opts?.selectedOptionalIds ??
+    new Set(
+      quote.services.filter((s) => s.optional).map((s) => s.id),
+    );
+  const withSelections = accept
+    ? applyOptionalSelections(quote, selected)
+    : quote;
+
   const workspace = getWorkspaceState();
   if (
     workspace.orgId &&
@@ -383,12 +394,18 @@ export async function portalRespondToQuote(
   ) {
     try {
       const supabase = createClient();
+      const selectedIds = accept
+        ? withSelections.services.map((service) => service.id)
+        : null;
       const { error } = await supabase.rpc("portal_respond_to_quote", {
         p_quote_id: quote.id,
         p_accept: accept,
+        p_selected_service_ids: selectedIds,
       });
       if (!error) {
-        const next = accept ? markQuoteAccepted(quote) : markQuoteDeclined(quote);
+        const next = accept
+          ? markQuoteAccepted(withSelections)
+          : markQuoteDeclined(quote);
         upsertQuote(next);
         return next;
       }
@@ -397,7 +414,9 @@ export async function portalRespondToQuote(
     }
   }
 
-  const next = accept ? markQuoteAccepted(quote) : markQuoteDeclined(quote);
+  const next = accept
+    ? markQuoteAccepted(withSelections)
+    : markQuoteDeclined(quote);
   upsertQuote(next);
   return next;
 }

@@ -1,0 +1,131 @@
+/** Office quote send — live Resend email; SMS stays stub until Twilio. */
+
+import { displayName, type Customer } from "@/lib/customers";
+import { emitNotify } from "@/lib/notify/bus";
+import { renderQuoteSent } from "@/lib/notify/templates";
+import { portalDeepLink } from "@/lib/portal-invite";
+import {
+  formatQuoteNumber,
+  markQuoteSent,
+  upsertQuote,
+  type Quote,
+  type QuoteSendChannel,
+} from "@/lib/quotes";
+import { getSettingsSnapshot } from "@/lib/settings";
+
+export type QuoteSendResult = {
+  ok: boolean;
+  deferred: boolean;
+  message: string;
+  quote: Quote | null;
+};
+
+function businessName(): string {
+  return getSettingsSnapshot().businessName?.trim() || "your service team";
+}
+
+function portalUrlForSend(): string {
+  if (typeof window === "undefined") return "";
+  return portalDeepLink(window.location.origin, "login_next");
+}
+
+/**
+ * Send quote to the customer.
+ * - email → live Resend via notify bus (mock when key absent)
+ * - sms → stub only (Twilio parked); still marks quote sent locally
+ */
+export async function deliverQuoteSend(input: {
+  quote: Quote;
+  customer: Customer | null;
+  channel: QuoteSendChannel;
+}): Promise<QuoteSendResult> {
+  const { quote, customer, channel } = input;
+
+  if (quote.services.length === 0) {
+    return {
+      ok: false,
+      deferred: false,
+      message: "Add at least one line before sending",
+      quote: null,
+    };
+  }
+
+  if (channel === "sms") {
+    const phone = customer?.phone?.trim() || "";
+    if (!phone) {
+      return {
+        ok: false,
+        deferred: false,
+        message: "Add a phone on the customer before SMS stub",
+        quote: null,
+      };
+    }
+    const next = markQuoteSent(quote, "sms", { live: false, to: phone });
+    upsertQuote(next);
+    return {
+      ok: true,
+      deferred: true,
+      message: `SMS stub → ${phone} (Twilio parked)`,
+      quote: next,
+    };
+  }
+
+  const email = customer?.email?.trim() || "";
+  if (!email) {
+    return {
+      ok: false,
+      deferred: false,
+      message: "Add an email on the customer before sending",
+      quote: null,
+    };
+  }
+
+  const shop = businessName();
+  const portalUrl = portalUrlForSend();
+  const rendered = renderQuoteSent(quote, customer, { portalUrl });
+  const result = await emitNotify({
+    kind: "quote_sent",
+    channel: "email",
+    to: email,
+    subject: rendered.subject,
+    body: rendered.body,
+    entityId: quote.id,
+    customerId: quote.customerId || null,
+    dedupeKey: `quote_sent:${quote.id}:${Date.now().toString(36)}`,
+    force: true,
+    meta: {
+      quoteNumber: formatQuoteNumber(quote.number),
+      portalUrl: portalUrl || undefined,
+      businessName: shop,
+      shopDisplayName: shop,
+      customerName: customer ? displayName(customer) : undefined,
+    },
+  });
+
+  if (!result.ok) {
+    return {
+      ok: false,
+      deferred: Boolean(
+        result.skipped && result.reason === "provider_not_configured",
+      ),
+      message:
+        result.reason === "missing_from_email"
+          ? "Resend key is set but RESEND_FROM_EMAIL is missing"
+          : result.reason === "proflow_messages_off"
+            ? "Turn on customer messages in Business settings to send"
+            : result.reason || "Could not send quote email",
+      quote: null,
+    };
+  }
+
+  const live = result.provider === "resend";
+  const next = markQuoteSent(quote, "email", { live, to: email });
+  upsertQuote(next);
+  const via = live ? "Resend" : "demo mock (no Resend key)";
+  return {
+    ok: true,
+    deferred: false,
+    message: `Quote emailed via ${via} → ${email}`,
+    quote: next,
+  };
+}

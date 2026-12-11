@@ -544,7 +544,22 @@ export function quoteFromRow(row: Row): Quote {
         ? row.status
         : "draft",
     title: str(row.title, "New quote"),
-    services: Array.isArray(row.services) ? (row.services as Quote["services"]) : [],
+    services: Array.isArray(row.services)
+      ? (row.services as Quote["services"]).map((service) => ({
+          ...service,
+          optional: service?.optional === true,
+          itemType:
+            service?.itemType === "material" || service?.itemType === "other"
+              ? service.itemType
+              : "labor",
+          scheduleNote:
+            typeof service?.scheduleNote === "string" ? service.scheduleNote : "",
+          priceBookItemId:
+            typeof service?.priceBookItemId === "string"
+              ? service.priceBookItemId
+              : null,
+        }))
+      : [],
     customerMessage: str(row.customer_message),
     privateNotes: str(row.private_notes),
     terms: str(row.terms),
