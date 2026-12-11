@@ -6,6 +6,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BackofficeProposalType, BackofficeSkill } from "@/lib/backoffice/types";
+import { buildQuoteLinesChanges } from "@/lib/backoffice/quote-lines-build";
 
 const LOOKBACK_DAYS = 60;
 const UNINVOICED_GRACE_HOURS = 2;
@@ -277,6 +278,163 @@ export async function loadAiCandidates(
         },
         summary: `quiet quote ${quote.id}: #${quote.number} / ${customerName} / ${days}d`,
       });
+    }
+  }
+
+  // --- parts quotes needing line adds/updates (fingerprint: quote.lines:${quoteId}:${requestId})
+  {
+    const { data: requests, error } = await sb
+      .from("parts_requests")
+      .select("id, job_id, quote_id, status, problem_notes")
+      .eq("organization_id", orgId)
+      .in("status", ["submitted", "in_shop", "ready"])
+      .not("quote_id", "is", null)
+      .limit(40);
+    if (error) throw error;
+
+    const quoteIds = [
+      ...new Set(
+        (requests ?? []).map((r) => r.quote_id as string).filter(Boolean),
+      ),
+    ];
+    const requestIds = (requests ?? []).map((r) => r.id as string);
+    if (quoteIds.length) {
+      const [
+        { data: quotes, error: qErr },
+        { data: lines, error: lErr },
+        { data: book, error: bErr },
+      ] = await Promise.all([
+        sb
+          .from("quotes")
+          .select("id, number, title, customer_id, status, services, updated_at")
+          .eq("organization_id", orgId)
+          .in("id", quoteIds)
+          .eq("status", "draft"),
+        sb
+          .from("parts_request_lines")
+          .select(
+            "id, request_id, item_id, free_text_name, sku_snapshot, qty, status",
+          )
+          .eq("organization_id", orgId)
+          .in("request_id", requestIds),
+        sb
+          .from("price_book_items")
+          .select("id, name, description, unit_cents, item_type, archived")
+          .eq("organization_id", orgId)
+          .eq("archived", false)
+          .limit(200),
+      ]);
+      if (qErr) throw qErr;
+      if (lErr) throw lErr;
+      if (bErr) throw bErr;
+
+      const itemIds = [
+        ...new Set(
+          (lines ?? [])
+            .map((l) => l.item_id as string | null)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      ];
+      const itemNameById = new Map<string, string>();
+      if (itemIds.length) {
+        const { data: items, error: iErr } = await sb
+          .from("inventory_items")
+          .select("id, name")
+          .eq("organization_id", orgId)
+          .in("id", itemIds);
+        if (iErr) throw iErr;
+        for (const it of items ?? []) {
+          itemNameById.set(it.id as string, (it.name as string) || "");
+        }
+      }
+
+      const quoteById = new Map((quotes ?? []).map((q) => [q.id as string, q]));
+      const linesByRequest = new Map<string, typeof lines>();
+      for (const line of lines ?? []) {
+        const key = line.request_id as string;
+        const list = linesByRequest.get(key) ?? [];
+        list.push(line);
+        linesByRequest.set(key, list);
+      }
+      const names = await customerNames(
+        sb,
+        orgId,
+        (quotes ?? []).map((q) => q.customer_id as string),
+      );
+      const bookItems = (book ?? []).map((b) => ({
+        id: b.id as string,
+        name: (b.name as string) || "",
+        description: (b.description as string) || "",
+        unitCents: Number(b.unit_cents) || 0,
+        itemType: (b.item_type === "material" || b.item_type === "other"
+          ? b.item_type
+          : "labor") as "labor" | "material" | "other",
+        archived: Boolean(b.archived),
+      }));
+
+      for (const request of requests ?? []) {
+        const quote = quoteById.get(request.quote_id as string);
+        if (!quote) continue;
+        const servicesRaw = Array.isArray(quote.services)
+          ? (quote.services as Array<Record<string, unknown>>)
+          : [];
+        const services = servicesRaw.map((s) => ({
+          id: String(s.id ?? ""),
+          name: String(s.name ?? ""),
+          quantity: Number(s.quantity) || 1,
+          unitCents: Number(s.unitCents) || 0,
+          priceBookItemId:
+            typeof s.priceBookItemId === "string" ? s.priceBookItemId : null,
+          itemType: (s.itemType === "material" || s.itemType === "other"
+            ? s.itemType
+            : "labor") as "labor" | "material" | "other",
+        }));
+        const reqLines = (linesByRequest.get(request.id as string) ?? []).map(
+          (l) => ({
+            id: l.id as string,
+            itemId: (l.item_id as string) || null,
+            freeTextName: (l.free_text_name as string) || "",
+            skuSnapshot: (l.sku_snapshot as string) || "",
+            qty: Number(l.qty) || 1,
+            status: (l.status as string) || "needed",
+          }),
+        );
+        const built = buildQuoteLinesChanges({
+          quoteNumber: Number(quote.number) || 0,
+          problemNotes: (request.problem_notes as string) || "",
+          services,
+          lines: reqLines,
+          book: bookItems,
+          itemNameById,
+        });
+        if (!built) continue;
+
+        const customerName =
+          names.get(quote.customer_id as string) ?? "Customer";
+        const fingerprint = `quote.lines:${quote.id}:${request.id}`;
+        out.push({
+          id: fingerprint,
+          type: "quote.lines_propose",
+          skill: "quote",
+          fingerprint,
+          entityType: "quote",
+          entityId: quote.id as string,
+          reasonHint: built.reason,
+          payload: {
+            title: `Quote lines — #${quote.number} · ${customerName}`,
+            quoteId: quote.id,
+            quoteNumber: quote.number,
+            partsRequestId: request.id,
+            jobId: request.job_id,
+            customerId: quote.customer_id,
+            customerName,
+            quoteUpdatedAtAtPropose: quote.updated_at,
+            adds: built.adds,
+            updates: built.updates,
+          },
+          summary: `quote lines ${quote.id}: #${quote.number} / ${customerName} / +${built.adds.length}/~${built.updates.length}`,
+        });
+      }
     }
   }
 

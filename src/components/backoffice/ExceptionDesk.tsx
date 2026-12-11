@@ -8,18 +8,23 @@ import {
   confirmInvoiceReadyProposal,
   confirmPartsTransferProposal,
   confirmQuoteFollowupProposal,
+  confirmQuoteLinesProposal,
   confirmTimesheetNudgeProposal,
   getBackofficeProposals,
   getBackofficeStoreMode,
   getServerBackofficeProposals,
+  payloadNeedsPricing,
+  priceQuoteLinesProposal,
   rejectBackofficeProposal,
   rejectPartsTransferProposal,
   subscribeBackofficeProposals,
   syncPartsTransferProposals,
+  syncQuoteLinesProposals,
   type BackofficeProposal,
   type BackofficeProposalType,
   type ConfirmResult,
   type PartsTransferPayload,
+  type QuoteLinesProposePayload,
 } from "@/lib/backoffice";
 import {
   ensureInventoryHydrated,
@@ -71,6 +76,7 @@ const CONFIRMERS: Partial<
   "invoice.ready_propose": confirmInvoiceReadyProposal,
   "invoice.followup_propose": confirmInvoiceFollowupProposal,
   "quote.followup_propose": confirmQuoteFollowupProposal,
+  "quote.lines_propose": confirmQuoteLinesProposal,
   "timesheet.submit_propose": confirmTimesheetNudgeProposal,
 };
 
@@ -80,6 +86,8 @@ const CONFIRM_HINTS: Partial<Record<BackofficeProposalType, string>> = {
   "invoice.ready_propose": "Create a draft invoice — nothing is sent",
   "invoice.followup_propose": "Email the customer a past-due reminder",
   "quote.followup_propose": "Email the customer a quote follow-up",
+  "quote.lines_propose":
+    "Add/update draft quote lines (price-book re-read; never auto-sends)",
   "timesheet.submit_propose":
     "Email the tech a reminder to submit (does not submit for them)",
 };
@@ -133,6 +141,10 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
   useEffect(() => {
     void syncPartsTransferProposals(inventory, { limit: 6 });
   }, [inventory]);
+
+  useEffect(() => {
+    void syncQuoteLinesProposals();
+  }, [workspace.orgId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -218,6 +230,64 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
       : aiConfigured
         ? `OpenAI${aiModel ? ` · ${aiModel}` : ""}`
         : "heuristics only — no OPENAI_API_KEY";
+
+  async function priceUnpricedQuoteLines(p: BackofficeProposal) {
+    const payload = p.payload as Partial<QuoteLinesProposePayload>;
+    const updates = Array.isArray(payload.updates) ? payload.updates : [];
+    const adds = Array.isArray(payload.adds) ? payload.adds : [];
+    const updatePatch: Array<{ serviceId: string; unitCents: number }> = [];
+    for (const u of updates) {
+      if (!u.needsPricing) continue;
+      const raw = window.prompt(
+        `Price for “${u.name}” (dollars, e.g. 95.00):`,
+        "0",
+      );
+      if (raw == null) return;
+      const dollars = Number.parseFloat(raw);
+      if (!Number.isFinite(dollars) || dollars < 0) {
+        flash("Enter a valid dollar amount.");
+        return;
+      }
+      updatePatch.push({
+        serviceId: u.serviceId,
+        unitCents: Math.round(dollars * 100),
+      });
+    }
+    const addPatch: Array<{ index: number; unitCents: number }> = [];
+    for (let index = 0; index < adds.length; index += 1) {
+      const a = adds[index]!;
+      if (!a.needsPricing) continue;
+      const raw = window.prompt(
+        `Price for new line “${a.name}” (dollars, e.g. 95.00):`,
+        "0",
+      );
+      if (raw == null) return;
+      const dollars = Number.parseFloat(raw);
+      if (!Number.isFinite(dollars) || dollars < 0) {
+        flash("Enter a valid dollar amount.");
+        return;
+      }
+      addPatch.push({ index, unitCents: Math.round(dollars * 100) });
+    }
+    setBusyId(p.id);
+    try {
+      const result = await priceQuoteLinesProposal(p.id, {
+        updates: updatePatch,
+        adds: addPatch,
+      });
+      if (!result.ok) {
+        flash(result.reason);
+        return;
+      }
+      flash(
+        payloadNeedsPricing(result.proposal.payload)
+          ? "Some lines still need pricing."
+          : "Prices set — Confirm is unlocked.",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   async function confirm(p: BackofficeProposal) {
     setBusyId(p.id);
@@ -378,15 +448,35 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
                 <strong>{copy.title}</strong>
                 <p className="exception-desk-reason">{copy.detail}</p>
               </div>
-              <div className="exception-desk-actions">
+                  <div className="exception-desk-actions">
+                {p.type === "quote.lines_propose" &&
+                payloadNeedsPricing(p.payload) ? (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-tiny"
+                    disabled={busyId === p.id}
+                    title="Set a dollar amount on unpriced suggested lines"
+                    onClick={() => void priceUnpricedQuoteLines(p)}
+                  >
+                    Set prices
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="btn btn-primary btn-tiny"
-                  disabled={busyId === p.id || !canConfirm(p)}
+                  disabled={
+                    busyId === p.id ||
+                    !canConfirm(p) ||
+                    (p.type === "quote.lines_propose" &&
+                      payloadNeedsPricing(p.payload))
+                  }
                   title={
-                    canConfirm(p)
-                      ? CONFIRM_HINTS[p.type]
-                      : "Confirm for this proposal type ships in the next slice"
+                    p.type === "quote.lines_propose" &&
+                    payloadNeedsPricing(p.payload)
+                      ? "Price unlinked lines first (Set prices)"
+                      : canConfirm(p)
+                        ? CONFIRM_HINTS[p.type]
+                        : "Confirm for this proposal type ships in the next slice"
                   }
                   onClick={() => confirm(p)}
                 >

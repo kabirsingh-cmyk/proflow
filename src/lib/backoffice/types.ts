@@ -48,6 +48,46 @@ export type PartsTransferPayload = {
   truckQty: number;
 };
 
+/** One new line to append on confirm (never duplicates auto-drafted parts). */
+export type QuoteLinesAdd = {
+  name: string;
+  description: string;
+  quantity: number;
+  /** Snapshot at propose time; Confirm re-reads book when priceBookItemId set. */
+  unitCentsSnapshot: number;
+  priceBookItemId: string | null;
+  itemType: "labor" | "material" | "other";
+  needsPricing: boolean;
+  source: "labor_suggest" | "related_part" | "unpriced_stub";
+};
+
+/** Patch an existing quote.services[] row (keyed by id). */
+export type QuoteLinesUpdate = {
+  serviceId: string;
+  name: string;
+  quantity: number;
+  unitCentsSnapshot: number;
+  priceBookItemId: string | null;
+  itemType: "labor" | "material" | "other";
+  needsPricing: boolean;
+  /** Why this update (link book / price $0). */
+  action: "link_price_book" | "price_zero_line";
+};
+
+export type QuoteLinesProposePayload = {
+  title: string;
+  quoteId: string;
+  quoteNumber: number;
+  partsRequestId: string;
+  jobId: string;
+  customerId: string;
+  customerName: string;
+  /** Stale check — Confirm refuses if quote.updatedAt differs. */
+  quoteUpdatedAtAtPropose: string;
+  adds: QuoteLinesAdd[];
+  updates: QuoteLinesUpdate[];
+};
+
 export type BackofficeProposal = {
   id: string;
   orgId: string | null;

@@ -264,6 +264,277 @@ function todayFromInstant(iso, timeZone) {
   }
 }
 
+function normalizeBookName(raw) {
+  return String(raw || "")
+    .toLowerCase()
+    .replace(/^parts\s*[—–-]\s*/i, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function findBookMatch(book, name) {
+  const n = normalizeBookName(name);
+  if (!n) return null;
+  const active = book.filter((b) => !b.archived);
+  const exact = active.find((b) => normalizeBookName(b.name) === n);
+  if (exact) return exact;
+  return (
+    active.find((b) => {
+      const bn = normalizeBookName(b.name);
+      return bn.includes(n) || n.includes(bn);
+    }) || null
+  );
+}
+
+function serviceCoversLine(service, line, itemName) {
+  const sn = normalizeBookName(service?.name);
+  const candidates = [line.free_text_name, itemName, line.sku_snapshot]
+    .filter(Boolean)
+    .map((s) => normalizeBookName(s));
+  return candidates.some((c) => c && (sn.includes(c) || c.includes(sn)));
+}
+
+/**
+ * Submitted parts requests with a linked draft quote → quote.lines_propose.
+ * Diffs existing auto-drafted services: updates (link book / flag $0) + adds
+ * (labor / unmatched stubs). Fingerprint one-shot: quote.lines:quoteId:requestId.
+ */
+async function quoteLinesFromParts(sb, org) {
+  const { data: requests, error } = await sb
+    .from("parts_requests")
+    .select("id, job_id, quote_id, status, problem_notes")
+    .eq("organization_id", org.id)
+    .in("status", ["submitted", "in_shop", "ready"])
+    .not("quote_id", "is", null)
+    .limit(ROW_CAP);
+  if (error) throw error;
+  if (!requests.length) return { candidates: [], complete: true };
+
+  const quoteIds = [...new Set(requests.map((r) => r.quote_id).filter(Boolean))];
+  const requestIds = requests.map((r) => r.id);
+
+  const [{ data: quotes, error: qErr }, { data: lines, error: lErr }, { data: book, error: bErr }] =
+    await Promise.all([
+      sb
+        .from("quotes")
+        .select("id, number, title, customer_id, status, services, updated_at")
+        .eq("organization_id", org.id)
+        .in("id", quoteIds)
+        .eq("status", "draft"),
+      sb
+        .from("parts_request_lines")
+        .select(
+          "id, request_id, item_id, free_text_name, sku_snapshot, qty, unit_price_cents, status",
+        )
+        .eq("organization_id", org.id)
+        .in("request_id", requestIds),
+      sb
+        .from("price_book_items")
+        .select("id, name, description, unit_cents, item_type, archived")
+        .eq("organization_id", org.id)
+        .eq("archived", false)
+        .limit(ROW_CAP),
+    ]);
+  if (qErr) throw qErr;
+  if (lErr) throw lErr;
+  if (bErr) throw bErr;
+
+  const quoteById = new Map((quotes || []).map((q) => [q.id, q]));
+  const bookItems = (book || []).map((b) => ({
+    id: b.id,
+    name: b.name,
+    description: b.description || "",
+    unitCents: Number(b.unit_cents) || 0,
+    itemType:
+      b.item_type === "material" || b.item_type === "other" ? b.item_type : "labor",
+    archived: Boolean(b.archived),
+  }));
+
+  const itemIds = [
+    ...new Set((lines || []).map((l) => l.item_id).filter(Boolean)),
+  ];
+  const itemNames = new Map();
+  if (itemIds.length) {
+    const { data: items, error: iErr } = await sb
+      .from("inventory_items")
+      .select("id, name")
+      .eq("organization_id", org.id)
+      .in("id", itemIds);
+    if (iErr) throw iErr;
+    for (const it of items || []) itemNames.set(it.id, it.name || "");
+  }
+
+  const names = await customerNames(
+    sb,
+    org.id,
+    (quotes || []).map((q) => q.customer_id),
+  );
+
+  const linesByRequest = new Map();
+  for (const line of lines || []) {
+    const list = linesByRequest.get(line.request_id) || [];
+    list.push(line);
+    linesByRequest.set(line.request_id, list);
+  }
+
+  const candidates = [];
+  for (const request of requests) {
+    const quote = quoteById.get(request.quote_id);
+    if (!quote) continue;
+    const services = Array.isArray(quote.services) ? quote.services : [];
+    const reqLines = (linesByRequest.get(request.id) || []).filter(
+      (l) => l.status !== "cancelled",
+    );
+
+    const adds = [];
+    const updates = [];
+
+    for (const service of services) {
+      if (service.priceBookItemId) continue;
+      const match = findBookMatch(bookItems, service.name || "");
+      if (match) {
+        updates.push({
+          serviceId: service.id,
+          name: match.name,
+          quantity: Number(service.quantity) || 1,
+          unitCentsSnapshot: match.unitCents,
+          priceBookItemId: match.id,
+          itemType: match.itemType,
+          needsPricing: false,
+          action: "link_price_book",
+        });
+        continue;
+      }
+      if ((Number(service.unitCents) || 0) === 0) {
+        updates.push({
+          serviceId: service.id,
+          name: service.name || "Line",
+          quantity: Number(service.quantity) || 1,
+          unitCentsSnapshot: 0,
+          priceBookItemId: null,
+          itemType: service.itemType || "material",
+          needsPricing: true,
+          action: "price_zero_line",
+        });
+      }
+    }
+
+    const laborBook =
+      bookItems.find((b) => b.id === "pbi-flat-repair") ||
+      bookItems.find(
+        (b) =>
+          b.itemType === "labor" &&
+          normalizeBookName(b.name).includes("repair"),
+      ) ||
+      bookItems.find((b) => b.id === "pbi-standard-service");
+
+    if (
+      laborBook &&
+      !services.some((s) => s.priceBookItemId === laborBook.id) &&
+      !adds.some((a) => a.priceBookItemId === laborBook.id)
+    ) {
+      adds.push({
+        name: laborBook.name,
+        description:
+          laborBook.description ||
+          "Labor for return visit after parts — from price book",
+        quantity: 1,
+        unitCentsSnapshot: laborBook.unitCents,
+        priceBookItemId: laborBook.id,
+        itemType: laborBook.itemType,
+        needsPricing: false,
+        source: "labor_suggest",
+      });
+    }
+
+    for (const line of reqLines) {
+      const itemName = line.item_id ? itemNames.get(line.item_id) || null : null;
+      const label =
+        itemName ||
+        String(line.free_text_name || "").trim() ||
+        String(line.sku_snapshot || "").trim() ||
+        "Unmatched part";
+      const covered = services.some((s) =>
+        serviceCoversLine(s, line, itemName),
+      );
+      if (covered) continue;
+      const match = findBookMatch(bookItems, label);
+      if (match) {
+        if (services.some((s) => s.priceBookItemId === match.id)) continue;
+        if (adds.some((a) => a.priceBookItemId === match.id)) continue;
+        adds.push({
+          name: match.name,
+          description: match.description || "Suggested from parts request",
+          quantity: Number(line.qty) || 1,
+          unitCentsSnapshot: match.unitCents,
+          priceBookItemId: match.id,
+          itemType: match.itemType,
+          needsPricing: false,
+          source: "related_part",
+        });
+      } else {
+        adds.push({
+          name: label,
+          description: "No price-book match — office must set a price",
+          quantity: Number(line.qty) || 1,
+          unitCentsSnapshot: 0,
+          priceBookItemId: null,
+          itemType: "material",
+          needsPricing: true,
+          source: "unpriced_stub",
+        });
+      }
+    }
+
+    if (!adds.length && !updates.length) continue;
+
+    const customer = names.get(quote.customer_id) || "Customer";
+    const linkN = updates.filter((u) => u.action === "link_price_book").length;
+    const zeroN = updates.filter((u) => u.action === "price_zero_line").length;
+    const laborN = adds.filter((a) => a.source === "labor_suggest").length;
+    const stubN = adds.filter((a) => a.needsPricing).length;
+    const bits = [];
+    if (laborN) bits.push(`add ${laborN} labor line(s) from price book`);
+    if (linkN) bits.push(`link ${linkN} existing line(s) to price book`);
+    if (zeroN) bits.push(`flag ${zeroN} $0 line(s) needing a price`);
+    if (stubN) bits.push(`${stubN} unmatched stub(s) need pricing`);
+    const notes = String(request.problem_notes || "").trim();
+    const needsPricing =
+      adds.some((a) => a.needsPricing) || updates.some((u) => u.needsPricing);
+
+    candidates.push({
+      fingerprint: `quote.lines:${quote.id}:${request.id}`,
+      entityType: "quote",
+      entityId: quote.id,
+      confidence: needsPricing ? 0.55 : 0.75,
+      reason:
+        `Parts quote #${quote.number}: ${bits.join("; ") || "line suggestions"}.` +
+        (notes ? ` Tech notes: ${notes.slice(0, 160)}` : ""),
+      related: { quoteId: quote.id, jobId: request.job_id },
+      payload: {
+        title: `Quote lines — #${quote.number} · ${customer}`,
+        quoteId: quote.id,
+        quoteNumber: quote.number,
+        partsRequestId: request.id,
+        jobId: request.job_id,
+        customerId: quote.customer_id,
+        customerName: customer,
+        quoteUpdatedAtAtPropose: quote.updated_at,
+        adds,
+        updates,
+      },
+    });
+  }
+
+  return {
+    candidates,
+    complete:
+      requests.length < ROW_CAP &&
+      (quotes || []).length < ROW_CAP &&
+      (lines || []).length < ROW_CAP,
+  };
+}
+
 /** Draft timesheets in a closed pay week → timesheet.submit_propose (per tech per week) */
 async function unsubmittedTimesheets(sb, org) {
   const currentWeek = mondayOf(org.today);
@@ -329,6 +600,7 @@ export const SWEEPS = {
   invoice_ready: { type: "invoice.ready_propose", skill: "invoice", run: uninvoicedJobs },
   invoice_followup: { type: "invoice.followup_propose", skill: "invoice", run: overdueInvoices },
   quote_followup: { type: "quote.followup_propose", skill: "quote", run: staleQuotes },
+  quote_lines: { type: "quote.lines_propose", skill: "quote", run: quoteLinesFromParts },
   timesheet_submit: { type: "timesheet.submit_propose", skill: "timesheet", run: unsubmittedTimesheets },
 };
 

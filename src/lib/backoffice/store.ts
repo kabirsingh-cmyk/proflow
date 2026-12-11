@@ -446,6 +446,9 @@ export async function patchBackofficeProposal(
       | "decisionNote"
       | "entityType"
       | "entityId"
+      | "payload"
+      | "confidence"
+      | "reason"
     >
   >,
   opts?: { expectStatus?: BackofficeProposalStatus },
@@ -471,6 +474,9 @@ export async function patchBackofficeProposal(
   if (patch.decisionNote !== undefined) row.decision_note = patch.decisionNote;
   if (patch.entityType !== undefined) row.entity_type = patch.entityType;
   if (patch.entityId !== undefined) row.entity_id = patch.entityId;
+  if (patch.payload !== undefined) row.payload = patch.payload;
+  if (patch.confidence !== undefined) row.confidence = patch.confidence;
+  if (patch.reason !== undefined) row.reason = patch.reason;
 
   let query = client()
     .from(TABLE)
