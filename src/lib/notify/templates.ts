@@ -2,8 +2,15 @@ import { displayName, type Customer } from "@/lib/customers";
 import {
   formatInvoiceNumber,
   invoiceTotalCents,
+  isoDateDiffDays,
+  todayIsoDate,
   type Invoice,
 } from "@/lib/invoices";
+import {
+  formatQuoteNumber,
+  quoteTotalCents,
+  type Quote,
+} from "@/lib/quotes";
 import { getSettingsSnapshot } from "@/lib/settings";
 import type { Job } from "@/lib/schedule";
 
@@ -127,6 +134,109 @@ export function renderInvoiceDue(
       `Friendly reminder: invoice ${number} for ${total} is due on ${invoice.dueDate}.`,
       "",
       `— ${who}`,
+    ].join("\n"),
+  };
+}
+
+function settingsTimeZone(): string {
+  return getSettingsSnapshot().timezone || "America/Los_Angeles";
+}
+
+function isoDateIn(instant: string, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone }).format(
+      new Date(instant),
+    );
+  } catch {
+    return instant.slice(0, 10);
+  }
+}
+
+function firstNameOf(fullName: string): string {
+  return fullName.trim().split(/\s+/)[0] || "there";
+}
+
+/** Backoffice-confirmed reminder for an invoice already past due (email). */
+export function renderInvoiceFollowup(
+  invoice: Invoice,
+  customer: Customer | null,
+): RenderedTemplate {
+  const who = businessName();
+  const number = formatInvoiceNumber(invoice.number);
+  const total = formatMoney(invoiceTotalCents(invoice));
+  const days = Math.max(
+    1,
+    isoDateDiffDays(invoice.dueDate, todayIsoDate(settingsTimeZone())),
+  );
+  return {
+    subject: `Reminder: invoice ${number} is past due`,
+    body: [
+      `Hi ${customerFirst(customer)},`,
+      "",
+      `This is a reminder that invoice ${number} from ${who} for ${total} was due on ${invoice.dueDate} and is now ${days} day${days === 1 ? "" : "s"} past due.`,
+      "",
+      "If you've already sent payment, thank you — please disregard this note. If you have any questions about the invoice, please give us a call.",
+      "",
+      `— ${who}`,
+    ].join("\n"),
+  };
+}
+
+/** Backoffice-confirmed follow-up on a sent quote with no reply (email). */
+export function renderQuoteFollowup(
+  quote: Quote,
+  customer: Customer | null,
+): RenderedTemplate {
+  const who = businessName();
+  const timeZone = settingsTimeZone();
+  const number = formatQuoteNumber(quote.number);
+  const title = quote.title.trim() || "your project";
+  const total = formatMoney(quoteTotalCents(quote));
+  const sentOn = quote.sentAt ? isoDateIn(quote.sentAt, timeZone) : null;
+  const lapsed =
+    quote.validUntil && quote.validUntil < todayIsoDate(timeZone)
+      ? quote.validUntil
+      : null;
+  return {
+    subject: `Following up on your quote ${number} — ${title}`,
+    body: [
+      `Hi ${customerFirst(customer)},`,
+      "",
+      `We're following up on the quote we sent${sentOn ? ` on ${sentOn}` : ""} for ${title} (${total}).`,
+      "",
+      "Do you have any questions, or would you like to go ahead and get the work scheduled? Give us a call and we'll take it from there.",
+      lapsed ? "" : null,
+      lapsed
+        ? `Note: this quote's pricing was valid through ${lapsed} — we're happy to confirm whether it still stands.`
+        : null,
+      "",
+      `— ${who}`,
+    ]
+      .filter((line) => line !== null)
+      .join("\n"),
+  };
+}
+
+/** Internal nudge to a tech with draft entries in a closed pay week (email). */
+export function renderTimesheetNudge(args: {
+  memberName: string;
+  periodStart: string;
+  periodEnd: string;
+  entryCount: number;
+  hours: number;
+}): RenderedTemplate {
+  const who = businessName();
+  const entries = `${args.entryCount} draft timesheet entr${args.entryCount === 1 ? "y" : "ies"}`;
+  return {
+    subject: `Please submit your timesheet — week of ${args.periodStart}`,
+    body: [
+      `Hi ${firstNameOf(args.memberName)},`,
+      "",
+      `You have ${entries} (${args.hours}h) for ${args.periodStart} – ${args.periodEnd} that haven't been submitted yet.`,
+      "",
+      "Please review and submit them in JobsFlow so the office can approve payroll.",
+      "",
+      `— ${who} office`,
     ].join("\n"),
   };
 }

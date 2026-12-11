@@ -4,7 +4,11 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   BACKOFFICE_PROPOSAL_TYPE_LABELS,
+  confirmInvoiceFollowupProposal,
+  confirmInvoiceReadyProposal,
   confirmPartsTransferProposal,
+  confirmQuoteFollowupProposal,
+  confirmTimesheetNudgeProposal,
   getBackofficeProposals,
   getBackofficeStoreMode,
   getServerBackofficeProposals,
@@ -13,6 +17,8 @@ import {
   subscribeBackofficeProposals,
   syncPartsTransferProposals,
   type BackofficeProposal,
+  type BackofficeProposalType,
+  type ConfirmResult,
   type PartsTransferPayload,
 } from "@/lib/backoffice";
 import {
@@ -58,9 +64,29 @@ function rowCopy(p: BackofficeProposal): { title: string; detail: string } {
   };
 }
 
+/** Confirm paths for worker proposal types (claim → write → rollback). */
+const CONFIRMERS: Partial<
+  Record<BackofficeProposalType, (id: string) => Promise<ConfirmResult>>
+> = {
+  "invoice.ready_propose": confirmInvoiceReadyProposal,
+  "invoice.followup_propose": confirmInvoiceFollowupProposal,
+  "quote.followup_propose": confirmQuoteFollowupProposal,
+  "timesheet.submit_propose": confirmTimesheetNudgeProposal,
+};
+
+/** What Confirm does, shown as the button tooltip. */
+const CONFIRM_HINTS: Partial<Record<BackofficeProposalType, string>> = {
+  "parts.transfer_propose": "Request this transfer (not fulfilled)",
+  "invoice.ready_propose": "Create a draft invoice — nothing is sent",
+  "invoice.followup_propose": "Email the customer a past-due reminder",
+  "quote.followup_propose": "Email the customer a quote follow-up",
+  "timesheet.submit_propose":
+    "Email the tech a reminder to submit (does not submit for them)",
+};
+
 /** Types with a confirm path today; the rest can only be rejected (dismissed). */
 function canConfirm(p: BackofficeProposal): boolean {
-  return p.type === "parts.transfer_propose";
+  return p.type === "parts.transfer_propose" || Boolean(CONFIRMERS[p.type]);
 }
 
 function pendingForOrg(
@@ -128,7 +154,13 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
         flash("Confirmed — transfer requested (not fulfilled). See Transfers.");
         return;
       }
-      flash("Confirm path for this proposal type ships in a later slice.");
+      const confirmer = CONFIRMERS[p.type];
+      if (!confirmer) {
+        flash("Confirm path for this proposal type ships in a later slice.");
+        return;
+      }
+      const result = await confirmer(p.id);
+      flash(result.ok ? `Confirmed — ${result.message}` : result.reason);
     } finally {
       setBusyId(null);
     }
@@ -201,8 +233,9 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
           </p>
           <h2 className="panel-title">Exception desk</h2>
           <p className="field-hint">
-            {pending.length} pending · Confirm runs the domain write; nothing
-            money/stock mutates until you approve.
+            {pending.length} pending · Confirm runs the action (draft,
+            transfer request or email); nothing changes or gets sent until you
+            approve. Hover Confirm to see what it does.
           </p>
         </div>
         {compact && pending.length > rows.length ? (
@@ -237,7 +270,7 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
                   disabled={busyId === p.id || !canConfirm(p)}
                   title={
                     canConfirm(p)
-                      ? undefined
+                      ? CONFIRM_HINTS[p.type]
                       : "Confirm for this proposal type ships in the next slice"
                   }
                   onClick={() => confirm(p)}
@@ -250,7 +283,7 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
                   disabled={busyId === p.id}
                   onClick={() => reject(p)}
                 >
-                  {canConfirm(p) ? "Reject" : "Dismiss"}
+                  {p.type === "parts.transfer_propose" ? "Reject" : "Dismiss"}
                 </button>
               </div>
             </li>
