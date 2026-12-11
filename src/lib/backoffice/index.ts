@@ -1,5 +1,6 @@
 export type {
   BackofficeProposal,
+  BackofficeProposalSource,
   BackofficeProposalStatus,
   BackofficeProposalType,
   BackofficeSkill,
@@ -31,3 +32,5 @@ export {
   syncPartsTransferProposals,
   transferFingerprint,
 } from "@/lib/backoffice/parts";
+
+export { rejectBackofficeProposal } from "@/lib/backoffice/decide";

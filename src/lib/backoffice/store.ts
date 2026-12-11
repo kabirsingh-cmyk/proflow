@@ -8,6 +8,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { getWorkspaceState, subscribeWorkspace } from "@/lib/workspace/store";
 import type {
   BackofficeProposal,
+  BackofficeProposalSource,
   BackofficeProposalStatus,
   BackofficeProposalType,
   BackofficeSkill,
@@ -49,6 +50,7 @@ type ProposalRow = {
   payload: Record<string, unknown> | null;
   reason: string;
   confidence: number | string;
+  source: string;
   source_flow_event_id: string | null;
   entity_type: string | null;
   entity_id: string | null;
@@ -102,6 +104,7 @@ function rowToProposal(row: ProposalRow): BackofficeProposal {
     payload: row.payload ?? {},
     reason: row.reason ?? "",
     confidence: Number(row.confidence),
+    source: (row.source ?? "app") as BackofficeProposalSource,
     sourceFlowEventId: row.source_flow_event_id,
     entityType: row.entity_type,
     entityId: row.entity_id,
@@ -123,6 +126,7 @@ function proposalToRow(p: BackofficeProposal, orgId: string): ProposalRow {
     payload: p.payload,
     reason: p.reason,
     confidence: p.confidence,
+    source: p.source,
     source_flow_event_id: p.sourceFlowEventId,
     entity_type: p.entityType,
     entity_id: p.entityId,
@@ -378,6 +382,7 @@ export async function ensurePendingProposal(
     payload: input.payload,
     reason: input.reason.trim(),
     confidence: input.confidence ?? 0.7,
+    source: "app",
     sourceFlowEventId: input.sourceFlowEventId ?? null,
     entityType: input.entityType ?? null,
     entityId: input.entityId ?? null,
