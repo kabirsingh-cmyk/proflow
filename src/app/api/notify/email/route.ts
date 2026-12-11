@@ -52,6 +52,10 @@ const KIND_TIER: Record<NotifyEventKind, "member" | "office"> = {
   invoice_due: "office",
   portal_invite: "office",
   team_invite: "office",
+  invoice_followup: "office",
+  quote_followup: "office",
+  // Internal tech email, but sent only from Backoffice confirm (office+).
+  timesheet_nudge: "office",
 };
 
 type AuthResult =
