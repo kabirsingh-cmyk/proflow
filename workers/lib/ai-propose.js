@@ -16,6 +16,8 @@ export function getOpenAiApiKey() {
   return (
     process.env.OPENAI_API_KEY?.trim() ||
     process.env.openai_api_key?.trim() ||
+    // Render short alias (Kabir)
+    process.env.openai_api?.trim() ||
     ""
   );
 }

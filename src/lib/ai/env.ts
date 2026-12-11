@@ -9,6 +9,8 @@ export function getOpenAiApiKey(): string | undefined {
   return (
     process.env.OPENAI_API_KEY?.trim() ||
     process.env.openai_api_key?.trim() ||
+    // Render / Vercel short alias Kabir set
+    process.env.openai_api?.trim() ||
     undefined
   );
 }
