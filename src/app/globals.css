@@ -7851,6 +7851,14 @@ textarea.field-control {
   margin-bottom: 0.55rem;
 }
 
+.exception-desk-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-items: center;
+  justify-content: flex-end;
+}
+
 .exception-desk-list {
   list-style: none;
   margin: 0;

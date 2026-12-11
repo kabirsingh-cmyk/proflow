@@ -120,6 +120,9 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
     getServerInventorySnapshot,
   );
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
+  const [aiModel, setAiModel] = useState<string | null>(null);
 
   useEffect(() => {
     void ensureInventoryHydrated().then(() => {
@@ -131,6 +134,25 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
     void syncPartsTransferProposals(inventory, { limit: 6 });
   }, [inventory]);
 
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/api/backoffice/ai-status")
+      .then((res) => res.json())
+      .then((json: { configured?: boolean; model?: string | null }) => {
+        if (cancelled) return;
+        setAiConfigured(Boolean(json.configured));
+        setAiModel(
+          typeof json.model === "string" && json.model ? json.model : null,
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setAiConfigured(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const pending = useMemo(
     () => pendingForOrg(proposals, workspace.orgId),
     [proposals, workspace.orgId],
@@ -141,6 +163,61 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
   function flash(message: string) {
     onDecided?.(message);
   }
+
+  async function runAiPropose() {
+    if (!workspace.orgId) {
+      flash("Sign in to a workspace to run AI propose.");
+      return;
+    }
+    setAiBusy(true);
+    try {
+      const res = await fetch("/api/backoffice/propose", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId: workspace.orgId }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        mode?: string;
+        model?: string | null;
+        created?: number;
+        skipped?: number;
+        blocked?: number;
+        message?: string;
+        error?: string;
+        reason?: string;
+        assistantNote?: string | null;
+      };
+      if (!res.ok || json.ok === false) {
+        flash(json.error || json.reason || "AI propose failed");
+        return;
+      }
+      if (json.mode === "offline") {
+        setAiConfigured(false);
+        flash(json.message || "AI propose offline — no OPENAI_API_KEY");
+        return;
+      }
+      setAiConfigured(true);
+      if (typeof json.model === "string") setAiModel(json.model);
+      const created = json.created ?? 0;
+      flash(
+        created > 0
+          ? `AI proposed ${created} exception${created === 1 ? "" : "s"}${json.model ? ` (${json.model})` : ""}.`
+          : `AI ran${json.model ? ` (${json.model})` : ""} — nothing new to propose${json.blocked ? ` (${json.blocked} already decided)` : ""}.`,
+      );
+    } catch (err) {
+      flash(err instanceof Error ? err.message : "AI propose failed");
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
+  const aiStatusLabel =
+    aiConfigured === null
+      ? null
+      : aiConfigured
+        ? `OpenAI${aiModel ? ` · ${aiModel}` : ""}`
+        : "heuristics only — no OPENAI_API_KEY";
 
   async function confirm(p: BackofficeProposal) {
     setBusyId(p.id);
@@ -196,9 +273,12 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
           className="panel exception-desk exception-desk-empty"
           aria-label="Exception desk"
         >
-          <header className="panel-head">
+          <header className="panel-head exception-desk-head">
             <div>
-              <p className="section-kicker">Backoffice Agent</p>
+              <p className="section-kicker">
+                Backoffice Agent
+                {aiStatusLabel ? ` · ${aiStatusLabel}` : null}
+              </p>
               <h2 className="panel-title">Exception desk</h2>
               <p className="field-hint">
                 No exceptions — Backoffice Agent clear.{" "}
@@ -211,6 +291,21 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
                 </Link>
               </p>
             </div>
+            {getBackofficeStoreMode() === "remote" ? (
+              <button
+                type="button"
+                className="btn btn-ghost btn-tiny"
+                disabled={aiBusy || aiConfigured === false}
+                title={
+                  aiConfigured === false
+                    ? "Set OPENAI_API_KEY on Vercel to enable AI propose"
+                    : "Ask OpenAI to propose pending exceptions for this org"
+                }
+                onClick={() => void runAiPropose()}
+              >
+                {aiBusy ? "AI proposing…" : "Ask AI"}
+              </button>
+            ) : null}
           </header>
         </section>
       );
@@ -230,6 +325,9 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
             {getBackofficeStoreMode() === "local"
               ? " · demo (this browser only)"
               : null}
+            {getBackofficeStoreMode() === "remote" && aiStatusLabel
+              ? ` · ${aiStatusLabel}`
+              : null}
           </p>
           <h2 className="panel-title">Exception desk</h2>
           <p className="field-hint">
@@ -238,18 +336,35 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
             approve. Hover Confirm to see what it does.
           </p>
         </div>
-        {compact && pending.length > rows.length ? (
-          <Link href="/insights#exception-desk" className="text-link">
-            View all
-          </Link>
-        ) : (
-          <Link
-            href="/activity?kind=backoffice.proposal.created"
-            className="text-link"
-          >
-            Activity
-          </Link>
-        )}
+        <div className="exception-desk-head-actions">
+          {getBackofficeStoreMode() === "remote" ? (
+            <button
+              type="button"
+              className="btn btn-ghost btn-tiny"
+              disabled={aiBusy || aiConfigured === false}
+              title={
+                aiConfigured === false
+                  ? "Set OPENAI_API_KEY on Vercel to enable AI propose"
+                  : "Ask OpenAI to propose pending exceptions for this org"
+              }
+              onClick={() => void runAiPropose()}
+            >
+              {aiBusy ? "AI proposing…" : "Ask AI"}
+            </button>
+          ) : null}
+          {compact && pending.length > rows.length ? (
+            <Link href="/insights#exception-desk" className="text-link">
+              View all
+            </Link>
+          ) : (
+            <Link
+              href="/activity?kind=backoffice.proposal.created"
+              className="text-link"
+            >
+              Activity
+            </Link>
+          )}
+        </div>
       </header>
       <ul className="exception-desk-list" id="exception-desk">
         {rows.map((p) => {
