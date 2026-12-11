@@ -3,8 +3,8 @@ import type { ReactNode } from "react";
 
 /** Operator of Jobsflow, shown on the legal pages. */
 export const LEGAL_ENTITY = "Blue Collar Labs AI";
-/** TODO(Kabir): set before merging — public contact for privacy/data requests. */
-export const LEGAL_CONTACT_EMAIL = "TODO@example.com";
+/** Public contact for privacy and data requests. */
+export const LEGAL_CONTACT_EMAIL = "privacy@jobsflow.io";
 export const LEGAL_EFFECTIVE_DATE = "December 10, 2026";
 
 export function LegalPage({
