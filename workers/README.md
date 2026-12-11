@@ -22,6 +22,15 @@ Sweeps (each reconciles: creates missing proposals and expires or supersedes its
 
 Idempotency: the partial unique index `(organization_id, fingerprint) where status='pending'` turns a duplicate insert into 23505 (skipped). A fingerprint already `confirmed` or `rejected` is never re-proposed; `expired`/`superseded` do not block. Each created proposal also writes a `flow_events` row (`backoffice.proposal.created`, `entity_type=proposal`, `source=agent`). Expiries write `backoffice.proposal.expired`.
 
+What Confirm does on the Exception desk (`src/lib/backoffice/confirm.ts`, claim → write → roll back to pending on failure, emits `backoffice.proposal.confirmed`):
+
+| Proposal type | Confirm |
+| --- | --- |
+| `invoice.ready_propose` | Drafts the invoice via `createOrOpenInvoiceForJob` (links `jobs.invoice_id`); checks the row saved, else unlinks and stays pending. No customer contact. |
+| `invoice.followup_propose` | Emails a past-due reminder (`invoice_followup`) through the notify bus → `/api/notify/email` → Resend. Email only; needs the customer-messages setting on. |
+| `quote.followup_propose` | Emails a quote follow-up (`quote_followup`), same path. |
+| `timesheet.submit_propose` | Emails the tech a nudge (`timesheet_nudge`, internal). Never submits for them. |
+
 The service role bypasses RLS, so every tenant query filters by `organization_id`. The only cross-org reads are the org list and the global event stream.
 
 ## Local

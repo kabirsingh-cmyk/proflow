@@ -46,8 +46,17 @@ function togglesFromSettings(): NotifyEventToggles {
 }
 
 function eventEnabled(kind: NotifyEventKind, toggles: NotifyEventToggles): boolean {
-  // Office-initiated invites are not gated by transactional event toggles.
-  if (kind === "portal_invite" || kind === "team_invite") return true;
+  // Office-initiated sends (invites, confirmed Backoffice follow-ups / nudges)
+  // are not gated by the automatic transactional event toggles.
+  if (
+    kind === "portal_invite" ||
+    kind === "team_invite" ||
+    kind === "invoice_followup" ||
+    kind === "quote_followup" ||
+    kind === "timesheet_nudge"
+  ) {
+    return true;
+  }
   if (kind === "visit_reminder") return toggles.visitReminder;
   if (kind === "en_route") return toggles.enRoute;
   return toggles.invoiceDue;
@@ -116,8 +125,11 @@ export async function emitNotify(
     meta: Object.keys(meta).length ? meta : undefined,
   };
   const officeInvite =
-    message.kind === "portal_invite" || message.kind === "team_invite";
-  // Office-initiated invites are not blocked by the customer-messages master switch.
+    message.kind === "portal_invite" ||
+    message.kind === "team_invite" ||
+    message.kind === "timesheet_nudge";
+  // Office-initiated invites and internal tech nudges are not customer
+  // messages, so the customer-messages master switch doesn't block them.
   if (!officeInvite && !settings.proflowSendsCustomerMessages) {
     return skipResult("proflow_messages_off", message);
   }
