@@ -5,7 +5,10 @@ export type NotifyEventKind =
   | "en_route"
   | "invoice_due"
   | "portal_invite"
-  | "team_invite";
+  | "team_invite"
+  | "invoice_followup"
+  | "quote_followup"
+  | "timesheet_nudge";
 
 export type NotifyChannel = "email" | "sms";
 
@@ -74,6 +77,9 @@ export const NOTIFY_EVENT_LABELS: Record<NotifyEventKind, string> = {
   invoice_due: "Invoice due",
   portal_invite: "Portal invite",
   team_invite: "Team invite poke",
+  invoice_followup: "Overdue invoice follow-up",
+  quote_followup: "Quote follow-up",
+  timesheet_nudge: "Timesheet nudge (tech)",
 };
 
 export const DEFAULT_NOTIFY_TOGGLES: NotifyEventToggles = {

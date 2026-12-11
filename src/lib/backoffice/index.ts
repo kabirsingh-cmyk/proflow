@@ -1,5 +1,6 @@
 export type {
   BackofficeProposal,
+  BackofficeProposalSource,
   BackofficeProposalStatus,
   BackofficeProposalType,
   BackofficeSkill,
@@ -11,7 +12,9 @@ export {
   BACKOFFICE_CHANGE_EVENT,
   BACKOFFICE_STORAGE_KEY,
   createProposalId,
+  ensureBackofficeHydrated,
   ensurePendingProposal,
+  getBackofficeStoreMode,
   getBackofficeProposalById,
   getBackofficeProposals,
   getServerBackofficeProposals,
@@ -19,7 +22,7 @@ export {
   patchBackofficeProposal,
   setProposalStatus,
   subscribeBackofficeProposals,
-  upsertBackofficeProposal,
+  type BackofficeStoreMode,
 } from "@/lib/backoffice/store";
 
 export {
@@ -29,3 +32,13 @@ export {
   syncPartsTransferProposals,
   transferFingerprint,
 } from "@/lib/backoffice/parts";
+
+export { rejectBackofficeProposal } from "@/lib/backoffice/decide";
+
+export {
+  confirmInvoiceFollowupProposal,
+  confirmInvoiceReadyProposal,
+  confirmQuoteFollowupProposal,
+  confirmTimesheetNudgeProposal,
+  type ConfirmResult,
+} from "@/lib/backoffice/confirm";

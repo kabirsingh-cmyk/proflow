@@ -19,6 +19,8 @@ const EMPTY: ClientQuickBooksMeta = {
   lastSyncInvoices: 0,
   configured: false,
   missingEnv: [],
+  configuredEnvironment: null,
+  storage: null,
 };
 
 let cachedRaw: string | null = null;

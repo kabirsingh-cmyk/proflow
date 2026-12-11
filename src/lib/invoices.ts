@@ -918,7 +918,14 @@ export function findInvoiceForJob(jobId: string): Invoice | null {
 /** Allocate the next invoice number from workspace settings when creating. */
 export function allocateInvoiceNumber(): number {
   const settings = getSettingsSnapshot();
-  const number = settings.nextInvoiceNumber || 1;
+  // The setting can lag behind existing rows (the demo seed starts it at 321
+  // while seeding #321/#322), which makes the insert hit the per-org unique
+  // number constraint. Never hand out a number at or below one in use.
+  const highest = getInvoicesSnapshot().invoices.reduce(
+    (max, invoice) => Math.max(max, invoice.number),
+    0,
+  );
+  const number = Math.max(settings.nextInvoiceNumber || 1, highest + 1);
   saveSettings({ nextInvoiceNumber: number + 1 });
   return number;
 }

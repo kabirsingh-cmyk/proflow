@@ -1,3 +1,8 @@
+/**
+ * Intuit / QuickBooks Online env. Names are `INTUIT_*` (see `.env.example`).
+ * Do not add another naming scheme (`QUICKBOOKS_CLIENT_*`, `QBO_*`).
+ */
+
 export type IntuitEnv = {
   clientId: string;
   clientSecret: string;
@@ -5,32 +10,28 @@ export type IntuitEnv = {
   environment: "sandbox" | "production";
 };
 
+function read(name: string): string | undefined {
+  return process.env[name]?.trim() || undefined;
+}
+
 export function getIntuitEnv(): IntuitEnv | null {
-  const clientId = process.env.INTUIT_CLIENT_ID?.trim();
-  const clientSecret = process.env.INTUIT_CLIENT_SECRET?.trim();
-  const redirectUri = process.env.INTUIT_REDIRECT_URI?.trim();
-  const environmentRaw = (
-    process.env.INTUIT_ENVIRONMENT?.trim() || "sandbox"
-  ).toLowerCase();
+  const id = read("INTUIT_CLIENT_ID");
+  const secret = read("INTUIT_CLIENT_SECRET");
+  const redirectUri = read("INTUIT_REDIRECT_URI");
   const environment =
-    environmentRaw === "production" ? "production" : "sandbox";
+    (read("INTUIT_ENVIRONMENT") || "sandbox").toLowerCase() === "production"
+      ? "production"
+      : "sandbox";
 
-  if (!clientId || !clientSecret || !redirectUri) {
-    return null;
-  }
-
-  return { clientId, clientSecret, redirectUri, environment };
+  if (!id || !secret || !redirectUri) return null;
+  return { clientId: id, clientSecret: secret, redirectUri, environment };
 }
 
 export function missingIntuitEnvKeys(): string[] {
   const missing: string[] = [];
-  if (!process.env.INTUIT_CLIENT_ID?.trim()) missing.push("INTUIT_CLIENT_ID");
-  if (!process.env.INTUIT_CLIENT_SECRET?.trim()) {
-    missing.push("INTUIT_CLIENT_SECRET");
-  }
-  if (!process.env.INTUIT_REDIRECT_URI?.trim()) {
-    missing.push("INTUIT_REDIRECT_URI");
-  }
+  if (!read("INTUIT_CLIENT_ID")) missing.push("INTUIT_CLIENT_ID");
+  if (!read("INTUIT_CLIENT_SECRET")) missing.push("INTUIT_CLIENT_SECRET");
+  if (!read("INTUIT_REDIRECT_URI")) missing.push("INTUIT_REDIRECT_URI");
   return missing;
 }
 
@@ -38,11 +39,23 @@ export function isIntuitConfigured(): boolean {
   return getIntuitEnv() !== null;
 }
 
-/** Cookie encryption key — falls back to a demo-only local secret. */
+export function intuitEnvironment(): "sandbox" | "production" {
+  return getIntuitEnv()?.environment ??
+    ((read("INTUIT_ENVIRONMENT") || "sandbox").toLowerCase() === "production"
+      ? "production"
+      : "sandbox");
+}
+
+/** Token seal key — falls back to the client secret, then a demo-only local secret. */
 export function getQuickBooksCookieSecret(): string {
   return (
-    process.env.QUICKBOOKS_COOKIE_SECRET?.trim() ||
-    process.env.INTUIT_CLIENT_SECRET?.trim() ||
+    read("QUICKBOOKS_COOKIE_SECRET") ||
+    read("INTUIT_CLIENT_SECRET") ||
     "proflow-qb-demo-local-secret"
   );
+}
+
+/** True when live tokens would be sealed with the hard-coded demo secret. */
+export function usingDemoSealSecret(): boolean {
+  return !read("QUICKBOOKS_COOKIE_SECRET") && !read("INTUIT_CLIENT_SECRET");
 }

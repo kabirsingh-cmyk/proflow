@@ -15,6 +15,10 @@ export type QuickBooksConnectionMeta = {
   lastSyncInvoices: number;
   configured: boolean;
   missingEnv: string[];
+  /** INTUIT_ENVIRONMENT this deployment would use for a new live connect. */
+  configuredEnvironment?: "sandbox" | "production" | null;
+  /** Where tokens live for this request: org row (prod) or local cookie (dev). */
+  storage?: "organization" | "browser_cookie" | null;
 };
 
 export type QuickBooksTokenBundle = {

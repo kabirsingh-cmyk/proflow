@@ -8,7 +8,8 @@ export type BackofficeSkill =
   | "parts"
   | "quote"
   | "invoice"
-  | "expense";
+  | "expense"
+  | "timesheet";
 
 export type BackofficeProposalType =
   | "en_route.notify_propose"
@@ -17,11 +18,13 @@ export type BackofficeProposalType =
   | "parts.job_pick_propose"
   | "parts.return_visit_unlock_propose"
   | "quote.lines_propose"
+  | "quote.followup_propose"
   | "invoice.ready_propose"
   | "invoice.followup_propose"
   | "invoice.underbill_flag"
   | "expense.categorize_propose"
-  | "expense.job_cost_gap_flag";
+  | "expense.job_cost_gap_flag"
+  | "timesheet.submit_propose";
 
 export type BackofficeProposalStatus =
   | "pending"
@@ -29,6 +32,9 @@ export type BackofficeProposalStatus =
   | "rejected"
   | "expired"
   | "superseded";
+
+/** Who created the proposal: browser heuristics (app) or the Render worker (agent). */
+export type BackofficeProposalSource = "app" | "agent" | "system";
 
 export type PartsTransferPayload = {
   itemId: string;
@@ -53,6 +59,7 @@ export type BackofficeProposal = {
   payload: Record<string, unknown>;
   reason: string;
   confidence: number;
+  source: BackofficeProposalSource;
   sourceFlowEventId: string | null;
   entityType: string | null;
   entityId: string | null;
@@ -72,9 +79,11 @@ export const BACKOFFICE_PROPOSAL_TYPE_LABELS: Record<
   "parts.job_pick_propose": "Job part pick",
   "parts.return_visit_unlock_propose": "Return-visit unlock",
   "quote.lines_propose": "Quote lines",
+  "quote.followup_propose": "Quote follow-up",
   "invoice.ready_propose": "Ready to invoice",
   "invoice.followup_propose": "Invoice follow-up",
   "invoice.underbill_flag": "Underbill flag",
   "expense.categorize_propose": "Expense categorize",
   "expense.job_cost_gap_flag": "Job-cost gap",
+  "timesheet.submit_propose": "Timesheet not submitted",
 };

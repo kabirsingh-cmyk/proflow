@@ -119,18 +119,24 @@ export async function refreshAccessToken(
   };
 }
 
-export async function revokeRefreshToken(refreshToken: string): Promise<void> {
+/** Best-effort revoke. Returns true when Intuit accepted it. */
+export async function revokeRefreshToken(refreshToken: string): Promise<boolean> {
   const env = getIntuitEnv();
-  if (!env) return;
-  await fetch(REVOKE_URL, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      Authorization: `Basic ${basicAuth(env)}`,
-    },
-    body: JSON.stringify({ token: refreshToken }),
-  }).catch(() => undefined);
+  if (!env) return false;
+  try {
+    const res = await fetch(REVOKE_URL, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        Authorization: `Basic ${basicAuth(env)}`,
+      },
+      body: JSON.stringify({ token: refreshToken }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 export function apiBaseUrl(environment: "sandbox" | "production"): string {

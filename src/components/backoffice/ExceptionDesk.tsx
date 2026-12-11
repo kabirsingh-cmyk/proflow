@@ -4,13 +4,21 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   BACKOFFICE_PROPOSAL_TYPE_LABELS,
+  confirmInvoiceFollowupProposal,
+  confirmInvoiceReadyProposal,
   confirmPartsTransferProposal,
+  confirmQuoteFollowupProposal,
+  confirmTimesheetNudgeProposal,
   getBackofficeProposals,
+  getBackofficeStoreMode,
   getServerBackofficeProposals,
+  rejectBackofficeProposal,
   rejectPartsTransferProposal,
   subscribeBackofficeProposals,
   syncPartsTransferProposals,
   type BackofficeProposal,
+  type BackofficeProposalType,
+  type ConfirmResult,
   type PartsTransferPayload,
 } from "@/lib/backoffice";
 import {
@@ -46,10 +54,39 @@ function transferCopy(p: BackofficeProposal): {
 
 function rowCopy(p: BackofficeProposal): { title: string; detail: string } {
   if (p.type === "parts.transfer_propose") return transferCopy(p);
+  const title = p.payload.title;
   return {
-    title: BACKOFFICE_PROPOSAL_TYPE_LABELS[p.type] ?? p.type,
+    title:
+      typeof title === "string"
+        ? title
+        : (BACKOFFICE_PROPOSAL_TYPE_LABELS[p.type] ?? p.type),
     detail: p.reason,
   };
+}
+
+/** Confirm paths for worker proposal types (claim → write → rollback). */
+const CONFIRMERS: Partial<
+  Record<BackofficeProposalType, (id: string) => Promise<ConfirmResult>>
+> = {
+  "invoice.ready_propose": confirmInvoiceReadyProposal,
+  "invoice.followup_propose": confirmInvoiceFollowupProposal,
+  "quote.followup_propose": confirmQuoteFollowupProposal,
+  "timesheet.submit_propose": confirmTimesheetNudgeProposal,
+};
+
+/** What Confirm does, shown as the button tooltip. */
+const CONFIRM_HINTS: Partial<Record<BackofficeProposalType, string>> = {
+  "parts.transfer_propose": "Request this transfer (not fulfilled)",
+  "invoice.ready_propose": "Create a draft invoice — nothing is sent",
+  "invoice.followup_propose": "Email the customer a past-due reminder",
+  "quote.followup_propose": "Email the customer a quote follow-up",
+  "timesheet.submit_propose":
+    "Email the tech a reminder to submit (does not submit for them)",
+};
+
+/** Types with a confirm path today; the rest can only be rejected (dismissed). */
+function canConfirm(p: BackofficeProposal): boolean {
+  return p.type === "parts.transfer_propose" || Boolean(CONFIRMERS[p.type]);
 }
 
 function pendingForOrg(
@@ -83,16 +120,38 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
     getServerInventorySnapshot,
   );
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
+  const [aiModel, setAiModel] = useState<string | null>(null);
 
   useEffect(() => {
     void ensureInventoryHydrated().then(() => {
-      syncPartsTransferProposals(getInventorySnapshot(), { limit: 6 });
+      void syncPartsTransferProposals(getInventorySnapshot(), { limit: 6 });
     });
   }, [workspace.orgId]);
 
   useEffect(() => {
-    syncPartsTransferProposals(inventory, { limit: 6 });
+    void syncPartsTransferProposals(inventory, { limit: 6 });
   }, [inventory]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/api/backoffice/ai-status")
+      .then((res) => res.json())
+      .then((json: { configured?: boolean; model?: string | null }) => {
+        if (cancelled) return;
+        setAiConfigured(Boolean(json.configured));
+        setAiModel(
+          typeof json.model === "string" && json.model ? json.model : null,
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setAiConfigured(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const pending = useMemo(
     () => pendingForOrg(proposals, workspace.orgId),
@@ -105,11 +164,66 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
     onDecided?.(message);
   }
 
-  function confirm(p: BackofficeProposal) {
+  async function runAiPropose() {
+    if (!workspace.orgId) {
+      flash("Sign in to a workspace to run AI propose.");
+      return;
+    }
+    setAiBusy(true);
+    try {
+      const res = await fetch("/api/backoffice/propose", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId: workspace.orgId }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        mode?: string;
+        model?: string | null;
+        created?: number;
+        skipped?: number;
+        blocked?: number;
+        message?: string;
+        error?: string;
+        reason?: string;
+        assistantNote?: string | null;
+      };
+      if (!res.ok || json.ok === false) {
+        flash(json.error || json.reason || "AI propose failed");
+        return;
+      }
+      if (json.mode === "offline") {
+        setAiConfigured(false);
+        flash(json.message || "AI propose offline — no OPENAI_API_KEY");
+        return;
+      }
+      setAiConfigured(true);
+      if (typeof json.model === "string") setAiModel(json.model);
+      const created = json.created ?? 0;
+      flash(
+        created > 0
+          ? `AI proposed ${created} exception${created === 1 ? "" : "s"}${json.model ? ` (${json.model})` : ""}.`
+          : `AI ran${json.model ? ` (${json.model})` : ""} — nothing new to propose${json.blocked ? ` (${json.blocked} already decided)` : ""}.`,
+      );
+    } catch (err) {
+      flash(err instanceof Error ? err.message : "AI propose failed");
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
+  const aiStatusLabel =
+    aiConfigured === null
+      ? null
+      : aiConfigured
+        ? `OpenAI${aiModel ? ` · ${aiModel}` : ""}`
+        : "heuristics only — no OPENAI_API_KEY";
+
+  async function confirm(p: BackofficeProposal) {
     setBusyId(p.id);
     try {
       if (p.type === "parts.transfer_propose") {
-        const result = confirmPartsTransferProposal(p.id);
+        const result = await confirmPartsTransferProposal(p.id);
         if (!result.ok) {
           flash(result.reason);
           return;
@@ -117,17 +231,23 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
         flash("Confirmed — transfer requested (not fulfilled). See Transfers.");
         return;
       }
-      flash("Confirm path for this proposal type ships in a later slice.");
+      const confirmer = CONFIRMERS[p.type];
+      if (!confirmer) {
+        flash("Confirm path for this proposal type ships in a later slice.");
+        return;
+      }
+      const result = await confirmer(p.id);
+      flash(result.ok ? `Confirmed — ${result.message}` : result.reason);
     } finally {
       setBusyId(null);
     }
   }
 
-  function reject(p: BackofficeProposal) {
+  async function reject(p: BackofficeProposal) {
     setBusyId(p.id);
     try {
       if (p.type === "parts.transfer_propose") {
-        const result = rejectPartsTransferProposal(p.id);
+        const result = await rejectPartsTransferProposal(p.id);
         if (!result.ok) {
           flash(result.reason);
           return;
@@ -135,7 +255,12 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
         flash("Rejected — proposal closed.");
         return;
       }
-      flash("Reject path for this proposal type ships in a later slice.");
+      const result = await rejectBackofficeProposal(p.id);
+      if (!result.ok) {
+        flash(result.reason);
+        return;
+      }
+      flash("Dismissed — the agent won't propose this again.");
     } finally {
       setBusyId(null);
     }
@@ -148,9 +273,12 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
           className="panel exception-desk exception-desk-empty"
           aria-label="Exception desk"
         >
-          <header className="panel-head">
+          <header className="panel-head exception-desk-head">
             <div>
-              <p className="section-kicker">Backoffice Agent</p>
+              <p className="section-kicker">
+                Backoffice Agent
+                {aiStatusLabel ? ` · ${aiStatusLabel}` : null}
+              </p>
               <h2 className="panel-title">Exception desk</h2>
               <p className="field-hint">
                 No exceptions — Backoffice Agent clear.{" "}
@@ -163,6 +291,21 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
                 </Link>
               </p>
             </div>
+            {getBackofficeStoreMode() === "remote" ? (
+              <button
+                type="button"
+                className="btn btn-ghost btn-tiny"
+                disabled={aiBusy || aiConfigured === false}
+                title={
+                  aiConfigured === false
+                    ? "Set OPENAI_API_KEY on Vercel to enable AI propose"
+                    : "Ask OpenAI to propose pending exceptions for this org"
+                }
+                onClick={() => void runAiPropose()}
+              >
+                {aiBusy ? "AI proposing…" : "Ask AI"}
+              </button>
+            ) : null}
           </header>
         </section>
       );
@@ -177,25 +320,51 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
     >
       <header className="panel-head exception-desk-head">
         <div>
-          <p className="section-kicker">Backoffice Agent · propose→confirm</p>
+          <p className="section-kicker">
+            Backoffice Agent · propose→confirm
+            {getBackofficeStoreMode() === "local"
+              ? " · demo (this browser only)"
+              : null}
+            {getBackofficeStoreMode() === "remote" && aiStatusLabel
+              ? ` · ${aiStatusLabel}`
+              : null}
+          </p>
           <h2 className="panel-title">Exception desk</h2>
           <p className="field-hint">
-            {pending.length} pending · Confirm runs the domain write; nothing
-            money/stock mutates until you approve.
+            {pending.length} pending · Confirm runs the action (draft,
+            transfer request or email); nothing changes or gets sent until you
+            approve. Hover Confirm to see what it does.
           </p>
         </div>
-        {compact && pending.length > rows.length ? (
-          <Link href="/insights#exception-desk" className="text-link">
-            View all
-          </Link>
-        ) : (
-          <Link
-            href="/activity?kind=backoffice.proposal.created"
-            className="text-link"
-          >
-            Activity
-          </Link>
-        )}
+        <div className="exception-desk-head-actions">
+          {getBackofficeStoreMode() === "remote" ? (
+            <button
+              type="button"
+              className="btn btn-ghost btn-tiny"
+              disabled={aiBusy || aiConfigured === false}
+              title={
+                aiConfigured === false
+                  ? "Set OPENAI_API_KEY on Vercel to enable AI propose"
+                  : "Ask OpenAI to propose pending exceptions for this org"
+              }
+              onClick={() => void runAiPropose()}
+            >
+              {aiBusy ? "AI proposing…" : "Ask AI"}
+            </button>
+          ) : null}
+          {compact && pending.length > rows.length ? (
+            <Link href="/insights#exception-desk" className="text-link">
+              View all
+            </Link>
+          ) : (
+            <Link
+              href="/activity?kind=backoffice.proposal.created"
+              className="text-link"
+            >
+              Activity
+            </Link>
+          )}
+        </div>
       </header>
       <ul className="exception-desk-list" id="exception-desk">
         {rows.map((p) => {
@@ -213,7 +382,12 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
                 <button
                   type="button"
                   className="btn btn-primary btn-tiny"
-                  disabled={busyId === p.id}
+                  disabled={busyId === p.id || !canConfirm(p)}
+                  title={
+                    canConfirm(p)
+                      ? CONFIRM_HINTS[p.type]
+                      : "Confirm for this proposal type ships in the next slice"
+                  }
                   onClick={() => confirm(p)}
                 >
                   Confirm
@@ -224,7 +398,7 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
                   disabled={busyId === p.id}
                   onClick={() => reject(p)}
                 >
-                  Reject
+                  {p.type === "parts.transfer_propose" ? "Reject" : "Dismiss"}
                 </button>
               </div>
             </li>
