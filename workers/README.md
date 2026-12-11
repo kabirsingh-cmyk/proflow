@@ -20,6 +20,7 @@ Sweeps (each reconciles: creates missing proposals and expires or supersedes its
 | Quote `sent`, `sent_at` ≥ N days ago | `quote.followup_propose` | `quote.followup:<id>:d<N/7/14>` |
 | Parts request `submitted`/`in_shop`/`ready` with linked **draft** quote | `quote.lines_propose` | `quote.lines:<quoteId>:<partsRequestId>:<contentRev>` (adds + keyed updates; resubmit with edited lines/notes gets a new rev) |
 | Assessment `completed`, no `quote_id`, has customer + site | `quote.from_assessment_propose` | `quote.assessment:<assessmentId>:<contentRev>` (book-backed line suggestions; note edits get a new rev) |
+| Job `en_route` with live Routes ETA past scheduled window start (≥10m) | `en_route.notify_propose` | `en_route.notify:<jobId>:late<10\|20\|40>` (re-propose only when lateness crosses the next stage) |
 | `draft` timesheet entries in a closed Monday-start pay week (last 4 weeks) | `timesheet.submit_propose` | `timesheet.submit:<memberId>:<weekStart>` |
 
 Idempotency: the partial unique index `(organization_id, fingerprint) where status='pending'` turns a duplicate insert into 23505 (skipped). A fingerprint already `confirmed` or `rejected` is never re-proposed; `expired`/`superseded` do not block. Each created proposal also writes a `flow_events` row (`backoffice.proposal.created`, `entity_type=proposal`, `source=agent`). Expiries write `backoffice.proposal.expired`.
@@ -33,6 +34,7 @@ What Confirm does on the Exception desk (`src/lib/backoffice/confirm.ts`, claim 
 | `quote.followup_propose` | Emails a quote follow-up (`quote_followup`), same path. |
 | `quote.lines_propose` | Applies adds + keyed updates on a **draft** quote; refuses if status≠draft, `updatedAt` drifted, or any line still `needsPricing`; re-reads price-book cents at Confirm. Never sends the quote. |
 | `quote.from_assessment_propose` | Creates a **draft** quote + book lines, writes `assessments.quote_id`; refuses if assessment not completed, `updatedAt` drifted, or already linked. Never sends the quote. |
+| `en_route.notify_propose` | Emails an updated ETA (re-reads live Routes minutes). Requires customer email; **SMS waits Twilio** — Confirm never claims live SMS. |
 | `timesheet.submit_propose` | Emails the tech a nudge (`timesheet_nudge`, internal). Never submits for them. |
 
 ### Optional OpenAI selection
