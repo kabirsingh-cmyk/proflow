@@ -2532,6 +2532,11 @@ async function persistRemote(
   lastSyncError = null;
 }
 
+/** True once the snapshot reflects this org's Postgres inventory (not the demo seed). */
+export function isInventoryHydratedForOrg(orgId: string): boolean {
+  return hydratedFromRemote && hydratedOrgId === orgId;
+}
+
 export async function ensureInventoryHydrated(): Promise<void> {
   if (typeof window === "undefined") return;
   const ws = getWorkspaceState();

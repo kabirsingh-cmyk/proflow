@@ -6,6 +6,7 @@ import {
   BACKOFFICE_PROPOSAL_TYPE_LABELS,
   confirmPartsTransferProposal,
   getBackofficeProposals,
+  getBackofficeStoreMode,
   getServerBackofficeProposals,
   rejectPartsTransferProposal,
   subscribeBackofficeProposals,
@@ -86,12 +87,12 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
 
   useEffect(() => {
     void ensureInventoryHydrated().then(() => {
-      syncPartsTransferProposals(getInventorySnapshot(), { limit: 6 });
+      void syncPartsTransferProposals(getInventorySnapshot(), { limit: 6 });
     });
   }, [workspace.orgId]);
 
   useEffect(() => {
-    syncPartsTransferProposals(inventory, { limit: 6 });
+    void syncPartsTransferProposals(inventory, { limit: 6 });
   }, [inventory]);
 
   const pending = useMemo(
@@ -105,11 +106,11 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
     onDecided?.(message);
   }
 
-  function confirm(p: BackofficeProposal) {
+  async function confirm(p: BackofficeProposal) {
     setBusyId(p.id);
     try {
       if (p.type === "parts.transfer_propose") {
-        const result = confirmPartsTransferProposal(p.id);
+        const result = await confirmPartsTransferProposal(p.id);
         if (!result.ok) {
           flash(result.reason);
           return;
@@ -123,11 +124,11 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
     }
   }
 
-  function reject(p: BackofficeProposal) {
+  async function reject(p: BackofficeProposal) {
     setBusyId(p.id);
     try {
       if (p.type === "parts.transfer_propose") {
-        const result = rejectPartsTransferProposal(p.id);
+        const result = await rejectPartsTransferProposal(p.id);
         if (!result.ok) {
           flash(result.reason);
           return;
@@ -177,7 +178,12 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
     >
       <header className="panel-head exception-desk-head">
         <div>
-          <p className="section-kicker">Backoffice Agent · propose→confirm</p>
+          <p className="section-kicker">
+            Backoffice Agent · propose→confirm
+            {getBackofficeStoreMode() === "local"
+              ? " · demo (this browser only)"
+              : null}
+          </p>
           <h2 className="panel-title">Exception desk</h2>
           <p className="field-hint">
             {pending.length} pending · Confirm runs the domain write; nothing

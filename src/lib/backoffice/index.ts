@@ -11,7 +11,9 @@ export {
   BACKOFFICE_CHANGE_EVENT,
   BACKOFFICE_STORAGE_KEY,
   createProposalId,
+  ensureBackofficeHydrated,
   ensurePendingProposal,
+  getBackofficeStoreMode,
   getBackofficeProposalById,
   getBackofficeProposals,
   getServerBackofficeProposals,
@@ -19,7 +21,7 @@ export {
   patchBackofficeProposal,
   setProposalStatus,
   subscribeBackofficeProposals,
-  upsertBackofficeProposal,
+  type BackofficeStoreMode,
 } from "@/lib/backoffice/store";
 
 export {

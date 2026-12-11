@@ -54,8 +54,9 @@ export function InventorySuggestionsPanel({
   const [syncTick, setSyncTick] = useState(0);
 
   useEffect(() => {
-    syncPartsTransferProposals(state, { limit: 6 });
-    setSyncTick((n) => n + 1);
+    void syncPartsTransferProposals(state, { limit: 6 }).then(() =>
+      setSyncTick((n) => n + 1),
+    );
   }, [state]);
 
   const visible = useMemo(() => {
@@ -65,8 +66,8 @@ export function InventorySuggestionsPanel({
 
   if (!visible.length) return null;
 
-  function confirm(p: BackofficeProposal) {
-    const result = confirmPartsTransferProposal(p.id);
+  async function confirm(p: BackofficeProposal) {
+    const result = await confirmPartsTransferProposal(p.id);
     if (!result.ok) {
       onAccepted(result.reason);
       return;
@@ -78,8 +79,8 @@ export function InventorySuggestionsPanel({
     );
   }
 
-  function reject(p: BackofficeProposal) {
-    const result = rejectPartsTransferProposal(p.id);
+  async function reject(p: BackofficeProposal) {
+    const result = await rejectPartsTransferProposal(p.id);
     if (!result.ok) {
       onAccepted(result.reason);
       return;

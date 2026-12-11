@@ -2,6 +2,7 @@
 
 import {
   ensurePendingProposal,
+  getBackofficeStoreMode,
   getBackofficeProposalById,
   listPendingProposals,
   patchBackofficeProposal,
@@ -13,9 +14,13 @@ import type {
 } from "@/lib/backoffice/types";
 import { flowEmitBackofficeProposal } from "@/lib/flow/emitters";
 import {
+  ensureInventoryHydrated,
+  getInventorySnapshot,
+  isInventoryHydratedForOrg,
   requestTransfer,
   type InventoryState,
 } from "@/lib/inventory";
+import { getWorkspaceState } from "@/lib/workspace/store";
 import { suggestTransfers } from "@/lib/inventory-suggestions";
 
 export function transferFingerprint(payload: PartsTransferPayload): string {
@@ -30,12 +35,21 @@ export function transferFingerprint(payload: PartsTransferPayload): string {
 
 /**
  * Sync heuristic warehouse→truck suggestions into pending Proposals.
- * Idempotent by fingerprint; emits Flow created only for new rows.
+ * Idempotent by fingerprint; emits Flow created only for rows this call
+ * actually inserted (not ones another browser / the worker created).
  */
-export function syncPartsTransferProposals(
+export async function syncPartsTransferProposals(
   state: InventoryState,
   opts?: { limit?: number },
-): BackofficeProposal[] {
+): Promise<BackofficeProposal[]> {
+  if (getBackofficeStoreMode() === "remote") {
+    // Never propose from the pre-hydration demo snapshot: those proposals
+    // would land in the org's shared table referencing demo vans/items.
+    const orgId = getWorkspaceState().orgId!;
+    await ensureInventoryHydrated();
+    if (!isInventoryHydratedForOrg(orgId)) return [];
+    state = getInventorySnapshot();
+  }
   const suggestions = suggestTransfers(state, { limit: opts?.limit ?? 6 });
   const out: BackofficeProposal[] = [];
 
@@ -51,7 +65,7 @@ export function syncPartsTransferProposals(
       warehouseQty: s.warehouseQty,
       truckQty: s.truckQty,
     };
-    const { proposal, created } = ensurePendingProposal({
+    const result = await ensurePendingProposal({
       skill: "parts",
       type: "parts.transfer_propose",
       fingerprint: transferFingerprint(payload),
@@ -61,6 +75,8 @@ export function syncPartsTransferProposals(
       entityType: "inventory_transfer",
       entityId: null,
     });
+    if (!result) continue;
+    const { proposal, created } = result;
     if (created) {
       flowEmitBackofficeProposal({
         kind: "backoffice.proposal.created",
@@ -109,14 +125,16 @@ function asTransferPayload(
 
 /**
  * Confirm parts.transfer_propose → requestTransfer (requested only, not fulfilled).
+ * Claims the proposal (pending → confirmed) BEFORE requesting the transfer so
+ * two office users can't both turn it into a transfer; reverts on failure.
  */
-export function confirmPartsTransferProposal(
+export async function confirmPartsTransferProposal(
   proposalId: string,
   opts?: { decidedBy?: string },
-): { ok: true; proposal: BackofficeProposal; transferId?: string } | {
-  ok: false;
-  reason: string;
-} {
+): Promise<
+  | { ok: true; proposal: BackofficeProposal; transferId?: string }
+  | { ok: false; reason: string }
+> {
   const proposal = getBackofficeProposalById(proposalId);
   if (!proposal) return { ok: false, reason: "Proposal not found" };
   if (proposal.status !== "pending") {
@@ -128,6 +146,13 @@ export function confirmPartsTransferProposal(
   const payload = asTransferPayload(proposal);
   if (!payload) return { ok: false, reason: "Invalid transfer payload" };
 
+  const claimed = await setProposalStatus(proposalId, "confirmed", {
+    decidedBy: opts?.decidedBy ?? "Office",
+  });
+  if (!claimed) {
+    return { ok: false, reason: "Already decided by someone else" };
+  }
+
   const result = requestTransfer({
     fromLocationId: payload.fromLocationId,
     toLocationId: payload.toLocationId,
@@ -135,20 +160,24 @@ export function confirmPartsTransferProposal(
     note: `Backoffice confirm — ${proposal.reason}`,
     requestedByName: opts?.decidedBy ?? "Office (Backoffice Agent)",
   });
-  if (!result.ok) return { ok: false, reason: result.reason };
+  if (!result.ok) {
+    await patchBackofficeProposal(
+      proposalId,
+      { status: "pending", decidedAt: null, decidedBy: null },
+      { expectStatus: "confirmed" },
+    );
+    return { ok: false, reason: result.reason };
+  }
 
   const transferId = result.state.transfers[0]?.id;
-  const updated = setProposalStatus(proposalId, "confirmed", {
-    decidedBy: opts?.decidedBy ?? "Office",
-  });
-  if (!updated) return { ok: false, reason: "Could not update proposal" };
+  const updated = claimed;
 
   if (transferId) {
     const withEntity =
-      patchBackofficeProposal(proposalId, {
+      (await patchBackofficeProposal(proposalId, {
         entityType: "inventory_transfer",
         entityId: transferId,
-      }) ?? { ...updated, entityType: "inventory_transfer", entityId: transferId };
+      })) ?? { ...updated, entityType: "inventory_transfer", entityId: transferId };
     flowEmitBackofficeProposal({
       kind: "backoffice.proposal.confirmed",
       proposal: withEntity,
@@ -165,20 +194,22 @@ export function confirmPartsTransferProposal(
   return { ok: true, proposal: updated, transferId };
 }
 
-export function rejectPartsTransferProposal(
+export async function rejectPartsTransferProposal(
   proposalId: string,
   opts?: { decidedBy?: string; note?: string },
-): { ok: true; proposal: BackofficeProposal } | { ok: false; reason: string } {
+): Promise<
+  { ok: true; proposal: BackofficeProposal } | { ok: false; reason: string }
+> {
   const proposal = getBackofficeProposalById(proposalId);
   if (!proposal) return { ok: false, reason: "Proposal not found" };
   if (proposal.status !== "pending") {
     return { ok: false, reason: `Proposal is ${proposal.status}` };
   }
-  const updated = setProposalStatus(proposalId, "rejected", {
+  const updated = await setProposalStatus(proposalId, "rejected", {
     decidedBy: opts?.decidedBy ?? "Office",
     note: opts?.note,
   });
-  if (!updated) return { ok: false, reason: "Could not update proposal" };
+  if (!updated) return { ok: false, reason: "Already decided by someone else" };
 
   const payload = asTransferPayload(updated);
   flowEmitBackofficeProposal({
