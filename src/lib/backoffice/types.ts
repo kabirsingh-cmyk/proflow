@@ -91,6 +91,27 @@ export type QuoteLinesProposePayload = {
   updates: QuoteLinesUpdate[];
 };
 
+/** ETA slipped vs scheduled window — Confirm emails update (SMS waits Twilio). */
+export type EnRouteNotifyPayload = {
+  title: string;
+  jobId: string;
+  jobTitle: string;
+  customerId: string;
+  customerName: string;
+  scheduledDate: string;
+  scheduledStart: string;
+  scheduledEnd: string;
+  /** Live Routes ETA minutes at propose time. */
+  etaMinutesSnapshot: number;
+  /** Projected arrival minutes past scheduled window start. */
+  minutesLate: number;
+  /** One-shot stage bucket (10 / 20 / 40). */
+  lateStage: number;
+  /** Customer-facing draft (Confirm re-reads live ETA into a fresh body). */
+  messageDraft: string;
+  liveEtaUpdatedAtAtPropose: string;
+};
+
 /** Create a draft quote from a completed assessment (Confirm creates the quote). */
 export type QuoteFromAssessmentPayload = {
   title: string;

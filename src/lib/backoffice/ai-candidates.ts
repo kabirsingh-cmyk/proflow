@@ -12,6 +12,11 @@ import {
   buildAssessmentQuoteAdds,
 } from "@/lib/backoffice/assessment-quote-build";
 import {
+  buildEnRouteLateCandidate,
+  draftEnRouteLateMessage,
+  enRouteNotifyFingerprint,
+} from "@/lib/backoffice/en-route-build";
+import {
   buildQuoteLinesChanges,
   quoteLinesContentRevision,
   quoteLinesFingerprint,
@@ -547,6 +552,124 @@ export async function loadAiCandidates(
             adds,
           },
           summary: `assessment quote ${assessment.id}: ${customerName} / +${adds.length} / rev=${revision}`,
+        });
+      }
+    }
+  }
+
+  // --- en-route ETA late vs scheduled window
+  // fingerprint: en_route.notify:${jobId}:late${stage}
+  {
+    const { data: jobs, error } = await sb
+      .from("jobs")
+      .select(
+        "id, title, service, customer_id, date, start_time, duration_minutes, status, live_eta_minutes, live_eta_updated_at, live_eta_status, kind",
+      )
+      .eq("organization_id", orgId)
+      .eq("status", "en_route")
+      .eq("live_eta_status", "ok")
+      .neq("kind", "stop")
+      .not("customer_id", "is", null)
+      .limit(40);
+    if (error) throw error;
+
+    if ((jobs ?? []).length) {
+      const names = await customerNames(
+        sb,
+        orgId,
+        (jobs ?? []).map((j) => j.customer_id as string),
+      );
+
+      for (const job of jobs ?? []) {
+        const late = buildEnRouteLateCandidate(
+          {
+            id: job.id as string,
+            date: (job.date as string) || "",
+            startTime: (job.start_time as string) || "",
+            durationMinutes: Number(job.duration_minutes) || 60,
+            liveEtaMinutes:
+              typeof job.live_eta_minutes === "number"
+                ? job.live_eta_minutes
+                : Number(job.live_eta_minutes) || null,
+            liveEtaStatus:
+              job.live_eta_status === "ok" ||
+              job.live_eta_status === "unavailable"
+                ? job.live_eta_status
+                : null,
+            status: (job.status as string) || "",
+          },
+          { timeZone },
+        );
+        if (!late) continue;
+        if (!job.live_eta_updated_at) continue;
+
+        const eta = Math.max(
+          0,
+          Math.round(Number(job.live_eta_minutes) || 0),
+        );
+        const customerName =
+          names.get(job.customer_id as string) ?? "Customer";
+        const label =
+          (job.title as string) || (job.service as string) || "Visit";
+        const fingerprint = enRouteNotifyFingerprint(
+          job.id as string,
+          late.lateStage,
+        );
+        const start = (job.start_time as string) || "";
+        const dur = Number(job.duration_minutes) || 60;
+        const startMins = (() => {
+          if (!/^\d{2}:\d{2}$/.test(start)) return null;
+          const [h, m] = start.split(":").map(Number);
+          return h * 60 + m;
+        })();
+        const end =
+          startMins == null
+            ? ""
+            : `${String(Math.floor((startMins + dur) / 60) % 24).padStart(2, "0")}:${String((startMins + dur) % 60).padStart(2, "0")}`;
+        const startLabel = (() => {
+          if (startMins == null) return start || "scheduled time";
+          const d = new Date(
+            Date.UTC(2000, 0, 1, Math.floor(startMins / 60), startMins % 60),
+          );
+          return new Intl.DateTimeFormat("en-US", {
+            hour: "numeric",
+            minute: "2-digit",
+            hour12: true,
+            timeZone: "UTC",
+          }).format(d);
+        })();
+
+        out.push({
+          id: fingerprint,
+          type: "en_route.notify_propose",
+          skill: "en_route",
+          fingerprint,
+          entityType: "job",
+          entityId: job.id as string,
+          reasonHint: `${label} for ${customerName}: live ETA ~${eta} min → ~${late.minutesLate}m past ${startLabel} window start.`,
+          payload: {
+            title: `ETA update — ${customerName} (~${late.minutesLate}m late)`,
+            jobId: job.id,
+            jobTitle: label,
+            customerId: job.customer_id,
+            customerName,
+            scheduledDate: job.date,
+            scheduledStart: start,
+            scheduledEnd: end,
+            etaMinutesSnapshot: eta,
+            minutesLate: late.minutesLate,
+            lateStage: late.lateStage,
+            messageDraft: draftEnRouteLateMessage({
+              customerFirst: "there",
+              businessName: "Our team",
+              service: (job.service as string) || label,
+              etaMinutes: eta,
+              scheduledStart: startLabel,
+              minutesLate: late.minutesLate,
+            }),
+            liveEtaUpdatedAtAtPropose: job.live_eta_updated_at,
+          },
+          summary: `en-route late ${job.id}: ${customerName} / +${late.minutesLate}m / stage=${late.lateStage}`,
         });
       }
     }

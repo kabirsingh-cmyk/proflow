@@ -790,6 +790,176 @@ async function unsubmittedTimesheets(sb, org) {
   return { candidates, complete: entries.length < ROW_CAP };
 }
 
+const EN_ROUTE_LATE_GRACE = 10;
+const EN_ROUTE_LATE_STAGES = [10, 20, 40];
+
+function wallTimeToMinutes(hhmm) {
+  if (!/^\d{2}:\d{2}$/.test(hhmm || "")) return null;
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+}
+
+function stageForMinutesLate(minutesLate) {
+  if (minutesLate < EN_ROUTE_LATE_GRACE) return null;
+  let stage = EN_ROUTE_LATE_STAGES[0];
+  for (const s of EN_ROUTE_LATE_STAGES) if (minutesLate >= s) stage = s;
+  return stage;
+}
+
+function minutesLateVsWindow(job, org) {
+  if (job.live_eta_status !== "ok") return null;
+  const eta = Number(job.live_eta_minutes);
+  if (!Number.isFinite(eta)) return null;
+  const startMins = wallTimeToMinutes(job.start_time);
+  if (startMins == null || !/^\d{4}-\d{2}-\d{2}$/.test(job.date || "")) return null;
+
+  let localNow;
+  try {
+    localNow = new Intl.DateTimeFormat("en-CA", {
+      timeZone: org.timeZone || "America/Los_Angeles",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(new Date());
+  } catch {
+    localNow = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Los_Angeles",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(new Date());
+  }
+  const cleaned = String(localNow).replace(",", "");
+  const [datePart, timePart] = cleaned.split(/\s+/);
+  if (!datePart || !timePart) return null;
+  if (datePart < job.date) return null;
+  const nowMins = wallTimeToMinutes(timePart.slice(0, 5));
+  if (nowMins == null) return null;
+
+  let daySkew = 0;
+  if (datePart > job.date) {
+    const a = Date.UTC(
+      Number(job.date.slice(0, 4)),
+      Number(job.date.slice(5, 7)) - 1,
+      Number(job.date.slice(8, 10)),
+    );
+    const b = Date.UTC(
+      Number(datePart.slice(0, 4)),
+      Number(datePart.slice(5, 7)) - 1,
+      Number(datePart.slice(8, 10)),
+    );
+    daySkew = Math.round((b - a) / 86_400_000) * 24 * 60;
+  }
+
+  const projected = nowMins + Math.max(0, Math.round(eta)) + daySkew;
+  return projected - startMins;
+}
+
+function endTime(startTime, durationMinutes) {
+  const start = wallTimeToMinutes(startTime);
+  if (start == null) return "";
+  const total = start + Math.max(0, Number(durationMinutes) || 0);
+  const eh = Math.floor(total / 60) % 24;
+  const em = total % 60;
+  return `${String(eh).padStart(2, "0")}:${String(em).padStart(2, "0")}`;
+}
+
+function formatStartLabel(hhmm) {
+  const mins = wallTimeToMinutes(hhmm);
+  if (mins == null) return hhmm || "scheduled time";
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  const d = new Date(Date.UTC(2000, 0, 1, h, m));
+  return new Intl.DateTimeFormat("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "UTC",
+  }).format(d);
+}
+
+/**
+ * En route jobs whose live Routes ETA puts arrival past the scheduled window
+ * start → en_route.notify_propose. Fingerprint stages 10/20/40 min late.
+ * Confirm emails the ETA update; SMS waits Twilio.
+ */
+async function lateEnRouteJobs(sb, org) {
+  const { data: jobs, error } = await sb
+    .from("jobs")
+    .select(
+      "id, title, service, customer_id, date, start_time, duration_minutes, status, live_eta_minutes, live_eta_updated_at, live_eta_status, kind",
+    )
+    .eq("organization_id", org.id)
+    .eq("status", "en_route")
+    .eq("live_eta_status", "ok")
+    .neq("kind", "stop")
+    .not("customer_id", "is", null)
+    .limit(ROW_CAP);
+  if (error) throw error;
+  if (!jobs.length) return { candidates: [], complete: true };
+
+  const names = await customerNames(
+    sb,
+    org.id,
+    jobs.map((j) => j.customer_id),
+  );
+
+  const candidates = [];
+  for (const job of jobs) {
+    const minutesLate = minutesLateVsWindow(job, org);
+    if (minutesLate == null) continue;
+    const lateStage = stageForMinutesLate(minutesLate);
+    if (lateStage == null) continue;
+
+    const eta = Math.max(0, Math.round(Number(job.live_eta_minutes) || 0));
+    const customer = names.get(job.customer_id) || "Customer";
+    const label = job.title || job.service || "Visit";
+    const scheduledEnd = endTime(job.start_time, job.duration_minutes);
+    const startLabel = formatStartLabel(job.start_time);
+    const roundedLate = Math.round(minutesLate);
+    const messageDraft = [
+      `Hi there,`,
+      "",
+      `Our team is still en route for ${job.service || job.title || "your visit"}.`,
+      `Updated ETA ~${Math.max(1, eta)} min (about ${Math.max(1, roundedLate)} min past the ${startLabel} window start).`,
+      "",
+      `— Our team`,
+    ].join("\n");
+
+    candidates.push({
+      fingerprint: `en_route.notify:${job.id}:late${lateStage}`,
+      entityType: "job",
+      entityId: job.id,
+      confidence: lateStage >= 40 ? 0.85 : 0.7,
+      reason: `${label} for ${customer}: live ETA ~${eta} min puts arrival ~${roundedLate} min past the ${startLabel} window start.`,
+      related: { jobId: job.id, customerId: job.customer_id },
+      payload: {
+        title: `ETA update — ${customer} (~${roundedLate}m late)`,
+        jobId: job.id,
+        jobTitle: label,
+        customerId: job.customer_id,
+        customerName: customer,
+        scheduledDate: job.date,
+        scheduledStart: job.start_time,
+        scheduledEnd,
+        etaMinutesSnapshot: eta,
+        minutesLate: roundedLate,
+        lateStage,
+        messageDraft,
+        liveEtaUpdatedAtAtPropose: job.live_eta_updated_at,
+      },
+    });
+  }
+
+  return { candidates, complete: jobs.length < ROW_CAP };
+}
+
 export const SWEEPS = {
   invoice_ready: { type: "invoice.ready_propose", skill: "invoice", run: uninvoicedJobs },
   invoice_followup: { type: "invoice.followup_propose", skill: "invoice", run: overdueInvoices },
@@ -799,6 +969,11 @@ export const SWEEPS = {
     type: "quote.from_assessment_propose",
     skill: "quote",
     run: quotesFromAssessments,
+  },
+  en_route_notify: {
+    type: "en_route.notify_propose",
+    skill: "en_route",
+    run: lateEnRouteJobs,
   },
   timesheet_submit: { type: "timesheet.submit_propose", skill: "timesheet", run: unsubmittedTimesheets },
 };

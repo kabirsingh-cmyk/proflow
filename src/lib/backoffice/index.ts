@@ -4,6 +4,7 @@ export type {
   BackofficeProposalStatus,
   BackofficeProposalType,
   BackofficeSkill,
+  EnRouteNotifyPayload,
   PartsTransferPayload,
   QuoteFromAssessmentPayload,
   QuoteLinesAdd,
@@ -65,3 +66,11 @@ export {
   syncAssessmentQuoteProposals,
   type AssessmentQuoteConfirmResult,
 } from "@/lib/backoffice/assessment-quote";
+
+export {
+  buildEnRouteLateCandidate,
+  confirmEnRouteNotifyProposal,
+  enRouteNotifyFingerprint,
+  syncEnRouteNotifyProposals,
+  type EnRouteConfirmResult,
+} from "@/lib/backoffice/en-route";

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   BACKOFFICE_PROPOSAL_TYPE_LABELS,
   confirmAssessmentQuoteProposal,
+  confirmEnRouteNotifyProposal,
   confirmInvoiceFollowupProposal,
   confirmInvoiceReadyProposal,
   confirmPartsTransferProposal,
@@ -20,6 +21,7 @@ import {
   rejectPartsTransferProposal,
   subscribeBackofficeProposals,
   syncAssessmentQuoteProposals,
+  syncEnRouteNotifyProposals,
   syncPartsTransferProposals,
   syncQuoteLinesProposals,
   type BackofficeProposal,
@@ -34,6 +36,11 @@ import {
   getServerInventorySnapshot,
   subscribeInventory,
 } from "@/lib/inventory";
+import {
+  getScheduleSnapshot,
+  getServerScheduleSnapshot,
+  subscribeSchedule,
+} from "@/lib/schedule";
 import {
   getWorkspaceState,
   subscribeWorkspace,
@@ -80,6 +87,7 @@ const CONFIRMERS: Partial<
   "quote.followup_propose": confirmQuoteFollowupProposal,
   "quote.lines_propose": confirmQuoteLinesProposal,
   "quote.from_assessment_propose": confirmAssessmentQuoteProposal,
+  "en_route.notify_propose": confirmEnRouteNotifyProposal,
   "timesheet.submit_propose": confirmTimesheetNudgeProposal,
 };
 
@@ -93,6 +101,8 @@ const CONFIRM_HINTS: Partial<Record<BackofficeProposalType, string>> = {
     "Add/update draft quote lines (price-book re-read; never auto-sends)",
   "quote.from_assessment_propose":
     "Create a draft quote from this assessment (price-book re-read; never sends)",
+  "en_route.notify_propose":
+    "Email updated ETA to the customer (SMS waits Twilio; never auto-sends SMS)",
   "timesheet.submit_propose":
     "Email the tech a reminder to submit (does not submit for them)",
 };
@@ -132,6 +142,11 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
     getInventorySnapshot,
     getServerInventorySnapshot,
   );
+  const schedule = useSyncExternalStore(
+    subscribeSchedule,
+    getScheduleSnapshot,
+    getServerScheduleSnapshot,
+  );
   const [busyId, setBusyId] = useState<string | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
@@ -150,7 +165,12 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
   useEffect(() => {
     void syncQuoteLinesProposals();
     void syncAssessmentQuoteProposals();
+    void syncEnRouteNotifyProposals();
   }, [workspace.orgId]);
+
+  useEffect(() => {
+    void syncEnRouteNotifyProposals();
+  }, [schedule]);
 
   useEffect(() => {
     let cancelled = false;
