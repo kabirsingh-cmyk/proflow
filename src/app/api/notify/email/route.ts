@@ -29,6 +29,9 @@ const KINDS = new Set<NotifyEventKind>([
   "invoice_due",
   "portal_invite",
   "team_invite",
+  "invoice_followup",
+  "quote_followup",
+  "timesheet_nudge",
 ]);
 
 function asString(value: unknown): string {

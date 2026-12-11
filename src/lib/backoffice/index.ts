@@ -34,3 +34,11 @@ export {
 } from "@/lib/backoffice/parts";
 
 export { rejectBackofficeProposal } from "@/lib/backoffice/decide";
+
+export {
+  confirmInvoiceFollowupProposal,
+  confirmInvoiceReadyProposal,
+  confirmQuoteFollowupProposal,
+  confirmTimesheetNudgeProposal,
+  type ConfirmResult,
+} from "@/lib/backoffice/confirm";
