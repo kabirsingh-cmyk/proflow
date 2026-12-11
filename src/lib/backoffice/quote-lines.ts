@@ -9,6 +9,7 @@ import {
   ensurePendingProposal,
   getBackofficeStoreMode,
   getBackofficeProposalById,
+  listPendingProposals,
   patchBackofficeProposal,
   setProposalStatus,
 } from "@/lib/backoffice/store";
@@ -18,7 +19,12 @@ import type {
   QuoteLinesProposePayload,
   QuoteLinesUpdate,
 } from "@/lib/backoffice/types";
-import { buildQuoteLinesChanges } from "@/lib/backoffice/quote-lines-build";
+import {
+  buildQuoteLinesChanges,
+  quoteLinesContentRevision,
+  quoteLinesFingerprint,
+} from "@/lib/backoffice/quote-lines-build";
+export { quoteLinesFingerprint, quoteLinesContentRevision };
 import { flowEmitBackofficeProposal } from "@/lib/flow/emitters";
 import {
   ensurePartsRequestsHydrated,
@@ -40,13 +46,6 @@ import { getCustomersSnapshot } from "@/lib/customers";
 export type QuoteLinesConfirmResult =
   | { ok: true; proposal: BackofficeProposal; message: string }
   | { ok: false; reason: string };
-
-export function quoteLinesFingerprint(
-  quoteId: string,
-  partsRequestId: string,
-): string {
-  return `quote.lines:${quoteId}:${partsRequestId}`;
-}
 
 function money(cents: number): string {
   return new Intl.NumberFormat("en-US", {
@@ -143,6 +142,17 @@ export async function syncQuoteLinesProposals(): Promise<BackofficeProposal[]> {
     });
     if (!built) continue;
 
+    const lineInputs = lines.map((l) => ({
+      itemId: l.itemId,
+      freeTextName: l.freeTextName,
+      skuSnapshot: l.skuSnapshot,
+      qty: l.qty,
+      status: l.status,
+    }));
+    const revision = quoteLinesContentRevision(
+      request.problemNotes,
+      lineInputs,
+    );
     const customerName = customerLabel(quote.customerId);
     const payload: QuoteLinesProposePayload = {
       title: `Quote lines — ${formatQuoteNumber(quote.number)} · ${customerName}`,
@@ -153,14 +163,38 @@ export async function syncQuoteLinesProposals(): Promise<BackofficeProposal[]> {
       customerId: quote.customerId,
       customerName,
       quoteUpdatedAtAtPropose: quote.updatedAt,
+      contentRevision: revision,
       adds: built.adds,
       updates: built.updates,
     };
 
+    const fingerprint = quoteLinesFingerprint(quote.id, request.id, revision);
+
+    // Supersede older pending revisions for this quote+request (browser path;
+    // worker reconcile does the same for source=agent).
+    for (const prior of listPendingProposals({ type: "quote.lines_propose" })) {
+      const priorReq =
+        typeof prior.payload.partsRequestId === "string"
+          ? prior.payload.partsRequestId
+          : "";
+      const priorQuote =
+        typeof prior.payload.quoteId === "string" ? prior.payload.quoteId : "";
+      if (
+        priorQuote === quote.id &&
+        priorReq === request.id &&
+        prior.fingerprint !== fingerprint
+      ) {
+        await setProposalStatus(prior.id, "superseded", {
+          decidedBy: "Backoffice Agent",
+          note: "Parts request content changed — newer line suggestion replaces this.",
+        });
+      }
+    }
+
     const result = await ensurePendingProposal({
       skill: "quote",
       type: "quote.lines_propose",
-      fingerprint: quoteLinesFingerprint(quote.id, request.id),
+      fingerprint,
       payload,
       reason: built.reason,
       confidence: payloadNeedsPricing(payload) ? 0.55 : 0.75,

@@ -297,8 +297,27 @@ function serviceCoversLine(service, line, itemName) {
 /**
  * Submitted parts requests with a linked draft quote → quote.lines_propose.
  * Diffs existing auto-drafted services: updates (link book / flag $0) + adds
- * (labor / unmatched stubs). Fingerprint one-shot: quote.lines:quoteId:requestId.
+ * (labor / unmatched stubs). Fingerprint includes content revision so a tech
+ * edit+resubmit gets a fresh proposal; old pending for prior rev expire via
+ * reconcile. Confirmed/rejected of an old rev do not block the new rev.
  */
+function quoteLinesContentRevision(problemNotes, lines) {
+  const active = lines
+    .filter((l) => l.status !== "cancelled")
+    .map(
+      (l) =>
+        `${l.item_id || ""}|${String(l.free_text_name || "").trim()}|${String(l.sku_snapshot || "").trim()}|${Number(l.qty) || 0}`,
+    )
+    .sort();
+  const raw = `${String(problemNotes || "").trim()}\n${active.join("\n")}`;
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < raw.length; i += 1) {
+    hash ^= raw.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+}
+
 async function quoteLinesFromParts(sb, org) {
   const { data: requests, error } = await sb
     .from("parts_requests")
@@ -501,9 +520,10 @@ async function quoteLinesFromParts(sb, org) {
     const notes = String(request.problem_notes || "").trim();
     const needsPricing =
       adds.some((a) => a.needsPricing) || updates.some((u) => u.needsPricing);
+    const revision = quoteLinesContentRevision(request.problem_notes, reqLines);
 
     candidates.push({
-      fingerprint: `quote.lines:${quote.id}:${request.id}`,
+      fingerprint: `quote.lines:${quote.id}:${request.id}:${revision}`,
       entityType: "quote",
       entityId: quote.id,
       confidence: needsPricing ? 0.55 : 0.75,
@@ -520,6 +540,7 @@ async function quoteLinesFromParts(sb, org) {
         customerId: quote.customer_id,
         customerName: customer,
         quoteUpdatedAtAtPropose: quote.updated_at,
+        contentRevision: revision,
         adds,
         updates,
       },

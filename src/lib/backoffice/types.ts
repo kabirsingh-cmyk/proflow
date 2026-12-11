@@ -84,6 +84,8 @@ export type QuoteLinesProposePayload = {
   customerName: string;
   /** Stale check — Confirm refuses if quote.updatedAt differs. */
   quoteUpdatedAtAtPropose: string;
+  /** Parts-request content hash; fingerprint includes this so resubmits re-propose. */
+  contentRevision?: string;
   adds: QuoteLinesAdd[];
   updates: QuoteLinesUpdate[];
 };

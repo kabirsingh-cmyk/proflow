@@ -6,7 +6,11 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BackofficeProposalType, BackofficeSkill } from "@/lib/backoffice/types";
-import { buildQuoteLinesChanges } from "@/lib/backoffice/quote-lines-build";
+import {
+  buildQuoteLinesChanges,
+  quoteLinesContentRevision,
+  quoteLinesFingerprint,
+} from "@/lib/backoffice/quote-lines-build";
 
 const LOOKBACK_DAYS = 60;
 const UNINVOICED_GRACE_HOURS = 2;
@@ -281,7 +285,8 @@ export async function loadAiCandidates(
     }
   }
 
-  // --- parts quotes needing line adds/updates (fingerprint: quote.lines:${quoteId}:${requestId})
+  // --- parts quotes needing line adds/updates
+  // fingerprint: quote.lines:${quoteId}:${requestId}:${contentRevision}
   {
     const { data: requests, error } = await sb
       .from("parts_requests")
@@ -409,9 +414,17 @@ export async function loadAiCandidates(
         });
         if (!built) continue;
 
+        const revision = quoteLinesContentRevision(
+          (request.problem_notes as string) || "",
+          reqLines,
+        );
         const customerName =
           names.get(quote.customer_id as string) ?? "Customer";
-        const fingerprint = `quote.lines:${quote.id}:${request.id}`;
+        const fingerprint = quoteLinesFingerprint(
+          quote.id as string,
+          request.id as string,
+          revision,
+        );
         out.push({
           id: fingerprint,
           type: "quote.lines_propose",
@@ -429,10 +442,11 @@ export async function loadAiCandidates(
             customerId: quote.customer_id,
             customerName,
             quoteUpdatedAtAtPropose: quote.updated_at,
+            contentRevision: revision,
             adds: built.adds,
             updates: built.updates,
           },
-          summary: `quote lines ${quote.id}: #${quote.number} / ${customerName} / +${built.adds.length}/~${built.updates.length}`,
+          summary: `quote lines ${quote.id}: #${quote.number} / ${customerName} / +${built.adds.length}/~${built.updates.length} / rev=${revision}`,
         });
       }
     }
