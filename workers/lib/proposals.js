@@ -136,15 +136,18 @@ export async function reconcileProposals(sb, opts) {
     }
   }
 
-  if (!candidates.length) return stats;
+  // Full `candidates` drive expiry/supersede. Optional `createCandidates`
+  // lets OpenAI thin the create set without clearing still-valid conditions.
+  const createList = opts.createCandidates ?? candidates;
+  if (!createList.length) return stats;
 
   const blocked = await blockedFingerprints(
     sb,
     orgId,
-    candidates.map((c) => c.fingerprint),
+    createList.map((c) => c.fingerprint),
   );
 
-  for (const c of candidates) {
+  for (const c of createList) {
     if (blocked.has(c.fingerprint)) {
       stats.blocked += 1;
       continue;

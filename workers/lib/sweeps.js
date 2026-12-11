@@ -11,6 +11,7 @@
  *  timesheet_entries.status draft|submitted|approved|locked, work_date, member_id
  */
 
+import { isOpenAiConfigured, selectCandidatesWithAi } from "./ai-propose.js";
 import { reconcileProposals } from "./proposals.js";
 
 /** PostgREST caps responses (Supabase default 1000). */
@@ -337,11 +338,25 @@ export async function runSweep(sb, name, org, { sourceFlowEventId = null, log })
   const ctx = { ...org, today: todayIn(org.timeZone) };
   const { candidates, complete } = await sweep.run(sb, ctx);
   if (!complete) log("warn", "sweep_row_cap_hit", { sweep: name, orgId: org.id });
+
+  // OpenAI may thin creates; expiry still uses the full candidate set.
+  // No key → create all candidates (prior heuristic behavior).
+  let createCandidates = candidates;
+  if (isOpenAiConfigured() && candidates.length) {
+    createCandidates = await selectCandidatesWithAi({
+      orgId: org.id,
+      type: sweep.type,
+      candidates,
+      log,
+    });
+  }
+
   const stats = await reconcileProposals(sb, {
     orgId: org.id,
     type: sweep.type,
     skill: sweep.skill,
     candidates,
+    createCandidates,
     complete,
     sourceFlowEventId,
     log,
