@@ -18,7 +18,7 @@ Sweeps (each reconciles: creates missing proposals and expires or supersedes its
 | Completed job (`status=done`, `kind=job`), no `invoice_id` and no non-void invoice with `job_id`, past grace | `invoice.ready_propose` | `invoice.ready:<jobId>` |
 | Invoice `sent`/`overdue`, `due_date` before today (org tz) | `invoice.followup_propose` | `invoice.followup:<id>:d<1/7/14/30>` |
 | Quote `sent`, `sent_at` ≥ N days ago | `quote.followup_propose` | `quote.followup:<id>:d<N/7/14>` |
-| Parts request `submitted`/`in_shop`/`ready` with linked **draft** quote | `quote.lines_propose` | `quote.lines:<quoteId>:<partsRequestId>` (adds + keyed updates; no double-count vs auto-draft) |
+| Parts request `submitted`/`in_shop`/`ready` with linked **draft** quote | `quote.lines_propose` | `quote.lines:<quoteId>:<partsRequestId>:<contentRev>` (adds + keyed updates; resubmit with edited lines/notes gets a new rev) |
 | `draft` timesheet entries in a closed Monday-start pay week (last 4 weeks) | `timesheet.submit_propose` | `timesheet.submit:<memberId>:<weekStart>` |
 
 Idempotency: the partial unique index `(organization_id, fingerprint) where status='pending'` turns a duplicate insert into 23505 (skipped). A fingerprint already `confirmed` or `rejected` is never re-proposed; `expired`/`superseded` do not block. Each created proposal also writes a `flow_events` row (`backoffice.proposal.created`, `entity_type=proposal`, `source=agent`). Expiries write `backoffice.proposal.expired`.

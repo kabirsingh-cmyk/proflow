@@ -60,6 +60,46 @@ export function normalizeQuoteLineName(raw: string): string {
     .trim();
 }
 
+/**
+ * Stable short revision of parts-request content. When a tech edits lines or
+ * notes and resubmits, this changes so fingerprint `quote.lines:…:rev` is new
+ * and confirmed/rejected history no longer blocks a fresh proposal.
+ */
+export function quoteLinesContentRevision(
+  problemNotes: string,
+  lines: Array<{
+    itemId: string | null;
+    freeTextName: string;
+    skuSnapshot: string;
+    qty: number;
+    status: string;
+  }>,
+): string {
+  const active = lines
+    .filter((l) => l.status !== "cancelled")
+    .map(
+      (l) =>
+        `${l.itemId ?? ""}|${l.freeTextName.trim()}|${l.skuSnapshot.trim()}|${l.qty}`,
+    )
+    .sort();
+  const raw = `${problemNotes.trim()}\n${active.join("\n")}`;
+  // FNV-1a 32-bit — short, deterministic, no crypto dep (works in worker too).
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < raw.length; i += 1) {
+    hash ^= raw.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+export function quoteLinesFingerprint(
+  quoteId: string,
+  partsRequestId: string,
+  revision: string,
+): string {
+  return `quote.lines:${quoteId}:${partsRequestId}:${revision}`;
+}
+
 export function findPriceBookMatch(
   book: QuoteLinesBuildBookItem[],
   name: string,

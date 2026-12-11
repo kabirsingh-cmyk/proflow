@@ -50,6 +50,7 @@ export {
   confirmQuoteLinesProposal,
   payloadNeedsPricing,
   priceQuoteLinesProposal,
+  quoteLinesContentRevision,
   quoteLinesFingerprint,
   syncQuoteLinesProposals,
   type QuoteLinesConfirmResult,
