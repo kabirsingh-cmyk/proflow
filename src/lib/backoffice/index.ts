@@ -5,6 +5,7 @@ export type {
   BackofficeProposalType,
   BackofficeSkill,
   PartsTransferPayload,
+  QuoteFromAssessmentPayload,
   QuoteLinesAdd,
   QuoteLinesProposePayload,
   QuoteLinesUpdate,
@@ -55,3 +56,12 @@ export {
   syncQuoteLinesProposals,
   type QuoteLinesConfirmResult,
 } from "@/lib/backoffice/quote-lines";
+
+export {
+  assessmentQuoteContentRevision,
+  assessmentQuoteFingerprint,
+  buildAssessmentQuoteAdds,
+  confirmAssessmentQuoteProposal,
+  syncAssessmentQuoteProposals,
+  type AssessmentQuoteConfirmResult,
+} from "@/lib/backoffice/assessment-quote";

@@ -682,6 +682,7 @@ export function assessmentFromRow(row: Row): Assessment {
         ? row.visit_duration_minutes
         : null,
     notes: str(row.notes),
+    quoteId: typeof row.quote_id === "string" ? row.quote_id : null,
     createdAt: str(row.created_at, new Date().toISOString()),
     updatedAt: str(row.updated_at, new Date().toISOString()),
   };
@@ -706,6 +707,7 @@ export function assessmentToRow(
     visit_start_time: assessment.visitStartTime,
     visit_duration_minutes: assessment.visitDurationMinutes,
     notes: assessment.notes,
+    quote_id: assessment.quoteId,
     created_at: assessment.createdAt,
     updated_at: assessment.updatedAt,
   };

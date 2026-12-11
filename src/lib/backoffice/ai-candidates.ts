@@ -7,6 +7,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BackofficeProposalType, BackofficeSkill } from "@/lib/backoffice/types";
 import {
+  assessmentQuoteContentRevision,
+  assessmentQuoteFingerprint,
+  buildAssessmentQuoteAdds,
+} from "@/lib/backoffice/assessment-quote-build";
+import {
   buildQuoteLinesChanges,
   quoteLinesContentRevision,
   quoteLinesFingerprint,
@@ -447,6 +452,101 @@ export async function loadAiCandidates(
             updates: built.updates,
           },
           summary: `quote lines ${quote.id}: #${quote.number} / ${customerName} / +${built.adds.length}/~${built.updates.length} / rev=${revision}`,
+        });
+      }
+    }
+  }
+
+  // --- completed assessments without a quote
+  // fingerprint: quote.assessment:${assessmentId}:${contentRevision}
+  {
+    const { data: assessments, error } = await sb
+      .from("assessments")
+      .select(
+        "id, customer_id, site_id, status, method, notes, photo_question, quote_id, updated_at",
+      )
+      .eq("organization_id", orgId)
+      .eq("status", "completed")
+      .is("quote_id", null)
+      .neq("customer_id", "")
+      .neq("site_id", "")
+      .limit(40);
+    if (error) throw error;
+
+    if ((assessments ?? []).length) {
+      const { data: book, error: bErr } = await sb
+        .from("price_book_items")
+        .select("id, name, description, unit_cents, item_type, archived")
+        .eq("organization_id", orgId)
+        .eq("archived", false)
+        .limit(200);
+      if (bErr) throw bErr;
+
+      const bookItems = (book ?? []).map((b) => ({
+        id: b.id as string,
+        name: (b.name as string) || "",
+        description: (b.description as string) || "",
+        unitCents: Number(b.unit_cents) || 0,
+        itemType: (b.item_type === "material" || b.item_type === "other"
+          ? b.item_type
+          : "labor") as "labor" | "material" | "other",
+        archived: Boolean(b.archived),
+      }));
+
+      const names = await customerNames(
+        sb,
+        orgId,
+        (assessments ?? []).map((a) => a.customer_id as string),
+      );
+
+      for (const assessment of assessments ?? []) {
+        const adds = buildAssessmentQuoteAdds(
+          {
+            notes: (assessment.notes as string) || "",
+            photoQuestion: (assessment.photo_question as string) || "",
+            method:
+              assessment.method === "photos" || assessment.method === "onsite"
+                ? assessment.method
+                : null,
+          },
+          bookItems,
+        );
+        if (!adds.length) continue;
+
+        const revision = assessmentQuoteContentRevision(
+          (assessment.notes as string) || "",
+          (assessment.photo_question as string) || "",
+        );
+        const customerName =
+          names.get(assessment.customer_id as string) ?? "Customer";
+        const fingerprint = assessmentQuoteFingerprint(
+          assessment.id as string,
+          revision,
+        );
+        const notes =
+          String(assessment.notes || "").trim() ||
+          String(assessment.photo_question || "").trim();
+        out.push({
+          id: fingerprint,
+          type: "quote.from_assessment_propose",
+          skill: "quote",
+          fingerprint,
+          entityType: "assessment",
+          entityId: assessment.id as string,
+          reasonHint: `Completed assessment for ${customerName}: draft quote with ${adds.length} price-book line(s).`,
+          payload: {
+            title: `Quote from assessment — ${customerName}`,
+            assessmentId: assessment.id,
+            customerId: assessment.customer_id,
+            customerName,
+            siteId: assessment.site_id,
+            method: assessment.method,
+            notesSnapshot: notes,
+            assessmentUpdatedAtAtPropose: assessment.updated_at,
+            contentRevision: revision,
+            adds,
+          },
+          summary: `assessment quote ${assessment.id}: ${customerName} / +${adds.length} / rev=${revision}`,
         });
       }
     }
