@@ -1,6 +1,12 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+} from "react";
 import {
   Field,
   FilePicker,
@@ -18,12 +24,17 @@ import {
   OVERDUE_AT_OPTIONS,
   TIMEZONE_OPTIONS,
   createLicenseId,
+  DEFAULT_PARTS_MARKUP_TIERS,
+  createPartsMarkupTierId,
+  formatTierBand,
   initialsFromName,
+  normalizePartsMarkupTiers,
   normalizeWebsite,
   readImageAsDataUrl,
   saveSettings,
   type LicenseEntry,
   type OverdueAt,
+  type PartsMarkupTier,
   type PaymentTerms,
   type TipMode,
   type WorkspaceSettings,
@@ -81,6 +92,196 @@ function invoiceFromSettings(settings: WorkspaceSettings): InvoiceFields {
     requireRatingBeforePay: settings.requireRatingBeforePay,
     tipMode: settings.tipMode,
   };
+}
+
+function centsInputValue(cents: number): string {
+  return (cents / 100).toFixed(2);
+}
+
+function parseDollarsToCents(raw: string): number | null {
+  const cleaned = raw.replace(/[^0-9.]/g, "");
+  if (!cleaned) return 0;
+  const n = Number(cleaned);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return Math.round(n * 100);
+}
+
+function PartsMarkupCard({
+  settings,
+  flash,
+}: {
+  settings: WorkspaceSettings;
+  flash: (message: string) => void;
+}) {
+  const [enabled, setEnabled] = useState(settings.partsMarkupEnabled);
+  const [tiers, setTiers] = useState<PartsMarkupTier[]>(() =>
+    normalizePartsMarkupTiers(settings.partsMarkupTiers),
+  );
+
+  useEffect(() => {
+    setEnabled(settings.partsMarkupEnabled);
+    setTiers(normalizePartsMarkupTiers(settings.partsMarkupTiers));
+  }, [settings.partsMarkupEnabled, settings.partsMarkupTiers, settings.updatedAt]);
+
+  function updateTier(next: PartsMarkupTier[]) {
+    setTiers(normalizePartsMarkupTiers(next));
+  }
+
+  function save() {
+    const normalized = normalizePartsMarkupTiers(tiers);
+    for (let i = 0; i < normalized.length; i++) {
+      const t = normalized[i]!;
+      if (t.maxCostCents != null && t.maxCostCents <= t.minCostCents) {
+        flash(`Tier ${i + 1}: max must be greater than min`);
+        return;
+      }
+    }
+    saveSettings({
+      partsMarkupEnabled: enabled,
+      partsMarkupTiers: normalized,
+    });
+    setTiers(normalized);
+    flash(
+      enabled
+        ? `Parts rate card saved (${normalized.length} tier${normalized.length === 1 ? "" : "s"})`
+        : "Parts rate card saved (disabled)",
+    );
+  }
+
+  return (
+    <SectionCard
+      id="parts-markup"
+      title="Parts markup"
+      description="Shop rate card: cost bands → % markup on cost. Inventory item pages use this to suggest sell price when you enter cost."
+      actions={
+        <button type="button" className="btn btn-primary" onClick={save}>
+          Save
+        </button>
+      }
+    >
+      <ToggleRow
+        label="Suggest sell from rate card"
+        description="When on, changing cost on a part fills sell from the matching tier (you can still override)."
+        checked={enabled}
+        onChange={setEnabled}
+      />
+      <div className="parts-markup-tiers">
+        <div className="parts-markup-head">
+          <span>Cost from</span>
+          <span>Up to (blank = open)</span>
+          <span>Markup %</span>
+          <span />
+        </div>
+        {tiers.map((tier, index) => (
+          <div key={tier.id} className="parts-markup-row">
+            <input
+              className="field-control"
+              inputMode="decimal"
+              aria-label={`Tier ${index + 1} min cost`}
+              value={centsInputValue(tier.minCostCents)}
+              onChange={(e) => {
+                const cents = parseDollarsToCents(e.target.value);
+                if (cents == null) return;
+                updateTier(
+                  tiers.map((t) =>
+                    t.id === tier.id ? { ...t, minCostCents: cents } : t,
+                  ),
+                );
+              }}
+            />
+            <input
+              className="field-control"
+              inputMode="decimal"
+              aria-label={`Tier ${index + 1} max cost`}
+              placeholder="Open"
+              value={
+                tier.maxCostCents == null
+                  ? ""
+                  : centsInputValue(tier.maxCostCents)
+              }
+              onChange={(e) => {
+                const raw = e.target.value.trim();
+                if (!raw) {
+                  updateTier(
+                    tiers.map((t) =>
+                      t.id === tier.id ? { ...t, maxCostCents: null } : t,
+                    ),
+                  );
+                  return;
+                }
+                const cents = parseDollarsToCents(raw);
+                if (cents == null) return;
+                updateTier(
+                  tiers.map((t) =>
+                    t.id === tier.id ? { ...t, maxCostCents: cents } : t,
+                  ),
+                );
+              }}
+            />
+            <input
+              className="field-control"
+              inputMode="decimal"
+              aria-label={`Tier ${index + 1} markup percent`}
+              value={String(tier.markupPercent)}
+              onChange={(e) => {
+                const n = Number(e.target.value);
+                if (!Number.isFinite(n) || n < 0) return;
+                updateTier(
+                  tiers.map((t) =>
+                    t.id === tier.id ? { ...t, markupPercent: n } : t,
+                  ),
+                );
+              }}
+            />
+            <button
+              type="button"
+              className="btn btn-ghost btn-tiny"
+              disabled={tiers.length <= 1}
+              title={formatTierBand(tier)}
+              onClick={() =>
+                updateTier(tiers.filter((t) => t.id !== tier.id))
+              }
+            >
+              Remove
+            </button>
+          </div>
+        ))}
+      </div>
+      <div className="choice-row" style={{ marginTop: "0.75rem" }}>
+        <button
+          type="button"
+          className="btn btn-ghost btn-tiny"
+          onClick={() =>
+            updateTier([
+              ...tiers,
+              {
+                id: createPartsMarkupTierId(),
+                minCostCents: tiers[tiers.length - 1]?.maxCostCents ?? 0,
+                maxCostCents: null,
+                markupPercent: 25,
+              },
+            ])
+          }
+        >
+          Add tier
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost btn-tiny"
+          onClick={() => {
+            setEnabled(true);
+            updateTier(DEFAULT_PARTS_MARKUP_TIERS.map((t) => ({ ...t })));
+          }}
+        >
+          Reset defaults
+        </button>
+      </div>
+      <p className="field-hint">
+        Markup is on cost (5% on a $100 cost → $105 sell). Saving does not
+        rewrite existing catalog prices — only new suggestions.
+      </p>
+    </SectionCard>
+  );
 }
 
 export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
@@ -846,6 +1047,8 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
           onClick={() => flash("Material library ships with services MVP")}
         />
       </SectionCard>
+
+      <PartsMarkupCard settings={settings} flash={flash} />
 
       <SectionCard
         id="customer-messages"
