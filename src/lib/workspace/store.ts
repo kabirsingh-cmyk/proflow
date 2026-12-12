@@ -117,6 +117,8 @@ export type WorkspaceState = {
   assessments: Assessment[];
   settings: WorkspaceSettings;
   updatedAt: string | null;
+  /** Invoice save problem to show the office (conflict, permission, error). */
+  saveNotice: string | null;
 };
 
 const EMPTY: WorkspaceState = {
@@ -140,6 +142,7 @@ const EMPTY: WorkspaceState = {
   assessments: [],
   settings: DEFAULT_SETTINGS,
   updatedAt: null,
+  saveNotice: null,
 };
 
 let state: WorkspaceState = { ...EMPTY };
@@ -541,6 +544,33 @@ function attachRealtime(orgId: string) {
           },
           "jobs",
         );
+      },
+    )
+    .on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "invoices",
+        filter: `organization_id=eq.${orgId}`,
+      },
+      (payload) => {
+        if (payload.eventType === "DELETE") {
+          const oldRow = payload.old as { id?: string };
+          if (!oldRow?.id) return;
+          setState(
+            { invoices: state.invoices.filter((item) => item.id !== oldRow.id) },
+            "invoices",
+          );
+          return;
+        }
+        const row = payload.new as Record<string, unknown>;
+        if (!row?.id) return;
+        const next = invoiceFromRow(row);
+        const current = state.invoices.find((item) => item.id === next.id);
+        // Only move forward: ignore echoes and anything older than we hold.
+        if (current && (next.version ?? 0) <= (current.version ?? 0)) return;
+        putInvoiceInState(next);
       },
     )
     .subscribe();
@@ -1253,19 +1283,136 @@ export function workspaceDeleteQuote(quoteId: string) {
   });
 }
 
-export function workspaceUpsertInvoice(invoice: Invoice) {
+/** Saves per invoice run one after another (see workspaceUpsertInvoice). */
+const invoiceSaveChains = new Map<string, Promise<void>>();
+/**
+ * Versions this tab's own saves moved each invoice through (old → new), so a
+ * save made from a copy that predates our previous save isn't mistaken for
+ * someone else's change.
+ */
+const ownInvoiceVersionSteps = new Map<string, Map<number, number>>();
+
+function putInvoiceInState(invoice: Invoice) {
   const invoices = [...state.invoices];
   const index = invoices.findIndex((item) => item.id === invoice.id);
   if (index >= 0) invoices[index] = invoice;
   else invoices.unshift(invoice);
   setState({ invoices }, "invoices");
+}
+
+function formatNoticeNumber(invoice: Invoice): string {
+  return `#${String(invoice.number).padStart(5, "0")}`;
+}
+
+/**
+ * Show a change the database already made (e.g. by an RPC) without saving
+ * it again. Live updates bring the authoritative row.
+ */
+export function workspaceShowInvoice(invoice: Invoice) {
+  putInvoiceInState(invoice);
+}
+
+export function dismissSaveNotice() {
+  setState({ saveNotice: null }, "notice");
+}
+
+/**
+ * Save an invoice. A new invoice (not yet in state) is inserted. An existing
+ * one is updated only if the database row is still at the version this copy
+ * was loaded at: if someone else saved in between, nothing is overwritten —
+ * their version is loaded and the office sees a notice.
+ */
+export function workspaceUpsertInvoice(invoice: Invoice) {
+  const previous = state.invoices.find((item) => item.id === invoice.id);
+  const baseVersion = invoice.version ?? previous?.version;
+  putInvoiceInState(invoice);
   if (!state.orgId) return;
   const orgId = state.orgId;
-  queue(async () => {
-    const { error } = await client()
-      .from("invoices")
-      .upsert(invoiceToRow(invoice, orgId), { onConflict: "id" });
-    if (error) throw error;
+
+  if (!previous || baseVersion == null) {
+    queue(async () => {
+      const { error } = await client()
+        .from("invoices")
+        .upsert(invoiceToRow(invoice, orgId), { onConflict: "id" });
+      if (error) throw error;
+    });
+    return;
+  }
+
+  const prior = invoiceSaveChains.get(invoice.id) ?? Promise.resolve();
+  const run = prior.then(() => saveInvoiceIfUnchanged(invoice, orgId, baseVersion));
+  const settled = run.catch((error) => {
+    console.error("[proflow workspace]", error);
+    setState({
+      saveNotice: `Invoice ${formatNoticeNumber(invoice)} didn't save: ${error instanceof Error ? error.message : "save failed"}`,
+    });
+  });
+  invoiceSaveChains.set(invoice.id, settled);
+  void settled.then(() => {
+    if (invoiceSaveChains.get(invoice.id) === settled) {
+      invoiceSaveChains.delete(invoice.id);
+    }
+  });
+}
+
+async function saveInvoiceIfUnchanged(
+  invoice: Invoice,
+  orgId: string,
+  loadedVersion: number,
+) {
+  // Follow our own earlier saves forward from the version this copy had.
+  let expected = loadedVersion;
+  const steps = ownInvoiceVersionSteps.get(invoice.id);
+  while (steps?.has(expected)) expected = steps.get(expected)!;
+
+  const row = invoiceToRow(invoice, orgId);
+  delete row.id;
+  delete row.organization_id;
+  delete row.created_at;
+  const { data, error } = await client()
+    .from("invoices")
+    .update(row)
+    .eq("id", invoice.id)
+    .eq("organization_id", orgId)
+    .eq("version", expected)
+    .select("*")
+    .maybeSingle();
+  if (error) throw error;
+
+  if (data) {
+    const saved = invoiceFromRow(data as Record<string, unknown>);
+    const map = steps ?? new Map<number, number>();
+    map.set(expected, saved.version ?? expected + 1);
+    ownInvoiceVersionSteps.set(invoice.id, map);
+    const current = state.invoices.find((item) => item.id === invoice.id);
+    // A newer local edit still waiting in the chain stays on screen; its own
+    // save will bring the row up to date.
+    if (!current || current === invoice) putInvoiceInState(saved);
+    return;
+  }
+
+  // Nothing updated: either someone else saved first, or RLS blocked it.
+  const { data: fresh, error: freshError } = await client()
+    .from("invoices")
+    .select("*")
+    .eq("id", invoice.id)
+    .eq("organization_id", orgId)
+    .maybeSingle();
+  if (freshError) throw freshError;
+  if (!fresh) {
+    setState({
+      invoices: state.invoices.filter((item) => item.id !== invoice.id),
+      saveNotice: `Invoice ${formatNoticeNumber(invoice)} was deleted by someone else — your change wasn't saved.`,
+    });
+    return;
+  }
+  const theirs = invoiceFromRow(fresh as Record<string, unknown>);
+  putInvoiceInState(theirs);
+  setState({
+    saveNotice:
+      theirs.version === expected
+        ? `You don't have permission to change invoice ${formatNoticeNumber(invoice)} — it wasn't saved.`
+        : `Invoice ${formatNoticeNumber(invoice)} was changed by someone else, so your change wasn't saved. Their version is showing now — redo your change if it's still needed.`,
   });
 }
 

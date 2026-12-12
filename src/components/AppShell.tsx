@@ -23,6 +23,7 @@ import {
 import { needsOnboarding } from "@/lib/onboarding";
 import { todayIsoDate } from "@/lib/schedule";
 import {
+  dismissSaveNotice,
   ensureWorkspace,
   getWorkspaceState,
   resetWorkspace,
@@ -684,6 +685,18 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <main className="content">
+          {workspace.saveNotice ? (
+            <div className="save-notice panel settings-panel" role="alert">
+              <p>{workspace.saveNotice}</p>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={dismissSaveNotice}
+              >
+                Dismiss
+              </button>
+            </div>
+          ) : null}
           {deniedCapability ? (
             <AccessDenied capability={deniedCapability} role={role} />
           ) : (

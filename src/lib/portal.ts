@@ -37,6 +37,7 @@ import { isOfficeOrAbove } from "@/lib/permissions";
 import {
   getWorkspaceState,
   subscribeWorkspace,
+  workspaceShowInvoice,
 } from "@/lib/workspace/store";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -358,7 +359,9 @@ export async function portalPayInvoice(
               ? (data as { payment_intent_id: string }).payment_intent_id
               : undefined,
         });
-        upsertInvoice(next);
+        // The RPC already saved it; saving our copy again would be refused
+        // (customers can't update invoices) and show a false conflict.
+        workspaceShowInvoice(next);
         return next;
       }
     } catch {

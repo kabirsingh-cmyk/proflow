@@ -651,6 +651,7 @@ export function invoiceFromRow(row: Row): Invoice {
     activity,
     createdAt,
     updatedAt: str(row.updated_at, new Date().toISOString()),
+    version: num(row.version, 1),
   };
 }
 
