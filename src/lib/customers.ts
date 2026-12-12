@@ -90,6 +90,8 @@ export type Customer = {
   unpaidCents: number;
   /** Auth user linked for the customer portal (null = not invited / claimed). */
   authUserId: string | null;
+  /** Hourly labor rate for this customer in cents; null/absent = shop rate. */
+  laborRateCents?: number | null;
   sites: Site[];
   notes: CustomerNote[];
   createdAt: string;

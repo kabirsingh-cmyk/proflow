@@ -98,6 +98,11 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
   });
   const [invoiceDraft, setInvoiceDraft] = useState<InvoiceFields | null>(null);
   const invoice = invoiceDraft ?? invoiceFromSettings(settings);
+  /** Labor rate as typed, in dollars ("" = not set). */
+  const [laborRateDraft, setLaborRateDraft] = useState<string | null>(null);
+  const laborRateText =
+    laborRateDraft ??
+    (settings.laborRateCents != null ? String(settings.laborRateCents / 100) : "");
   const [quoteDraft, setQuoteDraft] = useState<string | null>(null);
   const quoteTerms = quoteDraft ?? settings.quoteTerms;
   const [contactSlugDraft, setContactSlugDraft] = useState<string | null>(null);
@@ -190,8 +195,18 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
         flash("Custom due days must be between 1 and 180");
         return;
       }
-      saveSettings({ ...invoice });
+      const rateText = laborRateText.trim().replace(/^\$/, "");
+      const laborRateCents = rateText ? Math.round(Number(rateText) * 100) : null;
+      if (
+        laborRateCents !== null &&
+        (!Number.isFinite(laborRateCents) || laborRateCents <= 0 || laborRateCents > 1_000_000)
+      ) {
+        flash("Labor rate must be a dollar amount per hour, like 125");
+        return;
+      }
+      saveSettings({ ...invoice, laborRateCents });
       setInvoiceDraft(null);
+      setLaborRateDraft(null);
       flash("Invoice settings updated");
     });
   }
@@ -621,6 +636,20 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
         }
       >
         <div className="fields fields-tight">
+          <Field
+            label="Labor rate ($/hr)"
+            hint={
+              settings.laborRateCents == null
+                ? "Required for time & materials invoices — they're blocked until you set it. Customers can have their own rate."
+                : "Billed on time & materials invoices. A customer's own rate overrides it."
+            }
+          >
+            <TextInput
+              type="number"
+              value={laborRateText}
+              onChange={(value) => setLaborRateDraft(value)}
+            />
+          </Field>
           <Field label="Payment terms">
             <SelectInput
               value={invoice.paymentTerms}

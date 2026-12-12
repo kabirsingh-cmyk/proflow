@@ -90,8 +90,19 @@ export type Invoice = {
   version?: number;
 };
 
-/** Default billable labor rate when Completing a visit ($95/hr). */
-export const DEFAULT_LABOR_RATE_CENTS = 9500;
+/** Shown when a T&M invoice needs labor priced but no rate is set. */
+export const LABOR_RATE_MISSING_REASON =
+  "Set your labor rate in Business settings before invoicing time & materials work";
+
+/**
+ * Hourly labor rate for a customer: their override, else the shop rate,
+ * else null (not set — callers must not invent one).
+ */
+export function laborRateCentsFor(
+  customer: Pick<Customer, "laborRateCents"> | null | undefined,
+): number | null {
+  return customer?.laborRateCents ?? getSettingsSnapshot().laborRateCents ?? null;
+}
 
 export const INVOICES_STORAGE_KEY = "proflow.invoices.v1";
 export const INVOICES_CHANGE_EVENT = "proflow-invoices-change";
@@ -749,9 +760,15 @@ export function laborHoursFromMs(ms: number): number {
   return Math.max(0.25, Math.round(hours * 4) / 4);
 }
 
+/** Hours a T&M job would bill as labor (0 for flat-rate jobs). */
+export function billableLaborHours(job: Job): number {
+  if (job.billingType === "flat_rate") return 0;
+  return laborHoursFromMs(job.onSiteAccumulatedMs || 0);
+}
+
 export function buildInvoiceLinesFromJob(
   job: Job,
-  laborRateCents = DEFAULT_LABOR_RATE_CENTS,
+  laborRateCents: number,
 ): InvoiceLineItem[] {
   const lines: InvoiceLineItem[] = [];
   const bookLines = job.priceBookLines || [];
@@ -959,12 +976,23 @@ export async function createOrOpenInvoiceForJob(
     .filter(Boolean)
     .filter((value, index, all) => all.indexOf(value) === index)
     .join("\n");
+  const laborRateCents = laborRateCentsFor(
+    getCustomersSnapshot().customers.find((item) => item.id === job.customerId),
+  );
+  if (laborRateCents == null && billableLaborHours(job) > 0) {
+    return {
+      invoice: emptyInvoice(),
+      created: false,
+      ok: false,
+      reason: LABOR_RATE_MISSING_REASON,
+    };
+  }
   const draft = withPartLines(
     emptyInvoice({
       customerId: job.customerId,
       siteId: job.siteId,
       jobId: job.id,
-      lineItems: buildInvoiceLinesFromJob(job),
+      lineItems: buildInvoiceLinesFromJob(job, laborRateCents ?? 0),
       notes: privateNotes,
       memo: job.customerReportNotes || "",
     }),

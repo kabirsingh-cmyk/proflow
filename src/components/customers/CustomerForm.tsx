@@ -47,6 +47,7 @@ export function CustomerForm({
     getServerSettingsSnapshot,
   );
   const industries = settings.industries;
+  const shopLaborRateCents = settings.laborRateCents;
 
   const [draft, setDraft] = useState<Customer>(
     initial ?? {
@@ -56,6 +57,10 @@ export function CustomerForm({
   );
   const [includeSite, setIncludeSite] = useState((initial?.sites.length ?? 1) > 0);
   const [customerNote, setCustomerNote] = useState("");
+  /** Labor rate override as typed, in dollars ("" = use the shop rate). */
+  const [laborRateText, setLaborRateText] = useState(
+    initial?.laborRateCents != null ? String(initial.laborRateCents / 100) : "",
+  );
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const [editorOpen, setEditorOpen] = useState(false);
@@ -149,6 +154,15 @@ export function CustomerForm({
       setError("Enter a company name or at least a first or last name.");
       return;
     }
+    const rateText = laborRateText.trim().replace(/^\$/, "");
+    const laborRateCents = rateText ? Math.round(Number(rateText) * 100) : null;
+    if (
+      laborRateCents !== null &&
+      (!Number.isFinite(laborRateCents) || laborRateCents <= 0 || laborRateCents > 1_000_000)
+    ) {
+      setError("Labor rate must be a dollar amount per hour, like 125 — or leave it blank.");
+      return;
+    }
 
     startTransition(() => {
       const now = new Date().toISOString();
@@ -178,6 +192,7 @@ export function CustomerForm({
         phone: formatPhone(draft.phone),
         email: draft.email.trim(),
         tags: draft.tags,
+        laborRateCents,
         updatedAt: now,
         createdAt: mode === "create" ? now : draft.createdAt,
         sites:
@@ -205,6 +220,7 @@ export function CustomerForm({
           sites: [emptySite({ isBilling: true, isPrimary: true })],
         });
         setCustomerNote("");
+        setLaborRateText("");
         setIncludeSite(true);
         setError(null);
         return;
@@ -358,6 +374,25 @@ export function CustomerForm({
               <option value="text">By text</option>
               <option value="email">By email</option>
             </select>
+          </label>
+          <label className="field">
+            <span className="field-label">Labor rate ($/hr)</span>
+            <input
+              className="field-control"
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder={
+                shopLaborRateCents != null
+                  ? `Shop rate: ${shopLaborRateCents / 100}`
+                  : "Shop rate not set"
+              }
+              value={laborRateText}
+              onChange={(event) => setLaborRateText(event.target.value)}
+            />
+            <span className="field-hint">
+              Leave blank to use the shop rate. Set it for contract or negotiated pricing.
+            </span>
           </label>
         </div>
 

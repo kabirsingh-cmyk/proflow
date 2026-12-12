@@ -52,6 +52,9 @@ export function OnboardingWizard() {
   const [businessAddress, setBusinessAddress] = useState(
     settings.businessAddress || "",
   );
+  const [laborRate, setLaborRate] = useState(
+    settings.laborRateCents != null ? String(settings.laborRateCents / 100) : "",
+  );
 
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteName, setInviteName] = useState("");
@@ -93,6 +96,7 @@ export function OnboardingWizard() {
           businessPhone,
           businessAddress,
           ownerName,
+          laborRate,
         });
         go("team");
       } catch (err) {
@@ -247,6 +251,18 @@ export function OnboardingWizard() {
                   onChange={(e) => setBusinessAddress(e.target.value)}
                   autoComplete="street-address"
                   placeholder="Shop or office address"
+                />
+              </label>
+              <label className="field">
+                <span>Labor rate ($/hr)</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={laborRate}
+                  onChange={(e) => setLaborRate(e.target.value)}
+                  required
+                  placeholder="125"
                 />
               </label>
               {error ? <p className="auth-error">{error}</p> : null}

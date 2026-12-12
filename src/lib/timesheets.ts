@@ -2,12 +2,13 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { getCustomersSnapshot } from "@/lib/customers";
 import {
-  DEFAULT_LABOR_RATE_CENTS,
   findInvoiceForJob,
   formatMoney as formatInvoiceMoney,
   invoiceSubtotalCents,
   laborHoursFromMs,
+  laborRateCentsFor,
   type Invoice,
 } from "@/lib/invoices";
 import {
@@ -126,8 +127,16 @@ export type MemberPeriodRollup = {
 export const TIMESHEETS_STORAGE_KEY = "proflow.timesheets.v1";
 export const TIMESHEETS_CHANGE_EVENT = "proflow-timesheets-change";
 
-/** Re-export for UI convenience. */
-export const DEFAULT_BILL_RATE_CENTS = DEFAULT_LABOR_RATE_CENTS;
+/**
+ * Bill rate for time on a job: the job's customer override, else the shop
+ * labor rate, else null (not set — no invented default).
+ */
+function billRateCentsForJob(job: Job | null | undefined): number | null {
+  const customer = job?.customerId
+    ? getCustomersSnapshot().customers.find((item) => item.id === job.customerId)
+    : null;
+  return laborRateCentsFor(customer);
+}
 
 function id(prefix: string): string {
   return createEntityId(prefix);
@@ -190,9 +199,9 @@ export function otLaborCostCents(
 
 export function billableLaborCents(
   hours: number,
-  billRateCents: number | null | undefined = DEFAULT_BILL_RATE_CENTS,
+  billRateCents: number | null | undefined,
 ): number {
-  const rate = billRateCents ?? DEFAULT_BILL_RATE_CENTS;
+  const rate = billRateCents ?? 0;
   if (!hours || rate <= 0) return 0;
   return Math.round(hours * rate);
 }
@@ -358,7 +367,7 @@ function entryFromJob(job: Job): TimesheetEntry | null {
       ? `On-site — ${job.service}`
       : `On-site — ${job.title || "Visit"}`,
     costRateCents: costRate,
-    billRateCents: DEFAULT_BILL_RATE_CENTS,
+    billRateCents: billRateCentsForJob(job),
     createdAt: now,
     updatedAt: now,
   };
@@ -410,9 +419,7 @@ function normalizeEntry(raw: unknown): TimesheetEntry | null {
     costRateCents:
       typeof row.costRateCents === "number" ? row.costRateCents : null,
     billRateCents:
-      typeof row.billRateCents === "number"
-        ? row.billRateCents
-        : DEFAULT_BILL_RATE_CENTS,
+      typeof row.billRateCents === "number" ? row.billRateCents : null,
     createdAt:
       typeof row.createdAt === "string" ? row.createdAt : nowIso(),
     updatedAt:
@@ -667,7 +674,7 @@ export function upsertManualEntry(
     billRateCents:
       input.billRateCents ??
       existing?.billRateCents ??
-      DEFAULT_BILL_RATE_CENTS,
+      billRateCentsForJob(input.jobId ? getJob(input.jobId) : null),
     createdAt: existing?.createdAt ?? nowIso(),
     updatedAt: nowIso(),
   };
@@ -907,7 +914,7 @@ export function computeJobCosting(jobId: string): JobCosting {
     billableCents = job.priceCents;
   } else {
     // Fallback: visit-sourced billable labor + charges on job.
-    const billRate = entries[0]?.billRateCents ?? DEFAULT_BILL_RATE_CENTS;
+    const billRate = entries[0]?.billRateCents ?? billRateCentsForJob(job);
     billableCents = billableLaborCents(hours, billRate);
     if (job?.charges?.length) {
       for (const charge of job.charges) {
