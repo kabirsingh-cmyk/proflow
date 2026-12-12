@@ -1,6 +1,7 @@
 import type { Assessment } from "@/lib/assessments";
 import type { Customer, CustomerNote, Site } from "@/lib/customers";
 import type { Invoice } from "@/lib/invoices";
+import { parseInvoicePaymentMethod, type InvoicePayment } from "@/lib/payments";
 import type { Quote } from "@/lib/quotes";
 import { ensureJobVisits, type Job } from "@/lib/schedule";
 import type { WorkspaceSettings } from "@/lib/settings";
@@ -654,7 +655,21 @@ export function invoiceFromRow(row: Row): Invoice {
     activity,
     createdAt,
     updatedAt: str(row.updated_at, new Date().toISOString()),
+    amountPaidCents: num(row.amount_paid_cents, 0),
     version: num(row.version, 1),
+  };
+}
+
+export function paymentFromRow(row: Row): InvoicePayment {
+  return {
+    id: str(row.id),
+    invoiceId: str(row.invoice_id),
+    method: parseInvoicePaymentMethod(row.method) ?? "check",
+    amountCents: num(row.amount_cents, 0),
+    receivedOn: dateStr(row.received_on) ?? "",
+    reference: str(row.reference),
+    createdAt: str(row.created_at),
+    updatedAt: str(row.updated_at),
   };
 }
 

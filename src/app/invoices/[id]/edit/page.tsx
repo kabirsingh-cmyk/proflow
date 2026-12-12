@@ -7,6 +7,7 @@ import {
   formatInvoiceNumber,
   getInvoicesSnapshot,
   getServerInvoicesSnapshot,
+  invoicePaidCents,
   subscribeInvoices,
 } from "@/lib/invoices";
 
@@ -34,6 +35,22 @@ export default function EditInvoicePage({
           <p className="body-copy">It may have been removed from this workspace.</p>
           <Link href="/invoices" className="btn btn-primary">
             Back to invoices
+          </Link>
+        </section>
+      </div>
+    );
+  }
+
+  if (invoicePaidCents(invoice) > 0) {
+    return (
+      <div className="profile-page settings-page is-ready">
+        <section className="panel settings-panel empty-state">
+          <h2>This invoice has payments recorded</h2>
+          <p className="body-copy">
+            Delete its payments before changing the invoice.
+          </p>
+          <Link href={`/invoices/${invoice.id}`} className="btn btn-primary">
+            Back to invoice
           </Link>
         </section>
       </div>

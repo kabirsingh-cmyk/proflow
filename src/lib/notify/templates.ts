@@ -1,7 +1,9 @@
 import { displayName, type Customer } from "@/lib/customers";
 import {
   formatInvoiceNumber,
+  invoiceBalanceCents,
   invoiceTotalCents,
+  isPartiallyPaid,
   isoDateDiffDays,
   todayIsoDate,
   type Invoice,
@@ -112,6 +114,14 @@ export function renderEnRoute(
   };
 }
 
+/** Invoice amount for customer messages; part-paid invoices say what's still owed. */
+function invoiceAmountText(invoice: Invoice): string {
+  const total = formatMoney(invoiceTotalCents(invoice));
+  return isPartiallyPaid(invoice)
+    ? `${total} (${formatMoney(invoiceBalanceCents(invoice))} still owed)`
+    : total;
+}
+
 export function renderInvoiceDue(
   invoice: Invoice,
   customer: Customer | null,
@@ -119,7 +129,7 @@ export function renderInvoiceDue(
 ): RenderedTemplate {
   const who = businessName();
   const number = formatInvoiceNumber(invoice.number);
-  const total = formatMoney(invoiceTotalCents(invoice));
+  const total = invoiceAmountText(invoice);
   const subject = `Invoice ${number} is due ${invoice.dueDate}`;
   if (channel === "sms") {
     return {
@@ -167,7 +177,7 @@ export function renderInvoiceSent(
   // back to its loaded settings.
   const who = opts?.businessName?.trim() || businessName();
   const number = formatInvoiceNumber(invoice.number);
-  const total = formatMoney(invoiceTotalCents(invoice));
+  const total = invoiceAmountText(invoice);
   const portalUrl = opts?.portalUrl?.trim();
   return {
     subject: `Invoice ${number} from ${who}`,
@@ -197,7 +207,7 @@ export function renderInvoiceFollowup(
 ): RenderedTemplate {
   const who = businessName();
   const number = formatInvoiceNumber(invoice.number);
-  const total = formatMoney(invoiceTotalCents(invoice));
+  const total = invoiceAmountText(invoice);
   const days = Math.max(
     1,
     isoDateDiffDays(invoice.dueDate, todayIsoDate(settingsTimeZone())),

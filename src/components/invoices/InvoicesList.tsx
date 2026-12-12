@@ -28,9 +28,9 @@ import {
   getInvoicesSnapshot,
   getServerInvoicesSnapshot,
   invoiceDeliveryInfo,
+  invoiceStatusText,
   invoiceTotalCents,
   readyToInvoiceSummary,
-  statusLabel,
   subscribeInvoices,
   type InvoiceSortKey,
   type InvoiceStatusFilter,
@@ -549,7 +549,7 @@ export function InvoicesList() {
                           {formatInvoiceNumber(invoice.number)}
                         </span>
                         <span className={`status-badge status-invoice-${status}`}>
-                          {statusLabel(status)}
+                          {invoiceStatusText(invoice, status)}
                         </span>
                         {status === "draft" || status === "sent" || status === "overdue" ? (
                           <span
