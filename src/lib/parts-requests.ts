@@ -679,6 +679,66 @@ export function appendPartsRequestLines(opts: {
   return { ok: true, state: next, request: nextRequest };
 }
 
+/**
+ * Bind a free-text / unmatched line to a catalog item (after catalogize Confirm).
+ * Clears freeTextName once linked; snapshots SKU + sell price.
+ */
+export function linkPartsRequestLineToItem(opts: {
+  requestId: string;
+  lineId: string;
+  itemId: string;
+  unitPriceCents?: number;
+}): MutationResult {
+  const state = readLocal();
+  const request = state.requests.find((r) => r.id === opts.requestId);
+  if (!request) return { ok: false, reason: "Request not found" };
+  if (
+    request.status === "cancelled" ||
+    request.status === "fulfilled_on_return"
+  ) {
+    return { ok: false, reason: `Request is ${request.status}` };
+  }
+  const line = state.lines.find((l) => l.id === opts.lineId);
+  if (!line || line.requestId !== opts.requestId) {
+    return { ok: false, reason: "Line not found" };
+  }
+  if (line.status === "cancelled" || line.status === "consumed") {
+    return { ok: false, reason: `Line is ${line.status}` };
+  }
+  const inv = getInventorySnapshot();
+  const item = inv.items.find((i) => i.id === opts.itemId && i.active);
+  if (!item) return { ok: false, reason: "Inventory item not found" };
+
+  const now = nowIso();
+  const unit =
+    typeof opts.unitPriceCents === "number" && opts.unitPriceCents >= 0
+      ? Math.round(opts.unitPriceCents)
+      : item.priceCents;
+  const updatedLine: PartsRequestLine = {
+    ...line,
+    itemId: item.id,
+    freeTextName: "",
+    skuSnapshot: item.sku,
+    unitPriceCents: unit,
+    updatedAt: now,
+  };
+  const nextRequest: PartsRequest = {
+    ...request,
+    updatedAt: now,
+  };
+  const next: PartsRequestsState = {
+    ...state,
+    requests: state.requests.map((r) =>
+      r.id === nextRequest.id ? nextRequest : r,
+    ),
+    lines: state.lines.map((l) => (l.id === updatedLine.id ? updatedLine : l)),
+    updatedAt: now,
+  };
+  writeLocal(next);
+  queuePersistRemote(next, { requests: [nextRequest], lines: [updatedLine] });
+  return { ok: true, state: next, request: nextRequest };
+}
+
 export function ensureQuoteForRequest(
   request: PartsRequest,
   lines: PartsRequestLine[],
