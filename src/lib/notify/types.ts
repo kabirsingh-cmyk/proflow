@@ -4,6 +4,7 @@ export type NotifyEventKind =
   | "visit_reminder"
   | "en_route"
   | "invoice_due"
+  | "invoice_sent"
   | "portal_invite"
   | "team_invite"
   | "invoice_followup"
@@ -76,6 +77,7 @@ export const NOTIFY_EVENT_LABELS: Record<NotifyEventKind, string> = {
   visit_reminder: "Visit reminder",
   en_route: "En route / on my way",
   invoice_due: "Invoice due",
+  invoice_sent: "Invoice sent",
   portal_invite: "Portal invite",
   team_invite: "Team invite poke",
   invoice_followup: "Overdue invoice follow-up",

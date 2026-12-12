@@ -169,6 +169,80 @@ async function uninvoicedJobs(sb, org) {
   return { candidates, complete: jobs.length < ROW_CAP };
 }
 
+/**
+ * Draft/sent/overdue invoices billed well below the linked job's price →
+ * invoice.underbill_flag (Exception only — no Confirm money write).
+ */
+async function underbilledInvoices(sb, org) {
+  const since = addDays(org.today, -CONFIG.lookbackDays);
+  const { data: invoices, error } = await sb
+    .from("invoices")
+    .select("id, number, customer_id, job_id, status, line_items, tax_rate_bps")
+    .eq("organization_id", org.id)
+    .in("status", ["draft", "sent", "overdue"])
+    .not("job_id", "is", null)
+    .limit(ROW_CAP);
+  if (error) throw error;
+  if (!invoices.length) return { candidates: [], complete: true };
+
+  const jobIds = [...new Set(invoices.map((i) => i.job_id).filter(Boolean))];
+  const { data: jobs, error: jobErr } = await sb
+    .from("jobs")
+    .select("id, title, service, customer_id, price_cents, date, status")
+    .eq("organization_id", org.id)
+    .in("id", jobIds)
+    .eq("kind", "job")
+    .gte("date", since);
+  if (jobErr) throw jobErr;
+  const jobById = new Map((jobs ?? []).map((j) => [j.id, j]));
+
+  const MIN_EXPECTED_CENTS = 1000; // $10
+  const MIN_GAP_CENTS = 1000;
+  const RATIO = 0.95;
+
+  const names = await customerNames(
+    sb,
+    org.id,
+    invoices.map((i) => i.customer_id),
+  );
+  const candidates = [];
+  for (const inv of invoices) {
+    const job = jobById.get(inv.job_id);
+    if (!job) continue;
+    const expected = Number(job.price_cents) || 0;
+    if (expected < MIN_EXPECTED_CENTS) continue;
+    const billed = linesTotalCents(inv.line_items, 0); // pre-tax vs job price
+    const gap = expected - billed;
+    if (gap < MIN_GAP_CENTS) continue;
+    if (billed >= expected * RATIO) continue;
+
+    const customer = names.get(inv.customer_id) ?? "Customer";
+    const label = job.title || job.service || "Visit";
+    const number = invoiceNumber(inv.number);
+    candidates.push({
+      fingerprint: `invoice.underbill:${inv.id}`,
+      entityType: "invoice",
+      entityId: inv.id,
+      confidence: 0.75,
+      reason: `${number} for ${customer} bills ${money(billed)} vs job price ${money(expected)} on ${label} — ${money(gap)} short.`,
+      related: { invoiceId: inv.id, jobId: job.id, customerId: inv.customer_id },
+      payload: {
+        title: `Underbill ${number} — ${customer} short ${money(gap)}`,
+        invoiceId: inv.id,
+        invoiceNumber: inv.number,
+        jobId: job.id,
+        jobTitle: label,
+        customerId: inv.customer_id,
+        customerName: customer,
+        expectedCents: expected,
+        billedCents: billed,
+        gapCents: gap,
+      },
+    });
+  }
+  return { candidates, complete: invoices.length < ROW_CAP };
+}
+
 /** Sent invoices past due → invoice.followup_propose (stage 1 / 7 / 14 / 30 days) */
 async function overdueInvoices(sb, org) {
   const { data: invoices, error } = await sb
@@ -963,6 +1037,11 @@ async function lateEnRouteJobs(sb, org) {
 export const SWEEPS = {
   invoice_ready: { type: "invoice.ready_propose", skill: "invoice", run: uninvoicedJobs },
   invoice_followup: { type: "invoice.followup_propose", skill: "invoice", run: overdueInvoices },
+  invoice_underbill: {
+    type: "invoice.underbill_flag",
+    skill: "invoice",
+    run: underbilledInvoices,
+  },
   quote_followup: { type: "quote.followup_propose", skill: "quote", run: staleQuotes },
   quote_lines: { type: "quote.lines_propose", skill: "quote", run: quoteLinesFromParts },
   quote_from_assessment: {

@@ -184,17 +184,17 @@ export function BatchInvoicesPage() {
   function confirmSend() {
     if (!canSend) return;
     startTransition(() => {
-      const outcome = sendInvoiceBatch(
-        [...selectedIds],
-        customerState.customers,
-      );
-      setResults(outcome);
-      setConfirmOpen(false);
-      setSelected(new Set());
-      flash(
-        outcome.sent.length
-          ? `Sent ${outcome.sent.length} invoice${outcome.sent.length === 1 ? "" : "s"} · ${formatMoney(outcome.totalCents)}`
-          : "Nothing sent — check skipped rows.",
+      void sendInvoiceBatch([...selectedIds], customerState.customers).then(
+        (outcome) => {
+          setResults(outcome);
+          setConfirmOpen(false);
+          setSelected(new Set());
+          flash(
+            outcome.sent.length
+              ? `Sent ${outcome.sent.length} invoice${outcome.sent.length === 1 ? "" : "s"} · ${formatMoney(outcome.totalCents)}`
+              : "Nothing sent — check skipped rows.",
+          );
+        },
       );
     });
   }
