@@ -616,6 +616,7 @@ export function ensureQuoteForRequest(
         scheduleNote: "Return visit after approval",
         priceBookItemId: null,
         itemType: "material" as const,
+        optional: false,
       };
     });
 
@@ -1425,6 +1426,7 @@ export function ensurePartsDemoSeeds(): void {
           scheduleNote: "Return visit after approval",
           priceBookItemId: null,
           itemType: "material" as const,
+          optional: false,
         },
         {
           id: "svc-parts-cont",
@@ -1435,6 +1437,7 @@ export function ensurePartsDemoSeeds(): void {
           scheduleNote: "Return visit after approval",
           priceBookItemId: null,
           itemType: "material" as const,
+          optional: false,
         },
         {
           id: "svc-parts-free",
@@ -1445,6 +1448,7 @@ export function ensurePartsDemoSeeds(): void {
           scheduleNote: "Return visit after approval",
           priceBookItemId: null,
           itemType: "material" as const,
+          optional: false,
         },
       ],
       privateNotes:

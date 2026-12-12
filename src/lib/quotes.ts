@@ -56,6 +56,11 @@ export type QuoteService = {
   priceBookItemId: string | null;
   /** labor | material | other — from book or default labor. */
   itemType: "labor" | "material" | "other";
+  /**
+   * Jobber-style optional / alternate line. Customer can include or exclude
+   * on portal approve; required lines always stay.
+   */
+  optional: boolean;
 };
 
 export type QuoteActivity = {
@@ -144,6 +149,7 @@ export function emptyService(partial?: Partial<QuoteService>): QuoteService {
     scheduleNote: "",
     priceBookItemId: null,
     itemType: "labor",
+    optional: false,
     ...partial,
   };
 }
@@ -208,8 +214,41 @@ export function serviceSubtotalCents(service: QuoteService): number {
   return Math.round(qty * unit);
 }
 
-export function quoteSubtotalCents(quote: Pick<Quote, "services">): number {
-  return quote.services.reduce(
+/** Required lines only (excludes Jobber-style optionals). */
+export function quoteRequiredServices(
+  quote: Pick<Quote, "services">,
+): QuoteService[] {
+  return quote.services.filter((service) => !service.optional);
+}
+
+export function quoteOptionalServices(
+  quote: Pick<Quote, "services">,
+): QuoteService[] {
+  return quote.services.filter((service) => service.optional);
+}
+
+/**
+ * Lines that count toward a total.
+ * - `all` (default): every line (office book total / “if all options”)
+ * - `required`: base package only
+ * - selectedIds: required + checked optionals (portal approve)
+ */
+export function quoteActiveServices(
+  quote: Pick<Quote, "services">,
+  mode: "all" | "required" | ReadonlySet<string> = "all",
+): QuoteService[] {
+  if (mode === "all") return quote.services;
+  if (mode === "required") return quoteRequiredServices(quote);
+  return quote.services.filter(
+    (service) => !service.optional || mode.has(service.id),
+  );
+}
+
+export function quoteSubtotalCents(
+  quote: Pick<Quote, "services">,
+  mode: "all" | "required" | ReadonlySet<string> = "all",
+): number {
+  return quoteActiveServices(quote, mode).reduce(
     (sum, service) => sum + serviceSubtotalCents(service),
     0,
   );
@@ -217,16 +256,44 @@ export function quoteSubtotalCents(quote: Pick<Quote, "services">): number {
 
 export function quoteTaxCents(
   quote: Pick<Quote, "services" | "taxRateBps">,
+  mode: "all" | "required" | ReadonlySet<string> = "all",
 ): number {
-  const subtotal = quoteSubtotalCents(quote);
+  const subtotal = quoteSubtotalCents(quote, mode);
   const bps = Number.isFinite(quote.taxRateBps) ? quote.taxRateBps : 0;
   return Math.round((subtotal * bps) / 10000);
 }
 
 export function quoteTotalCents(
   quote: Pick<Quote, "services" | "taxRateBps">,
+  mode: "all" | "required" | ReadonlySet<string> = "all",
 ): number {
-  return quoteSubtotalCents(quote) + quoteTaxCents(quote);
+  return quoteSubtotalCents(quote, mode) + quoteTaxCents(quote, mode);
+}
+
+/** Suggest deposit cents for a % of total (rounded to nearest dollar). */
+export function depositCentsForPercent(
+  totalCents: number,
+  percent: number,
+): number {
+  if (!Number.isFinite(totalCents) || totalCents <= 0) return 0;
+  if (!Number.isFinite(percent) || percent <= 0) return 0;
+  return Math.round(((totalCents * percent) / 100) / 100) * 100;
+}
+
+/** Drop unselected optional lines when the customer approves. */
+export function applyOptionalSelections(
+  quote: Quote,
+  selectedOptionalIds: ReadonlySet<string>,
+): Quote {
+  const services = quote.services.filter(
+    (service) => !service.optional || selectedOptionalIds.has(service.id),
+  );
+  if (services.length === quote.services.length) return quote;
+  return {
+    ...quote,
+    services,
+    updatedAt: new Date().toISOString(),
+  };
 }
 
 export function statusLabel(status: QuoteStatus): string {
@@ -356,9 +423,18 @@ export const DEFAULT_QUOTES: Quote[] = [
         unitCents: 185000,
         scheduleNote: "Same trip as rebalance day 2",
       }),
+      emptyService({
+        id: "svc-nguyen-opt",
+        name: "After-hours premium (optional)",
+        description: "Weeknight starts after clinic close — skip if daytime access works.",
+        quantity: 1,
+        unitCents: 45000,
+        scheduleNote: "Optional add-on",
+        optional: true,
+      }),
     ],
     customerMessage:
-      "Happy to lock this in for the first clear week in January — deposit holds the crew.",
+      "Happy to lock this in for the first clear week in January — deposit holds the crew. After-hours premium is optional.",
     privateNotes: "Linh wants after-hours starts only around OR wing.",
     terms: seedTerms,
     validUntil: "2026-12-31",
@@ -436,6 +512,7 @@ function migrateService(raw: Record<string, unknown>): QuoteService {
     priceBookItemId:
       typeof raw.priceBookItemId === "string" ? raw.priceBookItemId : null,
     itemType,
+    optional: raw.optional === true,
   };
 }
 
@@ -633,8 +710,27 @@ export function appendActivity(quote: Quote, label: string): Quote {
 export function markQuoteSent(
   quote: Quote,
   via: QuoteSendChannel = "email",
+  opts?: { live?: boolean; to?: string | null },
 ): Quote {
   const now = new Date().toISOString();
+  const target = opts?.to?.trim();
+  const live = Boolean(opts?.live);
+  const label =
+    via === "sms"
+      ? live
+        ? target
+          ? `Sent by SMS → ${target}`
+          : "Sent by SMS"
+        : target
+          ? `SMS stub → ${target}`
+          : "Sent by SMS (stub)"
+      : live
+        ? target
+          ? `Sent by email → ${target}`
+          : "Sent by email"
+        : target
+          ? `Email stub → ${target}`
+          : "Sent by email (stub)";
   const next = appendActivity(
     {
       ...quote,
@@ -644,7 +740,7 @@ export function markQuoteSent(
       declinedAt: null,
       acceptedAt: null,
     },
-    via === "sms" ? "Sent by SMS (stub)" : "Sent by email (stub)",
+    label,
   );
   void import("@/lib/flow").then(({ flowEmitQuoteStatus }) =>
     flowEmitQuoteStatus(next, "quote.sent"),

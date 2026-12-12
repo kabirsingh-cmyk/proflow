@@ -103,7 +103,7 @@ export function QuotesList() {
           <p className="section-kicker">Pipeline</p>
           <h1 className="page-title">Quotes</h1>
           <p className="page-lede">
-            Pipeline denser than ProBase — services, tax, deposit, SMS/email
+            Pipeline denser than ProBase — services, tax, deposit, live email
             send stubs, accept/decline, convert-to-job.
           </p>
         </div>

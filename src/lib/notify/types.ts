@@ -8,6 +8,7 @@ export type NotifyEventKind =
   | "team_invite"
   | "invoice_followup"
   | "quote_followup"
+  | "quote_sent"
   | "timesheet_nudge";
 
 export type NotifyChannel = "email" | "sms";
@@ -79,6 +80,7 @@ export const NOTIFY_EVENT_LABELS: Record<NotifyEventKind, string> = {
   team_invite: "Team invite poke",
   invoice_followup: "Overdue invoice follow-up",
   quote_followup: "Quote follow-up",
+  quote_sent: "Quote sent",
   timesheet_nudge: "Timesheet nudge (tech)",
 };
 

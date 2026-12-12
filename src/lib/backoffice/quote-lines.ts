@@ -368,6 +368,7 @@ export async function confirmQuoteLinesProposal(
       scheduleNote: "",
       priceBookItemId,
       itemType,
+      optional: false,
     });
   }
 

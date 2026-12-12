@@ -38,6 +38,7 @@ const KINDS = new Set<NotifyEventKind>([
   "team_invite",
   "invoice_followup",
   "quote_followup",
+  "quote_sent",
   "timesheet_nudge",
 ]);
 
@@ -54,6 +55,7 @@ const KIND_TIER: Record<NotifyEventKind, "member" | "office"> = {
   team_invite: "office",
   invoice_followup: "office",
   quote_followup: "office",
+  quote_sent: "office",
   // Internal tech email, but sent only from Backoffice confirm (office+).
   timesheet_nudge: "office",
 };

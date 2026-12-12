@@ -294,6 +294,7 @@ export async function confirmAssessmentQuoteProposal(
       scheduleNote: "",
       priceBookItemId,
       itemType,
+      optional: false,
     });
   }
 
