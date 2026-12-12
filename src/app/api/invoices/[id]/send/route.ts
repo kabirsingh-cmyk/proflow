@@ -140,6 +140,10 @@ export async function POST(
   if (invoice.status === "void") {
     return reply(409, { ok: false, reason: "void", message: "Voided invoices can't be sent" });
   }
+  if (invoice.status === "paid") {
+    // Sending would flip it back to "sent".
+    return reply(409, { ok: false, reason: "paid", message: "This invoice is already paid" });
+  }
   if (invoice.lineItems.every((line) => !line.description.trim())) {
     return reply(400, {
       ok: false,

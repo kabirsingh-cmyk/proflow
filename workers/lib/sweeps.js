@@ -251,7 +251,7 @@ async function underbilledInvoices(sb, org) {
 async function overdueInvoices(sb, org) {
   const { data: invoices, error } = await sb
     .from("invoices")
-    .select("id, number, customer_id, job_id, due_date, line_items, tax_rate_bps")
+    .select("id, number, customer_id, job_id, due_date, line_items, tax_rate_bps, amount_paid_cents")
     .eq("organization_id", org.id)
     .in("status", ["sent", "overdue"])
     .lt("due_date", org.today)
@@ -264,13 +264,17 @@ async function overdueInvoices(sb, org) {
     const days = daysBetween(inv.due_date, org.today);
     const stage = stageFor(days, [1, 7, 14, 30]);
     const customer = names.get(inv.customer_id) ?? "Customer";
-    const total = linesTotalCents(inv.line_items, inv.tax_rate_bps);
+    // What's still owed: payments recorded against it come off the total.
+    const total = Math.max(
+      0,
+      linesTotalCents(inv.line_items, inv.tax_rate_bps) - Number(inv.amount_paid_cents ?? 0),
+    );
     return {
       fingerprint: `invoice.followup:${inv.id}:d${stage}`,
       entityType: "invoice",
       entityId: inv.id,
       confidence: 0.85,
-      reason: `Invoice ${invoiceNumber(inv.number)} to ${customer} (${money(total)}) was due ${inv.due_date} — ${days} day${days === 1 ? "" : "s"} past due.`,
+      reason: `Invoice ${invoiceNumber(inv.number)} to ${customer} (${money(total)} owed) was due ${inv.due_date} — ${days} day${days === 1 ? "" : "s"} past due.`,
       related: { invoiceId: inv.id, customerId: inv.customer_id, jobId: inv.job_id },
       payload: {
         title: `Follow up ${invoiceNumber(inv.number)} — ${customer}, ${days}d overdue`,

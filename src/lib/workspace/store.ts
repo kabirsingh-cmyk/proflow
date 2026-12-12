@@ -78,6 +78,7 @@ import {
   memberFromRow,
   memberToRow,
   noteFromRow,
+  paymentFromRow,
   noteToRow,
   quoteFromRow,
   quoteToRow,
@@ -89,6 +90,7 @@ import {
   parseMembershipRole,
   type MembershipRole,
 } from "@/lib/permissions";
+import type { InvoicePayment, InvoicePaymentInput } from "@/lib/payments";
 
 export type WorkspaceState = {
   ready: boolean;
@@ -114,6 +116,8 @@ export type WorkspaceState = {
   jobs: Job[];
   quotes: Quote[];
   invoices: Invoice[];
+  /** Payments received against invoices (office members only; RLS). */
+  payments: InvoicePayment[];
   assessments: Assessment[];
   settings: WorkspaceSettings;
   updatedAt: string | null;
@@ -139,6 +143,7 @@ const EMPTY: WorkspaceState = {
   jobs: [],
   quotes: [],
   invoices: [],
+  payments: [],
   assessments: [],
   settings: DEFAULT_SETTINGS,
   updatedAt: null,
@@ -207,6 +212,7 @@ async function loadDomain(orgId: string) {
     jobsRes,
     quotesRes,
     invoicesRes,
+    paymentsRes,
     assessmentsRes,
     orgRes,
   ] = await Promise.all([
@@ -218,6 +224,7 @@ async function loadDomain(orgId: string) {
     sb.from("jobs").select("*").eq("organization_id", orgId),
     sb.from("quotes").select("*").eq("organization_id", orgId),
     sb.from("invoices").select("*").eq("organization_id", orgId),
+    sb.from("payments").select("*").eq("organization_id", orgId),
     sb.from("assessments").select("*").eq("organization_id", orgId),
     sb.from("organizations").select("id,name,slug,settings,seeded_at").eq("id", orgId).maybeSingle(),
   ]);
@@ -231,6 +238,7 @@ async function loadDomain(orgId: string) {
     jobsRes.error ||
     quotesRes.error ||
     invoicesRes.error ||
+    paymentsRes.error ||
     assessmentsRes.error ||
     orgRes.error;
   if (firstError) throw firstError;
@@ -278,6 +286,9 @@ async function loadDomain(orgId: string) {
     ),
     invoices: (invoicesRes.data ?? []).map((row) =>
       invoiceFromRow(row as Record<string, unknown>),
+    ),
+    payments: (paymentsRes.data ?? []).map((row) =>
+      paymentFromRow(row as Record<string, unknown>),
     ),
     assessments: (assessmentsRes.data ?? []).map((row) =>
       assessmentFromRow(row as Record<string, unknown>),
@@ -571,6 +582,14 @@ function attachRealtime(orgId: string) {
         // Only move forward: ignore echoes and anything older than we hold.
         if (current && (next.version ?? 0) <= (current.version ?? 0)) return;
         putInvoiceInState(next);
+        // Payment changes always update the invoice row, so this is how other
+        // screens hear about them (payments itself isn't on realtime).
+        if (
+          (next.amountPaidCents ?? 0) > 0 ||
+          state.payments.some((payment) => payment.invoiceId === next.id)
+        ) {
+          void reloadInvoicePayments(next.id);
+        }
       },
     )
     .subscribe();
@@ -679,6 +698,7 @@ function activateLocalPreview(error: string | null = null) {
     jobs: keep ? state.jobs : DEFAULT_JOBS,
     quotes: keep ? state.quotes : DEFAULT_QUOTES,
     invoices: keep ? state.invoices : DEFAULT_INVOICES,
+    payments: keep ? state.payments : [],
     assessments: keep ? state.assessments : DEFAULT_ASSESSMENTS,
     settings: keep ? state.settings : DEFAULT_SETTINGS,
   });
@@ -897,6 +917,7 @@ export async function ensureWorkspace(
             jobs: domain.jobs,
             quotes: domain.quotes,
             invoices: domain.invoices,
+            payments: domain.payments,
             assessments: domain.assessments,
             settings: domain.settings,
           });
@@ -1011,6 +1032,7 @@ export async function ensureWorkspace(
         jobs: domain.jobs,
         quotes: domain.quotes,
         invoices: domain.invoices,
+        payments: domain.payments,
         assessments: domain.assessments,
         settings: domain.settings,
       });
@@ -1446,6 +1468,97 @@ export async function workspaceCreateInvoice(
   else invoices.unshift(saved);
   setState({ invoices }, "invoices");
   return { ok: true, invoice: saved, created: Boolean(payload.created) };
+}
+
+async function reloadInvoicePayments(invoiceId: string) {
+  const { data, error } = await client()
+    .from("payments")
+    .select("*")
+    .eq("invoice_id", invoiceId);
+  if (error) {
+    console.error("[proflow workspace]", error);
+    return;
+  }
+  setPaymentsForInvoice(
+    invoiceId,
+    (data ?? []).map((row) => paymentFromRow(row as Record<string, unknown>)),
+  );
+}
+
+function setPaymentsForInvoice(invoiceId: string, payments: InvoicePayment[]) {
+  setState(
+    {
+      payments: [
+        ...state.payments.filter((payment) => payment.invoiceId !== invoiceId),
+        ...payments,
+      ],
+    },
+    "invoices",
+  );
+}
+
+export type WorkspacePaymentResult =
+  | { ok: true; invoice: Invoice }
+  | { ok: false; reason: string };
+
+/**
+ * Record, edit or delete a payment. The database works out the invoice's
+ * paid amount and status from its payments and returns the updated invoice
+ * (its version moves on, so any older open copy can't save over it).
+ */
+async function runPaymentRpc(
+  fn: "record_invoice_payment" | "update_invoice_payment" | "delete_invoice_payment",
+  args: Record<string, unknown>,
+): Promise<WorkspacePaymentResult> {
+  if (!state.orgId) {
+    return { ok: false, reason: "Sign in to your shop to record payments" };
+  }
+  const { data, error } = await client().rpc(fn, args);
+  if (error) return { ok: false, reason: error.message || "Payment wasn't saved" };
+  const payload = data as { invoice?: Record<string, unknown> } | null;
+  if (!payload?.invoice) return { ok: false, reason: "Payment wasn't saved" };
+  const invoice = invoiceFromRow(payload.invoice);
+  const current = state.invoices.find((item) => item.id === invoice.id);
+  if (!current || (invoice.version ?? 0) > (current.version ?? 0)) {
+    putInvoiceInState(invoice);
+  }
+  await reloadInvoicePayments(invoice.id);
+  return { ok: true, invoice };
+}
+
+function paymentArgs(input: InvoicePaymentInput) {
+  return {
+    p_method: input.method,
+    p_amount_cents: input.amountCents,
+    p_received_on: input.receivedOn,
+    p_reference: input.reference,
+  };
+}
+
+export function workspaceRecordPayment(
+  invoiceId: string,
+  input: InvoicePaymentInput,
+): Promise<WorkspacePaymentResult> {
+  return runPaymentRpc("record_invoice_payment", {
+    p_invoice_id: invoiceId,
+    ...paymentArgs(input),
+  });
+}
+
+export function workspaceUpdatePayment(
+  paymentId: string,
+  input: InvoicePaymentInput,
+): Promise<WorkspacePaymentResult> {
+  return runPaymentRpc("update_invoice_payment", {
+    p_payment_id: paymentId,
+    ...paymentArgs(input),
+  });
+}
+
+export function workspaceDeletePayment(
+  paymentId: string,
+): Promise<WorkspacePaymentResult> {
+  return runPaymentRpc("delete_invoice_payment", { p_payment_id: paymentId });
 }
 
 export function workspaceDeleteInvoice(invoiceId: string) {

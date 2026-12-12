@@ -11,6 +11,7 @@ import {
   formatInvoiceNumber,
   formatMoney,
   getInvoicesSnapshot,
+  invoiceBalanceCents,
   invoiceTotalCents,
   type Invoice,
   type InvoiceStatus,
@@ -382,7 +383,7 @@ function outstandingAr(invoices: Invoice[]): { cents: number; count: number } {
     (inv) => inv.status === "sent" || inv.status === "overdue",
   );
   return {
-    cents: open.reduce((sum, inv) => sum + invoiceTotalCents(inv), 0),
+    cents: open.reduce((sum, inv) => sum + invoiceBalanceCents(inv), 0),
     count: open.length,
   };
 }

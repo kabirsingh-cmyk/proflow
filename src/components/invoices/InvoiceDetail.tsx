@@ -4,6 +4,10 @@ import Link from "next/link";
 import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { InvoiceLetterhead } from "@/components/invoices/InvoiceLetterhead";
 import {
+  canRecordPayment,
+  InvoicePaymentsPanel,
+} from "@/components/invoices/InvoicePayments";
+import {
   billingSite,
   displayName,
   getCustomersSnapshot,
@@ -21,18 +25,19 @@ import {
   formatTaxRate,
   getInvoicesSnapshot,
   getServerInvoicesSnapshot,
+  invoiceBalanceCents,
   invoiceDeliveryInfo,
+  invoicePaidCents,
+  invoiceStatusText,
   invoiceSubtotalCents,
   invoiceTaxCents,
   invoiceTotalCents,
   lineSubtotalCents,
-  markInvoicePaid,
   markInvoiceVoid,
   statusLabel,
   subscribeInvoices,
   upsertInvoice,
   type InvoiceSendChannel,
-  type PaymentMethod,
 } from "@/lib/invoices";
 import {
   getNotifySentLog,
@@ -40,11 +45,6 @@ import {
   subscribeNotifySentLog,
 } from "@/lib/notify";
 import { useNotifyProviderStatus } from "@/lib/notify/status-client";
-import {
-  paymentMethodLabel,
-  portalPaymentRails,
-  portalUsualPaymentMethod,
-} from "@/lib/portal";
 import {
   formatDayHeading,
   formatTime,
@@ -125,24 +125,12 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
   const toastTimerRef = useRef<number | null>(null);
   const [isPending, startTransition] = useTransition();
   const [payOpen, setPayOpen] = useState(false);
-  const [payMethodOverride, setPayMethodOverride] =
-    useState<PaymentMethod | null>(null);
   const { resendReady, status: notifyStatus } = useNotifyProviderStatus();
   const sentLog = useSyncExternalStore(
     subscribeNotifySentLog,
     getNotifySentLog,
     getServerNotifySentLog,
   );
-  const rails = useMemo(() => portalPaymentRails(settings), [settings]);
-  const customerUsual = useMemo(() => {
-    if (!invoice) return null;
-    return portalUsualPaymentMethod(
-      invoiceState.invoices.filter(
-        (item) => item.customerId === invoice.customerId,
-      ),
-    );
-  }, [invoice, invoiceState.invoices]);
-  const payMethod = payMethodOverride ?? customerUsual ?? "cash";
 
   if (!invoice) {
     return (
@@ -163,6 +151,9 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
   const subtotal = invoiceSubtotalCents(currentInvoice);
   const tax = invoiceTaxCents(currentInvoice);
   const total = invoiceTotalCents(currentInvoice);
+  const paidCents = invoicePaidCents(currentInvoice);
+  const balance = invoiceBalanceCents(currentInvoice);
+  const hasPayments = paidCents > 0;
   const delivery = invoiceDeliveryInfo(customer);
   const preferred: InvoiceSendChannel =
     customer?.deliveryPreference === "email" ? "email" : "sms";
@@ -200,7 +191,7 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
     });
   }
 
-  function runAction(action: "paid" | "void" | "pdf", method?: PaymentMethod) {
+  function runAction(action: "void" | "pdf") {
     if (action === "pdf") {
       flash("Opening print / PDF with your business letterhead…");
       window.setTimeout(() => window.print(), 120);
@@ -208,17 +199,8 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
     }
 
     startTransition(() => {
-      let next = currentInvoice;
-      if (action === "paid") {
-        const rail = method ?? payMethod;
-        next = markInvoicePaid(currentInvoice, { method: rail });
-        setPayOpen(false);
-        flash(`Marked paid · mock ${paymentMethodLabel(rail)}`);
-      } else {
-        next = markInvoiceVoid(currentInvoice);
-        flash("Invoice voided");
-      }
-      upsertInvoice(next);
+      upsertInvoice(markInvoiceVoid(currentInvoice));
+      flash("Invoice voided");
     });
   }
 
@@ -240,7 +222,7 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
           <h1 className="page-title customer-title">
             {formatInvoiceNumber(invoice.number)}{" "}
             <span className={`status-badge status-invoice-${status}`}>
-              {statusLabel(status)}
+              {invoiceStatusText(currentInvoice, status)}
             </span>
             {status === "draft" || status === "sent" || status === "overdue" ? (
               <span
@@ -275,7 +257,7 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
               Batch send
             </Link>
           ) : null}
-          {status !== "paid" && status !== "void" ? (
+          {status !== "paid" && status !== "void" && !hasPayments ? (
             <Link href={`/invoices/${invoice.id}/edit`} className="btn btn-ghost">
               Edit
             </Link>
@@ -324,7 +306,7 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
               </button>
             </div>
           ) : null}
-          {status === "sent" || status === "overdue" ? (
+          {canRecordPayment(currentInvoice) ? (
             <button
               type="button"
               className="btn btn-primary"
@@ -332,7 +314,7 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
               onClick={() => setPayOpen((open) => !open)}
               aria-expanded={payOpen}
             >
-              Mark paid
+              Record payment
             </button>
           ) : null}
           <button
@@ -345,65 +327,12 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
         </div>
       </section>
 
-      {payOpen && (status === "sent" || status === "overdue") ? (
-        <section
-          className="panel settings-panel invoice-pay-rails no-print"
-          aria-label="Record mock payment"
-        >
-          <div className="panel-head">
-            <div>
-              <h2>Record payment</h2>
-              <p>
-                Pick a rail — same mock ledger as the customer portal. No live
-                processor is called.
-              </p>
-            </div>
-          </div>
-          <div className="portal-rails is-grid" role="radiogroup" aria-label="Payment method">
-            {rails.map((rail) => {
-              const isUsual = customerUsual === rail.id;
-              return (
-                <button
-                  key={rail.id}
-                  type="button"
-                  className={`portal-rail${payMethod === rail.id ? " is-selected" : ""}`}
-                  onClick={() => setPayMethodOverride(rail.id)}
-                  aria-pressed={payMethod === rail.id}
-                >
-                  <strong>
-                    {rail.label}
-                    {isUsual ? (
-                      <span className="portal-rail-usual">Usual</span>
-                    ) : rail.connected ? (
-                      <span className="portal-rail-usual">Enabled</span>
-                    ) : (
-                      <span className="portal-rail-usual is-muted">Stub</span>
-                    )}
-                  </strong>
-                  <span>{rail.hint}</span>
-                </button>
-              );
-            })}
-          </div>
-          <div className="hero-actions">
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={isPending}
-              onClick={() => runAction("paid", payMethod)}
-            >
-              Confirm paid · {paymentMethodLabel(payMethod)}
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => setPayOpen(false)}
-            >
-              Cancel
-            </button>
-          </div>
-        </section>
-      ) : null}
+      <InvoicePaymentsPanel
+        invoice={currentInvoice}
+        formOpen={payOpen}
+        onFormOpenChange={setPayOpen}
+        onFlash={flash}
+      />
 
       <section className="summary-grid summary-grid-dense invoice-meta-grid no-print">
         <div className="panel settings-panel">
@@ -514,6 +443,18 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
               <dt>Total</dt>
               <dd>{formatMoney(total)}</dd>
             </div>
+            {hasPayments ? (
+              <>
+                <div>
+                  <dt>Paid</dt>
+                  <dd>−{formatMoney(paidCents)}</dd>
+                </div>
+                <div className="invoice-totals-grand">
+                  <dt>Balance due</dt>
+                  <dd>{formatMoney(balance)}</dd>
+                </div>
+              </>
+            ) : null}
           </dl>
 
           {invoice.memo.trim() ? (
@@ -705,11 +646,13 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                 <dd>
                   {invoice.paidAt
                     ? formatActivityAt(invoice.paidAt)
-                    : "Unpaid"}
+                    : hasPayments
+                      ? `${formatMoney(paidCents)} of ${formatMoney(total)} · ${formatMoney(balance)} still owed`
+                      : "Unpaid"}
                 </dd>
               </div>
             </dl>
-            {status !== "void" && status !== "paid" ? (
+            {status !== "void" && status !== "paid" && !hasPayments ? (
               <div className="panel-actions" style={{ marginTop: "1rem" }}>
                 <button
                   type="button"

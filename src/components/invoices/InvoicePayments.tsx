@@ -1,0 +1,294 @@
+"use client";
+
+import { useState, useSyncExternalStore } from "react";
+import {
+  formatInvoiceDate,
+  formatMoney,
+  invoiceBalanceCents,
+  invoicePaidCents,
+  invoiceTotalCents,
+  moneyInputValue,
+  parseMoneyInput,
+  todayIsoDate,
+  type Invoice,
+} from "@/lib/invoices";
+import {
+  INVOICE_PAYMENT_METHODS,
+  invoicePaymentMethodLabel,
+  type InvoicePayment,
+  type InvoicePaymentInput,
+  type InvoicePaymentMethod,
+} from "@/lib/payments";
+import {
+  getWorkspaceState,
+  subscribeWorkspace,
+  workspaceDeletePayment,
+  workspaceRecordPayment,
+  workspaceUpdatePayment,
+} from "@/lib/workspace/store";
+
+/** Invoices the office can take payments on (QuickBooks imports are paid in QBO). */
+export function canRecordPayment(invoice: Invoice): boolean {
+  return (
+    invoice.status !== "void" &&
+    !invoice.id.startsWith("qb-inv-") &&
+    invoiceBalanceCents(invoice) > 0
+  );
+}
+
+type FormState = {
+  method: InvoicePaymentMethod;
+  amount: string;
+  receivedOn: string;
+  reference: string;
+};
+
+function PaymentForm({
+  initial,
+  submitLabel,
+  maxCents,
+  onSubmit,
+  onCancel,
+}: {
+  initial: FormState;
+  submitLabel: string;
+  maxCents: number;
+  onSubmit: (input: InvoicePaymentInput) => Promise<string | null>;
+  onCancel: () => void;
+}) {
+  const [form, setForm] = useState<FormState>(initial);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const amountCents = parseMoneyInput(form.amount);
+    if (amountCents <= 0) return setError("Enter an amount above zero");
+    if (amountCents > maxCents) {
+      return setError(`That's more than the ${formatMoney(maxCents)} still owed`);
+    }
+    if (!form.receivedOn) return setError("Enter the date the payment was received");
+    setSaving(true);
+    setError(null);
+    const problem = await onSubmit({
+      method: form.method,
+      amountCents,
+      receivedOn: form.receivedOn,
+      reference: form.reference.trim(),
+    });
+    setSaving(false);
+    if (problem) setError(problem);
+  }
+
+  return (
+    <form className="invoice-payment-form" onSubmit={submit}>
+      <div className="form-grid-2">
+        <label className="field">
+          <span className="field-label">Method</span>
+          <select
+            className="field-control"
+            value={form.method}
+            onChange={(e) =>
+              setForm({ ...form, method: e.target.value as InvoicePaymentMethod })
+            }
+          >
+            {INVOICE_PAYMENT_METHODS.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span className="field-label">Amount</span>
+          <input
+            className="field-control"
+            inputMode="decimal"
+            value={form.amount}
+            onChange={(e) => setForm({ ...form, amount: e.target.value })}
+            placeholder="0.00"
+          />
+        </label>
+        <label className="field">
+          <span className="field-label">Received</span>
+          <input
+            className="field-control"
+            type="date"
+            value={form.receivedOn}
+            onChange={(e) => setForm({ ...form, receivedOn: e.target.value })}
+          />
+        </label>
+        <label className="field">
+          <span className="field-label">
+            {form.method === "check" ? "Check number" : "Reference"}
+          </span>
+          <input
+            className="field-control"
+            value={form.reference}
+            onChange={(e) => setForm({ ...form, reference: e.target.value })}
+            placeholder={form.method === "check" ? "e.g. 1042" : "Optional"}
+          />
+        </label>
+      </div>
+      {error ? <p className="form-error">{error}</p> : null}
+      <div className="hero-actions">
+        <button type="submit" className="btn btn-primary" disabled={saving}>
+          {saving ? "Saving…" : submitLabel}
+        </button>
+        <button type="button" className="btn btn-ghost" onClick={onCancel} disabled={saving}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function formFor(payment: InvoicePayment): FormState {
+  return {
+    method: payment.method,
+    amount: moneyInputValue(payment.amountCents),
+    receivedOn: payment.receivedOn,
+    reference: payment.reference,
+  };
+}
+
+/**
+ * Payments received against an invoice: the list (edit / delete) and the
+ * record-payment form. Renders nothing when there are no payments and the
+ * form is closed.
+ */
+export function InvoicePaymentsPanel({
+  invoice,
+  formOpen,
+  onFormOpenChange,
+  onFlash,
+}: {
+  invoice: Invoice;
+  formOpen: boolean;
+  onFormOpenChange: (open: boolean) => void;
+  onFlash: (message: string) => void;
+}) {
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getWorkspaceState,
+  );
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const payments = workspace.payments
+    .filter((payment) => payment.invoiceId === invoice.id)
+    .sort(
+      (a, b) =>
+        a.receivedOn.localeCompare(b.receivedOn) || a.createdAt.localeCompare(b.createdAt),
+    );
+  if (payments.length === 0 && !formOpen) return null;
+
+  const total = invoiceTotalCents(invoice);
+  const paid = invoicePaidCents(invoice);
+  const balance = invoiceBalanceCents(invoice);
+
+  async function remove(payment: InvoicePayment) {
+    const summary = `${invoicePaymentMethodLabel(payment.method)} ${formatMoney(payment.amountCents)}`;
+    if (!window.confirm(`Delete this payment (${summary})? The invoice balance goes back up.`)) {
+      return;
+    }
+    setBusyId(payment.id);
+    const result = await workspaceDeletePayment(payment.id);
+    setBusyId(null);
+    onFlash(result.ok ? `Payment deleted · ${summary}` : result.reason);
+  }
+
+  return (
+    <section className="panel settings-panel no-print" aria-label="Payments">
+      <div className="panel-head">
+        <div>
+          <h2>Payments</h2>
+          <p>
+            {formatMoney(paid)} paid of {formatMoney(total)}
+            {balance > 0 ? ` · ${formatMoney(balance)} still owed` : " · paid in full"}
+          </p>
+        </div>
+      </div>
+
+      {payments.length > 0 ? (
+        <ul className="quote-activity-list">
+          {payments.map((payment) =>
+            editingId === payment.id ? (
+              <li key={payment.id}>
+                <PaymentForm
+                  initial={formFor(payment)}
+                  submitLabel="Save payment"
+                  maxCents={balance + payment.amountCents}
+                  onCancel={() => setEditingId(null)}
+                  onSubmit={async (input) => {
+                    const result = await workspaceUpdatePayment(payment.id, input);
+                    if (!result.ok) return result.reason;
+                    setEditingId(null);
+                    onFlash("Payment updated");
+                    return null;
+                  }}
+                />
+              </li>
+            ) : (
+              <li key={payment.id}>
+                <strong>
+                  {invoicePaymentMethodLabel(payment.method)}
+                  {payment.reference ? ` ${payment.reference}` : ""} ·{" "}
+                  {formatMoney(payment.amountCents)}
+                </strong>
+                <span>
+                  Received {formatInvoiceDate(payment.receivedOn)}
+                  {payment.receivedOn > todayIsoDate() ? " (future date)" : ""}
+                </span>
+                <span className="hero-actions">
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    disabled={busyId != null}
+                    onClick={() => setEditingId(payment.id)}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger-ghost"
+                    disabled={busyId != null}
+                    onClick={() => void remove(payment)}
+                  >
+                    {busyId === payment.id ? "Deleting…" : "Delete"}
+                  </button>
+                </span>
+              </li>
+            ),
+          )}
+        </ul>
+      ) : null}
+
+      {formOpen && canRecordPayment(invoice) ? (
+        <PaymentForm
+          initial={{
+            method: "check",
+            amount: moneyInputValue(balance),
+            receivedOn: todayIsoDate(),
+            reference: "",
+          }}
+          submitLabel="Record payment"
+          maxCents={balance}
+          onCancel={() => onFormOpenChange(false)}
+          onSubmit={async (input) => {
+            const result = await workspaceRecordPayment(invoice.id, input);
+            if (!result.ok) return result.reason;
+            onFormOpenChange(false);
+            onFlash(
+              result.invoice.status === "paid"
+                ? "Payment recorded · invoice paid in full"
+                : `Payment recorded · ${formatMoney(invoiceBalanceCents(result.invoice))} still owed`,
+            );
+            return null;
+          }}
+        />
+      ) : null}
+    </section>
+  );
+}

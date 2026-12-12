@@ -84,6 +84,11 @@ export type Invoice = {
   createdAt: string;
   updatedAt: string;
   /**
+   * Sum of payments recorded against this invoice (cents). Set by the
+   * database from the payments table — the app never writes it.
+   */
+  amountPaidCents?: number;
+  /**
    * Database row version (bumped on every update). Saves only apply if the
    * row is still at this version. Absent on invoices built in the browser.
    */
@@ -164,6 +169,31 @@ export function invoiceTotalCents(
   invoice: Pick<Invoice, "lineItems" | "taxRateBps">,
 ): number {
   return invoiceSubtotalCents(invoice) + invoiceTaxCents(invoice);
+}
+
+/** Payments recorded against the invoice so far (cents). */
+export function invoicePaidCents(invoice: Pick<Invoice, "amountPaidCents">): number {
+  return invoice.amountPaidCents ?? 0;
+}
+
+/**
+ * What's still owed. Paid invoices owe nothing — including ones marked paid
+ * without payment rows (QuickBooks imports, older mock pays) — and so do void.
+ */
+export function invoiceBalanceCents(invoice: Invoice): number {
+  if (invoice.status === "paid" || invoice.status === "void") return 0;
+  return Math.max(0, invoiceTotalCents(invoice) - invoicePaidCents(invoice));
+}
+
+/** Some, but not all, of the invoice has been paid. */
+export function isPartiallyPaid(invoice: Invoice): boolean {
+  return invoiceBalanceCents(invoice) > 0 && invoicePaidCents(invoice) > 0;
+}
+
+/** Status label with "Partially paid" for part-paid sent invoices. */
+export function invoiceStatusText(invoice: Invoice, status: InvoiceStatus): string {
+  if (status === "sent" && isPartiallyPaid(invoice)) return "Partially paid";
+  return statusLabel(status);
 }
 
 export function formatMoney(cents: number): string {
@@ -664,7 +694,7 @@ function syncCustomerUnpaid(invoices: Invoice[]) {
     if (status === "sent" || status === "overdue") {
       unpaidByCustomer.set(
         invoice.customerId,
-        (unpaidByCustomer.get(invoice.customerId) ?? 0) + invoiceTotalCents(invoice),
+        (unpaidByCustomer.get(invoice.customerId) ?? 0) + invoiceBalanceCents(invoice),
       );
     }
   }
@@ -1503,14 +1533,15 @@ export function arSummary(invoices: Invoice[], today = todayIsoDate()) {
 
   for (const invoice of invoices) {
     const status = effectiveStatus(invoice, today);
-    const total = invoiceTotalCents(invoice);
+    const balance = invoiceBalanceCents(invoice);
     if (status === "draft") draftCount += 1;
-    if (status === "sent") unpaidCents += total;
+    if (status === "sent") unpaidCents += balance;
     if (status === "overdue") {
-      unpaidCents += total;
-      overdueCents += total;
+      unpaidCents += balance;
+      overdueCents += balance;
     }
-    if (status === "paid") paidCents += total;
+    if (status === "paid") paidCents += invoiceTotalCents(invoice);
+    else if (status !== "void") paidCents += invoicePaidCents(invoice);
   }
 
   return { unpaidCents, overdueCents, paidCents, draftCount };
@@ -1548,7 +1579,7 @@ export function arAgingSummary(
   for (const invoice of invoices) {
     const status = effectiveStatus(invoice, today);
     if (status !== "sent" && status !== "overdue") continue;
-    const total = invoiceTotalCents(invoice);
+    const total = invoiceBalanceCents(invoice);
     const daysPast = isoDateDiffDays(invoice.dueDate, today);
     let key: ArAgingBucket["id"] = "current";
     if (daysPast >= 61) key = "d61_plus";
