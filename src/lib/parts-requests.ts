@@ -576,6 +576,109 @@ export function createPartsRequest(opts: {
   return { ok: true, state: next, request };
 }
 
+/**
+ * Append catalog lines to a draft / open parts request, or create a draft
+ * when the WO has none. Never duplicates an existing non-cancelled itemId.
+ * Does not auto-submit — office still reviews the request.
+ */
+export function appendPartsRequestLines(opts: {
+  jobId: string;
+  lines: DraftLineInput[];
+  problemNotes?: string;
+  requestedByName?: string;
+  requestedByRole?: "tech" | "office";
+}): MutationResult {
+  const job = getJob(opts.jobId);
+  if (!job) return { ok: false, reason: "Job not found" };
+  if (job.kind !== "job") {
+    return { ok: false, reason: "Parts requests only on service jobs" };
+  }
+  const inputs = opts.lines.filter((l) => l.itemId || (l.freeTextName || "").trim());
+  if (!inputs.length) return { ok: false, reason: "Add at least one part line" };
+
+  const state = readLocal();
+  const existing = requestForJob(state, opts.jobId);
+  if (!existing) {
+    return createPartsRequest({
+      jobId: opts.jobId,
+      problemNotes:
+        (opts.problemNotes || "").trim() ||
+        "Backoffice Agent part picks — review before submit",
+      lines: inputs,
+      requestedByName: opts.requestedByName || "Office (Backoffice Agent)",
+      requestedByRole: opts.requestedByRole || "office",
+      submit: false,
+    });
+  }
+  if (
+    existing.status === "ready" ||
+    existing.status === "fulfilled_on_return" ||
+    existing.status === "cancelled"
+  ) {
+    return {
+      ok: false,
+      reason: `Parts request is ${existing.status} — cannot append lines`,
+    };
+  }
+
+  const inv = getInventorySnapshot();
+  const now = nowIso();
+  const current = linesForRequest(state, existing.id);
+  const have = new Set(
+    current.filter((l) => l.status !== "cancelled" && l.itemId).map((l) => l.itemId!),
+  );
+  const maxSort = current.reduce((m, l) => Math.max(m, l.sortOrder), -1);
+  const added: PartsRequestLine[] = [];
+  let sort = maxSort + 1;
+  for (const input of inputs) {
+    if (input.itemId && have.has(input.itemId)) continue;
+    const item = input.itemId
+      ? inv.items.find((i) => i.id === input.itemId)
+      : undefined;
+    const freeText = (input.freeTextName || "").trim();
+    if (!item && !freeText) continue;
+    if (item) have.add(item.id);
+    added.push({
+      id: createPartsLineId(),
+      requestId: existing.id,
+      itemId: item?.id ?? null,
+      freeTextName: item ? "" : freeText,
+      skuSnapshot: item?.sku ?? "",
+      qty: Math.max(1, input.qty || 1),
+      unitPriceCents: item?.priceCents ?? 0,
+      status: "needed",
+      fulfillMode: "none",
+      partnerName: "",
+      partnerOrderNote: "",
+      stagedLocationId: null,
+      sortOrder: sort++,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+  if (!added.length) {
+    return { ok: false, reason: "Suggested parts are already on the request" };
+  }
+
+  const notes = (opts.problemNotes || "").trim();
+  const nextRequest: PartsRequest = {
+    ...existing,
+    problemNotes: notes && !existing.problemNotes ? notes : existing.problemNotes,
+    updatedAt: now,
+  };
+  const next: PartsRequestsState = {
+    ...state,
+    requests: state.requests.map((r) =>
+      r.id === nextRequest.id ? nextRequest : r,
+    ),
+    lines: [...state.lines, ...added],
+    updatedAt: now,
+  };
+  writeLocal(next);
+  queuePersistRemote(next, { requests: [nextRequest], lines: added });
+  return { ok: true, state: next, request: nextRequest };
+}
+
 export function ensureQuoteForRequest(
   request: PartsRequest,
   lines: PartsRequestLine[],

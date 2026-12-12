@@ -49,6 +49,60 @@ export type PartsTransferPayload = {
   truckQty: number;
 };
 
+/** Draft PO / reorder hint — Confirm creates draft only (never vendor send). */
+export type PartsPoHintPayload = {
+  title: string;
+  itemId: string;
+  sku: string;
+  itemName: string;
+  qty: number;
+  onHand: number;
+  reorderAt: number;
+  supplierId: string | null;
+  supplierName: string;
+  locationId: string;
+  unitCostCents: number;
+  supplierSku: string;
+};
+
+export type PartsJobPickLine = {
+  itemId: string;
+  sku: string;
+  itemName: string;
+  qty: number;
+  reason: string;
+};
+
+/** Attach suggested catalog parts to a job's parts request (draft / append). */
+export type PartsJobPickPayload = {
+  title: string;
+  jobId: string;
+  jobTitle: string;
+  customerId: string;
+  customerName: string;
+  scheduledDate: string;
+  /** Hash of job text + pick line ids — resubmit when notes change. */
+  contentRevision: string;
+  lines: PartsJobPickLine[];
+  problemNotes: string;
+};
+
+/**
+ * Parts are ready + quote approved → unlock return-visit readiness on the WO.
+ * Confirm recomputes ready + sets work_order_phase to parts_ready.
+ */
+export type PartsReturnVisitUnlockPayload = {
+  title: string;
+  jobId: string;
+  jobTitle: string;
+  customerId: string;
+  customerName: string;
+  partsRequestId: string;
+  quoteId: string;
+  quoteNumber: number | null;
+  requestStatusAtPropose: string;
+};
+
 /** One new line to append on confirm (never duplicates auto-drafted parts). */
 export type QuoteLinesAdd = {
   name: string;
