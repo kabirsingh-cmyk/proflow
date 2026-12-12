@@ -46,6 +46,10 @@ type QbInvoiceLine = {
     Qty?: number;
     UnitPrice?: number;
   };
+  /** Bundle: its own sales lines sit under GroupLineDetail.Line. */
+  GroupLineDetail?: {
+    Line?: QbInvoiceLine[];
+  };
 };
 
 type QbInvoice = {
@@ -60,6 +64,7 @@ type QbInvoice = {
   PrivateNote?: string;
   CustomerMemo?: { value?: string };
   Line?: QbInvoiceLine[];
+  TxnTaxDetail?: { TotalTax?: number };
   MetaData?: { CreateTime?: string; LastUpdatedTime?: string };
 };
 
@@ -176,43 +181,83 @@ function mapInvoiceStatus(raw: QbInvoice): InvoiceStatus {
   return "draft";
 }
 
+/**
+ * QBO's `Line` array mixes real items with summary rows. Only sales lines
+ * (flattened out of bundles) and discounts are line items; SubTotalLineDetail
+ * is a summary of the others and importing it doubled every invoice.
+ */
 function mapLines(raw: QbInvoice): InvoiceLineItem[] {
-  const lines = (raw.Line || []).filter(
-    (line) => line.DetailType === "SalesItemLineDetail" || line.Amount,
-  );
-  const mapped: InvoiceLineItem[] = lines
-    .map((line) => {
-      const qty = Number(line.SalesItemLineDetail?.Qty ?? 1) || 1;
-      const unit =
-        line.SalesItemLineDetail?.UnitPrice != null
-          ? moneyToCents(line.SalesItemLineDetail.UnitPrice)
-          : Math.round(moneyToCents(line.Amount) / qty);
-      const description =
-        line.Description?.trim() ||
-        (raw.CustomerRef?.name
-          ? `QuickBooks line for ${raw.CustomerRef.name}`
-          : "QuickBooks line");
-      return {
-        id: line.Id ? `qb-line-${raw.Id}-${line.Id}` : createLineId(),
-        description,
-        quantity: qty,
-        unitCents: unit,
-      };
-    })
-    .filter((line) => line.description || line.unitCents);
+  const fallbackName = raw.CustomerRef?.name
+    ? `QuickBooks line for ${raw.CustomerRef.name}`
+    : "QuickBooks line";
 
-  if (mapped.length === 0) {
-    return [
-      {
-        id: createLineId(),
-        description: "QuickBooks invoice total",
-        quantity: 1,
-        unitCents: moneyToCents(raw.TotalAmt),
-      },
-    ];
+  const sales = (raw.Line || []).flatMap((line) =>
+    line.DetailType === "GroupLineDetail"
+      ? (line.GroupLineDetail?.Line || []).filter(
+          (inner) => inner.DetailType === "SalesItemLineDetail",
+        )
+      : line.DetailType === "SalesItemLineDetail"
+        ? [line]
+        : [],
+  );
+
+  const mapped: InvoiceLineItem[] = sales.map((line) => {
+    const qty = Number(line.SalesItemLineDetail?.Qty ?? 1) || 1;
+    const unit =
+      line.SalesItemLineDetail?.UnitPrice != null
+        ? moneyToCents(line.SalesItemLineDetail.UnitPrice)
+        : Math.round(moneyToCents(line.Amount) / qty);
+    return {
+      id: line.Id ? `qb-line-${raw.Id}-${line.Id}` : createLineId(),
+      description: line.Description?.trim() || fallbackName,
+      quantity: qty,
+      unitCents: unit,
+    };
+  });
+
+  for (const line of raw.Line || []) {
+    if (line.DetailType !== "DiscountLineDetail") continue;
+    const cents = moneyToCents(line.Amount);
+    if (!cents) continue;
+    mapped.push({
+      id: line.Id ? `qb-line-${raw.Id}-${line.Id}` : createLineId(),
+      description: line.Description?.trim() || "Discount",
+      quantity: 1,
+      unitCents: -Math.abs(cents),
+    });
+  }
+
+  // Whatever the lines add up to, the invoice must equal QBO's pre-tax
+  // amount (TotalAmt includes tax). Shipping or unknown line types land here.
+  const preTax =
+    moneyToCents(raw.TotalAmt) - moneyToCents(raw.TxnTaxDetail?.TotalTax);
+  const sum = mapped.reduce(
+    (total, line) => total + Math.round(line.quantity * line.unitCents),
+    0,
+  );
+  if (preTax !== sum) {
+    mapped.push({
+      id: `qb-line-${raw.Id}-adjustment`,
+      description: mapped.length
+        ? "QuickBooks adjustment"
+        : "QuickBooks invoice total",
+      quantity: 1,
+      unitCents: preTax - sum,
+    });
   }
 
   return mapped;
+}
+
+/** Effective rate that reproduces QBO's tax on our subtotal (to the cent where bps allows). */
+function mapTaxRateBps(raw: QbInvoice, lines: InvoiceLineItem[]): number {
+  const tax = moneyToCents(raw.TxnTaxDetail?.TotalTax);
+  const subtotal = lines.reduce(
+    (total, line) => total + Math.round(line.quantity * line.unitCents),
+    0,
+  );
+  if (tax <= 0 || subtotal <= 0) return 0;
+  return Math.round((tax / subtotal) * 10000);
 }
 
 export function mapQbInvoice(raw: QbInvoice): Invoice | null {
@@ -230,6 +275,7 @@ export function mapQbInvoice(raw: QbInvoice): Invoice | null {
   const updatedAt = raw.MetaData?.LastUpdatedTime || createdAt;
   const issueDate = (raw.TxnDate || createdAt.slice(0, 10)).slice(0, 10);
   const dueDate = (raw.DueDate || issueDate).slice(0, 10);
+  const lineItems = mapLines(raw);
 
   return {
     id: `qb-inv-${qbId}`,
@@ -240,8 +286,8 @@ export function mapQbInvoice(raw: QbInvoice): Invoice | null {
     status,
     issueDate,
     dueDate,
-    lineItems: mapLines(raw),
-    taxRateBps: 875,
+    lineItems,
+    taxRateBps: mapTaxRateBps(raw, lineItems),
     notes: raw.PrivateNote || "",
     memo: raw.CustomerMemo?.value || "",
     sentAt: status === "draft" ? null : createdAt,
