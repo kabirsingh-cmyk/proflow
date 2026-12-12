@@ -36,7 +36,7 @@ const KIND_TO_SWEEPS = {
   "quote.accepted": ["quote_followup", "parts_return_visit_unlock"],
   "quote.declined": ["quote_followup"],
   "quote.voided": ["quote_followup"],
-  "quote.created": ["quote_lines"],
+  "quote.created": ["quote_lines", "parts_catalogize"],
   "assessment.created": ["quote_from_assessment"],
   "assessment.booked": ["quote_from_assessment"],
   "job.en_route": ["en_route_notify"],

@@ -1436,6 +1436,199 @@ async function returnVisitUnlocks(sb, org) {
   };
 }
 
+function hashCatalogizeRev(freeText, qty) {
+  const blob = `${String(freeText || "").trim()}|${qty}`;
+  let hash = 0;
+  for (let i = 0; i < blob.length; i++) hash = (hash * 31 + blob.charCodeAt(i)) | 0;
+  return `r${(hash >>> 0).toString(36)}`;
+}
+
+function proposeSku(freeText, existingSkus) {
+  let base = String(freeText || "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32);
+  if (!base) base = "PART";
+  if (!existingSkus.has(base.toLowerCase())) return base;
+  for (let n = 2; n < 100; n++) {
+    const candidate = `${base.slice(0, 28)}-${n}`;
+    if (!existingSkus.has(candidate.toLowerCase())) return candidate;
+  }
+  return `${base}-X`;
+}
+
+/**
+ * Free-text unmatched parts lines → parts.catalogize_propose.
+ * Confirm creates SKU + prices quote + partner/PO stub (office sets sell first).
+ */
+async function unmatchedCatalogize(sb, org) {
+  const { data: requests, error } = await sb
+    .from("parts_requests")
+    .select("id, job_id, status, quote_id")
+    .eq("organization_id", org.id)
+    .in("status", ["submitted", "in_shop", "ready"])
+    .limit(ROW_CAP);
+  if (error) throw error;
+  if (!requests.length) return { candidates: [], complete: true };
+
+  const requestIds = requests.map((r) => r.id);
+  const { data: lines, error: lErr } = await sb
+    .from("parts_request_lines")
+    .select("id, request_id, item_id, free_text_name, qty, status")
+    .in("request_id", requestIds)
+    .is("item_id", null)
+    .neq("free_text_name", "")
+    .limit(ROW_CAP);
+  if (lErr) throw lErr;
+  if (!lines?.length) return { candidates: [], complete: true };
+
+  const { data: catalog, error: cErr } = await sb
+    .from("inventory_items")
+    .select("id, sku, name, active")
+    .eq("organization_id", org.id)
+    .eq("active", true)
+    .limit(ROW_CAP);
+  if (cErr) throw cErr;
+  const existingSkus = new Set(
+    (catalog ?? []).map((i) => String(i.sku || "").trim().toLowerCase()).filter(Boolean),
+  );
+  const existingNames = new Set(
+    (catalog ?? []).map((i) => String(i.name || "").trim().toLowerCase()).filter(Boolean),
+  );
+
+  const { data: locs, error: locErr } = await sb
+    .from("inventory_locations")
+    .select("id")
+    .eq("organization_id", org.id)
+    .eq("location_type", "warehouse")
+    .eq("active", true)
+    .limit(1);
+  if (locErr) throw locErr;
+  const warehouseId = locs?.[0]?.id || null;
+
+  const { data: jobs, error: jErr } = await sb
+    .from("jobs")
+    .select("id, title, service, customer_id, kind")
+    .eq("organization_id", org.id)
+    .in(
+      "id",
+      requests.map((r) => r.job_id),
+    )
+    .limit(ROW_CAP);
+  if (jErr) throw jErr;
+  const jobById = new Map((jobs ?? []).map((j) => [j.id, j]));
+  const names = await customerNames(
+    sb,
+    org.id,
+    (jobs ?? []).map((j) => j.customer_id),
+  );
+
+  const quoteIds = [
+    ...new Set(requests.map((r) => r.quote_id).filter(Boolean)),
+  ];
+  const quoteById = new Map();
+  if (quoteIds.length) {
+    const { data: quotes, error: qErr } = await sb
+      .from("quotes")
+      .select("id, status, services, updated_at")
+      .eq("organization_id", org.id)
+      .in("id", quoteIds)
+      .limit(ROW_CAP);
+    if (qErr) throw qErr;
+    for (const q of quotes ?? []) quoteById.set(q.id, q);
+  }
+
+  const requestById = new Map(requests.map((r) => [r.id, r]));
+  const candidates = [];
+  for (const line of lines) {
+    if (line.status === "cancelled" || line.status === "consumed") continue;
+    const freeText = String(line.free_text_name || "").trim();
+    if (!freeText) continue;
+    const lower = freeText.toLowerCase();
+    if (existingSkus.has(lower) || existingNames.has(lower)) continue;
+
+    const request = requestById.get(line.request_id);
+    if (!request) continue;
+    const job = jobById.get(request.job_id);
+    if (!job || job.kind !== "job") continue;
+
+    const qty = Math.max(1, Number(line.qty) || 1);
+    const contentRevision = hashCatalogizeRev(freeText, qty);
+    const sku = proposeSku(freeText, existingSkus);
+    existingSkus.add(sku.toLowerCase());
+    const customer = names.get(job.customer_id) || "Customer";
+    const jobTitle = job.title || job.service || "Job";
+
+    let quoteServiceId = null;
+    let quoteUpdatedAt = null;
+    const quote = request.quote_id ? quoteById.get(request.quote_id) : null;
+    if (quote && quote.status === "draft") {
+      quoteUpdatedAt = quote.updated_at || null;
+      const services = Array.isArray(quote.services) ? quote.services : [];
+      const needle = freeText.toLowerCase();
+      const match = services.find((s) => {
+        const blob = `${s.name || ""} ${s.description || ""}`.toLowerCase();
+        return (
+          blob.includes(needle) ||
+          blob.includes("unmatched") ||
+          blob.includes("confirm price")
+        );
+      });
+      quoteServiceId = match?.id || null;
+    }
+
+    candidates.push({
+      fingerprint: `parts.catalogize:${request.id}:${line.id}:${contentRevision}`,
+      entityType: "parts_request",
+      entityId: request.id,
+      confidence: 0.65,
+      reason: `${jobTitle}: unmatched “${freeText}” — create SKU, set sell price, order stub.`,
+      related: {
+        jobId: job.id,
+        partsRequestId: request.id,
+        lineId: line.id,
+      },
+      payload: {
+        title: `Catalogize ${freeText} — ${customer}`,
+        partsRequestId: request.id,
+        lineId: line.id,
+        jobId: job.id,
+        jobTitle,
+        customerId: job.customer_id || "",
+        customerName: customer,
+        freeTextName: freeText,
+        qty,
+        contentRevision,
+        sku,
+        name: freeText,
+        category: "",
+        supplierId: null,
+        supplierName: "",
+        supplierSku: "",
+        costCents: 0,
+        priceCents: 0,
+        costUnknown: true,
+        reorderAt: 0,
+        quoteId: request.quote_id || null,
+        quoteServiceId,
+        quoteUpdatedAtAtPropose: quoteUpdatedAt,
+        orderMode: "partner",
+        partnerName: "",
+        partnerNote: `Backoffice catalogize — ${freeText}`,
+        poLocationId: warehouseId,
+        needsPricing: true,
+      },
+    });
+  }
+
+  return {
+    candidates: candidates.slice(0, 12),
+    complete:
+      requests.length < ROW_CAP && (lines?.length ?? 0) < ROW_CAP,
+  };
+}
+
 export const SWEEPS = {
   invoice_ready: { type: "invoice.ready_propose", skill: "invoice", run: uninvoicedJobs },
   invoice_followup: { type: "invoice.followup_propose", skill: "invoice", run: overdueInvoices },
@@ -1471,6 +1664,11 @@ export const SWEEPS = {
     type: "parts.return_visit_unlock_propose",
     skill: "parts",
     run: returnVisitUnlocks,
+  },
+  parts_catalogize: {
+    type: "parts.catalogize_propose",
+    skill: "parts",
+    run: unmatchedCatalogize,
   },
 };
 

@@ -5,6 +5,8 @@ export type {
   BackofficeProposalType,
   BackofficeSkill,
   EnRouteNotifyPayload,
+  PartsCatalogizeOrderMode,
+  PartsCatalogizePayload,
   PartsJobPickLine,
   PartsJobPickPayload,
   PartsPoHintPayload,
@@ -60,6 +62,17 @@ export {
   returnVisitUnlockFingerprint,
   syncPartsReturnVisitUnlockProposals,
 } from "@/lib/backoffice/parts-return-visit";
+
+export {
+  catalogizeContentRevision,
+  catalogizeFingerprint,
+  catalogizeNeedsPricing,
+  confirmPartsCatalogizeProposal,
+  patchPartsCatalogizeProposal,
+  proposeSkuFromFreeText,
+  syncPartsCatalogizeProposals,
+  type CatalogizeConfirmResult,
+} from "@/lib/backoffice/parts-catalogize";
 
 export { rejectBackofficeProposal } from "@/lib/backoffice/decide";
 
