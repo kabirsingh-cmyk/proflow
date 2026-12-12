@@ -5,6 +5,21 @@ import {
 } from "@/lib/workspace/store";
 
 import type { Industry } from "@/lib/industries";
+import {
+  DEFAULT_PARTS_MARKUP_TIERS,
+  normalizePartsMarkupTiers,
+  type PartsMarkupTier,
+} from "@/lib/parts-markup";
+
+export type { PartsMarkupTier } from "@/lib/parts-markup";
+export {
+  DEFAULT_PARTS_MARKUP_TIERS,
+  createPartsMarkupTierId,
+  formatTierBand,
+  normalizePartsMarkupTiers,
+  sellFromPartsMarkup,
+  tierForCost,
+} from "@/lib/parts-markup";
 
 export type MapsApp = "google" | "apple";
 export type PaymentTerms = "upon_receipt" | "net_7" | "net_15" | "net_30" | "custom";
@@ -103,6 +118,13 @@ export type WorkspaceSettings = {
 
   // Materials
   materialsCount: number;
+
+  /**
+   * Parts rate card — tiered markup on cost → suggested sell (item page +
+   * catalogize). Org-scoped; shop-editable in Business settings.
+   */
+  partsMarkupEnabled: boolean;
+  partsMarkupTiers: PartsMarkupTier[];
 
   // Payments
   stripeConnected: boolean;
@@ -217,6 +239,9 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
 
   materialsCount: 7,
 
+  partsMarkupEnabled: true,
+  partsMarkupTiers: DEFAULT_PARTS_MARKUP_TIERS.map((t) => ({ ...t })),
+
   stripeConnected: true,
   venmoEnabled: true,
   venmoUsername: "edwards-hvac",
@@ -278,6 +303,11 @@ function parseSettings(raw: string | null): WorkspaceSettings {
       ...parsed,
       industries: parsed.industries ?? DEFAULT_SETTINGS.industries,
       licenses: parsed.licenses ?? DEFAULT_SETTINGS.licenses,
+      partsMarkupEnabled:
+        typeof parsed.partsMarkupEnabled === "boolean"
+          ? parsed.partsMarkupEnabled
+          : DEFAULT_SETTINGS.partsMarkupEnabled,
+      partsMarkupTiers: normalizePartsMarkupTiers(parsed.partsMarkupTiers),
     };
   } catch {
     return DEFAULT_SETTINGS;

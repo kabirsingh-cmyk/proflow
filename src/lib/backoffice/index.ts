@@ -5,6 +5,12 @@ export type {
   BackofficeProposalType,
   BackofficeSkill,
   EnRouteNotifyPayload,
+  PartsCatalogizeOrderMode,
+  PartsCatalogizePayload,
+  PartsJobPickLine,
+  PartsJobPickPayload,
+  PartsPoHintPayload,
+  PartsReturnVisitUnlockPayload,
   PartsTransferPayload,
   QuoteFromAssessmentPayload,
   QuoteLinesAdd,
@@ -38,6 +44,36 @@ export {
   syncPartsTransferProposals,
   transferFingerprint,
 } from "@/lib/backoffice/parts";
+
+export {
+  confirmPartsPoHintProposal,
+  poHintFingerprint,
+  syncPartsPoHintProposals,
+} from "@/lib/backoffice/parts-po-hint";
+
+export {
+  confirmPartsJobPickProposal,
+  jobPickContentRevision,
+  jobPickFingerprint,
+  syncPartsJobPickProposals,
+} from "@/lib/backoffice/parts-job-pick";
+
+export {
+  confirmPartsReturnVisitUnlockProposal,
+  returnVisitUnlockFingerprint,
+  syncPartsReturnVisitUnlockProposals,
+} from "@/lib/backoffice/parts-return-visit";
+
+export {
+  catalogizeContentRevision,
+  catalogizeFingerprint,
+  catalogizeNeedsPricing,
+  confirmPartsCatalogizeProposal,
+  patchPartsCatalogizeProposal,
+  proposeSkuFromFreeText,
+  syncPartsCatalogizeProposals,
+  type CatalogizeConfirmResult,
+} from "@/lib/backoffice/parts-catalogize";
 
 export { rejectBackofficeProposal } from "@/lib/backoffice/decide";
 

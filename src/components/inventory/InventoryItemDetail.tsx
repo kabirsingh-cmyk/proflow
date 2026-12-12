@@ -20,6 +20,12 @@ import {
   warehouseLocation,
 } from "@/lib/inventory";
 import { InventoryMoveSheet } from "@/components/inventory/InventoryMoveSheet";
+import {
+  getSettingsSnapshot,
+  getServerSettingsSnapshot,
+  sellFromPartsMarkup,
+  subscribeSettings,
+} from "@/lib/settings";
 
 type Props = { itemId: string };
 
@@ -47,9 +53,16 @@ export function InventoryItemDetail({ itemId }: Props) {
     () => false,
   );
   const canWarehouse = useCan("action.inventoryWarehouse");
+  const settings = useSyncExternalStore(
+    subscribeSettings,
+    getSettingsSnapshot,
+    getServerSettingsSnapshot,
+  );
   const [sheet, setSheet] = useState<"receive" | "adjust" | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [editingCosts, setEditingCosts] = useState(false);
+  /** When true, cost changes do not overwrite sell this edit session. */
+  const [priceManual, setPriceManual] = useState(false);
 
   useEffect(() => {
     void ensureInventoryHydrated();
@@ -69,7 +82,40 @@ export function InventoryItemDetail({ itemId }: Props) {
     setSupplierId(item.supplierId ?? "");
     setSupplierSku(item.supplierSku);
     setBarcode(item.barcode);
+    setPriceManual(false);
   }, [item]);
+
+  const rateCardSuggestion = useMemo(() => {
+    const costCents = moneyToCents(costInput);
+    return sellFromPartsMarkup(costCents, {
+      enabled: settings.partsMarkupEnabled,
+      tiers: settings.partsMarkupTiers,
+    });
+  }, [costInput, settings.partsMarkupEnabled, settings.partsMarkupTiers]);
+
+  function applyRateCardSell() {
+    if (!rateCardSuggestion) {
+      flash(
+        settings.partsMarkupEnabled
+          ? "No rate-card tier matches this cost"
+          : "Parts rate card is off — enable it in Business settings",
+      );
+      return;
+    }
+    setPriceInput(centsToInput(rateCardSuggestion.priceCents));
+    setPriceManual(false);
+  }
+
+  function onCostChange(raw: string) {
+    setCostInput(raw);
+    if (priceManual) return;
+    const costCents = moneyToCents(raw);
+    const suggested = sellFromPartsMarkup(costCents, {
+      enabled: settings.partsMarkupEnabled,
+      tiers: settings.partsMarkupTiers,
+    });
+    if (suggested) setPriceInput(centsToInput(suggested.priceCents));
+  }
 
   const balances = useMemo(
     () =>
@@ -297,7 +343,7 @@ export function InventoryItemDetail({ itemId }: Props) {
                   className="field-control"
                   inputMode="decimal"
                   value={costInput}
-                  onChange={(e) => setCostInput(e.target.value)}
+                  onChange={(e) => onCostChange(e.target.value)}
                 />
               </label>
               <label className="field">
@@ -306,8 +352,38 @@ export function InventoryItemDetail({ itemId }: Props) {
                   className="field-control"
                   inputMode="decimal"
                   value={priceInput}
-                  onChange={(e) => setPriceInput(e.target.value)}
+                  onChange={(e) => {
+                    setPriceManual(true);
+                    setPriceInput(e.target.value);
+                  }}
                 />
+                {settings.partsMarkupEnabled ? (
+                  <span className="field-hint">
+                    {rateCardSuggestion
+                      ? priceManual
+                        ? `Rate card suggests ${formatMoney(rateCardSuggestion.priceCents)} (+${rateCardSuggestion.tier.markupPercent}%) — `
+                        : `From rate card · +${rateCardSuggestion.tier.markupPercent}% · `
+                      : "No matching rate-card tier · "}
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={applyRateCardSell}
+                    >
+                      Apply rate card
+                    </button>
+                    {" · "}
+                    <Link href="/settings#parts-markup" className="text-link">
+                      Edit card
+                    </Link>
+                  </span>
+                ) : (
+                  <span className="field-hint">
+                    Rate card off —{" "}
+                    <Link href="/settings#parts-markup" className="text-link">
+                      enable in Business settings
+                    </Link>
+                  </span>
+                )}
               </label>
               <button
                 type="button"
@@ -329,6 +405,7 @@ export function InventoryItemDetail({ itemId }: Props) {
                     return;
                   }
                   setEditingCosts(false);
+                  setPriceManual(false);
                   flash("Supplier cost saved");
                 }}
               >

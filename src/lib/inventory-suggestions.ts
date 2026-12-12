@@ -4,6 +4,7 @@
  */
 
 import {
+  lowStockItems,
   qtyAt,
   totalQty,
   warehouseLocation,
@@ -284,6 +285,74 @@ function softHvacFallback(
     if (out.length >= limit) break;
   }
   return out;
+}
+
+export type PoHintSuggestion = {
+  id: string;
+  itemId: string;
+  qty: number;
+  reason: string;
+  sku: string;
+  itemName: string;
+  onHand: number;
+  reorderAt: number;
+  supplierId: string | null;
+  unitCostCents: number;
+  supplierSku: string;
+};
+
+/**
+ * Network qty at/below reorderAt → draft PO hint (no vendor send).
+ * Skips items already on an open draft/ordered/partial PO.
+ */
+export function suggestPoHints(
+  state: InventoryState,
+  opts?: { limit?: number },
+): PoHintSuggestion[] {
+  const limit = opts?.limit ?? 8;
+  const covered = new Set<string>();
+  for (const po of state.purchaseOrders) {
+    if (
+      po.status !== "draft" &&
+      po.status !== "ordered" &&
+      po.status !== "partial"
+    ) {
+      continue;
+    }
+    for (const line of po.lines) {
+      if (line.qtyOrdered > line.qtyReceived) covered.add(line.itemId);
+    }
+  }
+
+  const out: PoHintSuggestion[] = [];
+  for (const item of lowStockItems(state)) {
+    if (covered.has(item.id)) continue;
+    const onHand = totalQty(state, item.id);
+    const qty = Math.max(1, Math.ceil(item.reorderAt) || 1);
+    out.push({
+      id: `po-sug-${item.id}`,
+      itemId: item.id,
+      qty,
+      reason:
+        onHand <= 0
+          ? `${item.sku} is out of stock (reorder at ${item.reorderAt})`
+          : `${item.sku} is low (${onHand}/${item.reorderAt} on hand)`,
+      sku: item.sku,
+      itemName: item.name,
+      onHand,
+      reorderAt: item.reorderAt,
+      supplierId: item.supplierId,
+      unitCostCents: item.lastCostCents || item.costCents || 0,
+      supplierSku: item.supplierSku || "",
+    });
+  }
+
+  out.sort((a, b) => {
+    if (a.onHand === 0 && b.onHand !== 0) return -1;
+    if (b.onHand === 0 && a.onHand !== 0) return 1;
+    return a.onHand / Math.max(1, a.reorderAt) - b.onHand / Math.max(1, b.reorderAt);
+  });
+  return out.slice(0, limit);
 }
 
 export function suggestionLines(

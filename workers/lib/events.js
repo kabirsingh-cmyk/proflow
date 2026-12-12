@@ -33,16 +33,18 @@ const KIND_TO_SWEEPS = {
   "invoice.paid": ["invoice_followup", "invoice_underbill"],
   "invoice.voided": ["invoice_ready", "invoice_followup", "invoice_underbill"],
   "quote.sent": ["quote_followup"],
-  "quote.accepted": ["quote_followup"],
+  "quote.accepted": ["quote_followup", "parts_return_visit_unlock"],
   "quote.declined": ["quote_followup"],
   "quote.voided": ["quote_followup"],
-  "quote.created": ["quote_lines"],
+  "quote.created": ["quote_lines", "parts_catalogize"],
   "assessment.created": ["quote_from_assessment"],
   "assessment.booked": ["quote_from_assessment"],
   "job.en_route": ["en_route_notify"],
   "timesheet.submitted": ["timesheet_submit"],
   "timesheet.approved": ["timesheet_submit"],
   "timesheet.locked": ["timesheet_submit"],
+  "job.created": ["parts_job_pick"],
+  "job.updated": ["parts_job_pick"],
 };
 
 async function readCursor(sb) {

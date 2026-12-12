@@ -5,6 +5,7 @@ import type { Quote } from "@/lib/quotes";
 import { ensureJobVisits, type Job } from "@/lib/schedule";
 import type { WorkspaceSettings } from "@/lib/settings";
 import { DEFAULT_SETTINGS, parseLaborRateCents } from "@/lib/settings";
+import { normalizePartsMarkupTiers } from "@/lib/parts-markup";
 import type { Crew, TeamMember } from "@/lib/team";
 
 type Row = Record<string, unknown>;
@@ -742,16 +743,17 @@ export function assessmentToRow(
 
 export function settingsFromJson(raw: unknown): WorkspaceSettings {
   if (!raw || typeof raw !== "object") return { ...DEFAULT_SETTINGS };
+  const partial = raw as Partial<WorkspaceSettings>;
   return {
     ...DEFAULT_SETTINGS,
-    ...(raw as Partial<WorkspaceSettings>),
-    industries:
-      (raw as Partial<WorkspaceSettings>).industries ??
-      DEFAULT_SETTINGS.industries,
-    licenses:
-      (raw as Partial<WorkspaceSettings>).licenses ?? DEFAULT_SETTINGS.licenses,
-    laborRateCents: parseLaborRateCents(
-      (raw as Partial<WorkspaceSettings>).laborRateCents,
-    ),
+    ...partial,
+    industries: partial.industries ?? DEFAULT_SETTINGS.industries,
+    licenses: partial.licenses ?? DEFAULT_SETTINGS.licenses,
+    laborRateCents: parseLaborRateCents(partial.laborRateCents),
+    partsMarkupEnabled:
+      typeof partial.partsMarkupEnabled === "boolean"
+        ? partial.partsMarkupEnabled
+        : DEFAULT_SETTINGS.partsMarkupEnabled,
+    partsMarkupTiers: normalizePartsMarkupTiers(partial.partsMarkupTiers),
   };
 }

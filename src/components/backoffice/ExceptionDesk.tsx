@@ -8,6 +8,11 @@ import {
   confirmEnRouteNotifyProposal,
   confirmInvoiceFollowupProposal,
   confirmInvoiceReadyProposal,
+  catalogizeNeedsPricing,
+  confirmPartsCatalogizeProposal,
+  confirmPartsJobPickProposal,
+  confirmPartsPoHintProposal,
+  confirmPartsReturnVisitUnlockProposal,
   confirmPartsTransferProposal,
   confirmQuoteFollowupProposal,
   confirmQuoteLinesProposal,
@@ -15,6 +20,7 @@ import {
   getBackofficeProposals,
   getBackofficeStoreMode,
   getServerBackofficeProposals,
+  patchPartsCatalogizeProposal,
   payloadNeedsPricing,
   priceQuoteLinesProposal,
   rejectBackofficeProposal,
@@ -22,11 +28,16 @@ import {
   subscribeBackofficeProposals,
   syncAssessmentQuoteProposals,
   syncEnRouteNotifyProposals,
+  syncPartsCatalogizeProposals,
+  syncPartsJobPickProposals,
+  syncPartsPoHintProposals,
+  syncPartsReturnVisitUnlockProposals,
   syncPartsTransferProposals,
   syncQuoteLinesProposals,
   type BackofficeProposal,
   type BackofficeProposalType,
   type ConfirmResult,
+  type PartsCatalogizePayload,
   type PartsTransferPayload,
   type QuoteLinesProposePayload,
 } from "@/lib/backoffice";
@@ -41,6 +52,10 @@ import {
   getServerScheduleSnapshot,
   subscribeSchedule,
 } from "@/lib/schedule";
+import {
+  getSettingsSnapshot,
+  sellFromPartsMarkup,
+} from "@/lib/settings";
 import {
   getWorkspaceState,
   subscribeWorkspace,
@@ -89,11 +104,23 @@ const CONFIRMERS: Partial<
   "quote.from_assessment_propose": confirmAssessmentQuoteProposal,
   "en_route.notify_propose": confirmEnRouteNotifyProposal,
   "timesheet.submit_propose": confirmTimesheetNudgeProposal,
+  "parts.po_hint_propose": confirmPartsPoHintProposal,
+  "parts.job_pick_propose": confirmPartsJobPickProposal,
+  "parts.return_visit_unlock_propose": confirmPartsReturnVisitUnlockProposal,
+  "parts.catalogize_propose": confirmPartsCatalogizeProposal,
 };
 
 /** What Confirm does, shown as the button tooltip. */
 const CONFIRM_HINTS: Partial<Record<BackofficeProposalType, string>> = {
   "parts.transfer_propose": "Request this transfer (not fulfilled)",
+  "parts.po_hint_propose":
+    "Create a draft PO — never marks ordered or sends to a vendor",
+  "parts.job_pick_propose":
+    "Attach suggested parts to a draft parts request (does not submit)",
+  "parts.return_visit_unlock_propose":
+    "Mark parts ready and unlock return-visit scheduling on the WO",
+  "parts.catalogize_propose":
+    "Create inventory SKU, price the quote line, and partner/PO stub (never vendor send)",
   "invoice.ready_propose": "Create a draft invoice — nothing is sent",
   "invoice.followup_propose": "Email the customer a past-due reminder",
   "invoice.underbill_flag":
@@ -125,12 +152,27 @@ function entityHref(p: BackofficeProposal): string | null {
   if (p.entityType === "quote" && p.entityId) {
     return `/quotes/${p.entityId}`;
   }
+  if (p.entityType === "inventory_item" && p.entityId) {
+    return `/inventory/${p.entityId}`;
+  }
+  if (p.entityType === "purchase_order") {
+    return "/inventory";
+  }
+  if (p.entityType === "parts_request") {
+    const jobId = p.payload.jobId;
+    if (typeof jobId === "string" && jobId) return `/schedule/${jobId}`;
+    return "/parts-requests";
+  }
   const invoiceId = p.payload.invoiceId;
   if (typeof invoiceId === "string" && invoiceId) {
     return `/invoices/${invoiceId}`;
   }
   const jobId = p.payload.jobId;
   if (typeof jobId === "string" && jobId) return `/schedule/${jobId}`;
+  const itemId = p.payload.itemId;
+  if (typeof itemId === "string" && itemId && p.type === "parts.po_hint_propose") {
+    return `/inventory/${itemId}`;
+  }
   return null;
 }
 
@@ -176,22 +218,31 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
 
   useEffect(() => {
     void ensureInventoryHydrated().then(() => {
-      void syncPartsTransferProposals(getInventorySnapshot(), { limit: 6 });
+      const snap = getInventorySnapshot();
+      void syncPartsTransferProposals(snap, { limit: 6 });
+      void syncPartsPoHintProposals(snap, { limit: 6 });
     });
   }, [workspace.orgId]);
 
   useEffect(() => {
     void syncPartsTransferProposals(inventory, { limit: 6 });
+    void syncPartsPoHintProposals(inventory, { limit: 6 });
   }, [inventory]);
 
   useEffect(() => {
     void syncQuoteLinesProposals();
     void syncAssessmentQuoteProposals();
     void syncEnRouteNotifyProposals();
+    void syncPartsJobPickProposals({ limit: 6 });
+    void syncPartsReturnVisitUnlockProposals({ limit: 6 });
+    void syncPartsCatalogizeProposals({ limit: 6 });
   }, [workspace.orgId]);
 
   useEffect(() => {
     void syncEnRouteNotifyProposals();
+    void syncPartsJobPickProposals({ limit: 6 });
+    void syncPartsReturnVisitUnlockProposals({ limit: 6 });
+    void syncPartsCatalogizeProposals({ limit: 6 });
   }, [schedule]);
 
   useEffect(() => {
@@ -278,6 +329,101 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
       : aiConfigured
         ? `OpenAI${aiModel ? ` · ${aiModel}` : ""}`
         : "heuristics only — no OPENAI_API_KEY";
+
+  async function editCatalogizeDetails(p: BackofficeProposal) {
+    const payload = p.payload as Partial<PartsCatalogizePayload>;
+    const freeText =
+      typeof payload.freeTextName === "string" ? payload.freeTextName : "part";
+    const skuRaw = window.prompt(
+      `SKU for “${freeText}”:`,
+      typeof payload.sku === "string" ? payload.sku : "",
+    );
+    if (skuRaw == null) return;
+    const sku = skuRaw.trim();
+    if (!sku) {
+      flash("SKU is required.");
+      return;
+    }
+
+    const costRaw = window.prompt(
+      `Cost for “${freeText}” (dollars; blank = unknown):`,
+      typeof payload.costCents === "number" && payload.costCents > 0
+        ? (payload.costCents / 100).toFixed(2)
+        : "",
+    );
+    if (costRaw == null) return;
+    const costTrim = costRaw.trim();
+    let costCents = 0;
+    let costUnknown = true;
+    if (costTrim) {
+      const costDollars = Number.parseFloat(costTrim);
+      if (!Number.isFinite(costDollars) || costDollars < 0) {
+        flash("Enter a valid cost or leave blank.");
+        return;
+      }
+      costCents = Math.round(costDollars * 100);
+      costUnknown = costCents === 0;
+    }
+
+    const settings = getSettingsSnapshot();
+    const suggested =
+      costCents > 0
+        ? sellFromPartsMarkup(costCents, {
+            enabled: settings.partsMarkupEnabled,
+            tiers: settings.partsMarkupTiers,
+          })
+        : null;
+    const sellDefault =
+      typeof payload.priceCents === "number" && payload.priceCents > 0
+        ? (payload.priceCents / 100).toFixed(2)
+        : suggested
+          ? (suggested.priceCents / 100).toFixed(2)
+          : "0";
+    const sellRaw = window.prompt(
+      suggested
+        ? `Sell price for “${freeText}” (dollars; rate card +${suggested.tier.markupPercent}% suggests ${sellDefault}):`
+        : `Sell price for “${freeText}” (dollars, e.g. 45.00):`,
+      sellDefault,
+    );
+    if (sellRaw == null) return;
+    const sellDollars = Number.parseFloat(sellRaw);
+    if (!Number.isFinite(sellDollars) || sellDollars <= 0) {
+      flash("Enter a sell price greater than zero.");
+      return;
+    }
+
+    const partnerRaw = window.prompt(
+      `Partner to order from (required for partner stub; blank = no order stub):`,
+      typeof payload.partnerName === "string" ? payload.partnerName : "",
+    );
+    if (partnerRaw == null) return;
+    const partnerName = partnerRaw.trim();
+
+    setBusyId(p.id);
+    try {
+      const result = await patchPartsCatalogizeProposal(p.id, {
+        sku,
+        priceCents: Math.round(sellDollars * 100),
+        costCents,
+        costUnknown,
+        orderMode: partnerName ? "partner" : "none",
+        partnerName,
+      });
+      if (!result.ok) {
+        flash(result.reason);
+        return;
+      }
+      flash(
+        catalogizeNeedsPricing(result.proposal.payload)
+          ? "Still needs a sell price."
+          : partnerName
+            ? "Details saved — Confirm will create SKU, price quote, and partner stub."
+            : "Details saved — Confirm will create SKU and price quote (no order stub).",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   async function priceUnpricedQuoteLines(p: BackofficeProposal) {
     const payload = p.payload as Partial<QuoteLinesProposePayload>;
@@ -524,6 +670,17 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
                     Set prices
                   </button>
                 ) : null}
+                {p.type === "parts.catalogize_propose" ? (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-tiny"
+                    disabled={busyId === p.id}
+                    title="Set SKU, sell price, optional cost, and partner"
+                    onClick={() => void editCatalogizeDetails(p)}
+                  >
+                    Set details
+                  </button>
+                ) : null}
                 {!flagOnly ? (
                   <button
                     type="button"
@@ -533,18 +690,23 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
                       !canConfirm(p) ||
                       ((p.type === "quote.lines_propose" ||
                         p.type === "quote.from_assessment_propose") &&
-                        payloadNeedsPricing(p.payload))
+                        payloadNeedsPricing(p.payload)) ||
+                      (p.type === "parts.catalogize_propose" &&
+                        catalogizeNeedsPricing(p.payload))
                     }
                     title={
-                      (p.type === "quote.lines_propose" ||
-                        p.type === "quote.from_assessment_propose") &&
-                      payloadNeedsPricing(p.payload)
-                        ? p.type === "quote.lines_propose"
-                          ? "Price unlinked lines first (Set prices)"
-                          : "Unpriced lines — dismiss for a fresh book-backed suggestion"
-                        : canConfirm(p)
-                          ? CONFIRM_HINTS[p.type]
-                          : "Confirm for this proposal type ships in the next slice"
+                      p.type === "parts.catalogize_propose" &&
+                      catalogizeNeedsPricing(p.payload)
+                        ? "Set sell price first (Set details)"
+                        : (p.type === "quote.lines_propose" ||
+                              p.type === "quote.from_assessment_propose") &&
+                            payloadNeedsPricing(p.payload)
+                          ? p.type === "quote.lines_propose"
+                            ? "Price unlinked lines first (Set prices)"
+                            : "Unpriced lines — dismiss for a fresh book-backed suggestion"
+                          : canConfirm(p)
+                            ? CONFIRM_HINTS[p.type]
+                            : "Confirm for this proposal type ships in the next slice"
                     }
                     onClick={() => confirm(p)}
                   >

@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { AccessDenied } from "@/components/auth/AccessDenied";
 import { useMembershipRole } from "@/components/auth/RoleGate";
 import { BusinessTab } from "@/components/settings/BusinessTab";
@@ -40,6 +40,15 @@ let hashSensitized = false;
 
 function parseTab(hash: string): TabId {
   const value = hash.replace(/^#/, "");
+  // Deep links into Business sections (e.g. #parts-markup) open the Business tab.
+  if (
+    value === "parts-markup" ||
+    value === "quote-terms" ||
+    value === "materials" ||
+    value === "scheduling"
+  ) {
+    return "business";
+  }
   return value === "me" ||
     value === "payments" ||
     value === "business" ||
@@ -86,6 +95,18 @@ export function SettingsPage() {
     ? tab
     : (visibleTabs[0]?.id ?? "me");
   const activeMeta = TABS.find((item) => item.id === activeTab) ?? TABS[0];
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const hash = window.location.hash.replace(/^#/, "");
+    if (!hash || hash === "me" || hash === "business" || hash === "payments" || hash === "integrations") {
+      return;
+    }
+    // Deep-link section ids inside Business (e.g. #parts-markup).
+    window.requestAnimationFrame(() => {
+      document.getElementById(hash)?.scrollIntoView({ block: "start" });
+    });
+  }, [activeTab]);
 
   return (
     <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
