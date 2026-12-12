@@ -83,6 +83,11 @@ export type Invoice = {
   activity: InvoiceActivity[];
   createdAt: string;
   updatedAt: string;
+  /**
+   * Database row version (bumped on every update). Saves only apply if the
+   * row is still at this version. Absent on invoices built in the browser.
+   */
+  version?: number;
 };
 
 /** Default billable labor rate when Completing a visit ($95/hr). */
