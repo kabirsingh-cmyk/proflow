@@ -31,11 +31,37 @@ function portalUrlForSend(): string {
 }
 
 /**
+ * Invoice ids with a send in progress. A second click (or a list/batch send
+ * overlapping a detail-page send) returns instead of emailing twice.
+ */
+const sendsInFlight = new Set<string>();
+
+/**
  * Send invoice to the customer.
  * - email → live Resend via notify bus (mock when key absent)
  * - sms → stub only (Twilio parked); still marks invoice sent locally
  */
-export async function deliverInvoiceSend(input: {
+export async function deliverInvoiceSend(
+  input: Parameters<typeof sendInvoice>[0],
+): Promise<InvoiceSendResult> {
+  const id = input.invoice.id;
+  if (sendsInFlight.has(id)) {
+    return {
+      ok: false,
+      deferred: false,
+      message: "Already sending this invoice",
+      invoice: null,
+    };
+  }
+  sendsInFlight.add(id);
+  try {
+    return await sendInvoice(input);
+  } finally {
+    sendsInFlight.delete(id);
+  }
+}
+
+async function sendInvoice(input: {
   invoice: Invoice;
   customer: Customer | null;
   channel: InvoiceSendChannel;
