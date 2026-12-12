@@ -1269,6 +1269,38 @@ export function workspaceUpsertInvoice(invoice: Invoice) {
   });
 }
 
+export type WorkspaceCreateInvoiceResult =
+  | { ok: true; invoice: Invoice; created: boolean }
+  | { ok: false; reason: string };
+
+/**
+ * Create an invoice in the database (create_invoice RPC: the server assigns
+ * the number and returns the job's existing live invoice instead of a second
+ * one). Awaited — the returned row, not the browser's copy, goes into state.
+ * Local/demo mode (no org) keeps the old in-browser path.
+ */
+export async function workspaceCreateInvoice(
+  invoice: Invoice,
+): Promise<WorkspaceCreateInvoiceResult> {
+  if (!state.orgId) {
+    workspaceUpsertInvoice(invoice);
+    return { ok: true, invoice, created: true };
+  }
+  const { data, error } = await client().rpc("create_invoice", {
+    p_invoice: invoiceToRow(invoice, state.orgId),
+  });
+  if (error) return { ok: false, reason: error.message };
+  const payload = data as { invoice?: Record<string, unknown>; created?: boolean };
+  if (!payload?.invoice) return { ok: false, reason: "Invoice wasn't saved" };
+  const saved = invoiceFromRow(payload.invoice);
+  const invoices = [...state.invoices];
+  const index = invoices.findIndex((item) => item.id === saved.id);
+  if (index >= 0) invoices[index] = saved;
+  else invoices.unshift(saved);
+  setState({ invoices }, "invoices");
+  return { ok: true, invoice: saved, created: Boolean(payload.created) };
+}
+
 export function workspaceDeleteInvoice(invoiceId: string) {
   setState(
     {

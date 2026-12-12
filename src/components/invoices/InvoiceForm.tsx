@@ -12,7 +12,7 @@ import {
 } from "@/lib/customers";
 import { PriceBookPicker } from "@/components/price-book/PriceBookPicker";
 import {
-  allocateInvoiceNumber,
+  createInvoiceRecord,
   createLineId,
   dueDateFromTerms,
   emptyInvoice,
@@ -170,13 +170,10 @@ export function InvoiceForm({
       return;
     }
 
-    startTransition(() => {
+    startTransition(async () => {
       const now = new Date().toISOString();
-      const number =
-        mode === "create" ? allocateInvoiceNumber() : draft.number;
       const next: Invoice = {
         ...draft,
-        number,
         lineItems: draft.lineItems
           .filter((line) => line.description.trim() || line.unitCents > 0)
           .map((line) => ({
@@ -193,6 +190,16 @@ export function InvoiceForm({
       };
       if (next.lineItems.length === 0) {
         next.lineItems = [emptyLineItem()];
+      }
+      if (mode === "create") {
+        // The database assigns the number (create_invoice RPC).
+        const result = await createInvoiceRecord(next);
+        if (!result.ok) {
+          setError(result.reason ?? "Invoice didn't save.");
+          return;
+        }
+        router.push(`/invoices/${result.invoice.id}`);
+        return;
       }
       upsertInvoice(next);
       router.push(`/invoices/${next.id}`);
