@@ -12,6 +12,7 @@ import {
   siteLabel,
   subscribeCustomers,
 } from "@/lib/customers";
+import { deliverInvoiceSend } from "@/lib/invoice-send";
 import {
   effectiveStatus,
   formatInvoiceDate,
@@ -26,14 +27,19 @@ import {
   invoiceTotalCents,
   lineSubtotalCents,
   markInvoicePaid,
-  markInvoiceSent,
   markInvoiceVoid,
   statusLabel,
   subscribeInvoices,
-  todayIsoDate,
   upsertInvoice,
+  type InvoiceSendChannel,
   type PaymentMethod,
 } from "@/lib/invoices";
+import {
+  getNotifySentLog,
+  getServerNotifySentLog,
+  subscribeNotifySentLog,
+} from "@/lib/notify";
+import { useNotifyProviderStatus } from "@/lib/notify/status-client";
 import {
   paymentMethodLabel,
   portalPaymentRails,
@@ -52,6 +58,18 @@ import {
   getSettingsSnapshot,
   subscribeSettings,
 } from "@/lib/settings";
+
+function formatActivityAt(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-US", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "America/Los_Angeles",
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
 
 export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
   const invoiceState = useSyncExternalStore(
@@ -109,6 +127,12 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
   const [payOpen, setPayOpen] = useState(false);
   const [payMethodOverride, setPayMethodOverride] =
     useState<PaymentMethod | null>(null);
+  const { resendReady, status: notifyStatus } = useNotifyProviderStatus();
+  const sentLog = useSyncExternalStore(
+    subscribeNotifySentLog,
+    getNotifySentLog,
+    getServerNotifySentLog,
+  );
   const rails = useMemo(() => portalPaymentRails(settings), [settings]);
   const customerUsual = useMemo(() => {
     if (!invoice) return null;
@@ -140,6 +164,18 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
   const tax = invoiceTaxCents(currentInvoice);
   const total = invoiceTotalCents(currentInvoice);
   const delivery = invoiceDeliveryInfo(customer);
+  const preferred: InvoiceSendChannel =
+    customer?.deliveryPreference === "email" ? "email" : "sms";
+  const invoiceNotifyEntries = sentLog.filter(
+    (entry) =>
+      entry.entityId === currentInvoice.id &&
+      (entry.kind === "invoice_sent" ||
+        entry.kind === "invoice_followup" ||
+        entry.kind === "invoice_due"),
+  );
+  const sendActivity = currentInvoice.activity.filter((entry) =>
+    /sent by|email stub|sms stub|emailed|SMS stub/i.test(entry.label),
+  );
 
   function flash(message: string) {
     if (toastTimerRef.current != null) {
@@ -152,7 +188,19 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
     }, 2400);
   }
 
-  function runAction(action: "send" | "paid" | "void" | "pdf", method?: PaymentMethod) {
+  function sendVia(channel: InvoiceSendChannel) {
+    startTransition(() => {
+      void deliverInvoiceSend({
+        invoice: currentInvoice,
+        customer,
+        channel,
+      }).then((result) => {
+        flash(result.message);
+      });
+    });
+  }
+
+  function runAction(action: "paid" | "void" | "pdf", method?: PaymentMethod) {
     if (action === "pdf") {
       flash("Opening print / PDF with your business letterhead…");
       window.setTimeout(() => window.print(), 120);
@@ -161,19 +209,7 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
 
     startTransition(() => {
       let next = currentInvoice;
-      if (action === "send") {
-        next = markInvoiceSent(currentInvoice);
-        if (next.dueDate <= todayIsoDate()) {
-          void import("@/lib/notify").then(({ notifyInvoiceDue }) =>
-            notifyInvoiceDue(next.id),
-          );
-        }
-        flash(
-          customer?.deliveryPreference === "email"
-            ? `Marked sent (notify bus → ${customer.email || "no email"})`
-            : `Marked sent (notify bus → ${customer?.phone || "no phone"})`,
-        );
-      } else if (action === "paid") {
+      if (action === "paid") {
         const rail = method ?? payMethod;
         next = markInvoicePaid(currentInvoice, { method: rail });
         setPayOpen(false);
@@ -223,6 +259,10 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                   {displayName(customer)}
                 </Link>
                 {site ? ` · ${siteLabel(site)}` : ""}
+                {currentInvoice.sentVia
+                  ? ` · Last send ${currentInvoice.sentVia.toUpperCase()}`
+                  : ""}
+                {status === "overdue" ? " · Past due" : ""}
               </>
             ) : (
               "Customer missing"
@@ -240,41 +280,60 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
               Edit
             </Link>
           ) : null}
-          {status === "draft" ? (
+          {status === "draft" || status === "sent" || status === "overdue" ? (
+            <div
+              className="quote-send-group"
+              role="group"
+              aria-label="Send invoice"
+            >
+              <button
+                type="button"
+                className={`btn ${preferred === "email" ? "btn-primary" : "btn-ghost"}`}
+                disabled={
+                  isPending ||
+                  !customer?.email?.trim() ||
+                  currentInvoice.lineItems.every((l) => !l.description.trim())
+                }
+                title={
+                  !customer?.email?.trim()
+                    ? "Add customer email first"
+                    : resendReady
+                      ? "Send invoice via Resend"
+                      : notifyStatus.resend.keyPresent
+                        ? "Set RESEND_FROM_EMAIL to enable live send"
+                        : "Resend not configured — demo mock send"
+                }
+                onClick={() => sendVia("email")}
+              >
+                {status === "draft"
+                  ? resendReady
+                    ? "Send email"
+                    : "Send email (demo)"
+                  : resendReady
+                    ? "Resend email"
+                    : "Resend email (demo)"}
+              </button>
+              <button
+                type="button"
+                className={`btn ${preferred === "sms" ? "btn-primary" : "btn-ghost"}`}
+                disabled={isPending || !customer?.phone?.trim()}
+                title="SMS stays stub until Twilio is unparked"
+                onClick={() => sendVia("sms")}
+              >
+                {status === "draft" ? "SMS (stub)" : "Resend SMS (stub)"}
+              </button>
+            </div>
+          ) : null}
+          {status === "sent" || status === "overdue" ? (
             <button
               type="button"
               className="btn btn-primary"
-              disabled={isPending || !delivery.ready}
-              onClick={() => runAction("send")}
-              title={
-                delivery.ready
-                  ? undefined
-                  : delivery.reason ?? "Add a phone or email to send"
-              }
+              disabled={isPending}
+              onClick={() => setPayOpen((open) => !open)}
+              aria-expanded={payOpen}
             >
-              Send invoice
+              Mark paid
             </button>
-          ) : null}
-          {status === "sent" || status === "overdue" ? (
-            <>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                disabled={isPending}
-                onClick={() => runAction("send")}
-              >
-                Resend
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={isPending}
-                onClick={() => setPayOpen((open) => !open)}
-                aria-expanded={payOpen}
-              >
-                Mark paid
-              </button>
-            </>
           ) : null}
           <button
             type="button"
@@ -564,6 +623,67 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
             )}
           </section>
 
+          <section className="panel settings-panel quote-send-history">
+            <h2 className="panel-title">Send history</h2>
+            <dl className="quote-send-meta">
+              <div>
+                <dt>Status</dt>
+                <dd>{statusLabel(status)}</dd>
+              </div>
+              <div>
+                <dt>Last channel</dt>
+                <dd>
+                  {currentInvoice.sentVia
+                    ? currentInvoice.sentVia.toUpperCase()
+                    : "—"}
+                </dd>
+              </div>
+              <div>
+                <dt>First sent</dt>
+                <dd>
+                  {currentInvoice.sentAt
+                    ? formatActivityAt(currentInvoice.sentAt)
+                    : "Not sent"}
+                </dd>
+              </div>
+              <div>
+                <dt>Due</dt>
+                <dd>
+                  {formatInvoiceDate(currentInvoice.dueDate)}
+                  {status === "overdue" ? " · Overdue" : ""}
+                </dd>
+              </div>
+            </dl>
+            {sendActivity.length === 0 && invoiceNotifyEntries.length === 0 ? (
+              <p className="field-hint">
+                No sends yet. Email uses live Resend when configured; SMS is stub
+                until Twilio.
+              </p>
+            ) : (
+              <ul className="quote-activity-list quote-send-list">
+                {[...sendActivity].reverse().map((entry) => (
+                  <li key={entry.id}>
+                    <strong>{entry.label}</strong>
+                    <span>{formatActivityAt(entry.at)}</span>
+                  </li>
+                ))}
+                {invoiceNotifyEntries.map((entry) => (
+                  <li key={entry.id}>
+                    <strong>
+                      {entry.ok
+                        ? `Notify ${entry.kind.replace(/_/g, " ")} · ${entry.provider}`
+                        : `Notify failed · ${entry.reason || "error"}`}
+                    </strong>
+                    <span>
+                      {formatActivityAt(entry.at)}
+                      {entry.to ? ` · ${entry.to}` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
           <section className="panel settings-panel">
             <div className="panel-head">
               <div>
@@ -581,26 +701,10 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                 <dd>{invoice.notes.trim() || "—"}</dd>
               </div>
               <div>
-                <dt>Sent</dt>
-                <dd>
-                  {invoice.sentAt
-                    ? new Intl.DateTimeFormat("en-US", {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                        timeZone: "America/Los_Angeles",
-                      }).format(new Date(invoice.sentAt))
-                    : "Not sent"}
-                </dd>
-              </div>
-              <div>
                 <dt>Paid</dt>
                 <dd>
                   {invoice.paidAt
-                    ? new Intl.DateTimeFormat("en-US", {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                        timeZone: "America/Los_Angeles",
-                      }).format(new Date(invoice.paidAt))
+                    ? formatActivityAt(invoice.paidAt)
                     : "Unpaid"}
                 </dd>
               </div>
@@ -617,6 +721,23 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                 </button>
               </div>
             ) : null}
+          </section>
+
+          <section className="panel settings-panel">
+            <div className="panel-head">
+              <div>
+                <h2>Activity</h2>
+                <p>Office trail for this invoice.</p>
+              </div>
+            </div>
+            <ul className="quote-activity-list">
+              {[...currentInvoice.activity].reverse().map((entry) => (
+                <li key={entry.id}>
+                  <strong>{entry.label}</strong>
+                  <span>{formatActivityAt(entry.at)}</span>
+                </li>
+              ))}
+            </ul>
           </section>
         </div>
       </div>

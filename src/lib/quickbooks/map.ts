@@ -244,10 +244,21 @@ export function mapQbInvoice(raw: QbInvoice): Invoice | null {
     taxRateBps: 875,
     notes: raw.PrivateNote || "",
     memo: raw.CustomerMemo?.value || "",
+    sentVia: status === "draft" ? null : "email",
     sentAt: status === "draft" ? null : createdAt,
     paidAt: status === "paid" ? updatedAt : null,
     paymentMethod: status === "paid" ? "manual" : null,
     paymentIntentId: null,
+    activity: [
+      {
+        id: `iact-qb-${qbId}`,
+        at: createdAt,
+        label:
+          status === "draft"
+            ? "Synced from QuickBooks (draft)"
+            : "Synced from QuickBooks",
+      },
+    ],
     createdAt,
     updatedAt,
   };

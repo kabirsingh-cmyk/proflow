@@ -26,6 +26,14 @@ import { createEntityId } from "@/lib/ids";
 
 export type InvoiceStatus = "draft" | "sent" | "paid" | "overdue" | "void";
 
+export type InvoiceSendChannel = "sms" | "email";
+
+export type InvoiceActivity = {
+  id: string;
+  at: string;
+  label: string;
+};
+
 export type PaymentMethod =
   | "stripe"
   | "venmo"
@@ -63,12 +71,15 @@ export type Invoice = {
   taxRateBps: number;
   notes: string;
   memo: string;
+  /** Last office send channel (email live Resend; sms stub until Twilio). */
+  sentVia: InvoiceSendChannel | null;
   sentAt: string | null;
   paidAt: string | null;
   /** Mock / recorded rail when marked paid from portal or office. */
   paymentMethod: PaymentMethod | null;
   /** Local stub intent id — never a live processor id in this shell. */
   paymentIntentId: string | null;
+  activity: InvoiceActivity[];
   createdAt: string;
   updatedAt: string;
 };
@@ -86,6 +97,10 @@ export type InvoicesState = {
 
 function id(prefix: string): string {
   return createEntityId(prefix);
+}
+
+function activityEntry(label: string, at = new Date().toISOString()): InvoiceActivity {
+  return { id: id("iact"), at, label };
 }
 
 export function createInvoiceId(prefix = "inv"): string {
@@ -285,6 +300,10 @@ export const DEFAULT_INVOICES: Invoice[] = [
     paidAt: null,
     paymentMethod: null,
     paymentIntentId: null,
+    sentVia: 'email',
+    activity: [
+      { id: "iact-seed-30", at: "2026-12-01T12:00:00.000Z", label: "Sent by email (seed)" },
+    ],
     createdAt: "2026-11-20T18:00:00.000Z",
     updatedAt: seedNow,
   },
@@ -318,6 +337,10 @@ export const DEFAULT_INVOICES: Invoice[] = [
     paidAt: "2026-11-10T16:05:00.000Z",
     paymentMethod: null,
     paymentIntentId: null,
+    sentVia: 'email',
+    activity: [
+      { id: "iact-seed-63", at: "2026-12-01T12:00:00.000Z", label: "Sent by email (seed)" },
+    ],
     createdAt: "2026-11-05T16:00:00.000Z",
     updatedAt: seedNow,
   },
@@ -351,6 +374,10 @@ export const DEFAULT_INVOICES: Invoice[] = [
     paidAt: null,
     paymentMethod: null,
     paymentIntentId: null,
+    sentVia: 'email',
+    activity: [
+      { id: "iact-seed-96", at: "2026-12-01T12:00:00.000Z", label: "Sent by email (seed)" },
+    ],
     createdAt: "2026-12-01T20:00:00.000Z",
     updatedAt: seedNow,
   },
@@ -384,6 +411,8 @@ export const DEFAULT_INVOICES: Invoice[] = [
     paidAt: null,
     paymentMethod: null,
     paymentIntentId: null,
+    sentVia: null,
+    activity: [],
     createdAt: "2026-12-01T19:25:00.000Z",
     updatedAt: seedNow,
   },
@@ -411,6 +440,8 @@ export const DEFAULT_INVOICES: Invoice[] = [
     paidAt: null,
     paymentMethod: null,
     paymentIntentId: null,
+    sentVia: null,
+    activity: [],
     createdAt: "2026-11-28T22:00:00.000Z",
     updatedAt: seedNow,
   },
@@ -444,6 +475,10 @@ export const DEFAULT_INVOICES: Invoice[] = [
     paidAt: null,
     paymentMethod: null,
     paymentIntentId: null,
+    sentVia: 'email',
+    activity: [
+      { id: "iact-seed-189", at: "2026-12-01T12:00:00.000Z", label: "Sent by email (seed)" },
+    ],
     createdAt: "2026-12-07T21:30:00.000Z",
     updatedAt: "2026-12-07T22:00:00.000Z",
   },
@@ -471,6 +506,10 @@ export const DEFAULT_INVOICES: Invoice[] = [
     paidAt: "2026-12-07T21:20:00.000Z",
     paymentMethod: "venmo",
     paymentIntentId: "mock_venmo_ortiz_322",
+    sentVia: 'email',
+    activity: [
+      { id: "iact-seed-216", at: "2026-12-01T12:00:00.000Z", label: "Sent by email (seed)" },
+    ],
     createdAt: "2026-12-07T21:10:00.000Z",
     updatedAt: "2026-12-07T21:20:00.000Z",
   },
@@ -492,8 +531,17 @@ function migrateLine(raw: Record<string, unknown>): InvoiceLineItem {
   };
 }
 
+function migrateActivity(raw: Record<string, unknown>): InvoiceActivity {
+  return {
+    id: typeof raw.id === "string" ? raw.id : id("iact"),
+    at: typeof raw.at === "string" ? raw.at : new Date().toISOString(),
+    label: typeof raw.label === "string" ? raw.label : "Updated",
+  };
+}
+
 function migrateInvoice(raw: Record<string, unknown>): Invoice {
   const linesRaw = (raw.lineItems ?? []) as Record<string, unknown>[];
+  const activityRaw = (raw.activity ?? []) as Record<string, unknown>[];
   const statusRaw = raw.status;
   const status: InvoiceStatus =
     statusRaw === "draft" ||
@@ -503,6 +551,8 @@ function migrateInvoice(raw: Record<string, unknown>): Invoice {
     statusRaw === "void"
       ? statusRaw
       : "draft";
+  const createdAt =
+    typeof raw.createdAt === "string" ? raw.createdAt : new Date().toISOString();
 
   return {
     id: typeof raw.id === "string" ? raw.id : createInvoiceId(),
@@ -517,13 +567,18 @@ function migrateInvoice(raw: Record<string, unknown>): Invoice {
     taxRateBps: typeof raw.taxRateBps === "number" ? raw.taxRateBps : 875,
     notes: typeof raw.notes === "string" ? raw.notes : "",
     memo: typeof raw.memo === "string" ? raw.memo : "",
+    sentVia:
+      raw.sentVia === "sms" || raw.sentVia === "email" ? raw.sentVia : null,
     sentAt: typeof raw.sentAt === "string" ? raw.sentAt : null,
     paidAt: typeof raw.paidAt === "string" ? raw.paidAt : null,
     paymentMethod: parsePaymentMethod(raw.paymentMethod),
     paymentIntentId:
       typeof raw.paymentIntentId === "string" ? raw.paymentIntentId : null,
-    createdAt:
-      typeof raw.createdAt === "string" ? raw.createdAt : new Date().toISOString(),
+    activity:
+      activityRaw.length > 0
+        ? activityRaw.map(migrateActivity)
+        : [activityEntry("Created", createdAt)],
+    createdAt,
     updatedAt:
       typeof raw.updatedAt === "string" ? raw.updatedAt : new Date().toISOString(),
   };
@@ -657,13 +712,27 @@ export function emptyInvoice(partial?: Partial<Invoice>): Invoice {
     taxRateBps: 875,
     notes: "",
     memo: "",
+    sentVia: null,
     sentAt: null,
     paidAt: null,
     paymentMethod: null,
     paymentIntentId: null,
+    activity: [activityEntry("Created", now)],
     createdAt: now,
     updatedAt: now,
     ...partial,
+  };
+}
+
+export function appendInvoiceActivity(
+  invoice: Invoice,
+  label: string,
+): Invoice {
+  const now = new Date().toISOString();
+  return {
+    ...invoice,
+    activity: [...invoice.activity, activityEntry(label, now)],
+    updatedAt: now,
   };
 }
 
@@ -930,15 +999,41 @@ export function allocateInvoiceNumber(): number {
   return number;
 }
 
-export function markInvoiceSent(invoice: Invoice): Invoice {
+export function markInvoiceSent(
+  invoice: Invoice,
+  via: InvoiceSendChannel = "email",
+  opts?: { live?: boolean; to?: string | null },
+): Invoice {
   const now = new Date().toISOString();
-  const next: Invoice = {
-    ...invoice,
-    status: "sent",
-    sentAt: invoice.sentAt ?? now,
-    paidAt: null,
-    updatedAt: now,
-  };
+  const target = opts?.to?.trim();
+  const live = Boolean(opts?.live);
+  const label =
+    via === "sms"
+      ? live
+        ? target
+          ? `Sent by SMS → ${target}`
+          : "Sent by SMS"
+        : target
+          ? `SMS stub → ${target}`
+          : "Sent by SMS (stub)"
+      : live
+        ? target
+          ? `Sent by email → ${target}`
+          : "Sent by email"
+        : target
+          ? `Email stub → ${target}`
+          : "Sent by email (stub)";
+  const next = appendInvoiceActivity(
+    {
+      ...invoice,
+      status: "sent",
+      sentAt: invoice.sentAt ?? now,
+      sentVia: via,
+      paidAt: null,
+      updatedAt: now,
+    },
+    label,
+  );
   void import("@/lib/flow").then(({ flowEmitInvoiceStatus }) =>
     flowEmitInvoiceStatus(next, "invoice.sent"),
   );
@@ -971,14 +1066,17 @@ export function markInvoicePaid(
     options?.intentId ??
     invoice.paymentIntentId ??
     `mock_${method}_${Date.now().toString(36)}`;
-  const next: Invoice = {
-    ...invoice,
-    status: "paid",
-    paidAt: now,
-    paymentMethod: method,
-    paymentIntentId: intentId,
-    updatedAt: now,
-  };
+  const next = appendInvoiceActivity(
+    {
+      ...invoice,
+      status: "paid",
+      paidAt: now,
+      paymentMethod: method,
+      paymentIntentId: intentId,
+      updatedAt: now,
+    },
+    `Marked paid · ${method}`,
+  );
   void import("@/lib/flow").then(({ flowEmitInvoiceStatus }) =>
     flowEmitInvoiceStatus(next, "invoice.paid"),
   );
@@ -986,14 +1084,17 @@ export function markInvoicePaid(
 }
 
 export function markInvoiceVoid(invoice: Invoice): Invoice {
-  const next: Invoice = {
-    ...invoice,
-    status: "void",
-    paidAt: null,
-    paymentMethod: null,
-    paymentIntentId: null,
-    updatedAt: new Date().toISOString(),
-  };
+  const next = appendInvoiceActivity(
+    {
+      ...invoice,
+      status: "void",
+      paidAt: null,
+      paymentMethod: null,
+      paymentIntentId: null,
+      updatedAt: new Date().toISOString(),
+    },
+    "Voided",
+  );
   void import("@/lib/flow").then(({ flowEmitInvoiceStatus }) =>
     flowEmitInvoiceStatus(next, "invoice.voided"),
   );
@@ -1138,13 +1239,14 @@ export type BatchSendOutcome = {
 };
 
 /**
- * Mark selected draft invoices as sent (in-app notify bus; no live SMS/email APIs).
+ * Send selected draft invoices (email → live Resend; SMS stub until Twilio).
  * Skips archived customers and drafts with no contact.
  */
-export function sendInvoiceBatch(
+export async function sendInvoiceBatch(
   invoiceIds: string[],
   customers: Customer[],
-): BatchSendOutcome {
+): Promise<BatchSendOutcome> {
+  const { deliverInvoiceSend } = await import("@/lib/invoice-send");
   const customerById = new Map(customers.map((customer) => [customer.id, customer]));
   const { invoices } = getInvoicesSnapshot();
   const byId = new Map(invoices.map((invoice) => [invoice.id, invoice]));
@@ -1166,7 +1268,7 @@ export function sendInvoiceBatch(
       });
       continue;
     }
-    const customer = customerById.get(invoice.customerId);
+    const customer = customerById.get(invoice.customerId) ?? null;
     if (!customer || customer.archived) {
       skipped.push({
         invoiceId: id,
@@ -1185,21 +1287,24 @@ export function sendInvoiceBatch(
       continue;
     }
 
-    const next = markInvoiceSent(invoice);
-    upsertInvoice(next);
+    const channel = delivery.channel === "text" ? "sms" : "email";
+    const result = await deliverInvoiceSend({ invoice, customer, channel });
+    if (!result.ok || !result.invoice) {
+      skipped.push({
+        invoiceId: invoice.id,
+        number: invoice.number,
+        reason: result.message || "Send failed",
+      });
+      continue;
+    }
+
     sent.push({
-      invoiceId: next.id,
-      number: next.number,
+      invoiceId: result.invoice.id,
+      number: result.invoice.number,
       channel: delivery.channel,
       recipient: delivery.recipient,
-      totalCents: invoiceTotalCents(next),
+      totalCents: invoiceTotalCents(result.invoice),
     });
-
-    if (next.dueDate <= todayIsoDate()) {
-      void import("@/lib/notify").then(({ notifyInvoiceDue }) =>
-        notifyInvoiceDue(next.id, { force: true }),
-      );
-    }
   }
 
   return {

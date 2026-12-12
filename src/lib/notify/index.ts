@@ -36,6 +36,7 @@ export {
   renderVisitReminder,
   renderEnRoute,
   renderInvoiceDue,
+  renderInvoiceSent,
   renderQuoteSent,
   renderQuoteFollowup,
 } from "@/lib/notify/templates";

@@ -28,10 +28,10 @@ const BATCH = 500;
 
 const KIND_TO_SWEEPS = {
   "job.completed": ["invoice_ready"],
-  "invoice.created": ["invoice_ready"],
-  "invoice.sent": ["invoice_followup"],
-  "invoice.paid": ["invoice_followup"],
-  "invoice.voided": ["invoice_ready", "invoice_followup"],
+  "invoice.created": ["invoice_ready", "invoice_underbill"],
+  "invoice.sent": ["invoice_followup", "invoice_underbill"],
+  "invoice.paid": ["invoice_followup", "invoice_underbill"],
+  "invoice.voided": ["invoice_ready", "invoice_followup", "invoice_underbill"],
   "quote.sent": ["quote_followup"],
   "quote.accepted": ["quote_followup"],
   "quote.declined": ["quote_followup"],

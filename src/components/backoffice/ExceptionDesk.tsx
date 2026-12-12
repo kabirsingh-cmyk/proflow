@@ -96,6 +96,8 @@ const CONFIRM_HINTS: Partial<Record<BackofficeProposalType, string>> = {
   "parts.transfer_propose": "Request this transfer (not fulfilled)",
   "invoice.ready_propose": "Create a draft invoice — nothing is sent",
   "invoice.followup_propose": "Email the customer a past-due reminder",
+  "invoice.underbill_flag":
+    "Exception only — open the invoice and fix lines; no auto money write",
   "quote.followup_propose": "Email the customer a quote follow-up",
   "quote.lines_propose":
     "Add/update draft quote lines (price-book re-read; never auto-sends)",
@@ -109,7 +111,27 @@ const CONFIRM_HINTS: Partial<Record<BackofficeProposalType, string>> = {
 
 /** Types with a confirm path today; the rest can only be rejected (dismissed). */
 function canConfirm(p: BackofficeProposal): boolean {
+  if (p.type === "invoice.underbill_flag") return false;
   return p.type === "parts.transfer_propose" || Boolean(CONFIRMERS[p.type]);
+}
+
+function entityHref(p: BackofficeProposal): string | null {
+  if (p.entityType === "invoice" && p.entityId) {
+    return `/invoices/${p.entityId}`;
+  }
+  if (p.entityType === "job" && p.entityId) {
+    return `/schedule/${p.entityId}`;
+  }
+  if (p.entityType === "quote" && p.entityId) {
+    return `/quotes/${p.entityId}`;
+  }
+  const invoiceId = p.payload.invoiceId;
+  if (typeof invoiceId === "string" && invoiceId) {
+    return `/invoices/${invoiceId}`;
+  }
+  const jobId = p.payload.jobId;
+  if (typeof jobId === "string" && jobId) return `/schedule/${jobId}`;
+  return null;
 }
 
 function pendingForOrg(
@@ -465,6 +487,8 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
       <ul className="exception-desk-list" id="exception-desk">
         {rows.map((p) => {
           const copy = rowCopy(p);
+          const href = entityHref(p);
+          const flagOnly = p.type === "invoice.underbill_flag";
           return (
             <li key={p.id} className="exception-desk-row">
               <div className="exception-desk-copy">
@@ -473,8 +497,19 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
                 </span>
                 <strong>{copy.title}</strong>
                 <p className="exception-desk-reason">{copy.detail}</p>
+                {flagOnly ? (
+                  <p className="field-hint">
+                    Exception only — fix the invoice yourself; Confirm never
+                    writes money for this flag.
+                  </p>
+                ) : null}
               </div>
-                  <div className="exception-desk-actions">
+              <div className="exception-desk-actions">
+                {href ? (
+                  <Link href={href} className="btn btn-ghost btn-tiny">
+                    Open
+                  </Link>
+                ) : null}
                 {p.type === "quote.lines_propose" &&
                 payloadNeedsPricing(p.payload) ? (
                   <button
@@ -487,31 +522,33 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
                     Set prices
                   </button>
                 ) : null}
-                <button
-                  type="button"
-                  className="btn btn-primary btn-tiny"
-                  disabled={
-                    busyId === p.id ||
-                    !canConfirm(p) ||
-                    ((p.type === "quote.lines_propose" ||
-                      p.type === "quote.from_assessment_propose") &&
-                      payloadNeedsPricing(p.payload))
-                  }
-                  title={
-                    (p.type === "quote.lines_propose" ||
-                      p.type === "quote.from_assessment_propose") &&
-                    payloadNeedsPricing(p.payload)
-                      ? p.type === "quote.lines_propose"
-                        ? "Price unlinked lines first (Set prices)"
-                        : "Unpriced lines — dismiss for a fresh book-backed suggestion"
-                      : canConfirm(p)
-                        ? CONFIRM_HINTS[p.type]
-                        : "Confirm for this proposal type ships in the next slice"
-                  }
-                  onClick={() => confirm(p)}
-                >
-                  Confirm
-                </button>
+                {!flagOnly ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-tiny"
+                    disabled={
+                      busyId === p.id ||
+                      !canConfirm(p) ||
+                      ((p.type === "quote.lines_propose" ||
+                        p.type === "quote.from_assessment_propose") &&
+                        payloadNeedsPricing(p.payload))
+                    }
+                    title={
+                      (p.type === "quote.lines_propose" ||
+                        p.type === "quote.from_assessment_propose") &&
+                      payloadNeedsPricing(p.payload)
+                        ? p.type === "quote.lines_propose"
+                          ? "Price unlinked lines first (Set prices)"
+                          : "Unpriced lines — dismiss for a fresh book-backed suggestion"
+                        : canConfirm(p)
+                          ? CONFIRM_HINTS[p.type]
+                          : "Confirm for this proposal type ships in the next slice"
+                    }
+                    onClick={() => confirm(p)}
+                  >
+                    Confirm
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="btn btn-ghost btn-tiny"

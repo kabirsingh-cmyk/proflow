@@ -237,6 +237,94 @@ export async function loadAiCandidates(
     }
   }
 
+  // --- underbill vs job price (fingerprint: invoice.underbill:${id})
+  {
+    const { data: invoices, error } = await sb
+      .from("invoices")
+      .select("id, number, customer_id, job_id, line_items")
+      .eq("organization_id", orgId)
+      .in("status", ["draft", "sent", "overdue"])
+      .not("job_id", "is", null)
+      .limit(40);
+    if (error) throw error;
+    const jobIds = [
+      ...new Set(
+        (invoices ?? [])
+          .map((i) => i.job_id as string | null)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const jobById = new Map<
+      string,
+      { id: string; title: string | null; service: string | null; price_cents: number | null }
+    >();
+    if (jobIds.length) {
+      const { data: jobs, error: jobErr } = await sb
+        .from("jobs")
+        .select("id, title, service, price_cents")
+        .eq("organization_id", orgId)
+        .eq("kind", "job")
+        .in("id", jobIds);
+      if (jobErr) throw jobErr;
+      for (const j of jobs ?? []) {
+        jobById.set(j.id as string, j as {
+          id: string;
+          title: string | null;
+          service: string | null;
+          price_cents: number | null;
+        });
+      }
+    }
+    const names = await customerNames(
+      sb,
+      orgId,
+      (invoices ?? []).map((i) => i.customer_id as string),
+    );
+    const MIN_EXPECTED = 1000;
+    const MIN_GAP = 1000;
+    for (const inv of invoices ?? []) {
+      const job = inv.job_id ? jobById.get(inv.job_id as string) : null;
+      if (!job) continue;
+      const expected = Number(job.price_cents) || 0;
+      if (expected < MIN_EXPECTED) continue;
+      const lines = Array.isArray(inv.line_items) ? inv.line_items : [];
+      const billed = lines.reduce((sum: number, line: { quantity?: number; unitCents?: number }) => {
+        const q = Number.isFinite(line?.quantity) ? Number(line.quantity) : 0;
+        const u = Number.isFinite(line?.unitCents) ? Number(line.unitCents) : 0;
+        return sum + Math.round(q * u);
+      }, 0);
+      const gap = expected - billed;
+      if (gap < MIN_GAP || billed >= expected * 0.95) continue;
+      const customerName = names.get(inv.customer_id as string) ?? "Customer";
+      const number = invoiceNumber(Number(inv.number));
+      const label =
+        job.title?.trim() || job.service?.trim() || "Visit";
+      const fingerprint = `invoice.underbill:${inv.id}`;
+      out.push({
+        id: fingerprint,
+        type: "invoice.underbill_flag",
+        skill: "invoice",
+        fingerprint,
+        entityType: "invoice",
+        entityId: inv.id as string,
+        reasonHint: `${number} bills ${money(billed)} vs job ${money(expected)} (${money(gap)} short).`,
+        payload: {
+          title: `Underbill ${number} — ${customerName} short ${money(gap)}`,
+          invoiceId: inv.id,
+          invoiceNumber: inv.number,
+          jobId: job.id,
+          jobTitle: label,
+          customerId: inv.customer_id,
+          customerName,
+          expectedCents: expected,
+          billedCents: billed,
+          gapCents: gap,
+        },
+        summary: `underbill ${inv.id}: ${number} / gap ${money(gap)}`,
+      });
+    }
+  }
+
   // --- quiet quotes (fingerprint: quote.followup:${id}:d${stage})
   {
     const sentBefore = new Date(

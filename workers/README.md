@@ -17,6 +17,7 @@ Sweeps (each reconciles: creates missing proposals and expires or supersedes its
 | --- | --- | --- |
 | Completed job (`status=done`, `kind=job`), no `invoice_id` and no non-void invoice with `job_id`, past grace | `invoice.ready_propose` | `invoice.ready:<jobId>` |
 | Invoice `sent`/`overdue`, `due_date` before today (org tz) | `invoice.followup_propose` | `invoice.followup:<id>:d<1/7/14/30>` |
+| Invoice draft/sent/overdue linked to a job whose `price_cents` exceeds invoice subtotal by ≥$10 and ≥5% | `invoice.underbill_flag` | `invoice.underbill:<invoiceId>` (Exception only — no Confirm money write) |
 | Quote `sent`, `sent_at` ≥ N days ago | `quote.followup_propose` | `quote.followup:<id>:d<N/7/14>` |
 | Parts request `submitted`/`in_shop`/`ready` with linked **draft** quote | `quote.lines_propose` | `quote.lines:<quoteId>:<partsRequestId>:<contentRev>` (adds + keyed updates; resubmit with edited lines/notes gets a new rev) |
 | Assessment `completed`, no `quote_id`, has customer + site | `quote.from_assessment_propose` | `quote.assessment:<assessmentId>:<contentRev>` (book-backed line suggestions; note edits get a new rev) |
@@ -31,6 +32,7 @@ What Confirm does on the Exception desk (`src/lib/backoffice/confirm.ts`, claim 
 | --- | --- |
 | `invoice.ready_propose` | Drafts the invoice via `createOrOpenInvoiceForJob` (links `jobs.invoice_id`); checks the row saved, else unlinks and stays pending. No customer contact. |
 | `invoice.followup_propose` | Emails a past-due reminder (`invoice_followup`) through the notify bus → `/api/notify/email` → Resend. Email only; needs the customer-messages setting on. |
+| `invoice.underbill_flag` | **No Confirm path** — Exception desk dismiss / Open invoice only. Never auto-adjusts money. |
 | `quote.followup_propose` | Emails a quote follow-up (`quote_followup`), same path. |
 | `quote.lines_propose` | Applies adds + keyed updates on a **draft** quote; refuses if status≠draft, `updatedAt` drifted, or any line still `needsPricing`; re-reads price-book cents at Confirm. Never sends the quote. |
 | `quote.from_assessment_propose` | Creates a **draft** quote + book lines, writes `assessments.quote_id`; refuses if assessment not completed, `updatedAt` drifted, or already linked. Never sends the quote. |
