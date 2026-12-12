@@ -4828,6 +4828,140 @@ textarea.field-control {
   gap: 0.4rem;
 }
 
+.quote-strip-hint {
+  margin: 0.35rem 0 0;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.quote-deposit-panel {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.quote-deposit-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 0.15rem;
+}
+
+.quote-optional-chip {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  vertical-align: middle;
+}
+
+.quote-line-row.is-optional {
+  background: color-mix(in srgb, var(--panel) 88%, var(--accent, #c4a574) 12%);
+  border-radius: 0.45rem;
+  padding: 0.45rem 0.4rem 0.55rem;
+  border-bottom: 0;
+}
+
+.quote-line-optional {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  margin: 0.1rem 0 0;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+
+.quote-line-optional input {
+  margin-top: 0.15rem;
+}
+
+.quote-send-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem 0.75rem;
+  margin: 0 0 0.75rem;
+}
+
+.quote-send-meta dt {
+  margin: 0;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
+}
+
+.quote-send-meta dd {
+  margin: 0.1rem 0 0;
+  font-weight: 600;
+}
+
+.quote-send-list {
+  margin-top: 0.35rem;
+}
+
+.portal-deposit-callout {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0.65rem 0 0.85rem;
+  padding: 0.7rem 0.85rem;
+  border-left: 3px solid var(--accent, #c4a574);
+  background: color-mix(in srgb, var(--panel) 90%, var(--accent, #c4a574) 10%);
+}
+
+.portal-deposit-callout strong {
+  font-family: var(--font-display);
+}
+
+.portal-deposit-callout span {
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+}
+
+.portal-optional-chip {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.05rem 0.35rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 0.65rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--ink-soft);
+  vertical-align: middle;
+}
+
+.portal-optional-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  cursor: pointer;
+}
+
+.portal-optional-toggle input {
+  margin-top: 0.25rem;
+}
+
+.portal-line-optional {
+  opacity: 0.72;
+}
+
+.portal-line-optional.is-included {
+  opacity: 1;
+}
+
+.portal-optional-hint {
+  margin: 0.35rem 0 0.75rem;
+  font-size: 0.84rem;
+  color: var(--ink-soft);
+}
+
 .quote-detail-grid,
 .quote-extra-grid {
   display: grid;
@@ -5108,8 +5242,13 @@ textarea.field-control {
   .quote-line-name,
   .quote-line-qty,
   .quote-line-unit,
-  .quote-line-total {
+  .quote-line-total,
+  .quote-line-optional {
     grid-column: 1;
+  }
+
+  .quote-send-meta {
+    grid-template-columns: 1fr;
   }
 
   .quote-hero-actions {

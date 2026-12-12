@@ -6,6 +6,21 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BackofficeProposalType, BackofficeSkill } from "@/lib/backoffice/types";
+import {
+  assessmentQuoteContentRevision,
+  assessmentQuoteFingerprint,
+  buildAssessmentQuoteAdds,
+} from "@/lib/backoffice/assessment-quote-build";
+import {
+  buildEnRouteLateCandidate,
+  draftEnRouteLateMessage,
+  enRouteNotifyFingerprint,
+} from "@/lib/backoffice/en-route-build";
+import {
+  buildQuoteLinesChanges,
+  quoteLinesContentRevision,
+  quoteLinesFingerprint,
+} from "@/lib/backoffice/quote-lines-build";
 
 const LOOKBACK_DAYS = 60;
 const UNINVOICED_GRACE_HOURS = 2;
@@ -222,6 +237,94 @@ export async function loadAiCandidates(
     }
   }
 
+  // --- underbill vs job price (fingerprint: invoice.underbill:${id})
+  {
+    const { data: invoices, error } = await sb
+      .from("invoices")
+      .select("id, number, customer_id, job_id, line_items")
+      .eq("organization_id", orgId)
+      .in("status", ["draft", "sent", "overdue"])
+      .not("job_id", "is", null)
+      .limit(40);
+    if (error) throw error;
+    const jobIds = [
+      ...new Set(
+        (invoices ?? [])
+          .map((i) => i.job_id as string | null)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const jobById = new Map<
+      string,
+      { id: string; title: string | null; service: string | null; price_cents: number | null }
+    >();
+    if (jobIds.length) {
+      const { data: jobs, error: jobErr } = await sb
+        .from("jobs")
+        .select("id, title, service, price_cents")
+        .eq("organization_id", orgId)
+        .eq("kind", "job")
+        .in("id", jobIds);
+      if (jobErr) throw jobErr;
+      for (const j of jobs ?? []) {
+        jobById.set(j.id as string, j as {
+          id: string;
+          title: string | null;
+          service: string | null;
+          price_cents: number | null;
+        });
+      }
+    }
+    const names = await customerNames(
+      sb,
+      orgId,
+      (invoices ?? []).map((i) => i.customer_id as string),
+    );
+    const MIN_EXPECTED = 1000;
+    const MIN_GAP = 1000;
+    for (const inv of invoices ?? []) {
+      const job = inv.job_id ? jobById.get(inv.job_id as string) : null;
+      if (!job) continue;
+      const expected = Number(job.price_cents) || 0;
+      if (expected < MIN_EXPECTED) continue;
+      const lines = Array.isArray(inv.line_items) ? inv.line_items : [];
+      const billed = lines.reduce((sum: number, line: { quantity?: number; unitCents?: number }) => {
+        const q = Number.isFinite(line?.quantity) ? Number(line.quantity) : 0;
+        const u = Number.isFinite(line?.unitCents) ? Number(line.unitCents) : 0;
+        return sum + Math.round(q * u);
+      }, 0);
+      const gap = expected - billed;
+      if (gap < MIN_GAP || billed >= expected * 0.95) continue;
+      const customerName = names.get(inv.customer_id as string) ?? "Customer";
+      const number = invoiceNumber(Number(inv.number));
+      const label =
+        job.title?.trim() || job.service?.trim() || "Visit";
+      const fingerprint = `invoice.underbill:${inv.id}`;
+      out.push({
+        id: fingerprint,
+        type: "invoice.underbill_flag",
+        skill: "invoice",
+        fingerprint,
+        entityType: "invoice",
+        entityId: inv.id as string,
+        reasonHint: `${number} bills ${money(billed)} vs job ${money(expected)} (${money(gap)} short).`,
+        payload: {
+          title: `Underbill ${number} — ${customerName} short ${money(gap)}`,
+          invoiceId: inv.id,
+          invoiceNumber: inv.number,
+          jobId: job.id,
+          jobTitle: label,
+          customerId: inv.customer_id,
+          customerName,
+          expectedCents: expected,
+          billedCents: billed,
+          gapCents: gap,
+        },
+        summary: `underbill ${inv.id}: ${number} / gap ${money(gap)}`,
+      });
+    }
+  }
+
   // --- quiet quotes (fingerprint: quote.followup:${id}:d${stage})
   {
     const sentBefore = new Date(
@@ -277,6 +380,386 @@ export async function loadAiCandidates(
         },
         summary: `quiet quote ${quote.id}: #${quote.number} / ${customerName} / ${days}d`,
       });
+    }
+  }
+
+  // --- parts quotes needing line adds/updates
+  // fingerprint: quote.lines:${quoteId}:${requestId}:${contentRevision}
+  {
+    const { data: requests, error } = await sb
+      .from("parts_requests")
+      .select("id, job_id, quote_id, status, problem_notes")
+      .eq("organization_id", orgId)
+      .in("status", ["submitted", "in_shop", "ready"])
+      .not("quote_id", "is", null)
+      .limit(40);
+    if (error) throw error;
+
+    const quoteIds = [
+      ...new Set(
+        (requests ?? []).map((r) => r.quote_id as string).filter(Boolean),
+      ),
+    ];
+    const requestIds = (requests ?? []).map((r) => r.id as string);
+    if (quoteIds.length) {
+      const [
+        { data: quotes, error: qErr },
+        { data: lines, error: lErr },
+        { data: book, error: bErr },
+      ] = await Promise.all([
+        sb
+          .from("quotes")
+          .select("id, number, title, customer_id, status, services, updated_at")
+          .eq("organization_id", orgId)
+          .in("id", quoteIds)
+          .eq("status", "draft"),
+        sb
+          .from("parts_request_lines")
+          .select(
+            "id, request_id, item_id, free_text_name, sku_snapshot, qty, status",
+          )
+          .eq("organization_id", orgId)
+          .in("request_id", requestIds),
+        sb
+          .from("price_book_items")
+          .select("id, name, description, unit_cents, item_type, archived")
+          .eq("organization_id", orgId)
+          .eq("archived", false)
+          .limit(200),
+      ]);
+      if (qErr) throw qErr;
+      if (lErr) throw lErr;
+      if (bErr) throw bErr;
+
+      const itemIds = [
+        ...new Set(
+          (lines ?? [])
+            .map((l) => l.item_id as string | null)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      ];
+      const itemNameById = new Map<string, string>();
+      if (itemIds.length) {
+        const { data: items, error: iErr } = await sb
+          .from("inventory_items")
+          .select("id, name")
+          .eq("organization_id", orgId)
+          .in("id", itemIds);
+        if (iErr) throw iErr;
+        for (const it of items ?? []) {
+          itemNameById.set(it.id as string, (it.name as string) || "");
+        }
+      }
+
+      const quoteById = new Map((quotes ?? []).map((q) => [q.id as string, q]));
+      const linesByRequest = new Map<string, typeof lines>();
+      for (const line of lines ?? []) {
+        const key = line.request_id as string;
+        const list = linesByRequest.get(key) ?? [];
+        list.push(line);
+        linesByRequest.set(key, list);
+      }
+      const names = await customerNames(
+        sb,
+        orgId,
+        (quotes ?? []).map((q) => q.customer_id as string),
+      );
+      const bookItems = (book ?? []).map((b) => ({
+        id: b.id as string,
+        name: (b.name as string) || "",
+        description: (b.description as string) || "",
+        unitCents: Number(b.unit_cents) || 0,
+        itemType: (b.item_type === "material" || b.item_type === "other"
+          ? b.item_type
+          : "labor") as "labor" | "material" | "other",
+        archived: Boolean(b.archived),
+      }));
+
+      for (const request of requests ?? []) {
+        const quote = quoteById.get(request.quote_id as string);
+        if (!quote) continue;
+        const servicesRaw = Array.isArray(quote.services)
+          ? (quote.services as Array<Record<string, unknown>>)
+          : [];
+        const services = servicesRaw.map((s) => ({
+          id: String(s.id ?? ""),
+          name: String(s.name ?? ""),
+          quantity: Number(s.quantity) || 1,
+          unitCents: Number(s.unitCents) || 0,
+          priceBookItemId:
+            typeof s.priceBookItemId === "string" ? s.priceBookItemId : null,
+          itemType: (s.itemType === "material" || s.itemType === "other"
+            ? s.itemType
+            : "labor") as "labor" | "material" | "other",
+        }));
+        const reqLines = (linesByRequest.get(request.id as string) ?? []).map(
+          (l) => ({
+            id: l.id as string,
+            itemId: (l.item_id as string) || null,
+            freeTextName: (l.free_text_name as string) || "",
+            skuSnapshot: (l.sku_snapshot as string) || "",
+            qty: Number(l.qty) || 1,
+            status: (l.status as string) || "needed",
+          }),
+        );
+        const built = buildQuoteLinesChanges({
+          quoteNumber: Number(quote.number) || 0,
+          problemNotes: (request.problem_notes as string) || "",
+          services,
+          lines: reqLines,
+          book: bookItems,
+          itemNameById,
+        });
+        if (!built) continue;
+
+        const revision = quoteLinesContentRevision(
+          (request.problem_notes as string) || "",
+          reqLines,
+        );
+        const customerName =
+          names.get(quote.customer_id as string) ?? "Customer";
+        const fingerprint = quoteLinesFingerprint(
+          quote.id as string,
+          request.id as string,
+          revision,
+        );
+        out.push({
+          id: fingerprint,
+          type: "quote.lines_propose",
+          skill: "quote",
+          fingerprint,
+          entityType: "quote",
+          entityId: quote.id as string,
+          reasonHint: built.reason,
+          payload: {
+            title: `Quote lines — #${quote.number} · ${customerName}`,
+            quoteId: quote.id,
+            quoteNumber: quote.number,
+            partsRequestId: request.id,
+            jobId: request.job_id,
+            customerId: quote.customer_id,
+            customerName,
+            quoteUpdatedAtAtPropose: quote.updated_at,
+            contentRevision: revision,
+            adds: built.adds,
+            updates: built.updates,
+          },
+          summary: `quote lines ${quote.id}: #${quote.number} / ${customerName} / +${built.adds.length}/~${built.updates.length} / rev=${revision}`,
+        });
+      }
+    }
+  }
+
+  // --- completed assessments without a quote
+  // fingerprint: quote.assessment:${assessmentId}:${contentRevision}
+  {
+    const { data: assessments, error } = await sb
+      .from("assessments")
+      .select(
+        "id, customer_id, site_id, status, method, notes, photo_question, quote_id, updated_at",
+      )
+      .eq("organization_id", orgId)
+      .eq("status", "completed")
+      .is("quote_id", null)
+      .neq("customer_id", "")
+      .neq("site_id", "")
+      .limit(40);
+    if (error) throw error;
+
+    if ((assessments ?? []).length) {
+      const { data: book, error: bErr } = await sb
+        .from("price_book_items")
+        .select("id, name, description, unit_cents, item_type, archived")
+        .eq("organization_id", orgId)
+        .eq("archived", false)
+        .limit(200);
+      if (bErr) throw bErr;
+
+      const bookItems = (book ?? []).map((b) => ({
+        id: b.id as string,
+        name: (b.name as string) || "",
+        description: (b.description as string) || "",
+        unitCents: Number(b.unit_cents) || 0,
+        itemType: (b.item_type === "material" || b.item_type === "other"
+          ? b.item_type
+          : "labor") as "labor" | "material" | "other",
+        archived: Boolean(b.archived),
+      }));
+
+      const names = await customerNames(
+        sb,
+        orgId,
+        (assessments ?? []).map((a) => a.customer_id as string),
+      );
+
+      for (const assessment of assessments ?? []) {
+        const adds = buildAssessmentQuoteAdds(
+          {
+            notes: (assessment.notes as string) || "",
+            photoQuestion: (assessment.photo_question as string) || "",
+            method:
+              assessment.method === "photos" || assessment.method === "onsite"
+                ? assessment.method
+                : null,
+          },
+          bookItems,
+        );
+        if (!adds.length) continue;
+
+        const revision = assessmentQuoteContentRevision(
+          (assessment.notes as string) || "",
+          (assessment.photo_question as string) || "",
+        );
+        const customerName =
+          names.get(assessment.customer_id as string) ?? "Customer";
+        const fingerprint = assessmentQuoteFingerprint(
+          assessment.id as string,
+          revision,
+        );
+        const notes =
+          String(assessment.notes || "").trim() ||
+          String(assessment.photo_question || "").trim();
+        out.push({
+          id: fingerprint,
+          type: "quote.from_assessment_propose",
+          skill: "quote",
+          fingerprint,
+          entityType: "assessment",
+          entityId: assessment.id as string,
+          reasonHint: `Completed assessment for ${customerName}: draft quote with ${adds.length} price-book line(s).`,
+          payload: {
+            title: `Quote from assessment — ${customerName}`,
+            assessmentId: assessment.id,
+            customerId: assessment.customer_id,
+            customerName,
+            siteId: assessment.site_id,
+            method: assessment.method,
+            notesSnapshot: notes,
+            assessmentUpdatedAtAtPropose: assessment.updated_at,
+            contentRevision: revision,
+            adds,
+          },
+          summary: `assessment quote ${assessment.id}: ${customerName} / +${adds.length} / rev=${revision}`,
+        });
+      }
+    }
+  }
+
+  // --- en-route ETA late vs scheduled window
+  // fingerprint: en_route.notify:${jobId}:late${stage}
+  {
+    const { data: jobs, error } = await sb
+      .from("jobs")
+      .select(
+        "id, title, service, customer_id, date, start_time, duration_minutes, status, live_eta_minutes, live_eta_updated_at, live_eta_status, kind",
+      )
+      .eq("organization_id", orgId)
+      .eq("status", "en_route")
+      .eq("live_eta_status", "ok")
+      .neq("kind", "stop")
+      .not("customer_id", "is", null)
+      .limit(40);
+    if (error) throw error;
+
+    if ((jobs ?? []).length) {
+      const names = await customerNames(
+        sb,
+        orgId,
+        (jobs ?? []).map((j) => j.customer_id as string),
+      );
+
+      for (const job of jobs ?? []) {
+        const late = buildEnRouteLateCandidate(
+          {
+            id: job.id as string,
+            date: (job.date as string) || "",
+            startTime: (job.start_time as string) || "",
+            durationMinutes: Number(job.duration_minutes) || 60,
+            liveEtaMinutes:
+              typeof job.live_eta_minutes === "number"
+                ? job.live_eta_minutes
+                : Number(job.live_eta_minutes) || null,
+            liveEtaStatus:
+              job.live_eta_status === "ok" ||
+              job.live_eta_status === "unavailable"
+                ? job.live_eta_status
+                : null,
+            status: (job.status as string) || "",
+          },
+          { timeZone },
+        );
+        if (!late) continue;
+        if (!job.live_eta_updated_at) continue;
+
+        const eta = Math.max(
+          0,
+          Math.round(Number(job.live_eta_minutes) || 0),
+        );
+        const customerName =
+          names.get(job.customer_id as string) ?? "Customer";
+        const label =
+          (job.title as string) || (job.service as string) || "Visit";
+        const fingerprint = enRouteNotifyFingerprint(
+          job.id as string,
+          late.lateStage,
+        );
+        const start = (job.start_time as string) || "";
+        const dur = Number(job.duration_minutes) || 60;
+        const startMins = (() => {
+          if (!/^\d{2}:\d{2}$/.test(start)) return null;
+          const [h, m] = start.split(":").map(Number);
+          return h * 60 + m;
+        })();
+        const end =
+          startMins == null
+            ? ""
+            : `${String(Math.floor((startMins + dur) / 60) % 24).padStart(2, "0")}:${String((startMins + dur) % 60).padStart(2, "0")}`;
+        const startLabel = (() => {
+          if (startMins == null) return start || "scheduled time";
+          const d = new Date(
+            Date.UTC(2000, 0, 1, Math.floor(startMins / 60), startMins % 60),
+          );
+          return new Intl.DateTimeFormat("en-US", {
+            hour: "numeric",
+            minute: "2-digit",
+            hour12: true,
+            timeZone: "UTC",
+          }).format(d);
+        })();
+
+        out.push({
+          id: fingerprint,
+          type: "en_route.notify_propose",
+          skill: "en_route",
+          fingerprint,
+          entityType: "job",
+          entityId: job.id as string,
+          reasonHint: `${label} for ${customerName}: live ETA ~${eta} min → ~${late.minutesLate}m past ${startLabel} window start.`,
+          payload: {
+            title: `ETA update — ${customerName} (~${late.minutesLate}m late)`,
+            jobId: job.id,
+            jobTitle: label,
+            customerId: job.customer_id,
+            customerName,
+            scheduledDate: job.date,
+            scheduledStart: start,
+            scheduledEnd: end,
+            etaMinutesSnapshot: eta,
+            minutesLate: late.minutesLate,
+            lateStage: late.lateStage,
+            messageDraft: draftEnRouteLateMessage({
+              customerFirst: "there",
+              businessName: "Our team",
+              service: (job.service as string) || label,
+              etaMinutes: eta,
+              scheduledStart: startLabel,
+              minutesLate: late.minutesLate,
+            }),
+            liveEtaUpdatedAtAtPropose: job.live_eta_updated_at,
+          },
+          summary: `en-route late ${job.id}: ${customerName} / +${late.minutesLate}m / stage=${late.lateStage}`,
+        });
+      }
     }
   }
 

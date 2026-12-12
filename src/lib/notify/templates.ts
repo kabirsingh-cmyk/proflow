@@ -156,6 +156,37 @@ function firstNameOf(fullName: string): string {
   return fullName.trim().split(/\s+/)[0] || "there";
 }
 
+/** Office send of an invoice — includes portal link when available. */
+export function renderInvoiceSent(
+  invoice: Invoice,
+  customer: Customer | null,
+  opts?: { portalUrl?: string | null },
+): RenderedTemplate {
+  const who = businessName();
+  const number = formatInvoiceNumber(invoice.number);
+  const total = formatMoney(invoiceTotalCents(invoice));
+  const portalUrl = opts?.portalUrl?.trim();
+  return {
+    subject: `Invoice ${number} from ${who}`,
+    body: [
+      `Hi ${customerFirst(customer)},`,
+      "",
+      `Here's your invoice ${number} from ${who} for ${total}, due ${invoice.dueDate}.`,
+      invoice.memo.trim() ? "" : null,
+      invoice.memo.trim() ? invoice.memo.trim() : null,
+      "",
+      portalUrl
+        ? "View and pay in your customer portal:"
+        : "Reply to this email or call us if you have questions.",
+      portalUrl ? portalUrl : null,
+      "",
+      `— ${who}`,
+    ]
+      .filter((line) => line !== null)
+      .join("\n"),
+  };
+}
+
 /** Backoffice-confirmed reminder for an invoice already past due (email). */
 export function renderInvoiceFollowup(
   invoice: Invoice,
@@ -179,6 +210,44 @@ export function renderInvoiceFollowup(
       "",
       `— ${who}`,
     ].join("\n"),
+  };
+}
+
+/** Office send of a quote — includes portal link when available. */
+export function renderQuoteSent(
+  quote: Quote,
+  customer: Customer | null,
+  opts?: { portalUrl?: string | null },
+): RenderedTemplate {
+  const who = businessName();
+  const number = formatQuoteNumber(quote.number);
+  const title = quote.title.trim() || "your project";
+  const total = formatMoney(quoteTotalCents(quote));
+  const deposit =
+    quote.depositCents > 0
+      ? ` A deposit of ${formatMoney(quote.depositCents)} is requested to hold the schedule.`
+      : "";
+  const portalUrl = opts?.portalUrl?.trim();
+  return {
+    subject: `Your quote ${number} from ${who}`,
+    body: [
+      `Hi ${customerFirst(customer)},`,
+      "",
+      `Here's your quote from ${who} for ${title} — ${total}.${deposit}`,
+      quote.customerMessage ? "" : null,
+      quote.customerMessage ? quote.customerMessage : null,
+      quote.validUntil ? "" : null,
+      quote.validUntil ? `Valid through ${quote.validUntil}.` : null,
+      "",
+      portalUrl
+        ? "Review and approve in your customer portal:"
+        : "Reply to this email or call us when you're ready to move forward.",
+      portalUrl ? portalUrl : null,
+      "",
+      `— ${who}`,
+    ]
+      .filter((line) => line !== null)
+      .join("\n"),
   };
 }
 

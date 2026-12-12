@@ -4,7 +4,12 @@ export type {
   BackofficeProposalStatus,
   BackofficeProposalType,
   BackofficeSkill,
+  EnRouteNotifyPayload,
   PartsTransferPayload,
+  QuoteFromAssessmentPayload,
+  QuoteLinesAdd,
+  QuoteLinesProposePayload,
+  QuoteLinesUpdate,
 } from "@/lib/backoffice/types";
 export { BACKOFFICE_PROPOSAL_TYPE_LABELS } from "@/lib/backoffice/types";
 
@@ -42,3 +47,30 @@ export {
   confirmTimesheetNudgeProposal,
   type ConfirmResult,
 } from "@/lib/backoffice/confirm";
+
+export {
+  confirmQuoteLinesProposal,
+  payloadNeedsPricing,
+  priceQuoteLinesProposal,
+  quoteLinesContentRevision,
+  quoteLinesFingerprint,
+  syncQuoteLinesProposals,
+  type QuoteLinesConfirmResult,
+} from "@/lib/backoffice/quote-lines";
+
+export {
+  assessmentQuoteContentRevision,
+  assessmentQuoteFingerprint,
+  buildAssessmentQuoteAdds,
+  confirmAssessmentQuoteProposal,
+  syncAssessmentQuoteProposals,
+  type AssessmentQuoteConfirmResult,
+} from "@/lib/backoffice/assessment-quote";
+
+export {
+  buildEnRouteLateCandidate,
+  confirmEnRouteNotifyProposal,
+  enRouteNotifyFingerprint,
+  syncEnRouteNotifyProposals,
+  type EnRouteConfirmResult,
+} from "@/lib/backoffice/en-route";

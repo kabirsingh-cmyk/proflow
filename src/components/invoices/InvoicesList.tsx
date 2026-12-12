@@ -29,14 +29,13 @@ import {
   getServerInvoicesSnapshot,
   invoiceDeliveryInfo,
   invoiceTotalCents,
-  markInvoiceSent,
   readyToInvoiceSummary,
   statusLabel,
   subscribeInvoices,
-  upsertInvoice,
   type InvoiceSortKey,
   type InvoiceStatusFilter,
 } from "@/lib/invoices";
+import { deliverInvoiceSend } from "@/lib/invoice-send";
 import {
   getServerQuickBooksMeta,
   readClientQuickBooksMeta,
@@ -226,24 +225,32 @@ export function InvoicesList() {
   function markSelectedSent() {
     if (!canSend || draftSelected.length === 0) return;
     startTransition(() => {
-      let sent = 0;
-      let skipped = 0;
-      for (const invoice of draftSelected) {
-        const customer = customerById.get(invoice.customerId);
-        const delivery = invoiceDeliveryInfo(customer);
-        if (!delivery.ready || customer?.archived) {
-          skipped += 1;
-          continue;
+      void (async () => {
+        let sent = 0;
+        let skipped = 0;
+        for (const invoice of draftSelected) {
+          const customer = customerById.get(invoice.customerId) ?? null;
+          const delivery = invoiceDeliveryInfo(customer);
+          if (!delivery.ready || customer?.archived) {
+            skipped += 1;
+            continue;
+          }
+          const channel = delivery.channel === "text" ? "sms" : "email";
+          const result = await deliverInvoiceSend({
+            invoice,
+            customer,
+            channel,
+          });
+          if (result.ok) sent += 1;
+          else skipped += 1;
         }
-        upsertInvoice(markInvoiceSent(invoice));
-        sent += 1;
-      }
-      clearSelection();
-      flash(
-        sent
-          ? `Marked ${sent} draft${sent === 1 ? "" : "s"} sent${skipped ? ` · ${skipped} skipped` : ""}`
-          : "Nothing sent — drafts need phone or email.",
-      );
+        clearSelection();
+        flash(
+          sent
+            ? `Sent ${sent} draft${sent === 1 ? "" : "s"}${skipped ? ` · ${skipped} skipped` : ""}`
+            : "Nothing sent — drafts need phone or email.",
+        );
+      })();
     });
   }
 
@@ -335,11 +342,33 @@ export function InvoicesList() {
               draft{readySummary.draftCount === 1 ? "" : "s"} across{" "}
               {readySummary.customerCount} customer
               {readySummary.customerCount === 1 ? "" : "s"} — select many, send,
-              or export PDF.
+              or export PDF. Backoffice Agent also proposes unbilled completed
+              jobs on the Exception desk.
             </p>
           </div>
           <span className="btn btn-primary btn-tiny">Review and send</span>
         </Link>
+      ) : null}
+
+      {summary.overdueCents > 0 ? (
+        <button
+          type="button"
+          className="batch-ready-banner panel settings-panel"
+          onClick={() => {
+            setFilters(["overdue"]);
+            setQuery("");
+          }}
+        >
+          <div>
+            <p className="link-title">Overdue AR</p>
+            <p className="link-sub">
+              {formatMoney(summary.overdueCents)} past due — filter to overdue
+              and follow up. Agent proposes email reminders on the Exception
+              desk (Confirm → Resend).
+            </p>
+          </div>
+          <span className="btn btn-ghost btn-tiny">Show overdue</span>
+        </button>
       ) : null}
 
       {qbMeta.connected ? (

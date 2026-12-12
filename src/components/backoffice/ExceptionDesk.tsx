@@ -4,22 +4,31 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   BACKOFFICE_PROPOSAL_TYPE_LABELS,
+  confirmAssessmentQuoteProposal,
+  confirmEnRouteNotifyProposal,
   confirmInvoiceFollowupProposal,
   confirmInvoiceReadyProposal,
   confirmPartsTransferProposal,
   confirmQuoteFollowupProposal,
+  confirmQuoteLinesProposal,
   confirmTimesheetNudgeProposal,
   getBackofficeProposals,
   getBackofficeStoreMode,
   getServerBackofficeProposals,
+  payloadNeedsPricing,
+  priceQuoteLinesProposal,
   rejectBackofficeProposal,
   rejectPartsTransferProposal,
   subscribeBackofficeProposals,
+  syncAssessmentQuoteProposals,
+  syncEnRouteNotifyProposals,
   syncPartsTransferProposals,
+  syncQuoteLinesProposals,
   type BackofficeProposal,
   type BackofficeProposalType,
   type ConfirmResult,
   type PartsTransferPayload,
+  type QuoteLinesProposePayload,
 } from "@/lib/backoffice";
 import {
   ensureInventoryHydrated,
@@ -27,6 +36,11 @@ import {
   getServerInventorySnapshot,
   subscribeInventory,
 } from "@/lib/inventory";
+import {
+  getScheduleSnapshot,
+  getServerScheduleSnapshot,
+  subscribeSchedule,
+} from "@/lib/schedule";
 import {
   getWorkspaceState,
   subscribeWorkspace,
@@ -71,6 +85,9 @@ const CONFIRMERS: Partial<
   "invoice.ready_propose": confirmInvoiceReadyProposal,
   "invoice.followup_propose": confirmInvoiceFollowupProposal,
   "quote.followup_propose": confirmQuoteFollowupProposal,
+  "quote.lines_propose": confirmQuoteLinesProposal,
+  "quote.from_assessment_propose": confirmAssessmentQuoteProposal,
+  "en_route.notify_propose": confirmEnRouteNotifyProposal,
   "timesheet.submit_propose": confirmTimesheetNudgeProposal,
 };
 
@@ -79,14 +96,42 @@ const CONFIRM_HINTS: Partial<Record<BackofficeProposalType, string>> = {
   "parts.transfer_propose": "Request this transfer (not fulfilled)",
   "invoice.ready_propose": "Create a draft invoice — nothing is sent",
   "invoice.followup_propose": "Email the customer a past-due reminder",
+  "invoice.underbill_flag":
+    "Exception only — open the invoice and fix lines; no auto money write",
   "quote.followup_propose": "Email the customer a quote follow-up",
+  "quote.lines_propose":
+    "Add/update draft quote lines (price-book re-read; never auto-sends)",
+  "quote.from_assessment_propose":
+    "Create a draft quote from this assessment (price-book re-read; never sends)",
+  "en_route.notify_propose":
+    "Email updated ETA to the customer (SMS waits Twilio; never auto-sends SMS)",
   "timesheet.submit_propose":
     "Email the tech a reminder to submit (does not submit for them)",
 };
 
 /** Types with a confirm path today; the rest can only be rejected (dismissed). */
 function canConfirm(p: BackofficeProposal): boolean {
+  if (p.type === "invoice.underbill_flag") return false;
   return p.type === "parts.transfer_propose" || Boolean(CONFIRMERS[p.type]);
+}
+
+function entityHref(p: BackofficeProposal): string | null {
+  if (p.entityType === "invoice" && p.entityId) {
+    return `/invoices/${p.entityId}`;
+  }
+  if (p.entityType === "job" && p.entityId) {
+    return `/schedule/${p.entityId}`;
+  }
+  if (p.entityType === "quote" && p.entityId) {
+    return `/quotes/${p.entityId}`;
+  }
+  const invoiceId = p.payload.invoiceId;
+  if (typeof invoiceId === "string" && invoiceId) {
+    return `/invoices/${invoiceId}`;
+  }
+  const jobId = p.payload.jobId;
+  if (typeof jobId === "string" && jobId) return `/schedule/${jobId}`;
+  return null;
 }
 
 function pendingForOrg(
@@ -119,6 +164,11 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
     getInventorySnapshot,
     getServerInventorySnapshot,
   );
+  const schedule = useSyncExternalStore(
+    subscribeSchedule,
+    getScheduleSnapshot,
+    getServerScheduleSnapshot,
+  );
   const [busyId, setBusyId] = useState<string | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
@@ -133,6 +183,16 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
   useEffect(() => {
     void syncPartsTransferProposals(inventory, { limit: 6 });
   }, [inventory]);
+
+  useEffect(() => {
+    void syncQuoteLinesProposals();
+    void syncAssessmentQuoteProposals();
+    void syncEnRouteNotifyProposals();
+  }, [workspace.orgId]);
+
+  useEffect(() => {
+    void syncEnRouteNotifyProposals();
+  }, [schedule]);
 
   useEffect(() => {
     let cancelled = false;
@@ -218,6 +278,64 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
       : aiConfigured
         ? `OpenAI${aiModel ? ` · ${aiModel}` : ""}`
         : "heuristics only — no OPENAI_API_KEY";
+
+  async function priceUnpricedQuoteLines(p: BackofficeProposal) {
+    const payload = p.payload as Partial<QuoteLinesProposePayload>;
+    const updates = Array.isArray(payload.updates) ? payload.updates : [];
+    const adds = Array.isArray(payload.adds) ? payload.adds : [];
+    const updatePatch: Array<{ serviceId: string; unitCents: number }> = [];
+    for (const u of updates) {
+      if (!u.needsPricing) continue;
+      const raw = window.prompt(
+        `Price for “${u.name}” (dollars, e.g. 95.00):`,
+        "0",
+      );
+      if (raw == null) return;
+      const dollars = Number.parseFloat(raw);
+      if (!Number.isFinite(dollars) || dollars < 0) {
+        flash("Enter a valid dollar amount.");
+        return;
+      }
+      updatePatch.push({
+        serviceId: u.serviceId,
+        unitCents: Math.round(dollars * 100),
+      });
+    }
+    const addPatch: Array<{ index: number; unitCents: number }> = [];
+    for (let index = 0; index < adds.length; index += 1) {
+      const a = adds[index]!;
+      if (!a.needsPricing) continue;
+      const raw = window.prompt(
+        `Price for new line “${a.name}” (dollars, e.g. 95.00):`,
+        "0",
+      );
+      if (raw == null) return;
+      const dollars = Number.parseFloat(raw);
+      if (!Number.isFinite(dollars) || dollars < 0) {
+        flash("Enter a valid dollar amount.");
+        return;
+      }
+      addPatch.push({ index, unitCents: Math.round(dollars * 100) });
+    }
+    setBusyId(p.id);
+    try {
+      const result = await priceQuoteLinesProposal(p.id, {
+        updates: updatePatch,
+        adds: addPatch,
+      });
+      if (!result.ok) {
+        flash(result.reason);
+        return;
+      }
+      flash(
+        payloadNeedsPricing(result.proposal.payload)
+          ? "Some lines still need pricing."
+          : "Prices set — Confirm is unlocked.",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   async function confirm(p: BackofficeProposal) {
     setBusyId(p.id);
@@ -369,6 +487,8 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
       <ul className="exception-desk-list" id="exception-desk">
         {rows.map((p) => {
           const copy = rowCopy(p);
+          const href = entityHref(p);
+          const flagOnly = p.type === "invoice.underbill_flag";
           return (
             <li key={p.id} className="exception-desk-row">
               <div className="exception-desk-copy">
@@ -377,21 +497,58 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
                 </span>
                 <strong>{copy.title}</strong>
                 <p className="exception-desk-reason">{copy.detail}</p>
+                {flagOnly ? (
+                  <p className="field-hint">
+                    Exception only — fix the invoice yourself; Confirm never
+                    writes money for this flag.
+                  </p>
+                ) : null}
               </div>
               <div className="exception-desk-actions">
-                <button
-                  type="button"
-                  className="btn btn-primary btn-tiny"
-                  disabled={busyId === p.id || !canConfirm(p)}
-                  title={
-                    canConfirm(p)
-                      ? CONFIRM_HINTS[p.type]
-                      : "Confirm for this proposal type ships in the next slice"
-                  }
-                  onClick={() => confirm(p)}
-                >
-                  Confirm
-                </button>
+                {href ? (
+                  <Link href={href} className="btn btn-ghost btn-tiny">
+                    Open
+                  </Link>
+                ) : null}
+                {p.type === "quote.lines_propose" &&
+                payloadNeedsPricing(p.payload) ? (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-tiny"
+                    disabled={busyId === p.id}
+                    title="Set a dollar amount on unpriced suggested lines"
+                    onClick={() => void priceUnpricedQuoteLines(p)}
+                  >
+                    Set prices
+                  </button>
+                ) : null}
+                {!flagOnly ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-tiny"
+                    disabled={
+                      busyId === p.id ||
+                      !canConfirm(p) ||
+                      ((p.type === "quote.lines_propose" ||
+                        p.type === "quote.from_assessment_propose") &&
+                        payloadNeedsPricing(p.payload))
+                    }
+                    title={
+                      (p.type === "quote.lines_propose" ||
+                        p.type === "quote.from_assessment_propose") &&
+                      payloadNeedsPricing(p.payload)
+                        ? p.type === "quote.lines_propose"
+                          ? "Price unlinked lines first (Set prices)"
+                          : "Unpriced lines — dismiss for a fresh book-backed suggestion"
+                        : canConfirm(p)
+                          ? CONFIRM_HINTS[p.type]
+                          : "Confirm for this proposal type ships in the next slice"
+                    }
+                    onClick={() => confirm(p)}
+                  >
+                    Confirm
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="btn btn-ghost btn-tiny"

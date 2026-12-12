@@ -169,6 +169,80 @@ async function uninvoicedJobs(sb, org) {
   return { candidates, complete: jobs.length < ROW_CAP };
 }
 
+/**
+ * Draft/sent/overdue invoices billed well below the linked job's price →
+ * invoice.underbill_flag (Exception only — no Confirm money write).
+ */
+async function underbilledInvoices(sb, org) {
+  const since = addDays(org.today, -CONFIG.lookbackDays);
+  const { data: invoices, error } = await sb
+    .from("invoices")
+    .select("id, number, customer_id, job_id, status, line_items, tax_rate_bps")
+    .eq("organization_id", org.id)
+    .in("status", ["draft", "sent", "overdue"])
+    .not("job_id", "is", null)
+    .limit(ROW_CAP);
+  if (error) throw error;
+  if (!invoices.length) return { candidates: [], complete: true };
+
+  const jobIds = [...new Set(invoices.map((i) => i.job_id).filter(Boolean))];
+  const { data: jobs, error: jobErr } = await sb
+    .from("jobs")
+    .select("id, title, service, customer_id, price_cents, date, status")
+    .eq("organization_id", org.id)
+    .in("id", jobIds)
+    .eq("kind", "job")
+    .gte("date", since);
+  if (jobErr) throw jobErr;
+  const jobById = new Map((jobs ?? []).map((j) => [j.id, j]));
+
+  const MIN_EXPECTED_CENTS = 1000; // $10
+  const MIN_GAP_CENTS = 1000;
+  const RATIO = 0.95;
+
+  const names = await customerNames(
+    sb,
+    org.id,
+    invoices.map((i) => i.customer_id),
+  );
+  const candidates = [];
+  for (const inv of invoices) {
+    const job = jobById.get(inv.job_id);
+    if (!job) continue;
+    const expected = Number(job.price_cents) || 0;
+    if (expected < MIN_EXPECTED_CENTS) continue;
+    const billed = linesTotalCents(inv.line_items, 0); // pre-tax vs job price
+    const gap = expected - billed;
+    if (gap < MIN_GAP_CENTS) continue;
+    if (billed >= expected * RATIO) continue;
+
+    const customer = names.get(inv.customer_id) ?? "Customer";
+    const label = job.title || job.service || "Visit";
+    const number = invoiceNumber(inv.number);
+    candidates.push({
+      fingerprint: `invoice.underbill:${inv.id}`,
+      entityType: "invoice",
+      entityId: inv.id,
+      confidence: 0.75,
+      reason: `${number} for ${customer} bills ${money(billed)} vs job price ${money(expected)} on ${label} — ${money(gap)} short.`,
+      related: { invoiceId: inv.id, jobId: job.id, customerId: inv.customer_id },
+      payload: {
+        title: `Underbill ${number} — ${customer} short ${money(gap)}`,
+        invoiceId: inv.id,
+        invoiceNumber: inv.number,
+        jobId: job.id,
+        jobTitle: label,
+        customerId: inv.customer_id,
+        customerName: customer,
+        expectedCents: expected,
+        billedCents: billed,
+        gapCents: gap,
+      },
+    });
+  }
+  return { candidates, complete: invoices.length < ROW_CAP };
+}
+
 /** Sent invoices past due → invoice.followup_propose (stage 1 / 7 / 14 / 30 days) */
 async function overdueInvoices(sb, org) {
   const { data: invoices, error } = await sb
@@ -264,6 +338,471 @@ function todayFromInstant(iso, timeZone) {
   }
 }
 
+function normalizeBookName(raw) {
+  return String(raw || "")
+    .toLowerCase()
+    .replace(/^parts\s*[—–-]\s*/i, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function findBookMatch(book, name) {
+  const n = normalizeBookName(name);
+  if (!n) return null;
+  const active = book.filter((b) => !b.archived);
+  const exact = active.find((b) => normalizeBookName(b.name) === n);
+  if (exact) return exact;
+  return (
+    active.find((b) => {
+      const bn = normalizeBookName(b.name);
+      return bn.includes(n) || n.includes(bn);
+    }) || null
+  );
+}
+
+function serviceCoversLine(service, line, itemName) {
+  const sn = normalizeBookName(service?.name);
+  const candidates = [line.free_text_name, itemName, line.sku_snapshot]
+    .filter(Boolean)
+    .map((s) => normalizeBookName(s));
+  return candidates.some((c) => c && (sn.includes(c) || c.includes(sn)));
+}
+
+/**
+ * Submitted parts requests with a linked draft quote → quote.lines_propose.
+ * Diffs existing auto-drafted services: updates (link book / flag $0) + adds
+ * (labor / unmatched stubs). Fingerprint includes content revision so a tech
+ * edit+resubmit gets a fresh proposal; old pending for prior rev expire via
+ * reconcile. Confirmed/rejected of an old rev do not block the new rev.
+ */
+function quoteLinesContentRevision(problemNotes, lines) {
+  const active = lines
+    .filter((l) => l.status !== "cancelled")
+    .map(
+      (l) =>
+        `${l.item_id || ""}|${String(l.free_text_name || "").trim()}|${String(l.sku_snapshot || "").trim()}|${Number(l.qty) || 0}`,
+    )
+    .sort();
+  const raw = `${String(problemNotes || "").trim()}\n${active.join("\n")}`;
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < raw.length; i += 1) {
+    hash ^= raw.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+async function quoteLinesFromParts(sb, org) {
+  const { data: requests, error } = await sb
+    .from("parts_requests")
+    .select("id, job_id, quote_id, status, problem_notes")
+    .eq("organization_id", org.id)
+    .in("status", ["submitted", "in_shop", "ready"])
+    .not("quote_id", "is", null)
+    .limit(ROW_CAP);
+  if (error) throw error;
+  if (!requests.length) return { candidates: [], complete: true };
+
+  const quoteIds = [...new Set(requests.map((r) => r.quote_id).filter(Boolean))];
+  const requestIds = requests.map((r) => r.id);
+
+  const [{ data: quotes, error: qErr }, { data: lines, error: lErr }, { data: book, error: bErr }] =
+    await Promise.all([
+      sb
+        .from("quotes")
+        .select("id, number, title, customer_id, status, services, updated_at")
+        .eq("organization_id", org.id)
+        .in("id", quoteIds)
+        .eq("status", "draft"),
+      sb
+        .from("parts_request_lines")
+        .select(
+          "id, request_id, item_id, free_text_name, sku_snapshot, qty, unit_price_cents, status",
+        )
+        .eq("organization_id", org.id)
+        .in("request_id", requestIds),
+      sb
+        .from("price_book_items")
+        .select("id, name, description, unit_cents, item_type, archived")
+        .eq("organization_id", org.id)
+        .eq("archived", false)
+        .limit(ROW_CAP),
+    ]);
+  if (qErr) throw qErr;
+  if (lErr) throw lErr;
+  if (bErr) throw bErr;
+
+  const quoteById = new Map((quotes || []).map((q) => [q.id, q]));
+  const bookItems = (book || []).map((b) => ({
+    id: b.id,
+    name: b.name,
+    description: b.description || "",
+    unitCents: Number(b.unit_cents) || 0,
+    itemType:
+      b.item_type === "material" || b.item_type === "other" ? b.item_type : "labor",
+    archived: Boolean(b.archived),
+  }));
+
+  const itemIds = [
+    ...new Set((lines || []).map((l) => l.item_id).filter(Boolean)),
+  ];
+  const itemNames = new Map();
+  if (itemIds.length) {
+    const { data: items, error: iErr } = await sb
+      .from("inventory_items")
+      .select("id, name")
+      .eq("organization_id", org.id)
+      .in("id", itemIds);
+    if (iErr) throw iErr;
+    for (const it of items || []) itemNames.set(it.id, it.name || "");
+  }
+
+  const names = await customerNames(
+    sb,
+    org.id,
+    (quotes || []).map((q) => q.customer_id),
+  );
+
+  const linesByRequest = new Map();
+  for (const line of lines || []) {
+    const list = linesByRequest.get(line.request_id) || [];
+    list.push(line);
+    linesByRequest.set(line.request_id, list);
+  }
+
+  const candidates = [];
+  for (const request of requests) {
+    const quote = quoteById.get(request.quote_id);
+    if (!quote) continue;
+    const services = Array.isArray(quote.services) ? quote.services : [];
+    const reqLines = (linesByRequest.get(request.id) || []).filter(
+      (l) => l.status !== "cancelled",
+    );
+
+    const adds = [];
+    const updates = [];
+
+    for (const service of services) {
+      if (service.priceBookItemId) continue;
+      const match = findBookMatch(bookItems, service.name || "");
+      if (match) {
+        updates.push({
+          serviceId: service.id,
+          name: match.name,
+          quantity: Number(service.quantity) || 1,
+          unitCentsSnapshot: match.unitCents,
+          priceBookItemId: match.id,
+          itemType: match.itemType,
+          needsPricing: false,
+          action: "link_price_book",
+        });
+        continue;
+      }
+      if ((Number(service.unitCents) || 0) === 0) {
+        updates.push({
+          serviceId: service.id,
+          name: service.name || "Line",
+          quantity: Number(service.quantity) || 1,
+          unitCentsSnapshot: 0,
+          priceBookItemId: null,
+          itemType: service.itemType || "material",
+          needsPricing: true,
+          action: "price_zero_line",
+        });
+      }
+    }
+
+    const laborBook =
+      bookItems.find((b) => b.id === "pbi-flat-repair") ||
+      bookItems.find(
+        (b) =>
+          b.itemType === "labor" &&
+          normalizeBookName(b.name).includes("repair"),
+      ) ||
+      bookItems.find((b) => b.id === "pbi-standard-service");
+
+    if (
+      laborBook &&
+      !services.some((s) => s.priceBookItemId === laborBook.id) &&
+      !adds.some((a) => a.priceBookItemId === laborBook.id)
+    ) {
+      adds.push({
+        name: laborBook.name,
+        description:
+          laborBook.description ||
+          "Labor for return visit after parts — from price book",
+        quantity: 1,
+        unitCentsSnapshot: laborBook.unitCents,
+        priceBookItemId: laborBook.id,
+        itemType: laborBook.itemType,
+        needsPricing: false,
+        source: "labor_suggest",
+      });
+    }
+
+    for (const line of reqLines) {
+      const itemName = line.item_id ? itemNames.get(line.item_id) || null : null;
+      const label =
+        itemName ||
+        String(line.free_text_name || "").trim() ||
+        String(line.sku_snapshot || "").trim() ||
+        "Unmatched part";
+      const covered = services.some((s) =>
+        serviceCoversLine(s, line, itemName),
+      );
+      if (covered) continue;
+      const match = findBookMatch(bookItems, label);
+      if (match) {
+        if (services.some((s) => s.priceBookItemId === match.id)) continue;
+        if (adds.some((a) => a.priceBookItemId === match.id)) continue;
+        adds.push({
+          name: match.name,
+          description: match.description || "Suggested from parts request",
+          quantity: Number(line.qty) || 1,
+          unitCentsSnapshot: match.unitCents,
+          priceBookItemId: match.id,
+          itemType: match.itemType,
+          needsPricing: false,
+          source: "related_part",
+        });
+      } else {
+        adds.push({
+          name: label,
+          description: "No price-book match — office must set a price",
+          quantity: Number(line.qty) || 1,
+          unitCentsSnapshot: 0,
+          priceBookItemId: null,
+          itemType: "material",
+          needsPricing: true,
+          source: "unpriced_stub",
+        });
+      }
+    }
+
+    if (!adds.length && !updates.length) continue;
+
+    const customer = names.get(quote.customer_id) || "Customer";
+    const linkN = updates.filter((u) => u.action === "link_price_book").length;
+    const zeroN = updates.filter((u) => u.action === "price_zero_line").length;
+    const laborN = adds.filter((a) => a.source === "labor_suggest").length;
+    const stubN = adds.filter((a) => a.needsPricing).length;
+    const bits = [];
+    if (laborN) bits.push(`add ${laborN} labor line(s) from price book`);
+    if (linkN) bits.push(`link ${linkN} existing line(s) to price book`);
+    if (zeroN) bits.push(`flag ${zeroN} $0 line(s) needing a price`);
+    if (stubN) bits.push(`${stubN} unmatched stub(s) need pricing`);
+    const notes = String(request.problem_notes || "").trim();
+    const needsPricing =
+      adds.some((a) => a.needsPricing) || updates.some((u) => u.needsPricing);
+    const revision = quoteLinesContentRevision(request.problem_notes, reqLines);
+
+    candidates.push({
+      fingerprint: `quote.lines:${quote.id}:${request.id}:${revision}`,
+      entityType: "quote",
+      entityId: quote.id,
+      confidence: needsPricing ? 0.55 : 0.75,
+      reason:
+        `Parts quote #${quote.number}: ${bits.join("; ") || "line suggestions"}.` +
+        (notes ? ` Tech notes: ${notes.slice(0, 160)}` : ""),
+      related: { quoteId: quote.id, jobId: request.job_id },
+      payload: {
+        title: `Quote lines — #${quote.number} · ${customer}`,
+        quoteId: quote.id,
+        quoteNumber: quote.number,
+        partsRequestId: request.id,
+        jobId: request.job_id,
+        customerId: quote.customer_id,
+        customerName: customer,
+        quoteUpdatedAtAtPropose: quote.updated_at,
+        contentRevision: revision,
+        adds,
+        updates,
+      },
+    });
+  }
+
+  return {
+    candidates,
+    complete:
+      requests.length < ROW_CAP &&
+      (quotes || []).length < ROW_CAP &&
+      (lines || []).length < ROW_CAP,
+  };
+}
+
+function assessmentQuoteContentRevision(notes, photoQuestion) {
+  const raw = `${String(notes || "").trim()}\n${String(photoQuestion || "").trim()}`;
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < raw.length; i += 1) {
+    hash ^= raw.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+function findAssessmentBookItem(bookItems, id, nameIncludes) {
+  const byId = bookItems.find((b) => b.id === id);
+  if (byId) return byId;
+  for (const needle of nameIncludes) {
+    const hit = bookItems.find((b) =>
+      normalizeBookName(b.name).includes(needle),
+    );
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function buildAssessmentQuoteAdds(assessment, bookItems) {
+  const text = normalizeBookName(
+    `${assessment.notes || ""}\n${assessment.photo_question || ""}\n${assessment.method || ""}`,
+  );
+  const adds = [];
+  const push = (item, source) => {
+    if (!item) return;
+    if (adds.some((a) => a.priceBookItemId === item.id)) return;
+    adds.push({
+      name: item.name,
+      description: item.description || "From assessment → quote propose",
+      quantity: 1,
+      unitCentsSnapshot: item.unitCents,
+      priceBookItemId: item.id,
+      itemType: item.itemType,
+      needsPricing: false,
+      source,
+    });
+  };
+
+  push(findAssessmentBookItem(bookItems, "pbi-diagnostic", ["diagnostic"]), "labor_suggest");
+
+  if (/\b(repair|replace|leak|fail|broken|capacitor|contactor|motor)\b/.test(text)) {
+    push(findAssessmentBookItem(bookItems, "pbi-flat-repair", ["repair"]), "labor_suggest");
+  } else if (/\b(service|maintain|tune|filter)\b/.test(text)) {
+    push(
+      findAssessmentBookItem(bookItems, "pbi-standard-service", ["standard service", "service"]),
+      "labor_suggest",
+    );
+  }
+
+  if (/\b(after.?hours|night|weekend|holiday|emergency)\b/.test(text)) {
+    push(
+      findAssessmentBookItem(bookItems, "pbi-after-hours", ["after hours"]),
+      "related_part",
+    );
+  }
+
+  if (/\bfilter\b/.test(text)) {
+    push(
+      findAssessmentBookItem(bookItems, "pbi-filter-replacement", ["filter"]),
+      "related_part",
+    );
+  }
+
+  if (!adds.length) {
+    const labor = bookItems.find((b) => b.itemType === "labor");
+    if (labor) {
+      adds.push({
+        name: labor.name,
+        description: labor.description || "Suggested labor from price book",
+        quantity: 1,
+        unitCentsSnapshot: labor.unitCents,
+        priceBookItemId: labor.id,
+        itemType: labor.itemType,
+        needsPricing: false,
+        source: "labor_suggest",
+      });
+    }
+  }
+
+  return adds;
+}
+
+/**
+ * Completed assessments without a linked quote → quote.from_assessment_propose.
+ * Confirm creates the draft quote + lines and writes assessments.quote_id.
+ * Fingerprint includes content revision so note edits re-propose.
+ */
+async function quotesFromAssessments(sb, org) {
+  const { data: assessments, error } = await sb
+    .from("assessments")
+    .select(
+      "id, customer_id, site_id, status, method, notes, photo_question, quote_id, updated_at",
+    )
+    .eq("organization_id", org.id)
+    .eq("status", "completed")
+    .is("quote_id", null)
+    .neq("customer_id", "")
+    .neq("site_id", "")
+    .limit(ROW_CAP);
+  if (error) throw error;
+  if (!assessments.length) return { candidates: [], complete: true };
+
+  const { data: book, error: bErr } = await sb
+    .from("price_book_items")
+    .select("id, name, description, unit_cents, item_type, archived")
+    .eq("organization_id", org.id)
+    .eq("archived", false)
+    .limit(ROW_CAP);
+  if (bErr) throw bErr;
+
+  const bookItems = (book || []).map((b) => ({
+    id: b.id,
+    name: b.name,
+    description: b.description || "",
+    unitCents: Number(b.unit_cents) || 0,
+    itemType:
+      b.item_type === "material" || b.item_type === "other" ? b.item_type : "labor",
+    archived: Boolean(b.archived),
+  }));
+
+  const names = await customerNames(
+    sb,
+    org.id,
+    assessments.map((a) => a.customer_id),
+  );
+
+  const candidates = [];
+  for (const assessment of assessments) {
+    const adds = buildAssessmentQuoteAdds(assessment, bookItems);
+    if (!adds.length) continue;
+
+    const revision = assessmentQuoteContentRevision(
+      assessment.notes,
+      assessment.photo_question,
+    );
+    const customer = names.get(assessment.customer_id) || "Customer";
+    const notes = String(assessment.notes || "").trim()
+      || String(assessment.photo_question || "").trim();
+
+    candidates.push({
+      fingerprint: `quote.assessment:${assessment.id}:${revision}`,
+      entityType: "assessment",
+      entityId: assessment.id,
+      confidence: 0.7,
+      reason:
+        `Completed assessment for ${customer}: propose draft quote with ${adds.length} price-book line(s).` +
+        (notes ? ` Notes: ${notes.slice(0, 160)}` : ""),
+      related: { assessmentId: assessment.id, customerId: assessment.customer_id },
+      payload: {
+        title: `Quote from assessment — ${customer}`,
+        assessmentId: assessment.id,
+        customerId: assessment.customer_id,
+        customerName: customer,
+        siteId: assessment.site_id,
+        method: assessment.method,
+        notesSnapshot: notes,
+        assessmentUpdatedAtAtPropose: assessment.updated_at,
+        contentRevision: revision,
+        adds,
+      },
+    });
+  }
+
+  return {
+    candidates,
+    complete: assessments.length < ROW_CAP && (book || []).length < ROW_CAP,
+  };
+}
+
 /** Draft timesheets in a closed pay week → timesheet.submit_propose (per tech per week) */
 async function unsubmittedTimesheets(sb, org) {
   const currentWeek = mondayOf(org.today);
@@ -325,10 +864,196 @@ async function unsubmittedTimesheets(sb, org) {
   return { candidates, complete: entries.length < ROW_CAP };
 }
 
+const EN_ROUTE_LATE_GRACE = 10;
+const EN_ROUTE_LATE_STAGES = [10, 20, 40];
+
+function wallTimeToMinutes(hhmm) {
+  if (!/^\d{2}:\d{2}$/.test(hhmm || "")) return null;
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+}
+
+function stageForMinutesLate(minutesLate) {
+  if (minutesLate < EN_ROUTE_LATE_GRACE) return null;
+  let stage = EN_ROUTE_LATE_STAGES[0];
+  for (const s of EN_ROUTE_LATE_STAGES) if (minutesLate >= s) stage = s;
+  return stage;
+}
+
+function minutesLateVsWindow(job, org) {
+  if (job.live_eta_status !== "ok") return null;
+  const eta = Number(job.live_eta_minutes);
+  if (!Number.isFinite(eta)) return null;
+  const startMins = wallTimeToMinutes(job.start_time);
+  if (startMins == null || !/^\d{4}-\d{2}-\d{2}$/.test(job.date || "")) return null;
+
+  let localNow;
+  try {
+    localNow = new Intl.DateTimeFormat("en-CA", {
+      timeZone: org.timeZone || "America/Los_Angeles",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(new Date());
+  } catch {
+    localNow = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Los_Angeles",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(new Date());
+  }
+  const cleaned = String(localNow).replace(",", "");
+  const [datePart, timePart] = cleaned.split(/\s+/);
+  if (!datePart || !timePart) return null;
+  if (datePart < job.date) return null;
+  const nowMins = wallTimeToMinutes(timePart.slice(0, 5));
+  if (nowMins == null) return null;
+
+  let daySkew = 0;
+  if (datePart > job.date) {
+    const a = Date.UTC(
+      Number(job.date.slice(0, 4)),
+      Number(job.date.slice(5, 7)) - 1,
+      Number(job.date.slice(8, 10)),
+    );
+    const b = Date.UTC(
+      Number(datePart.slice(0, 4)),
+      Number(datePart.slice(5, 7)) - 1,
+      Number(datePart.slice(8, 10)),
+    );
+    daySkew = Math.round((b - a) / 86_400_000) * 24 * 60;
+  }
+
+  const projected = nowMins + Math.max(0, Math.round(eta)) + daySkew;
+  return projected - startMins;
+}
+
+function endTime(startTime, durationMinutes) {
+  const start = wallTimeToMinutes(startTime);
+  if (start == null) return "";
+  const total = start + Math.max(0, Number(durationMinutes) || 0);
+  const eh = Math.floor(total / 60) % 24;
+  const em = total % 60;
+  return `${String(eh).padStart(2, "0")}:${String(em).padStart(2, "0")}`;
+}
+
+function formatStartLabel(hhmm) {
+  const mins = wallTimeToMinutes(hhmm);
+  if (mins == null) return hhmm || "scheduled time";
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  const d = new Date(Date.UTC(2000, 0, 1, h, m));
+  return new Intl.DateTimeFormat("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "UTC",
+  }).format(d);
+}
+
+/**
+ * En route jobs whose live Routes ETA puts arrival past the scheduled window
+ * start → en_route.notify_propose. Fingerprint stages 10/20/40 min late.
+ * Confirm emails the ETA update; SMS waits Twilio.
+ */
+async function lateEnRouteJobs(sb, org) {
+  const { data: jobs, error } = await sb
+    .from("jobs")
+    .select(
+      "id, title, service, customer_id, date, start_time, duration_minutes, status, live_eta_minutes, live_eta_updated_at, live_eta_status, kind",
+    )
+    .eq("organization_id", org.id)
+    .eq("status", "en_route")
+    .eq("live_eta_status", "ok")
+    .neq("kind", "stop")
+    .not("customer_id", "is", null)
+    .limit(ROW_CAP);
+  if (error) throw error;
+  if (!jobs.length) return { candidates: [], complete: true };
+
+  const names = await customerNames(
+    sb,
+    org.id,
+    jobs.map((j) => j.customer_id),
+  );
+
+  const candidates = [];
+  for (const job of jobs) {
+    const minutesLate = minutesLateVsWindow(job, org);
+    if (minutesLate == null) continue;
+    const lateStage = stageForMinutesLate(minutesLate);
+    if (lateStage == null) continue;
+
+    const eta = Math.max(0, Math.round(Number(job.live_eta_minutes) || 0));
+    const customer = names.get(job.customer_id) || "Customer";
+    const label = job.title || job.service || "Visit";
+    const scheduledEnd = endTime(job.start_time, job.duration_minutes);
+    const startLabel = formatStartLabel(job.start_time);
+    const roundedLate = Math.round(minutesLate);
+    const messageDraft = [
+      `Hi there,`,
+      "",
+      `Our team is still en route for ${job.service || job.title || "your visit"}.`,
+      `Updated ETA ~${Math.max(1, eta)} min (about ${Math.max(1, roundedLate)} min past the ${startLabel} window start).`,
+      "",
+      `— Our team`,
+    ].join("\n");
+
+    candidates.push({
+      fingerprint: `en_route.notify:${job.id}:late${lateStage}`,
+      entityType: "job",
+      entityId: job.id,
+      confidence: lateStage >= 40 ? 0.85 : 0.7,
+      reason: `${label} for ${customer}: live ETA ~${eta} min puts arrival ~${roundedLate} min past the ${startLabel} window start.`,
+      related: { jobId: job.id, customerId: job.customer_id },
+      payload: {
+        title: `ETA update — ${customer} (~${roundedLate}m late)`,
+        jobId: job.id,
+        jobTitle: label,
+        customerId: job.customer_id,
+        customerName: customer,
+        scheduledDate: job.date,
+        scheduledStart: job.start_time,
+        scheduledEnd,
+        etaMinutesSnapshot: eta,
+        minutesLate: roundedLate,
+        lateStage,
+        messageDraft,
+        liveEtaUpdatedAtAtPropose: job.live_eta_updated_at,
+      },
+    });
+  }
+
+  return { candidates, complete: jobs.length < ROW_CAP };
+}
+
 export const SWEEPS = {
   invoice_ready: { type: "invoice.ready_propose", skill: "invoice", run: uninvoicedJobs },
   invoice_followup: { type: "invoice.followup_propose", skill: "invoice", run: overdueInvoices },
+  invoice_underbill: {
+    type: "invoice.underbill_flag",
+    skill: "invoice",
+    run: underbilledInvoices,
+  },
   quote_followup: { type: "quote.followup_propose", skill: "quote", run: staleQuotes },
+  quote_lines: { type: "quote.lines_propose", skill: "quote", run: quoteLinesFromParts },
+  quote_from_assessment: {
+    type: "quote.from_assessment_propose",
+    skill: "quote",
+    run: quotesFromAssessments,
+  },
+  en_route_notify: {
+    type: "en_route.notify_propose",
+    skill: "en_route",
+    run: lateEnRouteJobs,
+  },
   timesheet_submit: { type: "timesheet.submit_propose", skill: "timesheet", run: unsubmittedTimesheets },
 };
 

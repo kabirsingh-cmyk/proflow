@@ -18,6 +18,7 @@ export type BackofficeProposalType =
   | "parts.job_pick_propose"
   | "parts.return_visit_unlock_propose"
   | "quote.lines_propose"
+  | "quote.from_assessment_propose"
   | "quote.followup_propose"
   | "invoice.ready_propose"
   | "invoice.followup_propose"
@@ -46,6 +47,85 @@ export type PartsTransferPayload = {
   truckName: string;
   warehouseQty: number;
   truckQty: number;
+};
+
+/** One new line to append on confirm (never duplicates auto-drafted parts). */
+export type QuoteLinesAdd = {
+  name: string;
+  description: string;
+  quantity: number;
+  /** Snapshot at propose time; Confirm re-reads book when priceBookItemId set. */
+  unitCentsSnapshot: number;
+  priceBookItemId: string | null;
+  itemType: "labor" | "material" | "other";
+  needsPricing: boolean;
+  source: "labor_suggest" | "related_part" | "unpriced_stub";
+};
+
+/** Patch an existing quote.services[] row (keyed by id). */
+export type QuoteLinesUpdate = {
+  serviceId: string;
+  name: string;
+  quantity: number;
+  unitCentsSnapshot: number;
+  priceBookItemId: string | null;
+  itemType: "labor" | "material" | "other";
+  needsPricing: boolean;
+  /** Why this update (link book / price $0). */
+  action: "link_price_book" | "price_zero_line";
+};
+
+export type QuoteLinesProposePayload = {
+  title: string;
+  quoteId: string;
+  quoteNumber: number;
+  partsRequestId: string;
+  jobId: string;
+  customerId: string;
+  customerName: string;
+  /** Stale check — Confirm refuses if quote.updatedAt differs. */
+  quoteUpdatedAtAtPropose: string;
+  /** Parts-request content hash; fingerprint includes this so resubmits re-propose. */
+  contentRevision?: string;
+  adds: QuoteLinesAdd[];
+  updates: QuoteLinesUpdate[];
+};
+
+/** ETA slipped vs scheduled window — Confirm emails update (SMS waits Twilio). */
+export type EnRouteNotifyPayload = {
+  title: string;
+  jobId: string;
+  jobTitle: string;
+  customerId: string;
+  customerName: string;
+  scheduledDate: string;
+  scheduledStart: string;
+  scheduledEnd: string;
+  /** Live Routes ETA minutes at propose time. */
+  etaMinutesSnapshot: number;
+  /** Projected arrival minutes past scheduled window start. */
+  minutesLate: number;
+  /** One-shot stage bucket (10 / 20 / 40). */
+  lateStage: number;
+  /** Customer-facing draft (Confirm re-reads live ETA into a fresh body). */
+  messageDraft: string;
+  liveEtaUpdatedAtAtPropose: string;
+};
+
+/** Create a draft quote from a completed assessment (Confirm creates the quote). */
+export type QuoteFromAssessmentPayload = {
+  title: string;
+  assessmentId: string;
+  customerId: string;
+  customerName: string;
+  siteId: string;
+  method: "photos" | "onsite" | null;
+  notesSnapshot: string;
+  /** Stale check — Confirm refuses if assessment.updatedAt differs. */
+  assessmentUpdatedAtAtPropose: string;
+  contentRevision: string;
+  /** Suggested book-backed lines to place on the new draft quote. */
+  adds: QuoteLinesAdd[];
 };
 
 export type BackofficeProposal = {
@@ -79,6 +159,7 @@ export const BACKOFFICE_PROPOSAL_TYPE_LABELS: Record<
   "parts.job_pick_propose": "Job part pick",
   "parts.return_visit_unlock_propose": "Return-visit unlock",
   "quote.lines_propose": "Quote lines",
+  "quote.from_assessment_propose": "Quote from assessment",
   "quote.followup_propose": "Quote follow-up",
   "invoice.ready_propose": "Ready to invoice",
   "invoice.followup_propose": "Invoice follow-up",

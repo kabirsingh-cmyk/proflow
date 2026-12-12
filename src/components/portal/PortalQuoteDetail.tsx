@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { useState, useTransition, useSyncExternalStore } from "react";
+import { useMemo, useState, useTransition, useSyncExternalStore } from "react";
 import {
   effectiveStatus as invoiceEffectiveStatus,
   formatInvoiceNumber,
@@ -23,6 +23,7 @@ import {
   effectiveStatus,
   formatQuoteDate,
   formatQuoteNumber,
+  quoteOptionalServices,
   quoteSubtotalCents,
   quoteTaxCents,
   quoteTotalCents,
@@ -41,6 +42,20 @@ export function PortalQuoteDetail() {
     getServerPortalContext,
   );
   const quote = findPortalQuote(params.id);
+  const optionalIds = useMemo(
+    () =>
+      quote ? quoteOptionalServices(quote).map((service) => service.id) : [],
+    [quote],
+  );
+  const [selectedOptional, setSelectedOptional] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const selectedKey = optionalIds.join("|");
+  const [syncedKey, setSyncedKey] = useState(selectedKey);
+  if (selectedKey !== syncedKey) {
+    setSyncedKey(selectedKey);
+    setSelectedOptional(new Set());
+  }
 
   if (!quote || quote.customerId !== portal.customer?.id) {
     return (
@@ -58,14 +73,36 @@ export function PortalQuoteDetail() {
   const status = effectiveStatus(currentQuote);
   const actionable = status === "sent" || status === "expired";
   const next = portalQuoteNextStep(currentQuote, portal.invoices);
-  const subtotal = quoteSubtotalCents(currentQuote);
-  const tax = quoteTaxCents(currentQuote);
+  const selectionMode = actionable
+    ? (selectedOptional as ReadonlySet<string>)
+    : ("all" as const);
+  const subtotal = quoteSubtotalCents(currentQuote, selectionMode);
+  const tax = quoteTaxCents(currentQuote, selectionMode);
+  const total = quoteTotalCents(currentQuote, selectionMode);
+  const optionals = quoteOptionalServices(currentQuote);
+
+  function toggleOptional(serviceId: string) {
+    setSelectedOptional((prev) => {
+      const nextSet = new Set(prev);
+      if (nextSet.has(serviceId)) nextSet.delete(serviceId);
+      else nextSet.add(serviceId);
+      return nextSet;
+    });
+  }
 
   function respond(accept: boolean) {
     startTransition(() => {
-      void portalRespondToQuote(currentQuote, accept).then(() => {
-        setToast(accept ? "Quote approved — see next steps below" : "Quote declined");
-        window.setTimeout(() => setToast(null), 2400);
+      void portalRespondToQuote(currentQuote, accept, {
+        selectedOptionalIds: selectedOptional,
+      }).then(() => {
+        setToast(
+          accept
+            ? currentQuote.depositCents > 0
+              ? `Quote approved — deposit ${formatMoney(currentQuote.depositCents)} due next`
+              : "Quote approved — see next steps below"
+            : "Quote declined",
+        );
+        window.setTimeout(() => setToast(null), 2800);
       });
     });
   }
@@ -104,7 +141,7 @@ export function PortalQuoteDetail() {
           ) : null}
           {currentQuote.depositCents > 0 ? (
             <div>
-              <dt>Deposit</dt>
+              <dt>Deposit due</dt>
               <dd>{formatMoney(currentQuote.depositCents)}</dd>
             </div>
           ) : null}
@@ -118,6 +155,16 @@ export function PortalQuoteDetail() {
           </div>
         </dl>
 
+        {currentQuote.depositCents > 0 ? (
+          <div className="portal-deposit-callout">
+            <strong>Deposit {formatMoney(currentQuote.depositCents)}</strong>
+            <span>
+              Requested to hold the schedule after you approve. Payment is
+              collected by the shop (no consumer financing in this portal).
+            </span>
+          </div>
+        ) : null}
+
         {currentQuote.customerMessage ? (
           <div className="portal-notes">
             <h3>Message</h3>
@@ -126,19 +173,58 @@ export function PortalQuoteDetail() {
         ) : null}
 
         <ul className="portal-lines portal-lines-dense">
-          {currentQuote.services.map((service) => (
-            <li key={service.id}>
-              <span>
-                <strong className="portal-line-name">{service.name}</strong>
-                {service.quantity !== 1 ? ` · qty ${service.quantity}` : ""}
-                {service.scheduleNote ? (
-                  <span className="portal-line-note">{service.scheduleNote}</span>
-                ) : null}
-              </span>
-              <strong>{formatMoney(serviceSubtotalCents(service))}</strong>
-            </li>
-          ))}
+          {currentQuote.services.map((service) => {
+            const isOptional = service.optional;
+            const included =
+              !isOptional || !actionable || selectedOptional.has(service.id);
+            return (
+              <li
+                key={service.id}
+                className={
+                  isOptional
+                    ? included
+                      ? "portal-line-optional is-included"
+                      : "portal-line-optional"
+                    : undefined
+                }
+              >
+                <span>
+                  {isOptional && actionable ? (
+                    <label className="portal-optional-toggle">
+                      <input
+                        type="checkbox"
+                        checked={selectedOptional.has(service.id)}
+                        onChange={() => toggleOptional(service.id)}
+                      />
+                      <span>
+                        <strong className="portal-line-name">{service.name}</strong>
+                        <span className="portal-optional-chip">Optional</span>
+                      </span>
+                    </label>
+                  ) : (
+                    <>
+                      <strong className="portal-line-name">{service.name}</strong>
+                      {isOptional ? (
+                        <span className="portal-optional-chip">Optional</span>
+                      ) : null}
+                    </>
+                  )}
+                  {service.quantity !== 1 ? ` · qty ${service.quantity}` : ""}
+                  {service.scheduleNote ? (
+                    <span className="portal-line-note">{service.scheduleNote}</span>
+                  ) : null}
+                </span>
+                <strong>{formatMoney(serviceSubtotalCents(service))}</strong>
+              </li>
+            );
+          })}
         </ul>
+
+        {optionals.length > 0 && actionable ? (
+          <p className="portal-optional-hint">
+            Check optional lines to include them in your total before approving.
+          </p>
+        ) : null}
 
         <dl className="portal-totals">
           <div>
@@ -157,7 +243,7 @@ export function PortalQuoteDetail() {
           ) : null}
           <div className="is-strong">
             <dt>Total</dt>
-            <dd>{formatMoney(quoteTotalCents(currentQuote))}</dd>
+            <dd>{formatMoney(total)}</dd>
           </div>
         </dl>
 
@@ -174,6 +260,9 @@ export function PortalQuoteDetail() {
               onClick={() => respond(true)}
             >
               Approve
+              {currentQuote.depositCents > 0
+                ? ` · deposit ${formatMoney(currentQuote.depositCents)}`
+                : ""}
             </button>
             <button
               type="button"

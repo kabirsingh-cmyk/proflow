@@ -544,7 +544,22 @@ export function quoteFromRow(row: Row): Quote {
         ? row.status
         : "draft",
     title: str(row.title, "New quote"),
-    services: Array.isArray(row.services) ? (row.services as Quote["services"]) : [],
+    services: Array.isArray(row.services)
+      ? (row.services as Quote["services"]).map((service) => ({
+          ...service,
+          optional: service?.optional === true,
+          itemType:
+            service?.itemType === "material" || service?.itemType === "other"
+              ? service.itemType
+              : "labor",
+          scheduleNote:
+            typeof service?.scheduleNote === "string" ? service.scheduleNote : "",
+          priceBookItemId:
+            typeof service?.priceBookItemId === "string"
+              ? service.priceBookItemId
+              : null,
+        }))
+      : [],
     customerMessage: str(row.customer_message),
     privateNotes: str(row.private_notes),
     terms: str(row.terms),
@@ -591,6 +606,10 @@ export function quoteToRow(quote: Quote, organizationId: string): Row {
 }
 
 export function invoiceFromRow(row: Row): Invoice {
+  const createdAt = str(row.created_at, new Date().toISOString());
+  const activity = Array.isArray(row.activity)
+    ? (row.activity as Invoice["activity"])
+    : [{ id: `iact_${str(row.id)}`, at: createdAt, label: "Created" }];
   return {
     id: str(row.id),
     number: num(row.number, 1),
@@ -612,6 +631,8 @@ export function invoiceFromRow(row: Row): Invoice {
     taxRateBps: num(row.tax_rate_bps, 875),
     notes: str(row.notes),
     memo: str(row.memo),
+    sentVia:
+      row.sent_via === "sms" || row.sent_via === "email" ? row.sent_via : null,
     sentAt: iso(row.sent_at),
     paidAt: iso(row.paid_at),
     paymentMethod:
@@ -627,7 +648,8 @@ export function invoiceFromRow(row: Row): Invoice {
         : null,
     paymentIntentId:
       typeof row.payment_intent_id === "string" ? row.payment_intent_id : null,
-    createdAt: str(row.created_at, new Date().toISOString()),
+    activity,
+    createdAt,
     updatedAt: str(row.updated_at, new Date().toISOString()),
   };
 }
@@ -647,10 +669,12 @@ export function invoiceToRow(invoice: Invoice, organizationId: string): Row {
     tax_rate_bps: invoice.taxRateBps,
     notes: invoice.notes,
     memo: invoice.memo,
+    sent_via: invoice.sentVia,
     sent_at: invoice.sentAt,
     paid_at: invoice.paidAt,
     payment_method: invoice.paymentMethod,
     payment_intent_id: invoice.paymentIntentId,
+    activity: invoice.activity,
     created_at: invoice.createdAt,
     updated_at: invoice.updatedAt,
   };
@@ -682,6 +706,7 @@ export function assessmentFromRow(row: Row): Assessment {
         ? row.visit_duration_minutes
         : null,
     notes: str(row.notes),
+    quoteId: typeof row.quote_id === "string" ? row.quote_id : null,
     createdAt: str(row.created_at, new Date().toISOString()),
     updatedAt: str(row.updated_at, new Date().toISOString()),
   };
@@ -706,6 +731,7 @@ export function assessmentToRow(
     visit_start_time: assessment.visitStartTime,
     visit_duration_minutes: assessment.visitDurationMinutes,
     notes: assessment.notes,
+    quote_id: assessment.quoteId,
     created_at: assessment.createdAt,
     updated_at: assessment.updatedAt,
   };
