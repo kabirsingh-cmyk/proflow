@@ -9,10 +9,14 @@ import {
   type Invoice,
   type InvoiceSendChannel,
 } from "@/lib/invoices";
+import type { InvoiceSendResponse } from "@/app/api/invoices/[id]/send/route";
 import { emitNotify } from "@/lib/notify/bus";
+import { appendNotifySent, createNotifySentId } from "@/lib/notify/sent-log";
 import { renderInvoiceSent } from "@/lib/notify/templates";
 import { portalDeepLink } from "@/lib/portal-invite";
 import { getSettingsSnapshot } from "@/lib/settings";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { getWorkspaceState, workspaceShowInvoice } from "@/lib/workspace/store";
 
 export type InvoiceSendResult = {
   ok: boolean;
@@ -55,16 +59,84 @@ export async function deliverInvoiceSend(
   }
   sendsInFlight.add(id);
   try {
-    return await sendInvoice(input);
+    return getWorkspaceState().orgId && isSupabaseConfigured()
+      ? await sendInvoiceOnServer(input.invoice, input.channel, input.draftOnly)
+      : await sendInvoice(input);
   } finally {
     sendsInFlight.delete(id);
   }
 }
 
+/**
+ * Signed-in workspace: the server reads the invoice and customer from the
+ * database, sends, and marks it sent (one send at a time per invoice).
+ */
+async function sendInvoiceOnServer(
+  invoice: Invoice,
+  channel: InvoiceSendChannel,
+  draftOnly = false,
+): Promise<InvoiceSendResult> {
+  let data: InvoiceSendResponse;
+  try {
+    const response = await fetch(
+      `/api/invoices/${encodeURIComponent(invoice.id)}/send`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channel, draftOnly }),
+      },
+    );
+    data = (await response.json()) as InvoiceSendResponse;
+  } catch {
+    return {
+      ok: false,
+      deferred: false,
+      message: "Couldn't reach the server — check your connection and try again",
+      invoice: null,
+    };
+  }
+
+  if (data.sent) {
+    appendNotifySent({
+      id: createNotifySentId(),
+      at: new Date().toISOString(),
+      kind: "invoice_sent",
+      channel: "email",
+      provider: data.sent.provider,
+      to: data.sent.to,
+      subject: data.sent.subject,
+      body: data.sent.body,
+      entityId: invoice.id,
+      customerId: invoice.customerId || null,
+      dedupeKey: `invoice_sent:${invoice.id}:${Date.now().toString(36)}`,
+      ok: true,
+      skipped: false,
+      externalId: data.sent.externalId,
+    });
+  }
+  if (data.invoice) {
+    // Already saved by the server; just show it.
+    workspaceShowInvoice(data.invoice);
+    const sentInvoice = data.invoice;
+    void import("@/lib/flow").then(({ flowEmitInvoiceStatus }) =>
+      flowEmitInvoiceStatus(sentInvoice, "invoice.sent"),
+    );
+  }
+  return {
+    ok: data.ok,
+    deferred: data.deferred,
+    message: data.message,
+    invoice: data.invoice,
+  };
+}
+
+/** Local demo (no workspace): send and mark sent in the browser. */
 async function sendInvoice(input: {
   invoice: Invoice;
   customer: Customer | null;
   channel: InvoiceSendChannel;
+  /** Bulk sends: refuse unless it's still a draft (checked on the server). */
+  draftOnly?: boolean;
 }): Promise<InvoiceSendResult> {
   const { invoice, customer, channel } = input;
 

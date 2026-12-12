@@ -1055,6 +1055,22 @@ export function markInvoiceSent(
   via: InvoiceSendChannel = "email",
   opts?: { live?: boolean; to?: string | null },
 ): Invoice {
+  const next = invoiceAsSent(invoice, via, opts);
+  void import("@/lib/flow").then(({ flowEmitInvoiceStatus }) =>
+    flowEmitInvoiceStatus(next, "invoice.sent"),
+  );
+  return next;
+}
+
+/**
+ * The invoice as it looks once sent: status, sent stamp and an activity line.
+ * Pure (no state, no events) so the server send route can use it too.
+ */
+export function invoiceAsSent(
+  invoice: Invoice,
+  via: InvoiceSendChannel = "email",
+  opts?: { live?: boolean; to?: string | null },
+): Invoice {
   const now = new Date().toISOString();
   const target = opts?.to?.trim();
   const live = Boolean(opts?.live);
@@ -1074,7 +1090,7 @@ export function markInvoiceSent(
         : target
           ? `Email stub → ${target}`
           : "Sent by email (stub)";
-  const next = appendInvoiceActivity(
+  return appendInvoiceActivity(
     {
       ...invoice,
       status: "sent",
@@ -1085,10 +1101,6 @@ export function markInvoiceSent(
     },
     label,
   );
-  void import("@/lib/flow").then(({ flowEmitInvoiceStatus }) =>
-    flowEmitInvoiceStatus(next, "invoice.sent"),
-  );
-  return next;
 }
 
 function parsePaymentMethod(raw: unknown): PaymentMethod | null {
@@ -1339,7 +1351,12 @@ export async function sendInvoiceBatch(
     }
 
     const channel = delivery.channel === "text" ? "sms" : "email";
-    const result = await deliverInvoiceSend({ invoice, customer, channel });
+    const result = await deliverInvoiceSend({
+      invoice,
+      customer,
+      channel,
+      draftOnly: true,
+    });
     if (!result.ok || !result.invoice) {
       skipped.push({
         invoiceId: invoice.id,
