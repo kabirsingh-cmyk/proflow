@@ -14,6 +14,12 @@ import {
   membershipRoleLabel,
   type Capability,
 } from "@/lib/permissions";
+import {
+  ensureBackofficeHydrated,
+  getBackofficeProposals,
+  getServerBackofficeProposals,
+  subscribeBackofficeProposals,
+} from "@/lib/backoffice";
 import { needsOnboarding } from "@/lib/onboarding";
 import { todayIsoDate } from "@/lib/schedule";
 import {
@@ -63,6 +69,11 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     getWorkspaceState,
     getWorkspaceState,
   );
+  const backofficeProposals = useSyncExternalStore(
+    subscribeBackofficeProposals,
+    getBackofficeProposals,
+    getServerBackofficeProposals,
+  );
   const dispatchActive =
     pathname.startsWith("/schedule") && searchParams.get("view") === "dispatch";
   const isHome = pathname === "/";
@@ -75,10 +86,27 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const isPortalRoute = pathname.startsWith("/portal");
   const isGodRoute = pathname.startsWith("/god");
   const supportHint = searchParams.get("support");
+  const roleEarly = workspace.membershipRole;
+  const showExceptionNav = can(roleEarly, "nav.insights");
+  const pendingExceptions = showExceptionNav
+    ? backofficeProposals.filter((p) => {
+        if (p.status !== "pending") return false;
+        if (workspace.orgId && p.orgId && p.orgId !== workspace.orgId) {
+          return false;
+        }
+        if (!workspace.orgId && p.orgId) return false;
+        return true;
+      }).length
+    : 0;
 
   useEffect(() => {
     setNavOpen(false);
   }, [pathname, searchParams]);
+
+  useEffect(() => {
+    if (!showExceptionNav) return;
+    void ensureBackofficeHydrated();
+  }, [showExceptionNav, workspace.orgId]);
 
   useEffect(() => {
     // Seed parts-loop demo job/quote once workspace is interactive.
@@ -154,7 +182,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     router.refresh();
   }
 
-  const role = workspace.membershipRole;
+  const role = roleEarly;
   const localPreview = workspace.ready && !workspace.orgId;
 
   const allGroups: NavGroup[] = [
@@ -462,15 +490,26 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     const active = item.match
       ? item.match(pathname, dispatchActive)
       : pathname.startsWith(item.href);
+    const insightsBadge =
+      item.href === "/insights" && pendingExceptions > 0 ? (
+        <span className="exception-nav-badge" aria-hidden="true">
+          {pendingExceptions > 99 ? "99+" : pendingExceptions}
+        </span>
+      ) : null;
     return (
       <Link
         key={item.href}
-        href={item.href}
+        href={
+          item.href === "/insights" ? "/insights#exception-desk" : item.href
+        }
         className={`nav-item${active ? " is-active" : ""}`}
         aria-current={active ? "page" : undefined}
         onClick={() => setNavOpen(false)}
       >
-        {item.label}
+        <span className="nav-item-label">
+          {item.label}
+          {insightsBadge}
+        </span>
       </Link>
     );
   }
@@ -618,7 +657,31 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               <p className="topbar-title">{topbarTitle}</p>
             </div>
           </div>
-          <div className="topbar-chip">{topbarChip}</div>
+          <div className="topbar-trailing">
+            {showExceptionNav ? (
+              <Link
+                href="/insights#exception-desk"
+                className={`exception-nav-link${
+                  pendingExceptions > 0 ? " has-pending" : ""
+                }`}
+                title={
+                  pendingExceptions > 0
+                    ? `${pendingExceptions} pending exception${
+                        pendingExceptions === 1 ? "" : "s"
+                      }`
+                    : "Exception desk — no pending exceptions"
+                }
+              >
+                Exceptions
+                {pendingExceptions > 0 ? (
+                  <span className="exception-nav-badge">
+                    {pendingExceptions > 99 ? "99+" : pendingExceptions}
+                  </span>
+                ) : null}
+              </Link>
+            ) : null}
+            <div className="topbar-chip">{topbarChip}</div>
+          </div>
         </header>
         <main className="content">
           {deniedCapability ? (

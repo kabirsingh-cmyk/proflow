@@ -26,6 +26,20 @@ import {
   subscribeWorkspace,
 } from "@/lib/workspace/store";
 
+function useScrollToExceptionDesk() {
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (window.location.hash !== "#exception-desk") return;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById("exception-desk")?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+}
+
 function Delta({
   tone,
   label,
@@ -119,6 +133,7 @@ export function InsightsPage() {
   );
   const [kind, setKind] = useState<InsightsPeriodKind>("week");
   const [deskToast, setDeskToast] = useState<string | null>(null);
+  useScrollToExceptionDesk();
 
   useEffect(() => {
     void ensureTimesheetsHydrated();
