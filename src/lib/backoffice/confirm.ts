@@ -2,7 +2,6 @@
 
 import {
   getBackofficeProposalById,
-  getBackofficeStoreMode,
   patchBackofficeProposal,
   setProposalStatus,
 } from "@/lib/backoffice/store";
@@ -17,11 +16,7 @@ import {
   effectiveStatus,
   formatInvoiceNumber,
   getInvoicesSnapshot,
-  removeInvoice,
 } from "@/lib/invoices";
-import { getJob, upsertJob } from "@/lib/schedule";
-import { createClient } from "@/lib/supabase/client";
-import { getWorkspaceState } from "@/lib/workspace/store";
 import { emitNotify, type EmitNotifyResult } from "@/lib/notify/bus";
 import {
   renderInvoiceFollowup,
@@ -109,28 +104,6 @@ async function claimAndWrite(
   return { ok: true, proposal: withEntity, message: result.message };
 }
 
-/**
- * Remote mode: poll for the invoice row (workspace upserts are queued, not
- * awaited). Local/demo mode has nothing to check.
- */
-async function invoicePersisted(invoiceId: string): Promise<boolean> {
-  if (getBackofficeStoreMode() !== "remote") return true;
-  const orgId = getWorkspaceState().orgId;
-  if (!orgId) return true;
-  const sb = createClient();
-  for (let attempt = 0; attempt < 8; attempt++) {
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    const { data } = await sb
-      .from("invoices")
-      .select("id")
-      .eq("id", invoiceId)
-      .eq("organization_id", orgId)
-      .maybeSingle();
-    if (data) return true;
-  }
-  return false;
-}
-
 function str(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value : null;
 }
@@ -151,22 +124,11 @@ export function confirmInvoiceReadyProposal(
     async (proposal) => {
       const jobId = str(proposal.payload.jobId);
       if (!jobId) return { ok: false, reason: "Proposal has no job" };
-      const result = createOrOpenInvoiceForJob(jobId);
+      // Awaited create_invoice RPC: a failure means nothing was saved, and a
+      // job someone else already invoiced comes back with created=false.
+      const result = await createOrOpenInvoiceForJob(jobId);
       if (!result.ok) {
         return { ok: false, reason: result.reason ?? "Could not draft invoice" };
-      }
-      if (result.created && !(await invoicePersisted(result.invoice.id))) {
-        // Workspace writes are fire-and-forget; undo the local draft + job
-        // link so the job doesn't point at an invoice that never saved.
-        const job = getJob(jobId);
-        if (job?.invoiceId === result.invoice.id) {
-          upsertJob({ ...job, invoiceId: null }, { skipFlow: true });
-        }
-        removeInvoice(result.invoice.id);
-        return {
-          ok: false,
-          reason: `Draft invoice didn't save${getWorkspaceState().error ? `: ${getWorkspaceState().error}` : ""}`,
-        };
       }
       const number = formatInvoiceNumber(result.invoice.number);
       const customer = str(proposal.payload.customerName) ?? "customer";

@@ -330,7 +330,7 @@ export function JobDetail({ jobId }: Props) {
     setMoreOpen(false);
   }
 
-  function confirmComplete() {
+  async function confirmComplete() {
     if (!job) return;
 
     if (!attachedChecklistsReady(job.attachedChecklists)) {
@@ -400,7 +400,7 @@ export function JobDetail({ jobId }: Props) {
       shouldAutoInvoiceOnComplete(job);
 
     if (autoInvoice) {
-      const result = createOrOpenInvoiceForJob(job.id, { partLines });
+      const result = await createOrOpenInvoiceForJob(job.id, { partLines });
       if (result.ok) {
         flash(
           result.created
@@ -429,13 +429,13 @@ export function JobDetail({ jobId }: Props) {
     );
   }
 
-  function openLinkedInvoice() {
+  async function openLinkedInvoice() {
     if (!job) return;
     if (!canInvoiceMoney) {
       flash("Invoices are office-only — ask dispatch to bill this visit.");
       return;
     }
-    const result = createOrOpenInvoiceForJob(job.id);
+    const result = await createOrOpenInvoiceForJob(job.id);
     if (!result.ok) {
       flash(result.reason || "Cannot invoice this visit.");
       return;

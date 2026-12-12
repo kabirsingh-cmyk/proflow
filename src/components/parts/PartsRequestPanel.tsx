@@ -243,7 +243,7 @@ export function PartsRequestPanel({
     return next;
   }
 
-  function closePartsNeeded() {
+  async function closePartsNeeded() {
     if (!request) {
       onFlash("Submit a parts request before closing Visit 1 as parts needed.");
       return;
@@ -262,7 +262,7 @@ export function PartsRequestPanel({
     });
 
     if (billDiagnostic && working.customerId) {
-      const result = createOrOpenInvoiceForJob(working.id);
+      const result = await createOrOpenInvoiceForJob(working.id);
       if (result.ok) {
         linkVisitInvoice(working.id, 1, result.invoice.id);
         onFlash(

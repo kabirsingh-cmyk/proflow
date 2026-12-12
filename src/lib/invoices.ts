@@ -19,6 +19,7 @@ import {
 import {
   getWorkspaceState,
   subscribeWorkspace,
+  workspaceCreateInvoice,
   workspaceDeleteInvoice,
   workspaceUpsertInvoice,
 } from "@/lib/workspace/store";
@@ -865,10 +866,10 @@ function withPartLines(
  * job billing mode (flat book/fixed vs T&M labor) + visit charges, linked to
  * job + customer/site. Optional partLines (from inventory consume) are appended.
  */
-export function createOrOpenInvoiceForJob(
+export async function createOrOpenInvoiceForJob(
   jobId: string,
   opts?: { partLines?: InvoiceLineItem[] },
-): CreateOrOpenInvoiceResult {
+): Promise<CreateOrOpenInvoiceResult> {
   const job = getJob(jobId);
   if (!job) {
     return {
@@ -933,7 +934,6 @@ export function createOrOpenInvoiceForJob(
     return { invoice: byJob, created: false, ok: true };
   }
 
-  const number = allocateInvoiceNumber();
   const billingNote =
     job.billingType === "flat_rate"
       ? "Billed flat rate (price book / fixed) — visit labor hours not invoiced."
@@ -954,9 +954,8 @@ export function createOrOpenInvoiceForJob(
     .filter(Boolean)
     .filter((value, index, all) => all.indexOf(value) === index)
     .join("\n");
-  const invoice = withPartLines(
+  const draft = withPartLines(
     emptyInvoice({
-      number,
       customerId: job.customerId,
       siteId: job.siteId,
       jobId: job.id,
@@ -966,12 +965,56 @@ export function createOrOpenInvoiceForJob(
     }),
     partLines,
   );
-  upsertInvoice(invoice);
-  upsertJob({ ...getJob(jobId)!, invoiceId: invoice.id });
-  void import("@/lib/flow").then(({ flowEmitInvoiceCreated }) =>
-    flowEmitInvoiceCreated(invoice),
-  );
-  return { invoice, created: true, ok: true };
+  const result = await createInvoiceRecord(draft);
+  if (!result.ok) return result;
+
+  let invoice = result.invoice;
+  // Someone else invoiced this job first: the server handed back theirs.
+  if (!result.created && partLines?.length) {
+    invoice = withPartLines(invoice, partLines);
+    upsertInvoice(invoice);
+  }
+  const latestJob = getJob(jobId);
+  if (latestJob && latestJob.invoiceId !== invoice.id) {
+    upsertJob({ ...latestJob, invoiceId: invoice.id });
+  }
+  return { invoice, created: result.created, ok: true };
+}
+
+/**
+ * Create a new invoice. With a workspace org the database assigns the number
+ * (create_invoice RPC) and the saved row is returned; a job that already has
+ * a live invoice gets that one back with created=false. Local/demo mode
+ * numbers in the browser as before.
+ */
+export async function createInvoiceRecord(
+  invoice: Invoice,
+): Promise<CreateOrOpenInvoiceResult> {
+  const local = !getWorkspaceState().orgId;
+  const toSave = local ? { ...invoice, number: allocateInvoiceNumber() } : invoice;
+  const result = await workspaceCreateInvoice(toSave);
+  if (!result.ok) {
+    return {
+      invoice,
+      created: false,
+      ok: false,
+      reason: `Invoice didn't save: ${result.reason}`,
+    };
+  }
+  const saved = result.invoice;
+  if (!local && saved.number >= getSettingsSnapshot().nextInvoiceNumber) {
+    // Keeps the "Next number" hint current; the server ignores it below max+1.
+    saveSettings({ nextInvoiceNumber: saved.number + 1 });
+  }
+  if (typeof window !== "undefined") {
+    syncCustomerUnpaid(getInvoicesSnapshot().invoices);
+  }
+  if (result.created) {
+    void import("@/lib/flow").then(({ flowEmitInvoiceCreated }) =>
+      flowEmitInvoiceCreated(saved),
+    );
+  }
+  return { invoice: saved, created: result.created, ok: true };
 }
 
 export function findInvoiceForJob(jobId: string): Invoice | null {
@@ -984,7 +1027,10 @@ export function findInvoiceForJob(jobId: string): Invoice | null {
   return invoices.find((item) => item.jobId === jobId) ?? null;
 }
 
-/** Allocate the next invoice number from workspace settings when creating. */
+/**
+ * Local/demo mode only: next invoice number from the browser's settings.
+ * With a workspace org the create_invoice RPC assigns numbers instead.
+ */
 export function allocateInvoiceNumber(): number {
   const settings = getSettingsSnapshot();
   // The setting can lag behind existing rows (the demo seed starts it at 321
