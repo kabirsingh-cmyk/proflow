@@ -1083,6 +1083,160 @@ export async function loadAiCandidates(
     }
   }
 
+  // --- catalogize unmatched free-text (fingerprint: parts.catalogize:...)
+  {
+    const { data: requests, error } = await sb
+      .from("parts_requests")
+      .select("id, job_id, status, quote_id")
+      .eq("organization_id", orgId)
+      .in("status", ["submitted", "in_shop", "ready"])
+      .limit(80);
+    if (error) throw error;
+
+    if (requests?.length) {
+      const { data: lines, error: lErr } = await sb
+        .from("parts_request_lines")
+        .select("id, request_id, item_id, free_text_name, qty, status")
+        .in(
+          "request_id",
+          requests.map((r) => r.id as string),
+        )
+        .is("item_id", null)
+        .neq("free_text_name", "")
+        .limit(200);
+      if (lErr) throw lErr;
+
+      const { data: catalog, error: cErr } = await sb
+        .from("inventory_items")
+        .select("id, sku, name, active")
+        .eq("organization_id", orgId)
+        .eq("active", true)
+        .limit(200);
+      if (cErr) throw cErr;
+      const existingSkus = new Set(
+        (catalog ?? [])
+          .map((i) => String(i.sku || "").trim().toLowerCase())
+          .filter(Boolean),
+      );
+      const existingNames = new Set(
+        (catalog ?? [])
+          .map((i) => String(i.name || "").trim().toLowerCase())
+          .filter(Boolean),
+      );
+
+      const { data: locs } = await sb
+        .from("inventory_locations")
+        .select("id")
+        .eq("organization_id", orgId)
+        .eq("location_type", "warehouse")
+        .eq("active", true)
+        .limit(1);
+      const warehouseId = (locs?.[0]?.id as string) || null;
+
+      const { data: jobs, error: jErr } = await sb
+        .from("jobs")
+        .select("id, title, service, customer_id, kind")
+        .eq("organization_id", orgId)
+        .in(
+          "id",
+          requests.map((r) => r.job_id as string),
+        )
+        .limit(80);
+      if (jErr) throw jErr;
+      const jobById = new Map((jobs ?? []).map((j) => [j.id as string, j]));
+      const names = await customerNames(
+        sb,
+        orgId,
+        (jobs ?? []).map((j) => j.customer_id as string),
+      );
+      const requestById = new Map(
+        requests.map((r) => [r.id as string, r]),
+      );
+
+      for (const line of lines ?? []) {
+        if (line.status === "cancelled" || line.status === "consumed") continue;
+        const freeText = String(line.free_text_name || "").trim();
+        if (!freeText) continue;
+        const lower = freeText.toLowerCase();
+        if (existingSkus.has(lower) || existingNames.has(lower)) continue;
+        const request = requestById.get(line.request_id as string);
+        if (!request) continue;
+        const job = jobById.get(request.job_id as string);
+        if (!job || job.kind !== "job") continue;
+
+        const qty = Math.max(1, Number(line.qty) || 1);
+        const blob = `${freeText}|${qty}`;
+        let hash = 0;
+        for (let i = 0; i < blob.length; i++) {
+          hash = (hash * 31 + blob.charCodeAt(i)) | 0;
+        }
+        const contentRevision = `r${(hash >>> 0).toString(36)}`;
+        let skuBase = freeText
+          .toUpperCase()
+          .replace(/[^A-Z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .slice(0, 32);
+        if (!skuBase) skuBase = "PART";
+        let sku = skuBase;
+        if (existingSkus.has(sku.toLowerCase())) {
+          for (let n = 2; n < 100; n++) {
+            const c = `${skuBase.slice(0, 28)}-${n}`;
+            if (!existingSkus.has(c.toLowerCase())) {
+              sku = c;
+              break;
+            }
+          }
+        }
+        existingSkus.add(sku.toLowerCase());
+        const customerName =
+          names.get(job.customer_id as string) || "Customer";
+        const jobTitle =
+          (job.title as string) || (job.service as string) || "Job";
+        const fingerprint = `parts.catalogize:${request.id}:${line.id}:${contentRevision}`;
+        out.push({
+          id: fingerprint,
+          type: "parts.catalogize_propose",
+          skill: "parts",
+          fingerprint,
+          entityType: "parts_request",
+          entityId: request.id as string,
+          reasonHint: `${jobTitle}: unmatched “${freeText}” — create SKU, set sell price, order stub.`,
+          payload: {
+            title: `Catalogize ${freeText} — ${customerName}`,
+            partsRequestId: request.id,
+            lineId: line.id,
+            jobId: job.id,
+            jobTitle,
+            customerId: job.customer_id || "",
+            customerName,
+            freeTextName: freeText,
+            qty,
+            contentRevision,
+            sku,
+            name: freeText,
+            category: "",
+            supplierId: null,
+            supplierName: "",
+            supplierSku: "",
+            costCents: 0,
+            priceCents: 0,
+            costUnknown: true,
+            reorderAt: 0,
+            quoteId: request.quote_id || null,
+            quoteServiceId: null,
+            quoteUpdatedAtAtPropose: null,
+            orderMode: "partner",
+            partnerName: "",
+            partnerNote: `Backoffice catalogize — ${freeText}`,
+            poLocationId: warehouseId,
+            needsPricing: true,
+          },
+          summary: `catalogize ${freeText} on ${request.id}`,
+        });
+      }
+    }
+  }
+
   // --- return-visit unlock (fingerprint: parts.return_visit_unlock:${requestId})
   {
     const { data: requests, error } = await sb

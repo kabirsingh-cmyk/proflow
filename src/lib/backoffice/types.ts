@@ -17,6 +17,7 @@ export type BackofficeProposalType =
   | "parts.po_hint_propose"
   | "parts.job_pick_propose"
   | "parts.return_visit_unlock_propose"
+  | "parts.catalogize_propose"
   | "quote.lines_propose"
   | "quote.from_assessment_propose"
   | "quote.followup_propose"
@@ -101,6 +102,45 @@ export type PartsReturnVisitUnlockPayload = {
   quoteId: string;
   quoteNumber: number | null;
   requestStatusAtPropose: string;
+};
+
+/**
+ * Free-text unmatched part → create inventory SKU, price quote line, order stub.
+ * Office sets sell (and optional cost) before Confirm; no web scrape.
+ */
+export type PartsCatalogizeOrderMode = "partner" | "po_draft" | "none";
+
+export type PartsCatalogizePayload = {
+  title: string;
+  partsRequestId: string;
+  lineId: string;
+  jobId: string;
+  jobTitle: string;
+  customerId: string;
+  customerName: string;
+  freeTextName: string;
+  qty: number;
+  contentRevision: string;
+  sku: string;
+  name: string;
+  category: string;
+  supplierId: string | null;
+  supplierName: string;
+  supplierSku: string;
+  costCents: number;
+  priceCents: number;
+  /** When true, Confirm allows costCents === 0. */
+  costUnknown: boolean;
+  reorderAt: number;
+  quoteId: string | null;
+  quoteServiceId: string | null;
+  quoteUpdatedAtAtPropose: string | null;
+  orderMode: PartsCatalogizeOrderMode;
+  partnerName: string;
+  partnerNote: string;
+  poLocationId: string | null;
+  /** True while priceCents <= 0 (sell required). */
+  needsPricing: boolean;
 };
 
 /** One new line to append on confirm (never duplicates auto-drafted parts). */
@@ -212,6 +252,7 @@ export const BACKOFFICE_PROPOSAL_TYPE_LABELS: Record<
   "parts.po_hint_propose": "PO / reorder hint",
   "parts.job_pick_propose": "Job part pick",
   "parts.return_visit_unlock_propose": "Return-visit unlock",
+  "parts.catalogize_propose": "Catalogize unknown part",
   "quote.lines_propose": "Quote lines",
   "quote.from_assessment_propose": "Quote from assessment",
   "quote.followup_propose": "Quote follow-up",
