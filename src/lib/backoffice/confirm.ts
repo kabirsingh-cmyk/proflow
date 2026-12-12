@@ -223,6 +223,13 @@ export function confirmInvoiceFollowupProposal(
         ? getInvoicesSnapshot().invoices.find((i) => i.id === invoiceId)
         : null;
       if (!invoice) return { ok: false, reason: "Invoice not found" };
+      if (invoice.id.startsWith("qb-inv-")) {
+        return {
+          ok: false,
+          reason:
+            "Imported from QuickBooks — check it's still unpaid there; dismiss this instead",
+        };
+      }
       const status = effectiveStatus(invoice);
       if (status !== "overdue") {
         return {
