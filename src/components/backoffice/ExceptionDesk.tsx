@@ -534,6 +534,7 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
     if (compact) {
       return (
         <section
+          id="exception-desk"
           className="panel exception-desk exception-desk-empty"
           aria-label="Exception desk"
         >
@@ -579,6 +580,7 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
 
   return (
     <section
+      id="exception-desk"
       className={`panel exception-desk${compact ? " exception-desk-compact" : ""}`}
       aria-label="Exception desk"
     >
@@ -630,7 +632,7 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
           )}
         </div>
       </header>
-      <ul className="exception-desk-list" id="exception-desk">
+      <ul className="exception-desk-list">
         {rows.map((p) => {
           const copy = rowCopy(p);
           const href = entityHref(p);

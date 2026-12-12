@@ -1,0 +1,314 @@
+import { NextResponse } from "next/server";
+import { displayName, type Customer } from "@/lib/customers";
+import {
+  formatInvoiceNumber,
+  invoiceAsSent,
+  invoiceTotalCents,
+  type Invoice,
+  type InvoiceSendChannel,
+} from "@/lib/invoices";
+import { mockNotifyProvider } from "@/lib/notify/providers/mock";
+import { renderInvoiceSent } from "@/lib/notify/templates";
+import { isOfficeOrAbove, parseMembershipRole } from "@/lib/permissions";
+import { isResendKeyPresent } from "@/lib/resend/env";
+import { sendResendEmail } from "@/lib/resend/send";
+import { createClient } from "@/lib/supabase/server";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import {
+  customerFromRows,
+  invoiceFromRow,
+  settingsFromJson,
+} from "@/lib/workspace/mappers";
+
+/** A claim older than this is treated as a crashed send and can be retaken. */
+const CLAIM_TTL_MS = 2 * 60 * 1000;
+
+type Row = Record<string, unknown>;
+
+export type InvoiceSendResponse = {
+  ok: boolean;
+  /** Not sent because no provider is configured (or SMS is still a stub). */
+  deferred: boolean;
+  message: string;
+  reason?: string;
+  invoice: Invoice | null;
+  /** What went out, for the browser's notify log. */
+  sent?: {
+    provider: "resend" | "mock";
+    externalId?: string;
+    to: string;
+    subject: string;
+    body: string;
+  };
+};
+
+function reply(
+  status: number,
+  body: Omit<InvoiceSendResponse, "invoice" | "deferred"> &
+    Partial<Pick<InvoiceSendResponse, "invoice" | "deferred">>,
+) {
+  return NextResponse.json(
+    { invoice: null, deferred: false, ...body } satisfies InvoiceSendResponse,
+    { status },
+  );
+}
+
+/**
+ * Send an invoice to its customer. Office+ only.
+ *
+ * Everything comes from the database, not the browser: the invoice, the
+ * customer's email/phone, the shop name and the customer-messages switch.
+ * The send is claimed first (send_started_at) so two clicks, tabs or office
+ * users can't email the customer twice; the invoice is marked sent here and
+ * returned for the browser to show.
+ */
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  if (!isSupabaseConfigured()) {
+    return reply(503, {
+      ok: false,
+      reason: "supabase_not_configured",
+      message: "Sign in to a workspace to send invoices",
+    });
+  }
+
+  const { id } = await context.params;
+  let channel: InvoiceSendChannel = "email";
+  // Bulk sends only mean drafts: refuse if it was sent meanwhile.
+  let draftOnly = false;
+  try {
+    const body = (await request.json()) as { channel?: unknown; draftOnly?: unknown };
+    draftOnly = body.draftOnly === true;
+    if (body.channel === "sms") channel = "sms";
+    else if (body.channel !== undefined && body.channel !== "email") {
+      return reply(400, { ok: false, reason: "bad_channel", message: "Unknown channel" });
+    }
+  } catch {
+    // No body → email.
+  }
+
+  const sb = await createClient();
+  const { data: userData } = await sb.auth.getUser();
+  const user = userData?.user;
+  if (!user) {
+    return reply(401, { ok: false, reason: "not_signed_in", message: "Sign in to send invoices" });
+  }
+
+  // RLS limits this to invoices in the user's own orgs.
+  const { data: invoiceRow, error: invoiceError } = await sb
+    .from("invoices")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+  if (invoiceError) {
+    return reply(500, { ok: false, reason: "db_error", message: invoiceError.message });
+  }
+  if (!invoiceRow) {
+    return reply(404, { ok: false, reason: "not_found", message: "Invoice not found" });
+  }
+  const orgId = String((invoiceRow as Row).organization_id);
+
+  const [memberRes, orgRes] = await Promise.all([
+    sb
+      .from("organization_members")
+      .select("role")
+      .eq("user_id", user.id)
+      .eq("organization_id", orgId),
+    sb.from("organizations").select("name,settings").eq("id", orgId).maybeSingle(),
+  ]);
+  const isOffice = (memberRes.data ?? []).some((row) => {
+    const role = parseMembershipRole((row as Row).role);
+    return role !== null && isOfficeOrAbove(role);
+  });
+  if (!isOffice) {
+    return reply(403, {
+      ok: false,
+      reason: "forbidden",
+      message: "Only owners, admins, or office can send invoices",
+    });
+  }
+
+  const invoice = invoiceFromRow(invoiceRow as Row);
+  const settings = settingsFromJson((orgRes.data as Row | null)?.settings);
+  const shop =
+    settings.businessName?.trim() ||
+    String((orgRes.data as Row | null)?.name ?? "").trim() ||
+    "your service team";
+
+  if (invoice.status === "void") {
+    return reply(409, { ok: false, reason: "void", message: "Voided invoices can't be sent" });
+  }
+  if (invoice.lineItems.every((line) => !line.description.trim())) {
+    return reply(400, {
+      ok: false,
+      reason: "no_lines",
+      message: "Add at least one line before sending",
+    });
+  }
+
+  let customer: Customer | null = null;
+  if (invoice.customerId) {
+    const { data: customerRow } = await sb
+      .from("customers")
+      .select("*")
+      .eq("id", invoice.customerId)
+      .eq("organization_id", orgId)
+      .maybeSingle();
+    if (customerRow) customer = customerFromRows(customerRow as Row, [], []);
+  }
+  const to =
+    channel === "sms" ? customer?.phone?.trim() || "" : customer?.email?.trim() || "";
+  if (!to) {
+    return reply(400, {
+      ok: false,
+      reason: "missing_recipient",
+      message:
+        channel === "sms"
+          ? "Add a phone on the customer before SMS stub"
+          : "Add an email on the customer before sending",
+    });
+  }
+  if (channel === "email" && !settings.proflowSendsCustomerMessages) {
+    return reply(409, {
+      ok: false,
+      reason: "proflow_messages_off",
+      message: "Turn on customer messages in Business settings to send",
+    });
+  }
+
+  // Claim: only one send per invoice at a time.
+  const now = Date.now();
+  let claim = sb
+    .from("invoices")
+    .update({ send_started_at: new Date(now).toISOString() })
+    .eq("id", id)
+    .eq("organization_id", orgId)
+    .or(
+      `send_started_at.is.null,send_started_at.lt.${new Date(now - CLAIM_TTL_MS).toISOString()}`,
+    );
+  if (draftOnly) claim = claim.eq("status", "draft");
+  const { data: claimed, error: claimError } = await claim.select("id").maybeSingle();
+  if (claimError) {
+    return reply(500, { ok: false, reason: "db_error", message: claimError.message });
+  }
+  if (!claimed) {
+    const alreadySent = draftOnly && invoice.status !== "draft";
+    return reply(409, {
+      ok: false,
+      reason: alreadySent ? "already_sent" : "already_sending",
+      message: alreadySent ? "Already sent" : "Already sending this invoice",
+    });
+  }
+
+  const releaseClaim = () =>
+    sb.from("invoices").update({ send_started_at: null }).eq("id", id).eq("organization_id", orgId);
+
+  let live = false;
+  let deferred = false;
+  let sent: InvoiceSendResponse["sent"];
+  if (channel === "sms") {
+    // Twilio parked: record the send without delivering anything.
+    deferred = true;
+  } else {
+    const portalUrl = `${new URL(request.url).origin}/login?next=${encodeURIComponent("/portal")}`;
+    const rendered = renderInvoiceSent(invoice, customer, { portalUrl, businessName: shop });
+    if (isResendKeyPresent()) {
+      const result = await sendResendEmail({
+        to,
+        subject: rendered.subject,
+        text: rendered.body,
+        fromDisplayName: shop,
+        tags: [
+          { name: "kind", value: "invoice_sent" },
+          { name: "channel", value: "email" },
+        ],
+      });
+      if (!result.ok) {
+        await releaseClaim();
+        return reply(result.reason === "missing_from_email" ? 503 : 502, {
+          ok: false,
+          reason: result.reason || "provider_error",
+          message:
+            result.reason === "missing_from_email"
+              ? "Resend key is set but RESEND_FROM_EMAIL is missing"
+              : result.error || "Could not send invoice email",
+        });
+      }
+      live = true;
+      sent = { provider: "resend", externalId: result.id, to, ...rendered };
+    } else {
+      const result = await mockNotifyProvider.send({
+        kind: "invoice_sent",
+        channel: "email",
+        to,
+        subject: rendered.subject,
+        body: rendered.body,
+        entityId: invoice.id,
+        customerId: invoice.customerId || null,
+        dedupeKey: `invoice_sent:${invoice.id}:${now.toString(36)}`,
+        meta: {
+          invoiceNumber: formatInvoiceNumber(invoice.number),
+          totalCents: invoiceTotalCents(invoice),
+          customerName: customer ? displayName(customer) : undefined,
+        },
+      });
+      sent = { provider: "mock", externalId: result.externalId, to, ...rendered };
+    }
+  }
+
+  // Mark sent and release the claim. Re-read each try so a change saved
+  // in the meantime isn't overwritten (version check, as browser saves do).
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const { data: fresh } = await sb
+      .from("invoices")
+      .select("*")
+      .eq("id", id)
+      .eq("organization_id", orgId)
+      .maybeSingle();
+    if (!fresh) break;
+    const current = invoiceFromRow(fresh as Row);
+    const next = invoiceAsSent(current, channel, { live, to });
+    const { data: saved } = await sb
+      .from("invoices")
+      .update({
+        status: next.status,
+        sent_at: next.sentAt,
+        sent_via: next.sentVia,
+        paid_at: next.paidAt,
+        activity: next.activity,
+        send_started_at: null,
+      })
+      .eq("id", id)
+      .eq("organization_id", orgId)
+      .eq("version", current.version ?? 1)
+      .select("*")
+      .maybeSingle();
+    if (saved) {
+      const via =
+        channel === "sms"
+          ? "SMS stub (Twilio parked)"
+          : live
+            ? "Resend"
+            : "demo mock (no Resend key)";
+      return reply(200, {
+        ok: true,
+        deferred,
+        message: `Invoice ${channel === "sms" ? "recorded" : "emailed"} via ${via} → ${to}`,
+        invoice: invoiceFromRow(saved as Row),
+        sent,
+      });
+    }
+  }
+
+  // The message went out but the invoice couldn't be marked sent. Leave the
+  // claim to expire rather than invite an immediate duplicate send.
+  return reply(200, {
+    ok: true,
+    deferred,
+    reason: "not_marked_sent",
+    message: `Sent to ${to}, but the invoice couldn't be marked sent — refresh before sending again.`,
+    sent,
+  });
+}

@@ -201,10 +201,11 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
       canCompleteInvoice &&
       shouldAutoInvoiceOnComplete(job)
     ) {
-      const result = createOrOpenInvoiceForJob(job.id);
-      if (result.ok) {
-        router.push(`/invoices/${result.invoice.id}`);
-      }
+      void createOrOpenInvoiceForJob(job.id).then((result) => {
+        if (result.ok) router.push(`/invoices/${result.invoice.id}`);
+        else if (result.reason) window.alert(`Visit completed — ${result.reason}`);
+      });
+      return;
     }
   }
 

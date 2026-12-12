@@ -240,6 +240,7 @@ export function InvoicesList() {
             invoice,
             customer,
             channel,
+            draftOnly: true,
           });
           if (result.ok) sent += 1;
           else skipped += 1;

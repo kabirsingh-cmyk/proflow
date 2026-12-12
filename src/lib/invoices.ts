@@ -19,6 +19,7 @@ import {
 import {
   getWorkspaceState,
   subscribeWorkspace,
+  workspaceCreateInvoice,
   workspaceDeleteInvoice,
   workspaceUpsertInvoice,
 } from "@/lib/workspace/store";
@@ -82,10 +83,26 @@ export type Invoice = {
   activity: InvoiceActivity[];
   createdAt: string;
   updatedAt: string;
+  /**
+   * Database row version (bumped on every update). Saves only apply if the
+   * row is still at this version. Absent on invoices built in the browser.
+   */
+  version?: number;
 };
 
-/** Default billable labor rate when Completing a visit ($95/hr). */
-export const DEFAULT_LABOR_RATE_CENTS = 9500;
+/** Shown when a T&M invoice needs labor priced but no rate is set. */
+export const LABOR_RATE_MISSING_REASON =
+  "Set your labor rate in Business settings before invoicing time & materials work";
+
+/**
+ * Hourly labor rate for a customer: their override, else the shop rate,
+ * else null (not set — callers must not invent one).
+ */
+export function laborRateCentsFor(
+  customer: Pick<Customer, "laborRateCents"> | null | undefined,
+): number | null {
+  return customer?.laborRateCents ?? getSettingsSnapshot().laborRateCents ?? null;
+}
 
 export const INVOICES_STORAGE_KEY = "proflow.invoices.v1";
 export const INVOICES_CHANGE_EVENT = "proflow-invoices-change";
@@ -743,9 +760,15 @@ export function laborHoursFromMs(ms: number): number {
   return Math.max(0.25, Math.round(hours * 4) / 4);
 }
 
+/** Hours a T&M job would bill as labor (0 for flat-rate jobs). */
+export function billableLaborHours(job: Job): number {
+  if (job.billingType === "flat_rate") return 0;
+  return laborHoursFromMs(job.onSiteAccumulatedMs || 0);
+}
+
 export function buildInvoiceLinesFromJob(
   job: Job,
-  laborRateCents = DEFAULT_LABOR_RATE_CENTS,
+  laborRateCents: number,
 ): InvoiceLineItem[] {
   const lines: InvoiceLineItem[] = [];
   const bookLines = job.priceBookLines || [];
@@ -865,10 +888,10 @@ function withPartLines(
  * job billing mode (flat book/fixed vs T&M labor) + visit charges, linked to
  * job + customer/site. Optional partLines (from inventory consume) are appended.
  */
-export function createOrOpenInvoiceForJob(
+export async function createOrOpenInvoiceForJob(
   jobId: string,
   opts?: { partLines?: InvoiceLineItem[] },
-): CreateOrOpenInvoiceResult {
+): Promise<CreateOrOpenInvoiceResult> {
   const job = getJob(jobId);
   if (!job) {
     return {
@@ -933,7 +956,6 @@ export function createOrOpenInvoiceForJob(
     return { invoice: byJob, created: false, ok: true };
   }
 
-  const number = allocateInvoiceNumber();
   const billingNote =
     job.billingType === "flat_rate"
       ? "Billed flat rate (price book / fixed) — visit labor hours not invoiced."
@@ -954,24 +976,78 @@ export function createOrOpenInvoiceForJob(
     .filter(Boolean)
     .filter((value, index, all) => all.indexOf(value) === index)
     .join("\n");
-  const invoice = withPartLines(
+  const laborRateCents = laborRateCentsFor(
+    getCustomersSnapshot().customers.find((item) => item.id === job.customerId),
+  );
+  if (laborRateCents == null && billableLaborHours(job) > 0) {
+    return {
+      invoice: emptyInvoice(),
+      created: false,
+      ok: false,
+      reason: LABOR_RATE_MISSING_REASON,
+    };
+  }
+  const draft = withPartLines(
     emptyInvoice({
-      number,
       customerId: job.customerId,
       siteId: job.siteId,
       jobId: job.id,
-      lineItems: buildInvoiceLinesFromJob(job),
+      lineItems: buildInvoiceLinesFromJob(job, laborRateCents ?? 0),
       notes: privateNotes,
       memo: job.customerReportNotes || "",
     }),
     partLines,
   );
-  upsertInvoice(invoice);
-  upsertJob({ ...getJob(jobId)!, invoiceId: invoice.id });
-  void import("@/lib/flow").then(({ flowEmitInvoiceCreated }) =>
-    flowEmitInvoiceCreated(invoice),
-  );
-  return { invoice, created: true, ok: true };
+  const result = await createInvoiceRecord(draft);
+  if (!result.ok) return result;
+
+  let invoice = result.invoice;
+  // Someone else invoiced this job first: the server handed back theirs.
+  if (!result.created && partLines?.length) {
+    invoice = withPartLines(invoice, partLines);
+    upsertInvoice(invoice);
+  }
+  const latestJob = getJob(jobId);
+  if (latestJob && latestJob.invoiceId !== invoice.id) {
+    upsertJob({ ...latestJob, invoiceId: invoice.id });
+  }
+  return { invoice, created: result.created, ok: true };
+}
+
+/**
+ * Create a new invoice. With a workspace org the database assigns the number
+ * (create_invoice RPC) and the saved row is returned; a job that already has
+ * a live invoice gets that one back with created=false. Local/demo mode
+ * numbers in the browser as before.
+ */
+export async function createInvoiceRecord(
+  invoice: Invoice,
+): Promise<CreateOrOpenInvoiceResult> {
+  const local = !getWorkspaceState().orgId;
+  const toSave = local ? { ...invoice, number: allocateInvoiceNumber() } : invoice;
+  const result = await workspaceCreateInvoice(toSave);
+  if (!result.ok) {
+    return {
+      invoice,
+      created: false,
+      ok: false,
+      reason: `Invoice didn't save: ${result.reason}`,
+    };
+  }
+  const saved = result.invoice;
+  if (!local && saved.number >= getSettingsSnapshot().nextInvoiceNumber) {
+    // Keeps the "Next number" hint current; the server ignores it below max+1.
+    saveSettings({ nextInvoiceNumber: saved.number + 1 });
+  }
+  if (typeof window !== "undefined") {
+    syncCustomerUnpaid(getInvoicesSnapshot().invoices);
+  }
+  if (result.created) {
+    void import("@/lib/flow").then(({ flowEmitInvoiceCreated }) =>
+      flowEmitInvoiceCreated(saved),
+    );
+  }
+  return { invoice: saved, created: result.created, ok: true };
 }
 
 export function findInvoiceForJob(jobId: string): Invoice | null {
@@ -984,7 +1060,10 @@ export function findInvoiceForJob(jobId: string): Invoice | null {
   return invoices.find((item) => item.jobId === jobId) ?? null;
 }
 
-/** Allocate the next invoice number from workspace settings when creating. */
+/**
+ * Local/demo mode only: next invoice number from the browser's settings.
+ * With a workspace org the create_invoice RPC assigns numbers instead.
+ */
 export function allocateInvoiceNumber(): number {
   const settings = getSettingsSnapshot();
   // The setting can lag behind existing rows (the demo seed starts it at 321
@@ -1000,6 +1079,22 @@ export function allocateInvoiceNumber(): number {
 }
 
 export function markInvoiceSent(
+  invoice: Invoice,
+  via: InvoiceSendChannel = "email",
+  opts?: { live?: boolean; to?: string | null },
+): Invoice {
+  const next = invoiceAsSent(invoice, via, opts);
+  void import("@/lib/flow").then(({ flowEmitInvoiceStatus }) =>
+    flowEmitInvoiceStatus(next, "invoice.sent"),
+  );
+  return next;
+}
+
+/**
+ * The invoice as it looks once sent: status, sent stamp and an activity line.
+ * Pure (no state, no events) so the server send route can use it too.
+ */
+export function invoiceAsSent(
   invoice: Invoice,
   via: InvoiceSendChannel = "email",
   opts?: { live?: boolean; to?: string | null },
@@ -1023,7 +1118,7 @@ export function markInvoiceSent(
         : target
           ? `Email stub → ${target}`
           : "Sent by email (stub)";
-  const next = appendInvoiceActivity(
+  return appendInvoiceActivity(
     {
       ...invoice,
       status: "sent",
@@ -1034,10 +1129,6 @@ export function markInvoiceSent(
     },
     label,
   );
-  void import("@/lib/flow").then(({ flowEmitInvoiceStatus }) =>
-    flowEmitInvoiceStatus(next, "invoice.sent"),
-  );
-  return next;
 }
 
 function parsePaymentMethod(raw: unknown): PaymentMethod | null {
@@ -1288,7 +1379,12 @@ export async function sendInvoiceBatch(
     }
 
     const channel = delivery.channel === "text" ? "sms" : "email";
-    const result = await deliverInvoiceSend({ invoice, customer, channel });
+    const result = await deliverInvoiceSend({
+      invoice,
+      customer,
+      channel,
+      draftOnly: true,
+    });
     if (!result.ok || !result.invoice) {
       skipped.push({
         invoiceId: invoice.id,

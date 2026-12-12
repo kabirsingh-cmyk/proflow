@@ -285,7 +285,7 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
   }
 
   function setDepositPercent(percent: number) {
-    const depositCents = depositCentsForPercent(total, percent);
+    const depositCents = depositCentsForPercent(baseTotal, percent);
     patch(
       { depositCents },
       depositCents > 0
@@ -535,7 +535,7 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
                   key={percent}
                   type="button"
                   className="text-link"
-                  disabled={isPending || total <= 0}
+                  disabled={isPending || baseTotal <= 0}
                   onClick={() => setDepositPercent(percent)}
                 >
                   {percent}%

@@ -4,7 +4,7 @@ import type { Invoice } from "@/lib/invoices";
 import type { Quote } from "@/lib/quotes";
 import { ensureJobVisits, type Job } from "@/lib/schedule";
 import type { WorkspaceSettings } from "@/lib/settings";
-import { DEFAULT_SETTINGS } from "@/lib/settings";
+import { DEFAULT_SETTINGS, parseLaborRateCents } from "@/lib/settings";
 import { normalizePartsMarkupTiers } from "@/lib/parts-markup";
 import type { Crew, TeamMember } from "@/lib/team";
 
@@ -62,6 +62,7 @@ export function customerFromRows(
     nextVisitAt: iso(row.next_visit_at),
     unpaidCents: num(row.unpaid_cents),
     authUserId: typeof row.auth_user_id === "string" ? row.auth_user_id : null,
+    laborRateCents: parseLaborRateCents(row.labor_rate_cents),
     sites,
     notes,
     createdAt: str(row.created_at, new Date().toISOString()),
@@ -130,6 +131,7 @@ export function customerToRow(customer: Customer, organizationId: string): Row {
     next_visit_at: customer.nextVisitAt,
     unpaid_cents: customer.unpaidCents,
     auth_user_id: customer.authUserId,
+    labor_rate_cents: customer.laborRateCents ?? null,
     created_at: customer.createdAt,
     updated_at: customer.updatedAt,
   };
@@ -652,6 +654,7 @@ export function invoiceFromRow(row: Row): Invoice {
     activity,
     createdAt,
     updatedAt: str(row.updated_at, new Date().toISOString()),
+    version: num(row.version, 1),
   };
 }
 
@@ -746,6 +749,7 @@ export function settingsFromJson(raw: unknown): WorkspaceSettings {
     ...partial,
     industries: partial.industries ?? DEFAULT_SETTINGS.industries,
     licenses: partial.licenses ?? DEFAULT_SETTINGS.licenses,
+    laborRateCents: parseLaborRateCents(partial.laborRateCents),
     partsMarkupEnabled:
       typeof partial.partsMarkupEnabled === "boolean"
         ? partial.partsMarkupEnabled

@@ -30,11 +30,37 @@ function portalUrlForSend(): string {
 }
 
 /**
+ * Quote ids with a send in progress. A second click (or a list/batch send
+ * overlapping a detail-page send) returns instead of emailing twice.
+ */
+const sendsInFlight = new Set<string>();
+
+/**
  * Send quote to the customer.
  * - email → live Resend via notify bus (mock when key absent)
  * - sms → stub only (Twilio parked); still marks quote sent locally
  */
-export async function deliverQuoteSend(input: {
+export async function deliverQuoteSend(
+  input: Parameters<typeof sendQuote>[0],
+): Promise<QuoteSendResult> {
+  const id = input.quote.id;
+  if (sendsInFlight.has(id)) {
+    return {
+      ok: false,
+      deferred: false,
+      message: "Already sending this quote",
+      quote: null,
+    };
+  }
+  sendsInFlight.add(id);
+  try {
+    return await sendQuote(input);
+  } finally {
+    sendsInFlight.delete(id);
+  }
+}
+
+async function sendQuote(input: {
   quote: Quote;
   customer: Customer | null;
   channel: QuoteSendChannel;

@@ -178,11 +178,11 @@ export function SchedulePage() {
       canCompleteInvoice &&
       shouldAutoInvoiceOnComplete(job)
     ) {
-      const result = createOrOpenInvoiceForJob(job.id);
-      if (result.ok) {
-        router.push(`/invoices/${result.invoice.id}`);
-        return;
-      }
+      void createOrOpenInvoiceForJob(job.id).then((result) => {
+        if (result.ok) router.push(`/invoices/${result.invoice.id}`);
+        else if (result.reason) window.alert(`Visit completed — ${result.reason}`);
+      });
+      return;
     }
     // Assessments / missing customer / manual billing / tech role — stay on board.
   }

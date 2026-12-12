@@ -8,6 +8,7 @@ import {
 } from "@/lib/invoices";
 import {
   formatQuoteNumber,
+  quoteOptionalServices,
   quoteTotalCents,
   type Quote,
 } from "@/lib/quotes";
@@ -160,9 +161,11 @@ function firstNameOf(fullName: string): string {
 export function renderInvoiceSent(
   invoice: Invoice,
   customer: Customer | null,
-  opts?: { portalUrl?: string | null },
+  opts?: { portalUrl?: string | null; businessName?: string | null },
 ): RenderedTemplate {
-  const who = businessName();
+  // The server passes the shop name from the database; the browser falls
+  // back to its loaded settings.
+  const who = opts?.businessName?.trim() || businessName();
   const number = formatInvoiceNumber(invoice.number);
   const total = formatMoney(invoiceTotalCents(invoice));
   const portalUrl = opts?.portalUrl?.trim();
@@ -222,7 +225,9 @@ export function renderQuoteSent(
   const who = businessName();
   const number = formatQuoteNumber(quote.number);
   const title = quote.title.trim() || "your project";
-  const total = formatMoney(quoteTotalCents(quote));
+  // Base price: optional lines are the customer's pick in the portal.
+  const total = formatMoney(quoteTotalCents(quote, "required"));
+  const hasOptionals = quoteOptionalServices(quote).length > 0;
   const deposit =
     quote.depositCents > 0
       ? ` A deposit of ${formatMoney(quote.depositCents)} is requested to hold the schedule.`
@@ -234,6 +239,9 @@ export function renderQuoteSent(
       `Hi ${customerFirst(customer)},`,
       "",
       `Here's your quote from ${who} for ${title} — ${total}.${deposit}`,
+      hasOptionals
+        ? "Optional add-ons are listed separately; you can choose them when you review."
+        : null,
       quote.customerMessage ? "" : null,
       quote.customerMessage ? quote.customerMessage : null,
       quote.validUntil ? "" : null,
@@ -260,7 +268,7 @@ export function renderQuoteFollowup(
   const timeZone = settingsTimeZone();
   const number = formatQuoteNumber(quote.number);
   const title = quote.title.trim() || "your project";
-  const total = formatMoney(quoteTotalCents(quote));
+  const total = formatMoney(quoteTotalCents(quote, "required"));
   const sentOn = quote.sentAt ? isoDateIn(quote.sentAt, timeZone) : null;
   const lapsed =
     quote.validUntil && quote.validUntil < todayIsoDate(timeZone)

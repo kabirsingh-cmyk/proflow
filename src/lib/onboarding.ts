@@ -53,12 +53,21 @@ export function saveCompanyStep(input: {
   businessPhone: string;
   businessAddress: string;
   ownerName: string;
+  /** Hourly labor rate as typed, in dollars. */
+  laborRate: string;
 }): WorkspaceSettings {
   const name = input.businessName.trim();
   if (!name) {
     throw new Error("Company name is required");
   }
+  const laborRateCents = Math.round(
+    Number(input.laborRate.trim().replace(/^\$/, "")) * 100,
+  );
+  if (!Number.isFinite(laborRateCents) || laborRateCents <= 0 || laborRateCents > 1_000_000) {
+    throw new Error("Enter your hourly labor rate, like 125");
+  }
   return saveSettings({
+    laborRateCents,
     businessName: name,
     businessPhone: input.businessPhone.trim(),
     businessAddress: input.businessAddress.trim(),

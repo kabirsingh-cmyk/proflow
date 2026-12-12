@@ -81,6 +81,12 @@ export type WorkspaceSettings = {
   contactFormLeadsReceived: number;
 
   // Invoice settings
+  /**
+   * Hourly labor rate for time & materials invoices, in cents. Null until
+   * the shop sets it — T&M invoices with labor are blocked until then
+   * (no silent default rate). Customers can override it.
+   */
+  laborRateCents: number | null;
   paymentTerms: PaymentTerms;
   customDueDays: number;
   nextInvoiceNumber: number;
@@ -204,6 +210,7 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
   contactFormServicesTotal: 6,
   contactFormLeadsReceived: 2,
 
+  laborRateCents: null,
   paymentTerms: "net_7",
   customDueDays: 45,
   nextInvoiceNumber: 321,
@@ -305,6 +312,13 @@ function parseSettings(raw: string | null): WorkspaceSettings {
   } catch {
     return DEFAULT_SETTINGS;
   }
+}
+
+/** A usable hourly rate in cents, or null. */
+export function parseLaborRateCents(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value > 0
+    ? value
+    : null;
 }
 
 export function getSettingsSnapshot(): WorkspaceSettings {
