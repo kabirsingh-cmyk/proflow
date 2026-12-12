@@ -243,7 +243,11 @@ async function underbilledInvoices(sb, org) {
   return { candidates, complete: invoices.length < ROW_CAP };
 }
 
-/** Sent invoices past due → invoice.followup_propose (stage 1 / 7 / 14 / 30 days) */
+/**
+ * Sent invoices past due → invoice.followup_propose (stage 1 / 7 / 14 / 30 days).
+ * QuickBooks-imported invoices (qb-inv-*) are skipped: QBO is the system of
+ * record for them and sync is manual, so "unpaid" here can be stale.
+ */
 async function overdueInvoices(sb, org) {
   const { data: invoices, error } = await sb
     .from("invoices")
@@ -251,6 +255,7 @@ async function overdueInvoices(sb, org) {
     .eq("organization_id", org.id)
     .in("status", ["sent", "overdue"])
     .lt("due_date", org.today)
+    .not("id", "like", "qb-inv-%")
     .limit(ROW_CAP);
   if (error) throw error;
 

@@ -194,6 +194,7 @@ export async function loadAiCandidates(
   }
 
   // --- overdue invoices (fingerprint: invoice.followup:${id}:d${stage})
+  // QuickBooks-imported invoices (qb-inv-*) are skipped, same as the worker.
   {
     const { data: invoices, error } = await sb
       .from("invoices")
@@ -201,6 +202,7 @@ export async function loadAiCandidates(
       .eq("organization_id", orgId)
       .in("status", ["sent", "overdue"])
       .lt("due_date", today)
+      .not("id", "like", "qb-inv-%")
       .limit(40);
     if (error) throw error;
     const names = await customerNames(
