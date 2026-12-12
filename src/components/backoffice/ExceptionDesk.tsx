@@ -53,6 +53,10 @@ import {
   subscribeSchedule,
 } from "@/lib/schedule";
 import {
+  getSettingsSnapshot,
+  sellFromPartsMarkup,
+} from "@/lib/settings";
+import {
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
@@ -341,19 +345,6 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
       return;
     }
 
-    const sellRaw = window.prompt(
-      `Sell price for “${freeText}” (dollars, e.g. 45.00):`,
-      typeof payload.priceCents === "number" && payload.priceCents > 0
-        ? (payload.priceCents / 100).toFixed(2)
-        : "0",
-    );
-    if (sellRaw == null) return;
-    const sellDollars = Number.parseFloat(sellRaw);
-    if (!Number.isFinite(sellDollars) || sellDollars <= 0) {
-      flash("Enter a sell price greater than zero.");
-      return;
-    }
-
     const costRaw = window.prompt(
       `Cost for “${freeText}” (dollars; blank = unknown):`,
       typeof payload.costCents === "number" && payload.costCents > 0
@@ -372,6 +363,33 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
       }
       costCents = Math.round(costDollars * 100);
       costUnknown = costCents === 0;
+    }
+
+    const settings = getSettingsSnapshot();
+    const suggested =
+      costCents > 0
+        ? sellFromPartsMarkup(costCents, {
+            enabled: settings.partsMarkupEnabled,
+            tiers: settings.partsMarkupTiers,
+          })
+        : null;
+    const sellDefault =
+      typeof payload.priceCents === "number" && payload.priceCents > 0
+        ? (payload.priceCents / 100).toFixed(2)
+        : suggested
+          ? (suggested.priceCents / 100).toFixed(2)
+          : "0";
+    const sellRaw = window.prompt(
+      suggested
+        ? `Sell price for “${freeText}” (dollars; rate card +${suggested.tier.markupPercent}% suggests ${sellDefault}):`
+        : `Sell price for “${freeText}” (dollars, e.g. 45.00):`,
+      sellDefault,
+    );
+    if (sellRaw == null) return;
+    const sellDollars = Number.parseFloat(sellRaw);
+    if (!Number.isFinite(sellDollars) || sellDollars <= 0) {
+      flash("Enter a sell price greater than zero.");
+      return;
     }
 
     const partnerRaw = window.prompt(
