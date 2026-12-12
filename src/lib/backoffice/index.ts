@@ -16,6 +16,7 @@ export { BACKOFFICE_PROPOSAL_TYPE_LABELS } from "@/lib/backoffice/types";
 export {
   BACKOFFICE_CHANGE_EVENT,
   BACKOFFICE_STORAGE_KEY,
+  countPendingExceptions,
   createProposalId,
   ensureBackofficeHydrated,
   ensurePendingProposal,
