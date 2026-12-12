@@ -161,9 +161,11 @@ function firstNameOf(fullName: string): string {
 export function renderInvoiceSent(
   invoice: Invoice,
   customer: Customer | null,
-  opts?: { portalUrl?: string | null },
+  opts?: { portalUrl?: string | null; businessName?: string | null },
 ): RenderedTemplate {
-  const who = businessName();
+  // The server passes the shop name from the database; the browser falls
+  // back to its loaded settings.
+  const who = opts?.businessName?.trim() || businessName();
   const number = formatInvoiceNumber(invoice.number);
   const total = formatMoney(invoiceTotalCents(invoice));
   const portalUrl = opts?.portalUrl?.trim();
