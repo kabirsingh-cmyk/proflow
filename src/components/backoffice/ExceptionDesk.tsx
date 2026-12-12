@@ -8,6 +8,9 @@ import {
   confirmEnRouteNotifyProposal,
   confirmInvoiceFollowupProposal,
   confirmInvoiceReadyProposal,
+  confirmPartsJobPickProposal,
+  confirmPartsPoHintProposal,
+  confirmPartsReturnVisitUnlockProposal,
   confirmPartsTransferProposal,
   confirmQuoteFollowupProposal,
   confirmQuoteLinesProposal,
@@ -22,6 +25,9 @@ import {
   subscribeBackofficeProposals,
   syncAssessmentQuoteProposals,
   syncEnRouteNotifyProposals,
+  syncPartsJobPickProposals,
+  syncPartsPoHintProposals,
+  syncPartsReturnVisitUnlockProposals,
   syncPartsTransferProposals,
   syncQuoteLinesProposals,
   type BackofficeProposal,
@@ -89,11 +95,20 @@ const CONFIRMERS: Partial<
   "quote.from_assessment_propose": confirmAssessmentQuoteProposal,
   "en_route.notify_propose": confirmEnRouteNotifyProposal,
   "timesheet.submit_propose": confirmTimesheetNudgeProposal,
+  "parts.po_hint_propose": confirmPartsPoHintProposal,
+  "parts.job_pick_propose": confirmPartsJobPickProposal,
+  "parts.return_visit_unlock_propose": confirmPartsReturnVisitUnlockProposal,
 };
 
 /** What Confirm does, shown as the button tooltip. */
 const CONFIRM_HINTS: Partial<Record<BackofficeProposalType, string>> = {
   "parts.transfer_propose": "Request this transfer (not fulfilled)",
+  "parts.po_hint_propose":
+    "Create a draft PO — never marks ordered or sends to a vendor",
+  "parts.job_pick_propose":
+    "Attach suggested parts to a draft parts request (does not submit)",
+  "parts.return_visit_unlock_propose":
+    "Mark parts ready and unlock return-visit scheduling on the WO",
   "invoice.ready_propose": "Create a draft invoice — nothing is sent",
   "invoice.followup_propose": "Email the customer a past-due reminder",
   "invoice.underbill_flag":
@@ -125,12 +140,27 @@ function entityHref(p: BackofficeProposal): string | null {
   if (p.entityType === "quote" && p.entityId) {
     return `/quotes/${p.entityId}`;
   }
+  if (p.entityType === "inventory_item" && p.entityId) {
+    return `/inventory/${p.entityId}`;
+  }
+  if (p.entityType === "purchase_order") {
+    return "/inventory";
+  }
+  if (p.entityType === "parts_request") {
+    const jobId = p.payload.jobId;
+    if (typeof jobId === "string" && jobId) return `/schedule/${jobId}`;
+    return "/parts-requests";
+  }
   const invoiceId = p.payload.invoiceId;
   if (typeof invoiceId === "string" && invoiceId) {
     return `/invoices/${invoiceId}`;
   }
   const jobId = p.payload.jobId;
   if (typeof jobId === "string" && jobId) return `/schedule/${jobId}`;
+  const itemId = p.payload.itemId;
+  if (typeof itemId === "string" && itemId && p.type === "parts.po_hint_propose") {
+    return `/inventory/${itemId}`;
+  }
   return null;
 }
 
@@ -176,22 +206,29 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
 
   useEffect(() => {
     void ensureInventoryHydrated().then(() => {
-      void syncPartsTransferProposals(getInventorySnapshot(), { limit: 6 });
+      const snap = getInventorySnapshot();
+      void syncPartsTransferProposals(snap, { limit: 6 });
+      void syncPartsPoHintProposals(snap, { limit: 6 });
     });
   }, [workspace.orgId]);
 
   useEffect(() => {
     void syncPartsTransferProposals(inventory, { limit: 6 });
+    void syncPartsPoHintProposals(inventory, { limit: 6 });
   }, [inventory]);
 
   useEffect(() => {
     void syncQuoteLinesProposals();
     void syncAssessmentQuoteProposals();
     void syncEnRouteNotifyProposals();
+    void syncPartsJobPickProposals({ limit: 6 });
+    void syncPartsReturnVisitUnlockProposals({ limit: 6 });
   }, [workspace.orgId]);
 
   useEffect(() => {
     void syncEnRouteNotifyProposals();
+    void syncPartsJobPickProposals({ limit: 6 });
+    void syncPartsReturnVisitUnlockProposals({ limit: 6 });
   }, [schedule]);
 
   useEffect(() => {

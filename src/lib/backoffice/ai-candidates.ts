@@ -848,5 +848,335 @@ export async function loadAiCandidates(
     }
   }
 
+  // --- low-stock PO hints (fingerprint: parts.po_hint:${itemId})
+  {
+    const { data: items, error } = await sb
+      .from("inventory_items")
+      .select(
+        "id, sku, name, reorder_at, cost_cents, last_cost_cents, supplier_id, supplier_sku, active",
+      )
+      .eq("organization_id", orgId)
+      .eq("active", true)
+      .gt("reorder_at", 0)
+      .limit(200);
+    if (error) throw error;
+
+    const { data: balances, error: bErr } = await sb
+      .from("inventory_balances")
+      .select("item_id, qty")
+      .eq("organization_id", orgId)
+      .limit(1000);
+    if (bErr) throw bErr;
+    const onHand = new Map<string, number>();
+    for (const row of balances ?? []) {
+      const id = row.item_id as string;
+      onHand.set(id, (onHand.get(id) || 0) + (Number(row.qty) || 0));
+    }
+
+    const { data: pos, error: pErr } = await sb
+      .from("inventory_purchase_orders")
+      .select("id, status, lines")
+      .eq("organization_id", orgId)
+      .in("status", ["draft", "ordered", "partial"])
+      .limit(200);
+    if (pErr) throw pErr;
+    const covered = new Set<string>();
+    for (const po of pos ?? []) {
+      for (const line of Array.isArray(po.lines) ? po.lines : []) {
+        const l = line as Record<string, unknown>;
+        const itemId = (l.itemId || l.item_id) as string | undefined;
+        const ordered = Number(l.qtyOrdered ?? l.qty_ordered) || 0;
+        const received = Number(l.qtyReceived ?? l.qty_received) || 0;
+        if (itemId && ordered > received) covered.add(itemId);
+      }
+    }
+
+    const { data: locs, error: lErr } = await sb
+      .from("inventory_locations")
+      .select("id")
+      .eq("organization_id", orgId)
+      .eq("location_type", "warehouse")
+      .eq("active", true)
+      .limit(1);
+    if (lErr) throw lErr;
+    const warehouseId = (locs?.[0]?.id as string) || "";
+
+    if (warehouseId) {
+      for (const item of items ?? []) {
+        const hand = onHand.get(item.id as string) || 0;
+        const reorderAt = Number(item.reorder_at) || 0;
+        if (hand > reorderAt) continue;
+        if (covered.has(item.id as string)) continue;
+        const qty = Math.max(1, Math.ceil(reorderAt) || 1);
+        const fingerprint = `parts.po_hint:${item.id}`;
+        out.push({
+          id: fingerprint,
+          type: "parts.po_hint_propose",
+          skill: "parts",
+          fingerprint,
+          entityType: "inventory_item",
+          entityId: item.id as string,
+          reasonHint:
+            hand <= 0
+              ? `${item.sku} is out of stock (reorder at ${reorderAt})`
+              : `${item.sku} is low (${hand}/${reorderAt} on hand)`,
+          payload: {
+            title: `Reorder ${item.sku} — ${qty} ea`,
+            itemId: item.id,
+            sku: item.sku,
+            itemName: item.name || "",
+            qty,
+            onHand: hand,
+            reorderAt,
+            supplierId: item.supplier_id || null,
+            supplierName: "Supplier",
+            locationId: warehouseId,
+            unitCostCents:
+              Number(item.last_cost_cents) || Number(item.cost_cents) || 0,
+            supplierSku: item.supplier_sku || "",
+          },
+          summary: `po hint ${item.sku}: ${hand}/${reorderAt}`,
+        });
+      }
+    }
+  }
+
+  // --- upcoming job part picks (fingerprint: parts.job_pick:${jobId}:${rev})
+  {
+    const until = addDays(today, 2);
+    const { data: jobs, error } = await sb
+      .from("jobs")
+      .select(
+        "id, title, service, notes, internal_notes, diagnose_notes, customer_id, date, status, kind",
+      )
+      .eq("organization_id", orgId)
+      .eq("kind", "job")
+      .gte("date", today)
+      .lte("date", until)
+      .neq("status", "cancelled")
+      .neq("status", "done")
+      .limit(80);
+    if (error) throw error;
+
+    if (jobs?.length) {
+      const { data: catalog, error: cErr } = await sb
+        .from("inventory_items")
+        .select("id, sku, name, active")
+        .eq("organization_id", orgId)
+        .eq("active", true)
+        .limit(200);
+      if (cErr) throw cErr;
+      const itemById = new Map(
+        (catalog ?? []).map((i) => [i.id as string, i]),
+      );
+
+      const rules: { pattern: RegExp; itemIds: string[] }[] = [
+        {
+          pattern: /thermostat|tstat|wi-?fi\s*therm/i,
+          itemIds: ["item-therm-wifi", "item-therm-std"],
+        },
+        {
+          pattern: /filter|pm\b|preventive|merv|rtu/i,
+          itemIds: ["item-filter-16", "item-filter-20"],
+        },
+        {
+          pattern: /contactor|40a|compressor\s*start/i,
+          itemIds: ["item-contactor"],
+        },
+        {
+          pattern: /capacitor|cap\b|hard\s*start|dual\s*run/i,
+          itemIds: ["item-capacitor"],
+        },
+        {
+          pattern: /diagnostic|triage|no\s*cool|alarm/i,
+          itemIds: ["item-capacitor", "item-contactor", "item-therm-std"],
+        },
+      ];
+
+      const names = await customerNames(
+        sb,
+        orgId,
+        jobs.map((j) => j.customer_id as string),
+      );
+
+      for (const job of jobs) {
+        const hay = [
+          job.title,
+          job.service,
+          job.notes,
+          job.internal_notes,
+          job.diagnose_notes,
+        ]
+          .filter(Boolean)
+          .join(" ");
+        if (!hay.trim()) continue;
+        const scored = new Map<string, number>();
+        for (const rule of rules) {
+          if (!rule.pattern.test(hay)) continue;
+          for (const id of rule.itemIds) {
+            scored.set(id, (scored.get(id) || 0) + 2);
+          }
+        }
+        if (!scored.size) continue;
+        const lines = [...scored.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 5)
+          .map(([itemId]) => {
+            const item = itemById.get(itemId);
+            if (!item) return null;
+            return {
+              itemId,
+              sku: item.sku as string,
+              itemName: (item.name as string) || "",
+              qty: 1,
+              reason: "Suggested from job text",
+            };
+          })
+          .filter((l): l is NonNullable<typeof l> => Boolean(l));
+        if (!lines.length) continue;
+
+        const itemIds = lines.map((l) => l.itemId).sort();
+        const blob = [
+          job.title || "",
+          job.service || "",
+          job.notes || "",
+          job.internal_notes || "",
+          job.diagnose_notes || "",
+          ...itemIds,
+        ].join("|");
+        let hash = 0;
+        for (let i = 0; i < blob.length; i++) {
+          hash = (hash * 31 + blob.charCodeAt(i)) | 0;
+        }
+        const contentRevision = `r${(hash >>> 0).toString(36)}`;
+        const fingerprint = `parts.job_pick:${job.id}:${contentRevision}`;
+        const customerName =
+          names.get(job.customer_id as string) || "Customer";
+        const jobTitle =
+          (job.title as string) || (job.service as string) || "Job";
+        const skus = lines.map((l) => l.sku).join(", ");
+        out.push({
+          id: fingerprint,
+          type: "parts.job_pick_propose",
+          skill: "parts",
+          fingerprint,
+          entityType: "job",
+          entityId: job.id as string,
+          reasonHint: `${jobTitle} (${job.date}): suggest ${skus}`,
+          payload: {
+            title: `Stage parts — ${customerName}`,
+            jobId: job.id,
+            jobTitle,
+            customerId: job.customer_id || "",
+            customerName,
+            scheduledDate: job.date,
+            contentRevision,
+            lines,
+            problemNotes:
+              ((job.diagnose_notes as string) ||
+                (job.notes as string) ||
+                "").trim() || `Suggested from job text for ${jobTitle}`,
+          },
+          summary: `job pick ${job.id}: ${skus}`,
+        });
+      }
+    }
+  }
+
+  // --- return-visit unlock (fingerprint: parts.return_visit_unlock:${requestId})
+  {
+    const { data: requests, error } = await sb
+      .from("parts_requests")
+      .select("id, job_id, status, quote_id")
+      .eq("organization_id", orgId)
+      .eq("status", "ready")
+      .not("quote_id", "is", null)
+      .limit(100);
+    if (error) throw error;
+
+    if (requests?.length) {
+      const { data: quotes, error: qErr } = await sb
+        .from("quotes")
+        .select("id, status, number")
+        .eq("organization_id", orgId)
+        .in(
+          "id",
+          requests.map((r) => r.quote_id as string),
+        )
+        .eq("status", "accepted")
+        .limit(100);
+      if (qErr) throw qErr;
+      const quoteById = new Map(
+        (quotes ?? []).map((q) => [q.id as string, q]),
+      );
+
+      const { data: jobs, error: jErr } = await sb
+        .from("jobs")
+        .select(
+          "id, title, service, customer_id, status, kind, work_order_phase, visits",
+        )
+        .eq("organization_id", orgId)
+        .in(
+          "id",
+          requests.map((r) => r.job_id as string),
+        )
+        .limit(100);
+      if (jErr) throw jErr;
+      const jobById = new Map((jobs ?? []).map((j) => [j.id as string, j]));
+      const names = await customerNames(
+        sb,
+        orgId,
+        (jobs ?? []).map((j) => j.customer_id as string),
+      );
+
+      for (const request of requests) {
+        const quote = quoteById.get(request.quote_id as string);
+        if (!quote) continue;
+        const job = jobById.get(request.job_id as string);
+        if (!job || job.kind !== "job") continue;
+        if (job.status === "cancelled" || job.status === "done") continue;
+        if (
+          job.work_order_phase === "return_scheduled" ||
+          job.work_order_phase === "completed" ||
+          job.work_order_phase === "parts_ready"
+        ) {
+          continue;
+        }
+        const visits = Array.isArray(job.visits) ? job.visits : [];
+        const visit1 =
+          (visits as { index?: number; outcome?: string }[]).find(
+            (v) => Number(v.index) === 1,
+          ) || (visits[0] as { outcome?: string } | undefined);
+        if (!visit1 || visit1.outcome !== "parts_needed") continue;
+
+        const customerName = names.get(job.customer_id as string) || "Customer";
+        const jobTitle =
+          (job.title as string) || (job.service as string) || "Job";
+        const fingerprint = `parts.return_visit_unlock:${request.id}`;
+        out.push({
+          id: fingerprint,
+          type: "parts.return_visit_unlock_propose",
+          skill: "parts",
+          fingerprint,
+          entityType: "job",
+          entityId: job.id as string,
+          reasonHint: `${jobTitle}: parts covered and quote accepted — unlock return-visit scheduling.`,
+          payload: {
+            title: `Parts ready — unlock return · ${customerName}`,
+            jobId: job.id,
+            jobTitle,
+            customerId: job.customer_id || "",
+            customerName,
+            partsRequestId: request.id,
+            quoteId: quote.id,
+            quoteNumber: quote.number ?? null,
+            requestStatusAtPropose: request.status,
+          },
+          summary: `return unlock ${job.id}`,
+        });
+      }
+    }
+  }
+
   return out;
 }

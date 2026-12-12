@@ -1034,6 +1034,408 @@ async function lateEnRouteJobs(sb, org) {
   return { candidates, complete: jobs.length < ROW_CAP };
 }
 
+/** Soft HVAC keyword → catalog item ids (mirrors src/lib/inventory-suggestions.ts). */
+const PART_KEYWORD_RULES = [
+  { pattern: /thermostat|tstat|wi-?fi\s*therm/i, itemIds: ["item-therm-wifi", "item-therm-std"] },
+  { pattern: /filter|pm\b|preventive|merv|rtu/i, itemIds: ["item-filter-16", "item-filter-20"] },
+  { pattern: /contactor|40a|compressor\s*start/i, itemIds: ["item-contactor"] },
+  { pattern: /capacitor|cap\b|hard\s*start|dual\s*run/i, itemIds: ["item-capacitor"] },
+  { pattern: /pvc|drain|condensate|elbow/i, itemIds: ["item-pvc-elbow"] },
+  { pattern: /valve|ball\s*valve|shut.?off/i, itemIds: ["item-ball-valve"] },
+  { pattern: /pex|coupling|plumbing/i, itemIds: ["item-pex-coupling", "item-ball-valve"] },
+  { pattern: /wire\s*nut|electrical|romex|wiring/i, itemIds: ["item-wire-nuts", "item-romex-stub"] },
+  { pattern: /silicone|seal|caulk/i, itemIds: ["item-silicone"] },
+  { pattern: /diagnostic|triage|no\s*cool|alarm/i, itemIds: ["item-capacitor", "item-contactor", "item-therm-std"] },
+];
+
+function hashRev(blob) {
+  let hash = 0;
+  for (let i = 0; i < blob.length; i++) hash = (hash * 31 + blob.charCodeAt(i)) | 0;
+  return `r${(hash >>> 0).toString(36)}`;
+}
+
+/**
+ * Network qty ≤ reorder_at → parts.po_hint_propose (draft PO only on confirm).
+ */
+async function lowStockPoHints(sb, org) {
+  const { data: items, error: iErr } = await sb
+    .from("inventory_items")
+    .select(
+      "id, sku, name, reorder_at, cost_cents, last_cost_cents, supplier_id, supplier_sku, active",
+    )
+    .eq("organization_id", org.id)
+    .eq("active", true)
+    .gt("reorder_at", 0)
+    .limit(ROW_CAP);
+  if (iErr) throw iErr;
+  if (!items.length) return { candidates: [], complete: true };
+
+  const { data: balances, error: bErr } = await sb
+    .from("inventory_balances")
+    .select("item_id, qty")
+    .eq("organization_id", org.id)
+    .limit(ROW_CAP);
+  if (bErr) throw bErr;
+
+  const onHand = new Map();
+  for (const row of balances ?? []) {
+    const id = row.item_id;
+    onHand.set(id, (onHand.get(id) || 0) + (Number(row.qty) || 0));
+  }
+
+  const { data: pos, error: pErr } = await sb
+    .from("inventory_purchase_orders")
+    .select("id, status, lines")
+    .eq("organization_id", org.id)
+    .in("status", ["draft", "ordered", "partial"])
+    .limit(ROW_CAP);
+  if (pErr) throw pErr;
+  const covered = new Set();
+  for (const po of pos ?? []) {
+    for (const line of Array.isArray(po.lines) ? po.lines : []) {
+      const ordered = Number(line.qtyOrdered ?? line.qty_ordered) || 0;
+      const received = Number(line.qtyReceived ?? line.qty_received) || 0;
+      if (ordered > received && line.itemId) covered.add(line.itemId);
+      if (ordered > received && line.item_id) covered.add(line.item_id);
+    }
+  }
+
+  const { data: locs, error: lErr } = await sb
+    .from("inventory_locations")
+    .select("id, location_type, active")
+    .eq("organization_id", org.id)
+    .eq("location_type", "warehouse")
+    .eq("active", true)
+    .limit(5);
+  if (lErr) throw lErr;
+  const warehouseId = locs?.[0]?.id;
+  if (!warehouseId) return { candidates: [], complete: true };
+
+  const supplierIds = [
+    ...new Set(items.map((i) => i.supplier_id).filter(Boolean)),
+  ];
+  const supplierNames = new Map();
+  if (supplierIds.length) {
+    const { data: suppliers, error: sErr } = await sb
+      .from("inventory_suppliers")
+      .select("id, name")
+      .eq("organization_id", org.id)
+      .in("id", supplierIds);
+    if (sErr) throw sErr;
+    for (const s of suppliers ?? []) {
+      supplierNames.set(s.id, s.name || "Supplier");
+    }
+  }
+
+  const candidates = [];
+  for (const item of items) {
+    const hand = onHand.get(item.id) || 0;
+    const reorderAt = Number(item.reorder_at) || 0;
+    if (hand > reorderAt) continue;
+    if (covered.has(item.id)) continue;
+    const qty = Math.max(1, Math.ceil(reorderAt) || 1);
+    const supplierName = item.supplier_id
+      ? supplierNames.get(item.supplier_id) || "Supplier"
+      : "No supplier";
+    candidates.push({
+      fingerprint: `parts.po_hint:${item.id}`,
+      entityType: "inventory_item",
+      entityId: item.id,
+      confidence: hand <= 0 ? 0.9 : 0.75,
+      reason:
+        hand <= 0
+          ? `${item.sku} is out of stock (reorder at ${reorderAt})`
+          : `${item.sku} is low (${hand}/${reorderAt} on hand)`,
+      related: { itemId: item.id },
+      payload: {
+        title: `Reorder ${item.sku} — ${qty} ea`,
+        itemId: item.id,
+        sku: item.sku,
+        itemName: item.name || "",
+        qty,
+        onHand: hand,
+        reorderAt,
+        supplierId: item.supplier_id || null,
+        supplierName,
+        locationId: warehouseId,
+        unitCostCents:
+          Number(item.last_cost_cents) || Number(item.cost_cents) || 0,
+        supplierSku: item.supplier_sku || "",
+      },
+    });
+  }
+
+  candidates.sort((a, b) => {
+    if (a.payload.onHand === 0 && b.payload.onHand !== 0) return -1;
+    if (b.payload.onHand === 0 && a.payload.onHand !== 0) return 1;
+    return a.payload.onHand - b.payload.onHand;
+  });
+
+  return {
+    candidates: candidates.slice(0, 12),
+    complete:
+      items.length < ROW_CAP &&
+      (balances?.length ?? 0) < ROW_CAP &&
+      (pos?.length ?? 0) < ROW_CAP,
+  };
+}
+
+/**
+ * Upcoming jobs with keyword part suggestions → parts.job_pick_propose.
+ */
+async function jobPartPicks(sb, org) {
+  const until = addDays(org.today, 2);
+  const { data: jobs, error } = await sb
+    .from("jobs")
+    .select(
+      "id, title, service, notes, internal_notes, diagnose_notes, customer_id, date, status, kind",
+    )
+    .eq("organization_id", org.id)
+    .eq("kind", "job")
+    .gte("date", org.today)
+    .lte("date", until)
+    .neq("status", "cancelled")
+    .neq("status", "done")
+    .limit(ROW_CAP);
+  if (error) throw error;
+  if (!jobs.length) return { candidates: [], complete: true };
+
+  const { data: requests, error: rErr } = await sb
+    .from("parts_requests")
+    .select("id, job_id, status")
+    .eq("organization_id", org.id)
+    .in(
+      "job_id",
+      jobs.map((j) => j.id),
+    )
+    .limit(ROW_CAP);
+  if (rErr) throw rErr;
+  const requestByJob = new Map((requests ?? []).map((r) => [r.job_id, r]));
+
+  const requestIds = (requests ?? [])
+    .filter((r) => r.status !== "cancelled")
+    .map((r) => r.id);
+  const haveByRequest = new Map();
+  if (requestIds.length) {
+    const { data: lines, error: lErr } = await sb
+      .from("parts_request_lines")
+      .select("request_id, item_id, status")
+      .in("request_id", requestIds)
+      .limit(ROW_CAP);
+    if (lErr) throw lErr;
+    for (const line of lines ?? []) {
+      if (line.status === "cancelled" || !line.item_id) continue;
+      const set = haveByRequest.get(line.request_id) ?? new Set();
+      set.add(line.item_id);
+      haveByRequest.set(line.request_id, set);
+    }
+  }
+
+  const { data: catalog, error: cErr } = await sb
+    .from("inventory_items")
+    .select("id, sku, name, active")
+    .eq("organization_id", org.id)
+    .eq("active", true)
+    .limit(ROW_CAP);
+  if (cErr) throw cErr;
+  const itemById = new Map((catalog ?? []).map((i) => [i.id, i]));
+
+  const names = await customerNames(
+    sb,
+    org.id,
+    jobs.map((j) => j.customer_id),
+  );
+
+  const candidates = [];
+  for (const job of jobs) {
+    const request = requestByJob.get(job.id);
+    if (
+      request &&
+      (request.status === "ready" ||
+        request.status === "fulfilled_on_return" ||
+        request.status === "cancelled")
+    ) {
+      continue;
+    }
+    const hay = [
+      job.title || "",
+      job.service || "",
+      job.notes || "",
+      job.internal_notes || "",
+      job.diagnose_notes || "",
+    ].join(" ");
+    if (!hay.trim()) continue;
+
+    const scored = new Map();
+    for (const rule of PART_KEYWORD_RULES) {
+      if (!rule.pattern.test(hay)) continue;
+      for (const itemId of rule.itemIds) {
+        scored.set(itemId, (scored.get(itemId) || 0) + 2);
+      }
+    }
+    if (!scored.size) continue;
+
+    const have = request ? haveByRequest.get(request.id) ?? new Set() : new Set();
+    const lines = [];
+    for (const [itemId, score] of [...scored.entries()].sort(
+      (a, b) => b[1] - a[1],
+    )) {
+      if (have.has(itemId)) continue;
+      const item = itemById.get(itemId);
+      if (!item) continue;
+      lines.push({
+        itemId,
+        sku: item.sku,
+        itemName: item.name || "",
+        qty: 1,
+        reason: "Suggested from job text",
+        score,
+      });
+      if (lines.length >= 5) break;
+    }
+    if (!lines.length) continue;
+
+    const itemIds = lines.map((l) => l.itemId).sort();
+    const contentRevision = hashRev(
+      [
+        job.title || "",
+        job.service || "",
+        job.notes || "",
+        job.internal_notes || "",
+        job.diagnose_notes || "",
+        ...itemIds,
+      ].join("|"),
+    );
+    const customer = names.get(job.customer_id) || "Customer";
+    const jobTitle = job.title || job.service || "Job";
+    const skus = lines.map((l) => l.sku).join(", ");
+    candidates.push({
+      fingerprint: `parts.job_pick:${job.id}:${contentRevision}`,
+      entityType: "job",
+      entityId: job.id,
+      confidence: 0.7,
+      reason: `${jobTitle} (${job.date}): suggest ${skus}`,
+      related: { jobId: job.id, customerId: job.customer_id },
+      payload: {
+        title: `Stage parts — ${customer}`,
+        jobId: job.id,
+        jobTitle,
+        customerId: job.customer_id || "",
+        customerName: customer,
+        scheduledDate: job.date,
+        contentRevision,
+        lines: lines.map(({ itemId, sku, itemName, qty, reason }) => ({
+          itemId,
+          sku,
+          itemName,
+          qty,
+          reason,
+        })),
+        problemNotes:
+          (job.diagnose_notes || job.notes || "").trim() ||
+          `Suggested from job text for ${jobTitle}`,
+      },
+    });
+  }
+
+  return { candidates: candidates.slice(0, 12), complete: jobs.length < ROW_CAP };
+}
+
+/**
+ * Parts ready + accepted quote + visit1 parts_needed → return-visit unlock.
+ */
+async function returnVisitUnlocks(sb, org) {
+  const { data: requests, error } = await sb
+    .from("parts_requests")
+    .select("id, job_id, status, quote_id")
+    .eq("organization_id", org.id)
+    .eq("status", "ready")
+    .not("quote_id", "is", null)
+    .limit(ROW_CAP);
+  if (error) throw error;
+  if (!requests.length) return { candidates: [], complete: true };
+
+  const { data: quotes, error: qErr } = await sb
+    .from("quotes")
+    .select("id, status, number")
+    .eq("organization_id", org.id)
+    .in(
+      "id",
+      requests.map((r) => r.quote_id),
+    )
+    .eq("status", "accepted")
+    .limit(ROW_CAP);
+  if (qErr) throw qErr;
+  const quoteById = new Map((quotes ?? []).map((q) => [q.id, q]));
+
+  const { data: jobs, error: jErr } = await sb
+    .from("jobs")
+    .select(
+      "id, title, service, customer_id, status, kind, work_order_phase, visits",
+    )
+    .eq("organization_id", org.id)
+    .in(
+      "id",
+      requests.map((r) => r.job_id),
+    )
+    .limit(ROW_CAP);
+  if (jErr) throw jErr;
+  const jobById = new Map((jobs ?? []).map((j) => [j.id, j]));
+
+  const names = await customerNames(
+    sb,
+    org.id,
+    (jobs ?? []).map((j) => j.customer_id),
+  );
+
+  const candidates = [];
+  for (const request of requests) {
+    const quote = quoteById.get(request.quote_id);
+    if (!quote) continue;
+    const job = jobById.get(request.job_id);
+    if (!job || job.kind !== "job") continue;
+    if (job.status === "cancelled" || job.status === "done") continue;
+    if (
+      job.work_order_phase === "return_scheduled" ||
+      job.work_order_phase === "completed"
+    ) {
+      continue;
+    }
+    const visits = Array.isArray(job.visits) ? job.visits : [];
+    const visit1 =
+      visits.find((v) => Number(v.index) === 1) || visits[0] || null;
+    if (!visit1 || visit1.outcome !== "parts_needed") continue;
+    if (job.work_order_phase === "parts_ready") continue;
+
+    const customer = names.get(job.customer_id) || "Customer";
+    const jobTitle = job.title || job.service || "Job";
+    candidates.push({
+      fingerprint: `parts.return_visit_unlock:${request.id}`,
+      entityType: "job",
+      entityId: job.id,
+      confidence: 0.88,
+      reason: `${jobTitle}: parts covered and quote accepted — unlock return-visit scheduling.`,
+      related: { jobId: job.id, partsRequestId: request.id, quoteId: quote.id },
+      payload: {
+        title: `Parts ready — unlock return · ${customer}`,
+        jobId: job.id,
+        jobTitle,
+        customerId: job.customer_id || "",
+        customerName: customer,
+        partsRequestId: request.id,
+        quoteId: quote.id,
+        quoteNumber: quote.number ?? null,
+        requestStatusAtPropose: request.status,
+      },
+    });
+  }
+
+  return {
+    candidates,
+    complete: requests.length < ROW_CAP,
+  };
+}
+
 export const SWEEPS = {
   invoice_ready: { type: "invoice.ready_propose", skill: "invoice", run: uninvoicedJobs },
   invoice_followup: { type: "invoice.followup_propose", skill: "invoice", run: overdueInvoices },
@@ -1055,6 +1457,21 @@ export const SWEEPS = {
     run: lateEnRouteJobs,
   },
   timesheet_submit: { type: "timesheet.submit_propose", skill: "timesheet", run: unsubmittedTimesheets },
+  parts_po_hint: {
+    type: "parts.po_hint_propose",
+    skill: "parts",
+    run: lowStockPoHints,
+  },
+  parts_job_pick: {
+    type: "parts.job_pick_propose",
+    skill: "parts",
+    run: jobPartPicks,
+  },
+  parts_return_visit_unlock: {
+    type: "parts.return_visit_unlock_propose",
+    skill: "parts",
+    run: returnVisitUnlocks,
+  },
 };
 
 /** org: { id, timeZone } */
