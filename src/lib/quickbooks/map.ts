@@ -5,7 +5,6 @@ import {
   type CustomerType,
 } from "@/lib/customers";
 import {
-  createLineId,
   type Invoice,
   type InvoiceLineItem,
   type InvoiceStatus,
@@ -202,26 +201,28 @@ function mapLines(raw: QbInvoice): InvoiceLineItem[] {
         : [],
   );
 
-  const mapped: InvoiceLineItem[] = sales.map((line) => {
+  // Line ids must be the same on every sync (the sync compares lines to see
+  // what changed), so lines QuickBooks gives no Id get one from their position.
+  const mapped: InvoiceLineItem[] = sales.map((line, index) => {
     const qty = Number(line.SalesItemLineDetail?.Qty ?? 1) || 1;
     const unit =
       line.SalesItemLineDetail?.UnitPrice != null
         ? moneyToCents(line.SalesItemLineDetail.UnitPrice)
         : Math.round(moneyToCents(line.Amount) / qty);
     return {
-      id: line.Id ? `qb-line-${raw.Id}-${line.Id}` : createLineId(),
+      id: line.Id ? `qb-line-${raw.Id}-${line.Id}` : `qb-line-${raw.Id}-sale-${index}`,
       description: line.Description?.trim() || fallbackName,
       quantity: qty,
       unitCents: unit,
     };
   });
 
-  for (const line of raw.Line || []) {
+  for (const [index, line] of (raw.Line || []).entries()) {
     if (line.DetailType !== "DiscountLineDetail") continue;
     const cents = moneyToCents(line.Amount);
     if (!cents) continue;
     mapped.push({
-      id: line.Id ? `qb-line-${raw.Id}-${line.Id}` : createLineId(),
+      id: line.Id ? `qb-line-${raw.Id}-${line.Id}` : `qb-line-${raw.Id}-discount-${index}`,
       description: line.Description?.trim() || "Discount",
       quantity: 1,
       unitCents: -Math.abs(cents),
