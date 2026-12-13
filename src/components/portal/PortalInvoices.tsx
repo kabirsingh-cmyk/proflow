@@ -67,8 +67,7 @@ export function PortalInvoicesList() {
         <h2>Invoices</h2>
       </div>
       <p className="portal-lead">
-        Pay with any mock rail — Card, Venmo, Cash App, PayPal, Zelle, or cash.
-        Nothing leaves this app.
+        To pay, use the payment link in your invoice email.
       </p>
 
       {portal.invoices.length > 0 ? (

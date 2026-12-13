@@ -10,6 +10,7 @@ import {
   type InvoiceLineItem,
   type InvoiceStatus,
 } from "@/lib/invoices";
+import type { InvoicePaymentMethod } from "@/lib/payments";
 
 type QbMoney = { amount?: number } | number | string | null | undefined;
 
@@ -312,6 +313,97 @@ export function mapQbInvoice(raw: QbInvoice): Invoice | null {
 
 
 /**
+ * One QuickBooks payment applied to one invoice. A QuickBooks Payment can pay
+ * several invoices; each becomes its own row, keyed `qb-pay-<payment>-<invoice>`.
+ */
+export type QuickBooksImportedPayment = {
+  externalId: string;
+  invoiceId: string;
+  method: InvoicePaymentMethod;
+  amountCents: number;
+  receivedOn: string;
+  reference: string;
+};
+
+type QbPaymentLine = {
+  Amount?: number;
+  LinkedTxn?: { TxnId?: string; TxnType?: string }[];
+};
+
+type QbPayment = {
+  Id?: string;
+  TxnDate?: string;
+  PaymentRefNum?: string;
+  PaymentMethodRef?: { value?: string; name?: string };
+  CreditCardPayment?: unknown;
+  Line?: QbPaymentLine[];
+};
+
+/** QuickBooks PaymentMethod list row: Name is shop-defined, Type is fixed. */
+export type QbPaymentMethod = { Id?: string; Name?: string; Type?: string };
+
+/**
+ * Map a QuickBooks payment method to ours. Method names are set by each shop
+ * ("Check", "Visa", "E-Check"…), so this goes by Type and common words and
+ * falls back to "other".
+ */
+export function mapQbPaymentMethod(
+  method: QbPaymentMethod | null,
+  hasCardDetail: boolean,
+): InvoicePaymentMethod {
+  const name = (method?.Name ?? "").toLowerCase();
+  if (/\bcash\b/.test(name)) return "cash";
+  if (/e-?check|\bach\b|bank|transfer|\beft\b|wire/.test(name)) return "ach";
+  if (/che(ck|que)/.test(name)) return "check";
+  if (
+    method?.Type === "CREDIT_CARD" ||
+    hasCardDetail ||
+    /card|visa|master|amex|american express|discover/.test(name)
+  ) {
+    return "card";
+  }
+  return "other";
+}
+
+export function mapQbPayments(
+  raw: Record<string, unknown>,
+  methods: Map<string, QbPaymentMethod>,
+): QuickBooksImportedPayment[] {
+  const payment = raw as QbPayment;
+  const qbId = payment.Id?.trim();
+  const receivedOn = payment.TxnDate?.trim() ?? "";
+  if (!qbId || !/^\d{4}-\d{2}-\d{2}$/.test(receivedOn)) return [];
+  const methodRef = payment.PaymentMethodRef?.value;
+  const method = mapQbPaymentMethod(
+    methodRef
+      ? (methods.get(methodRef) ?? { Name: payment.PaymentMethodRef?.name })
+      : null,
+    Boolean(payment.CreditCardPayment),
+  );
+
+  // Sum per invoice: a payment can carry more than one line for an invoice.
+  const byInvoice = new Map<string, number>();
+  for (const line of payment.Line ?? []) {
+    const cents = moneyToCents(line.Amount);
+    for (const txn of line.LinkedTxn ?? []) {
+      if (txn.TxnType !== "Invoice" || !txn.TxnId) continue;
+      byInvoice.set(txn.TxnId, (byInvoice.get(txn.TxnId) ?? 0) + cents);
+    }
+  }
+
+  return [...byInvoice]
+    .filter(([, cents]) => cents > 0)
+    .map(([invoiceQbId, cents]) => ({
+      externalId: `qb-pay-${qbId}-${invoiceQbId}`,
+      invoiceId: `qb-inv-${invoiceQbId}`,
+      method,
+      amountCents: cents,
+      receivedOn,
+      reference: payment.PaymentRefNum?.trim() ?? "",
+    }));
+}
+
+/**
  * Domain tables use a global `id text primary key`, and every QBO sandbox
  * company reuses the same small Customer/Invoice Ids. Without a tenant key,
  * org B's sync would collide with org A's `qb-cus-1` row. We insert a short,
@@ -320,13 +412,21 @@ export function mapQbInvoice(raw: QbInvoice): Invoice | null {
  */
 export function scopeQuickBooksId(id: string, key: string | null): string {
   if (!key) return id;
-  return id.replace(/^qb-(cus|site|note|line|inv)-/, `qb-$1-${key}-`);
+  return id.replace(/^qb-(cus|site|note|line|inv|pay)-/, `qb-$1-${key}-`);
 }
 
 export function scopeQuickBooksRecords(
-  input: { customers: Customer[]; invoices: Invoice[] },
+  input: {
+    customers: Customer[];
+    invoices: Invoice[];
+    payments: QuickBooksImportedPayment[];
+  },
   key: string | null,
-): { customers: Customer[]; invoices: Invoice[] } {
+): {
+  customers: Customer[];
+  invoices: Invoice[];
+  payments: QuickBooksImportedPayment[];
+} {
   if (!key) return input;
   const s = (id: string) => scopeQuickBooksId(id, key);
   return {
@@ -346,6 +446,11 @@ export function scopeQuickBooksRecords(
       customerId: s(invoice.customerId),
       siteId: invoice.siteId ? s(invoice.siteId) : invoice.siteId,
       lineItems: invoice.lineItems.map((line) => ({ ...line, id: s(line.id) })),
+    })),
+    payments: input.payments.map((payment) => ({
+      ...payment,
+      externalId: s(payment.externalId),
+      invoiceId: s(payment.invoiceId),
     })),
   };
 }

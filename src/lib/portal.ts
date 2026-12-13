@@ -9,8 +9,6 @@ import {
   findInvoiceForJob,
   formatMoney,
   getInvoicesSnapshot,
-  markInvoicePaid,
-  upsertInvoice,
   type Invoice,
   type PaymentMethod,
 } from "@/lib/invoices";
@@ -37,21 +35,12 @@ import { isOfficeOrAbove } from "@/lib/permissions";
 import {
   getWorkspaceState,
   subscribeWorkspace,
-  workspaceShowInvoice,
 } from "@/lib/workspace/store";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 
 export const PORTAL_CUSTOMER_KEY = "proflow.portal.customerId";
 export const PORTAL_CHANGE_EVENT = "proflow-portal-change";
-
-export type PortalPaymentRail = {
-  id: PaymentMethod;
-  label: string;
-  hint: string;
-  connected: boolean;
-  deepLink: string | null;
-};
 
 export type PortalContext = {
   customer: Customer | null;
@@ -243,69 +232,6 @@ export function getServerPortalContext(): PortalContext {
   return SERVER_PORTAL_CONTEXT;
 }
 
-export function portalPaymentRails(
-  settings: WorkspaceSettings = getSettingsSnapshot(),
-): PortalPaymentRail[] {
-  return [
-    {
-      id: "stripe",
-      label: "Card",
-      hint: settings.stripeConnected
-        ? "Mock card rail — records paid locally"
-        : "Not connected — still records mock paid",
-      connected: settings.stripeConnected,
-      deepLink: null,
-    },
-    {
-      id: "venmo",
-      label: "Venmo",
-      hint: settings.venmoUsername
-        ? `@${settings.venmoUsername.replace(/^@/, "")}`
-        : "Mock Venmo rail",
-      connected: settings.venmoEnabled,
-      deepLink: settings.venmoUsername
-        ? `https://venmo.com/${settings.venmoUsername.replace(/^@/, "")}`
-        : null,
-    },
-    {
-      id: "cashapp",
-      label: "Cash App",
-      hint: settings.cashAppTag
-        ? `$${settings.cashAppTag.replace(/^\$/, "")}`
-        : "Mock Cash App rail",
-      connected: settings.cashAppEnabled,
-      deepLink: settings.cashAppTag
-        ? `https://cash.app/$${settings.cashAppTag.replace(/^\$/, "")}`
-        : null,
-    },
-    {
-      id: "paypal",
-      label: "PayPal",
-      hint: settings.paypalHandle
-        ? settings.paypalHandle
-        : "Mock PayPal rail",
-      connected: settings.paypalEnabled,
-      deepLink: settings.paypalHandle
-        ? `https://www.paypal.me/${settings.paypalHandle.replace(/^@/, "")}`
-        : null,
-    },
-    {
-      id: "zelle",
-      label: "Zelle",
-      hint: settings.businessEmail || "Pay by Zelle (manual stub)",
-      connected: true,
-      deepLink: null,
-    },
-    {
-      id: "cash",
-      label: "Cash / check",
-      hint: "Mark paid after you pay in person",
-      connected: true,
-      deepLink: null,
-    },
-  ];
-}
-
 export function paymentMethodLabel(method: PaymentMethod | null): string {
   switch (method) {
     case "stripe":
@@ -327,51 +253,6 @@ export function paymentMethodLabel(method: PaymentMethod | null): string {
     default:
       return "Payment";
   }
-}
-
-/** Record a mock payment on an invoice (local + optional hosted RPC). */
-export async function portalPayInvoice(
-  invoice: Invoice,
-  method: PaymentMethod,
-): Promise<Invoice> {
-  const workspace = getWorkspaceState();
-  if (
-    workspace.orgId &&
-    workspace.userId &&
-    workspace.portalOnly &&
-    isSupabaseConfigured()
-  ) {
-    try {
-      const supabase = createClient();
-      const { data, error } = await supabase.rpc(
-        "portal_record_invoice_payment",
-        {
-          p_invoice_id: invoice.id,
-          p_payment_method: method,
-        },
-      );
-      if (!error && data) {
-        const next = markInvoicePaid(invoice, {
-          method,
-          intentId:
-            typeof (data as { payment_intent_id?: string }).payment_intent_id ===
-            "string"
-              ? (data as { payment_intent_id: string }).payment_intent_id
-              : undefined,
-        });
-        // The RPC already saved it; saving our copy again would be refused
-        // (customers can't update invoices) and show a false conflict.
-        workspaceShowInvoice(next);
-        return next;
-      }
-    } catch {
-      // Fall through to local mock.
-    }
-  }
-
-  const next = markInvoicePaid(invoice, { method });
-  upsertInvoice(next);
-  return next;
 }
 
 export async function portalRespondToQuote(
@@ -491,18 +372,6 @@ export function portalAttention(portal: PortalContext): PortalAttention {
 }
 
 /** Prefer customer's last paid rail when selecting mock pay method. */
-export function portalUsualPaymentMethod(
-  invoices: Invoice[],
-): PaymentMethod | null {
-  const paid = invoices
-    .filter(
-      (invoice) =>
-        effectiveStatus(invoice) === "paid" && invoice.paymentMethod,
-    )
-    .sort((a, b) => (b.paidAt ?? "").localeCompare(a.paidAt ?? ""));
-  return paid[0]?.paymentMethod ?? null;
-}
-
 export function portalCustomerLabel(customer: Customer | null): string {
   if (!customer) return "Customer";
   return displayName(customer);

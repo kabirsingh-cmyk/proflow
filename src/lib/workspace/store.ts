@@ -91,6 +91,7 @@ import {
   type MembershipRole,
 } from "@/lib/permissions";
 import type { InvoicePayment, InvoicePaymentInput } from "@/lib/payments";
+import type { QuickBooksImportedPayment } from "@/lib/quickbooks/map";
 
 export type WorkspaceState = {
   ready: boolean;
@@ -1100,13 +1101,31 @@ async function persistCustomer(customer: Customer) {
   }
 }
 
+/** Background saves still running (see workspaceSavesSettled). */
+const pendingSaves = new Set<Promise<void>>();
+
 function queue(task: () => Promise<void>) {
-  void task().catch((error) => {
+  const running = task().catch((error) => {
     console.error("[proflow workspace]", error);
     setState({
       error: error instanceof Error ? error.message : "Save failed",
     });
   });
+  pendingSaves.add(running);
+  void running.then(() => pendingSaves.delete(running));
+}
+
+/**
+ * Wait for the background saves started so far (customers, invoices…) to
+ * finish, e.g. so rows that reference them can be written next. Saves
+ * started while waiting are waited on too (a few rounds at most).
+ */
+export async function workspaceSavesSettled(): Promise<void> {
+  for (let round = 0; round < 5; round += 1) {
+    const running = [...pendingSaves, ...invoiceSaveChains.values()];
+    if (running.length === 0) return;
+    await Promise.all(running);
+  }
 }
 
 export function workspaceUpsertCustomer(customer: Customer) {
@@ -1524,6 +1543,64 @@ async function runPaymentRpc(
   }
   await reloadInvoicePayments(invoice.id);
   return { ok: true, invoice };
+}
+
+export type QuickBooksPaymentSyncResult =
+  | { ok: true; added: number; changed: number; removed: number; skipped: number }
+  | { ok: false; reason: string };
+
+/**
+ * Bring this org's QuickBooks payments in line with a sync's pull. The
+ * invoices they pay must already be saved (await workspaceSavesSettled first).
+ */
+export async function workspaceSyncQuickBooksPayments(
+  payments: QuickBooksImportedPayment[],
+  complete: boolean,
+): Promise<QuickBooksPaymentSyncResult> {
+  if (!state.orgId) return { ok: false, reason: "Not signed in to a shop" };
+  const { data, error } = await client().rpc("quickbooks_sync_payments", {
+    p_org: state.orgId,
+    p_payments: payments,
+    p_complete: complete,
+  });
+  if (error) {
+    return { ok: false, reason: error.message || "QuickBooks payments didn't sync" };
+  }
+  const payload = (data ?? {}) as {
+    added?: number;
+    changed?: number;
+    removed?: number;
+    skipped?: number;
+    invoices?: Record<string, unknown>[];
+  };
+  for (const row of payload.invoices ?? []) {
+    const invoice = invoiceFromRow(row);
+    const current = state.invoices.find((item) => item.id === invoice.id);
+    if (!current || (invoice.version ?? 0) > (current.version ?? 0)) {
+      putInvoiceInState(invoice);
+    }
+  }
+  const { data: rows, error: loadError } = await client()
+    .from("payments")
+    .select("*")
+    .eq("organization_id", state.orgId);
+  if (!loadError) {
+    setState(
+      {
+        payments: (rows ?? []).map((row) =>
+          paymentFromRow(row as Record<string, unknown>),
+        ),
+      },
+      "invoices",
+    );
+  }
+  return {
+    ok: true,
+    added: payload.added ?? 0,
+    changed: payload.changed ?? 0,
+    removed: payload.removed ?? 0,
+    skipped: payload.skipped ?? 0,
+  };
 }
 
 function paymentArgs(input: InvoicePaymentInput) {

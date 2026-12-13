@@ -14,8 +14,8 @@ import { scopeQuickBooksRecords } from "@/lib/quickbooks/map";
 import { scopeErrorJson, scopeForRequest } from "@/lib/quickbooks/request";
 
 /**
- * Manual "Sync now" — the v1 control plane. QBO → Jobsflow pull of Customers
- * and Invoices. No Intuit webhooks/CDC in v1.
+ * Manual "Sync now" — the v1 control plane. QBO → Jobsflow pull of Customers,
+ * Invoices and Payments. No Intuit webhooks/CDC in v1.
  *
  * `?forceRefresh=1` forces an access-token refresh first (smoke-test hook for
  * the expiry path).
@@ -49,7 +49,11 @@ export async function POST(request: NextRequest) {
 
     const payload = await pullQuickBooksData(fresh);
     const scoped = scopeQuickBooksRecords(
-      { customers: payload.customers, invoices: payload.invoices },
+      {
+        customers: payload.customers,
+        invoices: payload.invoices,
+        payments: payload.payments,
+      },
       scope.idKey,
     );
 

@@ -1,5 +1,6 @@
 import type { Customer } from "@/lib/customers";
 import type { Invoice } from "@/lib/invoices";
+import type { QuickBooksImportedPayment } from "@/lib/quickbooks/map";
 
 export type QuickBooksMode = "demo" | "live";
 
@@ -40,6 +41,9 @@ export type QuickBooksSyncPayload = {
   realmId: string;
   customers: Customer[];
   invoices: Invoice[];
+  payments: QuickBooksImportedPayment[];
+  /** Every QuickBooks payment was read (not cut off by the row cap). */
+  paymentsComplete: boolean;
   syncedAt: string;
 };
 
