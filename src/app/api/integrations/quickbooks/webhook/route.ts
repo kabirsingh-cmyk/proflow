@@ -58,16 +58,42 @@ function changedRealms(payload: unknown): Set<string> {
   return realms;
 }
 
+/** One line per call, so failed deliveries are visible in Vercel's logs. */
+function logCall(fields: Record<string, unknown>) {
+  console.info(JSON.stringify({ message: "qbo_webhook", ...fields }));
+}
+
+/** Event types in a body, for the log (never the body itself). */
+function eventTypes(body: string): unknown {
+  try {
+    const payload = JSON.parse(body) as unknown;
+    if (Array.isArray(payload)) return payload.map((event: CloudEvent) => event?.type);
+    return (payload as LegacyPayload)?.eventNotifications?.flatMap(
+      (note) => note.dataChangeEvent?.entities?.map((entity) => entity.name) ?? [],
+    );
+  } catch {
+    return "unparseable";
+  }
+}
+
 export async function POST(request: NextRequest) {
   const token = getIntuitWebhookVerifierToken();
   if (!token) {
+    logCall({ outcome: "no_token" });
     return NextResponse.json(
       { ok: false, error: "INTUIT_WEBHOOK_VERIFIER_TOKEN not set" },
       { status: 503 },
     );
   }
   const body = await request.text();
-  if (!signatureValid(body, request.headers.get("intuit-signature"), token)) {
+  const signature = request.headers.get("intuit-signature");
+  if (!signatureValid(body, signature, token)) {
+    logCall({
+      outcome: "bad_signature",
+      hasSignature: Boolean(signature),
+      bytes: body.length,
+      types: eventTypes(body),
+    });
     return NextResponse.json({ ok: false, error: "Bad signature" }, { status: 401 });
   }
 
@@ -76,10 +102,14 @@ export async function POST(request: NextRequest) {
     payload = JSON.parse(body);
   } catch {
     // Signed by Intuit but unreadable: acknowledge so it isn't retried forever.
+    logCall({ outcome: "unparseable", bytes: body.length });
     return NextResponse.json({ ok: true, orgs: 0 });
   }
   const realms = [...changedRealms(payload)];
-  if (realms.length === 0) return NextResponse.json({ ok: true, orgs: 0 });
+  if (realms.length === 0) {
+    logCall({ outcome: "ignored", types: eventTypes(body) });
+    return NextResponse.json({ ok: true, orgs: 0 });
+  }
 
   const sb = createAdminClient();
   if (!sb) {
@@ -97,6 +127,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
   }
   const orgIds = [...new Set((rows ?? []).map((row) => String(row.organization_id)))];
+  logCall({ outcome: "accepted", types: eventTypes(body), realms, orgs: orgIds.length });
 
   // Recorded before replying, so a sync already running for the org goes
   // round again even if the work below never runs.
