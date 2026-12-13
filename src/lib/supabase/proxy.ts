@@ -10,6 +10,8 @@ const PUBLIC_PREFIXES = [
   "/api/integrations/quickbooks/callback",
   // Worker-called; checks its own bearer key (no user session).
   "/api/integrations/quickbooks/cron",
+  // Intuit-called; checks Intuit's signature (no user session).
+  "/api/integrations/quickbooks/webhook",
 ];
 
 function isPublicPath(pathname: string): boolean {

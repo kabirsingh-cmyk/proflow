@@ -668,6 +668,7 @@ export function invoiceFromRow(row: Row): Invoice {
         ? row.qbo_push_state
         : null,
     qboPushError: typeof row.qbo_push_error === "string" ? row.qbo_push_error : null,
+    qboInvoiceLink: typeof row.qbo_invoice_link === "string" ? row.qbo_invoice_link : null,
   };
 }
 

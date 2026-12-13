@@ -171,7 +171,7 @@ function firstNameOf(fullName: string): string {
 export function renderInvoiceSent(
   invoice: Invoice,
   customer: Customer | null,
-  opts?: { portalUrl?: string | null; businessName?: string | null },
+  opts?: { portalUrl?: string | null; payUrl?: string | null; businessName?: string | null },
 ): RenderedTemplate {
   // The server passes the shop name from the database; the browser falls
   // back to its loaded settings.
@@ -179,6 +179,8 @@ export function renderInvoiceSent(
   const number = formatInvoiceNumber(invoice.number);
   const total = invoiceAmountText(invoice);
   const portalUrl = opts?.portalUrl?.trim();
+  // QuickBooks' own pay page (card/ACH as the shop set it up in QuickBooks).
+  const payUrl = opts?.payUrl?.trim();
   return {
     subject: `Invoice ${number} from ${who}`,
     body: [
@@ -187,9 +189,14 @@ export function renderInvoiceSent(
       `Here's your invoice ${number} from ${who} for ${total}, due ${invoice.dueDate}.`,
       invoice.memo.trim() ? "" : null,
       invoice.memo.trim() ? invoice.memo.trim() : null,
+      payUrl ? "" : null,
+      payUrl ? "Pay online:" : null,
+      payUrl ? payUrl : null,
       "",
       portalUrl
-        ? "View and pay in your customer portal:"
+        ? payUrl
+          ? "Or view it in your customer portal:"
+          : "View and pay in your customer portal:"
         : "Reply to this email or call us if you have questions.",
       portalUrl ? portalUrl : null,
       "",

@@ -188,8 +188,22 @@ export function PortalInvoiceDetail() {
       {payable ? (
         <section className="portal-panel portal-panel-dense portal-pay no-print">
           <h3>How to pay</h3>
+          {currentInvoice.qboInvoiceLink ? (
+            <p>
+              <a
+                href={currentInvoice.qboInvoiceLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-primary"
+              >
+                Pay online
+              </a>
+            </p>
+          ) : null}
           <p className="portal-lead">
-            Use the payment link in your invoice email, or contact{" "}
+            {currentInvoice.qboInvoiceLink
+              ? "Opens a secure QuickBooks payment page. Questions? Contact "
+              : "Use the payment link in your invoice email, or contact "}
             {portal.businessName || "us"}
             {portal.settings.businessPhone
               ? ` at ${portal.settings.businessPhone}`

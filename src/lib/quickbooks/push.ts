@@ -83,6 +83,7 @@ type QbInvoice = {
   TotalAmt?: number;
   Balance?: number;
   PrivateNote?: string;
+  InvoiceLink?: string;
 };
 
 type Prefs = {
@@ -380,6 +381,23 @@ async function readQbInvoice(
   return json.Invoice;
 }
 
+/**
+ * The customer's pay link for a QuickBooks invoice (InvoiceLink), or null.
+ * QuickBooks returns it only when asked (include=invoiceLink) and only for an
+ * invoice with online payment on and a customer email; JobsFlow leaves the
+ * payment methods to QuickBooks' own defaults (Kabir, 2026-12-13).
+ */
+async function readPayLink(bundle: QuickBooksTokenBundle, qbId: string): Promise<string | null> {
+  const json = await qbRequest<{ Invoice?: QbInvoice }>(
+    bundle,
+    "GET",
+    `invoice/${encodeURIComponent(qbId)}`,
+    { params: { include: "invoiceLink" } },
+  );
+  const url = json.Invoice?.InvoiceLink?.trim();
+  return url && /^https:\/\//.test(url) ? url : null;
+}
+
 function pushErrorMessage(err: unknown): string {
   if (err instanceof QuickBooksApiError) {
     if (err.qbCode === "5010") {
@@ -420,6 +438,11 @@ export async function pushInvoiceToQuickBooks(
   options: {
     /** Retry: take QuickBooks' current version and send JobsFlow's over it. */
     overwrite?: boolean;
+    /**
+     * The invoice is being sent right now (still a draft): push it first so
+     * the email can carry QuickBooks' pay link.
+     */
+    sending?: boolean;
   } = {},
 ): Promise<QuickBooksPushResult> {
   if (invoiceId.startsWith("qb-inv-")) {
@@ -441,7 +464,10 @@ export async function pushInvoiceToQuickBooks(
   if (readError) throw new Error(`Invoice read failed: ${readError.message}`);
   if (!current) return { outcome: "skipped", message: "Invoice not found", invoice: null };
   const before = invoiceFromRow(current as Row);
-  if (!before.qboInvoiceId && (before.status === "draft" || before.status === "void")) {
+  if (
+    !before.qboInvoiceId &&
+    (before.status === "void" || (before.status === "draft" && !options.sending))
+  ) {
     return {
       outcome: "skipped",
       message: "Only sent invoices go to QuickBooks",
@@ -572,10 +598,16 @@ export async function pushInvoiceToQuickBooks(
       const qbTotal = Math.round((qbInvoice.TotalAmt ?? 0) * 100);
       const ours = invoiceTotalCents(invoice);
       const matches = invoice.status === "void" || qbTotal === ours;
+      // A pay link is a nice-to-have: failing to read it never fails the push.
+      const payLink =
+        invoice.status === "void" || !qbInvoice.Id
+          ? null
+          : await readPayLink(bundle, qbInvoice.Id).catch(() => null);
       const link = {
         qbo_invoice_id: qbInvoice.Id,
         qbo_sync_token: qbInvoice.SyncToken ?? null,
         qbo_total_cents: qbTotal,
+        qbo_invoice_link: payLink,
         qbo_pushed_at: new Date().toISOString(),
         qbo_push_started_at: null,
       };
