@@ -65,7 +65,7 @@ export async function runQuickBooksSync(
       ? await importQuickBooksForOrg(scope.sb, scope.orgId, {
           ...scoped,
           paymentsComplete: pulled.paymentsComplete,
-        })
+        }, scope.idKey)
       : null;
 
   await recordSync(scope, {

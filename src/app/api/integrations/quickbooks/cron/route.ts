@@ -2,6 +2,7 @@ import { timingSafeEqual } from "crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { QuickBooksAuthError } from "@/lib/quickbooks/api";
 import { orgIdKey } from "@/lib/quickbooks/connection";
+import { pushPendingInvoices } from "@/lib/quickbooks/push";
 import { runQuickBooksSync } from "@/lib/quickbooks/run-sync";
 import { createAdminClient, getServiceRoleKey } from "@/lib/supabase/admin";
 
@@ -10,7 +11,8 @@ import { createAdminClient, getServiceRoleKey } from "@/lib/supabase/admin";
  * worker (workers/index.js) every QUICKBOOKS_SYNC_MS with
  * `Authorization: Bearer <SUPABASE_SERVICE_ROLE_KEY>` — the key both sides
  * already hold, so there's no extra secret to keep in step. Runs the same
- * sync as "Sync now", as the service role.
+ * sync as "Sync now", as the service role, after pushing any JobsFlow
+ * invoices still waiting to reach QuickBooks.
  */
 function authorized(request: NextRequest): boolean {
   const key = getServiceRoleKey();
@@ -45,6 +47,9 @@ export async function POST(request: NextRequest) {
     const orgId = String(row.organization_id);
     const started = Date.now();
     try {
+      // Invoices edited since they went to QuickBooks (or whose push was
+      // cut off) go first, so the pull below sees the current links.
+      const pushes = await pushPendingInvoices(sb, orgId);
       const run = await runQuickBooksSync({
         kind: "org",
         orgId,
@@ -56,6 +61,7 @@ export async function POST(request: NextRequest) {
         orgId,
         ok: Boolean(run),
         ms: Date.now() - started,
+        pushes,
         ...(run ? { imported: run.imported } : { error: "not_connected" }),
       });
     } catch (err) {

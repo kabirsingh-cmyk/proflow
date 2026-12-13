@@ -23,7 +23,67 @@ export class QuickBooksAuthError extends Error {
   readonly code = "reauth_required";
 }
 
-async function qbQuery<T>(
+/** A fault QuickBooks returned for a read or write (not a token problem). */
+export class QuickBooksApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    /** QuickBooks' own error code, e.g. "5010" (stale SyncToken), "6240" (duplicate name). */
+    readonly qbCode: string | null,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * One call to a QuickBooks entity endpoint, e.g. `invoice`, `invoice/12`,
+ * `customer`, `preferences`. JSON in, JSON out.
+ */
+export async function qbRequest<T = Record<string, unknown>>(
+  bundle: QuickBooksTokenBundle,
+  method: "GET" | "POST",
+  path: string,
+  options: { params?: Record<string, string>; body?: unknown } = {},
+): Promise<T> {
+  const base = apiBaseUrl(bundle.environment);
+  const url = new URL(
+    `${base}/v3/company/${encodeURIComponent(bundle.realmId)}/${path}`,
+  );
+  for (const [key, value] of Object.entries(options.params ?? {})) {
+    url.searchParams.set(key, value);
+  }
+  url.searchParams.set("minorversion", MINOR_VERSION);
+
+  const res = await fetch(url, {
+    method,
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${bundle.accessToken}`,
+      ...(options.body !== undefined ? { "Content-Type": "application/json" } : {}),
+    },
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+  });
+  const json = (await res.json().catch(() => ({}))) as Record<string, unknown> & {
+    Fault?: { Error?: Array<{ Message?: string; Detail?: string; code?: string }> };
+  };
+  if (res.status === 401 || res.status === 403) {
+    throw new QuickBooksAuthError(
+      `QuickBooks rejected the token (${res.status}). Reconnect QuickBooks.`,
+    );
+  }
+  // QuickBooks can answer 200 with a Fault in the body.
+  const fault = json.Fault?.Error?.[0];
+  if (!res.ok || fault) {
+    throw new QuickBooksApiError(
+      fault?.Detail || fault?.Message || `QuickBooks request failed (${res.status})`,
+      res.status,
+      fault?.code ?? null,
+    );
+  }
+  return json as T;
+}
+
+export async function qbQuery<T>(
   bundle: QuickBooksTokenBundle,
   sql: string,
 ): Promise<T[]> {

@@ -125,7 +125,7 @@ async function sendInvoiceOnServer(
   return {
     ok: data.ok,
     deferred: data.deferred,
-    message: data.message,
+    message: data.quickbooks ? `${data.message} · ${data.quickbooks.message}` : data.message,
     invoice: data.invoice,
   };
 }

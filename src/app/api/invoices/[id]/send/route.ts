@@ -8,6 +8,7 @@ import {
   type InvoiceSendChannel,
 } from "@/lib/invoices";
 import { mockNotifyProvider } from "@/lib/notify/providers/mock";
+import { pushInvoiceToQuickBooks, type QuickBooksPushResult } from "@/lib/quickbooks/push";
 import { renderInvoiceSent } from "@/lib/notify/templates";
 import { isOfficeOrAbove, parseMembershipRole } from "@/lib/permissions";
 import { isResendKeyPresent } from "@/lib/resend/env";
@@ -32,6 +33,8 @@ export type InvoiceSendResponse = {
   message: string;
   reason?: string;
   invoice: Invoice | null;
+  /** The invoice going to QuickBooks after the send (null: not connected / not tried). */
+  quickbooks?: Pick<QuickBooksPushResult, "outcome" | "message"> | null;
   /** What went out, for the browser's notify log. */
   sent?: {
     provider: "resend" | "mock";
@@ -290,6 +293,18 @@ export async function POST(
       .select("*")
       .maybeSingle();
     if (saved) {
+      // A sent invoice goes to QuickBooks. A failed push doesn't fail the
+      // send: the invoice shows it and offers Retry.
+      let pushed: QuickBooksPushResult | null = null;
+      try {
+        pushed = await pushInvoiceToQuickBooks(sb, orgId, id);
+      } catch (err) {
+        pushed = {
+          outcome: "failed",
+          message: err instanceof Error ? err.message : "Push to QuickBooks failed",
+          invoice: null,
+        };
+      }
       const via =
         channel === "sms"
           ? "SMS stub (Twilio parked)"
@@ -300,7 +315,11 @@ export async function POST(
         ok: true,
         deferred,
         message: `Invoice ${channel === "sms" ? "recorded" : "emailed"} via ${via} → ${to}`,
-        invoice: invoiceFromRow(saved as Row),
+        invoice: pushed?.invoice ?? invoiceFromRow(saved as Row),
+        quickbooks:
+          pushed && pushed.outcome !== "skipped"
+            ? { outcome: pushed.outcome, message: pushed.message }
+            : null,
         sent,
       });
     }

@@ -657,6 +657,17 @@ export function invoiceFromRow(row: Row): Invoice {
     updatedAt: str(row.updated_at, new Date().toISOString()),
     amountPaidCents: num(row.amount_paid_cents, 0),
     version: num(row.version, 1),
+    qboInvoiceId: typeof row.qbo_invoice_id === "string" ? row.qbo_invoice_id : null,
+    qboSyncToken: typeof row.qbo_sync_token === "string" ? row.qbo_sync_token : null,
+    qboPushState:
+      row.qbo_push_state === "pushing" ||
+      row.qbo_push_state === "pending" ||
+      row.qbo_push_state === "synced" ||
+      row.qbo_push_state === "mismatch" ||
+      row.qbo_push_state === "failed"
+        ? row.qbo_push_state
+        : null,
+    qboPushError: typeof row.qbo_push_error === "string" ? row.qbo_push_error : null,
   };
 }
 
