@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 export const LEGAL_ENTITY = "Blue Collar Labs AI";
 /** Public contact for privacy and data requests. */
 export const LEGAL_CONTACT_EMAIL = "privacy@jobsflow.io";
-export const LEGAL_EFFECTIVE_DATE = "December 10, 2026";
+export const LEGAL_EFFECTIVE_DATE = "December 12, 2026";
 
 export function LegalPage({
   title,

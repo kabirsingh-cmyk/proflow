@@ -42,12 +42,20 @@ export default function PrivacyPage() {
       <p>
         If an owner, admin, or office user connects QuickBooks Online, we use
         Intuit&rsquo;s OAuth to access that company with the{" "}
-        <code>com.intuit.quickbooks.accounting</code> scope. We read customers
-        and invoices and copy them into your Jobsflow workspace when someone
-        selects <em>Sync now</em>. We do not write to your books, move money,
-        or read bank or payroll data.
+        <code>com.intuit.quickbooks.accounting</code> scope. Jobsflow imports
+        records such as customers and items from QuickBooks, and writes
+        customers, invoices, payments, and bills from Jobsflow into
+        QuickBooks so your books match your field operations.
       </p>
       <ul>
+        <li>
+          A user must confirm before Jobsflow writes anything to QuickBooks.
+          This includes actions suggested by Jobsflow&rsquo;s AI agents.
+        </li>
+        <li>
+          Payments recorded in QuickBooks reflect money your business has
+          collected. Jobsflow does not read your bank or payroll data.
+        </li>
         <li>
           Access and refresh tokens are encrypted and stored for your
           organization only. Other organizations cannot see or use them.
@@ -57,8 +65,9 @@ export default function PrivacyPage() {
           access with Intuit. You can also disconnect from inside QuickBooks.
         </li>
         <li>
-          Synced customer and invoice records stay in your workspace until you
-          delete them or close your account.
+          Records synced from QuickBooks stay in your workspace until you
+          delete them or close your account. Records written to QuickBooks
+          stay in QuickBooks.
         </li>
       </ul>
 
