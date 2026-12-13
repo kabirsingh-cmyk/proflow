@@ -52,6 +52,16 @@ export default function TermsPage() {
         third-party services or for the accuracy of data they provide.
       </p>
 
+      <h2>Payment services</h2>
+      <p>
+        Jobsflow does not itself process card or bank payments. Where
+        payments are processed through QuickBooks Payments, the payment
+        service is provided by Intuit Payments Inc., not by {LEGAL_ENTITY},
+        and is subject to Intuit&rsquo;s own terms and agreements. Where
+        payments are processed through another provider you connect, that
+        provider&rsquo;s terms apply.
+      </p>
+
       <h2>Acceptable use</h2>
       <p>
         Do not use Jobsflow to break the law, infringe others&rsquo; rights,
