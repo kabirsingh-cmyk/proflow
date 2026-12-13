@@ -106,6 +106,49 @@ async function readPrefs(bundle: QuickBooksTokenBundle): Promise<Prefs> {
   };
 }
 
+type QbTaxCode = {
+  Id?: string;
+  Name?: string;
+  Taxable?: boolean;
+  TaxGroup?: boolean;
+  SalesTaxRateList?: { TaxRateDetail?: Array<{ TaxRateRef?: { value?: string } }> };
+};
+
+/**
+ * The QuickBooks tax code (tax group) a taxed invoice is filed under.
+ * QuickBooks only takes JobsFlow's tax amount when the invoice also names a
+ * tax code (TxnTaxDetail.TxnTaxCodeRef); without one it books no tax. Picks
+ * the code whose combined rate equals the invoice's rate, else the first
+ * taxable one. With automated sales tax QuickBooks may file it under its own
+ * code instead; the amount still stands. Null when QuickBooks has none.
+ */
+async function salesTaxCodeId(
+  bundle: QuickBooksTokenBundle,
+  taxRateBps: number,
+): Promise<string | null> {
+  const [codes, rates] = await Promise.all([
+    qbQuery<QbTaxCode>(bundle, "select * from TaxCode where Active = true maxresults 1000"),
+    qbQuery<{ Id?: string; RateValue?: number }>(
+      bundle,
+      "select * from TaxRate where Active = true maxresults 1000",
+    ),
+  ]);
+  const rateById = new Map(rates.map((rate) => [rate.Id, Number(rate.RateValue ?? 0)]));
+  const taxable = codes
+    .filter((code) => code.Id && code.Taxable !== false && code.Id !== "TAX" && code.Id !== "NON")
+    .filter((code) => (code.SalesTaxRateList?.TaxRateDetail ?? []).length > 0)
+    .sort((a, b) => Number(a.Id) - Number(b.Id));
+  const combinedBps = (code: QbTaxCode) =>
+    Math.round(
+      (code.SalesTaxRateList?.TaxRateDetail ?? []).reduce(
+        (sum, detail) => sum + (rateById.get(detail.TaxRateRef?.value) ?? 0),
+        0,
+      ) * 100,
+    );
+  const pick = taxable.find((code) => combinedBps(code) === taxRateBps) ?? taxable[0];
+  return pick?.Id ?? null;
+}
+
 /** The item every pushed line is booked to: "Services", else any service item. */
 async function serviceItemId(bundle: QuickBooksTokenBundle): Promise<string> {
   const items = await qbQuery<{ Id?: string; Name?: string; Type?: string }>(
@@ -240,16 +283,16 @@ async function resolveQbCustomer(
  * The QuickBooks invoice body. Lines go 1:1 onto one service item; negative
  * lines (discounts, credits) become one amount discount, taken before tax,
  * which is how JobsFlow taxes (tax = rate × subtotal after discounts). Tax is
- * sent as JobsFlow's amount; QuickBooks may still work it out itself, which
- * the total check after the push catches.
+ * sent as JobsFlow's amount under a QuickBooks tax code (QuickBooks ignores an
+ * amount without one); the total check after the push catches any difference.
  */
 export function buildQbInvoiceBody(
   invoice: Invoice,
   customer: Customer,
-  ids: { customer: string; item: string },
+  ids: { customer: string; item: string; taxCode: string | null },
   prefs: Prefs,
 ): Row {
-  const taxable = prefs.usingSalesTax && invoice.taxRateBps > 0;
+  const taxable = prefs.usingSalesTax && invoice.taxRateBps > 0 && ids.taxCode !== null;
   const taxCode = prefs.usingSalesTax ? { TaxCodeRef: { value: taxable ? "TAX" : "NON" } } : {};
   const lines: Row[] = [];
   let discountCents = 0;
@@ -297,7 +340,14 @@ export function buildQbInvoiceBody(
     PrivateNote: `${marker(invoice.id)}${notes ? `\n${notes}` : ""}`.slice(0, 4000),
     CustomerMemo: { value: invoice.memo.trim().slice(0, 1000) },
     ...(email ? { BillEmail: { Address: email } } : {}),
-    ...(taxable ? { TxnTaxDetail: { TotalTax: money(invoiceTaxCents(invoice)) } } : {}),
+    ...(taxable
+      ? {
+          TxnTaxDetail: {
+            TxnTaxCodeRef: { value: ids.taxCode },
+            TotalTax: money(invoiceTaxCents(invoice)),
+          },
+        }
+      : {}),
   };
 }
 
@@ -431,6 +481,7 @@ export async function pushInvoiceToQuickBooks(
 
       let qbInvoice: QbInvoice;
       let qbId = invoice.qboInvoiceId;
+      let taxNote: string | null = null;
       if (invoice.status === "void") {
         if (!qbId) {
           // Never reached QuickBooks: nothing to void there.
@@ -466,10 +517,21 @@ export async function pushInvoiceToQuickBooks(
           loaded.qboCustomerId,
         );
         const [prefs, item] = await Promise.all([readPrefs(bundle), serviceItemId(bundle)]);
+        const taxCode =
+          prefs.usingSalesTax && invoice.taxRateBps > 0
+            ? await salesTaxCodeId(bundle, invoice.taxRateBps)
+            : null;
+        if (invoice.taxRateBps > 0) {
+          taxNote = !prefs.usingSalesTax
+            ? "sales tax is turned off in QuickBooks — turn it on in QuickBooks, then Retry"
+            : taxCode === null
+              ? "QuickBooks has no sales tax rate set up — add one in QuickBooks, then Retry"
+              : null;
+        }
         const body = buildQbInvoiceBody(
           invoice,
           loaded.customer,
-          { customer: qbCustomerId, item },
+          { customer: qbCustomerId, item, taxCode },
           prefs,
         );
 
@@ -521,7 +583,7 @@ export async function pushInvoiceToQuickBooks(
         ? invoice.status === "void"
           ? "Voided in QuickBooks"
           : "Sent to QuickBooks"
-        : `In QuickBooks, but its total is ${dollars(qbTotal)} vs ${dollars(ours)} here — check sales tax in QuickBooks`;
+        : `In QuickBooks, but its total is ${dollars(qbTotal)} vs ${dollars(ours)} here — ${taxNote ?? "check sales tax in QuickBooks"}`;
 
       // Done only if nobody edited the invoice while we pushed; otherwise
       // keep the link, leave it pending and push the newer version.
