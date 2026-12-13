@@ -1,21 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
-import {
-  ensureFreshTokens,
-  fetchCompanyName,
-  pullQuickBooksData,
-  QuickBooksAuthError,
-} from "@/lib/quickbooks/api";
-import {
-  readConnection,
-  recordSync,
-  writeConnection,
-} from "@/lib/quickbooks/connection";
-import { scopeQuickBooksRecords } from "@/lib/quickbooks/map";
+import { QuickBooksAuthError } from "@/lib/quickbooks/api";
 import { scopeErrorJson, scopeForRequest } from "@/lib/quickbooks/request";
+import { runQuickBooksSync } from "@/lib/quickbooks/run-sync";
 
 /**
- * Manual "Sync now" — the v1 control plane. QBO → Jobsflow pull of Customers,
- * Invoices and Payments. No Intuit webhooks/CDC in v1.
+ * Manual "Sync now". QBO → Jobsflow pull of Customers, Invoices and Payments.
+ * Signed in to an org, the server writes it (as the office user, so RLS
+ * applies) and the browser just reloads; the scheduled sync runs the same
+ * code (see ../cron). Local demo (no Supabase) returns the records for the
+ * browser to apply.
  *
  * `?forceRefresh=1` forces an access-token refresh first (smoke-test hook for
  * the expiry path).
@@ -25,52 +18,35 @@ export async function POST(request: NextRequest) {
   if (!resolved.ok) return scopeErrorJson(resolved);
   const { scope } = resolved;
 
-  const existing = await readConnection(scope).catch(() => null);
-  if (!existing) {
-    return NextResponse.json(
-      { ok: false, error: "QuickBooks is not connected", code: "not_connected" },
-      { status: 400 },
-    );
-  }
-
   try {
-    const force = request.nextUrl.searchParams.get("forceRefresh") === "1";
-    let fresh = await ensureFreshTokens(existing.bundle, { force });
-    let changed = fresh !== existing.bundle;
-    const refreshed = changed;
-    if (fresh.mode === "live" && !fresh.companyName) {
-      const companyName = await fetchCompanyName(fresh);
-      if (companyName) {
-        fresh = { ...fresh, companyName };
-        changed = true;
-      }
-    }
-    if (changed) await writeConnection(scope, fresh);
-
-    const payload = await pullQuickBooksData(fresh);
-    const scoped = scopeQuickBooksRecords(
-      {
-        customers: payload.customers,
-        invoices: payload.invoices,
-        payments: payload.payments,
-      },
-      scope.idKey,
-    );
-
-    await recordSync(scope, {
-      lastSyncAt: payload.syncedAt,
-      lastSyncCustomers: scoped.customers.length,
-      lastSyncInvoices: scoped.invoices.length,
+    const run = await runQuickBooksSync(scope, {
+      forceRefresh: request.nextUrl.searchParams.get("forceRefresh") === "1",
     });
-
+    if (!run) {
+      return NextResponse.json(
+        { ok: false, error: "QuickBooks is not connected", code: "not_connected" },
+        { status: 400 },
+      );
+    }
+    const { payload, bundle, tokenRefreshed, imported } = run;
     return NextResponse.json({
       ok: true,
-      ...payload,
-      ...scoped,
-      tokenRefreshed: refreshed,
-      connectedAt: fresh.connectedAt,
-      environment: fresh.environment,
-      companyName: fresh.companyName,
+      mode: payload.mode,
+      companyName: bundle.companyName,
+      realmId: payload.realmId,
+      syncedAt: payload.syncedAt,
+      // Already written on the server for an org; only local mode applies these.
+      customers: imported ? [] : payload.customers,
+      invoices: imported ? [] : payload.invoices,
+      imported,
+      counts: {
+        customers: payload.customers.length,
+        invoices: payload.invoices.length,
+        payments: payload.payments.length,
+      },
+      tokenRefreshed,
+      connectedAt: bundle.connectedAt,
+      environment: bundle.environment,
     });
   } catch (err) {
     const reauth = err instanceof QuickBooksAuthError;

@@ -4,53 +4,27 @@ import { upsertCustomer, type Customer } from "@/lib/customers";
 import { upsertInvoice, type Invoice } from "@/lib/invoices";
 import { getSettingsSnapshot, saveSettings } from "@/lib/settings";
 import { writeClientQuickBooksMeta } from "@/lib/quickbooks/client-meta";
-import type { QuickBooksImportedPayment } from "@/lib/quickbooks/map";
 import type { QuickBooksMode } from "@/lib/quickbooks/types";
-import {
-  getWorkspaceState,
-  workspaceSavesSettled,
-  workspaceSyncQuickBooksPayments,
-} from "@/lib/workspace/store";
 
 /**
- * Apply a sync. Signed in to a shop, each step waits for the one before to
- * reach the database: invoices need their customers, payments their invoices.
+ * Local demo only (no Supabase): apply a sync in the browser. Signed in to an
+ * org, the server writes the sync itself (see run-sync.ts).
  */
-export async function applyQuickBooksSync(input: {
+export function applyQuickBooksSync(input: {
   mode: QuickBooksMode;
   companyName: string | null;
   realmId: string;
   customers: Customer[];
   invoices: Invoice[];
-  payments: QuickBooksImportedPayment[];
-  paymentsComplete: boolean;
   syncedAt: string;
   connectedAt?: string | null;
   environment?: "sandbox" | "production" | null;
-}): Promise<{
-  customers: number;
-  invoices: number;
-  payments: number;
-  paymentsError: string | null;
-}> {
+}): { customers: number; invoices: number } {
   for (const customer of input.customers) {
     upsertCustomer(customer);
   }
-  await workspaceSavesSettled();
   for (const invoice of input.invoices) {
     upsertInvoice(invoice);
-  }
-  await workspaceSavesSettled();
-
-  let payments = 0;
-  let paymentsError: string | null = null;
-  if (getWorkspaceState().orgId) {
-    const result = await workspaceSyncQuickBooksPayments(
-      input.payments,
-      input.paymentsComplete,
-    );
-    if (result.ok) payments = input.payments.length - result.skipped;
-    else paymentsError = result.reason;
   }
 
   const maxNumber = input.invoices.reduce(
@@ -77,7 +51,5 @@ export async function applyQuickBooksSync(input: {
   return {
     customers: input.customers.length,
     invoices: input.invoices.length,
-    payments,
-    paymentsError,
   };
 }

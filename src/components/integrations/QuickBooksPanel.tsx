@@ -9,7 +9,8 @@ import {
   useTransition,
 } from "react";
 import { applyQuickBooksSync } from "@/lib/quickbooks/apply-sync";
-import type { QuickBooksImportedPayment } from "@/lib/quickbooks/map";
+import type { QuickBooksImportResult } from "@/lib/quickbooks/server-import";
+import { workspaceReloadAfterQuickBooksSync } from "@/lib/workspace/store";
 import {
   clearClientQuickBooksMeta,
   getServerQuickBooksMeta,
@@ -46,8 +47,8 @@ type SyncResponse =
       realmId: string;
       customers: Customer[];
       invoices: Invoice[];
-      payments?: QuickBooksImportedPayment[];
-      paymentsComplete?: boolean;
+      imported: QuickBooksImportResult | null;
+      counts: { customers: number; invoices: number; payments: number };
       syncedAt: string;
       tokenRefreshed?: boolean;
       connectedAt?: string | null;
@@ -238,23 +239,29 @@ export function QuickBooksPanel({
         }
         return;
       }
-      const counts = await applyQuickBooksSync({
+      if (json.imported) {
+        await workspaceReloadAfterQuickBooksSync();
+        refreshStatus();
+        const im = json.imported;
+        flash(
+          `Synced ${json.counts.customers} customers · ${json.counts.invoices} invoices · ${json.counts.payments} payments` +
+            ` (new: ${im.customersAdded} customers, ${im.invoicesAdded} invoices, ${im.paymentsAdded} payments;` +
+            ` updated: ${im.customersUpdated + im.invoicesUpdated + im.paymentsChanged})`,
+        );
+        return;
+      }
+      const counts = applyQuickBooksSync({
         mode: json.mode,
         companyName: json.companyName,
         realmId: json.realmId,
         customers: json.customers,
         invoices: json.invoices,
-        payments: json.payments ?? [],
-        paymentsComplete: json.paymentsComplete ?? false,
         syncedAt: json.syncedAt,
         connectedAt: json.connectedAt ?? meta.connectedAt,
         environment: json.environment ?? meta.environment,
       });
       flash(
-        `Synced ${counts.customers} customers · ${counts.invoices} invoices · ${counts.payments} payments` +
-          (counts.paymentsError
-            ? ` (payments didn't sync: ${counts.paymentsError})`
-            : ""),
+        `Synced ${counts.customers} customers · ${counts.invoices} invoices`,
       );
     });
   }
