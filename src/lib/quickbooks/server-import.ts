@@ -1,7 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Customer } from "@/lib/customers";
 import type { Invoice } from "@/lib/invoices";
-import type { QuickBooksImportedPayment } from "@/lib/quickbooks/map";
+import {
+  scopeQuickBooksId,
+  type QuickBooksImportedPayment,
+} from "@/lib/quickbooks/map";
 import {
   customerToRow,
   invoiceToRow,
@@ -149,16 +152,72 @@ async function updateRow(
   if (error) throw new Error(`${table} ${id} update failed: ${error.message}`);
 }
 
+/**
+ * Customers and invoices JobsFlow pushed to QuickBooks come back in every
+ * pull, under the ids the pull gives QuickBooks records (qb-cus-…, qb-inv-…).
+ * Map those ids to the JobsFlow records they are copies of.
+ */
+async function loadPushLinks(
+  sb: SupabaseClient,
+  orgId: string,
+  idKey: string | null,
+): Promise<{ customers: Map<string, string>; invoices: Map<string, string> }> {
+  const [customerRes, invoiceRes] = await Promise.all([
+    sb
+      .from("customers")
+      .select("id,qbo_customer_id")
+      .eq("organization_id", orgId)
+      .not("qbo_customer_id", "is", null),
+    sb
+      .from("invoices")
+      .select("id,qbo_invoice_id")
+      .eq("organization_id", orgId)
+      .not("qbo_invoice_id", "is", null),
+  ]);
+  if (customerRes.error) throw new Error(`customers read failed: ${customerRes.error.message}`);
+  if (invoiceRes.error) throw new Error(`invoices read failed: ${invoiceRes.error.message}`);
+  const customers = new Map<string, string>();
+  for (const row of (customerRes.data ?? []) as Row[]) {
+    customers.set(scopeQuickBooksId(`qb-cus-${row.qbo_customer_id}`, idKey), String(row.id));
+  }
+  const invoices = new Map<string, string>();
+  for (const row of (invoiceRes.data ?? []) as Row[]) {
+    invoices.set(scopeQuickBooksId(`qb-inv-${row.qbo_invoice_id}`, idKey), String(row.id));
+  }
+  return { customers, invoices };
+}
+
 export async function importQuickBooksForOrg(
   sb: SupabaseClient,
   orgId: string,
-  pull: {
+  pulled: {
     customers: Customer[];
     invoices: Invoice[];
     payments: QuickBooksImportedPayment[];
     paymentsComplete: boolean;
   },
+  idKey: string | null,
 ): Promise<QuickBooksImportResult> {
+  // Copies of what JobsFlow pushed are not imported again: a pushed invoice
+  // is dropped and its payments go on the JobsFlow invoice; a customer made
+  // here isn't added a second time, and QuickBooks invoices for it attach to
+  // the JobsFlow customer.
+  const links = await loadPushLinks(sb, orgId, idKey);
+  const pull = {
+    ...pulled,
+    customers: pulled.customers.filter((c) => !links.customers.has(c.id)),
+    invoices: pulled.invoices
+      .filter((inv) => !links.invoices.has(inv.id))
+      .map((inv) => {
+        const customerId = links.customers.get(inv.customerId);
+        return customerId ? { ...inv, customerId, siteId: null } : inv;
+      }),
+    payments: pulled.payments.map((payment) => {
+      const invoiceId = links.invoices.get(payment.invoiceId);
+      return invoiceId ? { ...payment, invoiceId } : payment;
+    }),
+  };
+
   const result: QuickBooksImportResult = {
     customersAdded: 0,
     customersUpdated: 0,

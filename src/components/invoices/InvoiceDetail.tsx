@@ -17,6 +17,7 @@ import {
   subscribeCustomers,
 } from "@/lib/customers";
 import { deliverInvoiceSend } from "@/lib/invoice-send";
+import { workspaceRetryQuickBooksPush } from "@/lib/workspace/store";
 import {
   effectiveStatus,
   formatInvoiceDate,
@@ -594,6 +595,44 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                   {status === "overdue" ? " · Overdue" : ""}
                 </dd>
               </div>
+              {currentInvoice.qboPushState ? (
+                <div>
+                  <dt>QuickBooks</dt>
+                  <dd>
+                    {currentInvoice.qboPushState === "synced"
+                      ? status === "void"
+                        ? "Voided in QuickBooks"
+                        : "Sent to QuickBooks"
+                      : currentInvoice.qboPushState === "pushing" ||
+                          currentInvoice.qboPushState === "pending"
+                        ? "Sending to QuickBooks…"
+                        : currentInvoice.qboPushError ||
+                          (currentInvoice.qboPushState === "failed"
+                            ? "Couldn't send to QuickBooks"
+                            : "QuickBooks total differs")}
+                    {currentInvoice.qboPushState === "failed" ||
+                    currentInvoice.qboPushState === "mismatch" ? (
+                      <>
+                        {" "}
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-tiny"
+                          disabled={isPending}
+                          onClick={() =>
+                            startTransition(() => {
+                              void workspaceRetryQuickBooksPush(currentInvoice.id).then(
+                                (result) => flash(result.message),
+                              );
+                            })
+                          }
+                        >
+                          Retry
+                        </button>
+                      </>
+                    ) : null}
+                  </dd>
+                </div>
+              ) : null}
             </dl>
             {sendActivity.length === 0 && invoiceNotifyEntries.length === 0 ? (
               <p className="field-hint">

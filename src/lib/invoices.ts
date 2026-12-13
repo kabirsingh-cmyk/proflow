@@ -93,7 +93,18 @@ export type Invoice = {
    * row is still at this version. Absent on invoices built in the browser.
    */
   version?: number;
+  /**
+   * QuickBooks copy of an invoice made here (set on the server by the push;
+   * the app never writes these). Null/absent = not sent to QuickBooks.
+   */
+  qboInvoiceId?: string | null;
+  qboSyncToken?: string | null;
+  qboPushState?: QuickBooksPushState | null;
+  /** Why the last push failed, or how the QuickBooks total differs. */
+  qboPushError?: string | null;
 };
+
+export type QuickBooksPushState = "pushing" | "pending" | "synced" | "mismatch" | "failed";
 
 /** Shown when a T&M invoice needs labor priced but no rate is set. */
 export const LABOR_RATE_MISSING_REASON =

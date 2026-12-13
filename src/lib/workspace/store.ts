@@ -1402,10 +1402,20 @@ async function saveInvoiceIfUnchanged(
   if (error) throw error;
 
   if (data) {
-    const saved = invoiceFromRow(data as Record<string, unknown>);
+    let saved = invoiceFromRow(data as Record<string, unknown>);
     const map = steps ?? new Map<number, number>();
     map.set(expected, saved.version ?? expected + 1);
     ownInvoiceVersionSteps.set(invoice.id, map);
+    // The edit changed something QuickBooks has: send it there now, inside
+    // this save chain, so the next save starts from the version the push
+    // left (the push only writes its own qbo_* columns).
+    if (saved.qboPushState === "pending") {
+      const pushed = await pushInvoiceOnServer(invoice.id, false);
+      if (pushed?.invoice?.version && saved.version) {
+        map.set(saved.version, pushed.invoice.version);
+        saved = pushed.invoice;
+      }
+    }
     const current = state.invoices.find((item) => item.id === invoice.id);
     // A newer local edit still waiting in the chain stays on screen; its own
     // save will bring the row up to date.
@@ -1436,6 +1446,56 @@ async function saveInvoiceIfUnchanged(
         ? `You don't have permission to change invoice ${formatNoticeNumber(invoice)} — it wasn't saved.`
         : `Invoice ${formatNoticeNumber(invoice)} was changed by someone else, so your change wasn't saved. Their version is showing now — redo your change if it's still needed.`,
   });
+}
+
+type PushResponse = {
+  ok: boolean;
+  outcome: string;
+  message: string;
+  invoice: Invoice | null;
+};
+
+async function pushInvoiceOnServer(invoiceId: string, retry: boolean): Promise<PushResponse | null> {
+  try {
+    const response = await fetch(`/api/invoices/${encodeURIComponent(invoiceId)}/quickbooks`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ retry }),
+    });
+    return (await response.json()) as PushResponse;
+  } catch {
+    // Offline: it stays pending and the scheduled sync sends it.
+    return null;
+  }
+}
+
+/**
+ * Retry sending an invoice to QuickBooks (after a failed push, or to send
+ * JobsFlow's version over one changed in QuickBooks). Waits for any save of
+ * the same invoice still in flight.
+ */
+export async function workspaceRetryQuickBooksPush(
+  invoiceId: string,
+): Promise<{ ok: boolean; message: string }> {
+  const prior = invoiceSaveChains.get(invoiceId) ?? Promise.resolve();
+  const run = prior.then(() => pushInvoiceOnServer(invoiceId, true));
+  const settled = run.catch(() => null);
+  const link = settled.then(() => undefined);
+  invoiceSaveChains.set(invoiceId, link);
+  const result = await settled;
+  if (invoiceSaveChains.get(invoiceId) === link) invoiceSaveChains.delete(invoiceId);
+  if (!result) return { ok: false, message: "Couldn't reach the server — try again" };
+  if (result.invoice) {
+    const before = state.invoices.find((item) => item.id === invoiceId)?.version;
+    const after = result.invoice.version;
+    if (before && after) {
+      const map = ownInvoiceVersionSteps.get(invoiceId) ?? new Map<number, number>();
+      map.set(before, after);
+      ownInvoiceVersionSteps.set(invoiceId, map);
+    }
+    putInvoiceInState(result.invoice);
+  }
+  return { ok: result.ok, message: result.message };
 }
 
 export type WorkspaceCreateInvoiceResult =
