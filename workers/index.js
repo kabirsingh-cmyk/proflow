@@ -4,7 +4,11 @@
  * Loop (serial, one tick at a time):
  *  - every WORKER_POLL_MS: consume new flow_events (durable cursor) and
  *    re-run the sweeps those events affect, for that org only;
- *  - every WORKER_SWEEP_MS (and once at boot): run every sweep for every org.
+ *  - every WORKER_SWEEP_MS (and once at boot): run every sweep for every org;
+ *  - every QUICKBOOKS_SYNC_MS: ask the web app to sync QuickBooks for every
+ *    connected org (POST JOBSFLOW_APP_URL/api/integrations/quickbooks/cron,
+ *    bearer = the service role key). Runs on its own timer so a slow pull
+ *    never holds up events or sweeps. Off when JOBSFLOW_APP_URL is unset.
  *
  * Writes backoffice_proposals (source = agent) + a flow_events row per
  * proposal. Never mutates money/stock: the office confirms on the
@@ -25,6 +29,8 @@ const SUPABASE_URL = process.env.SUPABASE_URL?.trim() || "";
 const SUPABASE_SERVICE_ROLE_KEY =
   process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || "";
 const ONCE = process.argv.includes("--once");
+const APP_URL = (process.env.JOBSFLOW_APP_URL?.trim() || "").replace(/\/+$/, "");
+const QBO_SYNC_MS = Number(process.env.QUICKBOOKS_SYNC_MS || 15 * 60_000);
 const DEFAULT_TZ = "America/Los_Angeles";
 
 let shuttingDown = false;
@@ -32,6 +38,7 @@ let timer = null;
 let tickPromise = null;
 let nextSweepAt = 0;
 let ticks = 0;
+let qboTimer = null;
 
 function log(level, message, extra = {}) {
   const line = {
@@ -119,6 +126,35 @@ async function tick() {
   }
 }
 
+async function syncQuickBooks() {
+  const started = Date.now();
+  try {
+    const res = await fetch(`${APP_URL}/api/integrations/quickbooks/cron`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}` },
+      signal: AbortSignal.timeout(5 * 60_000),
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok || !body?.ok) {
+      log("error", "qbo_sync_failed", { status: res.status, error: body?.error ?? null });
+      return;
+    }
+    for (const org of body.orgs ?? []) {
+      log(org.ok ? "info" : "error", "qbo_sync_org", org);
+    }
+    log("info", "qbo_sync_done", { ms: Date.now() - started, orgs: body.orgs?.length ?? 0 });
+  } catch (err) {
+    log("error", "qbo_sync_failed", errInfo(err));
+  }
+}
+
+function scheduleQuickBooks() {
+  if (shuttingDown || !APP_URL) return;
+  qboTimer = setTimeout(() => {
+    void syncQuickBooks().finally(scheduleQuickBooks);
+  }, QBO_SYNC_MS);
+}
+
 function schedule() {
   if (shuttingDown) return;
   timer = setTimeout(() => {
@@ -134,7 +170,9 @@ async function shutdown(signal) {
   shuttingDown = true;
   log("info", "shutdown_begin", { signal });
   if (timer) clearTimeout(timer);
+  if (qboTimer) clearTimeout(qboTimer);
   if (tickPromise) await tickPromise; // finish in-flight writes (render.yaml allows 30s)
+  // An in-flight QuickBooks sync runs on the web app; it finishes there.
   log("info", "shutdown_complete", { ticks });
   process.exit(0);
 }
@@ -145,6 +183,7 @@ async function main() {
     envReady: Boolean(sb),
     pollMs: POLL_MS,
     sweepMs: SWEEP_MS,
+    quickbooksSync: APP_URL ? { appUrl: APP_URL, everyMs: QBO_SYNC_MS } : "off (JOBSFLOW_APP_URL unset)",
     once: ONCE,
     config: CONFIG,
     openai: isOpenAiConfigured()
@@ -174,6 +213,7 @@ async function main() {
     tickPromise = null;
     schedule();
   });
+  scheduleQuickBooks();
 }
 
 main().catch((err) => {

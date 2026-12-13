@@ -36,7 +36,8 @@ export type QuickBooksScope =
   | {
       kind: "org";
       orgId: string;
-      userId: string;
+      /** The signed-in user; null for the scheduled sync (service role). */
+      userId: string | null;
       sb: SupabaseClient;
       /** Short stable key used to namespace synced record ids per org. */
       idKey: string;
@@ -47,7 +48,7 @@ export type ScopeResult =
   | { ok: true; scope: QuickBooksScope }
   | { ok: false; status: number; code: string; error: string };
 
-function orgIdKey(orgId: string): string {
+export function orgIdKey(orgId: string): string {
   return createHash("sha256").update(orgId).digest("hex").slice(0, 8);
 }
 
@@ -243,7 +244,8 @@ export async function writeConnection(
       company_name: bundle.companyName,
       environment: bundle.environment,
       sealed_tokens: sealJson(bundle),
-      connected_by: scope.userId,
+      // A scheduled token refresh keeps whoever connected it.
+      ...(scope.userId ? { connected_by: scope.userId } : {}),
       connected_at: bundle.connectedAt,
       updated_at: new Date().toISOString(),
     },

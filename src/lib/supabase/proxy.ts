@@ -8,6 +8,8 @@ const PUBLIC_PREFIXES = [
   "/auth",
   "/legal",
   "/api/integrations/quickbooks/callback",
+  // Worker-called; checks its own bearer key (no user session).
+  "/api/integrations/quickbooks/cron",
 ];
 
 function isPublicPath(pathname: string): boolean {

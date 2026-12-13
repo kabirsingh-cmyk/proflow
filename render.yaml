@@ -28,3 +28,7 @@ projects:
                 sync: false
               - key: SUPABASE_SERVICE_ROLE_KEY
                 sync: false
+              # Scheduled QuickBooks sync: the worker POSTs here every
+              # QUICKBOOKS_SYNC_MS (default 15 min). Unset = off.
+              - key: JOBSFLOW_APP_URL
+                value: https://www.jobsflow.io
