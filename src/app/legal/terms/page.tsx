@@ -62,6 +62,29 @@ export default function TermsPage() {
         provider&rsquo;s terms apply.
       </p>
 
+      <h2>SMS Terms</h2>
+      <p>
+        Jobsflow, operated by {LEGAL_ENTITY}, sends text messages to service
+        business users and their customers who opt in. Messages cover account
+        notices, job and schedule updates, appointment confirmations and
+        reminders, technician arrival times, quotes, and invoices.
+      </p>
+      <ul>
+        <li>Message frequency varies based on your account and job activity.</li>
+        <li>Message and data rates may apply.</li>
+        <li>
+          Reply <strong>STOP</strong> to opt out at any time. Reply{" "}
+          <strong>HELP</strong> for help, or email{" "}
+          <a href={`mailto:${LEGAL_CONTACT_EMAIL}`}>{LEGAL_CONTACT_EMAIL}</a>.
+        </li>
+        <li>Consent to receive texts is not a condition of any purchase.</li>
+        <li>Carriers are not liable for delayed or undelivered messages.</li>
+      </ul>
+      <p>
+        See our <Link href="/legal/privacy">Privacy Policy</Link> for how we
+        handle your phone number and SMS data.
+      </p>
+
       <h2>Acceptable use</h2>
       <p>
         Do not use Jobsflow to break the law, infringe others&rsquo; rights,

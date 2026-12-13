@@ -82,6 +82,20 @@ export default function PrivacyPage() {
         or QuickBooks data for advertising.
       </p>
 
+      <h2>Text messages (SMS)</h2>
+      <p>
+        If you opt in to texts from Jobsflow, we collect your mobile number
+        and your consent record, and use them only to send the messages you
+        agreed to, such as job, schedule, and appointment updates. You can
+        reply STOP to opt out at any time.
+      </p>
+      <p>
+        <strong>
+          We do not sell or share your SMS opt-in data or personal information
+          with third parties for marketing purposes.
+        </strong>
+      </p>
+
       <h2>Sharing</h2>
       <p>
         We share data only with service providers that help us run Jobsflow
