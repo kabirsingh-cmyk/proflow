@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { useState, useTransition, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { siteAddress } from "@/lib/customers";
 import {
   effectiveStatus,
@@ -15,16 +15,12 @@ import {
   invoiceTotalCents,
   lineSubtotalCents,
   statusLabel,
-  type PaymentMethod,
 } from "@/lib/invoices";
 import {
   findPortalInvoice,
   getPortalContext,
   getServerPortalContext,
   paymentMethodLabel,
-  portalPayInvoice,
-  portalPaymentRails,
-  portalUsualPaymentMethod,
   subscribePortal,
 } from "@/lib/portal";
 import { getQuotesSnapshot } from "@/lib/quotes";
@@ -33,10 +29,6 @@ import { getJob } from "@/lib/schedule";
 export function PortalInvoiceDetail() {
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
-  const [toast, setToast] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
-  const [selectedOverride, setSelectedOverride] =
-    useState<PaymentMethod | null>(null);
 
   const portal = useSyncExternalStore(
     subscribePortal,
@@ -44,9 +36,6 @@ export function PortalInvoiceDetail() {
     getServerPortalContext,
   );
   const invoice = findPortalInvoice(params.id);
-  const rails = portalPaymentRails(portal.settings);
-  const usual = portalUsualPaymentMethod(portal.invoices);
-  const selected = selectedOverride ?? usual ?? "stripe";
 
   const linkedJob = invoice?.jobId ? (getJob(invoice.jobId) ?? null) : null;
   const linkedQuote = linkedJob
@@ -78,22 +67,8 @@ export function PortalInvoiceDetail() {
   const showDue =
     status === "overdue" || portal.settings.showOverdueToCustomers;
 
-  function flash(message: string) {
-    setToast(message);
-    window.setTimeout(() => setToast(null), 2400);
-  }
-
-  function pay() {
-    startTransition(() => {
-      void portalPayInvoice(currentInvoice, selected).then(() => {
-        flash(`Recorded mock paid via ${paymentMethodLabel(selected)}`);
-      });
-    });
-  }
-
   return (
     <div className="portal-detail portal-print-root">
-      {toast ? <div className="toast no-print">{toast}</div> : null}
 
       <div className="portal-detail-toolbar no-print">
         <Link href="/portal/invoices" className="portal-back">
@@ -202,9 +177,6 @@ export function PortalInvoiceDetail() {
             {currentInvoice.paymentMethod
               ? ` · ${paymentMethodLabel(currentInvoice.paymentMethod)}`
               : ""}
-            <p className="portal-receipt-note">
-              Mock receipt — no live processor charged.
-            </p>
           </div>
         ) : null}
 
@@ -215,54 +187,17 @@ export function PortalInvoiceDetail() {
 
       {payable ? (
         <section className="portal-panel portal-panel-dense portal-pay no-print">
-          <h3>How would you like to pay?</h3>
+          <h3>How to pay</h3>
           <p className="portal-lead">
-            Choose a rail. This shell records paid locally — Stripe, Cash App,
-            Zelle, Venmo, and PayPal stay disconnected.
-          </p>
-          <div
-            className="portal-rails is-grid"
-            role="radiogroup"
-            aria-label="Payment method"
-          >
-            {rails.map((rail) => {
-              const isUsual = usual === rail.id;
-              return (
-                <button
-                  key={rail.id}
-                  type="button"
-                  className={`portal-rail${selected === rail.id ? " is-selected" : ""}`}
-                  onClick={() => setSelectedOverride(rail.id)}
-                  aria-pressed={selected === rail.id}
-                >
-                  <strong>
-                    {rail.label}
-                    {isUsual ? (
-                      <span className="portal-rail-usual">Usual</span>
-                    ) : rail.connected ? (
-                      <span className="portal-rail-usual">Enabled</span>
-                    ) : (
-                      <span className="portal-rail-usual is-muted">Stub</span>
-                    )}
-                  </strong>
-                  <span>{rail.hint}</span>
-                </button>
-              );
-            })}
-          </div>
-          <button
-            type="button"
-            className="btn btn-primary portal-pay-cta"
-            disabled={pending}
-            onClick={pay}
-          >
-            {pending
-              ? "Recording…"
-              : `Pay this invoice · ${formatMoney(invoiceTotalCents(currentInvoice))}`}
-          </button>
-          <p className="portal-fineprint">
-            Mock payment only. No card data is collected and no external API is
-            called.
+            Use the payment link in your invoice email, or contact{" "}
+            {portal.businessName || "us"}
+            {portal.settings.businessPhone
+              ? ` at ${portal.settings.businessPhone}`
+              : ""}
+            {portal.settings.businessEmail
+              ? `${portal.settings.businessPhone ? " or " : " at "}${portal.settings.businessEmail}`
+              : ""}
+            .
           </p>
         </section>
       ) : null}

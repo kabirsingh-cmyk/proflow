@@ -668,6 +668,7 @@ export function paymentFromRow(row: Row): InvoicePayment {
     amountCents: num(row.amount_cents, 0),
     receivedOn: dateStr(row.received_on) ?? "",
     reference: str(row.reference),
+    source: row.source === "quickbooks" ? "quickbooks" : "jobsflow",
     createdAt: str(row.created_at),
     updatedAt: str(row.updated_at),
   };

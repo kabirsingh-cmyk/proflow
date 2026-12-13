@@ -240,25 +240,28 @@ export function InvoicePaymentsPanel({
                 <span>
                   Received {formatInvoiceDate(payment.receivedOn)}
                   {payment.receivedOn > todayIsoDate() ? " (future date)" : ""}
+                  {payment.source === "quickbooks" ? " · from QuickBooks" : ""}
                 </span>
-                <span className="hero-actions">
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    disabled={busyId != null}
-                    onClick={() => setEditingId(payment.id)}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-danger-ghost"
-                    disabled={busyId != null}
-                    onClick={() => void remove(payment)}
-                  >
-                    {busyId === payment.id ? "Deleting…" : "Delete"}
-                  </button>
-                </span>
+                {payment.source === "quickbooks" ? null : (
+                  <span className="hero-actions">
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      disabled={busyId != null}
+                      onClick={() => setEditingId(payment.id)}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-danger-ghost"
+                      disabled={busyId != null}
+                      onClick={() => void remove(payment)}
+                    >
+                      {busyId === payment.id ? "Deleting…" : "Delete"}
+                    </button>
+                  </span>
+                )}
               </li>
             ),
           )}

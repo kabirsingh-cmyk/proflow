@@ -9,6 +9,7 @@ import {
   useTransition,
 } from "react";
 import { applyQuickBooksSync } from "@/lib/quickbooks/apply-sync";
+import type { QuickBooksImportedPayment } from "@/lib/quickbooks/map";
 import {
   clearClientQuickBooksMeta,
   getServerQuickBooksMeta,
@@ -45,6 +46,8 @@ type SyncResponse =
       realmId: string;
       customers: Customer[];
       invoices: Invoice[];
+      payments?: QuickBooksImportedPayment[];
+      paymentsComplete?: boolean;
       syncedAt: string;
       tokenRefreshed?: boolean;
       connectedAt?: string | null;
@@ -235,18 +238,23 @@ export function QuickBooksPanel({
         }
         return;
       }
-      const counts = applyQuickBooksSync({
+      const counts = await applyQuickBooksSync({
         mode: json.mode,
         companyName: json.companyName,
         realmId: json.realmId,
         customers: json.customers,
         invoices: json.invoices,
+        payments: json.payments ?? [],
+        paymentsComplete: json.paymentsComplete ?? false,
         syncedAt: json.syncedAt,
         connectedAt: json.connectedAt ?? meta.connectedAt,
         environment: json.environment ?? meta.environment,
       });
       flash(
-        `Synced ${counts.customers} customers · ${counts.invoices} invoices`,
+        `Synced ${counts.customers} customers · ${counts.invoices} invoices · ${counts.payments} payments` +
+          (counts.paymentsError
+            ? ` (payments didn't sync: ${counts.paymentsError})`
+            : ""),
       );
     });
   }

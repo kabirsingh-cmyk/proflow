@@ -1,5 +1,10 @@
 import { apiBaseUrl, refreshAccessToken } from "@/lib/quickbooks/oauth";
-import { mapQbCustomer, mapQbInvoice } from "@/lib/quickbooks/map";
+import {
+  mapQbCustomer,
+  mapQbInvoice,
+  mapQbPayments,
+  type QbPaymentMethod,
+} from "@/lib/quickbooks/map";
 import { demoQuickBooksPull } from "@/lib/quickbooks/demo";
 import type {
   QuickBooksSyncPayload,
@@ -101,7 +106,7 @@ export async function fetchCompanyName(
 
 async function qbQueryAll<T>(
   bundle: QuickBooksTokenBundle,
-  entity: "Customer" | "Invoice",
+  entity: "Customer" | "Invoice" | "Payment" | "PaymentMethod",
 ): Promise<T[]> {
   const rows: T[] = [];
   for (let start = 1; rows.length < MAX_ROWS_PER_ENTITY; start += PAGE_SIZE) {
@@ -152,6 +157,8 @@ export async function pullQuickBooksData(
       realmId: bundle.realmId,
       customers: demo.customers,
       invoices: demo.invoices,
+      payments: [],
+      paymentsComplete: false,
       syncedAt: new Date().toISOString(),
     };
   }
@@ -163,6 +170,17 @@ export async function pullQuickBooksData(
   const invoiceRows = await qbQueryAll<Record<string, unknown>>(
     bundle,
     "Invoice",
+  );
+
+  const paymentRows = await qbQueryAll<Record<string, unknown>>(
+    bundle,
+    "Payment",
+  );
+  const methodRows = await qbQueryAll<QbPaymentMethod>(bundle, "PaymentMethod");
+  const methods = new Map(
+    methodRows
+      .filter((row) => row.Id)
+      .map((row) => [row.Id as string, row] as const),
   );
 
   const customers = customerRows
@@ -179,6 +197,9 @@ export async function pullQuickBooksData(
     realmId: bundle.realmId,
     customers,
     invoices,
+    payments: paymentRows.flatMap((row) => mapQbPayments(row, methods)),
+    // Below the cap we saw every payment, so missing ones were deleted in QBO.
+    paymentsComplete: paymentRows.length < MAX_ROWS_PER_ENTITY,
     syncedAt: new Date().toISOString(),
   };
 }
