@@ -102,6 +102,8 @@ export type Invoice = {
   qboPushState?: QuickBooksPushState | null;
   /** Why the last push failed, or how the QuickBooks total differs. */
   qboPushError?: string | null;
+  /** QuickBooks' pay page for the customer (InvoiceLink), when QuickBooks gives one. */
+  qboInvoiceLink?: string | null;
 };
 
 export type QuickBooksPushState = "pushing" | "pending" | "synced" | "mismatch" | "failed";

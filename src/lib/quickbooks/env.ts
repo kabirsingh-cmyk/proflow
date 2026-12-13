@@ -35,6 +35,14 @@ export function missingIntuitEnvKeys(): string[] {
   return missing;
 }
 
+/**
+ * Verifier token from the Intuit app's Webhooks page (Development and
+ * Production each have their own; set the one matching INTUIT_ENVIRONMENT).
+ */
+export function getIntuitWebhookVerifierToken(): string | null {
+  return read("INTUIT_WEBHOOK_VERIFIER_TOKEN") ?? null;
+}
+
 export function isIntuitConfigured(): boolean {
   return getIntuitEnv() !== null;
 }

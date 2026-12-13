@@ -1,9 +1,6 @@
 import { timingSafeEqual } from "crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { QuickBooksAuthError } from "@/lib/quickbooks/api";
-import { orgIdKey } from "@/lib/quickbooks/connection";
-import { pushPendingInvoices } from "@/lib/quickbooks/push";
-import { runQuickBooksSync } from "@/lib/quickbooks/run-sync";
+import { syncOrgQuickBooks } from "@/lib/quickbooks/org-sync";
 import { createAdminClient, getServiceRoleKey } from "@/lib/supabase/admin";
 
 /**
@@ -12,7 +9,9 @@ import { createAdminClient, getServiceRoleKey } from "@/lib/supabase/admin";
  * `Authorization: Bearer <SUPABASE_SERVICE_ROLE_KEY>` — the key both sides
  * already hold, so there's no extra secret to keep in step. Runs the same
  * sync as "Sync now", as the service role, after pushing any JobsFlow
- * invoices still waiting to reach QuickBooks.
+ * invoices still waiting to reach QuickBooks. Since QuickBooks webhooks also
+ * trigger syncs, this is the backstop for any they miss; both share the
+ * per-org lock in org-sync.ts.
  */
 function authorized(request: NextRequest): boolean {
   const key = getServiceRoleKey();
@@ -44,36 +43,8 @@ export async function POST(request: NextRequest) {
 
   const orgs: Record<string, unknown>[] = [];
   for (const row of rows ?? []) {
-    const orgId = String(row.organization_id);
-    const started = Date.now();
-    try {
-      // Invoices edited since they went to QuickBooks (or whose push was
-      // cut off) go first, so the pull below sees the current links.
-      const pushes = await pushPendingInvoices(sb, orgId);
-      const run = await runQuickBooksSync({
-        kind: "org",
-        orgId,
-        userId: null,
-        sb,
-        idKey: orgIdKey(orgId),
-      });
-      orgs.push({
-        orgId,
-        ok: Boolean(run),
-        ms: Date.now() - started,
-        pushes,
-        ...(run ? { imported: run.imported } : { error: "not_connected" }),
-      });
-    } catch (err) {
-      // One org failing (e.g. needs to reconnect) must not stop the rest.
-      orgs.push({
-        orgId,
-        ok: false,
-        ms: Date.now() - started,
-        code: err instanceof QuickBooksAuthError ? "reauth_required" : "sync_failed",
-        error: err instanceof Error ? err.message : "Sync failed",
-      });
-    }
+    // One org failing (e.g. needs to reconnect) must not stop the rest.
+    orgs.push(await syncOrgQuickBooks(sb, String(row.organization_id)));
   }
 
   return NextResponse.json({ ok: true, orgs });

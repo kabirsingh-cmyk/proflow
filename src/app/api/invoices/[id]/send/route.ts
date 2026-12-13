@@ -212,6 +212,30 @@ export async function POST(
   const releaseClaim = () =>
     sb.from("invoices").update({ send_started_at: null }).eq("id", id).eq("organization_id", orgId);
 
+  // QuickBooks first, so the email can carry its pay link. A failed push
+  // doesn't stop the send: the invoice shows it and offers Retry.
+  let pushed: QuickBooksPushResult | null = null;
+  try {
+    pushed = await pushInvoiceToQuickBooks(sb, orgId, id, { sending: true });
+  } catch (err) {
+    pushed = {
+      outcome: "failed",
+      message: err instanceof Error ? err.message : "Push to QuickBooks failed",
+      invoice: null,
+    };
+  }
+  const payUrl = pushed?.invoice?.qboInvoiceLink ?? null;
+  const quickbooks =
+    pushed && pushed.outcome !== "skipped"
+      ? {
+          outcome: pushed.outcome,
+          message:
+            (pushed.outcome === "synced" || pushed.outcome === "mismatch") && !payUrl
+              ? `${pushed.message} (no pay link — online payments may be off in QuickBooks)`
+              : pushed.message,
+        }
+      : null;
+
   let live = false;
   let deferred = false;
   let sent: InvoiceSendResponse["sent"];
@@ -220,7 +244,7 @@ export async function POST(
     deferred = true;
   } else {
     const portalUrl = `${new URL(request.url).origin}/login?next=${encodeURIComponent("/portal")}`;
-    const rendered = renderInvoiceSent(invoice, customer, { portalUrl, businessName: shop });
+    const rendered = renderInvoiceSent(invoice, customer, { portalUrl, payUrl, businessName: shop });
     if (isResendKeyPresent()) {
       const result = await sendResendEmail({
         to,
@@ -293,18 +317,6 @@ export async function POST(
       .select("*")
       .maybeSingle();
     if (saved) {
-      // A sent invoice goes to QuickBooks. A failed push doesn't fail the
-      // send: the invoice shows it and offers Retry.
-      let pushed: QuickBooksPushResult | null = null;
-      try {
-        pushed = await pushInvoiceToQuickBooks(sb, orgId, id);
-      } catch (err) {
-        pushed = {
-          outcome: "failed",
-          message: err instanceof Error ? err.message : "Push to QuickBooks failed",
-          invoice: null,
-        };
-      }
       const via =
         channel === "sms"
           ? "SMS stub (Twilio parked)"
@@ -315,11 +327,8 @@ export async function POST(
         ok: true,
         deferred,
         message: `Invoice ${channel === "sms" ? "recorded" : "emailed"} via ${via} → ${to}`,
-        invoice: pushed?.invoice ?? invoiceFromRow(saved as Row),
-        quickbooks:
-          pushed && pushed.outcome !== "skipped"
-            ? { outcome: pushed.outcome, message: pushed.message }
-            : null,
+        invoice: invoiceFromRow(saved as Row),
+        quickbooks,
         sent,
       });
     }
