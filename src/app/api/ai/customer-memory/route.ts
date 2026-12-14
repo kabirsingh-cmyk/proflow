@@ -16,6 +16,8 @@ type Body = {
 /**
  * Org members (tech + office): get or regenerate #8 customer memory summary.
  * Read-only display — no propose→confirm. Cached per customer fingerprint.
+ * `force: true` re-runs the model only when facts match and outside the
+ * short server cooldown; casual refresh omits force and stays on cache.
  * Cache hits and empty-context responses work without OPENAI_API_KEY.
  */
 export async function POST(request: Request) {
@@ -124,6 +126,7 @@ export async function POST(request: Request) {
     lines: result.lines,
     cached: result.cached,
     empty: result.empty,
+    throttled: Boolean(result.throttled),
     aiRunId: result.aiRunId,
     model: result.model,
     generatedAt: result.generatedAt,
