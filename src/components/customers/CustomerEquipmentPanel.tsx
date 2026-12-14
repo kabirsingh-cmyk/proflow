@@ -15,6 +15,7 @@ import {
   getServerEquipmentSnapshot,
   subscribeEquipment,
   upsertEquipment,
+  upsertEquipmentAndPersist,
   type Equipment,
   type UpsertEquipmentInput,
 } from "@/lib/equipment";
@@ -70,8 +71,12 @@ export function CustomerEquipmentPanel({
     setEditorOpen(true);
   }
 
-  function handleSave(input: UpsertEquipmentInput) {
-    const saved = upsertEquipment(input);
+  async function handleSave(input: UpsertEquipmentInput) {
+    // Data-plate confirm must wait for Postgres before ai_outcomes (#10).
+    const saved =
+      input.source === "plate_photo"
+        ? await upsertEquipmentAndPersist(input)
+        : upsertEquipment(input);
     setEditorOpen(false);
     setEditingId(null);
     onToast?.(
