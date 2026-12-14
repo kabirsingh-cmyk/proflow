@@ -1623,13 +1623,10 @@ export async function loadAiCandidates(
           const book =
             bookByInv.get(inv.id as string) ||
             materialBooks.find((b) => {
-              const name = String(b.name || "").toLowerCase();
-              const invName = String(inv.name || "").toLowerCase();
-              return (
-                name &&
-                invName &&
-                (name.includes(invName) || invName.includes(name))
-              );
+              const name = String(b.name || "").trim().toLowerCase();
+              const invName = String(inv.name || "").trim().toLowerCase();
+              // Exact name only — substring match bumps the wrong book item.
+              return Boolean(name && invName && name === invName);
             });
           if (book) {
             const listCost =
@@ -1729,13 +1726,10 @@ export async function loadAiCandidates(
           book =
             bookByInv.get(invId) ||
             materialBooks.find((b) => {
-              const name = String(b.name || "").toLowerCase();
-              const invName = String(inv.name || "").toLowerCase();
-              return (
-                name &&
-                invName &&
-                (name.includes(invName) || invName.includes(name))
-              );
+              const name = String(b.name || "").trim().toLowerCase();
+              const invName = String(inv.name || "").trim().toLowerCase();
+              // Exact name only — substring match bumps the wrong book item.
+              return Boolean(name && invName && name === invName);
             });
         } else if (matched.candidateId.startsWith("book:")) {
           const bookId = matched.candidateId.slice(5);
