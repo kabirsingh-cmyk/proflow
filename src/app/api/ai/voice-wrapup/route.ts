@@ -16,8 +16,6 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 
-export const runtime = "nodejs";
-
 const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
 
 type JsonBody = {
