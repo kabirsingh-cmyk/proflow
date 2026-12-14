@@ -13,6 +13,7 @@ import {
   type PriceBookDraftLine,
   type PriceBookDraftMode,
 } from "@/lib/ai/price-book-draft";
+import { recordAiOutcome } from "@/lib/ai/outcome-client";
 import { INDUSTRIES } from "@/lib/industries";
 import {
   ensurePriceBookHydrated,
@@ -150,6 +151,19 @@ export function ColdStartPriceBook({
     }
 
     startTransition(() => {
+      // Bug #18: re-draft without accept/discard left the prior run with no
+      // ai_outcomes. Mark the previous run discarded before replacing.
+      const priorRunId = aiRunId;
+      if (priorRunId) {
+        recordAiOutcome({
+          aiRunId: priorRunId,
+          outcome: "discarded",
+          reasonCode: "re_draft",
+          original: { lines: drafts.length },
+          final: null,
+        });
+      }
+
       void fetch("/api/ai/price-book-draft", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -160,6 +174,7 @@ export function ColdStartPriceBook({
           laborRateCents,
           pastedSheet: pastedSheet.trim() || undefined,
           mode,
+          supersedeAiRunId: priorRunId || undefined,
         }),
       })
         .then(async (res) => {

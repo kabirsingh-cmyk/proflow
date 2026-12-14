@@ -6,6 +6,7 @@ import {
   draftPriceBook,
   type PriceBookDraftMode,
 } from "@/lib/ai/price-book-draft";
+import { insertAiOutcome } from "@/lib/ai/runs";
 import {
   isOfficeOrAbove,
   parseMembershipRole,
@@ -21,6 +22,8 @@ type Body = {
   laborRateCents?: unknown;
   pastedSheet?: unknown;
   mode?: unknown;
+  /** Prior draft run to mark discarded when the office re-drafts (#18). */
+  supersedeAiRunId?: unknown;
 };
 
 /**
@@ -90,6 +93,10 @@ export async function POST(request: Request) {
     typeof body.pastedSheet === "string" ? body.pastedSheet : "";
   const mode: PriceBookDraftMode =
     body.mode === "sheet_only" ? "sheet_only" : "suggest";
+  const supersedeAiRunId =
+    typeof body.supersedeAiRunId === "string" && body.supersedeAiRunId.trim()
+      ? body.supersedeAiRunId.trim()
+      : null;
 
   if (!trades.length) {
     return NextResponse.json(
@@ -167,6 +174,17 @@ export async function POST(request: Request) {
   const existingNames = bookLoad.ok
     ? bookLoad.items.map((item) => item.name)
     : [];
+
+  if (supersedeAiRunId) {
+    await insertAiOutcome({
+      organizationId: pick.organization_id,
+      aiRunId: supersedeAiRunId,
+      outcome: "discarded",
+      reasonCode: "re_draft",
+      reasonNote: "Superseded by a new price-book draft",
+      decidedBy: user.email || user.id,
+    });
+  }
 
   const drafted = await draftPriceBook({
     organizationId: pick.organization_id,

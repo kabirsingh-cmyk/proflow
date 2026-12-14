@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isFeatureFlagEnabled } from "@/lib/ai/feature-flags";
-import { insertAiOutcome, type AiOutcomeKind } from "@/lib/ai/runs";
+import { insertAiOutcome } from "@/lib/ai/runs";
 import { createEntityId } from "@/lib/ids";
 import {
   isOfficeOrAbove,
@@ -212,23 +212,25 @@ export async function POST(request: Request) {
   let discarded = 0;
 
   if (action === "discard") {
-    for (const line of lines) {
-      discarded += 1;
-      if (aiRunId) {
-        await insertAiOutcome({
-          organizationId: orgId,
-          aiRunId,
-          outcome: "discarded",
-          reasonCode: "owner_discard",
-          original: line.original ?? {
+    discarded = lines.length;
+    // One outcome per run (insertAiOutcome dedupes).
+    if (aiRunId) {
+      await insertAiOutcome({
+        organizationId: orgId,
+        aiRunId,
+        outcome: "discarded",
+        reasonCode: "owner_discard",
+        original: {
+          lines: lines.map((line) => ({
+            draftKey: line.draftKey,
             name: line.name,
-            suggestedUnitCents: line.unitCents,
-          },
-          final: null,
-          diffSummary: { draftKey: line.draftKey },
-          decidedBy: user.id,
-        });
-      }
+            unitCents: line.unitCents,
+            original: line.original ?? null,
+          })),
+        },
+        final: null,
+        decidedBy: user.id,
+      });
     }
     return NextResponse.json({
       ok: true,
@@ -244,7 +246,6 @@ export async function POST(request: Request) {
   for (const line of lines) {
     const id = createEntityId("pbi");
     const wasEdited = lineEdited(line);
-    const outcome: AiOutcomeKind = wasEdited ? "edited" : "accepted";
 
     const rowBase = {
       id,
@@ -292,30 +293,29 @@ export async function POST(request: Request) {
     acceptedIds.push(id);
     if (wasEdited) edited += 1;
     else accepted += 1;
+  }
 
-    if (aiRunId) {
-      await insertAiOutcome({
-        organizationId: orgId,
-        aiRunId,
-        outcome,
-        reasonCode: wasEdited ? "owner_edit_before_accept" : "owner_accept",
-        original: line.original ?? null,
-        final: {
-          id,
-          name: line.name,
-          description: line.description,
-          category: line.category,
-          itemType: line.itemType,
-          unitCents: line.unitCents,
-          source: "ai_draft",
-        },
-        diffSummary: {
-          draftKey: line.draftKey,
-          price_changed: wasEdited,
-        },
-        decidedBy: user.id,
-      });
-    }
+  // One outcome for the whole accept (insertAiOutcome verifies org + dedupes).
+  if (aiRunId && acceptedIds.length) {
+    await insertAiOutcome({
+      organizationId: orgId,
+      aiRunId,
+      outcome: edited > 0 ? "edited" : "accepted",
+      reasonCode: edited > 0 ? "owner_edit_before_accept" : "owner_accept",
+      original: {
+        lines: lines.map((line) => line.original ?? null),
+      },
+      final: {
+        itemIds: acceptedIds,
+        accepted,
+        edited,
+      },
+      diffSummary: {
+        accepted,
+        edited,
+      },
+      decidedBy: user.id,
+    });
   }
 
   return NextResponse.json({
