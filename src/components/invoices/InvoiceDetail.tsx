@@ -19,6 +19,7 @@ import {
 import { deliverInvoiceSend } from "@/lib/invoice-send";
 import { workspaceRetryQuickBooksPush } from "@/lib/workspace/store";
 import {
+  appendInvoiceActivity,
   effectiveStatus,
   formatInvoiceDate,
   formatInvoiceNumber,
@@ -205,6 +206,23 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
     });
   }
 
+  function resumeReminders() {
+    startTransition(() => {
+      upsertInvoice(
+        appendInvoiceActivity(
+          {
+            ...currentInvoice,
+            remindersPausedAt: null,
+            remindersPausedReason: null,
+            updatedAt: new Date().toISOString(),
+          },
+          "Reminders resumed",
+        ),
+      );
+      flash("Reminders resumed — chase sweeps can propose again");
+    });
+  }
+
   const billToSite = customer
     ? (site ?? billingSite(customer.sites))
     : null;
@@ -220,6 +238,23 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
               Invoices
             </Link>
           </p>
+          {currentInvoice.remindersPausedAt ? (
+            <p className="field-hint" role="status">
+              Chase reminders paused
+              {currentInvoice.remindersPausedReason
+                ? ` — ${currentInvoice.remindersPausedReason}`
+                : ""}
+              .{" "}
+              <button
+                type="button"
+                className="btn btn-ghost btn-tiny"
+                disabled={isPending}
+                onClick={() => resumeReminders()}
+              >
+                Resume reminders
+              </button>
+            </p>
+          ) : null}
           <h1 className="page-title customer-title">
             {formatInvoiceNumber(invoice.number)}{" "}
             <span className={`status-badge status-invoice-${status}`}>

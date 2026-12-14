@@ -12,6 +12,7 @@ import {
   parseMembershipRole,
   type MembershipRole,
 } from "@/lib/permissions";
+import { replyToForNotify } from "@/lib/inbound/reply-to-for-notify";
 import { isResendKeyPresent } from "@/lib/resend/env";
 import { sendResendEmail } from "@/lib/resend/send";
 import { createClient } from "@/lib/supabase/server";
@@ -266,11 +267,18 @@ export async function POST(request: Request) {
             ? parsed.meta.orgName.trim()
             : null;
 
+  const replyTo = await replyToForNotify({
+    kind: parsed.kind,
+    entityId: parsed.entityId,
+    customerId: parsed.customerId,
+  });
+
   const result = await sendResendEmail({
     to: parsed.to,
     subject: parsed.subject,
     text: parsed.body,
     fromDisplayName,
+    replyTo: replyTo ?? undefined,
     tags: [
       { name: "kind", value: parsed.kind },
       { name: "channel", value: "email" },

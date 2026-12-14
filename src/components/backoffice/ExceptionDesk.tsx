@@ -8,6 +8,7 @@ import {
   confirmEnRouteNotifyProposal,
   confirmInvoiceFollowupProposal,
   confirmInvoiceReadyProposal,
+  confirmInvoiceReplyTriageProposal,
   catalogizeNeedsPricing,
   confirmPartsCatalogizeProposal,
   confirmPartsJobPickProposal,
@@ -39,6 +40,7 @@ import {
   type BackofficeProposalType,
   type ConfirmResult,
   type InvoiceFollowupPayload,
+  type InvoiceReplyTriagePayload,
   type PartsCatalogizePayload,
   type PartsTransferPayload,
   type QuoteLinesProposePayload,
@@ -107,6 +109,7 @@ const CONFIRMERS: Partial<
 > = {
   "invoice.ready_propose": confirmInvoiceReadyProposal,
   "invoice.followup_propose": confirmInvoiceFollowupProposal,
+  "invoice.reply_triage": confirmInvoiceReplyTriageProposal,
   "quote.followup_propose": confirmQuoteFollowupProposal,
   "quote.lines_propose": confirmQuoteLinesProposal,
   "quote.from_assessment_propose": confirmAssessmentQuoteProposal,
@@ -131,6 +134,8 @@ const CONFIRM_HINTS: Partial<Record<BackofficeProposalType, string>> = {
     "Create inventory SKU, price the quote line, and partner/PO stub (never vendor send)",
   "invoice.ready_propose": "Create a draft invoice — nothing is sent",
   "invoice.followup_propose": "Email the customer a past-due reminder",
+  "invoice.reply_triage":
+    "Apply the proposed next step (pause reminders only when that is the action) — never auto-replies",
   "invoice.underbill_flag":
     "Exception only — open the invoice and fix lines; no auto money write",
   "quote.followup_propose": "Email the customer a quote follow-up",
@@ -185,6 +190,12 @@ function entityHref(p: BackofficeProposal): string | null {
 }
 
 function followupPriority(p: BackofficeProposal): number {
+  if (p.type === "invoice.reply_triage") {
+    const payload = p.payload as Partial<InvoiceReplyTriagePayload>;
+    if (typeof payload.triagePriority === "number") return payload.triagePriority;
+    if (payload.classification === "paid_already") return 100;
+    return 50;
+  }
   if (p.type !== "invoice.followup_propose") return 0;
   const payload = p.payload as Partial<InvoiceFollowupPayload>;
   if (typeof payload.chasePriority === "number") return payload.chasePriority;
@@ -657,6 +668,21 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
         flash("Rejected — proposal closed.");
         return;
       }
+      if (p.type === "invoice.reply_triage") {
+        void fetch("/api/ai/invoice-reply-triage/decide", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            proposalId: p.id,
+            outcome: "discarded",
+            organizationId: p.orgId,
+            aiRunId: p.aiRunId ?? null,
+            classification: p.payload.classification,
+            proposedAction: p.payload.proposedAction,
+            decidedBy: "Office",
+          }),
+        }).catch(() => undefined);
+      }
       const result = await rejectBackofficeProposal(p.id);
       if (!result.ok) {
         flash(result.reason);
@@ -857,6 +883,46 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
                               sends it (or the fixed template if you skip).
                             </p>
                           )}
+                        </>
+                      );
+                    })()}
+                  </div>
+                ) : null}
+                {p.type === "invoice.reply_triage" ? (
+                  <div className="exception-reply-triage">
+                    {(() => {
+                      const payload =
+                        p.payload as Partial<InvoiceReplyTriagePayload>;
+                      const cls = payload.classification ?? "other";
+                      const action = payload.proposedAction ?? "acknowledge";
+                      return (
+                        <>
+                          <p className="field-hint">
+                            Class: <strong>{cls}</strong>
+                            {payload.claimedPaidDate
+                              ? ` · paid ${payload.claimedPaidDate}`
+                              : null}
+                            {payload.claimedMethod
+                              ? ` via ${payload.claimedMethod}`
+                              : null}
+                            {payload.promiseDate
+                              ? ` · promises ${payload.promiseDate}`
+                              : null}
+                            {" · "}
+                            next step: <strong>{action}</strong>
+                          </p>
+                          {typeof payload.summary === "string" &&
+                          payload.summary.trim() ? (
+                            <p className="exception-desk-reason">
+                              {payload.summary}
+                            </p>
+                          ) : null}
+                          {cls === "paid_already" ? (
+                            <p className="field-hint">
+                              Customer says paid — reminders keep going until
+                              you Confirm pause (never automatic).
+                            </p>
+                          ) : null}
                         </>
                       );
                     })()}

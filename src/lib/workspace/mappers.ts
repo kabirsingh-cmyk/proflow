@@ -670,6 +670,11 @@ export function invoiceFromRow(row: Row): Invoice {
         : null,
     qboPushError: typeof row.qbo_push_error === "string" ? row.qbo_push_error : null,
     qboInvoiceLink: typeof row.qbo_invoice_link === "string" ? row.qbo_invoice_link : null,
+    remindersPausedAt: iso(row.reminders_paused_at),
+    remindersPausedReason:
+      typeof row.reminders_paused_reason === "string"
+        ? row.reminders_paused_reason
+        : null,
   };
 }
 
@@ -719,6 +724,8 @@ export function invoiceToRow(invoice: Invoice, organizationId: string): Row {
     activity: invoice.activity,
     created_at: invoice.createdAt,
     updated_at: invoice.updatedAt,
+    reminders_paused_at: invoice.remindersPausedAt ?? null,
+    reminders_paused_reason: invoice.remindersPausedReason ?? null,
   };
 }
 

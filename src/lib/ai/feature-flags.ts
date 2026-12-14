@@ -6,7 +6,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 /** Flags that should stay usable before migration is applied locally. */
-const SOFT_OPEN_ON_RPC_FAIL = new Set(["ai_price_book_draft"]);
+const SOFT_OPEN_ON_RPC_FAIL = new Set([
+  "ai_price_book_draft",
+  "ai_invoice_reply_triage",
+]);
 
 export async function isFeatureFlagEnabled(
   sb: SupabaseClient,

@@ -24,6 +24,7 @@ export type BackofficeProposalType =
   | "invoice.ready_propose"
   | "invoice.followup_propose"
   | "invoice.underbill_flag"
+  | "invoice.reply_triage"
   | "expense.categorize_propose"
   | "expense.job_cost_gap_flag"
   | "timesheet.submit_propose";
@@ -205,6 +206,40 @@ export type InvoiceFollowupPayload = {
   chaseAiRunId?: string | null;
 };
 
+/**
+ * #14.2 inbound reply triage — classify customer email; Confirm may pause
+ * reminders. Never auto-pause (D9). Never auto-reply.
+ */
+export type InvoiceReplyTriagePayload = {
+  title: string;
+  invoiceId: string;
+  invoiceNumber: number;
+  customerId: string;
+  customerName: string;
+  inboundMessageId: string;
+  classification:
+    | "paid_already"
+    | "dispute_amount"
+    | "dispute_work"
+    | "asks_for_copy"
+    | "promise_to_pay"
+    | "other";
+  summary: string;
+  claimedPaidDate?: string | null;
+  claimedMethod?: string | null;
+  promiseDate?: string | null;
+  amountNote?: string | null;
+  proposedAction:
+    | "pause_reminders"
+    | "check_payment"
+    | "send_copy"
+    | "flag_call"
+    | "acknowledge";
+  triagePriority?: number;
+  subject?: string;
+  fromEmail?: string;
+};
+
 /** ETA slipped vs scheduled window — Confirm emails update (SMS waits Twilio). */
 export type EnRouteNotifyPayload = {
   title: string;
@@ -283,6 +318,7 @@ export const BACKOFFICE_PROPOSAL_TYPE_LABELS: Record<
   "invoice.ready_propose": "Ready to invoice",
   "invoice.followup_propose": "Invoice follow-up",
   "invoice.underbill_flag": "Underbill flag",
+  "invoice.reply_triage": "Invoice reply triage",
   "expense.categorize_propose": "Expense categorize",
   "expense.job_cost_gap_flag": "Job-cost gap",
   "timesheet.submit_propose": "Timesheet not submitted",

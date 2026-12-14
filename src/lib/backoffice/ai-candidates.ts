@@ -198,19 +198,20 @@ export async function loadAiCandidates(
   {
     const { data: invoices, error } = await sb
       .from("invoices")
-      .select("id, number, customer_id, due_date, status")
+      .select("id, number, customer_id, due_date, status, reminders_paused_at")
       .eq("organization_id", orgId)
       .in("status", ["sent", "overdue"])
       .lt("due_date", today)
       .not("id", "like", "qb-inv-%")
       .limit(40);
     if (error) throw error;
+    const chaseable = (invoices ?? []).filter((inv) => !inv.reminders_paused_at);
     const names = await customerNames(
       sb,
       orgId,
-      (invoices ?? []).map((i) => i.customer_id as string),
+      chaseable.map((i) => i.customer_id as string),
     );
-    for (const inv of invoices ?? []) {
+    for (const inv of chaseable) {
       const days = Math.max(1, daysBetween(inv.due_date as string, today));
       const stage = stageFor(days, [1, 7, 14, 30]);
       const customerName = names.get(inv.customer_id as string) ?? "Customer";

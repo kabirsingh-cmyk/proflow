@@ -12,6 +12,7 @@ import type {
 import { getCustomersSnapshot } from "@/lib/customers";
 import { flowEmitBackofficeProposal } from "@/lib/flow/emitters";
 import {
+  appendInvoiceActivity,
   createOrOpenInvoiceForJob,
   effectiveStatus,
   formatInvoiceNumber,
@@ -20,6 +21,7 @@ import {
   invoiceTotalCents,
   isoDateDiffDays,
   todayIsoDate,
+  upsertInvoice,
 } from "@/lib/invoices";
 import { emitNotify, type EmitNotifyResult } from "@/lib/notify/bus";
 import {
@@ -202,6 +204,13 @@ export function confirmInvoiceFollowupProposal(
             "Imported from QuickBooks — check it's still unpaid there; dismiss this instead",
         };
       }
+      if (invoice.remindersPausedAt) {
+        return {
+          ok: false,
+          reason:
+            "Reminders are paused on this invoice — resume from the invoice page or dismiss",
+        };
+      }
       const status = effectiveStatus(invoice);
       if (status !== "overdue") {
         return {
@@ -267,6 +276,117 @@ export function confirmInvoiceFollowupProposal(
         entityId: invoice.id,
         summary: `Confirmed: payment reminder for ${number} sent to ${to}`,
         message: `Reminder for ${number} ${sentVia(result)} to ${to}.`,
+      };
+    },
+  );
+}
+
+/**
+ * invoice.reply_triage → office confirms the proposed next step.
+ * pause_reminders sets reminders_paused_at (D9: never automatic).
+ * Other actions acknowledge only — never auto-reply / never auto-email.
+ */
+export function confirmInvoiceReplyTriageProposal(
+  proposalId: string,
+  opts?: { decidedBy?: string },
+): Promise<ConfirmResult> {
+  return claimAndWrite(
+    proposalId,
+    "invoice.reply_triage",
+    opts?.decidedBy,
+    async (proposal) => {
+      const invoiceId = str(proposal.payload.invoiceId);
+      const invoice = invoiceId
+        ? getInvoicesSnapshot().invoices.find((i) => i.id === invoiceId)
+        : null;
+      if (!invoice) return { ok: false, reason: "Invoice not found" };
+
+      const classification = str(proposal.payload.classification) || "other";
+      const proposedAction = str(proposal.payload.proposedAction) || "acknowledge";
+      const number = formatInvoiceNumber(invoice.number);
+      const decidedBy = opts?.decidedBy ?? "Office";
+
+      // Fire-and-forget outcome log (server uses service role).
+      void fetch("/api/ai/invoice-reply-triage/decide", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          proposalId: proposal.id,
+          outcome: "accepted",
+          organizationId: proposal.orgId,
+          aiRunId: proposal.aiRunId ?? null,
+          classification,
+          proposedAction,
+          decidedBy,
+        }),
+      }).catch(() => undefined);
+
+      if (proposedAction === "pause_reminders") {
+        const reasonParts = [
+          `Reply triage (${classification})`,
+          typeof proposal.payload.summary === "string"
+            ? proposal.payload.summary.trim()
+            : "",
+        ].filter(Boolean);
+        const paused = appendInvoiceActivity(
+          {
+            ...invoice,
+            remindersPausedAt: new Date().toISOString(),
+            remindersPausedReason: reasonParts.join(" — ").slice(0, 500),
+            updatedAt: new Date().toISOString(),
+          },
+          `Reminders paused — customer reply (${classification})`,
+        );
+        upsertInvoice(paused);
+        return {
+          ok: true,
+          entityType: "invoice",
+          entityId: invoice.id,
+          summary: `Paused reminders on ${number}`,
+          message: `Reminders paused on ${number}. Chase sweeps will skip it until you resume.`,
+        };
+      }
+
+      if (proposedAction === "resume_reminders") {
+        const resumed = appendInvoiceActivity(
+          {
+            ...invoice,
+            remindersPausedAt: null,
+            remindersPausedReason: null,
+            updatedAt: new Date().toISOString(),
+          },
+          "Reminders resumed",
+        );
+        upsertInvoice(resumed);
+        return {
+          ok: true,
+          entityType: "invoice",
+          entityId: invoice.id,
+          summary: `Resumed reminders on ${number}`,
+          message: `Reminders resumed on ${number}.`,
+        };
+      }
+
+      // acknowledge / send_copy / flag_call / check_payment — no money write, no email.
+      const noted = appendInvoiceActivity(
+        {
+          ...invoice,
+          updatedAt: new Date().toISOString(),
+        },
+        `Reply triage confirmed (${classification}) — ${proposedAction}`,
+      );
+      upsertInvoice(noted);
+      return {
+        ok: true,
+        entityType: "invoice",
+        entityId: invoice.id,
+        summary: `Noted reply on ${number}`,
+        message:
+          proposedAction === "send_copy"
+            ? `Noted — send ${number} copy yourself (nothing emailed).`
+            : proposedAction === "flag_call"
+              ? `Noted — call the customer about ${number} (reminders unchanged).`
+              : `Noted reply on ${number} (no auto-reply; reminders unchanged).`,
       };
     },
   );
