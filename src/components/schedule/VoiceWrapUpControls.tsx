@@ -9,6 +9,7 @@ import { VOICE_WRAPUP_MAX_AUDIO_SECONDS } from "@/lib/ai/voice-wrapup-constants"
 import type { VisitCharge } from "@/lib/schedule";
 import { createEntityId } from "@/lib/ids";
 import { parseMoneyInput } from "@/lib/invoices";
+import { recordAiOutcome } from "@/lib/ai/outcome-client";
 import { formatMoney } from "@/lib/schedule";
 
 export type VoiceWrapUpApply = {
@@ -283,6 +284,24 @@ export function VoiceWrapUpControls({
       visitNotes,
       charges: [...preview.charges, ...custom],
     });
+    recordAiOutcome({
+      aiRunId: preview.aiRunId,
+      // The only edits possible here are pricing not-in-book items.
+      outcome: custom.length ? "edited" : "accepted",
+      reasonCode: "voice_wrapup_apply",
+      original: {
+        charges: preview.charges.map((c) => ({ label: c.label, amountCents: c.amountCents })),
+        unmatched: preview.unmatched.map((u) => u.label),
+      },
+      final: {
+        charges: [...preview.charges, ...custom].map((c) => ({
+          label: c.label,
+          amountCents: c.amountCents,
+          fromBook: Boolean(c.priceBookItemId),
+        })),
+        notBilled: unbilled,
+      },
+    });
     setPreview(null);
     onFlash(
       unbilled.length
@@ -426,7 +445,14 @@ export function VoiceWrapUpControls({
             <button
               type="button"
               className="btn btn-ghost btn-tiny"
-              onClick={() => setPreview(null)}
+              onClick={() => {
+                recordAiOutcome({
+                  aiRunId: preview.aiRunId,
+                  outcome: "discarded",
+                  reasonCode: "voice_wrapup_discard",
+                });
+                setPreview(null);
+              }}
             >
               Discard
             </button>

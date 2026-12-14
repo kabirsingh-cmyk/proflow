@@ -64,6 +64,7 @@ import {
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
+import { recordAiOutcome } from "@/lib/ai/outcome-client";
 import { chasePriorityScore } from "@/lib/ai/invoice-chase-rank";
 import {
   getInvoicesSnapshot,
@@ -577,6 +578,13 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
       };
       const updated = await patchBackofficeProposal(p.id, {
         payload: nextPayload,
+        // F2: keep the AI's untouched draft so Confirm can log accepted vs edited.
+        aiRunId: p.aiRunId ?? json.aiRunId ?? null,
+        originalPayload: {
+          subjectDraft: json.subject,
+          messageDraft: json.body,
+          chaseAiRunId: json.aiRunId ?? null,
+        },
       });
       if (!updated) {
         flash("Could not save draft on proposal");
@@ -592,6 +600,54 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
     } finally {
       setBusyId(null);
     }
+  }
+
+  /** F2: accepted / edited / discarded for an AI-drafted chase. */
+  function logChaseOutcome(p: BackofficeProposal, action: "confirm" | "dismiss") {
+    const original = p.originalPayload ?? {};
+    const aiRunId =
+      typeof original.chaseAiRunId === "string"
+        ? original.chaseAiRunId
+        : typeof p.payload.chaseAiRunId === "string"
+          ? p.payload.chaseAiRunId
+          : null;
+    if (!aiRunId) return;
+    const draft = {
+      subject: typeof original.subjectDraft === "string" ? original.subjectDraft : "",
+      body: typeof original.messageDraft === "string" ? original.messageDraft : "",
+    };
+    if (action === "dismiss") {
+      recordAiOutcome({
+        aiRunId,
+        outcome: "discarded",
+        reasonCode: "chase_dismiss",
+        original: draft,
+      });
+      return;
+    }
+    const edit = chaseEdits[p.id];
+    const sent = {
+      subject:
+        edit?.subject.trim() ||
+        (typeof p.payload.subjectDraft === "string" ? p.payload.subjectDraft : ""),
+      body:
+        edit?.body.trim() ||
+        (typeof p.payload.messageDraft === "string" ? p.payload.messageDraft : ""),
+    };
+    const edited =
+      sent.subject.trim() !== draft.subject.trim() ||
+      sent.body.trim() !== draft.body.trim();
+    recordAiOutcome({
+      aiRunId,
+      outcome: edited ? "edited" : "accepted",
+      reasonCode: "chase_confirm",
+      original: draft,
+      final: sent,
+      diffSummary: {
+        subjectChanged: sent.subject.trim() !== draft.subject.trim(),
+        bodyChanged: sent.body.trim() !== draft.body.trim(),
+      },
+    });
   }
 
   async function saveChaseEdits(p: BackofficeProposal) {
@@ -650,6 +706,9 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
         return;
       }
       const result = await confirmer(p.id);
+      if (result.ok && p.type === "invoice.followup_propose") {
+        logChaseOutcome(p, "confirm");
+      }
       flash(result.ok ? `Confirmed — ${result.message}` : result.reason);
     } finally {
       setBusyId(null);
@@ -688,6 +747,7 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
         flash(result.reason);
         return;
       }
+      if (p.type === "invoice.followup_propose") logChaseOutcome(p, "dismiss");
       flash("Dismissed — the agent won't propose this again.");
     } finally {
       setBusyId(null);
