@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isOpenAiConfigured } from "@/lib/ai/env";
-import { openAiTranscribe } from "@/lib/ai/openai";
+import { loadOrgPriceBookItems } from "@/lib/ai/load-org-price-book";
+import { runAiTranscribe } from "@/lib/ai/transcribe";
 import {
   draftVoiceWrapup,
   VOICE_WRAPUP_MAX_AUDIO_SECONDS,
@@ -9,10 +10,6 @@ import {
   parseMembershipRole,
   type MembershipRole,
 } from "@/lib/permissions";
-import {
-  normalizePriceBookItem,
-  type PriceBookItem,
-} from "@/lib/price-book";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 
@@ -23,6 +20,7 @@ type JsonBody = {
   jobId?: unknown;
   transcript?: unknown;
   audioSeconds?: unknown;
+  /** Ignored — server loads price_book_items for the org (security). */
   priceBook?: unknown;
   jobContext?: unknown;
 };
@@ -50,16 +48,6 @@ function asJobContext(raw: unknown): {
         ? row.existingCustomerReportNotes
         : undefined,
   };
-}
-
-function parsePriceBook(raw: unknown): PriceBookItem[] {
-  if (!Array.isArray(raw)) return [];
-  const out: PriceBookItem[] = [];
-  for (const row of raw) {
-    const item = normalizePriceBookItem(row);
-    if (item && !item.archived) out.push(item);
-  }
-  return out;
 }
 
 async function resolveMembership(
@@ -109,7 +97,7 @@ async function resolveMembership(
 
 /**
  * Field + office: voice (or pasted transcript) → notes + price-book charge drafts.
- * Accepts multipart (audio + fields) or JSON (transcript only).
+ * Price book loaded server-side from `price_book_items`. Transcription logged to ai_runs.
  */
 export async function POST(request: Request) {
   if (!isOpenAiConfigured()) {
@@ -149,7 +137,6 @@ export async function POST(request: Request) {
   let jobId = "";
   let transcript = "";
   let audioSeconds: number | null = null;
-  let priceBook: PriceBookItem[] = [];
   let jobContext: ReturnType<typeof asJobContext> = null;
   let audioBlob: Blob | null = null;
   let audioFilename = "wrapup.webm";
@@ -164,14 +151,7 @@ export async function POST(request: Request) {
       const n = Number.parseFloat(secondsRaw);
       if (Number.isFinite(n)) audioSeconds = n;
     }
-    const bookRaw = String(form.get("priceBook") || "");
-    if (bookRaw) {
-      try {
-        priceBook = parsePriceBook(JSON.parse(bookRaw) as unknown);
-      } catch {
-        priceBook = [];
-      }
-    }
+    // Client-supplied priceBook intentionally ignored.
     const ctxRaw = String(form.get("jobContext") || "");
     if (ctxRaw) {
       try {
@@ -209,10 +189,12 @@ export async function POST(request: Request) {
     jobId = typeof body.jobId === "string" ? body.jobId.trim() : "";
     transcript =
       typeof body.transcript === "string" ? body.transcript.trim() : "";
-    if (typeof body.audioSeconds === "number" && Number.isFinite(body.audioSeconds)) {
+    if (
+      typeof body.audioSeconds === "number" &&
+      Number.isFinite(body.audioSeconds)
+    ) {
       audioSeconds = body.audioSeconds;
     }
-    priceBook = parsePriceBook(body.priceBook);
     jobContext = asJobContext(body.jobContext);
   }
 
@@ -249,8 +231,14 @@ export async function POST(request: Request) {
     );
   }
 
+  let transcribeAiRunId: string | null = null;
+
   if (audioBlob && !transcript) {
-    const transcribed = await openAiTranscribe({
+    const transcribed = await runAiTranscribe({
+      organizationId: membership.organizationId,
+      entityType: "job",
+      entityId: jobId,
+      createdBy: user.id,
       file: audioBlob,
       filename: audioFilename,
       audioSeconds,
@@ -261,11 +249,13 @@ export async function POST(request: Request) {
           ok: false,
           reason: transcribed.reason,
           error: transcribed.reason,
+          aiRunId: transcribed.aiRunId,
         },
         { status: 422 },
       );
     }
     transcript = transcribed.text;
+    transcribeAiRunId = transcribed.aiRunId;
     if (audioSeconds == null) {
       audioSeconds = transcribed.audioSeconds;
     }
@@ -282,11 +272,26 @@ export async function POST(request: Request) {
     );
   }
 
+  const bookLoad = await loadOrgPriceBookItems(
+    sb,
+    membership.organizationId,
+  );
+  if (!bookLoad.ok) {
+    return NextResponse.json(
+      {
+        ok: false,
+        reason: "price_book_load_failed",
+        error: bookLoad.reason,
+      },
+      { status: 500 },
+    );
+  }
+
   const drafted = await draftVoiceWrapup({
     organizationId: membership.organizationId,
     jobId,
     transcript,
-    priceBook,
+    priceBook: bookLoad.items,
     createdBy: user.id,
     jobContext,
     audioSeconds,
@@ -299,6 +304,7 @@ export async function POST(request: Request) {
         reason: drafted.reason,
         error: drafted.reason,
         aiRunId: drafted.aiRunId,
+        transcribeAiRunId,
       },
       { status: 422 },
     );
@@ -312,6 +318,7 @@ export async function POST(request: Request) {
     unmatched: drafted.unmatched,
     transcript: drafted.transcript,
     aiRunId: drafted.aiRunId,
+    transcribeAiRunId,
     model: drafted.model,
     audioSeconds: drafted.audioSeconds,
   });
