@@ -150,6 +150,10 @@ export async function notifyInvoiceDue(
   if (invoice.status === "draft" || invoice.status === "paid" || invoice.status === "void") {
     return null;
   }
+  // Manual pause (dispute / paid claim) — never chase while paused.
+  if (invoice.remindersPausedAt) {
+    return null;
+  }
 
   const customer = customerForInvoice(invoice);
   const channel = channelForCustomer(customer);
@@ -226,6 +230,7 @@ export async function scanInvoiceDue(
     if (invoice.status === "draft" || invoice.status === "paid" || invoice.status === "void") {
       return false;
     }
+    if (invoice.remindersPausedAt) return false;
     return invoice.dueDate <= date;
   });
 
