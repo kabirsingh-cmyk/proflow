@@ -20,8 +20,7 @@ type JsonBody = {
   jobId?: unknown;
   transcript?: unknown;
   audioSeconds?: unknown;
-  /** Ignored — server loads price_book_items for the org (security). */
-  priceBook?: unknown;
+  // Client price-book catalogs are ignored — server loads price_book_items.
   jobContext?: unknown;
 };
 

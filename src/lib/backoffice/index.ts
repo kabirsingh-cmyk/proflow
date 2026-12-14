@@ -22,10 +22,6 @@ export type {
 export { BACKOFFICE_PROPOSAL_TYPE_LABELS } from "@/lib/backoffice/types";
 
 export {
-  BACKOFFICE_CHANGE_EVENT,
-  BACKOFFICE_STORAGE_KEY,
-  countPendingExceptions,
-  createProposalId,
   ensureBackofficeHydrated,
   ensurePendingProposal,
   getBackofficeStoreMode,
@@ -41,38 +37,29 @@ export {
 
 export {
   confirmPartsTransferProposal,
-  listPendingPartsTransfers,
   rejectPartsTransferProposal,
   syncPartsTransferProposals,
-  transferFingerprint,
 } from "@/lib/backoffice/parts";
 
 export {
   confirmPartsPoHintProposal,
-  poHintFingerprint,
   syncPartsPoHintProposals,
 } from "@/lib/backoffice/parts-po-hint";
 
 export {
   confirmPartsJobPickProposal,
-  jobPickContentRevision,
-  jobPickFingerprint,
   syncPartsJobPickProposals,
 } from "@/lib/backoffice/parts-job-pick";
 
 export {
   confirmPartsReturnVisitUnlockProposal,
-  returnVisitUnlockFingerprint,
   syncPartsReturnVisitUnlockProposals,
 } from "@/lib/backoffice/parts-return-visit";
 
 export {
-  catalogizeContentRevision,
-  catalogizeFingerprint,
   catalogizeNeedsPricing,
   confirmPartsCatalogizeProposal,
   patchPartsCatalogizeProposal,
-  proposeSkuFromFreeText,
   syncPartsCatalogizeProposals,
   type CatalogizeConfirmResult,
 } from "@/lib/backoffice/parts-catalogize";
@@ -92,25 +79,18 @@ export {
   confirmQuoteLinesProposal,
   payloadNeedsPricing,
   priceQuoteLinesProposal,
-  quoteLinesContentRevision,
-  quoteLinesFingerprint,
   syncQuoteLinesProposals,
   type QuoteLinesConfirmResult,
 } from "@/lib/backoffice/quote-lines";
 
 export {
-  assessmentQuoteContentRevision,
-  assessmentQuoteFingerprint,
-  buildAssessmentQuoteAdds,
   confirmAssessmentQuoteProposal,
   syncAssessmentQuoteProposals,
   type AssessmentQuoteConfirmResult,
 } from "@/lib/backoffice/assessment-quote";
 
 export {
-  buildEnRouteLateCandidate,
   confirmEnRouteNotifyProposal,
-  enRouteNotifyFingerprint,
   syncEnRouteNotifyProposals,
   type EnRouteConfirmResult,
 } from "@/lib/backoffice/en-route";

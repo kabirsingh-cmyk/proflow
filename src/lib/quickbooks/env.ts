@@ -62,8 +62,3 @@ export function getQuickBooksCookieSecret(): string {
     "proflow-qb-demo-local-secret"
   );
 }
-
-/** True when live tokens would be sealed with the hard-coded demo secret. */
-export function usingDemoSealSecret(): boolean {
-  return !read("QUICKBOOKS_COOKIE_SECRET") && !read("INTUIT_CLIENT_SECRET");
-}

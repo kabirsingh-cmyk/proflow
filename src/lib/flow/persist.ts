@@ -152,8 +152,3 @@ export async function ensureFlowEventsHydrated(): Promise<void> {
 
   return hydratePromise;
 }
-
-export function resetFlowPersistStateForTests(): void {
-  hydratedFromRemote = false;
-  hydratePromise = null;
-}

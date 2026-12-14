@@ -20,8 +20,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 type Body = {
   organizationId?: unknown;
   quote?: unknown;
-  /** Ignored — server loads price_book_items for the org (security). */
-  priceBook?: unknown;
+  // Client price-book catalogs are ignored — server loads price_book_items.
   contextNote?: unknown;
 };
 

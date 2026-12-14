@@ -337,11 +337,6 @@ export function listPendingProposals(
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-/** Pending count for the global Exception desk badge (org-scoped). */
-export function countPendingExceptions(): number {
-  return listPendingProposals().length;
-}
-
 // --- writes ------------------------------------------------------------------
 
 export function createProposalId(): string {

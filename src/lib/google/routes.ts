@@ -333,10 +333,6 @@ export async function optimizeStops(
   }
 }
 
-export function isGoogleRoutesConfigured(): boolean {
-  return isGooglePlacesConfigured();
-}
-
 export type LiveEtaInput = {
   origin: { lat: number; lng: number };
   destination: {
