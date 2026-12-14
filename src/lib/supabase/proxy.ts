@@ -5,6 +5,8 @@ import { getSupabaseAnonKey, getSupabaseUrl } from "@/lib/supabase/env";
 const PUBLIC_PREFIXES = [
   "/login",
   "/signup",
+  "/forgot-password",
+  "/reset-password",
   "/auth",
   "/legal",
   "/api/integrations/quickbooks/callback",
@@ -73,7 +75,13 @@ export async function updateSession(request: NextRequest) {
     return copySessionCookies(NextResponse.redirect(redirectUrl));
   }
 
-  if (user && (pathname === "/login" || pathname === "/signup")) {
+  // Recovery session lands here after /auth/callback — do not bounce to home.
+  if (
+    user &&
+    (pathname === "/login" ||
+      pathname === "/signup" ||
+      pathname === "/forgot-password")
+  ) {
     const next = request.nextUrl.searchParams.get("next");
     const target =
       next && next.startsWith("/") && !next.startsWith("//")

@@ -14,6 +14,7 @@ import {
 } from "@/lib/auth/pending-signup";
 import { shouldEnterOnboardingAfterAuth } from "@/lib/onboarding";
 import { createClient } from "@/lib/supabase/client";
+import { resolveAuthRedirectOrigin } from "@/lib/supabase/origin";
 import { ensureWorkspace, resetWorkspace } from "@/lib/workspace/store";
 
 type Mode = "login" | "signup";
@@ -399,7 +400,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
         inviteToken ? null : workspaceCode.trim().toLowerCase() || null,
       );
       const next = safeNextPath();
-      const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
+      const origin = resolveAuthRedirectOrigin(window.location.origin);
+      const redirectTo = `${origin}/auth/callback?next=${encodeURIComponent(next)}`;
       const { error: oauthError } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
@@ -576,6 +578,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 required
               />
             </label>
+            {mode === "login" ? (
+              <p className="auth-forgot">
+                <Link href="/forgot-password">Forgot password?</Link>
+              </p>
+            ) : null}
             {error ? <p className="auth-error">{error}</p> : null}
             {info ? <p className="auth-info">{info}</p> : null}
             <button type="submit" className="btn-primary" disabled={busy}>
