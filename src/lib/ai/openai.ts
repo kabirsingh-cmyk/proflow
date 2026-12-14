@@ -8,9 +8,16 @@ export type OpenAiToolCall = {
   function: { name: string; arguments: string };
 };
 
+export type OpenAiContentPart =
+  | { type: "text"; text: string }
+  | {
+      type: "image_url";
+      image_url: { url: string; detail?: "low" | "high" | "auto" };
+    };
+
 export type OpenAiMessage = {
   role: "system" | "user" | "assistant" | "tool";
-  content: string | null;
+  content: string | OpenAiContentPart[] | null;
   tool_calls?: OpenAiToolCall[];
   tool_call_id?: string;
 };
@@ -24,6 +31,13 @@ export type OpenAiTool = {
   };
 };
 
+export type OpenAiJsonSchema = {
+  name: string;
+  description?: string;
+  schema: Record<string, unknown>;
+  strict?: boolean;
+};
+
 export type OpenAiChatResult =
   | {
       ok: true;
@@ -34,20 +48,26 @@ export type OpenAiChatResult =
   | { ok: false; reason: string; status?: number };
 
 /**
- * One OpenAI chat.completions turn with optional tools.
- * Server-only — requires OPENAI_API_KEY.
+ * One OpenAI chat.completions turn with optional tools / json_schema.
+ * Server-only — requires OPENAI_API_KEY. Prefer `runAi()` for logged calls.
  */
 export async function openAiChat(opts: {
   messages: OpenAiMessage[];
   tools?: OpenAiTool[];
-  toolChoice?: "auto" | "none" | { type: "function"; function: { name: string } };
+  toolChoice?:
+    | "auto"
+    | "none"
+    | { type: "function"; function: { name: string } };
   temperature?: number;
+  model?: string;
+  jsonSchema?: OpenAiJsonSchema;
+  timeoutMs?: number;
 }): Promise<OpenAiChatResult> {
   const key = getOpenAiApiKey();
   if (!key) {
     return { ok: false, reason: "openai_key_missing" };
   }
-  const model = getAiModel();
+  const model = opts.model?.trim() || getAiModel();
 
   const body: Record<string, unknown> = {
     model,
@@ -57,6 +77,17 @@ export async function openAiChat(opts: {
   if (opts.tools?.length) {
     body.tools = opts.tools;
     body.tool_choice = opts.toolChoice ?? "auto";
+  }
+  if (opts.jsonSchema) {
+    body.response_format = {
+      type: "json_schema",
+      json_schema: {
+        name: opts.jsonSchema.name,
+        description: opts.jsonSchema.description,
+        schema: opts.jsonSchema.schema,
+        strict: opts.jsonSchema.strict ?? true,
+      },
+    };
   }
 
   let res: Response;
@@ -68,7 +99,7 @@ export async function openAiChat(opts: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(45_000),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 45_000),
     });
   } catch (err) {
     return {
@@ -88,9 +119,7 @@ export async function openAiChat(opts: {
     return {
       ok: false,
       status: res.status,
-      reason:
-        json?.error?.message ||
-        `openai_http_${res.status}`,
+      reason: json?.error?.message || `openai_http_${res.status}`,
     };
   }
 
@@ -105,4 +134,29 @@ export async function openAiChat(opts: {
     model: json?.model || model,
     usage: json?.usage,
   };
+}
+
+/** Parse assistant JSON content; null if missing/invalid. */
+export function parseMessageJson(
+  message: OpenAiMessage,
+): Record<string, unknown> | null {
+  const raw =
+    typeof message.content === "string"
+      ? message.content
+      : Array.isArray(message.content)
+        ? message.content
+            .filter((p): p is { type: "text"; text: string } => p.type === "text")
+            .map((p) => p.text)
+            .join("\n")
+        : null;
+  if (!raw?.trim()) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return null;
+    }
+    return parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
 }
