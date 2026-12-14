@@ -324,7 +324,21 @@ export type QuickBooksImportedPayment = {
   amountCents: number;
   receivedOn: string;
   reference: string;
+  /** QBO Payment.Id. */
+  qboPaymentId: string;
+  /** Set when JobsFlow pushed this payment (its private note names the JobsFlow payment). */
+  jobsflowPaymentId: string | null;
 };
+
+/** First line of the private note on a payment JobsFlow pushed to QuickBooks. */
+export function jobsflowPaymentMarker(paymentId: string): string {
+  return `JobsFlow payment ${paymentId}`;
+}
+
+function jobsflowPaymentIdFromNote(note: string | undefined): string | null {
+  const match = /^JobsFlow payment (pay_[A-Za-z0-9]+)$/.exec(note?.split("\n")[0]?.trim() ?? "");
+  return match ? match[1] : null;
+}
 
 type QbPaymentLine = {
   Amount?: number;
@@ -335,6 +349,7 @@ type QbPayment = {
   Id?: string;
   TxnDate?: string;
   PaymentRefNum?: string;
+  PrivateNote?: string;
   PaymentMethodRef?: { value?: string; name?: string };
   CreditCardPayment?: unknown;
   Line?: QbPaymentLine[];
@@ -401,6 +416,8 @@ export function mapQbPayments(
       amountCents: cents,
       receivedOn,
       reference: payment.PaymentRefNum?.trim() ?? "",
+      qboPaymentId: qbId,
+      jobsflowPaymentId: jobsflowPaymentIdFromNote(payment.PrivateNote),
     }));
 }
 

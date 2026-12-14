@@ -1583,7 +1583,42 @@ async function runPaymentRpc(
     putInvoiceInState(invoice);
   }
   await reloadInvoicePayments(invoice.id);
+  // QuickBooks: send it now (not awaited — the office isn't kept waiting on
+  // QuickBooks), then show the result. The scheduled sync is the backstop.
+  void sendInvoicePaymentsToQuickBooks(invoice.id);
   return { ok: true, invoice };
+}
+
+async function sendInvoicePaymentsToQuickBooks(
+  invoiceId: string,
+  retryPaymentId?: string,
+): Promise<{ ok: boolean; message: string }> {
+  type Reply = { ok?: boolean; error?: string; skipped?: string };
+  let result = null as Reply | null;
+  try {
+    const response = await fetch(
+      `/api/invoices/${encodeURIComponent(invoiceId)}/payments/quickbooks`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(retryPaymentId ? { retryPaymentId } : {}),
+      },
+    );
+    result = (await response.json()) as Reply;
+  } catch {
+    // Offline: it stays queued and the scheduled sync sends it.
+  }
+  if (result?.skipped !== "nothing_queued") await reloadInvoicePayments(invoiceId);
+  if (!result) return { ok: false, message: "Couldn't reach the server — try again" };
+  return { ok: result.ok === true, message: result.error ?? "" };
+}
+
+/** Retry a payment QuickBooks refused. */
+export async function workspaceRetryPaymentQuickBooksPush(
+  invoiceId: string,
+  paymentId: string,
+): Promise<{ ok: boolean; message: string }> {
+  return sendInvoicePaymentsToQuickBooks(invoiceId, paymentId);
 }
 
 /**

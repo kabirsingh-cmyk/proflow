@@ -24,8 +24,25 @@ import {
   subscribeWorkspace,
   workspaceDeletePayment,
   workspaceRecordPayment,
+  workspaceRetryPaymentQuickBooksPush,
   workspaceUpdatePayment,
 } from "@/lib/workspace/store";
+
+/** Where a JobsFlow payment stands with QuickBooks, for the payments list. */
+function quickBooksStatus(payment: InvoicePayment): string | null {
+  if (payment.source === "quickbooks") return "from QuickBooks";
+  switch (payment.qboPushState) {
+    case "synced":
+      return "in QuickBooks";
+    case "pending":
+    case "pushing":
+      return payment.qboPushError ?? "sending to QuickBooks…";
+    case "failed":
+      return payment.qboPushError ?? "couldn't send to QuickBooks";
+    default:
+      return null;
+  }
+}
 
 /** Invoices the office can take payments on (QuickBooks imports are paid in QBO). */
 export function canRecordPayment(invoice: Invoice): boolean {
@@ -240,10 +257,32 @@ export function InvoicePaymentsPanel({
                 <span>
                   Received {formatInvoiceDate(payment.receivedOn)}
                   {payment.receivedOn > todayIsoDate() ? " (future date)" : ""}
-                  {payment.source === "quickbooks" ? " · from QuickBooks" : ""}
+                  {quickBooksStatus(payment) ? ` · ${quickBooksStatus(payment)}` : ""}
                 </span>
                 {payment.source === "quickbooks" ? null : (
                   <span className="hero-actions">
+                    {payment.qboPushState === "failed" ? (
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        disabled={busyId != null}
+                        onClick={() => {
+                          setBusyId(payment.id);
+                          void workspaceRetryPaymentQuickBooksPush(invoice.id, payment.id).then(
+                            (result) => {
+                              setBusyId(null);
+                              onFlash(
+                                result.ok
+                                  ? "Sent to QuickBooks again"
+                                  : result.message || "Couldn't send to QuickBooks",
+                              );
+                            },
+                          );
+                        }}
+                      >
+                        {busyId === payment.id ? "Sending…" : "Retry"}
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className="btn btn-ghost"

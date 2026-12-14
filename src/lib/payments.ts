@@ -17,6 +17,13 @@ export type InvoicePayment = {
   /** Check number, ACH trace, card last-4… free text, may be empty. */
   reference: string;
   source: InvoicePaymentSource;
+  /**
+   * JobsFlow payments on an invoice that's in QuickBooks: null = not going
+   * there, pending/pushing = on its way, synced = in QuickBooks,
+   * failed = QuickBooks refused it (qboPushError says why).
+   */
+  qboPushState: "pending" | "pushing" | "synced" | "failed" | null;
+  qboPushError: string | null;
   createdAt: string;
   updatedAt: string;
 };
