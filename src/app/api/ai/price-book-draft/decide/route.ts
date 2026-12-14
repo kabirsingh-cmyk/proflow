@@ -100,6 +100,12 @@ function lineEdited(line: DecisionLine): boolean {
   return false;
 }
 
+function draftKeyFromDiffSummary(raw: unknown): string | null {
+  if (!raw || typeof raw !== "object") return null;
+  const key = (raw as Record<string, unknown>).draftKey;
+  return typeof key === "string" && key.trim() ? key.trim() : null;
+}
+
 /**
  * Office+: accept (persist) or discard draft lines from a price_book_draft run.
  * Writes are org-scoped server-side — client catalog is not trusted as SoT.
@@ -207,13 +213,16 @@ export async function POST(request: Request) {
   const orgId = pick.organization_id;
   const now = new Date().toISOString();
   const acceptedIds: string[] = [];
+  const doneDraftKeys: string[] = [];
   let accepted = 0;
   let edited = 0;
   let discarded = 0;
+  let skippedDup = 0;
 
   if (action === "discard") {
     for (const line of lines) {
       discarded += 1;
+      doneDraftKeys.push(line.draftKey);
       if (aiRunId) {
         await insertAiOutcome({
           organizationId: orgId,
@@ -237,11 +246,53 @@ export async function POST(request: Request) {
       edited: 0,
       discarded,
       itemIds: [],
+      doneDraftKeys,
     });
+  }
+
+  // Reject blank / $0 before any inserts.
+  const zeroPriced = lines.filter((line) => line.unitCents <= 0);
+  if (zeroPriced.length) {
+    return NextResponse.json(
+      {
+        ok: false,
+        reason: "zero_price",
+        error: `Reject blank/$0 prices — fix ${zeroPriced.length} line${
+          zeroPriced.length === 1 ? "" : "s"
+        } before accepting`,
+        accepted: 0,
+        edited: 0,
+        discarded: 0,
+        itemIds: [],
+        doneDraftKeys: [],
+      },
+      { status: 400 },
+    );
+  }
+
+  // Idempotent retry: draftKeys already accepted/edited for this run.
+  const alreadyDone = new Set<string>();
+  if (aiRunId) {
+    const { data: priorOutcomes } = await sb
+      .from("ai_outcomes")
+      .select("outcome, diff_summary")
+      .eq("organization_id", orgId)
+      .eq("ai_run_id", aiRunId)
+      .in("outcome", ["accepted", "edited"]);
+    for (const row of priorOutcomes ?? []) {
+      const key = draftKeyFromDiffSummary(row.diff_summary);
+      if (key) alreadyDone.add(key);
+    }
   }
 
   // Accept path: insert org-scoped rows. Never trust client ids for org.
   for (const line of lines) {
+    if (alreadyDone.has(line.draftKey)) {
+      skippedDup += 1;
+      doneDraftKeys.push(line.draftKey);
+      continue;
+    }
+
     const id = createEntityId("pbi");
     const wasEdited = lineEdited(line);
     const outcome: AiOutcomeKind = wasEdited ? "edited" : "accepted";
@@ -283,13 +334,17 @@ export async function POST(request: Request) {
           accepted,
           edited,
           discarded,
+          skippedDup,
           itemIds: acceptedIds,
+          doneDraftKeys,
         },
         { status: 500 },
       );
     }
 
     acceptedIds.push(id);
+    doneDraftKeys.push(line.draftKey);
+    alreadyDone.add(line.draftKey);
     if (wasEdited) edited += 1;
     else accepted += 1;
 
@@ -324,6 +379,8 @@ export async function POST(request: Request) {
     accepted,
     edited,
     discarded: 0,
+    skippedDup,
     itemIds: acceptedIds,
+    doneDraftKeys,
   });
 }

@@ -9684,6 +9684,11 @@ a.auth-link-btn {
   padding-bottom: 0.35rem;
 }
 
+.cold-start-estimate-chip.is-warn {
+  color: var(--amber, #b45309);
+  font-weight: 650;
+}
+
 .cold-start-why {
   margin: 0;
 }
