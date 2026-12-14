@@ -12,13 +12,13 @@ import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+/** OpenAI vision accepts these only — HEIC/HEIF rejected (iPhone must convert). */
 const ALLOWED_MIME = new Set([
   "image/jpeg",
   "image/jpg",
   "image/png",
   "image/webp",
-  "image/heic",
-  "image/heif",
+  "image/gif",
 ]);
 
 type JsonBody = {
@@ -122,7 +122,6 @@ export async function POST(request: Request) {
   let customerId = "";
   let imageDataUrl = "";
   let mimeType = "image/jpeg";
-  let imageBytes: ArrayBuffer | Uint8Array | null = null;
   let filename = "plate.jpg";
 
   if (contentType.includes("multipart/form-data")) {
@@ -142,23 +141,39 @@ export async function POST(request: Request) {
           { status: 400 },
         );
       }
+      if (file instanceof File && file.name) filename = file.name;
       mimeType =
         (file.type || "image/jpeg").toLowerCase() === "image/jpg"
           ? "image/jpeg"
           : (file.type || "image/jpeg").toLowerCase();
-      if (!ALLOWED_MIME.has(mimeType) && !mimeType.startsWith("image/")) {
+      if (
+        mimeType === "image/heic" ||
+        mimeType === "image/heif" ||
+        /\.heic$/i.test(filename) ||
+        /\.heif$/i.test(filename)
+      ) {
         return NextResponse.json(
           {
             ok: false,
             reason: "unsupported_type",
-            error: "Use a JPEG, PNG, or WebP photo",
+            error:
+              "HEIC/HEIF is not supported for plate reads. Use JPEG, PNG, WebP, or GIF.",
           },
           { status: 400 },
         );
       }
-      imageBytes = await file.arrayBuffer();
-      if (file instanceof File && file.name) filename = file.name;
-      imageDataUrl = toDataUrl(imageBytes, mimeType);
+      if (!ALLOWED_MIME.has(mimeType)) {
+        return NextResponse.json(
+          {
+            ok: false,
+            reason: "unsupported_type",
+            error: "Use a JPEG, PNG, WebP, or GIF photo",
+          },
+          { status: 400 },
+        );
+      }
+      const bytes = await file.arrayBuffer();
+      imageDataUrl = toDataUrl(bytes, mimeType);
     }
   } else {
     let body: JsonBody = {};
@@ -180,6 +195,23 @@ export async function POST(request: Request) {
         ? body.mimeType.trim().toLowerCase()
         : "image/jpeg";
     if (mimeType === "image/jpg") mimeType = "image/jpeg";
+    if (
+      mimeType === "image/heic" ||
+      mimeType === "image/heif" ||
+      !ALLOWED_MIME.has(mimeType)
+    ) {
+      return NextResponse.json(
+        {
+          ok: false,
+          reason: "unsupported_type",
+          error:
+            mimeType === "image/heic" || mimeType === "image/heif"
+              ? "HEIC/HEIF is not supported for plate reads. Use JPEG, PNG, WebP, or GIF."
+              : "Use a JPEG, PNG, WebP, or GIF photo",
+        },
+        { status: 400 },
+      );
+    }
     if (!b64) {
       return NextResponse.json(
         {
@@ -201,7 +233,6 @@ export async function POST(request: Request) {
       );
     }
     imageDataUrl = `data:${mimeType};base64,${b64}`;
-    imageBytes = Uint8Array.from(Buffer.from(b64, "base64"));
   }
 
   if (!imageDataUrl) {
@@ -227,32 +258,8 @@ export async function POST(request: Request) {
     );
   }
 
-  // Persist plate under visit-photos/{org}/equipment/… for source_photo_path.
-  let sourcePhotoPath: string | null = null;
-  if (imageBytes) {
-    const ext =
-      filename.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") ||
-      (mimeType.includes("png")
-        ? "png"
-        : mimeType.includes("webp")
-          ? "webp"
-          : "jpg");
-    const id = `plate-${Date.now().toString(36)}`;
-    const path = `${membership.organizationId}/equipment/${customerId || "unknown"}/${id}.${ext}`;
-    const { error: upErr } = await sb.storage
-      .from("visit-photos")
-      .upload(path, imageBytes, {
-        upsert: true,
-        contentType: mimeType || "image/jpeg",
-      });
-    if (upErr) {
-      // Soft-fail storage — still return the vision draft.
-      console.error("[data-plate] storage upload failed", upErr.message);
-    } else {
-      sourcePhotoPath = path;
-    }
-  }
-
+  // Propose only — do not upload to visit-photos here (orphans on cancel).
+  // Client uploads on Confirm via uploadEquipmentPlatePhoto.
   const drafted = await draftDataPlate({
     organizationId: membership.organizationId,
     imageDataUrl,
@@ -271,7 +278,7 @@ export async function POST(request: Request) {
             ? "Could not read manufacturer, model, or serial from this photo"
             : drafted.reason,
         aiRunId: drafted.aiRunId,
-        sourcePhotoPath,
+        sourcePhotoPath: null,
       },
       { status: 422 },
     );
@@ -282,7 +289,7 @@ export async function POST(request: Request) {
     proposal: drafted.proposal,
     aiRunId: drafted.aiRunId,
     model: drafted.model,
-    sourcePhotoPath,
+    sourcePhotoPath: null,
     promptVersion: DATA_PLATE_PROMPT_VERSION,
   });
 }
