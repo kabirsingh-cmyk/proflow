@@ -221,6 +221,17 @@ export function confirmInvoiceFollowupProposal(
         1,
         isoDateDiffDays(invoice.dueDate, todayIsoDate(timeZone)),
       );
+      const draftSubject =
+        typeof proposal.payload.subjectDraft === "string"
+          ? proposal.payload.subjectDraft.trim()
+          : "";
+      const draftBody =
+        typeof proposal.payload.messageDraft === "string"
+          ? proposal.payload.messageDraft.trim()
+          : "";
+      const useDraft = Boolean(draftSubject && draftBody);
+      const subject = useDraft ? draftSubject : rendered.subject;
+      const body = useDraft ? draftBody : rendered.body;
       const fields = {
         customerFirstName: customer?.firstName?.trim() || undefined,
         businessName: getSettingsSnapshot().businessName?.trim() || undefined,
@@ -229,13 +240,16 @@ export function confirmInvoiceFollowupProposal(
         balanceCents: invoiceBalanceCents(invoice),
         dueDate: invoice.dueDate,
         daysPastDue,
+        ...(useDraft
+          ? { customSubject: draftSubject, customBody: draftBody }
+          : {}),
       };
       const result = await emitNotify({
         kind: "invoice_followup",
         channel: "email",
         to,
-        subject: rendered.subject,
-        body: rendered.body,
+        subject,
+        body,
         fields,
         entityId: invoice.id,
         customerId: invoice.customerId,

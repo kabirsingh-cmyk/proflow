@@ -14,6 +14,9 @@ const MAX = {
   url: 2000,
   memo: 2000,
   message: 2000,
+  /** Office-confirmed AI chase copy (plain text). */
+  chaseSubject: 180,
+  chaseBody: 4000,
   invoiceNumber: 64,
   quoteNumber: 64,
   title: 200,
@@ -191,6 +194,12 @@ export type InvoiceFollowupFields = {
   balanceCents?: number;
   dueDate: string;
   daysPastDue: number;
+  /**
+   * Optional office-confirmed chase copy (#14.1). When both are set, they
+   * replace the fixed stage template. Plain text only.
+   */
+  customSubject?: string;
+  customBody?: string;
 };
 
 export type QuoteSentFields = {
@@ -407,6 +416,11 @@ function renderInvoiceSentEmail(fields: InvoiceSentFields): RenderedEmail {
 }
 
 function renderInvoiceFollowupEmail(fields: InvoiceFollowupFields): RenderedEmail {
+  const customSubject = fields.customSubject?.trim();
+  const customBody = fields.customBody?.trim();
+  if (customSubject && customBody) {
+    return { subject: customSubject, body: customBody };
+  }
   const who = shopName(fields.businessName);
   const first = fields.customerFirstName?.trim() || "there";
   const total = amountText(fields.totalCents, fields.balanceCents);
@@ -659,7 +673,22 @@ function parseInvoiceFollowup(
     integer: true,
   });
   if (isError(daysPastDue)) return daysPastDue;
-  return { ...base, daysPastDue };
+  const customSubject = asOptionalString(raw.customSubject, MAX.chaseSubject);
+  const customBody = asOptionalString(raw.customBody, MAX.chaseBody);
+  if (
+    (customSubject && !customBody) ||
+    (!customSubject && customBody)
+  ) {
+    return { error: "customSubject and customBody must both be set" };
+  }
+  if (customBody && /<\/?[a-z][\s\S]*>/i.test(customBody)) {
+    return { error: "customBody must be plain text" };
+  }
+  return {
+    ...base,
+    daysPastDue,
+    ...(customSubject && customBody ? { customSubject, customBody } : {}),
+  };
 }
 
 function parseQuoteSent(raw: Record<string, unknown>): QuoteSentFields | { error: string } {

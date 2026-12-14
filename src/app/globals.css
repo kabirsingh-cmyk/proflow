@@ -6108,6 +6108,13 @@ textarea.field-control {
   border-top: 1px solid var(--line);
 }
 
+.exception-chase-draft {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+  width: min(100%, 28rem);
+}
+
 .visit-complete-head {
   display: flex;
   align-items: center;

@@ -233,6 +233,9 @@ export async function loadAiCandidates(
           dueDate: inv.due_date,
           daysOverdue: days,
           stage,
+          chasePriority:
+            days * 2 +
+            (stage >= 30 ? 40 : stage >= 14 ? 25 : stage >= 7 ? 12 : 5),
         },
         summary: `overdue invoice ${inv.id}: ${number} / ${customerName} / ${days}d`,
       });

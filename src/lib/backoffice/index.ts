@@ -5,6 +5,7 @@ export type {
   BackofficeProposalType,
   BackofficeSkill,
   EnRouteNotifyPayload,
+  InvoiceFollowupPayload,
   PartsCatalogizeOrderMode,
   PartsCatalogizePayload,
   PartsJobPickLine,

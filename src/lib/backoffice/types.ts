@@ -185,6 +185,26 @@ export type QuoteLinesProposePayload = {
   updates: QuoteLinesUpdate[];
 };
 
+/** Past-due invoice chase — Confirm emails reminder (optional AI draft). */
+export type InvoiceFollowupPayload = {
+  title: string;
+  invoiceId: string;
+  invoiceNumber: number;
+  customerId: string;
+  customerName: string;
+  dueDate: string;
+  daysOverdue: number;
+  stage: number;
+  totalCents?: number;
+  /** Rules rank — higher = chase first (#14.1). */
+  chasePriority?: number;
+  /** LLM / edited subject + body; Confirm sends these when both set. */
+  subjectDraft?: string;
+  messageDraft?: string;
+  chaseTone?: "friendly" | "firm" | "final";
+  chaseAiRunId?: string | null;
+};
+
 /** ETA slipped vs scheduled window — Confirm emails update (SMS waits Twilio). */
 export type EnRouteNotifyPayload = {
   title: string;

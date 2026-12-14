@@ -35,4 +35,10 @@ export {
   type VoiceWrapupResult,
 } from "@/lib/ai/voice-wrapup";
 export { VOICE_WRAPUP_MAX_AUDIO_SECONDS } from "@/lib/ai/voice-wrapup-constants";
+export {
+  draftInvoiceChase,
+  INVOICE_CHASE_PROMPT_VERSION,
+  type InvoiceChaseResult,
+} from "@/lib/ai/invoice-chase";
+export { chasePriorityScore } from "@/lib/ai/invoice-chase-rank";
 export { openAiTranscribe } from "@/lib/ai/openai";
