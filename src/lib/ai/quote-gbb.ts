@@ -6,6 +6,8 @@ import { runAi } from "@/lib/ai/run";
 import {
   createServiceId,
   emptyService,
+  serviceSubtotalCents,
+  QUOTE_TIER_LABELS,
   type Quote,
   type QuoteService,
   type QuoteTier,
@@ -27,10 +29,54 @@ export type GbbDraftResult =
       ok: true;
       services: QuoteService[];
       unmatched: Array<{ tier: QuoteTier; label: string }>;
+      /** Tiers left out because they didn't cost more than the one below. */
+      droppedTiers: Array<{ tier: QuoteTier; reason: string }>;
       aiRunId: string | null;
       model: string;
     }
   | { ok: false; reason: string; aiRunId: string | null };
+
+/**
+ * Each tier must cost more than the one below it. Walk Good → Better → Best
+ * and leave out any tier that doesn't (usually the model filled Best with
+ * leftovers because the replace/premium item isn't in the price book).
+ */
+export function keepRisingTiers(
+  tiered: QuoteService[],
+  unmatched: Array<{ tier: QuoteTier; label: string }>,
+): {
+  services: QuoteService[];
+  droppedTiers: Array<{ tier: QuoteTier; reason: string }>;
+} {
+  const kept = new Set<QuoteTier>();
+  const droppedTiers: Array<{ tier: QuoteTier; reason: string }> = [];
+  let floorCents = -1;
+  let floorTier: QuoteTier | null = null;
+  for (const tier of QUOTE_TIERS) {
+    const lines = tiered.filter((line) => line.tier === tier);
+    if (!lines.length) continue;
+    const cents = lines.reduce((sum, line) => sum + serviceSubtotalCents(line), 0);
+    if (cents > floorCents) {
+      kept.add(tier);
+      floorCents = cents;
+      floorTier = tier;
+      continue;
+    }
+    const missing = unmatched
+      .filter((row) => row.tier === tier)
+      .map((row) => row.label);
+    droppedTiers.push({
+      tier,
+      reason: missing.length
+        ? `${missing.join(", ")} not in your price book`
+        : `not priced above ${QUOTE_TIER_LABELS[floorTier!]}`,
+    });
+  }
+  return {
+    services: tiered.filter((line) => line.tier != null && kept.has(line.tier)),
+    droppedTiers,
+  };
+}
 
 const GBB_SCHEMA = {
   type: "object",
@@ -247,10 +293,13 @@ export async function draftQuoteGbb(opts: {
     };
   }
 
+  const rising = keepRisingTiers(tiered, unmatched);
+
   return {
     ok: true,
-    services: [...shared, ...tiered],
+    services: [...shared, ...rising.services],
     unmatched,
+    droppedTiers: rising.droppedTiers,
     aiRunId: run.aiRunId,
     model: run.model,
   };

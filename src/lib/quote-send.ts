@@ -6,6 +6,7 @@ import { renderQuoteSent } from "@/lib/notify/templates";
 import { portalDeepLink } from "@/lib/portal-invite";
 import {
   formatQuoteNumber,
+  quoteHasTiers,
   quoteOptionalServices,
   quoteTotalCents,
   markQuoteSent,
@@ -117,6 +118,7 @@ async function sendQuote(input: {
     quoteNumber: formatQuoteNumber(quote.number),
     title: quote.title.trim() || "your project",
     totalCents: quoteTotalCents(quote, "required"),
+    totalIsFrom: quoteHasTiers(quote),
     depositCents: quote.depositCents > 0 ? quote.depositCents : undefined,
     hasOptionals: quoteOptionalServices(quote).length > 0,
     customerMessage: quote.customerMessage?.trim() || undefined,

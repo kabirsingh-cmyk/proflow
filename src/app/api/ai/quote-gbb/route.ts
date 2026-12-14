@@ -227,6 +227,7 @@ export async function POST(request: Request) {
     ok: true,
     services: drafted.services,
     unmatched: drafted.unmatched,
+    droppedTiers: drafted.droppedTiers,
     aiRunId: drafted.aiRunId,
     model: drafted.model,
   });

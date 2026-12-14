@@ -10,6 +10,7 @@ import {
 } from "@/lib/invoices";
 import {
   formatQuoteNumber,
+  quoteHasTiers,
   quoteOptionalServices,
   quoteTotalCents,
   type Quote,
@@ -243,7 +244,7 @@ export function renderQuoteSent(
   const number = formatQuoteNumber(quote.number);
   const title = quote.title.trim() || "your project";
   // Base price: optional lines are the customer's pick in the portal.
-  const total = formatMoney(quoteTotalCents(quote, "required"));
+  const total = `${quoteHasTiers(quote) ? "from " : ""}${formatMoney(quoteTotalCents(quote, "required"))}`;
   const hasOptionals = quoteOptionalServices(quote).length > 0;
   const deposit =
     quote.depositCents > 0
@@ -285,7 +286,7 @@ export function renderQuoteFollowup(
   const timeZone = settingsTimeZone();
   const number = formatQuoteNumber(quote.number);
   const title = quote.title.trim() || "your project";
-  const total = formatMoney(quoteTotalCents(quote, "required"));
+  const total = `${quoteHasTiers(quote) ? "from " : ""}${formatMoney(quoteTotalCents(quote, "required"))}`;
   const sentOn = quote.sentAt ? isoDateIn(quote.sentAt, timeZone) : null;
   const lapsed =
     quote.validUntil && quote.validUntil < todayIsoDate(timeZone)
