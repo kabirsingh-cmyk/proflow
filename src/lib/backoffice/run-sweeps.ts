@@ -93,9 +93,9 @@ export async function runOrgSweeps(
       skill: meta.skill,
       candidates: mapped,
       createCandidates: mapped,
-      // Never expire when candidate reads were truncated (>lim) or AI match
-      // coverage was incomplete — otherwise live cards vanish at scale (#26).
-      complete: loaded.complete,
+      // Skip expiry only for types that were truncated / unscanned (#26/#32).
+      // One incomplete type must not freeze the rest of the org desk.
+      complete: !loaded.incompleteTypes.has(meta.type),
       sourceFlowEventId: opts?.sourceFlowEventId ?? null,
       log: opts?.log,
     });

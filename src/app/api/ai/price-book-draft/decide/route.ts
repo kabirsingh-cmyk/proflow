@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { isFeatureFlagEnabled } from "@/lib/ai/feature-flags";
-import { insertAiOutcome, type AiOutcomeKind } from "@/lib/ai/runs";
+import {
+  assertAiRunInOrg,
+  insertAiOutcome,
+  type AiOutcomeKind,
+} from "@/lib/ai/runs";
 import { createEntityId } from "@/lib/ids";
 import {
   isOfficeOrAbove,
@@ -141,7 +145,7 @@ export async function POST(request: Request) {
 
   const requestedOrg =
     typeof body.organizationId === "string" ? body.organizationId.trim() : "";
-  const aiRunId =
+  const clientAiRunId =
     typeof body.aiRunId === "string" && body.aiRunId.trim()
       ? body.aiRunId.trim()
       : null;
@@ -211,6 +215,11 @@ export async function POST(request: Request) {
   }
 
   const orgId = pick.organization_id;
+  // #24: never trust client aiRunId alone — must belong to this org.
+  const aiRunId = await assertAiRunInOrg({
+    organizationId: orgId,
+    aiRunId: clientAiRunId,
+  });
   const now = new Date().toISOString();
   const acceptedIds: string[] = [];
   const doneDraftKeys: string[] = [];

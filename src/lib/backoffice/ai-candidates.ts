@@ -50,11 +50,11 @@ export type LoadAiCandidatesOpts = {
 export type LoadAiCandidatesResult = {
   candidates: AiCandidate[];
   /**
-   * False when any capped read hit its limit (or AI match budget left lines
-   * unscanned). Callers must pass complete:false into reconcile so truncated
-   * candidate sets do not expire live Exception cards (bugs #20/#26).
+   * Proposal types whose candidate reads were truncated or whose AI match
+   * coverage was incomplete. Only these skip expiry in reconcile (#20/#26/#32)
+   * — incompleteness for one type must not block org-wide expiry of others.
    */
-  complete: boolean;
+  incompleteTypes: ReadonlySet<BackofficeProposalType>;
 };
 
 function wantsType(
@@ -166,10 +166,14 @@ export async function loadAiCandidates(
   const limS = sweep ? 1000 : 40;
   const limM = sweep ? 1000 : 80;
   const limL = sweep ? 1000 : 200;
-  /** Flip false when a capped select returns a full page. */
-  let complete = true;
-  const noteCap = (rowCount: number, lim: number) => {
-    if (rowCount >= lim) complete = false;
+  /** Types that must not expire cards this pass (truncated / unscanned). */
+  const incompleteTypes = new Set<BackofficeProposalType>();
+  const noteCap = (
+    type: BackofficeProposalType,
+    rowCount: number,
+    lim: number,
+  ) => {
+    if (rowCount >= lim) incompleteTypes.add(type);
   };
 
   // --- uninvoiced completed jobs (fingerprint: invoice.ready:${jobId})
@@ -184,7 +188,7 @@ export async function loadAiCandidates(
       .gte("date", since)
       .limit(limS);
     if (error) throw error;
-    noteCap((jobs ?? []).length, limS);
+    noteCap("invoice.ready_propose", (jobs ?? []).length, limS);
 
     const due = (jobs ?? []).filter((j) => {
       if (j.completed_at) return Date.parse(j.completed_at as string) <= graceCutoffMs;
@@ -255,7 +259,7 @@ export async function loadAiCandidates(
       .not("id", "like", "qb-inv-%")
       .limit(limS);
     if (error) throw error;
-    noteCap((invoices ?? []).length, limS);
+    noteCap("invoice.followup_propose", (invoices ?? []).length, limS);
     const chaseable = (invoices ?? []).filter((inv) => !inv.reminders_paused_at);
     const names = await customerNames(
       sb,
@@ -304,7 +308,7 @@ export async function loadAiCandidates(
       .not("job_id", "is", null)
       .limit(limS);
     if (error) throw error;
-    noteCap((invoices ?? []).length, limS);
+    noteCap("invoice.underbill_flag", (invoices ?? []).length, limS);
     const jobIds = [
       ...new Set(
         (invoices ?? [])
@@ -397,7 +401,7 @@ export async function loadAiCandidates(
       .lte("sent_at", sentBefore)
       .limit(limS);
     if (error) throw error;
-    noteCap((quotes ?? []).length, limS);
+    noteCap("quote.followup_propose", (quotes ?? []).length, limS);
     const names = await customerNames(
       sb,
       orgId,
@@ -453,7 +457,7 @@ export async function loadAiCandidates(
       .not("quote_id", "is", null)
       .limit(limS);
     if (error) throw error;
-    noteCap((requests ?? []).length, limS);
+    noteCap("quote.lines_propose", (requests ?? []).length, limS);
 
     const quoteIds = [
       ...new Set(
@@ -625,7 +629,7 @@ export async function loadAiCandidates(
       .neq("site_id", "")
       .limit(limS);
     if (error) throw error;
-    noteCap((assessments ?? []).length, limS);
+    noteCap("quote.from_assessment_propose", (assessments ?? []).length, limS);
 
     if ((assessments ?? []).length) {
       const { data: book, error: bErr } = await sb
@@ -721,7 +725,7 @@ export async function loadAiCandidates(
       .not("customer_id", "is", null)
       .limit(limS);
     if (error) throw error;
-    noteCap((jobs ?? []).length, limS);
+    noteCap("en_route.notify_propose", (jobs ?? []).length, limS);
 
     if ((jobs ?? []).length) {
       const names = await customerNames(
@@ -837,7 +841,7 @@ export async function loadAiCandidates(
       .gte("work_date", addDays(currentWeek, -28))
       .limit(limL);
     if (error) throw error;
-    noteCap((entries ?? []).length, limL);
+    noteCap("timesheet.submit_propose", (entries ?? []).length, limL);
 
     type Group = {
       memberId: string | null;
@@ -923,7 +927,7 @@ export async function loadAiCandidates(
       .gt("reorder_at", 0)
       .limit(limL);
     if (error) throw error;
-    noteCap((items ?? []).length, limL);
+    noteCap("parts.po_hint_propose", (items ?? []).length, limL);
 
     const { data: balances, error: bErr } = await sb
       .from("inventory_balances")
@@ -1021,7 +1025,7 @@ export async function loadAiCandidates(
       .neq("status", "done")
       .limit(limM);
     if (error) throw error;
-    noteCap((jobs ?? []).length, limM);
+    noteCap("parts.job_pick_propose", (jobs ?? []).length, limM);
 
     if (jobs?.length) {
       const { data: catalog, error: cErr } = await sb
@@ -1157,7 +1161,7 @@ export async function loadAiCandidates(
       .in("status", ["submitted", "in_shop", "ready"])
       .limit(limM);
     if (error) throw error;
-    noteCap((requests ?? []).length, limM);
+    noteCap("parts.catalogize_propose", (requests ?? []).length, limM);
 
     if (requests?.length) {
       const { data: lines, error: lErr } = await sb
@@ -1313,7 +1317,7 @@ export async function loadAiCandidates(
       .not("quote_id", "is", null)
       .limit(100);
     if (error) throw error;
-    noteCap((requests ?? []).length, 100);
+    noteCap("parts.return_visit_unlock_propose", (requests ?? []).length, 100);
 
     if (requests?.length) {
       const { data: quotes, error: qErr } = await sb
@@ -1439,12 +1443,12 @@ export async function loadAiCandidates(
           .limit(limL);
         if (bare.error) throw bare.error;
         bookRows = (bare.data ?? []) as Array<Record<string, unknown>>;
-        noteCap(bookRows.length, limL);
+        noteCap("price.margin_drift", bookRows.length, limL);
       } else if (linked.error) {
         throw linked.error;
       } else {
         bookRows = (linked.data ?? []) as Array<Record<string, unknown>>;
-        noteCap(bookRows.length, limL);
+        noteCap("price.margin_drift", bookRows.length, limL);
       }
     }
 
@@ -1455,7 +1459,7 @@ export async function loadAiCandidates(
       .eq("active", true)
       .limit(limL);
     if (invErr) throw invErr;
-    noteCap((invRows ?? []).length, limL);
+    noteCap("price.margin_drift", (invRows ?? []).length, limL);
 
     const invById = new Map(
       (invRows ?? []).map((row) => [row.id as string, row]),
@@ -1575,7 +1579,7 @@ export async function loadAiCandidates(
       .order("updated_at", { ascending: false })
       .limit(expenseLim);
     if (expErr) throw expErr;
-    noteCap((expenses ?? []).length, expenseLim);
+    noteCap("price.margin_drift", (expenses ?? []).length, expenseLim);
 
     type PendingAiLine = {
       expenseId: string;
@@ -1759,9 +1763,9 @@ export async function loadAiCandidates(
           matchMethod: "ai_match",
         });
       }
-      if (unscanned > 0) complete = false;
+      if (unscanned > 0) incompleteTypes.add("price.margin_drift");
     }
   }
 
-  return { candidates: out, complete };
+  return { candidates: out, incompleteTypes };
 }

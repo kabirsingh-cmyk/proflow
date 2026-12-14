@@ -73,8 +73,15 @@ export const PRICE_BOOK_ESTIMATE_DISCLAIMER =
 
 /** Labor units above this many hours × shop rate need an explicit tick. */
 export const ABSURD_LABOR_HOURS = 40;
-/** Material/other units above this × shop hourly rate need an explicit tick. */
-export const ABSURD_MATERIAL_LABOR_MULT = 100;
+/**
+ * Material/other above this × shop hourly rate need an explicit tick.
+ * Was 100× (missed refrigerant-scale absurd — e.g. $3k jug at $150/hr).
+ * ~12× catches multi-thousand material mistakes while leaving typical
+ * compressors / cylinders alone for a mid-range shop rate.
+ */
+export const ABSURD_MATERIAL_LABOR_MULT = 12;
+/** Absolute material/other ceiling ($5k) regardless of labor rate. */
+export const ABSURD_MATERIAL_ABS_CENTS = 500_000;
 
 /**
  * Flag estimates that are blank/$0 or wildly out of range vs shop labor rate.
@@ -86,15 +93,25 @@ export function isAbsurdDraftEstimate(
   laborRateCents: number | null | undefined,
 ): boolean {
   if (!Number.isFinite(unitCents) || unitCents <= 0) return true;
+  if (itemType === "labor") {
+    if (
+      laborRateCents == null ||
+      !Number.isFinite(laborRateCents) ||
+      laborRateCents <= 0
+    ) {
+      return false;
+    }
+    return unitCents > laborRateCents * ABSURD_LABOR_HOURS;
+  }
+  // Materials: relative to labor rate when known, plus a hard absolute cap
+  // so low hourly shops still catch refrigerant-scale typos (#35).
+  if (unitCents > ABSURD_MATERIAL_ABS_CENTS) return true;
   if (
     laborRateCents == null ||
     !Number.isFinite(laborRateCents) ||
     laborRateCents <= 0
   ) {
     return false;
-  }
-  if (itemType === "labor") {
-    return unitCents > laborRateCents * ABSURD_LABOR_HOURS;
   }
   return unitCents > laborRateCents * ABSURD_MATERIAL_LABOR_MULT;
 }
