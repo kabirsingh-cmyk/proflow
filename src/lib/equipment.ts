@@ -556,8 +556,44 @@ export function upsertEquipment(input: UpsertEquipmentInput): Equipment {
  * Upsert locally, then await Postgres persist. Throws if the server write
  * cannot run or fails — callers that log ai_outcomes must use this so
  * accepted/edited are never recorded on a local-only save.
+ *
+ * Optional `plateFile`: persist the row first, then upload/attach the plate
+ * photo so a failed DB write never leaves storage orphans (#36).
  */
 export async function upsertEquipmentAndPersist(
+  input: UpsertEquipmentInput,
+  opts?: {
+    plateFile?: File | null;
+    organizationId?: string | null;
+  },
+): Promise<Equipment> {
+  const plateFile = opts?.plateFile ?? null;
+  const organizationId = opts?.organizationId ?? null;
+
+  const first = await persistEquipmentRow(input);
+  if (!plateFile || !organizationId) return first;
+
+  let uploadedPath: string | null = null;
+  try {
+    uploadedPath = await uploadEquipmentPlatePhoto({
+      organizationId,
+      customerId: input.customerId,
+      file: plateFile,
+    });
+    return await persistEquipmentRow({
+      ...input,
+      id: first.id,
+      sourcePhotoPath: uploadedPath,
+    });
+  } catch (err) {
+    if (uploadedPath) {
+      await removeEquipmentPlatePhoto(uploadedPath);
+    }
+    throw err instanceof Error ? err : new Error("Could not attach plate photo");
+  }
+}
+
+async function persistEquipmentRow(
   input: UpsertEquipmentInput,
 ): Promise<Equipment> {
   const previous = readLocal();
@@ -730,7 +766,8 @@ export function emptyEquipmentDraft(
 }
 
 /**
- * Upload a plate photo on Confirm (not on propose) so cancel leaves no orphans.
+ * Upload a plate photo after DB persist (not on propose / not before save)
+ * so failed upserts leave no storage orphans.
  * Path: visit-photos/{org}/equipment/{customerId}/plate-….
  */
 export async function uploadEquipmentPlatePhoto(opts: {
@@ -761,10 +798,12 @@ export async function uploadEquipmentPlatePhoto(opts: {
   return path;
 }
 
-/** Best-effort delete of a plate photo whose equipment save failed. */
+/** Best-effort delete when attach fails after upload (or legacy upload-before-save). */
 export async function removeEquipmentPlatePhoto(path: string): Promise<void> {
-  if (!isSupabaseConfigured()) return;
-  const { error } = await createClient().storage.from("visit-photos").remove([path]);
+  if (!path || !isSupabaseConfigured()) return;
+  const { error } = await createClient()
+    .storage.from("visit-photos")
+    .remove([path]);
   if (error) console.error("[equipment] plate photo cleanup failed", error.message);
 }
 

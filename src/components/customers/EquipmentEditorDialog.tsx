@@ -7,8 +7,6 @@ import type { DataPlateProposal } from "@/lib/ai/data-plate-types";
 import {
   EQUIPMENT_KINDS,
   emptyEquipmentDraft,
-  removeEquipmentPlatePhoto,
-  uploadEquipmentPlatePhoto,
   type Equipment,
   type EquipmentKind,
   type UpsertEquipmentInput,
@@ -27,8 +25,14 @@ type Props = {
   initial?: Equipment | null;
   defaultSiteId?: string | null;
   onClose: () => void;
-  /** May be async; plate confirms must reject if remote/DB persist fails. */
-  onSave: (input: UpsertEquipmentInput) => void | Promise<void>;
+  /**
+   * May be async; plate confirms must reject if remote/DB persist fails.
+   * Pass `plateFile` so the parent can persist the row before uploading (#36).
+   */
+  onSave: (
+    input: UpsertEquipmentInput,
+    extras?: { plateFile?: File | null },
+  ) => void | Promise<void>;
   onArchive?: () => void;
 };
 
@@ -69,7 +73,7 @@ export function EquipmentEditorDialog({
   );
   const fileRef = useRef<HTMLInputElement | null>(null);
   const savedPlateRef = useRef(false);
-  /** Held until Confirm — upload happens on save, not on propose. */
+  /** Held until Confirm — uploaded only after DB persist succeeds (#36). */
   const pendingPlateFileRef = useRef<File | null>(null);
 
   const [draft, setDraft] = useState<UpsertEquipmentInput>(() =>
@@ -225,32 +229,16 @@ export function EquipmentEditorDialog({
     setSaveBusy(true);
     setError(null);
 
-    // Photo uploaded by this attempt — deleted again if the save fails.
-    let uploaded: { path: string; file: File } | null = null;
+    const pendingPlateFile = fromPlate ? pendingPlateFileRef.current : null;
 
     try {
-      let sourcePhotoPath = fromPlate
-        ? platePhotoPath
-        : draft.sourcePhotoPath ?? null;
-
-      if (fromPlate && pendingPlateFileRef.current && workspace.orgId) {
-        const file = pendingPlateFileRef.current;
-        sourcePhotoPath = await uploadEquipmentPlatePhoto({
-          organizationId: workspace.orgId,
-          customerId,
-          file,
-        });
-        uploaded = { path: sourcePhotoPath, file };
-        pendingPlateFileRef.current = null;
-        setPlatePhotoPath(sourcePhotoPath);
-      }
-
       const verifiedBy =
         fromPlate
           ? workspace.userEmail || workspace.userId || "verified"
           : draft.verifiedBy ?? null;
       const verifiedAt = fromPlate ? new Date().toISOString() : draft.verifiedAt ?? null;
 
+      // No new upload here — parent persists first, then attaches plate (#36).
       const finalInput: UpsertEquipmentInput = {
         ...draft,
         customerId,
@@ -268,7 +256,9 @@ export function EquipmentEditorDialog({
           voltage: voltage.trim() || undefined,
         },
         source: fromPlate ? "plate_photo" : draft.source || "manual",
-        sourcePhotoPath: fromPlate ? sourcePhotoPath : draft.sourcePhotoPath ?? null,
+        sourcePhotoPath: fromPlate
+          ? platePhotoPath
+          : draft.sourcePhotoPath ?? null,
         aiRunId: fromPlate ? plateAiRunId : draft.aiRunId ?? null,
         verifiedBy,
         verifiedAt,
@@ -276,7 +266,12 @@ export function EquipmentEditorDialog({
 
       // Await parent persist — plate path must succeed on Postgres before
       // accepted/edited (#10). Local-only upsert must not log outcomes.
-      await Promise.resolve(onSave(finalInput));
+      await Promise.resolve(
+        onSave(finalInput, {
+          plateFile: pendingPlateFile,
+        }),
+      );
+      pendingPlateFileRef.current = null;
 
       if (fromPlate && plateAiRunId && proposed) {
         const edited =
@@ -307,12 +302,8 @@ export function EquipmentEditorDialog({
       }
     } catch (err) {
       // Remote/DB failed: no accepted/edited — Close can still log discarded.
-      // Drop the photo this attempt uploaded; keep the file so a retry re-uploads.
-      if (uploaded) {
-        void removeEquipmentPlatePhoto(uploaded.path);
-        pendingPlateFileRef.current = uploaded.file;
-        setPlatePhotoPath(null);
-      }
+      // Pending plate file kept so user can retry without re-snapping.
+      // Photo is only uploaded after persist, so no storage orphan here (#36).
       setError(err instanceof Error ? err.message : "Could not save equipment");
     } finally {
       setSaveBusy(false);
