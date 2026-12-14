@@ -1,7 +1,7 @@
 /**
  * Equipment registry (F6) — customer/site gear + job attach.
  * Types/helpers for AI #2 plate photo (propose→confirm via
- * `/api/ai/data-plate`) and later #8 memory / Ask (`equipment_at_site`).
+ * `/api/ai/data-plate`), #8 customer memory, and Ask (`equipment_at_site`).
  * Vision lives in `src/lib/ai/data-plate.ts` — this module only persists
  * confirmed fields (`source=plate_photo`, `source_photo_path`, `ai_run_id`).
  */
