@@ -832,11 +832,19 @@ export function markQuoteSent(
   return next;
 }
 
-/** Create a schedule job from an accepted quote and link it back. */
+/**
+ * Create a schedule job from an accepted quote and link it back.
+ * A quote still holding good/better/best packages needs `tier`: only that
+ * package's lines (plus shared lines) go to the job, and the quote keeps them.
+ */
 export function convertQuoteToJob(
-  quote: Quote,
-  opts?: { billingType?: JobBillingType },
+  original: Quote,
+  opts?: { billingType?: JobBillingType; tier?: QuoteTier },
 ): { quote: Quote; job: Job } {
+  if (quoteHasTiers(original) && !opts?.tier) {
+    throw new Error("Pick a package before converting a tiered quote");
+  }
+  const quote = opts?.tier ? applyTierSelection(original, opts.tier) : original;
   const customer = getCustomersSnapshot().customers.find(
     (item) => item.id === quote.customerId,
   );
@@ -911,7 +919,7 @@ export function convertQuoteToJob(
       ...quote,
       convertedJobId: job.id,
     },
-    `Converted to job (${billingType === "flat_rate" ? "flat rate" : "T&M"})`,
+    `Converted to job (${opts?.tier && quoteHasTiers(original) ? `${QUOTE_TIER_LABELS[opts.tier]}, ` : ""}${billingType === "flat_rate" ? "flat rate" : "T&M"})`,
   );
   upsertQuote(next);
   return { quote: next, job };

@@ -119,6 +119,7 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
   const [moneyDrafts, setMoneyDrafts] = useState<Record<string, string>>({});
   const [convertBillingType, setConvertBillingType] =
     useState<JobBillingType | null>(null);
+  const [convertTier, setConvertTier] = useState<QuoteTier | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const [isPending, startTransition] = useTransition();
   const { resendReady, status: notifyStatus } = useNotifyProviderStatus();
@@ -391,10 +392,17 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
     : "time_and_materials";
   const jobBillingType = convertBillingType ?? defaultConvertBilling;
 
+  const convertTiers = QUOTE_TIERS.filter((tier) =>
+    current.services.some((service) => service.tier === tier),
+  );
+  const needsTier = convertTiers.length > 0 && !convertTier;
+
   function convertToJob() {
+    if (needsTier) return;
     startTransition(() => {
       const { job } = convertQuoteToJob(current, {
         billingType: jobBillingType,
+        tier: convertTier ?? undefined,
       });
       flash(
         `Job created · ${BILLING_TYPE_LABELS[jobBillingType]}`,
@@ -552,6 +560,30 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
               </Link>
             ) : (
               <div className="quote-convert-billing">
+                {convertTiers.length > 0 ? (
+                  <div
+                    className="settings-tabs inventory-tabs checklists-tabs price-book-billing-tabs"
+                    role="tablist"
+                    aria-label="Package the customer chose"
+                  >
+                    {convertTiers.map((tier) => (
+                      <button
+                        key={tier}
+                        type="button"
+                        role="tab"
+                        className={`settings-tab${
+                          convertTier === tier ? " is-active" : ""
+                        }`}
+                        aria-selected={convertTier === tier}
+                        disabled={isPending}
+                        onClick={() => setConvertTier(tier)}
+                      >
+                        {QUOTE_TIER_LABELS[tier]}{" "}
+                        {formatMoney(quoteTierTotalCents(current, tier))}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
                 <div
                   className="settings-tabs inventory-tabs checklists-tabs price-book-billing-tabs"
                   role="tablist"
@@ -578,7 +610,8 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={isPending}
+                  disabled={isPending || needsTier}
+                  title={needsTier ? "Pick the package the customer chose" : undefined}
                   onClick={convertToJob}
                 >
                   Convert to job
