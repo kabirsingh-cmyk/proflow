@@ -10,6 +10,7 @@ import { isOpenAiConfigured } from "@/lib/ai/env";
 import { runAi } from "@/lib/ai/run";
 import {
   CUSTOMER_MEMORY_FEATURE,
+  CUSTOMER_MEMORY_FORCE_COOLDOWN_MS,
   CUSTOMER_MEMORY_PROMPT_VERSION,
 } from "@/lib/ai/customer-memory-types";
 import { createEntityId } from "@/lib/ids";
@@ -17,6 +18,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 export {
   CUSTOMER_MEMORY_FEATURE,
+  CUSTOMER_MEMORY_FORCE_COOLDOWN_MS,
   CUSTOMER_MEMORY_PROMPT_VERSION,
 } from "@/lib/ai/customer-memory-types";
 export type { CustomerMemorySummary } from "@/lib/ai/customer-memory-types";
@@ -76,6 +78,8 @@ export type CustomerMemoryResult =
       lines: string[];
       cached: boolean;
       empty: boolean;
+      /** True when force regen was ignored due to cooldown. */
+      throttled?: boolean;
       aiRunId: string | null;
       model: string | null;
       generatedAt: string;
@@ -396,6 +400,60 @@ function linesToSummary(lines: string[]): string {
   return lines.join("\n");
 }
 
+function cachedResultFromRow(
+  cached: CacheRow,
+  fingerprint: string,
+  now: string,
+  extra?: { throttled?: boolean },
+): Extract<CustomerMemoryResult, { ok: true }> {
+  const lines = cached.summary
+    .split(/\n+/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  return {
+    ok: true,
+    summary: cached.summary,
+    lines,
+    cached: true,
+    empty: false,
+    throttled: extra?.throttled,
+    aiRunId: cached.ai_run_id,
+    model: cached.model || null,
+    generatedAt: cached.generated_at || now,
+    fingerprint,
+  };
+}
+
+/**
+ * Shape site access for the model: only positive flags / non-empty notes.
+ * Omitting lockedGate:false avoids “no locked gate” next to a note-sourced code.
+ */
+export function sitesForPrompt(sites: CustomerMemorySite[]): Array<{
+  label: string;
+  lockedGate?: true;
+  dogOnSite?: true;
+  accessNotes?: string;
+}> {
+  return sites.map((s) => {
+    const shaped: {
+      label: string;
+      lockedGate?: true;
+      dogOnSite?: true;
+      accessNotes?: string;
+    } = { label: s.label };
+    if (s.lockedGate) shaped.lockedGate = true;
+    if (s.dogOnSite) shaped.dogOnSite = true;
+    if (s.accessNotes.trim()) shaped.accessNotes = s.accessNotes.trim();
+    return shaped;
+  });
+}
+
+function ageMs(iso: string, nowMs: number): number | null {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return null;
+  return Math.max(0, nowMs - t);
+}
+
 /**
  * Generate (or return cached) customer memory summary.
  */
@@ -416,31 +474,32 @@ export async function getOrGenerateCustomerMemory(opts: {
   }
 
   const fingerprint = fingerprintCustomerMemory(ctx);
-  const now = new Date().toISOString();
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
+  const cached = await readCache(opts.organizationId, opts.customerId);
 
   if (!opts.force) {
-    const cached = await readCache(opts.organizationId, opts.customerId);
     if (
       cached &&
       cached.source_fingerprint === fingerprint &&
       cached.prompt_version === CUSTOMER_MEMORY_PROMPT_VERSION &&
       cached.summary.trim()
     ) {
-      const lines = cached.summary
-        .split(/\n+/)
-        .map((l) => l.trim())
-        .filter(Boolean);
-      return {
-        ok: true,
-        summary: cached.summary,
-        lines,
-        cached: true,
-        empty: false,
-        aiRunId: cached.ai_run_id,
-        model: cached.model || null,
-        generatedAt: cached.generated_at || now,
-        fingerprint,
-      };
+      return cachedResultFromRow(cached, fingerprint, now);
+    }
+  } else if (cached?.summary.trim()) {
+    // Explicit force + same facts: short cooldown so spam cannot re-burn tokens.
+    // Fingerprint/prompt changes still regenerate (same as a normal cache miss).
+    const sameFacts =
+      cached.source_fingerprint === fingerprint &&
+      cached.prompt_version === CUSTOMER_MEMORY_PROMPT_VERSION;
+    const age = ageMs(cached.generated_at, nowMs);
+    if (
+      sameFacts &&
+      age !== null &&
+      age < CUSTOMER_MEMORY_FORCE_COOLDOWN_MS
+    ) {
+      return cachedResultFromRow(cached, fingerprint, now, { throttled: true });
     }
   }
 
@@ -468,8 +527,10 @@ export async function getOrGenerateCustomerMemory(opts: {
   const system = [
     "You write a brief customer memory card for a field-service / trades tech.",
     "Output 3 to 5 short factual lines (plain text, no markdown, no bullets characters required — just strings).",
-    "Cover what matters on site: recent visit history, equipment on file, open balance if any, and access notes (dog, gate code, locked gate).",
+    "Cover what matters on site: recent visit history, equipment on file, open balance if any, and access details when present.",
     "Use only the facts provided. Never invent equipment, amounts, codes, pets, or visits.",
+    "Only mention a locked gate or dog when those flags appear as true. Never say \"no locked gate\", \"unlocked\", \"no dog\", or similar negatives.",
+    "Access codes or entry instructions from notes/visit notes may be mentioned on their own — do not pair them with locked-gate state unless lockedGate is true.",
     "If a section has no data, skip it — do not say \"unknown\".",
     "Keep each line under ~120 characters. No emojis. No greetings.",
   ].join(" ");
@@ -500,7 +561,7 @@ export async function getOrGenerateCustomerMemory(opts: {
           openBalanceUsd:
             ctx.unpaidCents > 0 ? moneyUsd(ctx.unpaidCents) : null,
           lastVisitAt: ctx.lastVisitAt,
-          sites: ctx.sites,
+          sites: sitesForPrompt(ctx.sites),
           notes: ctx.notes,
           equipment: ctx.equipment,
           recentVisits: ctx.recentVisits,
