@@ -89,7 +89,11 @@ select {
   display: flex;
   flex-direction: column;
   gap: 1.35rem;
-  min-height: 100vh;
+  /* Bound height so .nav scrolls and .sidebar-foot stays in-flow (no overlay). */
+  height: 100vh;
+  max-height: 100vh;
+  min-height: 0;
+  overflow: hidden;
   padding: 1.45rem 1.05rem 1.25rem;
   border-right: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.55);
@@ -204,23 +208,22 @@ select {
 .sidebar-foot {
   margin-top: auto;
   flex-shrink: 0;
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
   display: grid;
   gap: 0.55rem;
   padding-top: 0.85rem;
   border-top: 1px solid var(--line);
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0) 0%,
-    rgba(255, 255, 255, 0.85) 18%,
-    rgba(255, 255, 255, 0.94) 100%
-  );
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.sidebar .brand,
+.sidebar-drawer-head {
+  flex-shrink: 0;
 }
 
 .sidebar .nav {
+  flex: 1 1 auto;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   padding-bottom: 0.5rem;
 }
