@@ -472,6 +472,20 @@ export function OnboardingWizard() {
               >
                 {isPending ? "Opening…" : "Open day board"}
               </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={isPending}
+                onClick={() => {
+                  markOnboardingComplete();
+                  router.push("/price-book");
+                }}
+              >
+                Build my price book
+              </button>
+              <p className="field-hint">
+                Optional: AI drafts a starter catalog — you confirm every price.
+              </p>
             </div>
           </>
         ) : null}

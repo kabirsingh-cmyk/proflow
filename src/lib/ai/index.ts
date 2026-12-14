@@ -41,6 +41,17 @@ export {
   type InvoiceChaseResult,
 } from "@/lib/ai/invoice-chase";
 export { chasePriorityScore } from "@/lib/ai/invoice-chase-rank";
+export {
+  draftPriceBook,
+  parseDraftLines,
+  PRICE_BOOK_DRAFT_FEATURE,
+  PRICE_BOOK_DRAFT_PROMPT_VERSION,
+  PRICE_BOOK_ESTIMATE_DISCLAIMER,
+  type DraftPriceBookResult,
+  type PriceBookDraftLine,
+  type PriceBookDraftMode,
+} from "@/lib/ai/price-book-draft";
+export { isFeatureFlagEnabled } from "@/lib/ai/feature-flags";
 export { loadOrgPriceBookItems } from "@/lib/ai/load-org-price-book";
 export {
   runAiTranscribe,

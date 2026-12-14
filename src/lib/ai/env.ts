@@ -20,6 +20,8 @@ const FEATURE_DEFAULT_MODELS: Record<string, string> = {
   voice_wrapup: "gpt-4.1",
   quote_gbb: "gpt-4.1",
   invoice_chase: "gpt-4.1",
+  /** #7 cold-start book — mini-class is fine (Kabir 2026-12-13). */
+  price_book_draft: "gpt-4.1-mini",
 };
 
 export function getOpenAiApiKey(): string | undefined {

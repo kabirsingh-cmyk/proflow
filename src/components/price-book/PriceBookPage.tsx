@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { ColdStartPriceBook } from "@/components/price-book/ColdStartPriceBook";
 import {
   activePriceBookItems,
   archivePriceBookItem,
@@ -31,6 +32,7 @@ export function PriceBookPage() {
   const [query, setQuery] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [listTick, setListTick] = useState(0);
 
   useEffect(() => {
     void ensurePriceBookHydrated();
@@ -44,6 +46,7 @@ export function PriceBookPage() {
   }
 
   const items = useMemo(() => {
+    void listTick;
     const base = showArchived
       ? state.items.filter((row) => row.archived)
       : activePriceBookItems(state);
@@ -56,7 +59,7 @@ export function PriceBookPage() {
         row.category.toLowerCase().includes(q) ||
         ITEM_TYPE_LABELS[row.itemType].toLowerCase().includes(q),
     );
-  }, [state, query, showArchived]);
+  }, [state, query, showArchived, listTick]);
 
   function onDuplicate(row: PriceBookItem) {
     const copy = duplicatePriceBookItem(row.id);
@@ -107,6 +110,13 @@ export function PriceBookPage() {
         </p>
       ) : null}
 
+      <ColdStartPriceBook
+        onAccepted={() => {
+          setListTick((n) => n + 1);
+          flash("Price book updated from AI draft");
+        }}
+      />
+
       <section className="panel settings-panel">
         <div className="checklists-toolbar price-book-toolbar">
           <input
@@ -152,7 +162,7 @@ export function PriceBookPage() {
             <p className="field-hint">
               {showArchived
                 ? "Archived items reappear here after you archive from Active."
-                : "Seed starters load automatically — or create your first fixed rate."}
+                : "Use Build my price book above for an AI draft, or create items one at a time."}
             </p>
             {!showArchived ? (
               <Link href="/price-book/new" className="btn btn-primary">

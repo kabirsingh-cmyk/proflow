@@ -10,6 +10,9 @@ import {
 
 export type PriceBookItemType = "labor" | "material" | "other";
 
+/** Provenance — how the row entered the book (#7 ai_draft). */
+export type PriceBookItemSource = "manual" | "ai_draft" | "import" | "seed";
+
 export type PriceBookItem = {
   id: string;
   name: string;
@@ -21,6 +24,8 @@ export type PriceBookItem = {
   itemType: PriceBookItemType;
   /** Seeded starter — shops may edit freely. */
   isSeed: boolean;
+  /** How the item was created (migration adds DB column). */
+  source: PriceBookItemSource;
   archived: boolean;
   createdAt: string;
   updatedAt: string;
@@ -92,20 +97,26 @@ function nowIso(): string {
 }
 
 function item(
-  partial: Omit<PriceBookItem, "createdAt" | "updatedAt" | "archived" | "isSeed"> & {
+  partial: Omit<
+    PriceBookItem,
+    "createdAt" | "updatedAt" | "archived" | "isSeed" | "source"
+  > & {
     isSeed?: boolean;
+    source?: PriceBookItemSource;
     archived?: boolean;
     createdAt?: string;
     updatedAt?: string;
   },
 ): PriceBookItem {
   const t = partial.createdAt ?? "2026-12-06T06:00:00.000Z";
+  const isSeed = partial.isSeed ?? false;
   return {
-    isSeed: partial.isSeed ?? false,
+    ...partial,
+    isSeed,
+    source: partial.source ?? (isSeed ? "seed" : "manual"),
     archived: partial.archived ?? false,
     createdAt: t,
     updatedAt: partial.updatedAt ?? t,
-    ...partial,
   };
 }
 
@@ -172,6 +183,21 @@ function normalizeItemType(raw: unknown): PriceBookItemType {
   return "labor";
 }
 
+function normalizeItemSource(
+  raw: unknown,
+  isSeed: boolean,
+): PriceBookItemSource {
+  if (
+    raw === "manual" ||
+    raw === "ai_draft" ||
+    raw === "import" ||
+    raw === "seed"
+  ) {
+    return raw;
+  }
+  return isSeed ? "seed" : "manual";
+}
+
 export function normalizePriceBookItem(raw: unknown): PriceBookItem | null {
   if (!raw || typeof raw !== "object") return null;
   const row = raw as Record<string, unknown>;
@@ -183,6 +209,7 @@ export function normalizePriceBookItem(raw: unknown): PriceBookItem | null {
       : typeof row.unit_cents === "number"
         ? Math.round(row.unit_cents)
         : 0;
+  const isSeed = Boolean(row.isSeed ?? row.is_seed);
   return {
     id:
       typeof row.id === "string" && row.id
@@ -194,7 +221,8 @@ export function normalizePriceBookItem(raw: unknown): PriceBookItem | null {
     category: typeof row.category === "string" ? row.category.trim() : "",
     unitCents: Number.isFinite(unitCents) ? Math.max(0, unitCents) : 0,
     itemType: normalizeItemType(row.itemType ?? row.item_type),
-    isSeed: Boolean(row.isSeed ?? row.is_seed),
+    isSeed,
+    source: normalizeItemSource(row.source, isSeed),
     archived: Boolean(row.archived),
     createdAt:
       typeof row.createdAt === "string"
@@ -393,6 +421,7 @@ export function emptyPriceBookItem(): PriceBookItem {
     unitCents: 0,
     itemType: "labor",
     isSeed: false,
+    source: "manual",
     archived: false,
     createdAt: t,
     updatedAt: t,
@@ -418,6 +447,7 @@ export function upsertPriceBookItem(
     unitCents: Math.round(input.unitCents),
     itemType,
     isSeed: existing?.isSeed ?? input.isSeed,
+    source: existing?.source ?? input.source ?? "manual",
     archived: existing?.archived ?? false,
     createdAt: existing?.createdAt ?? input.createdAt ?? nowIso(),
     updatedAt: nowIso(),
@@ -466,6 +496,7 @@ export function duplicatePriceBookItem(itemId: string): PriceBookItem | null {
     id: createPriceBookItemId(),
     name: `${source.name} (copy)`,
     isSeed: false,
+    source: "manual",
     archived: false,
     createdAt: nowIso(),
     updatedAt: nowIso(),
@@ -517,6 +548,7 @@ type ItemRow = {
   unit_cents: number;
   item_type: string;
   is_seed: boolean;
+  source?: string;
   archived: boolean;
   created_at: string;
   updated_at: string;
@@ -532,6 +564,7 @@ function itemToRow(bookItem: PriceBookItem, organizationId: string): ItemRow {
     unit_cents: bookItem.unitCents,
     item_type: bookItem.itemType,
     is_seed: bookItem.isSeed,
+    source: bookItem.source,
     archived: bookItem.archived,
     created_at: bookItem.createdAt,
     updated_at: bookItem.updatedAt,
@@ -547,6 +580,7 @@ function itemFromRow(row: ItemRow): PriceBookItem | null {
     unitCents: row.unit_cents,
     itemType: row.item_type,
     isSeed: row.is_seed,
+    source: row.source,
     archived: row.archived,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -574,10 +608,20 @@ async function seedRemote(orgId: string, orgSlug: string | null): Promise<PriceB
     ...row,
     id: orgScopedSeedId(row.id, orgId, orgSlug),
   }));
-  const { error } = await sb.from("price_book_items").upsert(
-    items.map((row) => itemToRow(row, orgId)),
-    { onConflict: "id" },
-  );
+  const rows = items.map((row) => itemToRow(row, orgId));
+  let { error } = await sb
+    .from("price_book_items")
+    .upsert(rows, { onConflict: "id" });
+  if (
+    error &&
+    /source|column/i.test(error.message) &&
+    /does not exist|schema cache/i.test(error.message)
+  ) {
+    const stripped = rows.map(({ source: _source, ...rest }) => rest);
+    ({ error } = await sb
+      .from("price_book_items")
+      .upsert(stripped, { onConflict: "id" }));
+  }
   if (error) throw error;
   return { items, updatedAt: nowIso() };
 }
@@ -586,12 +630,29 @@ async function persistRemote(state: PriceBookState): Promise<void> {
   const ws = getWorkspaceState();
   if (!ws.orgId || !isSupabaseConfigured()) return;
   const sb = createClient();
-  const { error } = await sb.from("price_book_items").upsert(
-    state.items.map((row) => itemToRow(row, ws.orgId!)),
-    { onConflict: "id" },
-  );
+  const rows = state.items.map((row) => itemToRow(row, ws.orgId!));
+  let { error } = await sb
+    .from("price_book_items")
+    .upsert(rows, { onConflict: "id" });
+  // Soft-fail if source column migration not applied yet.
+  if (
+    error &&
+    /source|column/i.test(error.message) &&
+    /does not exist|schema cache/i.test(error.message)
+  ) {
+    const stripped = rows.map(({ source: _source, ...rest }) => rest);
+    ({ error } = await sb
+      .from("price_book_items")
+      .upsert(stripped, { onConflict: "id" }));
+  }
   if (error) throw error;
   lastSyncError = null;
+}
+
+/** Force a re-fetch from Postgres (e.g. after server-side AI accept). */
+export function invalidatePriceBookHydration(): void {
+  hydratedFromRemote = false;
+  hydratePromise = null;
 }
 
 export async function ensurePriceBookHydrated(): Promise<void> {
