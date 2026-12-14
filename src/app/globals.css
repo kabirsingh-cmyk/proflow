@@ -13477,6 +13477,11 @@ a.god-stat:hover {
 }
 
 /* F6 equipment registry + #2 data plate */
+.equipment-editor-backdrop {
+  /* Above app chrome / panels; dialog is portaled to document.body */
+  z-index: 90;
+}
+
 .equipment-editor-sheet {
   max-width: 36rem;
 }
