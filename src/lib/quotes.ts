@@ -43,6 +43,17 @@ export type QuoteStatus =
 
 export type QuoteSendChannel = "sms" | "email";
 
+/** Good / better / best package on one quote (AI layer #4 / D6). */
+export type QuoteTier = "good" | "better" | "best";
+
+export const QUOTE_TIERS: QuoteTier[] = ["good", "better", "best"];
+
+export const QUOTE_TIER_LABELS: Record<QuoteTier, string> = {
+  good: "Good",
+  better: "Better",
+  best: "Best",
+};
+
 export type QuoteService = {
   id: string;
   name: string;
@@ -61,6 +72,11 @@ export type QuoteService = {
    * on portal approve; required lines always stay.
    */
   optional: boolean;
+  /**
+   * Package tier when the quote is good/better/best. Shared / legacy lines
+   * omit tier or use null (always included). Customer picks one on portal.
+   */
+  tier?: QuoteTier | null;
 };
 
 export type QuoteActivity = {
@@ -150,7 +166,54 @@ export function emptyService(partial?: Partial<QuoteService>): QuoteService {
     priceBookItemId: null,
     itemType: "labor",
     optional: false,
+    tier: null,
     ...partial,
+  };
+}
+
+export function parseQuoteTier(raw: unknown): QuoteTier | null {
+  return raw === "good" || raw === "better" || raw === "best" ? raw : null;
+}
+
+export function quoteHasTiers(quote: Pick<Quote, "services">): boolean {
+  return quote.services.some((service) => service.tier != null);
+}
+
+/** Shared (null tier) + lines for the chosen package. */
+export function servicesForTier(
+  quote: Pick<Quote, "services">,
+  tier: QuoteTier,
+): QuoteService[] {
+  return quote.services.filter(
+    (service) => service.tier == null || service.tier === tier,
+  );
+}
+
+export function quoteTierTotalCents(
+  quote: Pick<Quote, "services" | "taxRateBps">,
+  tier: QuoteTier,
+): number {
+  const scoped = { ...quote, services: servicesForTier(quote, tier) };
+  return quoteTotalCents(scoped, "all");
+}
+
+/** Keep shared + selected tier lines (drops other packages). */
+export function applyTierSelection(
+  quote: Quote,
+  tier: QuoteTier,
+): Quote {
+  const services = servicesForTier(quote, tier).map((service) => ({
+    ...service,
+    tier: null,
+    optional: false,
+  }));
+  if (services.length === quote.services.length && !quoteHasTiers(quote)) {
+    return quote;
+  }
+  return {
+    ...quote,
+    services,
+    updatedAt: new Date().toISOString(),
   };
 }
 
@@ -513,6 +576,7 @@ function migrateService(raw: Record<string, unknown>): QuoteService {
       typeof raw.priceBookItemId === "string" ? raw.priceBookItemId : null,
     itemType,
     optional: raw.optional === true,
+    tier: parseQuoteTier(raw.tier),
   };
 }
 
