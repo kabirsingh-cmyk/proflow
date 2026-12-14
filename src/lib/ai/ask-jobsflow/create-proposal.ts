@@ -162,10 +162,11 @@ export async function executeCreateProposal(opts: {
 
   let candidates: AiCandidate[];
   try {
-    candidates = await loadAiCandidates(opts.sb, opts.orgId, opts.timeZone, {
+    const loaded = await loadAiCandidates(opts.sb, opts.orgId, opts.timeZone, {
       types: [type],
       mode: "ask",
     });
+    candidates = loaded.candidates;
   } catch (err) {
     return {
       ok: false,
