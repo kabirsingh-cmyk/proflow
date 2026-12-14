@@ -6895,6 +6895,19 @@ textarea.field-control {
   text-underline-offset: 2px;
 }
 
+.auth-legal {
+  margin: 1.25rem 0 0;
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+.auth-legal a {
+  color: var(--ink-soft);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .auth-forgot {
   margin: -0.35rem 0 0;
   font-size: 0.86rem;

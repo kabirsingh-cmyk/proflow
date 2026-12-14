@@ -163,6 +163,12 @@ export function ResetPasswordForm() {
             </p>
           </div>
         )}
+
+        <p className="auth-legal">
+          <Link href="/legal/terms">Terms</Link>
+          <span aria-hidden="true"> · </span>
+          <Link href="/legal/privacy">Privacy</Link>
+        </p>
       </div>
     </div>
   );
