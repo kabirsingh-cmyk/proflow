@@ -4,6 +4,12 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import {
+  ensureInventoryHydrated,
+  getInventorySnapshot,
+  getServerInventorySnapshot,
+  subscribeInventory,
+} from "@/lib/inventory";
+import {
   emptyPriceBookItem,
   ensurePriceBookHydrated,
   getPriceBookItem,
@@ -30,6 +36,11 @@ export function PriceBookEditor({ itemId }: Props) {
     getPriceBookSnapshot,
     getServerPriceBookSnapshot,
   );
+  const inventory = useSyncExternalStore(
+    subscribeInventory,
+    getInventorySnapshot,
+    getServerInventorySnapshot,
+  );
   const hydrated = useSyncExternalStore(
     () => () => undefined,
     () => true,
@@ -40,6 +51,15 @@ export function PriceBookEditor({ itemId }: Props) {
   const existing = useMemo(
     () => (!isNew && hydrated ? getPriceBookItem(state, itemId) : undefined),
     [isNew, hydrated, state, itemId],
+  );
+
+  const inventoryOptions = useMemo(
+    () =>
+      inventory.items
+        .filter((row) => row.active !== false)
+        .slice()
+        .sort((a, b) => a.sku.localeCompare(b.sku) || a.name.localeCompare(b.name)),
+    [inventory.items],
   );
 
   const [draft, setDraft] = useState<PriceBookItem>(() => emptyPriceBookItem());
@@ -62,6 +82,7 @@ export function PriceBookEditor({ itemId }: Props) {
 
   useEffect(() => {
     void ensurePriceBookHydrated();
+    void ensureInventoryHydrated();
   }, []);
 
   function flash(message: string) {
@@ -200,6 +221,31 @@ export function PriceBookEditor({ itemId }: Props) {
             </select>
           </label>
         </div>
+
+        <label className="field">
+          <span className="field-label">Inventory cost link (optional)</span>
+          <select
+            className="field-control"
+            value={draft.inventoryItemId ?? ""}
+            onChange={(event) =>
+              setDraft((prev) => ({
+                ...prev,
+                inventoryItemId: event.target.value || null,
+              }))
+            }
+          >
+            <option value="">No link — margin drift needs a SKU or receipt match</option>
+            {inventoryOptions.map((row) => (
+              <option key={row.id} value={row.id}>
+                {row.sku} — {row.name}
+              </option>
+            ))}
+          </select>
+          <span className="field-hint">
+            Links this book price to inventory last cost for Exception desk
+            margin-drift proposals.
+          </span>
+        </label>
 
         {error ? <p className="form-error">{error}</p> : null}
 

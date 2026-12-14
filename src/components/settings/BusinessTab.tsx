@@ -117,6 +117,14 @@ function PartsMarkupCard({
   const [tiers, setTiers] = useState<PartsMarkupTier[]>(() =>
     normalizePartsMarkupTiers(settings.partsMarkupTiers),
   );
+  const [targetMarginDraft, setTargetMarginDraft] = useState<string | null>(
+    null,
+  );
+  const targetMarginPct =
+    targetMarginDraft ??
+    (settings.targetMarginBps != null
+      ? String(settings.targetMarginBps / 100)
+      : "");
 
   useEffect(() => {
     setEnabled(settings.partsMarkupEnabled);
@@ -136,11 +144,23 @@ function PartsMarkupCard({
         return;
       }
     }
+    const marginText = targetMarginPct.trim();
+    let targetMarginBps: number | null = null;
+    if (marginText) {
+      const pct = Number(marginText);
+      if (!Number.isFinite(pct) || pct < 5 || pct > 90) {
+        flash("Target margin must be between 5% and 90% (or blank for 40% default)");
+        return;
+      }
+      targetMarginBps = Math.round(pct * 100);
+    }
     saveSettings({
       partsMarkupEnabled: enabled,
       partsMarkupTiers: normalized,
+      targetMarginBps,
     });
     setTiers(normalized);
+    setTargetMarginDraft(null);
     flash(
       enabled
         ? `Parts rate card saved (${normalized.length} tier${normalized.length === 1 ? "" : "s"})`
@@ -152,7 +172,7 @@ function PartsMarkupCard({
     <SectionCard
       id="parts-markup"
       title="Parts markup"
-      description="Shop rate card: cost bands → % markup on cost. Inventory item pages use this to suggest sell price when you enter cost."
+      description="Shop rate card: cost bands → % markup on cost. Inventory item pages use this to suggest sell price when you enter cost. Target margin feeds Exception desk margin-drift proposals (#6)."
       actions={
         <button type="button" className="btn btn-primary" onClick={save}>
           Save
@@ -165,6 +185,17 @@ function PartsMarkupCard({
         checked={enabled}
         onChange={setEnabled}
       />
+      <Field
+        label="Target margin (%)"
+        hint="Gross margin on price-book sell vs material cost. Blank uses 40%. Exception desk proposes a bump when margin drifts below this."
+      >
+        <TextInput
+          type="number"
+          value={targetMarginPct}
+          onChange={setTargetMarginDraft}
+          placeholder="40"
+        />
+      </Field>
       <div className="parts-markup-tiers">
         <div className="parts-markup-head">
           <span>Cost from</span>

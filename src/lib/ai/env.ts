@@ -23,6 +23,8 @@ const FEATURE_DEFAULT_MODELS: Record<string, string> = {
   invoice_reply_triage: "gpt-4.1",
   /** #7 cold-start book — mini-class is fine (Kabir 2026-12-13). */
   price_book_draft: "gpt-4.1-mini",
+  /** #6 receipt-line → item match — mini-class (plan default). */
+  receipt_line_match: "gpt-4.1-mini",
 };
 
 export function getOpenAiApiKey(): string | undefined {

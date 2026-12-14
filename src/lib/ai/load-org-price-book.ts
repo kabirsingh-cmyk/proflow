@@ -27,14 +27,16 @@ export async function loadOrgPriceBookItems(
     return { ok: false, reason: "organization_required" };
   }
 
+  const withLink =
+    "id, name, description, category, unit_cents, item_type, is_seed, source, inventory_item_id, archived, created_at, updated_at";
   const withSource =
     "id, name, description, category, unit_cents, item_type, is_seed, source, archived, created_at, updated_at";
-  const withoutSource =
+  const bare =
     "id, name, description, category, unit_cents, item_type, is_seed, archived, created_at, updated_at";
 
   const primary = await sb
     .from("price_book_items")
-    .select(withSource)
+    .select(withLink)
     .eq("organization_id", orgId)
     .eq("archived", false)
     .order("name")
@@ -43,7 +45,22 @@ export async function loadOrgPriceBookItems(
   let rows: unknown[] | null = primary.data as unknown[] | null;
   let error = primary.error;
 
-  // Soft-fail if #7 migration (source column) is not applied yet.
+  // Soft-fail if #6 inventory_item_id or #7 source column not applied yet.
+  if (
+    error &&
+    /inventory_item_id|source|column/i.test(error.message) &&
+    /does not exist|schema cache/i.test(error.message)
+  ) {
+    const mid = await sb
+      .from("price_book_items")
+      .select(withSource)
+      .eq("organization_id", orgId)
+      .eq("archived", false)
+      .order("name")
+      .limit(ROW_CAP);
+    rows = mid.data as unknown[] | null;
+    error = mid.error;
+  }
   if (
     error &&
     /source|column/i.test(error.message) &&
@@ -51,7 +68,7 @@ export async function loadOrgPriceBookItems(
   ) {
     const fallback = await sb
       .from("price_book_items")
-      .select(withoutSource)
+      .select(bare)
       .eq("organization_id", orgId)
       .eq("archived", false)
       .order("name")

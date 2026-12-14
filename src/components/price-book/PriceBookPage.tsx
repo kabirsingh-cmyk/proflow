@@ -4,6 +4,16 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ColdStartPriceBook } from "@/components/price-book/ColdStartPriceBook";
 import {
+  ensureInventoryHydrated,
+  getInventorySnapshot,
+  getServerInventorySnapshot,
+  subscribeInventory,
+} from "@/lib/inventory";
+import {
+  marginBps,
+  normalizeTargetMarginBps,
+} from "@/lib/margin-drift";
+import {
   activePriceBookItems,
   archivePriceBookItem,
   duplicatePriceBookItem,
@@ -17,12 +27,27 @@ import {
   subscribePriceBook,
   type PriceBookItem,
 } from "@/lib/price-book";
+import {
+  getServerSettingsSnapshot,
+  getSettingsSnapshot,
+  subscribeSettings,
+} from "@/lib/settings";
 
 export function PriceBookPage() {
   const state = useSyncExternalStore(
     subscribePriceBook,
     getPriceBookSnapshot,
     getServerPriceBookSnapshot,
+  );
+  const inventory = useSyncExternalStore(
+    subscribeInventory,
+    getInventorySnapshot,
+    getServerInventorySnapshot,
+  );
+  const settings = useSyncExternalStore(
+    subscribeSettings,
+    getSettingsSnapshot,
+    getServerSettingsSnapshot,
   );
   const hydrated = useSyncExternalStore(
     () => () => undefined,
@@ -36,7 +61,18 @@ export function PriceBookPage() {
 
   useEffect(() => {
     void ensurePriceBookHydrated();
+    void ensureInventoryHydrated();
   }, []);
+
+  const targetBps = normalizeTargetMarginBps(settings.targetMarginBps);
+  const costByItemId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of inventory.items) {
+      const cost = item.lastCostCents || item.costCents;
+      if (cost > 0) map.set(item.id, cost);
+    }
+    return map;
+  }, [inventory.items]);
 
   const syncError = hydrated ? getPriceBookSyncError() : null;
 
@@ -191,6 +227,26 @@ export function PriceBookPage() {
                   </div>
                   <p className="checklists-item-meta">
                     {formatPriceBookMoney(row.unitCents)}
+                    {(() => {
+                      if (!row.inventoryItemId) return null;
+                      const cost = costByItemId.get(row.inventoryItemId);
+                      if (!cost) return null;
+                      const bps = marginBps(row.unitCents, cost);
+                      if (bps == null) return null;
+                      const below = bps < targetBps;
+                      return (
+                        <span
+                          className={
+                            below
+                              ? "price-book-margin is-low"
+                              : "price-book-margin"
+                          }
+                        >
+                          {` · ${(bps / 100).toFixed(0)}% margin`}
+                          {below ? " (below target)" : ""}
+                        </span>
+                      );
+                    })()}
                     {row.category ? ` · ${row.category}` : ""}
                     {row.description ? ` — ${row.description}` : ""}
                   </p>

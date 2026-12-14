@@ -5,6 +5,11 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isOpenAiConfigured } from "@/lib/ai/env";
+import {
+  matchReceiptLineToItem,
+  type ReceiptLineMatchCandidate,
+} from "@/lib/ai/receipt-line-match";
 import type { BackofficeProposalType, BackofficeSkill } from "@/lib/backoffice/types";
 import {
   assessmentQuoteContentRevision,
@@ -21,6 +26,12 @@ import {
   quoteLinesContentRevision,
   quoteLinesFingerprint,
 } from "@/lib/backoffice/quote-lines-build";
+import {
+  buildMarginDriftCandidate,
+  expenseLineUnitCostCents,
+  normalizeTargetMarginBps,
+} from "@/lib/margin-drift";
+import { parseTargetMarginBps } from "@/lib/settings";
 
 const LOOKBACK_DAYS = 60;
 const UNINVOICED_GRACE_HOURS = 2;
@@ -1356,6 +1367,348 @@ export async function loadAiCandidates(
             requestStatusAtPropose: request.status,
           },
           summary: `return unlock ${job.id}`,
+        });
+      }
+    }
+  }
+
+  // --- #6 margin drift (fingerprint: price.margin_drift:${bookId}:${cost}:${proposed})
+  // Mostly rules. LLM only matches receipt lines when no SKU / inventory link.
+  if (wantsType(types, "price.margin_drift")) {
+    const { data: orgRow, error: orgErr } = await sb
+      .from("organizations")
+      .select("settings")
+      .eq("id", orgId)
+      .maybeSingle();
+    if (orgErr) throw orgErr;
+    const settings = (orgRow?.settings ?? {}) as {
+      targetMarginBps?: unknown;
+    };
+    const targetMarginBps = normalizeTargetMarginBps(
+      parseTargetMarginBps(settings.targetMarginBps),
+    );
+
+    const bookSelectWithLink =
+      "id, name, unit_cents, item_type, inventory_item_id, archived";
+    const bookSelectBare = "id, name, unit_cents, item_type, archived";
+    let bookRows: Array<Record<string, unknown>> = [];
+    {
+      const linked = await sb
+        .from("price_book_items")
+        .select(bookSelectWithLink)
+        .eq("organization_id", orgId)
+        .eq("archived", false)
+        .limit(limL);
+      if (
+        linked.error &&
+        /inventory_item_id|column/i.test(linked.error.message) &&
+        /does not exist|schema cache/i.test(linked.error.message)
+      ) {
+        const bare = await sb
+          .from("price_book_items")
+          .select(bookSelectBare)
+          .eq("organization_id", orgId)
+          .eq("archived", false)
+          .limit(limL);
+        if (bare.error) throw bare.error;
+        bookRows = (bare.data ?? []) as Array<Record<string, unknown>>;
+      } else if (linked.error) {
+        throw linked.error;
+      } else {
+        bookRows = (linked.data ?? []) as Array<Record<string, unknown>>;
+      }
+    }
+
+    const { data: invRows, error: invErr } = await sb
+      .from("inventory_items")
+      .select("id, sku, name, cost_cents, last_cost_cents, supplier_sku, active")
+      .eq("organization_id", orgId)
+      .eq("active", true)
+      .limit(limL);
+    if (invErr) throw invErr;
+
+    const invById = new Map(
+      (invRows ?? []).map((row) => [row.id as string, row]),
+    );
+    const invBySku = new Map<string, (typeof invRows)[number]>();
+    for (const row of invRows ?? []) {
+      const sku = String(row.sku || "")
+        .trim()
+        .toLowerCase();
+      if (sku) invBySku.set(sku, row);
+      const supplierSku = String(row.supplier_sku || "")
+        .trim()
+        .toLowerCase();
+      if (supplierSku) invBySku.set(supplierSku, row);
+    }
+
+    const bookByInv = new Map<string, (typeof bookRows)[number]>();
+    const materialBooks = bookRows.filter(
+      (b) => (b.item_type as string) === "material" || b.inventory_item_id,
+    );
+    for (const book of bookRows) {
+      const link = book.inventory_item_id as string | null | undefined;
+      if (link) bookByInv.set(link, book);
+    }
+
+    const seenBookIds = new Set<string>();
+
+    const pushDrift = (
+      book: Record<string, unknown>,
+      opts: {
+        costCents: number;
+        priorCostCents?: number | null;
+        inventoryItemId: string | null;
+        inventorySku: string;
+        costSource: "inventory_last_cost" | "expense_line";
+        expenseId: string | null;
+        expenseLineDescription: string | null;
+        matchMethod: "inventory_link" | "sku" | "ai_match";
+      },
+    ) => {
+      const bookId = String(book.id || "");
+      if (!bookId || seenBookIds.has(bookId)) return;
+      const built = buildMarginDriftCandidate({
+        priceBookItemId: bookId,
+        priceBookItemName: String(book.name || ""),
+        currentUnitCents: Number(book.unit_cents) || 0,
+        costCents: opts.costCents,
+        targetMarginBps,
+        inventoryItemId: opts.inventoryItemId,
+        inventorySku: opts.inventorySku,
+        priorCostCents: opts.priorCostCents ?? null,
+        costSource: opts.costSource,
+        expenseId: opts.expenseId,
+        expenseLineDescription: opts.expenseLineDescription,
+        matchMethod: opts.matchMethod,
+      });
+      if (!built) return;
+      seenBookIds.add(bookId);
+      out.push({
+        id: built.fingerprint,
+        type: "price.margin_drift",
+        skill: "price",
+        fingerprint: built.fingerprint,
+        entityType: "price_book_item",
+        entityId: bookId,
+        reasonHint: built.reasonHint,
+        payload: {
+          title: built.title,
+          priceBookItemId: built.priceBookItemId,
+          priceBookItemName: built.priceBookItemName,
+          inventoryItemId: built.inventoryItemId ?? null,
+          inventorySku: built.inventorySku ?? "",
+          currentUnitCents: built.currentUnitCents,
+          costCents: built.costCents,
+          currentMarginBps: built.currentMarginBps,
+          targetMarginBps: built.targetMarginBps,
+          proposedUnitCents: built.proposedUnitCents,
+          costDeltaPct: built.costDeltaPct,
+          costSource: built.costSource,
+          expenseId: built.expenseId ?? null,
+          expenseLineDescription: built.expenseLineDescription ?? null,
+          matchMethod: built.matchMethod,
+        },
+        summary: `margin drift ${bookId}: ${built.currentMarginBps}→${built.targetMarginBps} bps`,
+      });
+    };
+
+    // 1) Linked book ↔ inventory last_cost
+    for (const book of bookRows) {
+      const invId = book.inventory_item_id as string | null | undefined;
+      if (!invId) continue;
+      const inv = invById.get(invId);
+      if (!inv) continue;
+      const cost =
+        Number(inv.last_cost_cents) || Number(inv.cost_cents) || 0;
+      const prior = Number(inv.cost_cents) || null;
+      pushDrift(book, {
+        costCents: cost,
+        priorCostCents:
+          prior && prior !== cost && prior > 0 ? prior : null,
+        inventoryItemId: invId,
+        inventorySku: String(inv.sku || ""),
+        costSource: "inventory_last_cost",
+        expenseId: null,
+        expenseLineDescription: null,
+        matchMethod: "inventory_link",
+      });
+    }
+
+    // 2) Recent expense lines — SKU match, then optional LLM match
+    const { data: expenses, error: expErr } = await sb
+      .from("expenses")
+      .select("id, vendor, line_hints, status, updated_at")
+      .eq("organization_id", orgId)
+      .neq("status", "void")
+      .order("updated_at", { ascending: false })
+      .limit(sweep ? 40 : 20);
+    if (expErr) throw expErr;
+
+    type PendingAiLine = {
+      expenseId: string;
+      vendor: string;
+      description: string;
+      productCode: string;
+      amountCents: number | null;
+      quantity: number | null;
+      unitCost: number;
+    };
+    const pendingAi: PendingAiLine[] = [];
+
+    for (const expense of expenses ?? []) {
+      const lines = Array.isArray(expense.line_hints)
+        ? expense.line_hints
+        : [];
+      for (const raw of lines) {
+        if (!raw || typeof raw !== "object") continue;
+        const line = raw as Record<string, unknown>;
+        const description =
+          typeof line.description === "string" ? line.description.trim() : "";
+        const productCode =
+          typeof line.productCode === "string"
+            ? line.productCode.trim()
+            : typeof line.product_code === "string"
+              ? line.product_code.trim()
+              : "";
+        const amountCents =
+          typeof line.amountCents === "number"
+            ? line.amountCents
+            : typeof line.amount_cents === "number"
+              ? line.amount_cents
+              : null;
+        const quantity =
+          typeof line.quantity === "number" ? line.quantity : null;
+        const unitCost = expenseLineUnitCostCents({
+          amountCents,
+          quantity,
+        });
+        if (!unitCost || (!description && !productCode)) continue;
+
+        const skuKey = productCode.toLowerCase();
+        const inv = skuKey ? invBySku.get(skuKey) : undefined;
+        if (inv) {
+          const book =
+            bookByInv.get(inv.id as string) ||
+            materialBooks.find((b) => {
+              const name = String(b.name || "").toLowerCase();
+              const invName = String(inv.name || "").toLowerCase();
+              return (
+                name &&
+                invName &&
+                (name.includes(invName) || invName.includes(name))
+              );
+            });
+          if (book) {
+            const listCost =
+              Number(inv.last_cost_cents) || Number(inv.cost_cents) || 0;
+            pushDrift(book, {
+              costCents: unitCost,
+              priorCostCents: listCost > 0 ? listCost : null,
+              inventoryItemId: inv.id as string,
+              inventorySku: String(inv.sku || ""),
+              costSource: "expense_line",
+              expenseId: expense.id as string,
+              expenseLineDescription: description || productCode,
+              matchMethod: "sku",
+            });
+            continue;
+          }
+        }
+
+        if (description) {
+          pendingAi.push({
+            expenseId: expense.id as string,
+            vendor: String(expense.vendor || ""),
+            description,
+            productCode,
+            amountCents,
+            quantity,
+            unitCost,
+          });
+        }
+      }
+    }
+
+    const aiBudget = sweep ? 5 : 3;
+    if (
+      pendingAi.length &&
+      isOpenAiConfigured() &&
+      (materialBooks.length || (invRows ?? []).length)
+    ) {
+      const matchCandidates: ReceiptLineMatchCandidate[] = [
+        ...(invRows ?? []).slice(0, 30).map((row) => ({
+          id: `inv:${row.id}`,
+          kind: "inventory" as const,
+          label: String(row.name || row.sku || row.id),
+          sku: String(row.sku || ""),
+        })),
+        ...materialBooks.slice(0, 30).map((row) => ({
+          id: `book:${row.id}`,
+          kind: "price_book" as const,
+          label: String(row.name || row.id),
+        })),
+      ];
+
+      for (const line of pendingAi.slice(0, aiBudget)) {
+        const matched = await matchReceiptLineToItem({
+          organizationId: orgId,
+          description: line.description,
+          productCode: line.productCode || undefined,
+          vendor: line.vendor || undefined,
+          amountCents: line.amountCents,
+          quantity: line.quantity,
+          candidates: matchCandidates,
+        });
+        if (!matched.ok || !matched.matched) continue;
+
+        let book:
+          | (typeof bookRows)[number]
+          | undefined;
+        let invId: string | null = null;
+        let invSku = "";
+        if (matched.candidateId.startsWith("inv:")) {
+          invId = matched.candidateId.slice(4);
+          const inv = invById.get(invId);
+          if (!inv) continue;
+          invSku = String(inv.sku || "");
+          book =
+            bookByInv.get(invId) ||
+            materialBooks.find((b) => {
+              const name = String(b.name || "").toLowerCase();
+              const invName = String(inv.name || "").toLowerCase();
+              return (
+                name &&
+                invName &&
+                (name.includes(invName) || invName.includes(name))
+              );
+            });
+        } else if (matched.candidateId.startsWith("book:")) {
+          const bookId = matched.candidateId.slice(5);
+          book = bookRows.find((b) => b.id === bookId);
+          const link = book?.inventory_item_id as string | null | undefined;
+          if (link) {
+            invId = link;
+            invSku = String(invById.get(link)?.sku || "");
+          }
+        }
+        if (!book) continue;
+
+        const priorInv = invId ? invById.get(invId) : undefined;
+        const listCost = priorInv
+          ? Number(priorInv.last_cost_cents) ||
+            Number(priorInv.cost_cents) ||
+            0
+          : 0;
+        pushDrift(book, {
+          costCents: line.unitCost,
+          priorCostCents: listCost > 0 ? listCost : null,
+          inventoryItemId: invId,
+          inventorySku: invSku,
+          costSource: "expense_line",
+          expenseId: line.expenseId,
+          expenseLineDescription: line.description,
+          matchMethod: "ai_match",
         });
       }
     }

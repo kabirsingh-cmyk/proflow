@@ -14,6 +14,7 @@ export type {
   PartsPoHintPayload,
   PartsReturnVisitUnlockPayload,
   PartsTransferPayload,
+  PriceMarginDriftPayload,
   QuoteFromAssessmentPayload,
   QuoteLinesAdd,
   QuoteLinesProposePayload,
@@ -94,3 +95,8 @@ export {
   syncEnRouteNotifyProposals,
   type EnRouteConfirmResult,
 } from "@/lib/backoffice/en-route";
+
+export {
+  confirmPriceMarginDriftProposal,
+  type MarginDriftConfirmResult,
+} from "@/lib/backoffice/margin-drift";

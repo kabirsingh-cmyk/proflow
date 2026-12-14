@@ -26,6 +26,11 @@ export type PriceBookItem = {
   isSeed: boolean;
   /** How the item was created (migration adds DB column). */
   source: PriceBookItemSource;
+  /**
+   * Optional inventory SKU for #6 margin drift (cost from last_cost / cost).
+   * Null when unlinked or migration not applied.
+   */
+  inventoryItemId: string | null;
   archived: boolean;
   createdAt: string;
   updatedAt: string;
@@ -99,10 +104,16 @@ function nowIso(): string {
 function item(
   partial: Omit<
     PriceBookItem,
-    "createdAt" | "updatedAt" | "archived" | "isSeed" | "source"
+    | "createdAt"
+    | "updatedAt"
+    | "archived"
+    | "isSeed"
+    | "source"
+    | "inventoryItemId"
   > & {
     isSeed?: boolean;
     source?: PriceBookItemSource;
+    inventoryItemId?: string | null;
     archived?: boolean;
     createdAt?: string;
     updatedAt?: string;
@@ -114,6 +125,7 @@ function item(
     ...partial,
     isSeed,
     source: partial.source ?? (isSeed ? "seed" : "manual"),
+    inventoryItemId: partial.inventoryItemId ?? null,
     archived: partial.archived ?? false,
     createdAt: t,
     updatedAt: partial.updatedAt ?? t,
@@ -210,6 +222,7 @@ export function normalizePriceBookItem(raw: unknown): PriceBookItem | null {
         ? Math.round(row.unit_cents)
         : 0;
   const isSeed = Boolean(row.isSeed ?? row.is_seed);
+  const inventoryRaw = row.inventoryItemId ?? row.inventory_item_id;
   return {
     id:
       typeof row.id === "string" && row.id
@@ -223,6 +236,10 @@ export function normalizePriceBookItem(raw: unknown): PriceBookItem | null {
     itemType: normalizeItemType(row.itemType ?? row.item_type),
     isSeed,
     source: normalizeItemSource(row.source, isSeed),
+    inventoryItemId:
+      typeof inventoryRaw === "string" && inventoryRaw.trim()
+        ? inventoryRaw.trim()
+        : null,
     archived: Boolean(row.archived),
     createdAt:
       typeof row.createdAt === "string"
@@ -422,6 +439,7 @@ export function emptyPriceBookItem(): PriceBookItem {
     itemType: "labor",
     isSeed: false,
     source: "manual",
+    inventoryItemId: null,
     archived: false,
     createdAt: t,
     updatedAt: t,
@@ -448,6 +466,10 @@ export function upsertPriceBookItem(
     itemType,
     isSeed: existing?.isSeed ?? input.isSeed,
     source: existing?.source ?? input.source ?? "manual",
+    inventoryItemId:
+      input.inventoryItemId !== undefined
+        ? input.inventoryItemId
+        : (existing?.inventoryItemId ?? null),
     archived: existing?.archived ?? false,
     createdAt: existing?.createdAt ?? input.createdAt ?? nowIso(),
     updatedAt: nowIso(),
@@ -497,6 +519,7 @@ export function duplicatePriceBookItem(itemId: string): PriceBookItem | null {
     name: `${source.name} (copy)`,
     isSeed: false,
     source: "manual",
+    inventoryItemId: source.inventoryItemId,
     archived: false,
     createdAt: nowIso(),
     updatedAt: nowIso(),
@@ -549,6 +572,7 @@ type ItemRow = {
   item_type: string;
   is_seed: boolean;
   source?: string;
+  inventory_item_id?: string | null;
   archived: boolean;
   created_at: string;
   updated_at: string;
@@ -565,6 +589,7 @@ function itemToRow(bookItem: PriceBookItem, organizationId: string): ItemRow {
     item_type: bookItem.itemType,
     is_seed: bookItem.isSeed,
     source: bookItem.source,
+    inventory_item_id: bookItem.inventoryItemId,
     archived: bookItem.archived,
     created_at: bookItem.createdAt,
     updated_at: bookItem.updatedAt,
@@ -581,9 +606,30 @@ function itemFromRow(row: ItemRow): PriceBookItem | null {
     itemType: row.item_type,
     isSeed: row.is_seed,
     source: row.source,
+    inventoryItemId: row.inventory_item_id ?? null,
     archived: row.archived,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  });
+}
+
+function stripMissingPriceBookColumns<T extends Record<string, unknown>>(
+  rows: T[],
+  errorMessage: string,
+): T[] | null {
+  const missingInventory = /inventory_item_id|column/i.test(errorMessage);
+  const missingSource = /source|column/i.test(errorMessage);
+  if (
+    !/does not exist|schema cache/i.test(errorMessage) ||
+    (!missingInventory && !missingSource)
+  ) {
+    return null;
+  }
+  return rows.map((row) => {
+    const next = { ...row };
+    if (missingInventory) delete next.inventory_item_id;
+    if (missingSource) delete next.source;
+    return next;
   });
 }
 
@@ -612,15 +658,16 @@ async function seedRemote(orgId: string, orgSlug: string | null): Promise<PriceB
   let { error } = await sb
     .from("price_book_items")
     .upsert(rows, { onConflict: "id" });
-  if (
-    error &&
-    /source|column/i.test(error.message) &&
-    /does not exist|schema cache/i.test(error.message)
-  ) {
-    const stripped = rows.map(({ source: _source, ...rest }) => rest);
-    ({ error } = await sb
-      .from("price_book_items")
-      .upsert(stripped, { onConflict: "id" }));
+  if (error) {
+    const stripped = stripMissingPriceBookColumns(
+      rows as unknown as Record<string, unknown>[],
+      error.message,
+    );
+    if (stripped) {
+      ({ error } = await sb
+        .from("price_book_items")
+        .upsert(stripped, { onConflict: "id" }));
+    }
   }
   if (error) throw error;
   return { items, updatedAt: nowIso() };
@@ -634,16 +681,17 @@ async function persistRemote(state: PriceBookState): Promise<void> {
   let { error } = await sb
     .from("price_book_items")
     .upsert(rows, { onConflict: "id" });
-  // Soft-fail if source column migration not applied yet.
-  if (
-    error &&
-    /source|column/i.test(error.message) &&
-    /does not exist|schema cache/i.test(error.message)
-  ) {
-    const stripped = rows.map(({ source: _source, ...rest }) => rest);
-    ({ error } = await sb
-      .from("price_book_items")
-      .upsert(stripped, { onConflict: "id" }));
+  // Soft-fail if source / inventory_item_id migration not applied yet.
+  if (error) {
+    const stripped = stripMissingPriceBookColumns(
+      rows as unknown as Record<string, unknown>[],
+      error.message,
+    );
+    if (stripped) {
+      ({ error } = await sb
+        .from("price_book_items")
+        .upsert(stripped, { onConflict: "id" }));
+    }
   }
   if (error) throw error;
   lastSyncError = null;

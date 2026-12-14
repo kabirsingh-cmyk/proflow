@@ -9,7 +9,8 @@ export type BackofficeSkill =
   | "quote"
   | "invoice"
   | "expense"
-  | "timesheet";
+  | "timesheet"
+  | "price";
 
 export type BackofficeProposalType =
   | "en_route.notify_propose"
@@ -27,7 +28,8 @@ export type BackofficeProposalType =
   | "invoice.reply_triage"
   | "expense.categorize_propose"
   | "expense.job_cost_gap_flag"
-  | "timesheet.submit_propose";
+  | "timesheet.submit_propose"
+  | "price.margin_drift";
 
 export type BackofficeProposalStatus =
   | "pending"
@@ -277,6 +279,28 @@ export type QuoteFromAssessmentPayload = {
   adds: QuoteLinesAdd[];
 };
 
+/**
+ * #6 Margin drift — material cost vs book sell below target.
+ * Confirm raises price_book_items.unit_cents (mostly rules; LLM only for match).
+ */
+export type PriceMarginDriftPayload = {
+  title: string;
+  priceBookItemId: string;
+  priceBookItemName: string;
+  inventoryItemId: string | null;
+  inventorySku: string;
+  currentUnitCents: number;
+  costCents: number;
+  currentMarginBps: number;
+  targetMarginBps: number;
+  proposedUnitCents: number;
+  costDeltaPct: number | null;
+  costSource: "inventory_last_cost" | "expense_line";
+  expenseId: string | null;
+  expenseLineDescription: string | null;
+  matchMethod: "inventory_link" | "sku" | "ai_match";
+};
+
 export type BackofficeProposal = {
   id: string;
   orgId: string | null;
@@ -322,4 +346,5 @@ export const BACKOFFICE_PROPOSAL_TYPE_LABELS: Record<
   "expense.categorize_propose": "Expense categorize",
   "expense.job_cost_gap_flag": "Job-cost gap",
   "timesheet.submit_propose": "Timesheet not submitted",
+  "price.margin_drift": "Margin drift",
 };
