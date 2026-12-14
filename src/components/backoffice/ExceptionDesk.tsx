@@ -34,9 +34,11 @@ import {
   syncPartsReturnVisitUnlockProposals,
   syncPartsTransferProposals,
   syncQuoteLinesProposals,
+  patchBackofficeProposal,
   type BackofficeProposal,
   type BackofficeProposalType,
   type ConfirmResult,
+  type InvoiceFollowupPayload,
   type PartsCatalogizePayload,
   type PartsTransferPayload,
   type QuoteLinesProposePayload,
@@ -60,6 +62,12 @@ import {
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
+import { chasePriorityScore } from "@/lib/ai/invoice-chase-rank";
+import {
+  getInvoicesSnapshot,
+  getServerInvoicesSnapshot,
+  subscribeInvoices,
+} from "@/lib/invoices";
 
 type Props = {
   /** Compact strip for Insights; full list elsewhere. */
@@ -176,6 +184,18 @@ function entityHref(p: BackofficeProposal): string | null {
   return null;
 }
 
+function followupPriority(p: BackofficeProposal): number {
+  if (p.type !== "invoice.followup_propose") return 0;
+  const payload = p.payload as Partial<InvoiceFollowupPayload>;
+  if (typeof payload.chasePriority === "number") return payload.chasePriority;
+  return chasePriorityScore({
+    daysOverdue:
+      typeof payload.daysOverdue === "number" ? payload.daysOverdue : 1,
+    balanceCents: typeof payload.totalCents === "number" ? payload.totalCents : 0,
+    stage: typeof payload.stage === "number" ? payload.stage : 1,
+  });
+}
+
 function pendingForOrg(
   proposals: BackofficeProposal[],
   orgId: string | null,
@@ -187,7 +207,11 @@ function pendingForOrg(
       if (!orgId && p.orgId) return false;
       return true;
     })
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    .sort((a, b) => {
+      const pri = followupPriority(b) - followupPriority(a);
+      if (pri !== 0) return pri;
+      return b.createdAt.localeCompare(a.createdAt);
+    });
 }
 
 export function ExceptionDesk({ compact = false, onDecided }: Props) {
@@ -211,10 +235,18 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
     getScheduleSnapshot,
     getServerScheduleSnapshot,
   );
+  const invoices = useSyncExternalStore(
+    subscribeInvoices,
+    getInvoicesSnapshot,
+    getServerInvoicesSnapshot,
+  );
   const [busyId, setBusyId] = useState<string | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
   const [aiModel, setAiModel] = useState<string | null>(null);
+  const [chaseEdits, setChaseEdits] = useState<
+    Record<string, { subject: string; body: string }>
+  >({});
 
   useEffect(() => {
     void ensureInventoryHydrated().then(() => {
@@ -483,6 +515,99 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
     }
   }
 
+  async function draftChaseCopy(p: BackofficeProposal) {
+    if (p.type !== "invoice.followup_propose") return;
+    if (!workspace.orgId) {
+      flash("Sign in to a workspace to draft chase copy");
+      return;
+    }
+    const payload = p.payload as Partial<InvoiceFollowupPayload>;
+    const invoiceId =
+      typeof payload.invoiceId === "string" ? payload.invoiceId : "";
+    const invoice = invoices.invoices.find((i) => i.id === invoiceId);
+    if (!invoice) {
+      flash("Invoice not found — open it or dismiss this proposal");
+      return;
+    }
+    setBusyId(p.id);
+    try {
+      const res = await fetch("/api/ai/invoice-chase", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          organizationId: workspace.orgId,
+          invoice,
+          daysOverdue: payload.daysOverdue,
+          stage: payload.stage,
+          customerName: payload.customerName,
+          businessName: getSettingsSnapshot().businessName,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        subject?: string;
+        body?: string;
+        tone?: string;
+        priority?: number;
+        aiRunId?: string | null;
+      } | null;
+      if (!res.ok || !json?.ok || !json.subject || !json.body) {
+        flash(json?.error || "Could not draft chase copy");
+        return;
+      }
+      const nextPayload: Record<string, unknown> = {
+        ...p.payload,
+        subjectDraft: json.subject,
+        messageDraft: json.body,
+        chaseTone: json.tone,
+        chasePriority: json.priority,
+        chaseAiRunId: json.aiRunId ?? null,
+      };
+      const updated = await patchBackofficeProposal(p.id, {
+        payload: nextPayload,
+      });
+      if (!updated) {
+        flash("Could not save draft on proposal");
+        return;
+      }
+      setChaseEdits((prev) => ({
+        ...prev,
+        [p.id]: { subject: json.subject!, body: json.body! },
+      }));
+      flash("Chase copy drafted — edit if needed, then Confirm to send");
+    } catch {
+      flash("Could not draft chase copy");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function saveChaseEdits(p: BackofficeProposal) {
+    const edit = chaseEdits[p.id];
+    if (!edit?.subject.trim() || !edit?.body.trim()) {
+      flash("Subject and body required");
+      return;
+    }
+    setBusyId(p.id);
+    try {
+      const updated = await patchBackofficeProposal(p.id, {
+        payload: {
+          ...p.payload,
+          subjectDraft: edit.subject.trim(),
+          messageDraft: edit.body.trim(),
+        },
+      });
+      if (!updated) {
+        flash("Could not save edits");
+        return;
+      }
+      flash("Chase copy updated");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function confirm(p: BackofficeProposal) {
     setBusyId(p.id);
     try {
@@ -494,6 +619,19 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
         }
         flash("Confirmed — transfer requested (not fulfilled). See Transfers.");
         return;
+      }
+      // Persist in-progress chase edits before send.
+      if (p.type === "invoice.followup_propose" && chaseEdits[p.id]) {
+        const edit = chaseEdits[p.id]!;
+        if (edit.subject.trim() && edit.body.trim()) {
+          await patchBackofficeProposal(p.id, {
+            payload: {
+              ...p.payload,
+              subjectDraft: edit.subject.trim(),
+              messageDraft: edit.body.trim(),
+            },
+          });
+        }
       }
       const confirmer = CONFIRMERS[p.type];
       if (!confirmer) {
@@ -651,12 +789,116 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
                     writes money for this flag.
                   </p>
                 ) : null}
+                {p.type === "invoice.followup_propose" ? (
+                  <div className="exception-chase-draft">
+                    {(() => {
+                      const payload =
+                        p.payload as Partial<InvoiceFollowupPayload>;
+                      const edit = chaseEdits[p.id] ?? {
+                        subject:
+                          typeof payload.subjectDraft === "string"
+                            ? payload.subjectDraft
+                            : "",
+                        body:
+                          typeof payload.messageDraft === "string"
+                            ? payload.messageDraft
+                            : "",
+                      };
+                      const hasDraft = Boolean(
+                        edit.subject.trim() && edit.body.trim(),
+                      );
+                      return (
+                        <>
+                          {hasDraft ? (
+                            <>
+                              <label className="field">
+                                <span className="field-label">
+                                  Chase subject
+                                </span>
+                                <input
+                                  className="field-control"
+                                  value={edit.subject}
+                                  disabled={busyId === p.id}
+                                  onChange={(event) =>
+                                    setChaseEdits((prev) => ({
+                                      ...prev,
+                                      [p.id]: {
+                                        subject: event.target.value,
+                                        body: edit.body,
+                                      },
+                                    }))
+                                  }
+                                />
+                              </label>
+                              <label className="field">
+                                <span className="field-label">
+                                  Chase body
+                                </span>
+                                <textarea
+                                  className="field-control"
+                                  rows={4}
+                                  value={edit.body}
+                                  disabled={busyId === p.id}
+                                  onChange={(event) =>
+                                    setChaseEdits((prev) => ({
+                                      ...prev,
+                                      [p.id]: {
+                                        subject: edit.subject,
+                                        body: event.target.value,
+                                      },
+                                    }))
+                                  }
+                                />
+                              </label>
+                            </>
+                          ) : (
+                            <p className="field-hint">
+                              No chase copy yet — draft with AI, then Confirm
+                              sends it (or the fixed template if you skip).
+                            </p>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </div>
+                ) : null}
               </div>
               <div className="exception-desk-actions">
                 {href ? (
                   <Link href={href} className="btn btn-ghost btn-tiny">
                     Open
                   </Link>
+                ) : null}
+                {p.type === "invoice.followup_propose" ? (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-tiny"
+                      disabled={
+                        busyId === p.id || aiConfigured === false
+                      }
+                      title={
+                        aiConfigured === false
+                          ? "Set OPENAI_API_KEY to draft chase copy"
+                          : "Draft past-due reminder with AI"
+                      }
+                      onClick={() => void draftChaseCopy(p)}
+                    >
+                      {busyId === p.id ? "Drafting…" : "Draft chase"}
+                    </button>
+                    {(chaseEdits[p.id] ||
+                      (typeof p.payload.subjectDraft === "string" &&
+                        typeof p.payload.messageDraft === "string")) && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-tiny"
+                        disabled={busyId === p.id || !chaseEdits[p.id]}
+                        onClick={() => void saveChaseEdits(p)}
+                      >
+                        Save edits
+                      </button>
+                    )}
+                  </>
                 ) : null}
                 {p.type === "quote.lines_propose" &&
                 payloadNeedsPricing(p.payload) ? (

@@ -19,6 +19,7 @@ export const DEFAULT_AI_MODEL = "gpt-4.1";
 const FEATURE_DEFAULT_MODELS: Record<string, string> = {
   voice_wrapup: "gpt-4.1",
   quote_gbb: "gpt-4.1",
+  invoice_chase: "gpt-4.1",
 };
 
 export function getOpenAiApiKey(): string | undefined {

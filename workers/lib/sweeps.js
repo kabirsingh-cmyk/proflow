@@ -286,6 +286,11 @@ async function overdueInvoices(sb, org) {
         daysOverdue: days,
         stage,
         totalCents: total,
+        // Rules rank for Exception desk ordering (#14.1). Copy is drafted in-app.
+        chasePriority:
+          days * 2 +
+          Math.log10(total / 100 + 10) * 15 +
+          (stage >= 30 ? 40 : stage >= 14 ? 25 : stage >= 7 ? 12 : 5),
       },
     };
   });
