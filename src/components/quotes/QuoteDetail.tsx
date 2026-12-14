@@ -69,12 +69,6 @@ import {
   subscribeNotifySentLog,
 } from "@/lib/notify/sent-log";
 import { onPartsQuoteAccepted } from "@/lib/parts-requests";
-import {
-  activePriceBookItems,
-  getPriceBookSnapshot,
-  getServerPriceBookSnapshot,
-  subscribePriceBook,
-} from "@/lib/price-book";
 import { getSettingsSnapshot } from "@/lib/settings";
 import {
   getWorkspaceState,
@@ -128,11 +122,6 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
     subscribeNotifySentLog,
     getNotifySentLog,
     getServerNotifySentLog,
-  );
-  const priceBookState = useSyncExternalStore(
-    subscribePriceBook,
-    getPriceBookSnapshot,
-    getServerPriceBookSnapshot,
   );
   const workspace = useSyncExternalStore(
     subscribeWorkspace,
@@ -257,11 +246,6 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
       flash("Sign in to a workspace to draft Good / Better / Best");
       return;
     }
-    const book = activePriceBookItems(priceBookState);
-    if (!book.length) {
-      flash("Add price book items before drafting tiers");
-      return;
-    }
     setGbbPending(true);
     startTransition(() => {
       void fetch("/api/ai/quote-gbb", {
@@ -270,7 +254,7 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
         body: JSON.stringify({
           organizationId: workspace.orgId,
           quote: current,
-          priceBook: book,
+          // Price book loaded server-side from price_book_items (never trust client).
         }),
       })
         .then(async (res) => {

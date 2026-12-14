@@ -1,15 +1,12 @@
 import { NextResponse } from "next/server";
 import { isOpenAiConfigured } from "@/lib/ai/env";
+import { loadOrgPriceBookItems } from "@/lib/ai/load-org-price-book";
 import { draftQuoteGbb } from "@/lib/ai/quote-gbb";
 import {
   isOfficeOrAbove,
   parseMembershipRole,
   type MembershipRole,
 } from "@/lib/permissions";
-import {
-  normalizePriceBookItem,
-  type PriceBookItem,
-} from "@/lib/price-book";
 import {
   emptyService,
   parseQuoteTier,
@@ -23,6 +20,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 type Body = {
   organizationId?: unknown;
   quote?: unknown;
+  /** Ignored — server loads price_book_items for the org (security). */
   priceBook?: unknown;
   contextNote?: unknown;
 };
@@ -97,7 +95,7 @@ function asQuote(raw: unknown): Quote | null {
 
 /**
  * Office+: draft Good/Better/Best lines for a quote from the org price book.
- * Client sends the quote + active book snapshot (workspace SoT).
+ * Price book is loaded server-side from `price_book_items` (client catalog ignored).
  */
 export async function POST(request: Request) {
   if (!isOpenAiConfigured()) {
@@ -152,13 +150,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const bookRaw = Array.isArray(body.priceBook) ? body.priceBook : [];
-  const priceBook: PriceBookItem[] = [];
-  for (const row of bookRaw) {
-    const item = normalizePriceBookItem(row);
-    if (item && !item.archived) priceBook.push(item);
-  }
-
   const { data: memberships, error: memErr } = await sb
     .from("organization_members")
     .select("organization_id, role")
@@ -193,6 +184,19 @@ export async function POST(request: Request) {
       { status: 403 },
     );
   }
+
+  const bookLoad = await loadOrgPriceBookItems(sb, pick.organization_id);
+  if (!bookLoad.ok) {
+    return NextResponse.json(
+      {
+        ok: false,
+        reason: "price_book_load_failed",
+        error: bookLoad.reason,
+      },
+      { status: 500 },
+    );
+  }
+  const priceBook = bookLoad.items;
 
   const drafted = await draftQuoteGbb({
     organizationId: pick.organization_id,

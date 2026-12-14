@@ -41,4 +41,10 @@ export {
   type InvoiceChaseResult,
 } from "@/lib/ai/invoice-chase";
 export { chasePriorityScore } from "@/lib/ai/invoice-chase-rank";
+export { loadOrgPriceBookItems } from "@/lib/ai/load-org-price-book";
+export {
+  runAiTranscribe,
+  VOICE_TRANSCRIBE_PROMPT_VERSION,
+  type RunAiTranscribeResult,
+} from "@/lib/ai/transcribe";
 export { openAiTranscribe } from "@/lib/ai/openai";

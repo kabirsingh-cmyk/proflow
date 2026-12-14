@@ -1,12 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import {
-  activePriceBookItems,
-  getPriceBookSnapshot,
-  getServerPriceBookSnapshot,
-  subscribePriceBook,
-} from "@/lib/price-book";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   getWorkspaceState,
   subscribeWorkspace,
@@ -14,7 +8,6 @@ import {
 import { VOICE_WRAPUP_MAX_AUDIO_SECONDS } from "@/lib/ai/voice-wrapup-constants";
 import type { VisitCharge } from "@/lib/schedule";
 import { formatMoney } from "@/lib/schedule";
-import { useSyncExternalStore } from "react";
 
 export type VoiceWrapUpApply = {
   visitNotes: string;
@@ -54,11 +47,6 @@ export function VoiceWrapUpControls({
     subscribeWorkspace,
     getWorkspaceState,
     getWorkspaceState,
-  );
-  const priceBookState = useSyncExternalStore(
-    subscribePriceBook,
-    getPriceBookSnapshot,
-    getServerPriceBookSnapshot,
   );
 
   const [pending, setPending] = useState(false);
@@ -168,7 +156,6 @@ export function VoiceWrapUpControls({
       onFlash("Sign in to a workspace to use voice wrap-up");
       return;
     }
-    const book = activePriceBookItems(priceBookState);
     setPending(true);
     setPreview(null);
     try {
@@ -181,7 +168,7 @@ export function VoiceWrapUpControls({
           "audioSeconds",
           String(opts.audioSeconds ?? 0),
         );
-        form.append("priceBook", JSON.stringify(book));
+        // Price book loaded server-side from price_book_items.
         form.append(
           "jobContext",
           JSON.stringify({
@@ -212,7 +199,6 @@ export function VoiceWrapUpControls({
             organizationId: workspace.orgId,
             jobId,
             transcript: opts.pastedTranscript || transcript,
-            priceBook: book,
             jobContext: {
               title: jobTitle || "",
               service: jobService || "",
