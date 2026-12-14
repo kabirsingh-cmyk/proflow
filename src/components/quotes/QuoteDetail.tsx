@@ -276,20 +276,28 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
             flash(json?.error || "Could not draft tiers");
             return;
           }
-          const next = appendActivity(
-            { ...current, services: json.services },
-            "Drafted Good / Better / Best options",
-          );
-          upsertQuote(next);
-          const unmatched = json.unmatched?.length
-            ? ` · ${json.unmatched.length} not in price book`
-            : "";
-          const dropped = (json.droppedTiers ?? [])
+          const droppedTiers = json.droppedTiers ?? [];
+          const dropped = droppedTiers
             .map(
               (row) => ` · ${QUOTE_TIER_LABELS[row.tier]} left out: ${row.reason}`,
             )
             .join("");
-          flash(`Good / Better / Best drafted${unmatched}${dropped}`);
+          // Name what the model wanted but the book can't price (a dropped
+          // tier's items are already named in its reason).
+          const droppedSet = new Set(droppedTiers.map((row) => row.tier));
+          const unpriced = (json.unmatched ?? [])
+            .filter((row) => !droppedSet.has(row.tier as QuoteTier))
+            .map((row) => row.label);
+          const unmatched = unpriced.length
+            ? ` · Not in price book: ${unpriced.join(", ")}`
+            : "";
+          const summary = `Good / Better / Best drafted${unmatched}${dropped}`;
+          const next = appendActivity(
+            { ...current, services: json.services },
+            summary,
+          );
+          upsertQuote(next);
+          flash(summary);
         })
         .catch(() => flash("Could not draft tiers"))
         .finally(() => setGbbPending(false));

@@ -500,6 +500,8 @@ export async function patchBackofficeProposal(
       | "payload"
       | "confidence"
       | "reason"
+      | "aiRunId"
+      | "originalPayload"
     >
   >,
   opts?: { expectStatus?: BackofficeProposalStatus },
@@ -528,6 +530,10 @@ export async function patchBackofficeProposal(
   if (patch.payload !== undefined) row.payload = patch.payload;
   if (patch.confidence !== undefined) row.confidence = patch.confidence;
   if (patch.reason !== undefined) row.reason = patch.reason;
+  if (patch.aiRunId !== undefined) row.ai_run_id = patch.aiRunId;
+  if (patch.originalPayload !== undefined) {
+    row.original_payload = patch.originalPayload;
+  }
 
   let query = client()
     .from(TABLE)
