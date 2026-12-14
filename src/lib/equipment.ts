@@ -220,6 +220,39 @@ function cloneDefault(): EquipmentState {
   return { equipment: [], jobLinks: [], updatedAt: null };
 }
 
+/** Classic demo PKs from `demoSeedEquipment` — never push to real orgs. */
+const DEMO_EQUIPMENT_IDS = new Set([
+  "eq-chen-rtu-1",
+  "eq-chen-rtu-2",
+  "eq-chen-split-1",
+]);
+const DEMO_CUSTOMER_ID = "cus-chen";
+const DEMO_JOB_IDS = new Set(["job-chen-mow"]);
+
+function isClassicDemoEquipment(eq: Equipment): boolean {
+  return (
+    DEMO_EQUIPMENT_IDS.has(eq.id) || eq.customerId === DEMO_CUSTOMER_ID
+  );
+}
+
+function isClassicDemoLink(link: JobEquipmentLink): boolean {
+  return (
+    DEMO_EQUIPMENT_IDS.has(link.equipmentId) || DEMO_JOB_IDS.has(link.jobId)
+  );
+}
+
+function scrubClassicDemoSeed(state: EquipmentState): EquipmentState {
+  const equipment = state.equipment.filter((row) => !isClassicDemoEquipment(row));
+  const jobLinks = state.jobLinks.filter((link) => !isClassicDemoLink(link));
+  if (
+    equipment.length === state.equipment.length &&
+    jobLinks.length === state.jobLinks.length
+  ) {
+    return state;
+  }
+  return { equipment, jobLinks, updatedAt: nowIso() };
+}
+
 function demoSeedEquipment(): { equipment: Equipment[]; jobLinks: JobEquipmentLink[] } {
   const at = "2026-12-07T18:00:00.000Z";
   const equipment: Equipment[] = [
@@ -360,6 +393,7 @@ function readLocal(): EquipmentState {
 }
 
 function writeLocal(next: EquipmentState, opts?: { skipRemote?: boolean }) {
+  const previous = memoryState;
   memoryState = { ...next, updatedAt: nowIso() };
   if (typeof window !== "undefined") {
     const raw = JSON.stringify(memoryState);
@@ -368,7 +402,7 @@ function writeLocal(next: EquipmentState, opts?: { skipRemote?: boolean }) {
     window.dispatchEvent(new Event(EQUIPMENT_CHANGE_EVENT));
   }
   if (!opts?.skipRemote) {
-    void persistRemote(memoryState).catch((err) => {
+    void persistRemote(memoryState, previous).catch((err) => {
       lastSyncError =
         err instanceof Error ? err.message : "Equipment sync failed";
       if (typeof window !== "undefined") {
@@ -397,22 +431,34 @@ export function subscribeEquipment(onStoreChange: () => void): () => void {
   };
 }
 
+/**
+ * Demo Chen RTUs only for named demo orgs once workspace is ready.
+ * Never seed into empty/localStorage before org is known (pollutes real orgs).
+ */
 function ensureDemoSeed(): void {
   const ws = getWorkspaceState();
+  if (!ws.ready || !ws.orgId || !isDemoSeedOrgSlug(ws.orgSlug)) return;
   const state = readLocal();
   if (state.equipment.length > 0) return;
-  if (ws.orgSlug && !isDemoSeedOrgSlug(ws.orgSlug) && ws.orgId) return;
-  if (!ws.orgId || isDemoSeedOrgSlug(ws.orgSlug)) {
-    const seed = demoSeedEquipment();
-    writeLocal(
-      {
-        equipment: seed.equipment,
-        jobLinks: seed.jobLinks,
-        updatedAt: nowIso(),
-      },
-      { skipRemote: true },
-    );
-  }
+  const seed = demoSeedEquipment();
+  writeLocal(
+    {
+      equipment: seed.equipment,
+      jobLinks: seed.jobLinks,
+      updatedAt: nowIso(),
+    },
+    { skipRemote: true },
+  );
+}
+
+/** Drop classic Chen demo rows stuck in localStorage on real orgs. */
+function scrubDemoSeedForRealOrg(): void {
+  const ws = getWorkspaceState();
+  if (!ws.orgId || isDemoSeedOrgSlug(ws.orgSlug)) return;
+  const state = readLocal();
+  const scrubbed = scrubClassicDemoSeed(state);
+  if (scrubbed === state) return;
+  writeLocal(scrubbed, { skipRemote: true });
 }
 
 export type UpsertEquipmentInput = {
@@ -786,46 +832,56 @@ async function loadRemote(orgId: string): Promise<EquipmentState | null> {
   }
 }
 
-async function persistRemote(state: EquipmentState): Promise<void> {
+async function persistRemote(
+  state: EquipmentState,
+  previous?: EquipmentState,
+): Promise<void> {
   const ws = getWorkspaceState();
   if (!ws.orgId || !isSupabaseConfigured()) return;
   const sb = createClient();
   const orgId = ws.orgId;
+  const demoOrg = isDemoSeedOrgSlug(ws.orgSlug);
 
-  if (state.equipment.length) {
+  // Real orgs must never upsert classic Chen demo PKs (FK → cus-chen / job-chen-mow).
+  const equipment = demoOrg
+    ? state.equipment
+    : state.equipment.filter((row) => !isClassicDemoEquipment(row));
+  const jobLinks = demoOrg
+    ? state.jobLinks
+    : state.jobLinks.filter((link) => !isClassicDemoLink(link));
+
+  if (equipment.length) {
     const { error } = await sb.from("equipment").upsert(
-      state.equipment.map((row) => equipmentToRow(row, orgId)),
+      equipment.map((row) => equipmentToRow(row, orgId)),
       { onConflict: "id" },
     );
     if (error) throw error;
   }
 
-  // Replace org job links: delete missing, upsert current.
-  const { data: remoteLinks, error: listErr } = await sb
-    .from("job_equipment")
-    .select("job_id, equipment_id")
-    .eq("organization_id", orgId);
-  if (listErr) throw listErr;
-
-  const localKeys = new Set(
-    state.jobLinks.map((link) => `${link.jobId}::${link.equipmentId}`),
-  );
-  const toDelete = (remoteLinks || []).filter(
-    (row) => !localKeys.has(`${row.job_id}::${row.equipment_id}`),
-  );
-  for (const row of toDelete) {
-    const { error } = await sb
-      .from("job_equipment")
-      .delete()
-      .eq("organization_id", orgId)
-      .eq("job_id", row.job_id)
-      .eq("equipment_id", row.equipment_id);
-    if (error) throw error;
+  // Only delete links this client just removed — never wipe remote rows that
+  // other users/devices still have but this local copy hasn't loaded.
+  if (previous) {
+    const nextKeys = new Set(
+      jobLinks.map((link) => `${link.jobId}::${link.equipmentId}`),
+    );
+    const removed = previous.jobLinks.filter((link) => {
+      if (!demoOrg && isClassicDemoLink(link)) return false;
+      return !nextKeys.has(`${link.jobId}::${link.equipmentId}`);
+    });
+    for (const link of removed) {
+      const { error } = await sb
+        .from("job_equipment")
+        .delete()
+        .eq("organization_id", orgId)
+        .eq("job_id", link.jobId)
+        .eq("equipment_id", link.equipmentId);
+      if (error) throw error;
+    }
   }
 
-  if (state.jobLinks.length) {
+  if (jobLinks.length) {
     const { error } = await sb.from("job_equipment").upsert(
-      state.jobLinks.map((link) => linkToRow(link, orgId)),
+      jobLinks.map((link) => linkToRow(link, orgId)),
       { onConflict: "job_id,equipment_id" },
     );
     if (error) throw error;
@@ -836,15 +892,19 @@ async function persistRemote(state: EquipmentState): Promise<void> {
 
 export async function ensureEquipmentHydrated(): Promise<void> {
   if (typeof window === "undefined") return;
-  ensureDemoSeed();
 
   const ws = getWorkspaceState();
+  // Scrub pollution before any seed/persist; seed only for demo orgs when ready.
+  scrubDemoSeedForRealOrg();
+  ensureDemoSeed();
+
   if (!ws.ready || !ws.orgId || !isSupabaseConfigured()) return;
   if (hydratedFromRemote) return;
   if (hydratePromise) return hydratePromise;
 
   hydratePromise = (async () => {
     try {
+      scrubDemoSeedForRealOrg();
       const remote = await loadRemote(ws.orgId!);
       if (remote && (remote.equipment.length || remote.jobLinks.length)) {
         writeLocal(remote, { skipRemote: true });
@@ -852,12 +912,19 @@ export async function ensureEquipmentHydrated(): Promise<void> {
         lastSyncError = null;
         return;
       }
-      ensureDemoSeed();
-      const local = readLocal();
-      if (local.equipment.length || local.jobLinks.length) {
-        await persistRemote(local);
+      // Empty remote: densify demo seed only for named demo orgs.
+      if (isDemoSeedOrgSlug(ws.orgSlug)) {
+        ensureDemoSeed();
+        const local = readLocal();
+        if (local.equipment.length || local.jobLinks.length) {
+          await persistRemote(local);
+        }
+        writeLocal(local, { skipRemote: true });
+      } else {
+        // Real org with empty remote — keep scrubbed empty local, do not seed.
+        const local = scrubClassicDemoSeed(readLocal());
+        writeLocal(local, { skipRemote: true });
       }
-      writeLocal(local, { skipRemote: true });
       hydratedFromRemote = true;
       lastSyncError = null;
     } catch (err) {

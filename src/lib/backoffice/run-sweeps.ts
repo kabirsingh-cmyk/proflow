@@ -69,10 +69,11 @@ export async function runOrgSweeps(
 ): Promise<SweepRunResult[]> {
   const names = opts?.sweeps?.length ? opts.sweeps : [...SWEEP_NAMES];
   const types = typesForSweeps(names);
-  const candidates = await loadAiCandidates(sb, org.id, org.timeZone, {
+  const loaded = await loadAiCandidates(sb, org.id, org.timeZone, {
     mode: "sweep",
     types,
   });
+  const candidates = loaded.candidates;
 
   const byType = new Map<BackofficeProposalType, AiCandidate[]>();
   for (const c of candidates) {
@@ -92,8 +93,9 @@ export async function runOrgSweeps(
       skill: meta.skill,
       candidates: mapped,
       createCandidates: mapped,
-      // Same SoT as Ask AI eligibility; sweep mode uses higher row caps.
-      complete: true,
+      // Never expire when candidate reads were truncated (>lim) or AI match
+      // coverage was incomplete — otherwise live cards vanish at scale (#26).
+      complete: loaded.complete,
       sourceFlowEventId: opts?.sourceFlowEventId ?? null,
       log: opts?.log,
     });

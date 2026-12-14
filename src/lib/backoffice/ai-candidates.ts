@@ -7,7 +7,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isOpenAiConfigured } from "@/lib/ai/env";
 import {
-  matchReceiptLineToItem,
+  matchReceiptLineToItemCached,
   type ReceiptLineMatchCandidate,
 } from "@/lib/ai/receipt-line-match";
 import type { BackofficeProposalType, BackofficeSkill } from "@/lib/backoffice/types";
@@ -45,6 +45,16 @@ export type LoadAiCandidatesOpts = {
    * sweep = overnight / event cron (higher caps, same eligibility rules).
    */
   mode?: "ask" | "sweep";
+};
+
+export type LoadAiCandidatesResult = {
+  candidates: AiCandidate[];
+  /**
+   * False when any capped read hit its limit (or AI match budget left lines
+   * unscanned). Callers must pass complete:false into reconcile so truncated
+   * candidate sets do not expire live Exception cards (bugs #20/#26).
+   */
+  complete: boolean;
 };
 
 function wantsType(
@@ -146,7 +156,7 @@ export async function loadAiCandidates(
   orgId: string,
   timeZone = "America/Los_Angeles",
   opts?: LoadAiCandidatesOpts,
-): Promise<AiCandidate[]> {
+): Promise<LoadAiCandidatesResult> {
   const today = todayIn(timeZone);
   const since = addDays(today, -LOOKBACK_DAYS);
   const graceCutoffMs = Date.now() - UNINVOICED_GRACE_HOURS * 3_600_000;
@@ -156,6 +166,11 @@ export async function loadAiCandidates(
   const limS = sweep ? 1000 : 40;
   const limM = sweep ? 1000 : 80;
   const limL = sweep ? 1000 : 200;
+  /** Flip false when a capped select returns a full page. */
+  let complete = true;
+  const noteCap = (rowCount: number, lim: number) => {
+    if (rowCount >= lim) complete = false;
+  };
 
   // --- uninvoiced completed jobs (fingerprint: invoice.ready:${jobId})
   if (wantsType(types, "invoice.ready_propose")) {
@@ -169,6 +184,7 @@ export async function loadAiCandidates(
       .gte("date", since)
       .limit(limS);
     if (error) throw error;
+    noteCap((jobs ?? []).length, limS);
 
     const due = (jobs ?? []).filter((j) => {
       if (j.completed_at) return Date.parse(j.completed_at as string) <= graceCutoffMs;
@@ -239,6 +255,7 @@ export async function loadAiCandidates(
       .not("id", "like", "qb-inv-%")
       .limit(limS);
     if (error) throw error;
+    noteCap((invoices ?? []).length, limS);
     const chaseable = (invoices ?? []).filter((inv) => !inv.reminders_paused_at);
     const names = await customerNames(
       sb,
@@ -287,6 +304,7 @@ export async function loadAiCandidates(
       .not("job_id", "is", null)
       .limit(limS);
     if (error) throw error;
+    noteCap((invoices ?? []).length, limS);
     const jobIds = [
       ...new Set(
         (invoices ?? [])
@@ -379,6 +397,7 @@ export async function loadAiCandidates(
       .lte("sent_at", sentBefore)
       .limit(limS);
     if (error) throw error;
+    noteCap((quotes ?? []).length, limS);
     const names = await customerNames(
       sb,
       orgId,
@@ -434,6 +453,7 @@ export async function loadAiCandidates(
       .not("quote_id", "is", null)
       .limit(limS);
     if (error) throw error;
+    noteCap((requests ?? []).length, limS);
 
     const quoteIds = [
       ...new Set(
@@ -605,6 +625,7 @@ export async function loadAiCandidates(
       .neq("site_id", "")
       .limit(limS);
     if (error) throw error;
+    noteCap((assessments ?? []).length, limS);
 
     if ((assessments ?? []).length) {
       const { data: book, error: bErr } = await sb
@@ -700,6 +721,7 @@ export async function loadAiCandidates(
       .not("customer_id", "is", null)
       .limit(limS);
     if (error) throw error;
+    noteCap((jobs ?? []).length, limS);
 
     if ((jobs ?? []).length) {
       const names = await customerNames(
@@ -815,6 +837,7 @@ export async function loadAiCandidates(
       .gte("work_date", addDays(currentWeek, -28))
       .limit(limL);
     if (error) throw error;
+    noteCap((entries ?? []).length, limL);
 
     type Group = {
       memberId: string | null;
@@ -900,6 +923,7 @@ export async function loadAiCandidates(
       .gt("reorder_at", 0)
       .limit(limL);
     if (error) throw error;
+    noteCap((items ?? []).length, limL);
 
     const { data: balances, error: bErr } = await sb
       .from("inventory_balances")
@@ -997,6 +1021,7 @@ export async function loadAiCandidates(
       .neq("status", "done")
       .limit(limM);
     if (error) throw error;
+    noteCap((jobs ?? []).length, limM);
 
     if (jobs?.length) {
       const { data: catalog, error: cErr } = await sb
@@ -1132,6 +1157,7 @@ export async function loadAiCandidates(
       .in("status", ["submitted", "in_shop", "ready"])
       .limit(limM);
     if (error) throw error;
+    noteCap((requests ?? []).length, limM);
 
     if (requests?.length) {
       const { data: lines, error: lErr } = await sb
@@ -1287,6 +1313,7 @@ export async function loadAiCandidates(
       .not("quote_id", "is", null)
       .limit(100);
     if (error) throw error;
+    noteCap((requests ?? []).length, 100);
 
     if (requests?.length) {
       const { data: quotes, error: qErr } = await sb
@@ -1412,10 +1439,12 @@ export async function loadAiCandidates(
           .limit(limL);
         if (bare.error) throw bare.error;
         bookRows = (bare.data ?? []) as Array<Record<string, unknown>>;
+        noteCap(bookRows.length, limL);
       } else if (linked.error) {
         throw linked.error;
       } else {
         bookRows = (linked.data ?? []) as Array<Record<string, unknown>>;
+        noteCap(bookRows.length, limL);
       }
     }
 
@@ -1426,6 +1455,7 @@ export async function loadAiCandidates(
       .eq("active", true)
       .limit(limL);
     if (invErr) throw invErr;
+    noteCap((invRows ?? []).length, limL);
 
     const invById = new Map(
       (invRows ?? []).map((row) => [row.id as string, row]),
@@ -1536,14 +1566,16 @@ export async function loadAiCandidates(
     }
 
     // 2) Recent expense lines — SKU match, then optional LLM match
+    const expenseLim = sweep ? 40 : 20;
     const { data: expenses, error: expErr } = await sb
       .from("expenses")
       .select("id, vendor, line_hints, status, updated_at")
       .eq("organization_id", orgId)
       .neq("status", "void")
       .order("updated_at", { ascending: false })
-      .limit(sweep ? 40 : 20);
+      .limit(expenseLim);
     if (expErr) throw expErr;
+    noteCap((expenses ?? []).length, expenseLim);
 
     type PendingAiLine = {
       expenseId: string;
@@ -1591,13 +1623,10 @@ export async function loadAiCandidates(
           const book =
             bookByInv.get(inv.id as string) ||
             materialBooks.find((b) => {
-              const name = String(b.name || "").toLowerCase();
-              const invName = String(inv.name || "").toLowerCase();
-              return (
-                name &&
-                invName &&
-                (name.includes(invName) || invName.includes(name))
-              );
+              const name = String(b.name || "").trim().toLowerCase();
+              const invName = String(inv.name || "").trim().toLowerCase();
+              // Exact name only — substring match bumps the wrong book item.
+              return Boolean(name && invName && name === invName);
             });
           if (book) {
             const listCost =
@@ -1630,10 +1659,13 @@ export async function loadAiCandidates(
       }
     }
 
-    const aiBudget = sweep ? 5 : 3;
+    // Sweep: cache/rules only (cron-never-OpenAI). Ask: OpenAI for cache misses.
+    // Budget counts fresh OpenAI calls only — cached hits do not consume budget
+    // so older lines are not starved by the same top-N updated_at every pass.
+    const aiBudget = sweep ? 0 : 8;
+    const allowOpenAi = !sweep && isOpenAiConfigured();
     if (
       pendingAi.length &&
-      isOpenAiConfigured() &&
       (materialBooks.length || (invRows ?? []).length)
     ) {
       const matchCandidates: ReceiptLineMatchCandidate[] = [
@@ -1650,21 +1682,40 @@ export async function loadAiCandidates(
         })),
       ];
 
-      for (const line of pendingAi.slice(0, aiBudget)) {
-        const matched = await matchReceiptLineToItem({
-          organizationId: orgId,
-          description: line.description,
-          productCode: line.productCode || undefined,
-          vendor: line.vendor || undefined,
-          amountCents: line.amountCents,
-          quantity: line.quantity,
-          candidates: matchCandidates,
-        });
+      let openAiUsed = 0;
+      let unscanned = 0;
+      for (const line of pendingAi) {
+        const canCallOpenAi = allowOpenAi && openAiUsed < aiBudget;
+        // On sweep (or ask budget exhausted), still apply cache hits so prior
+        // AI matches keep regenerating fingerprints and do not expire.
+        const matched = await matchReceiptLineToItemCached(
+          sb,
+          {
+            organizationId: orgId,
+            expenseId: line.expenseId,
+            description: line.description,
+            productCode: line.productCode || undefined,
+            vendor: line.vendor || undefined,
+            amountCents: line.amountCents,
+            quantity: line.quantity,
+            candidates: matchCandidates,
+          },
+          { allowOpenAi: canCallOpenAi },
+        );
+
+        if (
+          matched.ok &&
+          matched.reason === "cache_miss_no_openai"
+        ) {
+          unscanned += 1;
+          continue;
+        }
+        if (matched.ok && !matched.cached && canCallOpenAi) {
+          openAiUsed += 1;
+        }
         if (!matched.ok || !matched.matched) continue;
 
-        let book:
-          | (typeof bookRows)[number]
-          | undefined;
+        let book: (typeof bookRows)[number] | undefined;
         let invId: string | null = null;
         let invSku = "";
         if (matched.candidateId.startsWith("inv:")) {
@@ -1675,13 +1726,10 @@ export async function loadAiCandidates(
           book =
             bookByInv.get(invId) ||
             materialBooks.find((b) => {
-              const name = String(b.name || "").toLowerCase();
-              const invName = String(inv.name || "").toLowerCase();
-              return (
-                name &&
-                invName &&
-                (name.includes(invName) || invName.includes(name))
-              );
+              const name = String(b.name || "").trim().toLowerCase();
+              const invName = String(inv.name || "").trim().toLowerCase();
+              // Exact name only — substring match bumps the wrong book item.
+              return Boolean(name && invName && name === invName);
             });
         } else if (matched.candidateId.startsWith("book:")) {
           const bookId = matched.candidateId.slice(5);
@@ -1711,8 +1759,9 @@ export async function loadAiCandidates(
           matchMethod: "ai_match",
         });
       }
+      if (unscanned > 0) complete = false;
     }
   }
 
-  return out;
+  return { candidates: out, complete };
 }

@@ -1,0 +1,168 @@
+import { NextResponse } from "next/server";
+import { isOpenAiConfigured } from "@/lib/ai/env";
+import { runAskJobsFlow, type AskChatMessage } from "@/lib/ai/ask-jobsflow";
+import {
+  isOfficeOrAbove,
+  parseMembershipRole,
+  type MembershipRole,
+} from "@/lib/permissions";
+import { createClient } from "@/lib/supabase/server";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+
+type Body = {
+  organizationId?: unknown;
+  message?: unknown;
+  messages?: unknown;
+  timeZone?: unknown;
+};
+
+/**
+ * Ask JobsFlow (#15+#17): org-scoped chat with fixed read tools + create_proposal.
+ * Members can ask; only office+ can create proposals.
+ */
+export async function POST(request: Request) {
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json(
+      {
+        ok: false,
+        reason: "supabase_not_configured",
+        error: "Sign in to a workspace to use Ask JobsFlow",
+      },
+      { status: 503 },
+    );
+  }
+
+  if (!isOpenAiConfigured()) {
+    return NextResponse.json(
+      {
+        ok: false,
+        reason: "openai_key_missing",
+        error: "OPENAI_API_KEY is not configured",
+      },
+      { status: 503 },
+    );
+  }
+
+  const sb = await createClient();
+  const { data: userData } = await sb.auth.getUser();
+  const user = userData?.user;
+  if (!user) {
+    return NextResponse.json(
+      { ok: false, reason: "not_signed_in", error: "Sign in required" },
+      { status: 401 },
+    );
+  }
+
+  let body: Body = {};
+  try {
+    body = (await request.json()) as Body;
+  } catch {
+    body = {};
+  }
+
+  const requestedOrg =
+    typeof body.organizationId === "string" ? body.organizationId.trim() : "";
+  const timeZone =
+    typeof body.timeZone === "string" && body.timeZone.trim()
+      ? body.timeZone.trim()
+      : "America/Los_Angeles";
+
+  const messages: AskChatMessage[] = [];
+  if (Array.isArray(body.messages)) {
+    for (const raw of body.messages) {
+      if (!raw || typeof raw !== "object") continue;
+      const role = (raw as { role?: unknown }).role;
+      const content = (raw as { content?: unknown }).content;
+      if (
+        (role === "user" || role === "assistant") &&
+        typeof content === "string" &&
+        content.trim()
+      ) {
+        messages.push({ role, content: content.trim().slice(0, 8000) });
+      }
+    }
+  }
+  if (
+    typeof body.message === "string" &&
+    body.message.trim() &&
+    !messages.some((m) => m.role === "user" && m.content === body.message)
+  ) {
+    messages.push({ role: "user", content: body.message.trim().slice(0, 8000) });
+  }
+
+  if (!messages.length) {
+    return NextResponse.json(
+      { ok: false, reason: "empty_message", error: "message required" },
+      { status: 400 },
+    );
+  }
+
+  const { data: memberships, error: memErr } = await sb
+    .from("organization_members")
+    .select("organization_id, role")
+    .eq("user_id", user.id);
+  if (memErr) {
+    return NextResponse.json(
+      { ok: false, reason: "membership_lookup_failed", error: memErr.message },
+      { status: 500 },
+    );
+  }
+
+  const parsed: Array<{ organization_id: string; role: MembershipRole }> = [];
+  for (const row of memberships ?? []) {
+    const role = parseMembershipRole(row.role);
+    if (!role) continue;
+    parsed.push({ organization_id: row.organization_id as string, role });
+  }
+  if (!parsed.length) {
+    return NextResponse.json(
+      { ok: false, reason: "no_org", error: "No workspace membership" },
+      { status: 401 },
+    );
+  }
+
+  const pick =
+    (requestedOrg
+      ? parsed.find((m) => m.organization_id === requestedOrg)
+      : null) ?? parsed[0]!;
+
+  const result = await runAskJobsFlow({
+    sb,
+    organizationId: pick.organization_id,
+    userId: user.id,
+    messages,
+    canPropose: isOfficeOrAbove(pick.role),
+    timeZone,
+  });
+
+  if (!result.ok) {
+    const status =
+      result.reason === "openai_key_missing"
+        ? 503
+        : result.reason === "empty_message"
+          ? 400
+          : 422;
+    return NextResponse.json(
+      {
+        ok: false,
+        reason: result.reason,
+        error: result.error,
+        aiRunIds: result.aiRunIds,
+        latencyMs: result.latencyMs,
+      },
+      { status },
+    );
+  }
+
+  return NextResponse.json({
+    ok: true,
+    answer: result.answer,
+    model: result.model,
+    toolsUsed: result.toolsUsed,
+    proposals: result.proposals,
+    navigations: result.navigations,
+    aiRunIds: result.aiRunIds,
+    latencyMs: result.latencyMs,
+    canPropose: isOfficeOrAbove(pick.role),
+  });
+}

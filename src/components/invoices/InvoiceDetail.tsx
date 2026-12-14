@@ -206,6 +206,23 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
     });
   }
 
+  function pauseReminders() {
+    startTransition(() => {
+      upsertInvoice(
+        appendInvoiceActivity(
+          {
+            ...currentInvoice,
+            remindersPausedAt: new Date().toISOString(),
+            remindersPausedReason: "Paused manually from invoice",
+            updatedAt: new Date().toISOString(),
+          },
+          "Reminders paused",
+        ),
+      );
+      flash("Reminders paused — due scans and chase sweeps will skip this invoice");
+    });
+  }
+
   function resumeReminders() {
     startTransition(() => {
       upsertInvoice(
@@ -222,6 +239,8 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
       flash("Reminders resumed — chase sweeps can propose again");
     });
   }
+
+  const canToggleReminders = status === "sent" || status === "overdue";
 
   const billToSite = customer
     ? (site ?? billingSite(customer.sites))
@@ -252,6 +271,18 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                 onClick={() => resumeReminders()}
               >
                 Resume reminders
+              </button>
+            </p>
+          ) : canToggleReminders ? (
+            <p className="field-hint" role="status">
+              Chase reminders on.{" "}
+              <button
+                type="button"
+                className="btn btn-ghost btn-tiny"
+                disabled={isPending}
+                onClick={() => pauseReminders()}
+              >
+                Pause reminders
               </button>
             </p>
           ) : null}
