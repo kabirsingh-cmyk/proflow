@@ -356,13 +356,29 @@ export type EnsurePendingResult =
   | null;
 
 /**
- * Insert pending proposal if fingerprint not already pending for this org.
- * Returns existing pending match when present (idempotent sync).
+ * Statuses that block re-proposing the same fingerprint.
+ * Matches the worker (`workers/lib/proposals.js`) and AI propose path:
+ * pending / confirmed / rejected never re-propose; expired / superseded do.
  *
- * Remote: returns null when the user may not create proposals (field tech)
- * or Postgres refuses the write. `created` is true only when this call's
- * INSERT landed — a concurrent creator (other browser / worker) yields the
- * existing row with created=false.
+ * Without confirmed/rejected in this set, confirm → inventory sync would
+ * insert a fresh pending row for the same transfer (unique index only
+ * covers status='pending').
+ */
+const BLOCKING_STATUSES: BackofficeProposalStatus[] = [
+  "pending",
+  "confirmed",
+  "rejected",
+];
+
+/**
+ * Insert pending proposal if fingerprint is not already pending, confirmed,
+ * or rejected for this org. Returns existing pending match when present
+ * (idempotent sync). Returns null when blocked by a prior confirm/reject
+ * (or when the user may not create proposals / Postgres refuses the write).
+ *
+ * Remote: `created` is true only when this call's INSERT landed — a
+ * concurrent creator (other browser / worker) yields the existing pending
+ * row with created=false.
  */
 export async function ensurePendingProposal(
   input: CreateProposalInput,
@@ -371,11 +387,15 @@ export async function ensurePendingProposal(
   const orgId = currentOrgId();
   const existing = memoryState.proposals.find(
     (p) =>
-      p.status === "pending" &&
+      BLOCKING_STATUSES.includes(p.status) &&
       p.fingerprint === input.fingerprint &&
       belongsToCurrentSource(p),
   );
-  if (existing) return { proposal: existing, created: false };
+  if (existing) {
+    // Confirmed/rejected settle the fingerprint — do not spawn another propose.
+    if (existing.status !== "pending") return null;
+    return { proposal: existing, created: false };
+  }
 
   const proposal: BackofficeProposal = {
     id: createProposalId(),
@@ -403,6 +423,23 @@ export async function ensurePendingProposal(
   }
 
   if (!isOfficeOrAbove(getWorkspaceState().membershipRole)) return null;
+
+  // Hydration only caches pending rows; confirmed/rejected live in Postgres
+  // but may be missing from memory after a reload. Check before INSERT —
+  // the partial unique index only covers status='pending'.
+  const { data: blocker } = await client()
+    .from(TABLE)
+    .select("*")
+    .eq("organization_id", orgId!)
+    .eq("fingerprint", input.fingerprint)
+    .in("status", BLOCKING_STATUSES)
+    .maybeSingle();
+  if (blocker) {
+    if (blocker.status !== "pending") return null;
+    const p = rowToProposal(blocker as ProposalRow);
+    mergeIntoMemory(p);
+    return { proposal: p, created: false };
+  }
 
   const { data, error } = await client()
     .from(TABLE)
