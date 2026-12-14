@@ -35,8 +35,9 @@ export function transferFingerprint(payload: PartsTransferPayload): string {
 
 /**
  * Sync heuristic warehouse→truck suggestions into pending Proposals.
- * Idempotent by fingerprint; emits Flow created only for rows this call
- * actually inserted (not ones another browser / the worker created).
+ * Idempotent by fingerprint via ensurePendingProposal (pending / confirmed /
+ * rejected block; so confirm does not re-propose the same transfer).
+ * Emits Flow created only for rows this call actually inserted.
  */
 export async function syncPartsTransferProposals(
   state: InventoryState,
