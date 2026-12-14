@@ -96,14 +96,23 @@ export function parseDataPlateJson(raw: unknown): DataPlateProposal | null {
   // Require at least one identifying field from the plate.
   if (!manufacturer && !model && !serial) return null;
 
+  // Gate: require BOTH an explicit "printed" flag AND a parseable date string.
+  // Never invent from serial — reject overlap with serial text.
   const printedFlag = r.manufacturedOnIsPrintedDate === true;
   const printedRaw =
     typeof r.manufacturedOnPrinted === "string"
-      ? r.manufacturedOnPrinted
+      ? r.manufacturedOnPrinted.trim()
       : "";
-  const manufacturedOn = printedFlag
-    ? normalizePrintedDate(printedRaw)
-    : null;
+  const serialNorm = serial.replace(/\s+/g, "").toUpperCase();
+  const printedNorm = printedRaw.replace(/\s+/g, "").toUpperCase();
+  const looksLikeSerialGuess =
+    Boolean(serialNorm) &&
+    Boolean(printedNorm) &&
+    (serialNorm.includes(printedNorm) || printedNorm.includes(serialNorm));
+  const manufacturedOn =
+    printedFlag && printedRaw && !looksLikeSerialGuess
+      ? normalizePrintedDate(printedRaw)
+      : null;
 
   const attributes: EquipmentAttributes = {};
   if (typeof r.capacity === "string" && r.capacity.trim()) {
@@ -171,9 +180,10 @@ export async function draftDataPlate(opts: {
           "You read HVAC and building-equipment data plates / nameplates from photos.",
           "Copy text that is clearly printed. Prefer empty string over guessing.",
           "CRITICAL: Never decode or guess manufacture date from the serial number.",
-          "Set manufacturedOnIsPrintedDate=true and manufacturedOnPrinted only when the plate",
-          "literally shows a manufacture / build / date-of-manufacture field (e.g. MFG DATE, DOM).",
-          "If only a serial is present, manufacturedOnIsPrintedDate must be false and manufacturedOnPrinted empty.",
+          "Set manufacturedOnIsPrintedDate=true and manufacturedOnPrinted ONLY when the plate",
+          "literally shows a separate manufacture / build / date-of-manufacture field (e.g. MFG DATE, DOM).",
+          "If unsure, or if only a serial is present, manufacturedOnIsPrintedDate MUST be false and manufacturedOnPrinted MUST be empty.",
+          "Do not copy year/week codes out of the serial into manufacturedOnPrinted.",
           "kind: best fit from plate wording (furnace, AC condenser, heat pump, water heater, boiler, panel, other).",
           "capacity / fuel / refrigerant / voltage: only when printed (tons, BTU, kW, R-410A, natural gas, 208/230V, etc.).",
           "locationNote: leave empty unless a location is printed on the plate (unusual).",
