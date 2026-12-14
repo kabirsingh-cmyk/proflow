@@ -1,7 +1,7 @@
 /**
- * Org-scoped candidate list for AI propose tools.
- * Fingerprints match workers/lib/sweeps.js so AI + worker share the same
- * pending/confirmed/rejected blocking set.
+ * Org-scoped Exception propose candidates — shared rulebook for Ask AI and
+ * overnight cron (`/api/backoffice/cron`). Fingerprints / eligibility live here
+ * only (worker no longer duplicates these queries).
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -25,6 +25,23 @@ import {
 const LOOKBACK_DAYS = 60;
 const UNINVOICED_GRACE_HOURS = 2;
 const QUOTE_FOLLOWUP_DAYS = 3;
+
+export type LoadAiCandidatesOpts = {
+  /** When set, only build these proposal types (event-lane sweeps). */
+  types?: BackofficeProposalType[];
+  /**
+   * ask = Exception desk Ask AI (smaller caps).
+   * sweep = overnight / event cron (higher caps, same eligibility rules).
+   */
+  mode?: "ask" | "sweep";
+};
+
+function wantsType(
+  types: BackofficeProposalType[] | undefined,
+  type: BackofficeProposalType,
+): boolean {
+  return !types?.length || types.includes(type);
+}
 
 export type AiCandidate = {
   id: string;
@@ -117,14 +134,20 @@ export async function loadAiCandidates(
   sb: SupabaseClient,
   orgId: string,
   timeZone = "America/Los_Angeles",
+  opts?: LoadAiCandidatesOpts,
 ): Promise<AiCandidate[]> {
   const today = todayIn(timeZone);
   const since = addDays(today, -LOOKBACK_DAYS);
   const graceCutoffMs = Date.now() - UNINVOICED_GRACE_HOURS * 3_600_000;
   const out: AiCandidate[] = [];
+  const types = opts?.types;
+  const sweep = opts?.mode === "sweep";
+  const limS = sweep ? 1000 : 40;
+  const limM = sweep ? 1000 : 80;
+  const limL = sweep ? 1000 : 200;
 
   // --- uninvoiced completed jobs (fingerprint: invoice.ready:${jobId})
-  {
+  if (wantsType(types, "invoice.ready_propose")) {
     const { data: jobs, error } = await sb
       .from("jobs")
       .select("id, title, service, customer_id, date, completed_at, price_cents")
@@ -133,7 +156,7 @@ export async function loadAiCandidates(
       .eq("status", "done")
       .is("invoice_id", null)
       .gte("date", since)
-      .limit(40);
+      .limit(limS);
     if (error) throw error;
 
     const due = (jobs ?? []).filter((j) => {
@@ -195,7 +218,7 @@ export async function loadAiCandidates(
 
   // --- overdue invoices (fingerprint: invoice.followup:${id}:d${stage})
   // QuickBooks-imported invoices (qb-inv-*) are skipped, same as the worker.
-  {
+  if (wantsType(types, "invoice.followup_propose")) {
     const { data: invoices, error } = await sb
       .from("invoices")
       .select("id, number, customer_id, due_date, status, reminders_paused_at")
@@ -203,7 +226,7 @@ export async function loadAiCandidates(
       .in("status", ["sent", "overdue"])
       .lt("due_date", today)
       .not("id", "like", "qb-inv-%")
-      .limit(40);
+      .limit(limS);
     if (error) throw error;
     const chaseable = (invoices ?? []).filter((inv) => !inv.reminders_paused_at);
     const names = await customerNames(
@@ -244,14 +267,14 @@ export async function loadAiCandidates(
   }
 
   // --- underbill vs job price (fingerprint: invoice.underbill:${id})
-  {
+  if (wantsType(types, "invoice.underbill_flag")) {
     const { data: invoices, error } = await sb
       .from("invoices")
       .select("id, number, customer_id, job_id, line_items")
       .eq("organization_id", orgId)
       .in("status", ["draft", "sent", "overdue"])
       .not("job_id", "is", null)
-      .limit(40);
+      .limit(limS);
     if (error) throw error;
     const jobIds = [
       ...new Set(
@@ -332,7 +355,7 @@ export async function loadAiCandidates(
   }
 
   // --- quiet quotes (fingerprint: quote.followup:${id}:d${stage})
-  {
+  if (wantsType(types, "quote.followup_propose")) {
     const sentBefore = new Date(
       Date.now() - QUOTE_FOLLOWUP_DAYS * 86_400_000,
     ).toISOString();
@@ -343,7 +366,7 @@ export async function loadAiCandidates(
       .eq("status", "sent")
       .not("sent_at", "is", null)
       .lte("sent_at", sentBefore)
-      .limit(40);
+      .limit(limS);
     if (error) throw error;
     const names = await customerNames(
       sb,
@@ -391,14 +414,14 @@ export async function loadAiCandidates(
 
   // --- parts quotes needing line adds/updates
   // fingerprint: quote.lines:${quoteId}:${requestId}:${contentRevision}
-  {
+  if (wantsType(types, "quote.lines_propose")) {
     const { data: requests, error } = await sb
       .from("parts_requests")
       .select("id, job_id, quote_id, status, problem_notes")
       .eq("organization_id", orgId)
       .in("status", ["submitted", "in_shop", "ready"])
       .not("quote_id", "is", null)
-      .limit(40);
+      .limit(limS);
     if (error) throw error;
 
     const quoteIds = [
@@ -431,7 +454,7 @@ export async function loadAiCandidates(
           .select("id, name, description, unit_cents, item_type, archived")
           .eq("organization_id", orgId)
           .eq("archived", false)
-          .limit(200),
+          .limit(limL),
       ]);
       if (qErr) throw qErr;
       if (lErr) throw lErr;
@@ -558,7 +581,7 @@ export async function loadAiCandidates(
 
   // --- completed assessments without a quote
   // fingerprint: quote.assessment:${assessmentId}:${contentRevision}
-  {
+  if (wantsType(types, "quote.from_assessment_propose")) {
     const { data: assessments, error } = await sb
       .from("assessments")
       .select(
@@ -569,7 +592,7 @@ export async function loadAiCandidates(
       .is("quote_id", null)
       .neq("customer_id", "")
       .neq("site_id", "")
-      .limit(40);
+      .limit(limS);
     if (error) throw error;
 
     if ((assessments ?? []).length) {
@@ -578,7 +601,7 @@ export async function loadAiCandidates(
         .select("id, name, description, unit_cents, item_type, archived")
         .eq("organization_id", orgId)
         .eq("archived", false)
-        .limit(200);
+        .limit(limL);
       if (bErr) throw bErr;
 
       const bookItems = (book ?? []).map((b) => ({
@@ -653,7 +676,7 @@ export async function loadAiCandidates(
 
   // --- en-route ETA late vs scheduled window
   // fingerprint: en_route.notify:${jobId}:late${stage}
-  {
+  if (wantsType(types, "en_route.notify_propose")) {
     const { data: jobs, error } = await sb
       .from("jobs")
       .select(
@@ -664,7 +687,7 @@ export async function loadAiCandidates(
       .eq("live_eta_status", "ok")
       .neq("kind", "stop")
       .not("customer_id", "is", null)
-      .limit(40);
+      .limit(limS);
     if (error) throw error;
 
     if ((jobs ?? []).length) {
@@ -770,7 +793,7 @@ export async function loadAiCandidates(
   }
 
   // --- draft timesheets in closed weeks (fingerprint: timesheet.submit:${memberId}:${week})
-  {
+  if (wantsType(types, "timesheet.submit_propose")) {
     const currentWeek = mondayOf(today);
     const { data: entries, error } = await sb
       .from("timesheet_entries")
@@ -779,7 +802,7 @@ export async function loadAiCandidates(
       .eq("status", "draft")
       .lt("work_date", currentWeek)
       .gte("work_date", addDays(currentWeek, -28))
-      .limit(200);
+      .limit(limL);
     if (error) throw error;
 
     type Group = {
@@ -855,7 +878,7 @@ export async function loadAiCandidates(
   }
 
   // --- low-stock PO hints (fingerprint: parts.po_hint:${itemId})
-  {
+  if (wantsType(types, "parts.po_hint_propose")) {
     const { data: items, error } = await sb
       .from("inventory_items")
       .select(
@@ -864,7 +887,7 @@ export async function loadAiCandidates(
       .eq("organization_id", orgId)
       .eq("active", true)
       .gt("reorder_at", 0)
-      .limit(200);
+      .limit(limL);
     if (error) throw error;
 
     const { data: balances, error: bErr } = await sb
@@ -884,7 +907,7 @@ export async function loadAiCandidates(
       .select("id, status, lines")
       .eq("organization_id", orgId)
       .in("status", ["draft", "ordered", "partial"])
-      .limit(200);
+      .limit(limL);
     if (pErr) throw pErr;
     const covered = new Set<string>();
     for (const po of pos ?? []) {
@@ -948,7 +971,7 @@ export async function loadAiCandidates(
   }
 
   // --- upcoming job part picks (fingerprint: parts.job_pick:${jobId}:${rev})
-  {
+  if (wantsType(types, "parts.job_pick_propose")) {
     const until = addDays(today, 2);
     const { data: jobs, error } = await sb
       .from("jobs")
@@ -961,7 +984,7 @@ export async function loadAiCandidates(
       .lte("date", until)
       .neq("status", "cancelled")
       .neq("status", "done")
-      .limit(80);
+      .limit(limM);
     if (error) throw error;
 
     if (jobs?.length) {
@@ -970,7 +993,7 @@ export async function loadAiCandidates(
         .select("id, sku, name, active")
         .eq("organization_id", orgId)
         .eq("active", true)
-        .limit(200);
+        .limit(limL);
       if (cErr) throw cErr;
       const itemById = new Map(
         (catalog ?? []).map((i) => [i.id as string, i]),
@@ -1090,13 +1113,13 @@ export async function loadAiCandidates(
   }
 
   // --- catalogize unmatched free-text (fingerprint: parts.catalogize:...)
-  {
+  if (wantsType(types, "parts.catalogize_propose")) {
     const { data: requests, error } = await sb
       .from("parts_requests")
       .select("id, job_id, status, quote_id")
       .eq("organization_id", orgId)
       .in("status", ["submitted", "in_shop", "ready"])
-      .limit(80);
+      .limit(limM);
     if (error) throw error;
 
     if (requests?.length) {
@@ -1109,7 +1132,7 @@ export async function loadAiCandidates(
         )
         .is("item_id", null)
         .neq("free_text_name", "")
-        .limit(200);
+        .limit(limL);
       if (lErr) throw lErr;
 
       const { data: catalog, error: cErr } = await sb
@@ -1117,7 +1140,7 @@ export async function loadAiCandidates(
         .select("id, sku, name, active")
         .eq("organization_id", orgId)
         .eq("active", true)
-        .limit(200);
+        .limit(limL);
       if (cErr) throw cErr;
       const existingSkus = new Set(
         (catalog ?? [])
@@ -1147,7 +1170,7 @@ export async function loadAiCandidates(
           "id",
           requests.map((r) => r.job_id as string),
         )
-        .limit(80);
+        .limit(limM);
       if (jErr) throw jErr;
       const jobById = new Map((jobs ?? []).map((j) => [j.id as string, j]));
       const names = await customerNames(
@@ -1244,7 +1267,7 @@ export async function loadAiCandidates(
   }
 
   // --- return-visit unlock (fingerprint: parts.return_visit_unlock:${requestId})
-  {
+  if (wantsType(types, "parts.return_visit_unlock_propose")) {
     const { data: requests, error } = await sb
       .from("parts_requests")
       .select("id, job_id, status, quote_id")

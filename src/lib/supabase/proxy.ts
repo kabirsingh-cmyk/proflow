@@ -12,6 +12,7 @@ const PUBLIC_PREFIXES = [
   "/api/integrations/quickbooks/callback",
   // Worker-called; checks its own bearer key (no user session).
   "/api/integrations/quickbooks/cron",
+  "/api/backoffice/cron",
   // Intuit-called; checks Intuit's signature (no user session).
   "/api/integrations/quickbooks/webhook",
   // Resend-called; checks Svix signature (no user session).
