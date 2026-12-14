@@ -110,6 +110,12 @@ export type Invoice = {
   qboPushError?: string | null;
   /** QuickBooks' pay page for the customer (InvoiceLink), when QuickBooks gives one. */
   qboInvoiceLink?: string | null;
+  /**
+   * When set, overdue chase sweeps skip this invoice until office resumes.
+   * Never set automatically — Exception desk Confirm on reply triage (D9).
+   */
+  remindersPausedAt?: string | null;
+  remindersPausedReason?: string | null;
 };
 
 export type QuickBooksPushState = "pushing" | "pending" | "synced" | "mismatch" | "failed";

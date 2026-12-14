@@ -42,6 +42,15 @@ export {
 } from "@/lib/ai/invoice-chase";
 export { chasePriorityScore } from "@/lib/ai/invoice-chase-rank";
 export {
+  classifyInvoiceReply,
+  INVOICE_REPLY_TRIAGE_FEATURE,
+  INVOICE_REPLY_TRIAGE_PROMPT_VERSION,
+  REPLY_TRIAGE_CLASSES,
+  triagePriority,
+  type ReplyTriageClass,
+  type ReplyTriageResult,
+} from "@/lib/ai/invoice-reply-triage";
+export {
   draftPriceBook,
   parseDraftLines,
   PRICE_BOOK_DRAFT_FEATURE,

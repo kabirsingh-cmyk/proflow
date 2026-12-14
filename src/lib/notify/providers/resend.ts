@@ -1,5 +1,6 @@
 import type { NotifyMessage, NotifySendResult } from "@/lib/notify/types";
 import type { NotifyProvider } from "@/lib/notify/providers/types";
+import { replyToForNotify } from "@/lib/inbound/reply-to-for-notify";
 import {
   getResendConfigStatus,
   isResendConfigured,
@@ -84,11 +85,18 @@ export const resendNotifyProvider: NotifyProvider = {
       };
     }
 
+    const replyTo = await replyToForNotify({
+      kind: message.kind,
+      entityId: message.entityId,
+      customerId: message.customerId,
+    });
+
     const result = await sendResendEmail({
       to: message.to,
       subject: message.subject,
       text: message.body,
       fromDisplayName,
+      replyTo: replyTo ?? undefined,
       tags: [
         { name: "kind", value: message.kind },
         { name: "channel", value: message.channel },

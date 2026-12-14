@@ -251,7 +251,9 @@ async function underbilledInvoices(sb, org) {
 async function overdueInvoices(sb, org) {
   const { data: invoices, error } = await sb
     .from("invoices")
-    .select("id, number, customer_id, job_id, due_date, line_items, tax_rate_bps, amount_paid_cents")
+    .select(
+      "id, number, customer_id, job_id, due_date, line_items, tax_rate_bps, amount_paid_cents, reminders_paused_at",
+    )
     .eq("organization_id", org.id)
     .in("status", ["sent", "overdue"])
     .lt("due_date", org.today)
@@ -259,8 +261,11 @@ async function overdueInvoices(sb, org) {
     .limit(ROW_CAP);
   if (error) throw error;
 
-  const names = await customerNames(sb, org.id, invoices.map((i) => i.customer_id));
-  const candidates = invoices.map((inv) => {
+  // D9: office-confirmed pause only — skip chase while reminders_paused_at is set.
+  const chaseable = (invoices ?? []).filter((inv) => !inv.reminders_paused_at);
+
+  const names = await customerNames(sb, org.id, chaseable.map((i) => i.customer_id));
+  const candidates = chaseable.map((inv) => {
     const days = daysBetween(inv.due_date, org.today);
     const stage = stageFor(days, [1, 7, 14, 30]);
     const customer = names.get(inv.customer_id) ?? "Customer";
@@ -294,7 +299,7 @@ async function overdueInvoices(sb, org) {
       },
     };
   });
-  return { candidates, complete: invoices.length < ROW_CAP };
+  return { candidates, complete: (invoices ?? []).length < ROW_CAP };
 }
 
 /** Sent quotes with no response → quote.followup_propose (stage N / 7 / 14 days) */

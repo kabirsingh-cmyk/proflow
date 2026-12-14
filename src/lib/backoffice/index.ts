@@ -6,6 +6,7 @@ export type {
   BackofficeSkill,
   EnRouteNotifyPayload,
   InvoiceFollowupPayload,
+  InvoiceReplyTriagePayload,
   PartsCatalogizeOrderMode,
   PartsCatalogizePayload,
   PartsJobPickLine,
@@ -81,6 +82,7 @@ export { rejectBackofficeProposal } from "@/lib/backoffice/decide";
 export {
   confirmInvoiceFollowupProposal,
   confirmInvoiceReadyProposal,
+  confirmInvoiceReplyTriageProposal,
   confirmQuoteFollowupProposal,
   confirmTimesheetNudgeProposal,
   type ConfirmResult,

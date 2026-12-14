@@ -14,6 +14,8 @@ const PUBLIC_PREFIXES = [
   "/api/integrations/quickbooks/cron",
   // Intuit-called; checks Intuit's signature (no user session).
   "/api/integrations/quickbooks/webhook",
+  // Resend-called; checks Svix signature (no user session).
+  "/api/integrations/resend/inbound",
 ];
 
 function isPublicPath(pathname: string): boolean {

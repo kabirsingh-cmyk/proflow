@@ -58,6 +58,9 @@ type ProposalRow = {
   decided_at: string | null;
   decided_by: string | null;
   decision_note: string | null;
+  ai_run_id?: string | null;
+  reject_reason?: string | null;
+  original_payload?: Record<string, unknown> | null;
 };
 
 const EMPTY: StoreState = { proposals: [], updatedAt: null };
@@ -112,6 +115,9 @@ function rowToProposal(row: ProposalRow): BackofficeProposal {
     decidedAt: row.decided_at,
     decidedBy: row.decided_by,
     decisionNote: row.decision_note,
+    aiRunId: row.ai_run_id ?? null,
+    rejectReason: row.reject_reason ?? null,
+    originalPayload: row.original_payload ?? null,
   };
 }
 
@@ -134,6 +140,9 @@ function proposalToRow(p: BackofficeProposal, orgId: string): ProposalRow {
     decided_at: p.decidedAt,
     decided_by: p.decidedBy,
     decision_note: p.decisionNote,
+    ai_run_id: p.aiRunId ?? null,
+    reject_reason: p.rejectReason ?? null,
+    original_payload: p.originalPayload ?? null,
   };
 }
 
