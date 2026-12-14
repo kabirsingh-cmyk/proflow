@@ -9,7 +9,8 @@ import { isResendKeyPresent } from "@/lib/resend/env";
  * Resolve the delivery provider for a channel.
  *
  * Email: live Resend whenever an API key is present (server). Browser always
- * routes email through the Resend provider → `/api/notify/email`, which uses
+ * routes email through the Resend provider → `/api/notify/email` (allowlisted
+ * template `fields` only; free-form subject/body rejected), which uses
  * Resend when configured and mock only when the key is missing (local/demo).
  * Never silently mock-succeeds when a Resend key is present.
  *

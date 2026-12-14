@@ -6,6 +6,8 @@ import { renderQuoteSent } from "@/lib/notify/templates";
 import { portalDeepLink } from "@/lib/portal-invite";
 import {
   formatQuoteNumber,
+  quoteOptionalServices,
+  quoteTotalCents,
   markQuoteSent,
   upsertQuote,
   type Quote,
@@ -109,12 +111,25 @@ async function sendQuote(input: {
   const shop = businessName();
   const portalUrl = portalUrlForSend();
   const rendered = renderQuoteSent(quote, customer, { portalUrl });
+  const fields = {
+    customerFirstName: customer?.firstName?.trim() || undefined,
+    businessName: shop,
+    quoteNumber: formatQuoteNumber(quote.number),
+    title: quote.title.trim() || "your project",
+    totalCents: quoteTotalCents(quote, "required"),
+    depositCents: quote.depositCents > 0 ? quote.depositCents : undefined,
+    hasOptionals: quoteOptionalServices(quote).length > 0,
+    customerMessage: quote.customerMessage?.trim() || undefined,
+    validUntil: quote.validUntil || undefined,
+    portalUrl: portalUrl || undefined,
+  };
   const result = await emitNotify({
     kind: "quote_sent",
     channel: "email",
     to: email,
     subject: rendered.subject,
     body: rendered.body,
+    fields,
     entityId: quote.id,
     customerId: quote.customerId || null,
     dedupeKey: `quote_sent:${quote.id}:${Date.now().toString(36)}`,

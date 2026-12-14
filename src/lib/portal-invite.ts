@@ -6,6 +6,7 @@ import {
   type Customer,
 } from "@/lib/customers";
 import { emitNotify } from "@/lib/notify/bus";
+import { renderPortalInviteEmail } from "@/lib/notify/email-fields";
 import { linkPortalCustomerLocally } from "@/lib/portal";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -51,27 +52,14 @@ export function buildPortalInviteContent(input: {
   customerName?: string;
   businessName?: string | null;
 }): { subject: string; body: string } {
-  const business =
-    (input.businessName || "your service provider").trim() ||
-    "your service provider";
-  const first =
-    input.customerName?.trim().split(/\s+/)[0] ||
-    input.toEmail.split("@")[0] ||
-    "there";
-  const subject = `Your customer portal — ${business}`;
-  const body = [
-    `Hi ${first},`,
-    "",
-    `${business} invited you to your customer portal — jobs, quotes, and invoices in one place.`,
-    "",
-    "Sign in here:",
-    input.portalUrl,
-    "",
-    "Use this email address when you create your account so we can match your records.",
-    "",
-    `— ${business}`,
-  ].join("\n");
-  return { subject, body };
+  return renderPortalInviteEmail(
+    {
+      portalUrl: input.portalUrl,
+      customerName: input.customerName,
+      businessName: input.businessName || undefined,
+    },
+    input.toEmail,
+  );
 }
 
 /** Prefill a local mail draft — opens the office user's mail app. */
@@ -141,11 +129,14 @@ export async function deliverPortalInvite(input: {
         message: "Add an email on the customer before sending an invite",
       };
     }
-    const content = buildPortalInviteContent({
-      toEmail: customer.email,
+    const fields = {
       portalUrl,
       customerName: displayName(customer),
-      businessName,
+      businessName: businessName || undefined,
+    };
+    const content = buildPortalInviteContent({
+      toEmail: customer.email,
+      ...fields,
     });
     const result = await emitNotify({
       kind: "portal_invite",
@@ -153,6 +144,7 @@ export async function deliverPortalInvite(input: {
       to: customer.email,
       subject: content.subject,
       body: content.body,
+      fields,
       entityId: customer.id,
       customerId: customer.id,
       dedupeKey: `portal_invite:${customer.id}:${Date.now().toString(36)}`,

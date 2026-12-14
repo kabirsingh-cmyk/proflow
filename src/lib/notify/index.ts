@@ -42,6 +42,13 @@ export {
 } from "@/lib/notify/templates";
 
 export {
+  parseAndRenderNotifyEmail,
+  renderPortalInviteEmail,
+  renderTeamInviteEmail,
+  isAllowedNotifyUrl,
+} from "@/lib/notify/email-fields";
+
+export {
   getNotifySentLog,
   getServerNotifySentLog,
   subscribeNotifySentLog,

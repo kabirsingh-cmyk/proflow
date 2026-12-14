@@ -16,6 +16,10 @@ import {
   effectiveStatus,
   formatInvoiceNumber,
   getInvoicesSnapshot,
+  invoiceBalanceCents,
+  invoiceTotalCents,
+  isoDateDiffDays,
+  todayIsoDate,
 } from "@/lib/invoices";
 import { emitNotify, type EmitNotifyResult } from "@/lib/notify/bus";
 import {
@@ -23,7 +27,12 @@ import {
   renderQuoteFollowup,
   renderTimesheetNudge,
 } from "@/lib/notify/templates";
-import { formatQuoteNumber, getQuotesSnapshot } from "@/lib/quotes";
+import {
+  formatQuoteNumber,
+  getQuotesSnapshot,
+  quoteTotalCents,
+} from "@/lib/quotes";
+import { getSettingsSnapshot } from "@/lib/settings";
 import { getTeamSnapshot } from "@/lib/team";
 import {
   ensureTimesheetsHydrated,
@@ -207,12 +216,27 @@ export function confirmInvoiceFollowupProposal(
       if (!to) return { ok: false, reason: "Customer has no email address" };
 
       const rendered = renderInvoiceFollowup(invoice, customer);
+      const timeZone = getSettingsSnapshot().timezone || "America/Los_Angeles";
+      const daysPastDue = Math.max(
+        1,
+        isoDateDiffDays(invoice.dueDate, todayIsoDate(timeZone)),
+      );
+      const fields = {
+        customerFirstName: customer?.firstName?.trim() || undefined,
+        businessName: getSettingsSnapshot().businessName?.trim() || undefined,
+        invoiceNumber: formatInvoiceNumber(invoice.number),
+        totalCents: invoiceTotalCents(invoice),
+        balanceCents: invoiceBalanceCents(invoice),
+        dueDate: invoice.dueDate,
+        daysPastDue,
+      };
       const result = await emitNotify({
         kind: "invoice_followup",
         channel: "email",
         to,
         subject: rendered.subject,
         body: rendered.body,
+        fields,
         entityId: invoice.id,
         customerId: invoice.customerId,
         dedupeKey: proposal.fingerprint,
@@ -262,12 +286,39 @@ export function confirmQuoteFollowupProposal(
       if (!to) return { ok: false, reason: "Customer has no email address" };
 
       const rendered = renderQuoteFollowup(quote, customer);
+      const timeZone = getSettingsSnapshot().timezone || "America/Los_Angeles";
+      const sentOn = quote.sentAt
+        ? (() => {
+            try {
+              return new Intl.DateTimeFormat("en-CA", { timeZone }).format(
+                new Date(quote.sentAt),
+              );
+            } catch {
+              return quote.sentAt.slice(0, 10);
+            }
+          })()
+        : undefined;
+      const today = todayIsoDate(timeZone);
+      const validUntilLapsed =
+        quote.validUntil && quote.validUntil < today
+          ? quote.validUntil
+          : undefined;
+      const fields = {
+        customerFirstName: customer?.firstName?.trim() || undefined,
+        businessName: getSettingsSnapshot().businessName?.trim() || undefined,
+        quoteNumber: formatQuoteNumber(quote.number),
+        title: quote.title.trim() || "your project",
+        totalCents: quoteTotalCents(quote, "required"),
+        sentOn,
+        validUntilLapsed,
+      };
       const result = await emitNotify({
         kind: "quote_followup",
         channel: "email",
         to,
         subject: rendered.subject,
         body: rendered.body,
+        fields,
         entityId: quote.id,
         customerId: quote.customerId,
         dedupeKey: proposal.fingerprint,
@@ -339,12 +390,21 @@ export function confirmTimesheetNudgeProposal(
         entryCount: drafts.length,
         hours,
       });
+      const fields = {
+        memberName: member.fullName,
+        businessName: getSettingsSnapshot().businessName?.trim() || undefined,
+        periodStart,
+        periodEnd,
+        entryCount: drafts.length,
+        hours,
+      };
       const result = await emitNotify({
         kind: "timesheet_nudge",
         channel: "email",
         to,
         subject: rendered.subject,
         body: rendered.body,
+        fields,
         entityId: member.id,
         customerId: null,
         dedupeKey: proposal.fingerprint,

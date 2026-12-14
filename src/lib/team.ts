@@ -1,4 +1,5 @@
 import { createEntityId } from "@/lib/ids";
+import { renderTeamInviteEmail } from "@/lib/notify/email-fields";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
@@ -1668,25 +1669,15 @@ export function buildInviteEmailContent(input: {
   inviteeName?: string;
   orgName?: string | null;
 }): { subject: string; body: string } {
-  const org = (input.orgName || "Jobsflow").trim() || "Jobsflow";
-  const first =
-    input.inviteeName?.trim().split(/\s+/)[0] ||
-    input.toEmail.split("@")[0] ||
-    "there";
-  const subject = `You're invited to join ${org} on Jobsflow`;
-  const body = [
-    `Hi ${first},`,
-    "",
-    `You're invited to join ${org} on Jobsflow.`,
-    "",
-    "Accept your invite here:",
-    input.inviteUrl,
-    "",
-    "Sign up with this same email address. The link expires in 14 days.",
-    "",
-    `— ${org}`,
-  ].join("\n");
-  return { subject, body };
+  // Shared with /api/notify/email — keep invite copy in one place.
+  return renderTeamInviteEmail(
+    {
+      inviteUrl: input.inviteUrl,
+      inviteeName: input.inviteeName,
+      orgName: input.orgName || undefined,
+    },
+    input.toEmail,
+  );
 }
 
 /** Prefill a local mail draft — opens the admin's mail app. */
@@ -1710,11 +1701,14 @@ export async function sendTeamInviteEmail(input: {
   if (!toEmail) {
     return { ok: false, message: "Invitee needs an email address" };
   }
-  const content = buildInviteEmailContent({
-    toEmail,
+  const fields = {
     inviteUrl: input.inviteUrl,
     inviteeName: input.member.fullName,
-    orgName: input.orgName,
+    orgName: input.orgName || undefined,
+  };
+  const content = buildInviteEmailContent({
+    toEmail,
+    ...fields,
   });
   const { emitNotify } = await import("@/lib/notify/bus");
   const result = await emitNotify({
@@ -1723,6 +1717,7 @@ export async function sendTeamInviteEmail(input: {
     to: toEmail,
     subject: content.subject,
     body: content.body,
+    fields,
     entityId: input.member.id,
     customerId: null,
     dedupeKey: `team_invite:${input.member.id}:${Date.now().toString(36)}`,

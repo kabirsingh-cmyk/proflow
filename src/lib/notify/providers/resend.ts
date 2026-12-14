@@ -27,6 +27,13 @@ export const resendNotifyProvider: NotifyProvider = {
     const fromDisplayName = resolveShopDisplayName(message);
 
     if (typeof window !== "undefined") {
+      if (!message.fields || typeof message.fields !== "object") {
+        return {
+          ok: false,
+          provider: "resend",
+          reason: "missing_template_fields",
+        };
+      }
       try {
         const response = await fetch("/api/notify/email", {
           method: "POST",
@@ -35,8 +42,8 @@ export const resendNotifyProvider: NotifyProvider = {
             kind: message.kind,
             channel: message.channel,
             to: message.to,
-            subject: message.subject,
-            body: message.body,
+            // subject/body intentionally omitted — server renders from fields
+            fields: message.fields,
             entityId: message.entityId,
             customerId: message.customerId,
             dedupeKey: message.dedupeKey,
