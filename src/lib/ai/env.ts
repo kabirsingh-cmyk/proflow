@@ -2,9 +2,24 @@
  * OpenAI env — never commit secrets.
  * Kabir set OPENAI_API_KEY on Vercel (2026-12-11). Optional AI_MODEL override.
  * Per-feature: AI_MODEL_<FEATURE> e.g. AI_MODEL_QUOTE_GBB.
+ *
+ * Default workhorse is gpt-4.1 (structured drafts / office AI). Mini is opt-in
+ * via AI_MODEL or AI_MODEL_<FEATURE>. Transcription defaults separately
+ * (see openAiTranscribe → gpt-transcribe).
  */
 
-export const DEFAULT_AI_MODEL = "gpt-4o-mini";
+/** Solid workhorse for chat/json_schema features. */
+export const DEFAULT_AI_MODEL = "gpt-4.1";
+
+/**
+ * Per-feature defaults when AI_MODEL_<FEATURE> is unset.
+ * Wins over the global AI_MODEL so a leftover mini env doesn't downgrade
+ * money-path features.
+ */
+const FEATURE_DEFAULT_MODELS: Record<string, string> = {
+  voice_wrapup: "gpt-4.1",
+  quote_gbb: "gpt-4.1",
+};
 
 export function getOpenAiApiKey(): string | undefined {
   return (
@@ -26,8 +41,8 @@ export function getAiModel(): string {
 
 /** Feature slug → env key segment: quote_gbb → QUOTE_GBB */
 export function getAiModelForFeature(feature: string): string {
-  const segment = feature
-    .trim()
+  const slug = feature.trim().toLowerCase();
+  const segment = slug
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, "_")
     .replace(/^_|_$/g, "");
@@ -35,6 +50,8 @@ export function getAiModelForFeature(feature: string): string {
     const specific = process.env[`AI_MODEL_${segment}`]?.trim();
     if (specific) return specific;
   }
+  const featureDefault = FEATURE_DEFAULT_MODELS[slug];
+  if (featureDefault) return featureDefault;
   return getAiModel();
 }
 
