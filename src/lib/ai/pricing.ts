@@ -21,6 +21,17 @@ const PRICES: Record<string, ModelPrice> = {
   "gpt-4.1-mini": { inputPer1M: 0.4, outputPer1M: 1.6 },
   "gpt-4o": { inputPer1M: 2.5, outputPer1M: 10 },
   "gpt-4.1": { inputPer1M: 2.0, outputPer1M: 8.0 },
+  /** Current recommended file STT (OpenAI pricing page, ~$0.0045/min). */
+  "gpt-transcribe": {
+    inputPer1M: 0,
+    outputPer1M: 0,
+    audioPerMinute: 0.0045,
+  },
+  "gpt-4o-transcribe": {
+    inputPer1M: 0,
+    outputPer1M: 0,
+    audioPerMinute: 0.006,
+  },
   "gpt-4o-mini-transcribe": {
     inputPer1M: 0,
     outputPer1M: 0,
@@ -28,7 +39,7 @@ const PRICES: Record<string, ModelPrice> = {
   },
 };
 
-const FALLBACK: ModelPrice = { inputPer1M: 0.15, outputPer1M: 0.6 };
+const FALLBACK: ModelPrice = { inputPer1M: 2.0, outputPer1M: 8.0 };
 
 export function priceForModel(model: string): ModelPrice {
   const key = model.trim().toLowerCase();
