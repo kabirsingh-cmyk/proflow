@@ -241,6 +241,10 @@ export type BackofficeProposal = {
   decidedAt: string | null;
   decidedBy: string | null;
   decisionNote: string | null;
+  /** Set when F2 migration is applied and the proposal came from runAi. */
+  aiRunId?: string | null;
+  rejectReason?: string | null;
+  originalPayload?: Record<string, unknown> | null;
 };
 
 export const BACKOFFICE_PROPOSAL_TYPE_LABELS: Record<

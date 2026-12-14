@@ -3,8 +3,9 @@
  * Model may only select from preloaded org candidates (see ai-candidates.ts).
  */
 
-import { openAiChat, type OpenAiTool } from "@/lib/ai/openai";
 import { getAiModel } from "@/lib/ai/env";
+import { runAi } from "@/lib/ai/run";
+import type { OpenAiTool } from "@/lib/ai/openai";
 import {
   loadAiCandidates,
   type AiCandidate,
@@ -12,6 +13,8 @@ import {
 import type { BackofficeProposalType } from "@/lib/backoffice/types";
 import { createEntityId } from "@/lib/ids";
 import type { SupabaseClient } from "@supabase/supabase-js";
+
+const AI_PROPOSE_PROMPT_VERSION = "backoffice_propose_v1";
 
 const TABLE = "backoffice_proposals";
 const BLOCKING = ["pending", "confirmed", "rejected"] as const;
@@ -120,6 +123,7 @@ async function insertFromCandidate(
   candidate: AiCandidate,
   reason: string,
   confidence: number,
+  aiRunId: string | null,
 ): Promise<"created" | "duplicate" | "blocked" | "error"> {
   const { data: existing } = await sb
     .from(TABLE)
@@ -132,7 +136,7 @@ async function insertFromCandidate(
     return existing.status === "pending" ? "duplicate" : "blocked";
   }
 
-  const row = {
+  const row: Record<string, unknown> = {
     id: createEntityId("boprop"),
     organization_id: orgId,
     skill: candidate.skill,
@@ -151,6 +155,8 @@ async function insertFromCandidate(
     decided_by: null,
     decision_note: null,
   };
+  // Only set when migration F2 is applied + run logged (omit if null).
+  if (aiRunId) row.ai_run_id = aiRunId;
 
   const { error } = await sb.from(TABLE).insert(row);
   if (error) {
@@ -166,7 +172,18 @@ async function insertFromCandidate(
   await writeCreatedFlow(
     sb,
     orgId,
-    row,
+    {
+      id: String(row.id),
+      skill: String(row.skill),
+      type: String(row.type),
+      status: String(row.status),
+      fingerprint: String(row.fingerprint),
+      reason: String(row.reason),
+      confidence: Number(row.confidence),
+      entity_type:
+        typeof row.entity_type === "string" ? row.entity_type : null,
+      entity_id: typeof row.entity_id === "string" ? row.entity_id : null,
+    },
     `AI proposed: ${title}`,
   ).catch((err) => {
     console.error("[backoffice/ai-propose] flow event failed", err);
@@ -221,7 +238,12 @@ export async function runAiPropose(opts: {
     )
     .join("\n");
 
-  const chat = await openAiChat({
+  const chat = await runAi({
+    feature: "backoffice_propose",
+    promptVersion: AI_PROPOSE_PROMPT_VERSION,
+    organizationId: orgId,
+    createdBy: "worker",
+    requireJson: false,
     messages: [
       {
         role: "system",
@@ -300,6 +322,7 @@ export async function runAiPropose(opts: {
       candidate,
       args.reason || candidate.reasonHint,
       confidence,
+      chat.aiRunId,
     );
     if (result === "created") {
       created += 1;
