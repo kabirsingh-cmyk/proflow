@@ -28,6 +28,8 @@ type Props = {
   billingType?: string;
   existingVisitNotes?: string;
   existingCustomerReportNotes?: string;
+  /** Price-book items already billed on this job (quote lines + charges). */
+  existingBookItemIds?: string[];
   disabled?: boolean;
   onFlash: (message: string) => void;
   onApply: (draft: VoiceWrapUpApply) => void;
@@ -42,6 +44,7 @@ export function VoiceWrapUpControls({
   billingType,
   existingVisitNotes,
   existingCustomerReportNotes,
+  existingBookItemIds,
   disabled,
   onFlash,
   onApply,
@@ -61,6 +64,13 @@ export function VoiceWrapUpControls({
   const [unmatchedPrices, setUnmatchedPrices] = useState<Record<number, string>>(
     {},
   );
+  /** Charge ids to apply. Items already on the job start unticked. */
+  const [includedChargeIds, setIncludedChargeIds] = useState<Set<string>>(
+    new Set(),
+  );
+  const alreadyOnJob = new Set(existingBookItemIds ?? []);
+  const isDuplicate = (charge: VisitCharge) =>
+    Boolean(charge.priceBookItemId && alreadyOnJob.has(charge.priceBookItemId));
   const mediaRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const startedAtRef = useRef<number>(0);
@@ -240,6 +250,9 @@ export function VoiceWrapUpControls({
       };
       if (next.transcript) setTranscript(next.transcript);
       setUnmatchedPrices({});
+      setIncludedChargeIds(
+        new Set(next.charges.filter((c) => !isDuplicate(c)).map((c) => c.id)),
+      );
       setPreview(next);
       onFlash(
         next.charges.length
@@ -273,6 +286,12 @@ export function VoiceWrapUpControls({
         unbilled.push(item.label);
       }
     });
+    const kept = preview.charges.filter((c) => includedChargeIds.has(c.id));
+    const skipped = preview.charges.filter((c) => !includedChargeIds.has(c.id));
+    // Office changed the default (ticked a duplicate or unticked a new one).
+    const overrode = preview.charges.some(
+      (c) => includedChargeIds.has(c.id) === isDuplicate(c),
+    );
     const baseNotes = preview.visitNotes || existingVisitNotes || "";
     const visitNotes = unbilled.length
       ? [baseNotes, `Not billed (not in price book): ${unbilled.join(", ")}`]
@@ -282,19 +301,20 @@ export function VoiceWrapUpControls({
     onApply({
       ...preview,
       visitNotes,
-      charges: [...preview.charges, ...custom],
+      charges: [...kept, ...custom],
     });
     recordAiOutcome({
       aiRunId: preview.aiRunId,
-      // The only edits possible here are pricing not-in-book items.
-      outcome: custom.length ? "edited" : "accepted",
+      // Edits here: pricing not-in-book items, or ticking charges on/off.
+      outcome: custom.length || overrode ? "edited" : "accepted",
       reasonCode: "voice_wrapup_apply",
       original: {
         charges: preview.charges.map((c) => ({ label: c.label, amountCents: c.amountCents })),
         unmatched: preview.unmatched.map((u) => u.label),
       },
       final: {
-        charges: [...preview.charges, ...custom].map((c) => ({
+        skippedAlreadyOnJob: skipped.map((c) => c.label),
+        charges: [...kept, ...custom].map((c) => ({
           label: c.label,
           amountCents: c.amountCents,
           fromBook: Boolean(c.priceBookItemId),
@@ -303,9 +323,15 @@ export function VoiceWrapUpControls({
       },
     });
     setPreview(null);
-    onFlash(
+    const notes = [
+      skipped.length ? `skipped (already on job): ${skipped.length}` : "",
       unbilled.length
-        ? `Applied · not billed: ${unbilled.join(", ")} (noted in private notes)`
+        ? `not billed: ${unbilled.join(", ")} (noted in private notes)`
+        : "",
+    ].filter(Boolean);
+    onFlash(
+      notes.length
+        ? `Applied · ${notes.join(" · ")}`
         : "Applied wrap-up to this visit",
     );
   }
@@ -397,7 +423,30 @@ export function VoiceWrapUpControls({
             <ul className="visit-charge-list">
               {preview.charges.map((charge) => (
                 <li key={charge.id}>
-                  <span>{charge.label}</span>
+                  <label style={{ display: "flex", gap: "0.4rem", alignItems: "baseline" }}>
+                    <input
+                      type="checkbox"
+                      checked={includedChargeIds.has(charge.id)}
+                      onChange={(event) => {
+                        const on = event.target.checked;
+                        setIncludedChargeIds((prev) => {
+                          const nextSet = new Set(prev);
+                          if (on) nextSet.add(charge.id);
+                          else nextSet.delete(charge.id);
+                          return nextSet;
+                        });
+                      }}
+                    />
+                    <span>
+                      {charge.label}
+                      {isDuplicate(charge) ? (
+                        <em className="field-hint">
+                          {" "}
+                          · Already on this job — tick to bill it again
+                        </em>
+                      ) : null}
+                    </span>
+                  </label>
                   <strong>{formatMoney(charge.amountCents)}</strong>
                 </li>
               ))}
