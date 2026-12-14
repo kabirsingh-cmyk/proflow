@@ -1,39 +1,59 @@
 /**
- * Proposal writes for the Backoffice Agent worker (service role).
- *
- * Service role bypasses RLS: every query here filters by organization_id.
- * Idempotency:
- *  - partial unique index (organization_id, fingerprint) where status='pending'
- *    → a concurrent/duplicate insert fails with 23505 and is skipped;
- *  - a fingerprint already confirmed or rejected is never re-proposed;
- *  - expired/superseded do not block (the condition came back).
+ * Reconcile Exception proposals for one type (shared with former worker).
+ * Service role only — every query filters by organization_id.
  */
 
-import { randomUUID } from "node:crypto";
+import { createEntityId } from "@/lib/ids";
+import type {
+  BackofficeProposalType,
+  BackofficeSkill,
+} from "@/lib/backoffice/types";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 const TABLE = "backoffice_proposals";
-const BLOCKING_STATUSES = ["pending", "confirmed", "rejected"];
+const BLOCKING_STATUSES = ["pending", "confirmed", "rejected"] as const;
 const AGENT = "Backoffice Agent";
 
-export function proposalId() {
-  return `boprop_${randomUUID().replace(/-/g, "")}`;
-}
+export type ReconcileCandidate = {
+  fingerprint: string;
+  payload: Record<string, unknown>;
+  reason: string;
+  confidence?: number;
+  entityType: string;
+  entityId: string;
+  related?: Record<string, unknown>;
+};
 
-function flowEventId() {
-  return `fe_${Date.now().toString(36)}_${randomUUID().slice(0, 8)}`;
-}
+export type ReconcileStats = {
+  created: number;
+  duplicate: number;
+  blocked: number;
+  expired: number;
+  superseded: number;
+};
 
-function chunk(list, size) {
-  const out = [];
+export type ReconcileLog = (
+  level: "info" | "warn" | "error",
+  message: string,
+  extra?: Record<string, unknown>,
+) => void;
+
+function chunk<T>(list: T[], size: number): T[][] {
+  const out: T[][] = [];
   for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
   return out;
 }
 
-/** Mirrors flowEmitBackofficeProposal (src/lib/flow/emitters.ts). */
-async function writeProposalFlowEvent(sb, kind, row, summary, related) {
+async function writeProposalFlowEvent(
+  sb: SupabaseClient,
+  kind: string,
+  row: Record<string, unknown>,
+  summary: string,
+  related?: Record<string, unknown>,
+) {
   const now = new Date().toISOString();
   const { error } = await sb.from("flow_events").insert({
-    id: flowEventId(),
+    id: createEntityId("fe"),
     organization_id: row.organization_id,
     at: now,
     kind,
@@ -61,35 +81,60 @@ async function writeProposalFlowEvent(sb, kind, row, summary, related) {
   return error;
 }
 
-async function blockedFingerprints(sb, orgId, fingerprints) {
-  const blocked = new Set();
+async function blockedFingerprints(
+  sb: SupabaseClient,
+  orgId: string,
+  fingerprints: string[],
+): Promise<Set<string>> {
+  const blocked = new Set<string>();
   for (const part of chunk(fingerprints, 100)) {
     const { data, error } = await sb
       .from(TABLE)
       .select("fingerprint")
       .eq("organization_id", orgId)
       .in("fingerprint", part)
-      .in("status", BLOCKING_STATUSES);
+      .in("status", [...BLOCKING_STATUSES]);
     if (error) throw error;
-    for (const row of data) blocked.add(row.fingerprint);
+    for (const row of data ?? []) {
+      if (typeof row.fingerprint === "string") blocked.add(row.fingerprint);
+    }
   }
   return blocked;
 }
 
 /**
- * Reconcile one sweep's output for one org:
- *  1. expire (or supersede) this type's pending agent proposals whose
- *     fingerprint is no longer a candidate;
- *  2. create candidates not already pending / decided.
- *
- * `complete` = the candidate query saw every matching row. When false
- * (row cap hit) step 1 is skipped so a truncated read never expires
- * valid proposals.
+ * Expire/supersede stale pending agent proposals, then create missing ones.
+ * `complete === false` skips expiry (truncated candidate read).
  */
-export async function reconcileProposals(sb, opts) {
-  const { orgId, type, skill, candidates, complete, sourceFlowEventId, log } =
-    opts;
-  const stats = { created: 0, duplicate: 0, blocked: 0, expired: 0, superseded: 0 };
+export async function reconcileProposals(
+  sb: SupabaseClient,
+  opts: {
+    orgId: string;
+    type: BackofficeProposalType;
+    skill: BackofficeSkill;
+    candidates: ReconcileCandidate[];
+    createCandidates?: ReconcileCandidate[];
+    complete: boolean;
+    sourceFlowEventId?: string | null;
+    log?: ReconcileLog;
+  },
+): Promise<ReconcileStats> {
+  const {
+    orgId,
+    type,
+    skill,
+    candidates,
+    complete,
+    sourceFlowEventId = null,
+    log = () => undefined,
+  } = opts;
+  const stats: ReconcileStats = {
+    created: 0,
+    duplicate: 0,
+    blocked: 0,
+    expired: 0,
+    superseded: 0,
+  };
 
   const candidateFps = new Set(candidates.map((c) => c.fingerprint));
   const candidateEntities = new Set(candidates.map((c) => c.entityId));
@@ -104,9 +149,12 @@ export async function reconcileProposals(sb, opts) {
       .eq("status", "pending");
     if (error) throw error;
 
-    for (const p of pending) {
-      if (candidateFps.has(p.fingerprint)) continue;
-      const status = candidateEntities.has(p.entity_id) ? "superseded" : "expired";
+    for (const p of pending ?? []) {
+      const fp = p.fingerprint as string;
+      if (candidateFps.has(fp)) continue;
+      const status = candidateEntities.has(p.entity_id as string)
+        ? "superseded"
+        : "expired";
       const { data: updated, error: upErr } = await sb
         .from(TABLE)
         .update({
@@ -124,20 +172,28 @@ export async function reconcileProposals(sb, opts) {
         .select("*")
         .maybeSingle();
       if (upErr) throw upErr;
-      if (!updated) continue; // office decided it meanwhile
+      if (!updated) continue;
       stats[status] += 1;
+      const title =
+        typeof (updated.payload as { title?: unknown } | null)?.title ===
+        "string"
+          ? (updated.payload as { title: string }).title
+          : type;
       const evErr = await writeProposalFlowEvent(
         sb,
         "backoffice.proposal.expired",
-        updated,
-        `${status === "superseded" ? "Superseded" : "Expired"}: ${updated.payload?.title ?? type}`,
+        updated as Record<string, unknown>,
+        `${status === "superseded" ? "Superseded" : "Expired"}: ${title}`,
       );
-      if (evErr) log("warn", "flow_event_write_failed", { proposalId: updated.id, error: evErr.message });
+      if (evErr) {
+        log("warn", "flow_event_write_failed", {
+          proposalId: updated.id,
+          error: evErr.message,
+        });
+      }
     }
   }
 
-  // Full `candidates` drive expiry/supersede. Optional `createCandidates`
-  // lets OpenAI thin the create set without clearing still-valid conditions.
   const createList = opts.createCandidates ?? candidates;
   if (!createList.length) return stats;
 
@@ -153,7 +209,7 @@ export async function reconcileProposals(sb, opts) {
       continue;
     }
     const row = {
-      id: proposalId(),
+      id: createEntityId("boprop"),
       organization_id: orgId,
       skill,
       type,
@@ -180,16 +236,21 @@ export async function reconcileProposals(sb, opts) {
       throw error;
     }
     stats.created += 1;
-    // Not transactional with the insert: a crash between the two loses the
-    // audit event, never the proposal. Logged so it is visible.
+    const title =
+      typeof c.payload.title === "string" ? c.payload.title : type;
     const evErr = await writeProposalFlowEvent(
       sb,
       "backoffice.proposal.created",
-      saved,
-      c.payload.title,
+      saved as Record<string, unknown>,
+      title,
       c.related,
     );
-    if (evErr) log("warn", "flow_event_write_failed", { proposalId: saved.id, error: evErr.message });
+    if (evErr) {
+      log("warn", "flow_event_write_failed", {
+        proposalId: saved.id,
+        error: evErr.message,
+      });
+    }
   }
 
   return stats;

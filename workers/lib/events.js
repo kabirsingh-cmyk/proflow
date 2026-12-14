@@ -1,51 +1,16 @@
 /**
  * flow_events consumer — polls flow_events.seq with a durable cursor in
- * worker_cursors.
+ * worker_cursors, then asks the Next.js shared rulebook to re-run affected
+ * sweeps for that org (`POST /api/backoffice/cron`).
  *
- * Why polling, not Realtime: Realtime has no replay, so anything emitted
- * while the worker is down or reconnecting is lost; we'd need this cursor
- * for catch-up anyway. Polling the indexed seq every few seconds is one
- * cheap query and is restart-safe.
- *
- * Events don't create proposals directly: each relevant kind re-runs the
- * matching sweep for that org right away (e.g. invoice.paid expires the
- * pending follow-up in seconds instead of at the next timed sweep). Sweeps
- * are idempotent, so replaying an event after a crash is harmless.
- *
- * Known gap: identity values are assigned at insert, not commit, so a slow
- * transaction can commit a lower seq after we've moved past it. That event
- * is then skipped by this lane; the timed sweep still picks the condition
- * up (it reads current state, not events).
- *
- * The cursor read is the one cross-org query (it's a global stream); every
- * sweep it triggers is org-scoped.
+ * Why polling, not Realtime: Realtime has no replay; this cursor is restart-safe.
  */
 
-import { runSweep } from "./sweeps.js";
+import { postBackofficeCron } from "./app-sweep.js";
+import { KIND_TO_SWEEPS } from "./sweep-meta.js";
 
 const CURSOR = "backoffice-events";
 const BATCH = 500;
-
-const KIND_TO_SWEEPS = {
-  "job.completed": ["invoice_ready"],
-  "invoice.created": ["invoice_ready", "invoice_underbill"],
-  "invoice.sent": ["invoice_followup", "invoice_underbill"],
-  "invoice.paid": ["invoice_followup", "invoice_underbill"],
-  "invoice.voided": ["invoice_ready", "invoice_followup", "invoice_underbill"],
-  "quote.sent": ["quote_followup"],
-  "quote.accepted": ["quote_followup", "parts_return_visit_unlock"],
-  "quote.declined": ["quote_followup"],
-  "quote.voided": ["quote_followup"],
-  "quote.created": ["quote_lines", "parts_catalogize"],
-  "assessment.created": ["quote_from_assessment"],
-  "assessment.booked": ["quote_from_assessment"],
-  "job.en_route": ["en_route_notify"],
-  "timesheet.submitted": ["timesheet_submit"],
-  "timesheet.approved": ["timesheet_submit"],
-  "timesheet.locked": ["timesheet_submit"],
-  "job.created": ["parts_job_pick"],
-  "job.updated": ["parts_job_pick"],
-};
 
 async function readCursor(sb) {
   const { data, error } = await sb
@@ -68,7 +33,8 @@ async function writeCursor(sb, seq) {
  * One pass. Returns { events, sweeps } processed. The cursor only advances
  * after every triggered sweep succeeded, so a failure retries next pass.
  */
-export async function consumeEvents(sb, loadOrg, log) {
+export async function consumeEvents(sb, ctx, log) {
+  const { appUrl, serviceRoleKey } = ctx;
   let cursor = await readCursor(sb);
   if (cursor === null) {
     // First boot: don't replay history — the boot sweep covers current state.
@@ -105,13 +71,25 @@ export async function consumeEvents(sb, loadOrg, log) {
 
   let sweeps = 0;
   for (const [orgId, perOrg] of work) {
-    const org = await loadOrg(orgId);
-    if (!org) continue; // org deleted
-    for (const [name, eventId] of perOrg) {
-      const stats = await runSweep(sb, name, org, { sourceFlowEventId: eventId, log });
-      sweeps += 1;
-      if (stats.created || stats.expired || stats.superseded) {
-        log("info", "event_sweep", { orgId, sweep: name, eventId, ...stats });
+    const names = [...perOrg.keys()];
+    // One source event id is enough for audit; use the latest among this batch.
+    let sourceFlowEventId = null;
+    for (const id of perOrg.values()) sourceFlowEventId = id;
+    const json = await postBackofficeCron({
+      appUrl,
+      serviceRoleKey,
+      body: {
+        mode: "org",
+        organizationId: orgId,
+        sweeps: names,
+        sourceFlowEventId,
+      },
+      log,
+    });
+    sweeps += json.sweeps?.length ?? names.length;
+    for (const s of json.sweeps ?? []) {
+      if (s.created || s.expired || s.superseded) {
+        log("info", "event_sweep", { orgId, ...s });
       }
     }
   }

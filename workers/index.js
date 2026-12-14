@@ -1,26 +1,22 @@
 /**
- * Jobsflow background worker — Backoffice Agent runtime.
+ * Jobsflow background worker — thin scheduler for the shared Exception rulebook.
  *
  * Loop (serial, one tick at a time):
  *  - every WORKER_POLL_MS: consume new flow_events (durable cursor) and
- *    re-run the sweeps those events affect, for that org only;
- *  - every WORKER_SWEEP_MS (and once at boot): run every sweep for every org;
- *  - every QUICKBOOKS_SYNC_MS: ask the web app to sync QuickBooks for every
- *    connected org (POST JOBSFLOW_APP_URL/api/integrations/quickbooks/cron,
- *    bearer = the service role key). Runs on its own timer so a slow pull
- *    never holds up events or sweeps. Off when JOBSFLOW_APP_URL is unset.
+ *    ask the web app to re-run affected sweeps for that org;
+ *  - every WORKER_SWEEP_MS (and once at boot): full shared rulebook sweep
+ *    via POST JOBSFLOW_APP_URL/api/backoffice/cron;
+ *  - every QUICKBOOKS_SYNC_MS: QuickBooks cron on the web app.
  *
- * Writes backoffice_proposals (source = agent) + a flow_events row per
- * proposal. Never mutates money/stock: the office confirms on the
- * Exception desk. Service role bypasses RLS — all tenant queries filter by
- * organization_id.
+ * Eligibility / fingerprints live in the Next.js app (`ai-candidates.ts`).
+ * This process does not call OpenAI and does not duplicate propose rules.
  *
  * `node index.js --once` runs one event pass + one full sweep and exits.
  */
 
 import { createClient } from "@supabase/supabase-js";
+import { postBackofficeCron } from "./lib/app-sweep.js";
 import { consumeEvents } from "./lib/events.js";
-import { CONFIG, runSweep, SWEEPS } from "./lib/sweeps.js";
 
 const POLL_MS = Number(process.env.WORKER_POLL_MS || 15_000);
 const SWEEP_MS = Number(process.env.WORKER_SWEEP_MS || 15 * 60_000);
@@ -30,7 +26,6 @@ const SUPABASE_SERVICE_ROLE_KEY =
 const ONCE = process.argv.includes("--once");
 const APP_URL = (process.env.JOBSFLOW_APP_URL?.trim() || "").replace(/\/+$/, "");
 const QBO_SYNC_MS = Number(process.env.QUICKBOOKS_SYNC_MS || 15 * 60_000);
-const DEFAULT_TZ = "America/Los_Angeles";
 
 let shuttingDown = false;
 let timer = null;
@@ -64,53 +59,53 @@ const sb =
       })
     : null;
 
-function toOrg(row) {
-  const tz = row.settings?.timezone;
-  return { id: row.id, timeZone: typeof tz === "string" && tz ? tz : DEFAULT_TZ };
-}
-
-async function loadOrg(orgId) {
-  const { data, error } = await sb
-    .from("organizations")
-    .select("id, settings")
-    .eq("id", orgId)
-    .maybeSingle();
-  if (error) throw error;
-  return data ? toOrg(data) : null;
-}
+const cronCtx = {
+  appUrl: APP_URL,
+  serviceRoleKey: SUPABASE_SERVICE_ROLE_KEY,
+};
 
 async function fullSweep() {
   const started = Date.now();
-  const { data: orgs, error } = await sb.from("organizations").select("id, settings");
-  if (error) throw error;
-  const totals = { orgs: orgs.length, created: 0, duplicate: 0, blocked: 0, expired: 0, superseded: 0, failed: 0 };
-  for (const row of orgs) {
-    const org = toOrg(row);
-    for (const name of Object.keys(SWEEPS)) {
-      if (shuttingDown) return totals;
-      try {
-        const stats = await runSweep(sb, name, org, { log });
-        for (const k of ["created", "duplicate", "blocked", "expired", "superseded"]) {
-          totals[k] += stats[k];
-        }
-        if (stats.created || stats.expired || stats.superseded) {
-          log("info", "sweep", { orgId: org.id, sweep: name, ...stats });
-        }
-      } catch (err) {
-        // One org/sweep failing must not starve the rest.
-        totals.failed += 1;
-        log("error", "sweep_failed", { orgId: org.id, sweep: name, ...errInfo(err) });
+  const json = await postBackofficeCron({
+    appUrl: APP_URL,
+    serviceRoleKey: SUPABASE_SERVICE_ROLE_KEY,
+    body: { mode: "full" },
+    log,
+  });
+  let created = 0;
+  let expired = 0;
+  let superseded = 0;
+  let failed = 0;
+  for (const org of json.results ?? []) {
+    if (org.error) {
+      failed += 1;
+      log("error", "sweep_org_failed", { orgId: org.orgId, error: org.error });
+      continue;
+    }
+    for (const s of org.sweeps ?? []) {
+      created += s.created ?? 0;
+      expired += s.expired ?? 0;
+      superseded += s.superseded ?? 0;
+      if (s.created || s.expired || s.superseded) {
+        log("info", "sweep", { orgId: org.orgId, ...s });
       }
     }
   }
-  log("info", "full_sweep_done", { ms: Date.now() - started, ...totals });
-  return totals;
+  log("info", "full_sweep_done", {
+    ms: Date.now() - started,
+    orgs: json.orgs ?? 0,
+    created,
+    expired,
+    superseded,
+    failed,
+  });
+  return json;
 }
 
 async function tick() {
   ticks += 1;
   try {
-    const res = await consumeEvents(sb, loadOrg, log);
+    const res = await consumeEvents(sb, cronCtx, log);
     if (res.events) log("info", "events_consumed", res);
   } catch (err) {
     log("error", "events_failed", errInfo(err));
@@ -170,8 +165,7 @@ async function shutdown(signal) {
   log("info", "shutdown_begin", { signal });
   if (timer) clearTimeout(timer);
   if (qboTimer) clearTimeout(qboTimer);
-  if (tickPromise) await tickPromise; // finish in-flight writes (render.yaml allows 30s)
-  // An in-flight QuickBooks sync runs on the web app; it finishes there.
+  if (tickPromise) await tickPromise;
   log("info", "shutdown_complete", { ticks });
   process.exit(0);
 }
@@ -182,23 +176,33 @@ async function main() {
     envReady: Boolean(sb),
     pollMs: POLL_MS,
     sweepMs: SWEEP_MS,
-    quickbooksSync: APP_URL ? { appUrl: APP_URL, everyMs: QBO_SYNC_MS } : "off (JOBSFLOW_APP_URL unset)",
+    appUrl: APP_URL || "off (JOBSFLOW_APP_URL unset)",
+    quickbooksSync: APP_URL
+      ? { appUrl: APP_URL, everyMs: QBO_SYNC_MS }
+      : "off (JOBSFLOW_APP_URL unset)",
     once: ONCE,
-    config: CONFIG,
-    // Phase 1 A: Exception LLM propose is Ask AI on the web app only.
-    openaiPropose: "off (rules-only worker; Ask AI on web)",
+    rulebook: "shared via /api/backoffice/cron",
+    openaiPropose: "off (Ask AI on web only)",
   });
 
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
   process.on("SIGINT", () => void shutdown("SIGINT"));
 
   if (!sb) {
-    // Stay up so Render can redeploy once secrets are set.
     log("warn", "waiting_for_env", {
       hint: "Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in the Render Dashboard.",
     });
     if (ONCE) process.exit(1);
     setInterval(() => log("warn", "waiting_for_env"), 60_000);
+    return;
+  }
+
+  if (!APP_URL) {
+    log("warn", "waiting_for_app_url", {
+      hint: "Set JOBSFLOW_APP_URL so Exception sweeps use the shared web rulebook.",
+    });
+    if (ONCE) process.exit(1);
+    setInterval(() => log("warn", "waiting_for_app_url"), 60_000);
     return;
   }
 
