@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useMemo, useState, useSyncExternalStore, useTransition } from "react";
 import { useCan } from "@/components/auth/RoleGate";
 import { SiteEditorDialog } from "@/components/customers/SiteEditorDialog";
+import { CustomerEquipmentPanel } from "@/components/customers/CustomerEquipmentPanel";
 import { PortalInvitePanel } from "@/components/customers/PortalInvitePanel";
 import {
   archiveCustomer,
@@ -386,6 +387,12 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
           </div>
         )}
       </section>
+
+      <CustomerEquipmentPanel
+        customerId={customer.id}
+        sites={customer.sites}
+        onToast={flash}
+      />
 
       <section className="panel settings-panel">
         <div className="panel-head panel-head-spread">

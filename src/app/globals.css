@@ -13408,6 +13408,94 @@ a.god-stat:hover {
   }
 }
 
+/* F6 equipment registry */
+.equipment-editor-sheet {
+  max-width: 36rem;
+}
+
+.equipment-form-grid {
+  grid-template-columns: 1fr 1fr;
+}
+
+.equipment-card {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.equipment-card-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.equipment-meta {
+  opacity: 0.85;
+}
+
+.job-equipment-panel .equipment-job-list {
+  list-style: none;
+  margin: 0.55rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.job-equipment-panel .equipment-job-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.job-equipment-panel .equipment-job-list li:last-child {
+  border-bottom: none;
+}
+
+.job-equipment-panel .equipment-job-list li > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.equipment-job-actions {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.equipment-attach-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  align-items: center;
+}
+
+.field-control-compact {
+  width: auto;
+  min-width: 7.5rem;
+}
+
+@media (max-width: 720px) {
+  .equipment-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .equipment-attach-row {
+    grid-template-columns: 1fr;
+  }
+
+  .equipment-job-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
 /* Public legal pages (/legal/privacy, /legal/terms) */
 .legal-page {
   min-height: 100vh;
