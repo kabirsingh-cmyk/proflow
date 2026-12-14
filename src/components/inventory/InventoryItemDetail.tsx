@@ -372,14 +372,14 @@ export function InventoryItemDetail({ itemId }: Props) {
                       Apply rate card
                     </button>
                     {" · "}
-                    <Link href="/settings#parts-markup" className="text-link">
+                    <Link href="/profile#parts-markup" className="text-link">
                       Edit card
                     </Link>
                   </span>
                 ) : (
                   <span className="field-hint">
                     Rate card off —{" "}
-                    <Link href="/settings#parts-markup" className="text-link">
+                    <Link href="/profile#parts-markup" className="text-link">
                       enable in Business settings
                     </Link>
                   </span>

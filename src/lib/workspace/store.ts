@@ -1767,23 +1767,3 @@ export async function uploadVisitPhoto(input: {
     url: signed?.signedUrl ?? null,
   };
 }
-
-export async function uploadInvoicePdfStub(input: {
-  invoiceId: string;
-  blob: Blob;
-}): Promise<string> {
-  const orgId = requireOrg();
-  const sb = client();
-  const path = `${orgId}/${input.invoiceId}.pdf`;
-  const { error } = await sb.storage.from("invoice-pdfs").upload(path, input.blob, {
-    upsert: true,
-    contentType: "application/pdf",
-  });
-  if (error) throw error;
-  await sb
-    .from("invoices")
-    .update({ pdf_path: path })
-    .eq("id", input.invoiceId)
-    .eq("organization_id", orgId);
-  return path;
-}

@@ -4,7 +4,6 @@ import {
   ensurePendingProposal,
   getBackofficeStoreMode,
   getBackofficeProposalById,
-  listPendingProposals,
   patchBackofficeProposal,
   setProposalStatus,
 } from "@/lib/backoffice/store";
@@ -89,13 +88,6 @@ export async function syncPartsTransferProposals(
   }
 
   return out;
-}
-
-export function listPendingPartsTransfers(): BackofficeProposal[] {
-  return listPendingProposals({
-    skill: "parts",
-    type: "parts.transfer_propose",
-  });
 }
 
 function asTransferPayload(

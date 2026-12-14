@@ -352,7 +352,7 @@ export function ColdStartPriceBook({
             {settings.laborRateCents == null ? (
               <span className="field-hint">
                 Also set this in{" "}
-                <Link href="/settings">Business settings</Link> for T&amp;M
+                <Link href="/profile">Business settings</Link> for T&amp;M
                 invoices.
               </span>
             ) : null}
