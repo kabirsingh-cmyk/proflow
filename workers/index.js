@@ -19,7 +19,6 @@
  */
 
 import { createClient } from "@supabase/supabase-js";
-import { getAiModel, isOpenAiConfigured } from "./lib/ai-propose.js";
 import { consumeEvents } from "./lib/events.js";
 import { CONFIG, runSweep, SWEEPS } from "./lib/sweeps.js";
 
@@ -186,9 +185,8 @@ async function main() {
     quickbooksSync: APP_URL ? { appUrl: APP_URL, everyMs: QBO_SYNC_MS } : "off (JOBSFLOW_APP_URL unset)",
     once: ONCE,
     config: CONFIG,
-    openai: isOpenAiConfigured()
-      ? { configured: true, model: getAiModel() }
-      : { configured: false },
+    // Phase 1 A: Exception LLM propose is Ask AI on the web app only.
+    openaiPropose: "off (rules-only worker; Ask AI on web)",
   });
 
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
