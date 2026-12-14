@@ -153,7 +153,11 @@ export function marginDriftFingerprint(
   return `price.margin_drift:${priceBookItemId}:${costCents}:${proposedUnitCents}`;
 }
 
-/** Unit cost from an expense line (amount / qty when qty > 0). */
+/**
+ * Unit cost from an expense line (amount / qty).
+ * Requires an explicit qty > 0 — never treat a missing qty as 1 (that turns a
+ * line total into a bogus unit cost and can underprice the book).
+ */
 export function expenseLineUnitCostCents(line: {
   amountCents: number | null;
   quantity: number | null;
@@ -168,6 +172,7 @@ export function expenseLineUnitCostCents(line: {
     Number.isFinite(line.quantity) &&
     line.quantity > 0
       ? line.quantity
-      : 1;
+      : null;
+  if (qty == null) return null;
   return Math.max(1, Math.round(amount / qty));
 }
