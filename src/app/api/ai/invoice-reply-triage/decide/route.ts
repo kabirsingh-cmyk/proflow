@@ -86,10 +86,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Office+ required" }, { status: 403 });
   }
 
-  const aiRunId =
-    (typeof body.aiRunId === "string" && body.aiRunId.trim()) ||
-    (typeof proposal.ai_run_id === "string" && proposal.ai_run_id) ||
-    null;
+  // Prefer the proposal's stored run. Client aiRunId is only used when the
+  // proposal has none (legacy); never override a stored run (bug #24).
+  const proposalRun =
+    typeof proposal.ai_run_id === "string" && proposal.ai_run_id.trim()
+      ? proposal.ai_run_id.trim()
+      : null;
+  const clientRun =
+    typeof body.aiRunId === "string" && body.aiRunId.trim()
+      ? body.aiRunId.trim()
+      : null;
+  const aiRunId = proposalRun ?? clientRun;
   if (!aiRunId) {
     return NextResponse.json({ ok: true, skipped: "no_ai_run" });
   }

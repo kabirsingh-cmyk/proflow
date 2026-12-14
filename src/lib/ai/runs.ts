@@ -69,6 +69,32 @@ export async function insertAiRun(
   return id;
 }
 
+/**
+ * Bug #24: never trust a client aiRunId alone — confirm the run exists for
+ * this org (service role). Returns the run id when valid, else null.
+ */
+export async function assertAiRunInOrg(opts: {
+  organizationId: string;
+  aiRunId: string | null | undefined;
+}): Promise<string | null> {
+  const orgId = opts.organizationId.trim();
+  const aiRunId = typeof opts.aiRunId === "string" ? opts.aiRunId.trim() : "";
+  if (!orgId || !aiRunId) return null;
+  const sb = createAdminClient();
+  if (!sb) return null;
+  const { data, error } = await sb
+    .from("ai_runs")
+    .select("id")
+    .eq("id", aiRunId)
+    .eq("organization_id", orgId)
+    .maybeSingle();
+  if (error) {
+    console.error("[ai_runs] org check failed", error.message);
+    return null;
+  }
+  return data?.id ? String(data.id) : null;
+}
+
 export async function insertAiOutcome(opts: {
   organizationId: string;
   aiRunId: string;
@@ -80,13 +106,29 @@ export async function insertAiOutcome(opts: {
   diffSummary?: unknown;
   decidedBy?: string | null;
 }): Promise<string | null> {
+  const verified = await assertAiRunInOrg({
+    organizationId: opts.organizationId,
+    aiRunId: opts.aiRunId,
+  });
+  if (!verified) {
+    console.error(
+      "[ai_outcomes] refused — aiRunId not in organization",
+      opts.aiRunId,
+    );
+    return null;
+  }
+
   const id = createEntityId("aiout");
   const sb = createAdminClient();
   if (!sb) return null;
+
+  // Multiple outcomes per run are allowed (e.g. price-book line accepts with
+  // draftKey in diff_summary). Callers that want one-shot dedupe do it themselves.
+
   const { error } = await sb.from("ai_outcomes").insert({
     id,
     organization_id: opts.organizationId,
-    ai_run_id: opts.aiRunId,
+    ai_run_id: verified,
     outcome: opts.outcome,
     reason_code: opts.reasonCode ?? null,
     reason_note: opts.reasonNote ?? null,
