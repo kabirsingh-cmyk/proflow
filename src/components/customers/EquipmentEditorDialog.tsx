@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { recordAiOutcome } from "@/lib/ai/outcome-client";
 import type { DataPlateProposal } from "@/lib/ai/data-plate-types";
 import {
@@ -251,9 +252,11 @@ export function EquipmentEditorDialog({
     onSave(finalInput);
   }
 
-  return (
+  // Portal to body: parent `.panel` uses animation/backdrop-filter which
+  // creates a containing block and traps position:fixed (Save clipped).
+  return createPortal(
     <div
-      className="modal-backdrop"
+      className="modal-backdrop equipment-editor-backdrop"
       role="presentation"
       onClick={() => {
         if (!plateBusy) handleClose();
@@ -524,7 +527,8 @@ export function EquipmentEditorDialog({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

@@ -118,18 +118,20 @@ export async function confirmPriceMarginDriftProposal(
       ? Math.round(opts.proposedUnitCents)
       : payload.proposedUnitCents;
 
-  if (proposed <= payload.currentUnitCents) {
-    return {
-      ok: false,
-      reason: "Proposed price must be higher than the current book price",
-    };
-  }
-
   await ensurePriceBookHydrated();
   const book = getPriceBookSnapshot();
   const item = getPriceBookItem(book, payload.priceBookItemId);
   if (!item || item.archived) {
     return { ok: false, reason: "Price book item not found" };
+  }
+
+  // Compare to live book price — never the stale card snapshot (can cut price).
+  const liveUnitCents = item.unitCents;
+  if (proposed <= liveUnitCents) {
+    return {
+      ok: false,
+      reason: "Proposed price must be higher than the current book price",
+    };
   }
 
   const claimed = await setProposalStatus(proposalId, "confirmed", {
@@ -153,7 +155,7 @@ export async function confirmPriceMarginDriftProposal(
     return { ok: false, reason: saved.reason };
   }
 
-  const summary = `Raised “${item.name}” from ${formatPriceBookMoney(item.unitCents)} to ${formatPriceBookMoney(proposed)} (margin drift)`;
+  const summary = `Raised “${item.name}” from ${formatPriceBookMoney(liveUnitCents)} to ${formatPriceBookMoney(proposed)} (margin drift)`;
   flowEmitBackofficeProposal({
     kind: "backoffice.proposal.confirmed",
     proposal: claimed,

@@ -42,6 +42,71 @@ export function extractTokenFromAddress(address: string): string | null {
   return local;
 }
 
+/**
+ * Bug #23: refuse to mint a token unless the entity belongs to the org.
+ * Returns the row's customer_id when present so callers need not pass it.
+ */
+async function assertEntityInOrg(
+  sb: SupabaseClient,
+  opts: {
+    organizationId: string;
+    entityType: InboundEntityType;
+    entityId: string;
+  },
+): Promise<{ ok: true; customerId: string | null } | { ok: false }> {
+  const orgId = opts.organizationId;
+  const entityId = opts.entityId;
+
+  if (opts.entityType === "invoice") {
+    const { data, error } = await sb
+      .from("invoices")
+      .select("id, customer_id")
+      .eq("organization_id", orgId)
+      .eq("id", entityId)
+      .maybeSingle();
+    if (error) {
+      console.error("[inbound_reply_tokens] invoice org check", error.message);
+      return { ok: false };
+    }
+    if (!data?.id) return { ok: false };
+    return {
+      ok: true,
+      customerId: typeof data.customer_id === "string" ? data.customer_id : null,
+    };
+  }
+
+  if (opts.entityType === "quote") {
+    const { data, error } = await sb
+      .from("quotes")
+      .select("id, customer_id")
+      .eq("organization_id", orgId)
+      .eq("id", entityId)
+      .maybeSingle();
+    if (error) {
+      console.error("[inbound_reply_tokens] quote org check", error.message);
+      return { ok: false };
+    }
+    if (!data?.id) return { ok: false };
+    return {
+      ok: true,
+      customerId: typeof data.customer_id === "string" ? data.customer_id : null,
+    };
+  }
+
+  const { data, error } = await sb
+    .from("customers")
+    .select("id")
+    .eq("organization_id", orgId)
+    .eq("id", entityId)
+    .maybeSingle();
+  if (error) {
+    console.error("[inbound_reply_tokens] customer org check", error.message);
+    return { ok: false };
+  }
+  if (!data?.id) return { ok: false };
+  return { ok: true, customerId: entityId };
+}
+
 export async function ensureReplyToken(
   sb: SupabaseClient,
   opts: {
@@ -78,6 +143,23 @@ export async function ensureReplyToken(
     };
   }
 
+  const owned = await assertEntityInOrg(sb, {
+    organizationId: orgId,
+    entityType: opts.entityType,
+    entityId,
+  });
+  if (!owned.ok) {
+    console.warn("[inbound_reply_tokens] entity not in org — refuse mint", {
+      orgId,
+      entityType: opts.entityType,
+      entityId,
+    });
+    return null;
+  }
+
+  const customerId =
+    opts.customerId?.trim() || owned.customerId || null;
+
   const id = createEntityId("irt");
   const { data: inserted, error: insertErr } = await sb
     .from("inbound_reply_tokens")
@@ -86,7 +168,7 @@ export async function ensureReplyToken(
       organization_id: orgId,
       entity_type: opts.entityType,
       entity_id: entityId,
-      customer_id: opts.customerId?.trim() || null,
+      customer_id: customerId,
     })
     .select("id, organization_id, entity_type, entity_id, customer_id")
     .maybeSingle();
@@ -168,6 +250,26 @@ export async function resolveInvoiceReplyTo(
     organizationId: opts.organizationId,
     entityType: "invoice",
     entityId: opts.invoiceId,
+    customerId: opts.customerId,
+  });
+  if (!token) return null;
+  return buildInboundReplyAddress(token.id);
+}
+
+/** Quote outbound Reply-To (bug #19 — was invoice-only). */
+export async function resolveQuoteReplyTo(
+  sb: SupabaseClient,
+  opts: {
+    organizationId: string;
+    quoteId: string;
+    customerId?: string | null;
+  },
+): Promise<string | null> {
+  if (!getResendInboundDomain()) return null;
+  const token = await ensureReplyToken(sb, {
+    organizationId: opts.organizationId,
+    entityType: "quote",
+    entityId: opts.quoteId,
     customerId: opts.customerId,
   });
   if (!token) return null;

@@ -132,6 +132,22 @@ function reasonFor(
   return `${summary}${d9}${actionHint}`;
 }
 
+function customerDisplayName(customer: {
+  first_name?: unknown;
+  last_name?: unknown;
+  company_name?: unknown;
+} | null): string {
+  if (!customer) return "Customer";
+  const company =
+    typeof customer.company_name === "string" ? customer.company_name.trim() : "";
+  const person = [customer.first_name, customer.last_name]
+    .filter((p) => typeof p === "string" && String(p).trim())
+    .map((p) => String(p).trim())
+    .join(" ");
+  if (company && person) return `${company} · ${person}`;
+  return company || person || "Customer";
+}
+
 async function insertReplyTriageProposal(
   sb: SupabaseClient,
   opts: {
@@ -218,6 +234,92 @@ async function insertReplyTriageProposal(
   return id;
 }
 
+type ResolvedRoute = {
+  organizationId: string;
+  entityType: "invoice" | "quote" | "customer";
+  entityId: string | null;
+  customerId: string | null;
+  via: "token" | "from_email";
+};
+
+/**
+ * When Reply-To token is missing/unknown, try from_email → customer, then the
+ * customer's most recent open invoice so the reply still lands on Exception desk.
+ */
+async function resolveRouteFromSender(
+  sb: SupabaseClient,
+  fromEmail: string,
+): Promise<ResolvedRoute | null> {
+  const email = fromEmail.trim().toLowerCase();
+  if (!email || !email.includes("@")) return null;
+
+  const { data: customers, error } = await sb
+    .from("customers")
+    .select("id, organization_id, first_name, last_name, company_name, email")
+    .ilike("email", email)
+    .limit(10);
+  if (error) {
+    console.error("[inbound] from_email customer lookup", error.message);
+    return null;
+  }
+  if (!customers?.length) return null;
+
+  const orgIds = [
+    ...new Set(
+      customers
+        .map((c) =>
+          typeof c.organization_id === "string" ? c.organization_id : "",
+        )
+        .filter(Boolean),
+    ),
+  ];
+  // Ambiguous cross-org match — do not guess.
+  if (orgIds.length !== 1) {
+    console.warn("[inbound] from_email matches multiple orgs", {
+      fromEmail: email,
+      orgCount: orgIds.length,
+    });
+    return null;
+  }
+  const organizationId = orgIds[0]!;
+  const orgCustomers = customers.filter(
+    (c) => c.organization_id === organizationId,
+  );
+  const customerIds = orgCustomers
+    .map((c) => (typeof c.id === "string" ? c.id : ""))
+    .filter(Boolean);
+  if (!customerIds.length) return null;
+
+  const { data: invoices } = await sb
+    .from("invoices")
+    .select("id, customer_id, status, updated_at")
+    .eq("organization_id", organizationId)
+    .in("customer_id", customerIds)
+    .neq("status", "void")
+    .order("updated_at", { ascending: false })
+    .limit(1);
+
+  const invoice = invoices?.[0];
+  if (invoice?.id) {
+    return {
+      organizationId,
+      entityType: "invoice",
+      entityId: String(invoice.id),
+      customerId:
+        typeof invoice.customer_id === "string" ? invoice.customer_id : null,
+      via: "from_email",
+    };
+  }
+
+  return {
+    organizationId,
+    entityType: "customer",
+    entityId: customerIds[0]!,
+    customerId: customerIds[0]!,
+    via: "from_email",
+  };
+}
+
 /**
  * Handle one Resend `email.received` event (after signature verify).
  * Idempotent on provider_message_id.
@@ -254,10 +356,31 @@ export async function processInboundReceived(
   const tokenId = findToken(toList);
   const token = tokenId ? await lookupReplyToken(sb, tokenId) : null;
 
+  let route: ResolvedRoute | null = token?.organizationId
+    ? {
+        organizationId: token.organizationId,
+        entityType: token.entityType,
+        entityId: token.entityId,
+        customerId: token.customerId,
+        via: "token",
+      }
+    : null;
+
+  if (!route) {
+    route = await resolveRouteFromSender(sb, fromEmail);
+  }
+
+  // Unroutable — no token and no unique from_email→customer match.
+  // Without org we cannot satisfy NOT NULL organization_id; skip persist.
+  if (!route?.organizationId) {
+    console.warn("[inbound] no reply token match", { emailId, toList, fromEmail });
+    return { ok: true, skipped: "unroutable" };
+  }
+
   const inboundId = createEntityId("inb");
   const baseRow: Record<string, unknown> = {
     id: inboundId,
-    organization_id: token?.organizationId ?? null,
+    organization_id: route.organizationId,
     provider: "resend",
     provider_message_id: emailId,
     from_email: fromEmail,
@@ -268,20 +391,18 @@ export async function processInboundReceived(
     body_text: bodyText,
     body_html: bodyHtml,
     received_at: receivedAt,
-    entity_type: token?.entityType ?? null,
-    entity_id: token?.entityId ?? null,
-    customer_id: token?.customerId ?? null,
-    classification_payload: {},
-    raw_meta: { webhook: meta, fetched: Boolean(full) },
+    entity_type: route.entityType,
+    entity_id: route.entityId,
+    customer_id: route.customerId,
+    classification_payload:
+      route.via === "from_email" ? { routedVia: "from_email" } : {},
+    raw_meta: {
+      webhook: meta,
+      fetched: Boolean(full),
+      routedVia: route.via,
+    },
     created_at: new Date().toISOString(),
   };
-
-  // Unroutable (no token) — still keep a row only if we somehow have an org.
-  // Without org we cannot satisfy NOT NULL organization_id; skip persist.
-  if (!token?.organizationId) {
-    console.warn("[inbound] no reply token match", { emailId, toList });
-    return { ok: true, skipped: "unroutable" };
-  }
 
   const { error: insertErr } = await sb.from("inbound_messages").insert(baseRow);
   if (insertErr) {
@@ -293,14 +414,14 @@ export async function processInboundReceived(
   }
 
   // #14.2 — invoice replies only when flag on.
-  if (token.entityType !== "invoice" || !token.entityId) {
+  if (route.entityType !== "invoice" || !route.entityId) {
     return { ok: true, inboundId };
   }
 
   const flagOn = await isFeatureFlagEnabled(
     sb,
     "ai_invoice_reply_triage",
-    token.organizationId,
+    route.organizationId,
   );
   if (!flagOn) {
     return { ok: true, inboundId, skipped: "flag_off" };
@@ -311,8 +432,8 @@ export async function processInboundReceived(
     .select(
       "id, number, customer_id, line_items, tax_rate_bps, amount_paid_cents, status",
     )
-    .eq("organization_id", token.organizationId)
-    .eq("id", token.entityId)
+    .eq("organization_id", route.organizationId)
+    .eq("id", route.entityId)
     .maybeSingle();
   if (invErr || !invoice) {
     console.error("[inbound] invoice load", invErr?.message);
@@ -322,21 +443,11 @@ export async function processInboundReceived(
   const { data: customer } = await sb
     .from("customers")
     .select("id, first_name, last_name, company_name")
-    .eq("organization_id", token.organizationId)
+    .eq("organization_id", route.organizationId)
     .eq("id", invoice.customer_id)
     .maybeSingle();
 
-  const customerName = (() => {
-    if (!customer) return "Customer";
-    const company =
-      typeof customer.company_name === "string" ? customer.company_name.trim() : "";
-    const person = [customer.first_name, customer.last_name]
-      .filter((p) => typeof p === "string" && String(p).trim())
-      .map((p) => String(p).trim())
-      .join(" ");
-    if (company && person) return `${company} · ${person}`;
-    return company || person || "Customer";
-  })();
+  const customerName = customerDisplayName(customer);
 
   const lines = Array.isArray(invoice.line_items) ? invoice.line_items : [];
   let subtotal = 0;
@@ -351,7 +462,7 @@ export async function processInboundReceived(
   const balance = Math.max(0, total - (Number.isFinite(paid) ? paid : 0));
 
   const triage = await classifyInvoiceReply({
-    organizationId: token.organizationId,
+    organizationId: route.organizationId,
     invoiceId: String(invoice.id),
     invoiceNumber: invoiceNumberLabel(invoice.number),
     customerName,
@@ -362,46 +473,10 @@ export async function processInboundReceived(
     createdBy: "inbound",
   });
 
-  if (!triage.ok) {
-    await sb
-      .from("inbound_messages")
-      .update({
-        classification: "other",
-        classification_payload: {
-          error: triage.reason,
-          balanceHint: money(balance),
-        },
-        ai_run_id: triage.aiRunId,
-      })
-      .eq("id", inboundId);
-    return { ok: true, inboundId, skipped: `triage_${triage.reason}` };
-  }
-
-  const proposalId = await insertReplyTriageProposal(sb, {
-    organizationId: token.organizationId,
-    invoiceId: String(invoice.id),
-    invoiceNumber: Number(invoice.number) || 0,
-    customerId: String(invoice.customer_id),
-    customerName,
-    inboundMessageId: inboundId,
-    classification: triage.classification,
-    summary: triage.summary,
-    claimedPaidDate: triage.claimedPaidDate,
-    claimedMethod: triage.claimedMethod,
-    promiseDate: triage.promiseDate,
-    amountNote: triage.amountNote,
-    proposedAction: triage.proposedAction,
-    priority: triage.priority,
-    aiRunId: triage.aiRunId,
-    subject,
-    fromEmail,
-  });
-
-  await sb
-    .from("inbound_messages")
-    .update({
-      classification: triage.classification,
-      classification_payload: {
+  // Bug #13: triage AI failure still opens an Exception card so office sees the reply.
+  const triagePayload = triage.ok
+    ? {
+        classification: triage.classification,
         summary: triage.summary,
         claimedPaidDate: triage.claimedPaidDate,
         claimedMethod: triage.claimedMethod,
@@ -409,11 +484,70 @@ export async function processInboundReceived(
         amountNote: triage.amountNote,
         proposedAction: triage.proposedAction,
         priority: triage.priority,
+        aiRunId: triage.aiRunId,
+      }
+    : {
+        classification: "other" as const,
+        summary:
+          `Could not auto-classify this reply (${triage.reason}). ` +
+          `Please read and decide next step.` +
+          (route.via === "from_email"
+            ? " Routed by sender email (missing Reply-To token)."
+            : ""),
+        claimedPaidDate: null,
+        claimedMethod: null,
+        promiseDate: null,
+        amountNote: null,
+        proposedAction: "flag_call" as const,
+        priority: 80,
+        aiRunId: triage.aiRunId,
+      };
+
+  const proposalId = await insertReplyTriageProposal(sb, {
+    organizationId: route.organizationId,
+    invoiceId: String(invoice.id),
+    invoiceNumber: Number(invoice.number) || 0,
+    customerId: String(invoice.customer_id),
+    customerName,
+    inboundMessageId: inboundId,
+    classification: triagePayload.classification,
+    summary: triagePayload.summary,
+    claimedPaidDate: triagePayload.claimedPaidDate,
+    claimedMethod: triagePayload.claimedMethod,
+    promiseDate: triagePayload.promiseDate,
+    amountNote: triagePayload.amountNote,
+    proposedAction: triagePayload.proposedAction,
+    priority: triagePayload.priority,
+    aiRunId: triagePayload.aiRunId,
+    subject,
+    fromEmail,
+  });
+
+  await sb
+    .from("inbound_messages")
+    .update({
+      classification: triagePayload.classification,
+      classification_payload: {
+        summary: triagePayload.summary,
+        claimedPaidDate: triagePayload.claimedPaidDate,
+        claimedMethod: triagePayload.claimedMethod,
+        promiseDate: triagePayload.promiseDate,
+        amountNote: triagePayload.amountNote,
+        proposedAction: triagePayload.proposedAction,
+        priority: triagePayload.priority,
+        ...(triage.ok
+          ? {}
+          : { triageError: triage.reason, balanceHint: money(balance) }),
+        ...(route.via === "from_email" ? { routedVia: "from_email" } : {}),
       },
-      ai_run_id: triage.aiRunId,
+      ai_run_id: triagePayload.aiRunId,
       proposal_id: proposalId,
     })
     .eq("id", inboundId);
 
-  return { ok: true, inboundId };
+  return {
+    ok: true,
+    inboundId,
+    ...(triage.ok ? {} : { skipped: `triage_${triage.reason}` }),
+  };
 }
