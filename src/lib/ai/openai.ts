@@ -149,8 +149,9 @@ export type OpenAiTranscribeResult =
   | { ok: false; reason: string; status?: number };
 
 /**
- * Whisper / gpt-4o-mini-transcribe — multipart audio upload.
- * Server-only. Prefer calling via the voice wrap-up route.
+ * File transcription — multipart audio upload.
+ * Default: gpt-transcribe (OpenAI’s current high-accuracy STT).
+ * Override with AI_MODEL_VOICE_TRANSCRIBE. Server-only.
  */
 export async function openAiTranscribe(opts: {
   file: Blob;
@@ -167,7 +168,7 @@ export async function openAiTranscribe(opts: {
   const model =
     opts.model?.trim() ||
     process.env.AI_MODEL_VOICE_TRANSCRIBE?.trim() ||
-    "gpt-4o-mini-transcribe";
+    "gpt-transcribe";
   const form = new FormData();
   const filename = opts.filename?.trim() || "wrapup.webm";
   form.append("file", opts.file, filename);
