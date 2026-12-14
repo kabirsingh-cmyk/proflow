@@ -18,8 +18,16 @@ Every factual claim is labelled:
 | D3 | #15 Q&A and #17 copilot | **One shared assistant, "Ask JobsFlow".** It uses a fixed set of read-only, org-scoped query tools plus tools that only create proposals. **No free-form SQL.** |
 | D4 | #5 win/loss and #14 disputes, given thin data and no inbound channel | **Add inbound email to this plan** so #14 can read disputes. #5 captures decline reasons now. |
 | D5 | Provider | **Stay on OpenAI**, called with raw `fetch` like `src/lib/ai/openai.ts` does today. |
+| D6 | #4 tiers | **One quote with three tiers.** The customer picks one on the portal (schema + portal change). |
+| D7 | #7 prices | **AI may suggest prices**, labelled as estimates anchored to the shop's labor rate. Nothing saved until the owner confirms each line. |
+| D8 | #3 hazards | **Red flag on the triage card + an immediate Exception-desk item.** The customer is never sent AI-written safety advice. |
+| D9 | #14 "already paid" replies | **No automatic pause.** It becomes a proposal; reminders keep going until the office confirms. The plan has **no automatic actions at all**. |
+| D10 | #5 tuning threshold | **30** accepted/declined quotes per org before follow-up timing tunes itself. |
+| D11 | Retention | **AI call logs (`ai_runs`, `ai_outcomes`) deleted after 180 days.** Retention of uploaded customer photos and inbound email bodies was **not decided**; keep them with their record until Kabir says otherwise. |
+| D12 | Reply address | **One shared reply address** on a subdomain, with a token in Reply-To identifying org + invoice/quote. |
+| D13 | Eval answers | **Kabir writes the golden answers alone, against a made-up shop.** No partner data in the repo. |
 
-Kabir still has to settle the open questions in §9. Grok should not pick answers to those on its own.
+All §9 questions were answered on 2026-12-13 (D6–D13). Anything new that comes up during the build goes back to Kabir; Grok should not pick answers on its own.
 
 ---
 
@@ -150,7 +158,7 @@ Each spec lists: what it does, data needed (have / missing), surface, silent or 
 
 - **Does:** from a quote (or an assessment, or a job's diagnosis notes), drafts three options from the shop's price book, e.g. repair / repair + preventive / replace. Each tier is priced only from book items. Anything not in the book is listed as "add to price book?" with no price.
 - **Data have:** `QuoteService` with `priceBookItemId` and optional lines [seen]; price book; assessment notes; equipment (F6) once filled.
-- **Data missing:** **quotes have no tier concept [seen].** Optional lines are per-line keep/drop, not "pick one of three". See §9 Q1. The model needs a schema/portal change before customers can choose a tier.
+- **Data missing:** **quotes have no tier concept [seen].** Optional lines are per-line keep/drop, not "pick one of three". Decided (D6): one quote with three tiers, so this needs a schema and portal change before customers can choose a tier.
 - **Surface:** "Draft options" button in the quote editor. Output fills the tiers as a draft; nothing is sent.
 - **Visible.**
 - **Model:** mini-class. Input = price book (assume ≤300 items × ~20 tokens ≈ 6k) + context ~1k; output ~1k.
@@ -165,10 +173,10 @@ Each spec lists: what it does, data needed (have / missing), surface, silent or 
 - **Data missing:** **photos (F5 is a stub [seen]).** Equipment (F6) helps once filled.
 - **Surface:** triage card on the assessment detail, with "Create draft quote" → #4.
 - **Visible.** It never messages the customer.
-- **Safety:** the card always says "from photos only, confirm on site". For gas, electrical-panel or refrigerant hazards visible in the photos, the card flags the hazard; it never gives the customer instructions.
+- **Safety:** the card always says "from photos only, confirm on site". For gas, electrical-panel or refrigerant hazards visible in the photos, the card shows a red flag **and** an immediate Exception-desk item (`assessment.hazard_flag`) is created (D8). The customer never gets AI-written safety advice.
 - **Model:** vision-capable mini-class. If eval shows misreads, step up to the full model for this feature only (§6).
 - **Cost per use:** 4 photos × ~1k tokens + 2k context in, ~800 out ≈ **$0.004 mini / ~$0.02 full** [assumed rates].
-- **Eval:** 30 fixtures: photo sets with a known diagnosis (from a partner shop, or public images with written answers). Score: top-1 and top-3 diagnosis match; "bring" list recall; time estimate within ±30 min; hazard flag recall = 100% on hazard fixtures.
+- **Eval:** 30 fixtures: photo sets with a known diagnosis (public images with answers written by Kabir, D13). Score: top-1 and top-3 diagnosis match; "bring" list recall; time estimate within ±30 min; hazard flag recall = 100% on hazard fixtures.
 - **Done means:** top-3 diagnosis ≥ 70% [assumed bar; Kabir to set], hazard recall 100%, and the office uses the draft quote on a real assessment.
 
 ### #6 Margin drift watch
@@ -191,7 +199,7 @@ Each spec lists: what it does, data needed (have / missing), surface, silent or 
 - **Data have:** invoices, payments, QBO payment sync, reminder history [seen].
 - **Data missing:** inbound email (F4).
 - **Surface:** Exception desk proposals (`invoice.collections_next`, `invoice.reply_triage`); a drafted reply in the invoice's activity panel.
-- **Silent → proposal.** **Never auto-reply. Never auto-pause reminders without a confirm** — except: [§9 Q4] should `paid_already` auto-pause reminders until the office looks? My recommendation is yes, because chasing someone who says they paid is worse than a 1-day pause.
+- **Silent → proposal.** **Never auto-reply. Never pause reminders without a confirm (D9)** — a `paid_already` reply becomes a high-priority proposal ("Customer says paid on X by cheque — pause reminders?").
 - **Cost per use:** classify ~1.5k in / 200 out ≈ **$0.001**; draft reply ≈ **$0.002**.
 - **Eval:** 60 synthetic customer replies across the 6 classes (written by hand; include sarcasm, mixed intent, other languages) → golden class + extracted date/amount. Bar: class accuracy ≥ 90%, `paid_already` recall ≥ 98%.
 - **Done means:** a real reply to a real invoice lands as one proposal with the right class. Confirming pauses or resumes reminders. Nothing is sent without a click.
@@ -214,7 +222,7 @@ Each spec lists: what it does, data needed (have / missing), surface, silent or 
 
 - **Does:**
   1. **Capture (now).** When a quote is declined (portal or office), ask for a reason: price / timing / went with someone else / not needed / no response / other + free text. Inbound email (F4) replies to quotes are classified into the same reasons.
-  2. **Tune (later).** Once an org has ≥ N decided quotes [§9 Q5; I suggest 30], adjust the quote follow-up timing and copy per org. Until then the follow-up stays rule-based [seen: quote follow-up proposal exists].
+  2. **Tune (later).** Once an org has ≥ N decided quotes [D10: 30], adjust the quote follow-up timing and copy per org. Until then the follow-up stays rule-based [seen: quote follow-up proposal exists].
 - **Data have:** quotes with `declined_at` [seen]; 1 decided quote on prod [seen].
 - **Data missing:** decline reason column (§5.4); volume.
 - **Surface:** decline flow on portal + quote detail; follow-up tuning shows in the existing quote follow-up proposal ("sent day 3 because your accepted quotes mostly accept by day 4").
@@ -259,7 +267,7 @@ create table public.ai_runs (
 -- RLS: select for office+ in org; insert via server only.
 ```
 
-Don't store full prompts by default; they contain customer PII. The output, plus enough to reproduce (entity id and prompt version), is enough. [§9 Q6: retention period.]
+Don't store full prompts by default; they contain customer PII. The output, plus enough to reproduce (entity id and prompt version), is enough. Delete `ai_runs` and `ai_outcomes` rows older than 180 days (D11) with a daily worker sweep.
 
 ### 5.2 `ai_outcomes` — what the human did with it
 
@@ -322,7 +330,7 @@ Anchored to `sites` [seen: sites table exists with customer_id], which is the "p
 | `price_book_items` | `inventory_item_id text null`, `source text default 'manual'` | #6 cost link, #7 provenance |
 | `organizations` settings | `target_margin_bps int null`, trade list | #6, #7 |
 | `quotes` | `decline_reason text null`, `decline_note text` | #5 |
-| `quotes.services[]` (jsonb) | `tier` (`good`/`better`/`best`/null), **or** a separate option-group model | #4 — see §9 Q1 |
+| `quotes.services[]` (jsonb) | `tier` (`good`/`better`/`best`/null), customer picks one tier on the portal | #4 (D6) |
 | `assessments` | photos list (or reuse `visit-photos` bucket under an `assessments/` prefix) | #3 / F5 |
 | new `inbound_messages` | org, from, to, subject, body_text, received_at, thread entity (invoice/quote/customer), classification, ai_run_id | F4, #14, #5 |
 | `jobs.charges[]` (jsonb) | `priceBookItemId` | #1 (later) |
@@ -364,13 +372,13 @@ Anchored to `sites` [seen: sites table exists with customer_id], which is the "p
 
 **Prod can't supply evals** (§1). Build them by hand, small and real:
 
-1. **Fixtures live in the repo:** `evals/<feature>/<case>.json` with `input` + `golden`. Photos are in `evals/<feature>/media/`, kept small and free of customer PII. Use public images or partner-shop photos with permission.
+1. **Fixtures live in the repo:** `evals/<feature>/<case>.json` with `input` + `golden`. Photos are in `evals/<feature>/media/`, kept small and free of customer PII. Use public images only (D13).
 2. **Sources:**
-   - Kabir and/or one design-partner shop (e.g. Edwards Commercial HVAC [assumed willing]) write the golden answers for #3, #4 and #7. A tradesperson's judgement *is* the golden.
+   - Kabir writes the golden answers for #3, #4 and #7 against a **made-up shop** with its own made-up price book (D13). No real shop's data goes in the repo. Risk: the answers are less realistic than a working tradesperson's, so the live `ai_outcomes` numbers (step 6) matter more.
    - Synthetic customer emails for #14 and #5, written by hand to be messy.
    - A seeded fixture org (two orgs, for the leakage test) for the assistant, where every answer is computable.
 3. **Runner:** `npm run eval -- <feature>` calls the real model, scores the output, and writes `evals/reports/<feature>-<date>.md` with the score, cost and failures. **It does not run in CI**, because it calls a paid API. CI runs the *scorers* on a stored output file, so scorer bugs are caught for free.
-4. **Scorers are deterministic wherever possible:** exact match (ids, serials, numbers), set precision/recall (line items), rule checks (price equals book, tiers increase). Use a human-rated soft score only where taste matters (#4 tiers, #3 diagnosis); Kabir or the partner rates from the report.
+4. **Scorers are deterministic wherever possible:** exact match (ids, serials, numbers), set precision/recall (line items), rule checks (price equals book, tiers increase). Use a human-rated soft score only where taste matters (#4 tiers, #3 diagnosis); Kabir rates from the report.
 5. **Gate:** a feature can't be flag-enabled for a real org until its bar (in §4) passes. Any prompt change bumps `prompt_version` and reruns the eval.
 6. **After launch:** `ai_outcomes` is the live eval. A weekly query per feature shows % accepted as-is / edited / discarded. Edited and discarded cases get copied (with PII scrubbed) into fixtures. This is how the set grows into the "real jobs with known answers" the brief asked for.
 
@@ -388,7 +396,7 @@ Anchored to `sites` [seen: sites table exists with customer_id], which is the "p
 | Receipts | Document AI expense parse | receipt-line → item matching for #6 |
 | Email | Resend outbound | Resend inbound → `inbound_messages` (F4) |
 | Price book | table + UI, no cost | cost link, AI draft flow (#7) |
-| Quotes | services jsonb, optional lines, follow-up proposal | tiers (§9 Q1), GBB draft, decline reason |
+| Quotes | services jsonb, optional lines, follow-up proposal | tiers (D6), GBB draft, decline reason |
 | Assistant | nothing | Ask JobsFlow panel, ~10 read tools, proposal tool, help index |
 | Evals | nothing | `evals/` fixtures, runner, scorers, reports |
 | Intake/dispatch AI | **Becca. Don't touch. Never merge #20/#21.** | nothing |
@@ -398,16 +406,11 @@ F1 → F2 → F3 → #7 → F6 → #4 → F5 → #3 → #6 → F4 → #14 → #1
 
 ---
 
-## 9. Open questions for Kabir (not decided — Grok must not guess)
+## 9. Open questions
 
-1. **GBB tiers:** should the customer pick one of three options on the portal (needs a tier/option-group model + portal change), or should GBB just be three separate quotes? I recommend one quote with tiers: it's one link for the customer and one record for win/loss.
-2. **#7 price suggestions:** allowed at all, or extract-only (from the shop's own sheet) with blank prices? I recommend allowing them, labelled as estimates anchored to the shop's labor rate, with nothing saved unconfirmed.
-3. **#3 hazard wording:** what exactly the card says when it sees a gas, electrical or refrigerant hazard, and whether the office is alerted immediately.
-4. **#14 auto-pause:** may a `paid_already` reply pause reminders automatically until the office looks? I recommend yes; it's the only automatic action in this plan.
-5. **#5 threshold:** how many decided quotes per org before follow-up tuning turns on? I suggest 30.
-6. **Retention:** how long to keep `ai_runs.output`, uploaded customer photos and inbound email bodies. I suggest 12 months for runs and the life of the record for photos.
-7. **Inbound email address:** per-org (e.g. `<org>@reply.jobsflow.io`) or one shared address with tokens in Reply-To? This needs a DNS/MX change on a subdomain [assumed; check Resend inbound docs].
-8. **Eval partner:** which shop writes the golden answers for #3, #4 and #7, and is Kabir OK sharing their price book into fixtures (anonymised)?
+All eight were answered by Kabir on 2026-12-13; see D6–D13 in §0. One thing is still open:
+
+- **Retention of uploaded customer photos and inbound email bodies** (D11 covered AI logs only). Until decided, they live as long as the record they belong to.
 
 ---
 
