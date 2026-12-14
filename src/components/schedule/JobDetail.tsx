@@ -112,6 +112,7 @@ import {
 } from "@/lib/price-book";
 import { shouldAutoInvoiceOnComplete } from "@/lib/recurring";
 import { RecurringSchedulePanel } from "@/components/schedule/RecurringSchedulePanel";
+import { VoiceWrapUpControls } from "@/components/schedule/VoiceWrapUpControls";
 
 type TabId = "visit" | "details" | "notes";
 
@@ -487,6 +488,7 @@ export function JobDetail({ jobId }: Props) {
       label: label.trim(),
       amountCents: Math.round(Math.abs(dollars) * 100),
       kind,
+      priceBookItemId: null,
     };
     updateVisitFields(job.id, { charges: [...(job.charges || []), charge] });
   }
@@ -1489,9 +1491,32 @@ export function JobDetail({ jobId }: Props) {
               <span className="field-hint">Appears on the service report</span>
             </label>
 
-            <button type="button" className="btn btn-ghost btn-tiny" disabled>
-              AI Assist (stub)
-            </button>
+            <div className="voice-wrapup-block">
+              <p className="section-kicker">Voice wrap-up</p>
+              <VoiceWrapUpControls
+                jobId={job.id}
+                jobTitle={job.title}
+                jobService={job.service}
+                billingType={job.billingType}
+                existingVisitNotes={privateNotes}
+                existingCustomerReportNotes={reportNotes}
+                disabled={isDone}
+                onFlash={flash}
+                onApply={(draft) => {
+                  if (draft.visitNotes) {
+                    setPrivateNotes(draft.visitNotes);
+                  }
+                  if (draft.customerReportNotes) {
+                    setReportNotes(draft.customerReportNotes);
+                  }
+                  if (draft.charges.length) {
+                    updateVisitFields(job.id, {
+                      charges: [...(job.charges || []), ...draft.charges],
+                    });
+                  }
+                }}
+              />
+            </div>
 
             {job.kind === "job" ? (
               <JobPartsPicker

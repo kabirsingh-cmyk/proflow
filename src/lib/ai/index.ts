@@ -29,3 +29,10 @@ export {
   QUOTE_GBB_PROMPT_VERSION,
   type GbbDraftResult,
 } from "@/lib/ai/quote-gbb";
+export {
+  draftVoiceWrapup,
+  VOICE_WRAPUP_PROMPT_VERSION,
+  type VoiceWrapupResult,
+} from "@/lib/ai/voice-wrapup";
+export { VOICE_WRAPUP_MAX_AUDIO_SECONDS } from "@/lib/ai/voice-wrapup-constants";
+export { openAiTranscribe } from "@/lib/ai/openai";

@@ -219,6 +219,7 @@ export function PartsRequestPanel({
           label,
           amountCents,
           kind: "charge",
+          priceBookItemId: "pbi-diagnostic",
         },
       ],
       priceBookLines: current.priceBookLines.some(
