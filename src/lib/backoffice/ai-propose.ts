@@ -208,7 +208,10 @@ export async function runAiPropose(opts: {
 
   let candidates: AiCandidate[];
   try {
-    candidates = await loadAiCandidates(sb, orgId, timeZone);
+    const loaded = await loadAiCandidates(sb, orgId, timeZone, {
+      mode: "ask",
+    });
+    candidates = loaded.candidates;
   } catch (err) {
     return {
       ok: false,
