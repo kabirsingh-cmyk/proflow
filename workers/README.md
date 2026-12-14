@@ -40,9 +40,9 @@ What Confirm does on the Exception desk (`src/lib/backoffice/confirm.ts`, claim 
 | `en_route.notify_propose` | Emails an updated ETA (re-reads live Routes minutes). Requires customer email; **SMS waits Twilio** — Confirm never claims live SMS. |
 | `timesheet.submit_propose` | Emails the tech a nudge (`timesheet_nudge`, internal). Never submits for them. |
 
-### Optional OpenAI selection
+### OpenAI on the worker
 
-When `OPENAI_API_KEY` is set on the worker, each sweep still loads the full candidate set (for expiry), then asks OpenAI which fingerprints to **create**. The model never emails, invoices, or mutates stock — it only chooses pending `backoffice_proposals`. Without a key, behavior is unchanged (create all candidates). Fingerprint / pending-unique rules still apply.
+**Off (Phase 1 A, Kabir 2026-12-14).** Sweeps are **rules-only**: they create/expire proposals from heuristics. OpenAI thinning for Exception propose is the web **Ask AI** button only (`/api/backoffice/propose`), so the worker and desk do not double-spend tokens on the same fingerprints. You do **not** need `OPENAI_API_KEY` on Render for propose.
 
 The service role bypasses RLS, so every tenant query filters by `organization_id`. The only cross-org reads are the org list and the global event stream.
 

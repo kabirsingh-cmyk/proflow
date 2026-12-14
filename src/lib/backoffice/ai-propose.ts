@@ -217,6 +217,29 @@ export async function runAiPropose(opts: {
     };
   }
 
+  // Drop fingerprints already pending/confirmed/rejected before spending
+  // tokens (worker + desk sync often already filed the same cards).
+  if (candidates.length) {
+    const fps = [...new Set(candidates.map((c) => c.fingerprint))];
+    const blocked = new Set<string>();
+    for (let i = 0; i < fps.length; i += 100) {
+      const part = fps.slice(i, i + 100);
+      const { data, error } = await sb
+        .from(TABLE)
+        .select("fingerprint")
+        .eq("organization_id", orgId)
+        .in("fingerprint", part)
+        .in("status", [...BLOCKING]);
+      if (error) {
+        return { ok: false, reason: error.message || "blocked_lookup_failed" };
+      }
+      for (const row of data ?? []) {
+        if (typeof row.fingerprint === "string") blocked.add(row.fingerprint);
+      }
+    }
+    candidates = candidates.filter((c) => !blocked.has(c.fingerprint));
+  }
+
   if (!candidates.length) {
     return {
       ok: true,
@@ -242,7 +265,7 @@ export async function runAiPropose(opts: {
     feature: "backoffice_propose",
     promptVersion: AI_PROPOSE_PROMPT_VERSION,
     organizationId: orgId,
-    createdBy: "worker",
+    createdBy: "office",
     requireJson: false,
     messages: [
       {
