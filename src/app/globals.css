@@ -6804,6 +6804,26 @@ textarea.field-control {
   text-underline-offset: 2px;
 }
 
+.auth-forgot {
+  margin: -0.35rem 0 0;
+  font-size: 0.86rem;
+  text-align: right;
+}
+
+.auth-forgot a {
+  color: var(--teal);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+a.auth-link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  text-align: center;
+}
+
 .auth-channel {
   display: grid;
   grid-template-columns: 1fr 1fr;

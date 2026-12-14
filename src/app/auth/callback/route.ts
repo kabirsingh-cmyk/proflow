@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getRequestOrigin } from "@/lib/supabase/origin";
+import { getAuthRedirectOrigin } from "@/lib/supabase/origin";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const code = searchParams.get("code");
   const nextRaw = searchParams.get("next") ?? "/";
-  const next = nextRaw.startsWith("/") ? nextRaw : "/";
-  const origin = getRequestOrigin(request);
+  const next =
+    nextRaw.startsWith("/") && !nextRaw.startsWith("//") ? nextRaw : "/";
+  const origin = getAuthRedirectOrigin(request);
 
   if (code) {
     const supabase = await createClient();

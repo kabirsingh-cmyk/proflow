@@ -28,8 +28,9 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000) — unauthenticated users land on `/login`.
 
-- Auth: `/login`, `/signup` (optional join code = org slug). Confirm-email links return via `/auth/callback`.
-- Supabase Auth → URL configuration should allow your Vercel production/preview origins and `http://localhost:3000/**`.
+- Auth: `/login`, `/signup`, `/forgot-password`, `/reset-password`. OAuth + reset links return via `/auth/callback`.
+- Production Auth redirects use `https://www.jobsflow.io` (set `NEXT_PUBLIC_SITE_URL` on Vercel Production).
+- Supabase Auth → URL configuration: Site URL `https://www.jobsflow.io`; allow `https://www.jobsflow.io/**`, `https://jobsflow.io/**`, `http://localhost:3000/**`, and optionally `https://*.vercel.app/**` for previews.
 - Profile: `/profile` (Integrations tab → QuickBooks)
 - QuickBooks desk: `/integrations/quickbooks`
 - Customers / Team / Schedule / Jobs / Assessments / Quotes / Invoices
