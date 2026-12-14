@@ -122,15 +122,8 @@ export async function insertAiOutcome(opts: {
   const sb = createAdminClient();
   if (!sb) return null;
 
-  // One outcome per run — skip if already recorded.
-  const { data: existing } = await sb
-    .from("ai_outcomes")
-    .select("id")
-    .eq("ai_run_id", verified)
-    .limit(1);
-  if (existing?.length) {
-    return String(existing[0]!.id);
-  }
+  // Multiple outcomes per run are allowed (e.g. price-book line accepts with
+  // draftKey in diff_summary). Callers that want one-shot dedupe do it themselves.
 
   const { error } = await sb.from("ai_outcomes").insert({
     id,

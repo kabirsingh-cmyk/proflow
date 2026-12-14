@@ -678,6 +678,38 @@ export function emptyEquipmentDraft(
   };
 }
 
+/**
+ * Upload a plate photo on Confirm (not on propose) so cancel leaves no orphans.
+ * Path: visit-photos/{org}/equipment/{customerId}/plate-….
+ */
+export async function uploadEquipmentPlatePhoto(opts: {
+  organizationId: string;
+  customerId: string;
+  file: File;
+}): Promise<string> {
+  if (!isSupabaseConfigured()) {
+    throw new Error("Sign in to a workspace to save the plate photo");
+  }
+  const sb = createClient();
+  const ext =
+    opts.file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") ||
+    (opts.file.type.includes("png")
+      ? "png"
+      : opts.file.type.includes("webp")
+        ? "webp"
+        : opts.file.type.includes("gif")
+          ? "gif"
+          : "jpg");
+  const id = `plate-${Date.now().toString(36)}`;
+  const path = `${opts.organizationId}/equipment/${opts.customerId || "unknown"}/${id}.${ext}`;
+  const { error } = await sb.storage.from("visit-photos").upload(path, opts.file, {
+    upsert: true,
+    contentType: opts.file.type || "image/jpeg",
+  });
+  if (error) throw error;
+  return path;
+}
+
 /* ---------- Supabase row mapping ---------- */
 
 type EquipmentRow = {

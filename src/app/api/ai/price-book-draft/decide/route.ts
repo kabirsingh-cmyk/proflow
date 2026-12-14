@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isFeatureFlagEnabled } from "@/lib/ai/feature-flags";
-import { insertAiOutcome } from "@/lib/ai/runs";
+import { insertAiOutcome, type AiOutcomeKind } from "@/lib/ai/runs";
 import { createEntityId } from "@/lib/ids";
 import {
   isOfficeOrAbove,
@@ -98,6 +98,12 @@ function lineEdited(line: DecisionLine): boolean {
   if (typeof orig.itemType === "string" && orig.itemType !== line.itemType)
     return true;
   return false;
+}
+
+function draftKeyFromDiffSummary(raw: unknown): string | null {
+  if (!raw || typeof raw !== "object") return null;
+  const key = (raw as Record<string, unknown>).draftKey;
+  return typeof key === "string" && key.trim() ? key.trim() : null;
 }
 
 /**
@@ -207,30 +213,31 @@ export async function POST(request: Request) {
   const orgId = pick.organization_id;
   const now = new Date().toISOString();
   const acceptedIds: string[] = [];
+  const doneDraftKeys: string[] = [];
   let accepted = 0;
   let edited = 0;
   let discarded = 0;
+  let skippedDup = 0;
 
   if (action === "discard") {
-    discarded = lines.length;
-    // One outcome per run (insertAiOutcome dedupes).
-    if (aiRunId) {
-      await insertAiOutcome({
-        organizationId: orgId,
-        aiRunId,
-        outcome: "discarded",
-        reasonCode: "owner_discard",
-        original: {
-          lines: lines.map((line) => ({
-            draftKey: line.draftKey,
+    for (const line of lines) {
+      discarded += 1;
+      doneDraftKeys.push(line.draftKey);
+      if (aiRunId) {
+        await insertAiOutcome({
+          organizationId: orgId,
+          aiRunId,
+          outcome: "discarded",
+          reasonCode: "owner_discard",
+          original: line.original ?? {
             name: line.name,
-            unitCents: line.unitCents,
-            original: line.original ?? null,
-          })),
-        },
-        final: null,
-        decidedBy: user.id,
-      });
+            suggestedUnitCents: line.unitCents,
+          },
+          final: null,
+          diffSummary: { draftKey: line.draftKey },
+          decidedBy: user.id,
+        });
+      }
     }
     return NextResponse.json({
       ok: true,
@@ -239,13 +246,56 @@ export async function POST(request: Request) {
       edited: 0,
       discarded,
       itemIds: [],
+      doneDraftKeys,
     });
+  }
+
+  // Reject blank / $0 before any inserts.
+  const zeroPriced = lines.filter((line) => line.unitCents <= 0);
+  if (zeroPriced.length) {
+    return NextResponse.json(
+      {
+        ok: false,
+        reason: "zero_price",
+        error: `Reject blank/$0 prices — fix ${zeroPriced.length} line${
+          zeroPriced.length === 1 ? "" : "s"
+        } before accepting`,
+        accepted: 0,
+        edited: 0,
+        discarded: 0,
+        itemIds: [],
+        doneDraftKeys: [],
+      },
+      { status: 400 },
+    );
+  }
+
+  // Idempotent retry: draftKeys already accepted/edited for this run.
+  const alreadyDone = new Set<string>();
+  if (aiRunId) {
+    const { data: priorOutcomes } = await sb
+      .from("ai_outcomes")
+      .select("outcome, diff_summary")
+      .eq("organization_id", orgId)
+      .eq("ai_run_id", aiRunId)
+      .in("outcome", ["accepted", "edited"]);
+    for (const row of priorOutcomes ?? []) {
+      const key = draftKeyFromDiffSummary(row.diff_summary);
+      if (key) alreadyDone.add(key);
+    }
   }
 
   // Accept path: insert org-scoped rows. Never trust client ids for org.
   for (const line of lines) {
+    if (alreadyDone.has(line.draftKey)) {
+      skippedDup += 1;
+      doneDraftKeys.push(line.draftKey);
+      continue;
+    }
+
     const id = createEntityId("pbi");
     const wasEdited = lineEdited(line);
+    const outcome: AiOutcomeKind = wasEdited ? "edited" : "accepted";
 
     const rowBase = {
       id,
@@ -284,38 +334,43 @@ export async function POST(request: Request) {
           accepted,
           edited,
           discarded,
+          skippedDup,
           itemIds: acceptedIds,
+          doneDraftKeys,
         },
         { status: 500 },
       );
     }
 
     acceptedIds.push(id);
+    doneDraftKeys.push(line.draftKey);
+    alreadyDone.add(line.draftKey);
     if (wasEdited) edited += 1;
     else accepted += 1;
-  }
 
-  // One outcome for the whole accept (insertAiOutcome verifies org + dedupes).
-  if (aiRunId && acceptedIds.length) {
-    await insertAiOutcome({
-      organizationId: orgId,
-      aiRunId,
-      outcome: edited > 0 ? "edited" : "accepted",
-      reasonCode: edited > 0 ? "owner_edit_before_accept" : "owner_accept",
-      original: {
-        lines: lines.map((line) => line.original ?? null),
-      },
-      final: {
-        itemIds: acceptedIds,
-        accepted,
-        edited,
-      },
-      diffSummary: {
-        accepted,
-        edited,
-      },
-      decidedBy: user.id,
-    });
+    if (aiRunId) {
+      await insertAiOutcome({
+        organizationId: orgId,
+        aiRunId,
+        outcome,
+        reasonCode: wasEdited ? "owner_edit_before_accept" : "owner_accept",
+        original: line.original ?? null,
+        final: {
+          id,
+          name: line.name,
+          description: line.description,
+          category: line.category,
+          itemType: line.itemType,
+          unitCents: line.unitCents,
+          source: "ai_draft",
+        },
+        diffSummary: {
+          draftKey: line.draftKey,
+          price_changed: wasEdited,
+        },
+        decidedBy: user.id,
+      });
+    }
   }
 
   return NextResponse.json({
@@ -324,6 +379,8 @@ export async function POST(request: Request) {
     accepted,
     edited,
     discarded: 0,
+    skippedDup,
     itemIds: acceptedIds,
+    doneDraftKeys,
   });
 }

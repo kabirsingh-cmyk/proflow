@@ -71,6 +71,34 @@ const DRAFT_SCHEMA = {
 export const PRICE_BOOK_ESTIMATE_DISCLAIMER =
   "Suggested prices are estimates anchored to your shop labor rate × typical hours (or your pasted sheet). They are not book prices until you accept each line.";
 
+/** Labor units above this many hours × shop rate need an explicit tick. */
+export const ABSURD_LABOR_HOURS = 40;
+/** Material/other units above this × shop hourly rate need an explicit tick. */
+export const ABSURD_MATERIAL_LABOR_MULT = 100;
+
+/**
+ * Flag estimates that are blank/$0 or wildly out of range vs shop labor rate.
+ * Used to leave lines unchecked and warn before accept.
+ */
+export function isAbsurdDraftEstimate(
+  unitCents: number,
+  itemType: PriceBookItemType,
+  laborRateCents: number | null | undefined,
+): boolean {
+  if (!Number.isFinite(unitCents) || unitCents <= 0) return true;
+  if (
+    laborRateCents == null ||
+    !Number.isFinite(laborRateCents) ||
+    laborRateCents <= 0
+  ) {
+    return false;
+  }
+  if (itemType === "labor") {
+    return unitCents > laborRateCents * ABSURD_LABOR_HOURS;
+  }
+  return unitCents > laborRateCents * ABSURD_MATERIAL_LABOR_MULT;
+}
+
 function normalizeItemType(raw: unknown): PriceBookItemType {
   if (raw === "material" || raw === "other" || raw === "labor") return raw;
   return "labor";

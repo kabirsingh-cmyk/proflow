@@ -5,7 +5,7 @@
 import type { EquipmentAttributes, EquipmentKind } from "@/lib/equipment";
 
 export const DATA_PLATE_FEATURE = "data_plate";
-export const DATA_PLATE_PROMPT_VERSION = "data_plate_v1";
+export const DATA_PLATE_PROMPT_VERSION = "data_plate_v2";
 
 export type DataPlateProposal = {
   kind: EquipmentKind;

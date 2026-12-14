@@ -7,6 +7,7 @@ import type { DataPlateProposal } from "@/lib/ai/data-plate-types";
 import {
   EQUIPMENT_KINDS,
   emptyEquipmentDraft,
+  uploadEquipmentPlatePhoto,
   type Equipment,
   type EquipmentKind,
   type UpsertEquipmentInput,
@@ -45,6 +46,8 @@ type PlateApiErr = {
   sourcePhotoPath?: string | null;
 };
 
+const PLATE_ACCEPT = "image/jpeg,image/png,image/webp,image/gif";
+
 export function EquipmentEditorDialog({
   open,
   mode,
@@ -64,6 +67,8 @@ export function EquipmentEditorDialog({
   );
   const fileRef = useRef<HTMLInputElement | null>(null);
   const savedPlateRef = useRef(false);
+  /** Held until Confirm — upload happens on save, not on propose. */
+  const pendingPlateFileRef = useRef<File | null>(null);
 
   const [draft, setDraft] = useState<UpsertEquipmentInput>(() =>
     initial
@@ -82,9 +87,11 @@ export function EquipmentEditorDialog({
   );
   const [error, setError] = useState<string | null>(null);
   const [plateBusy, setPlateBusy] = useState(false);
+  const [saveBusy, setSaveBusy] = useState(false);
   const [plateHint, setPlateHint] = useState<string | null>(null);
   const [platePreview, setPlatePreview] = useState<string | null>(null);
   const [proposed, setProposed] = useState<DataPlateProposal | null>(null);
+  const [suggestedMfg, setSuggestedMfg] = useState<string | null>(null);
   const [plateAiRunId, setPlateAiRunId] = useState<string | null>(
     () => initial?.aiRunId ?? null,
   );
@@ -110,6 +117,7 @@ export function EquipmentEditorDialog({
         original: proposed,
       });
     }
+    pendingPlateFileRef.current = null;
     onClose();
   }
 
@@ -118,9 +126,24 @@ export function EquipmentEditorDialog({
       setError("Sign in to a workspace to read a data plate");
       return;
     }
+    const mime = (file.type || "").toLowerCase();
+    if (
+      mime === "image/heic" ||
+      mime === "image/heif" ||
+      /\.heic$/i.test(file.name) ||
+      /\.heif$/i.test(file.name)
+    ) {
+      setError(
+        "HEIC/HEIF is not supported. Take or export a JPEG, PNG, WebP, or GIF.",
+      );
+      return;
+    }
+
     setPlateBusy(true);
     setError(null);
     setPlateHint(null);
+    setSuggestedMfg(null);
+    pendingPlateFileRef.current = file;
     if (platePreview) URL.revokeObjectURL(platePreview);
     setPlatePreview(URL.createObjectURL(file));
 
@@ -141,24 +164,27 @@ export function EquipmentEditorDialog({
       if (!res.ok || !data.ok) {
         const err = data as PlateApiErr;
         if (err.aiRunId) setPlateAiRunId(err.aiRunId);
-        if (err.sourcePhotoPath) setPlatePhotoPath(err.sourcePhotoPath);
         throw new Error(err.error || err.reason || `Plate read failed (${res.status})`);
       }
       setPlateAiRunId(data.aiRunId);
       setProposed(data.proposal);
       setFromPlate(true);
-      setPlatePhotoPath(data.sourcePhotoPath);
+      // Photo path only after Confirm upload — clear propose-time path.
+      setPlatePhotoPath(null);
       setCapacity(data.proposal.attributes.capacity ?? "");
       setFuel(data.proposal.attributes.fuel ?? "");
       setRefrigerant(data.proposal.attributes.refrigerant ?? "");
       setVoltage(data.proposal.attributes.voltage ?? "");
+      // Do not auto-fill manufacture date — model flag can invent dates (#22).
+      const mfgSuggestion = data.proposal.manufacturedOn;
+      setSuggestedMfg(mfgSuggestion);
       setDraft((current) => ({
         ...current,
         kind: data.proposal.kind,
         manufacturer: data.proposal.manufacturer,
         model: data.proposal.model,
         serial: data.proposal.serial,
-        manufacturedOn: data.proposal.manufacturedOn,
+        manufacturedOn: current.manufacturedOn ?? null,
         locationNote:
           data.proposal.locationNote || current.locationNote || "",
         attributes: {
@@ -166,22 +192,26 @@ export function EquipmentEditorDialog({
           ...data.proposal.attributes,
         },
         source: "plate_photo",
-        sourcePhotoPath: data.sourcePhotoPath,
+        sourcePhotoPath: null,
         aiRunId: data.aiRunId,
       }));
+      const mfgHint = mfgSuggestion
+        ? ` Suggested manufacture date ${mfgSuggestion} — only Apply if you see it printed (never from serial).`
+        : " Manufacture date stays blank unless you type what is printed.";
       setPlateHint(
-        data.proposal.notes
+        (data.proposal.notes
           ? `Proposed from plate — ${data.proposal.notes}. Edit anything wrong before saving.`
-          : "Proposed from plate — edit anything wrong before saving. Manufacture date is only filled when printed (never from serial).",
+          : "Proposed from plate — edit anything wrong before saving.") + mfgHint,
       );
     } catch (err) {
+      pendingPlateFileRef.current = null;
       setError(err instanceof Error ? err.message : "Plate read failed");
     } finally {
       setPlateBusy(false);
     }
   }
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     const manufacturer = (draft.manufacturer || "").trim();
     const model = (draft.model || "").trim();
@@ -190,67 +220,91 @@ export function EquipmentEditorDialog({
       return;
     }
 
-    const verifiedBy =
-      fromPlate
-        ? workspace.userEmail || workspace.userId || "verified"
-        : draft.verifiedBy ?? null;
-    const verifiedAt = fromPlate ? new Date().toISOString() : draft.verifiedAt ?? null;
+    setSaveBusy(true);
+    setError(null);
 
-    const finalInput: UpsertEquipmentInput = {
-      ...draft,
-      customerId,
-      manufacturer,
-      model,
-      serial: (draft.serial || "").trim(),
-      locationNote: (draft.locationNote || "").trim(),
-      manufacturedOn: draft.manufacturedOn || null,
-      installedOn: draft.installedOn || null,
-      attributes: {
-        ...(draft.attributes || {}),
-        capacity: capacity.trim() || undefined,
-        fuel: fuel.trim() || undefined,
-        refrigerant: refrigerant.trim() || undefined,
-        voltage: voltage.trim() || undefined,
-      },
-      source: fromPlate ? "plate_photo" : draft.source || "manual",
-      sourcePhotoPath: fromPlate
+    try {
+      let sourcePhotoPath = fromPlate
         ? platePhotoPath
-        : draft.sourcePhotoPath ?? null,
-      aiRunId: fromPlate ? plateAiRunId : draft.aiRunId ?? null,
-      verifiedBy,
-      verifiedAt,
-    };
+        : draft.sourcePhotoPath ?? null;
 
-    if (fromPlate && plateAiRunId && proposed) {
-      const edited =
-        proposed.manufacturer !== manufacturer ||
-        proposed.model !== model ||
-        proposed.serial !== (finalInput.serial || "") ||
-        (proposed.manufacturedOn || null) !== (finalInput.manufacturedOn || null) ||
-        (proposed.attributes.capacity || "") !== (capacity.trim() || "") ||
-        (proposed.attributes.fuel || "") !== (fuel.trim() || "") ||
-        (proposed.attributes.refrigerant || "") !== (refrigerant.trim() || "") ||
-        (proposed.attributes.voltage || "") !== (voltage.trim() || "") ||
-        proposed.kind !== (finalInput.kind || "other");
-      savedPlateRef.current = true;
-      recordAiOutcome({
-        aiRunId: plateAiRunId,
-        outcome: edited ? "edited" : "accepted",
-        reasonCode: "data_plate_save",
-        original: proposed,
-        final: {
-          manufacturer: finalInput.manufacturer,
-          model: finalInput.model,
-          serial: finalInput.serial,
-          kind: finalInput.kind,
-          manufacturedOn: finalInput.manufacturedOn,
-          attributes: finalInput.attributes,
+      if (fromPlate && pendingPlateFileRef.current && workspace.orgId) {
+        sourcePhotoPath = await uploadEquipmentPlatePhoto({
+          organizationId: workspace.orgId,
+          customerId,
+          file: pendingPlateFileRef.current,
+        });
+        pendingPlateFileRef.current = null;
+        setPlatePhotoPath(sourcePhotoPath);
+      }
+
+      const verifiedBy =
+        fromPlate
+          ? workspace.userEmail || workspace.userId || "verified"
+          : draft.verifiedBy ?? null;
+      const verifiedAt = fromPlate ? new Date().toISOString() : draft.verifiedAt ?? null;
+
+      const finalInput: UpsertEquipmentInput = {
+        ...draft,
+        customerId,
+        manufacturer,
+        model,
+        serial: (draft.serial || "").trim(),
+        locationNote: (draft.locationNote || "").trim(),
+        manufacturedOn: draft.manufacturedOn || null,
+        installedOn: draft.installedOn || null,
+        attributes: {
+          ...(draft.attributes || {}),
+          capacity: capacity.trim() || undefined,
+          fuel: fuel.trim() || undefined,
+          refrigerant: refrigerant.trim() || undefined,
+          voltage: voltage.trim() || undefined,
         },
-      });
-    }
+        source: fromPlate ? "plate_photo" : draft.source || "manual",
+        sourcePhotoPath: fromPlate ? sourcePhotoPath : draft.sourcePhotoPath ?? null,
+        aiRunId: fromPlate ? plateAiRunId : draft.aiRunId ?? null,
+        verifiedBy,
+        verifiedAt,
+      };
 
-    onSave(finalInput);
+      onSave(finalInput);
+
+      // Log outcome only after local save accepted (#10) — not on propose.
+      if (fromPlate && plateAiRunId && proposed) {
+        const edited =
+          proposed.manufacturer !== manufacturer ||
+          proposed.model !== model ||
+          proposed.serial !== (finalInput.serial || "") ||
+          (proposed.manufacturedOn || null) !== (finalInput.manufacturedOn || null) ||
+          (proposed.attributes.capacity || "") !== (capacity.trim() || "") ||
+          (proposed.attributes.fuel || "") !== (fuel.trim() || "") ||
+          (proposed.attributes.refrigerant || "") !== (refrigerant.trim() || "") ||
+          (proposed.attributes.voltage || "") !== (voltage.trim() || "") ||
+          proposed.kind !== (finalInput.kind || "other");
+        savedPlateRef.current = true;
+        recordAiOutcome({
+          aiRunId: plateAiRunId,
+          outcome: edited ? "edited" : "accepted",
+          reasonCode: "data_plate_save",
+          original: proposed,
+          final: {
+            manufacturer: finalInput.manufacturer,
+            model: finalInput.model,
+            serial: finalInput.serial,
+            kind: finalInput.kind,
+            manufacturedOn: finalInput.manufacturedOn,
+            attributes: finalInput.attributes,
+          },
+        });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save equipment");
+    } finally {
+      setSaveBusy(false);
+    }
   }
+
+  const busy = plateBusy || saveBusy;
 
   // Portal to body: parent `.panel` uses animation/backdrop-filter which
   // creates a containing block and traps position:fixed (Save clipped).
@@ -259,7 +313,7 @@ export function EquipmentEditorDialog({
       className="modal-backdrop equipment-editor-backdrop"
       role="presentation"
       onClick={() => {
-        if (!plateBusy) handleClose();
+        if (!busy) handleClose();
       }}
     >
       <div
@@ -286,7 +340,7 @@ export function EquipmentEditorDialog({
             type="button"
             className="btn btn-ghost"
             onClick={handleClose}
-            disabled={plateBusy}
+            disabled={busy}
           >
             Close
           </button>
@@ -296,7 +350,7 @@ export function EquipmentEditorDialog({
           <input
             ref={fileRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+            accept={PLATE_ACCEPT}
             capture="environment"
             className="sr-only"
             onChange={(event) => {
@@ -309,7 +363,7 @@ export function EquipmentEditorDialog({
             <button
               type="button"
               className="btn btn-primary"
-              disabled={plateBusy}
+              disabled={busy}
               onClick={() => fileRef.current?.click()}
             >
               {plateBusy ? "Reading plate…" : "Read data plate"}
@@ -317,7 +371,7 @@ export function EquipmentEditorDialog({
             {fromPlate ? (
               <span className="status-pill">From plate photo</span>
             ) : (
-              <span className="field-hint">JPG / PNG / WebP</span>
+              <span className="field-hint">JPG / PNG / WebP / GIF</span>
             )}
           </div>
           {platePreview ? (
@@ -331,7 +385,7 @@ export function EquipmentEditorDialog({
           {plateHint ? <p className="field-hint">{plateHint}</p> : null}
         </div>
 
-        <form className="equipment-editor-form" onSubmit={submit}>
+        <form className="equipment-editor-form" onSubmit={(e) => void submit(e)}>
           <div className="form-grid equipment-form-grid">
             <label className="field">
               <span className="field-label">Kind</span>
@@ -427,8 +481,21 @@ export function EquipmentEditorDialog({
                 }
               />
               <span className="field-hint">
-                Only when printed on the plate — AI never guesses from serial.
+                Only when printed on the plate — AI never fills this from serial.
               </span>
+              {suggestedMfg && draft.manufacturedOn !== suggestedMfg ? (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    patch({ manufacturedOn: suggestedMfg });
+                    setSuggestedMfg(null);
+                  }}
+                >
+                  Apply suggested {suggestedMfg}
+                </button>
+              ) : null}
             </label>
 
             <label className="field">
@@ -494,7 +561,7 @@ export function EquipmentEditorDialog({
                 type="button"
                 className="btn btn-ghost"
                 onClick={onArchive}
-                disabled={plateBusy}
+                disabled={busy}
               >
                 Archive
               </button>
@@ -506,22 +573,24 @@ export function EquipmentEditorDialog({
                 type="button"
                 className="btn btn-ghost"
                 onClick={handleClose}
-                disabled={plateBusy}
+                disabled={busy}
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 className="btn btn-primary"
-                disabled={plateBusy}
+                disabled={busy}
               >
-                {fromPlate
-                  ? mode === "create"
-                    ? "Confirm & add"
-                    : "Confirm & save"
-                  : mode === "create"
-                    ? "Add equipment"
-                    : "Save"}
+                {saveBusy
+                  ? "Saving…"
+                  : fromPlate
+                    ? mode === "create"
+                      ? "Confirm & add"
+                      : "Confirm & save"
+                    : mode === "create"
+                      ? "Add equipment"
+                      : "Save"}
               </button>
             </div>
           </div>
