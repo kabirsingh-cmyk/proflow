@@ -570,6 +570,8 @@ export async function upsertEquipmentAndPersist(
   const ws = getWorkspaceState();
   if (!ws.orgId || !isSupabaseConfigured()) {
     const msg = "Equipment could not sync to the server";
+    // Failed save leaves nothing behind locally (retry would duplicate it).
+    writeLocal(previous, { skipRemote: true });
     lastSyncError = msg;
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event(EQUIPMENT_CHANGE_EVENT));
@@ -582,6 +584,8 @@ export async function upsertEquipmentAndPersist(
     lastSyncError = null;
     return next;
   } catch (err) {
+    // Failed save leaves nothing behind locally (retry would duplicate it).
+    writeLocal(previous, { skipRemote: true });
     lastSyncError =
       err instanceof Error ? err.message : "Equipment sync failed";
     if (typeof window !== "undefined") {
@@ -755,6 +759,13 @@ export async function uploadEquipmentPlatePhoto(opts: {
   });
   if (error) throw error;
   return path;
+}
+
+/** Best-effort delete of a plate photo whose equipment save failed. */
+export async function removeEquipmentPlatePhoto(path: string): Promise<void> {
+  if (!isSupabaseConfigured()) return;
+  const { error } = await createClient().storage.from("visit-photos").remove([path]);
+  if (error) console.error("[equipment] plate photo cleanup failed", error.message);
 }
 
 /* ---------- Supabase row mapping ---------- */
