@@ -24,6 +24,11 @@ export type EmitNotifyInput = {
   to: string;
   subject: string;
   body: string;
+  /**
+   * Allowlisted template slots for live email via `/api/notify/email`.
+   * Required for channel=email (server rejects free-form subject/body).
+   */
+  fields?: Record<string, unknown>;
   entityId: string;
   customerId: string | null;
   dedupeKey: string;
@@ -121,6 +126,7 @@ export async function emitNotify(
     to: input.to.trim(),
     subject: input.subject,
     body: input.body,
+    fields: input.fields,
     entityId: input.entityId,
     customerId: input.customerId,
     dedupeKey: input.dedupeKey,

@@ -287,15 +287,26 @@ export async function confirmEnRouteNotifyProposal(
   );
   const minutesLate = late?.minutesLate ?? payload.minutesLate;
   const service = job.service || job.title || "your visit";
-  const body = draftEnRouteLateMessage({
-    customerFirst: customerFirst(job.customerId),
-    businessName: settings.businessName?.trim() || "Our team",
+  const businessName = settings.businessName?.trim() || "Our team";
+  const scheduledStart = formatStartLabel(job.startTime);
+  const fields = {
+    variant: "late_update" as const,
+    customerFirstName: customerFirst(job.customerId),
+    businessName,
     service,
     etaMinutes: liveEta,
-    scheduledStart: formatStartLabel(job.startTime),
+    scheduledStart,
+    minutesLate,
+  };
+  const body = draftEnRouteLateMessage({
+    customerFirst: fields.customerFirstName,
+    businessName,
+    service,
+    etaMinutes: liveEta,
+    scheduledStart,
     minutesLate,
   });
-  const subject = `${settings.businessName?.trim() || "Our team"} — updated ETA`;
+  const subject = `${businessName} — updated ETA`;
 
   const claimed = await setProposalStatus(proposalId, "confirmed", {
     decidedBy: opts?.decidedBy ?? "Office",
@@ -309,6 +320,7 @@ export async function confirmEnRouteNotifyProposal(
       to,
       subject,
       body,
+      fields,
       entityId: job.id,
       customerId: job.customerId,
       dedupeKey: proposal.fingerprint,

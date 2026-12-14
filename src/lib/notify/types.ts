@@ -33,6 +33,11 @@ export type NotifyMessage = {
   to: string;
   subject: string;
   body: string;
+  /**
+   * Structured allowlisted slots for email. Required when the browser posts
+   * to `/api/notify/email` (server re-renders; free-form subject/body rejected).
+   */
+  fields?: Record<string, unknown>;
   /** Job id or invoice id. */
   entityId: string;
   customerId: string | null;

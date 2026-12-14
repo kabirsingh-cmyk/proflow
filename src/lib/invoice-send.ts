@@ -3,6 +3,7 @@
 import { displayName, type Customer } from "@/lib/customers";
 import {
   formatInvoiceNumber,
+  invoiceBalanceCents,
   invoiceTotalCents,
   markInvoiceSent,
   upsertInvoice,
@@ -182,12 +183,23 @@ async function sendInvoice(input: {
   const shop = businessName();
   const portalUrl = portalUrlForSend();
   const rendered = renderInvoiceSent(invoice, customer, { portalUrl });
+  const fields = {
+    customerFirstName: customer?.firstName?.trim() || undefined,
+    businessName: shop,
+    invoiceNumber: formatInvoiceNumber(invoice.number),
+    totalCents: invoiceTotalCents(invoice),
+    balanceCents: invoiceBalanceCents(invoice),
+    dueDate: invoice.dueDate,
+    memo: invoice.memo?.trim() || undefined,
+    portalUrl: portalUrl || undefined,
+  };
   const result = await emitNotify({
     kind: "invoice_sent",
     channel: "email",
     to: email,
     subject: rendered.subject,
     body: rendered.body,
+    fields,
     entityId: invoice.id,
     customerId: invoice.customerId || null,
     dedupeKey: `invoice_sent:${invoice.id}:${Date.now().toString(36)}`,

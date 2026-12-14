@@ -4,6 +4,9 @@ import {
 } from "@/lib/customers";
 import {
   getInvoicesSnapshot,
+  invoiceBalanceCents,
+  invoiceTotalCents,
+  formatInvoiceNumber,
   todayIsoDate,
   type Invoice,
 } from "@/lib/invoices";
@@ -12,6 +15,7 @@ import {
   getScheduleSnapshot,
   type Job,
 } from "@/lib/schedule";
+import { getSettingsSnapshot } from "@/lib/settings";
 import { renderTemplate } from "@/lib/notify/templates";
 import {
   channelForCustomer,
@@ -20,6 +24,17 @@ import {
   todayBucket,
   type EmitNotifyResult,
 } from "@/lib/notify/bus";
+
+function customerFirstName(customer: Customer | null): string | undefined {
+  if (!customer) return undefined;
+  const first = customer.firstName.trim();
+  if (first) return first;
+  return undefined;
+}
+
+function shopBusinessName(): string | undefined {
+  return getSettingsSnapshot().businessName?.trim() || undefined;
+}
 
 function findCustomer(customerId: string | null): Customer | null {
   if (!customerId) return null;
@@ -57,6 +72,14 @@ export async function notifyVisitReminder(
   const to = recipientForCustomer(customer, channel);
   const rendered = renderTemplate("visit_reminder", { job, customer, channel });
   const bucket = opts?.dateBucket ?? todayBucket();
+  const fields = {
+    customerFirstName: customerFirstName(customer),
+    businessName: shopBusinessName(),
+    service: job.service || job.title || "your visit",
+    date: job.date,
+    startTime: job.startTime || undefined,
+    address: job.address || undefined,
+  };
 
   return emitNotify({
     kind: "visit_reminder",
@@ -64,6 +87,7 @@ export async function notifyVisitReminder(
     to,
     subject: rendered.subject,
     body: rendered.body,
+    fields,
     entityId: job.id,
     customerId: job.customerId,
     dedupeKey: `visit_reminder:${job.id}:${bucket}`,
@@ -89,6 +113,14 @@ export async function notifyEnRoute(
     channel,
     etaMinutes: job.liveEtaMinutes,
   });
+  const fields = {
+    variant: "standard" as const,
+    customerFirstName: customerFirstName(customer),
+    businessName: shopBusinessName(),
+    service: job.service || job.title || "your visit",
+    address: job.address || undefined,
+    etaMinutes: job.liveEtaMinutes ?? null,
+  };
 
   return emitNotify({
     kind: "en_route",
@@ -96,6 +128,7 @@ export async function notifyEnRoute(
     to,
     subject: rendered.subject,
     body: rendered.body,
+    fields,
     entityId: job.id,
     customerId: job.customerId,
     dedupeKey: `en_route:${job.id}`,
@@ -127,6 +160,14 @@ export async function notifyInvoiceDue(
     channel,
   });
   const bucket = opts?.dateBucket ?? todayBucket();
+  const fields = {
+    customerFirstName: customerFirstName(customer),
+    businessName: shopBusinessName(),
+    invoiceNumber: formatInvoiceNumber(invoice.number),
+    totalCents: invoiceTotalCents(invoice),
+    balanceCents: invoiceBalanceCents(invoice),
+    dueDate: invoice.dueDate,
+  };
 
   return emitNotify({
     kind: "invoice_due",
@@ -134,6 +175,7 @@ export async function notifyInvoiceDue(
     to,
     subject: rendered.subject,
     body: rendered.body,
+    fields,
     entityId: invoice.id,
     customerId: invoice.customerId,
     dedupeKey: `invoice_due:${invoice.id}:${bucket}`,

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { parseAndRenderNotifyEmail } from "@/lib/notify/email-fields";
 import { mockNotifyProvider } from "@/lib/notify/providers/mock";
 import type {
   NotifyChannel,
@@ -20,8 +21,11 @@ type EmailBody = {
   kind?: unknown;
   channel?: unknown;
   to?: unknown;
+  /** Rejected — templates are rendered server-side from `fields`. */
   subject?: unknown;
+  /** Rejected — templates are rendered server-side from `fields`. */
   body?: unknown;
+  fields?: unknown;
   entityId?: unknown;
   customerId?: unknown;
   dedupeKey?: unknown;
@@ -118,7 +122,20 @@ function asString(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
+function looksLikeEmail(to: string): boolean {
+  // Practical gate — Resend will still validate delivery.
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) && to.length <= 320;
+}
+
 function parseMessage(body: EmailBody): NotifyMessage | { error: string } {
+  // Free-form abuse: office must not supply arbitrary subject/body copy.
+  if (body.subject !== undefined || body.body !== undefined) {
+    return {
+      error:
+        "Free-form subject/body are not accepted; use allowlisted template fields",
+    };
+  }
+
   const kind = asString(body.kind) as NotifyEventKind;
   if (!KINDS.has(kind)) {
     return { error: "Invalid notify kind" };
@@ -128,18 +145,24 @@ function parseMessage(body: EmailBody): NotifyMessage | { error: string } {
     return { error: "This endpoint only sends email" };
   }
   const to = asString(body.to).trim();
-  const subject = asString(body.subject).trim();
-  const text = asString(body.body);
   if (!to) return { error: "Missing recipient" };
-  if (!subject) return { error: "Missing subject" };
-  if (!text.trim()) return { error: "Missing body" };
+  if (!looksLikeEmail(to)) return { error: "Invalid recipient email" };
+
+  const rendered = parseAndRenderNotifyEmail({
+    kind,
+    to,
+    fields: body.fields,
+  });
+  if ("error" in rendered) {
+    return { error: rendered.error };
+  }
 
   return {
     kind,
     channel: "email",
     to,
-    subject,
-    body: text,
+    subject: rendered.subject,
+    body: rendered.body,
     entityId: asString(body.entityId) || `email-${Date.now().toString(36)}`,
     customerId:
       typeof body.customerId === "string" && body.customerId.trim()
@@ -147,7 +170,11 @@ function parseMessage(body: EmailBody): NotifyMessage | { error: string } {
         : null,
     dedupeKey:
       asString(body.dedupeKey) ||
-      `${kind}:${to}:${subject}:${Date.now().toString(36)}`,
+      `${kind}:${to}:${rendered.subject}:${Date.now().toString(36)}`,
+    fields:
+      body.fields && typeof body.fields === "object"
+        ? (body.fields as NotifyMessage["fields"])
+        : undefined,
     meta:
       body.meta && typeof body.meta === "object"
         ? (body.meta as Record<string, unknown>)
@@ -158,6 +185,7 @@ function parseMessage(body: EmailBody): NotifyMessage | { error: string } {
 /**
  * Server email send for the notify bus + portal/team invite buttons.
  * Requires a signed-in org member; customer/invite kinds require office+.
+ * Subject/body are rendered from allowlisted `fields` only (no free-form).
  * - Resend key present → live Resend (clear error if from missing / API fails)
  * - No key → mock/console (local/demo); never pretends Resend succeeded
  */
@@ -193,7 +221,7 @@ export async function POST(request: Request) {
       {
         ok: false,
         provider: "resend",
-        reason: "missing_recipient",
+        reason: "invalid_template",
         error: parsed.error,
       },
       { status: 400 },
