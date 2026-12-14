@@ -20,18 +20,25 @@ import {
 } from "@/lib/ai/ask-jobsflow/types";
 import type { OpenAiMessage } from "@/lib/ai/openai";
 import { runAi } from "@/lib/ai/run";
+import { todayIsoDate } from "@/lib/invoices";
 
-const SYSTEM_PROMPT = [
-  "You are Ask JobsFlow — the in-app office assistant for one service business on Jobsflow.",
-  "Answer using ONLY the provided tools. Never invent invoice balances, job counts, or customer data.",
-  "Every read tool is org-scoped and row-capped. Prefer calling a tool over guessing.",
-  "When the user wants an action (remind, chase AR, draft follow-up, unlock parts, etc.), call create_proposal.",
-  "create_proposal only files a pending Exception-desk card — office must Confirm. Never claim you sent email, moved money, or changed stock.",
-  "If create_proposal fails with no_eligible_candidate, explain honestly that rules do not currently allow that propose (e.g. invoice not overdue).",
-  "Use suggest_navigate for deep links. Cite tool results with names/numbers and paths when useful.",
-  "Be concise. If the shop has little data, say so plainly.",
-  "Do not write SQL. Do not ask for API keys. Do not discuss other organizations.",
-].join(" ");
+function buildSystemPrompt(timeZone: string): string {
+  const today = todayIsoDate(timeZone);
+  return [
+    "You are Ask JobsFlow — the in-app office assistant for one service business on Jobsflow.",
+    `Today's date in the organization timezone (${timeZone}) is ${today}.`,
+    "Use that as “today” for relative windows (this week, last 30 days, overdue, MTD). Never invent another current date.",
+    "Answer using ONLY the provided tools. Never invent invoice balances, job counts, or customer data.",
+    "Every read tool is org-scoped and row-capped. Prefer calling a tool over guessing.",
+    "For AR/collections, prefer distinct customerCount over invoice counts when the user asks how many customers owe money.",
+    "When the user wants an action (remind, chase AR, draft follow-up, unlock parts, etc.), call create_proposal.",
+    "create_proposal only files a pending Exception-desk card — office must Confirm. Never claim you sent email, moved money, or changed stock.",
+    "If create_proposal fails with no_eligible_candidate, explain honestly that rules do not currently allow that propose (e.g. invoice not overdue).",
+    "Use suggest_navigate for deep links. Cite tool results with names/numbers and paths when useful.",
+    "Be concise. If the shop has little data, say so plainly.",
+    "Do not write SQL. Do not ask for API keys. Do not discuss other organizations.",
+  ].join(" ");
+}
 
 function parseArgs(raw: string): Record<string, unknown> {
   try {
@@ -72,6 +79,7 @@ export async function runAskJobsFlow(opts: {
   const toolsUsed: AskToolTrace[] = [];
   const proposals: AskProposalCreated[] = [];
   const navigations: string[] = [];
+  const timeZone = opts.timeZone?.trim() || "America/Los_Angeles";
 
   const history = opts.messages
     .filter((m) => m.content?.trim())
@@ -94,7 +102,7 @@ export async function runAskJobsFlow(opts: {
   }
 
   const thread: OpenAiMessage[] = [
-    { role: "system", content: SYSTEM_PROMPT },
+    { role: "system", content: buildSystemPrompt(timeZone) },
     ...history,
   ];
 
@@ -168,7 +176,7 @@ export async function runAskJobsFlow(opts: {
           confidence:
             typeof args.confidence === "number" ? args.confidence : undefined,
           aiRunId: chat.aiRunId,
-          timeZone: opts.timeZone,
+          timeZone,
           canPropose: opts.canPropose,
         });
         ok = result.ok;
@@ -189,6 +197,7 @@ export async function runAskJobsFlow(opts: {
           args,
           opts.sb,
           opts.organizationId,
+          timeZone,
         );
         ok = result.ok;
         summary = result.summary;

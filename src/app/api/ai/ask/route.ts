@@ -62,10 +62,10 @@ export async function POST(request: Request) {
 
   const requestedOrg =
     typeof body.organizationId === "string" ? body.organizationId.trim() : "";
-  const timeZone =
+  const clientTimeZone =
     typeof body.timeZone === "string" && body.timeZone.trim()
       ? body.timeZone.trim()
-      : "America/Los_Angeles";
+      : "";
 
   const messages: AskChatMessage[] = [];
   if (Array.isArray(body.messages)) {
@@ -125,6 +125,18 @@ export async function POST(request: Request) {
     (requestedOrg
       ? parsed.find((m) => m.organization_id === requestedOrg)
       : null) ?? parsed[0]!;
+
+  const { data: orgRow } = await sb
+    .from("organizations")
+    .select("settings")
+    .eq("id", pick.organization_id)
+    .maybeSingle();
+  const settings = (orgRow?.settings ?? {}) as { timezone?: unknown };
+  const orgTimeZone =
+    typeof settings.timezone === "string" && settings.timezone.trim()
+      ? settings.timezone.trim()
+      : "";
+  const timeZone = orgTimeZone || clientTimeZone || "America/Los_Angeles";
 
   const result = await runAskJobsFlow({
     sb,
