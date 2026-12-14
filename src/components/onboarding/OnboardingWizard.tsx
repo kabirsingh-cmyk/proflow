@@ -19,8 +19,11 @@ import {
 import { inviteMember, type BuiltInRoleId } from "@/lib/team";
 import {
   getWorkspaceState,
+  resetWorkspace,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 
 type Step = OnboardingStepId;
 
@@ -179,6 +182,16 @@ export function OnboardingWizard() {
     } catch {
       setInfo(inviteUrl);
     }
+  }
+
+  async function signOut() {
+    if (isSupabaseConfigured()) {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+    }
+    resetWorkspace();
+    router.replace("/login");
+    router.refresh();
   }
 
   return (
@@ -489,6 +502,17 @@ export function OnboardingWizard() {
             </div>
           </>
         ) : null}
+
+        <p className="auth-switch">
+          Wrong account?{" "}
+          <button
+            type="button"
+            className="auth-text-btn"
+            onClick={() => void signOut()}
+          >
+            Sign out
+          </button>
+        </p>
       </div>
     </div>
   );
