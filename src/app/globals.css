@@ -59,6 +59,11 @@ select {
   grid-template-columns: 248px minmax(0, 1fr);
   min-height: 100vh;
   isolation: isolate;
+  transition: grid-template-columns 180ms ease;
+}
+
+.app-shell.sidebar-unpinned {
+  grid-template-columns: 4.5rem minmax(0, 1fr);
 }
 
 .atmosphere {
@@ -108,11 +113,68 @@ select {
   display: none;
 }
 
+.sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
 .brand {
   display: inline-flex;
   align-items: center;
   gap: 0.65rem;
   width: fit-content;
+  min-width: 0;
+}
+
+.sidebar-pin {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0.35rem 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease;
+}
+
+.sidebar-pin:hover {
+  color: var(--ink);
+  border-color: rgba(12, 31, 28, 0.22);
+  background: rgba(12, 31, 28, 0.05);
+}
+
+.sidebar-pin[aria-pressed="true"] {
+  color: var(--teal);
+}
+
+.sidebar-pin-label {
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sidebar-drawer .sidebar-pin {
+  display: none;
+}
+
+.nav-glyph {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex-shrink: 0;
 }
 
 .brand-mark {
@@ -155,13 +217,58 @@ select {
   gap: 0.28rem;
 }
 
+.nav-group-toggle {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  width: 100%;
+  margin: 0;
+  padding: 0.2rem 0.45rem 0.2rem 0.55rem;
+  border: none;
+  border-radius: 0.55rem;
+  background: transparent;
+  color: rgba(42, 64, 58, 0.72);
+  cursor: pointer;
+  text-align: left;
+}
+
+.nav-group-toggle:hover {
+  background: rgba(12, 31, 28, 0.04);
+  color: var(--ink);
+}
+
 .nav-group-label {
-  margin: 0 0 0.15rem 0.55rem;
+  margin: 0;
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: rgba(42, 64, 58, 0.72);
+}
+
+.nav-group-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  flex-shrink: 0;
+}
+
+.nav-group-count {
+  font-size: 0.62rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  opacity: 0.75;
+}
+
+.nav-group-chevron {
+  width: 0.9rem;
+  height: 0.9rem;
+  transition: transform 160ms ease;
+}
+
+.nav-group.is-expanded .nav-group-chevron {
+  transform: rotate(90deg);
 }
 
 .nav-group-items {
@@ -169,10 +276,15 @@ select {
   gap: 0.2rem;
 }
 
+.nav-group-items[hidden] {
+  display: none;
+}
+
 .nav-item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: 0.55rem;
   padding: 0.58rem 0.8rem;
   border-radius: 0.75rem;
   color: var(--ink-soft);
@@ -215,7 +327,7 @@ select {
   background: rgba(255, 255, 255, 0.72);
 }
 
-.sidebar .brand,
+.sidebar .sidebar-head,
 .sidebar-drawer-head {
   flex-shrink: 0;
 }
@@ -443,6 +555,124 @@ select {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
+  min-width: 0;
+}
+
+/* Unpinned desktop: slim icon rail; hover/focus expands labels over content. */
+@media (min-width: 961px) {
+  .app-shell.sidebar-unpinned .sidebar-desktop {
+    width: 4.5rem;
+    padding-left: 0.55rem;
+    padding-right: 0.55rem;
+    transition:
+      width 180ms ease,
+      box-shadow 180ms ease,
+      padding 180ms ease;
+  }
+
+  .app-shell.sidebar-unpinned .sidebar-desktop:hover,
+  .app-shell.sidebar-unpinned .sidebar-desktop:focus-within:not(:has(.sidebar-pin:focus)) {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: auto;
+    width: 15.5rem;
+    height: 100vh;
+    max-height: 100vh;
+    z-index: 35;
+    padding-left: 1.05rem;
+    padding-right: 1.05rem;
+    box-shadow: 18px 0 42px rgba(12, 31, 28, 0.14);
+  }
+
+  .app-shell.sidebar-unpinned.has-support-banner .sidebar-desktop:hover,
+  .app-shell.sidebar-unpinned.has-support-banner
+    .sidebar-desktop:focus-within:not(:has(.sidebar-pin:focus)) {
+    top: var(--support-banner-offset, 0px);
+  }
+
+  .app-shell.sidebar-unpinned .sidebar-desktop .brand-word,
+  .app-shell.sidebar-unpinned .sidebar-desktop .sidebar-pin-label,
+  .app-shell.sidebar-unpinned .sidebar-desktop .nav-item-label,
+  .app-shell.sidebar-unpinned .sidebar-desktop .nav-group-toggle,
+  .app-shell.sidebar-unpinned .sidebar-desktop .sidebar-note,
+  .app-shell.sidebar-unpinned .sidebar-desktop .sidebar-role,
+  .app-shell.sidebar-unpinned .sidebar-desktop .sidebar-role-switch {
+    display: none;
+  }
+
+  .app-shell.sidebar-unpinned .sidebar-desktop:hover .brand-word,
+  .app-shell.sidebar-unpinned
+    .sidebar-desktop:focus-within:not(:has(.sidebar-pin:focus))
+    .brand-word,
+  .app-shell.sidebar-unpinned .sidebar-desktop:hover .sidebar-pin-label,
+  .app-shell.sidebar-unpinned
+    .sidebar-desktop:focus-within:not(:has(.sidebar-pin:focus))
+    .sidebar-pin-label,
+  .app-shell.sidebar-unpinned .sidebar-desktop:hover .nav-item-label,
+  .app-shell.sidebar-unpinned
+    .sidebar-desktop:focus-within:not(:has(.sidebar-pin:focus))
+    .nav-item-label,
+  .app-shell.sidebar-unpinned .sidebar-desktop:hover .sidebar-note,
+  .app-shell.sidebar-unpinned
+    .sidebar-desktop:focus-within:not(:has(.sidebar-pin:focus))
+    .sidebar-note,
+  .app-shell.sidebar-unpinned .sidebar-desktop:hover .sidebar-role,
+  .app-shell.sidebar-unpinned
+    .sidebar-desktop:focus-within:not(:has(.sidebar-pin:focus))
+    .sidebar-role,
+  .app-shell.sidebar-unpinned .sidebar-desktop:hover .sidebar-role-switch,
+  .app-shell.sidebar-unpinned
+    .sidebar-desktop:focus-within:not(:has(.sidebar-pin:focus))
+    .sidebar-role-switch {
+    display: revert;
+  }
+
+  /* Group collapse is a pinned-mode control; rail stays a flat icon list. */
+  .app-shell.sidebar-unpinned .sidebar-desktop:hover .nav-group-toggle,
+  .app-shell.sidebar-unpinned
+    .sidebar-desktop:focus-within:not(:has(.sidebar-pin:focus))
+    .nav-group-toggle {
+    display: none;
+  }
+
+  .app-shell.sidebar-unpinned .sidebar-desktop .sidebar-head {
+    flex-direction: column;
+    align-items: center;
+    gap: 0.55rem;
+  }
+
+  .app-shell.sidebar-unpinned .sidebar-desktop:hover .sidebar-head,
+  .app-shell.sidebar-unpinned
+    .sidebar-desktop:focus-within:not(:has(.sidebar-pin:focus))
+    .sidebar-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .app-shell.sidebar-unpinned .sidebar-desktop .nav-item {
+    justify-content: center;
+    padding-left: 0.55rem;
+    padding-right: 0.55rem;
+  }
+
+  .app-shell.sidebar-unpinned .sidebar-desktop:hover .nav-item,
+  .app-shell.sidebar-unpinned
+    .sidebar-desktop:focus-within:not(:has(.sidebar-pin:focus))
+    .nav-item {
+    justify-content: flex-start;
+    padding-left: 0.8rem;
+    padding-right: 0.8rem;
+  }
+
+  .app-shell.sidebar-unpinned .sidebar-desktop .nav {
+    gap: 0.35rem;
+  }
+
+  .app-shell.sidebar-unpinned .sidebar-desktop .nav-group {
+    gap: 0.15rem;
+  }
 }
 
 .nav-item .exception-nav-badge {

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { AccessDenied } from "@/components/auth/AccessDenied";
+import { glyphForNavItem, NavGlyph } from "@/components/nav/NavGlyph";
 import { SupportEnterBanner } from "@/components/support/SupportEnterBanner";
 import { DispatchModal } from "@/components/schedule/DispatchModal";
 import { IntentChooser } from "@/components/schedule/IntentChooser";
@@ -20,6 +21,17 @@ import {
   getServerBackofficeProposals,
   subscribeBackofficeProposals,
 } from "@/lib/backoffice";
+import {
+  DEFAULT_GROUP_EXPANDED,
+  getServerExpandedGroups,
+  getServerNavPinned,
+  readExpandedGroups,
+  readNavPinned,
+  subscribeExpandedGroups,
+  subscribeNavPinned,
+  writeExpandedGroups,
+  writeNavPinned,
+} from "@/lib/nav-prefs";
 import { needsOnboarding } from "@/lib/onboarding";
 import { todayIsoDate } from "@/lib/schedule";
 import {
@@ -64,7 +76,28 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const searchParams = useSearchParams();
   const [dispatchOpen, setDispatchOpen] = useState(false);
   const [intentOpen, setIntentOpen] = useState(false);
-  const [navOpen, setNavOpen] = useState(false);
+  const routeKey = `${pathname}?${searchParams.toString()}`;
+  const [navMenu, setNavMenu] = useState({ routeKey, open: false });
+  if (navMenu.routeKey !== routeKey) {
+    setNavMenu({ routeKey, open: false });
+  }
+  const navOpen = navMenu.open;
+  const setNavOpen = (next: boolean | ((prev: boolean) => boolean)) => {
+    setNavMenu((menu) => ({
+      routeKey: menu.routeKey,
+      open: typeof next === "function" ? next(menu.open) : next,
+    }));
+  };
+  const sidebarPinned = useSyncExternalStore(
+    subscribeNavPinned,
+    readNavPinned,
+    getServerNavPinned,
+  );
+  const expandedGroups = useSyncExternalStore(
+    subscribeExpandedGroups,
+    readExpandedGroups,
+    getServerExpandedGroups,
+  );
   const workspace = useSyncExternalStore(
     subscribeWorkspace,
     getWorkspaceState,
@@ -99,10 +132,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         return true;
       }).length
     : 0;
-
-  useEffect(() => {
-    setNavOpen(false);
-  }, [pathname, searchParams]);
 
   useEffect(() => {
     if (!showExceptionNav) return;
@@ -470,27 +499,62 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                                         ? "Metrics"
                                         : "Settings";
 
-  function renderItem(item: NavItem) {
+  function itemIsActive(item: NavItem): boolean {
     if (item.kind === "action") {
-      const active = item.active(pathname, dispatchActive);
+      return item.active(pathname, dispatchActive);
+    }
+    return item.match
+      ? item.match(pathname, dispatchActive)
+      : pathname.startsWith(item.href);
+  }
+
+  const activeGroupId =
+    groups.find((group) => group.items.some(itemIsActive))?.id ?? null;
+
+  function isGroupExpanded(groupId: string): boolean {
+    if (activeGroupId === groupId) return true;
+    return expandedGroups[groupId] ?? DEFAULT_GROUP_EXPANDED[groupId] ?? true;
+  }
+
+  function toggleGroupExpanded(groupId: string) {
+    if (activeGroupId === groupId) return;
+    const currently =
+      expandedGroups[groupId] ?? DEFAULT_GROUP_EXPANDED[groupId] ?? true;
+    writeExpandedGroups({ ...expandedGroups, [groupId]: !currently });
+  }
+
+  function toggleSidebarPinned(
+    event?: { currentTarget: HTMLButtonElement },
+  ) {
+    const next = !sidebarPinned;
+    writeNavPinned(next);
+    // Unpinning leaves focus on the control; :focus-within would keep the
+    // hover-expand rail open — blur so the slim icon state is visible.
+    if (!next) event?.currentTarget.blur();
+  }
+
+  function renderItem(item: NavItem) {
+    const glyph = glyphForNavItem(item);
+    if (item.kind === "action") {
+      const active = itemIsActive(item);
       return (
         <button
           key={item.id}
           type="button"
           className={`nav-item nav-item-button${active ? " is-active" : ""}`}
+          title={item.label}
           onClick={() => {
             item.onSelect();
             setNavOpen(false);
           }}
         >
-          {item.label}
+          <NavGlyph name={glyph} />
+          <span className="nav-item-label">{item.label}</span>
         </button>
       );
     }
 
-    const active = item.match
-      ? item.match(pathname, dispatchActive)
-      : pathname.startsWith(item.href);
+    const active = itemIsActive(item);
     const insightsBadge =
       item.href === "/insights" && pendingExceptions > 0 ? (
         <span className="exception-nav-badge" aria-hidden="true">
@@ -505,8 +569,10 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         }
         className={`nav-item${active ? " is-active" : ""}`}
         aria-current={active ? "page" : undefined}
+        title={item.label}
         onClick={() => setNavOpen(false)}
       >
+        <NavGlyph name={glyph} />
         <span className="nav-item-label">
           {item.label}
           {insightsBadge}
@@ -517,20 +583,62 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
   const sidebar = (
     <>
-      <Link href="/" className="brand" onClick={() => setNavOpen(false)}>
-        <span className="brand-mark" aria-hidden="true">
-          ◆
-        </span>
-        <span className="brand-word">Jobsflow</span>
-      </Link>
+      <div className="sidebar-head">
+        <Link href="/" className="brand" onClick={() => setNavOpen(false)}>
+          <span className="brand-mark" aria-hidden="true">
+            ◆
+          </span>
+          <span className="brand-word">Jobsflow</span>
+        </Link>
+        <button
+          type="button"
+          className="sidebar-pin"
+          aria-pressed={sidebarPinned}
+          aria-label={sidebarPinned ? "Unpin sidebar" : "Pin sidebar"}
+          title={sidebarPinned ? "Unpin sidebar" : "Pin sidebar"}
+          onClick={(event) => toggleSidebarPinned(event)}
+        >
+          <NavGlyph name={sidebarPinned ? "pin" : "unpin"} />
+          <span className="sidebar-pin-label">
+            {sidebarPinned ? "Unpin" : "Pin"}
+          </span>
+        </button>
+      </div>
 
       <nav className="nav" aria-label="Primary">
-        {groups.map((group) => (
-          <div key={group.id} className="nav-group">
-            <p className="nav-group-label">{group.label}</p>
-            <div className="nav-group-items">{group.items.map(renderItem)}</div>
-          </div>
-        ))}
+        {groups.map((group) => {
+          const expanded = isGroupExpanded(group.id);
+          // Icon rail needs every destination visible; collapse only when pinned.
+          const showItems = !sidebarPinned || expanded;
+          const panelId = `nav-group-${group.id}`;
+          return (
+            <div
+              key={group.id}
+              className={`nav-group${expanded ? " is-expanded" : " is-collapsed"}`}
+            >
+              <button
+                type="button"
+                className="nav-group-toggle"
+                aria-expanded={showItems}
+                aria-controls={panelId}
+                onClick={() => toggleGroupExpanded(group.id)}
+              >
+                <span className="nav-group-label">{group.label}</span>
+                <span className="nav-group-meta" aria-hidden="true">
+                  <span className="nav-group-count">{group.items.length}</span>
+                  <NavGlyph name="chevron" className="nav-group-chevron" />
+                </span>
+              </button>
+              <div
+                id={panelId}
+                className="nav-group-items"
+                hidden={!showItems}
+              >
+                {group.items.map(renderItem)}
+              </div>
+            </div>
+          );
+        })}
       </nav>
 
       <div className="sidebar-foot">
@@ -580,16 +688,20 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             href="/profile"
             className={`nav-item${pathname.startsWith("/profile") ? " is-active" : ""}`}
             aria-current={pathname.startsWith("/profile") ? "page" : undefined}
+            title="Profile"
             onClick={() => setNavOpen(false)}
           >
-            Profile
+            <NavGlyph name="profile" />
+            <span className="nav-item-label">Profile</span>
           </Link>
           <button
             type="button"
             className="nav-item nav-item-button nav-signout"
+            title="Log out"
             onClick={() => void signOut()}
           >
-            Log out
+            <NavGlyph name="logout" />
+            <span className="nav-item-label">Log out</span>
           </button>
         </div>
       </div>
@@ -598,7 +710,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
   return (
     <div
-      className={`app-shell${navOpen ? " nav-open" : ""}${workspace.supportActive ? " has-support-banner" : ""}`}
+      className={`app-shell${navOpen ? " nav-open" : ""}${sidebarPinned ? "" : " sidebar-unpinned"}${workspace.supportActive ? " has-support-banner" : ""}`}
     >
       <div className="atmosphere" aria-hidden="true" />
       <div className="grain" aria-hidden="true" />
