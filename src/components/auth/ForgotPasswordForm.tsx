@@ -112,6 +112,12 @@ export function ForgotPasswordForm() {
         <p className="auth-switch">
           Remembered it? <Link href="/login">Sign in</Link>
         </p>
+
+        <p className="auth-legal">
+          <Link href="/legal/terms">Terms</Link>
+          <span aria-hidden="true"> · </span>
+          <Link href="/legal/privacy">Privacy</Link>
+        </p>
       </div>
     </div>
   );

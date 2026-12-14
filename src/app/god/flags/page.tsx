@@ -13,8 +13,8 @@ export default async function GodFlagsPage() {
         <p className="god-kicker">Controls</p>
         <h1>Feature flags</h1>
         <p className="god-lede">
-          Simple global toggles — not LaunchDarkly. Seeded:{" "}
-          <code>portal</code>, <code>payments_mock</code>.
+          Simple global toggles — not LaunchDarkly. Live readers today are the
+          AI flags (price-book draft, invoice reply triage).
         </p>
       </header>
 
