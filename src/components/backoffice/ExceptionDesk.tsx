@@ -15,6 +15,7 @@ import {
   confirmPartsPoHintProposal,
   confirmPartsReturnVisitUnlockProposal,
   confirmPartsTransferProposal,
+  confirmPriceMarginDriftProposal,
   confirmQuoteFollowupProposal,
   confirmQuoteLinesProposal,
   confirmTimesheetNudgeProposal,
@@ -43,8 +44,10 @@ import {
   type InvoiceReplyTriagePayload,
   type PartsCatalogizePayload,
   type PartsTransferPayload,
+  type PriceMarginDriftPayload,
   type QuoteLinesProposePayload,
 } from "@/lib/backoffice";
+import { formatPriceBookMoney } from "@/lib/price-book";
 import {
   ensureInventoryHydrated,
   getInventorySnapshot,
@@ -120,6 +123,7 @@ const CONFIRMERS: Partial<
   "parts.job_pick_propose": confirmPartsJobPickProposal,
   "parts.return_visit_unlock_propose": confirmPartsReturnVisitUnlockProposal,
   "parts.catalogize_propose": confirmPartsCatalogizeProposal,
+  "price.margin_drift": confirmPriceMarginDriftProposal,
 };
 
 /** What Confirm does, shown as the button tooltip. */
@@ -148,6 +152,8 @@ const CONFIRM_HINTS: Partial<Record<BackofficeProposalType, string>> = {
     "Email updated ETA to the customer (SMS waits Twilio; never auto-sends SMS)",
   "timesheet.submit_propose":
     "Email the tech a reminder to submit (does not submit for them)",
+  "price.margin_drift":
+    "Update the price book unit price to restore target margin (rules; not auto)",
 };
 
 /** Types with a confirm path today; the rest can only be rejected (dismissed). */
@@ -168,6 +174,13 @@ function entityHref(p: BackofficeProposal): string | null {
   }
   if (p.entityType === "inventory_item" && p.entityId) {
     return `/inventory/${p.entityId}`;
+  }
+  if (p.entityType === "price_book_item" && p.entityId) {
+    return `/price-book/${p.entityId}`;
+  }
+  if (p.type === "price.margin_drift") {
+    const bookId = p.payload.priceBookItemId;
+    if (typeof bookId === "string" && bookId) return `/price-book/${bookId}`;
   }
   if (p.entityType === "purchase_order") {
     return "/inventory";
@@ -984,6 +997,58 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
                             </p>
                           ) : null}
                         </>
+                      );
+                    })()}
+                  </div>
+                ) : null}
+                {p.type === "price.margin_drift" ? (
+                  <div className="exception-margin-drift">
+                    {(() => {
+                      const payload =
+                        p.payload as Partial<PriceMarginDriftPayload>;
+                      const current =
+                        typeof payload.currentUnitCents === "number"
+                          ? payload.currentUnitCents
+                          : 0;
+                      const proposed =
+                        typeof payload.proposedUnitCents === "number"
+                          ? payload.proposedUnitCents
+                          : 0;
+                      const cost =
+                        typeof payload.costCents === "number"
+                          ? payload.costCents
+                          : 0;
+                      const curBps =
+                        typeof payload.currentMarginBps === "number"
+                          ? payload.currentMarginBps
+                          : null;
+                      const tgtBps =
+                        typeof payload.targetMarginBps === "number"
+                          ? payload.targetMarginBps
+                          : null;
+                      return (
+                        <p className="field-hint">
+                          Cost {formatPriceBookMoney(cost)}
+                          {payload.inventorySku
+                            ? ` · ${payload.inventorySku}`
+                            : ""}
+                          {" · "}
+                          {formatPriceBookMoney(current)}
+                          {curBps != null
+                            ? ` (${(curBps / 100).toFixed(0)}%)`
+                            : ""}
+                          {" → "}
+                          <strong>{formatPriceBookMoney(proposed)}</strong>
+                          {tgtBps != null
+                            ? ` (${(tgtBps / 100).toFixed(0)}% target)`
+                            : ""}
+                          {payload.matchMethod === "ai_match"
+                            ? " · AI line match"
+                            : payload.matchMethod === "sku"
+                              ? " · SKU match"
+                              : " · linked SKU"}
+                          {" · rules math"}
+                        </p>
                       );
                     })()}
                   </div>

@@ -126,6 +126,12 @@ export type WorkspaceSettings = {
   partsMarkupEnabled: boolean;
   partsMarkupTiers: PartsMarkupTier[];
 
+  /**
+   * #6 target gross margin on price-book sell (basis points).
+   * Null → app default 4000 (40%). Stored in organizations.settings JSON.
+   */
+  targetMarginBps: number | null;
+
   // Payments
   stripeConnected: boolean;
   venmoEnabled: boolean;
@@ -241,6 +247,7 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
 
   partsMarkupEnabled: true,
   partsMarkupTiers: DEFAULT_PARTS_MARKUP_TIERS.map((t) => ({ ...t })),
+  targetMarginBps: null,
 
   stripeConnected: true,
   venmoEnabled: true,
@@ -308,6 +315,7 @@ function parseSettings(raw: string | null): WorkspaceSettings {
           ? parsed.partsMarkupEnabled
           : DEFAULT_SETTINGS.partsMarkupEnabled,
       partsMarkupTiers: normalizePartsMarkupTiers(parsed.partsMarkupTiers),
+      targetMarginBps: parseTargetMarginBps(parsed.targetMarginBps),
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -319,6 +327,14 @@ export function parseLaborRateCents(value: unknown): number | null {
   return typeof value === "number" && Number.isInteger(value) && value > 0
     ? value
     : null;
+}
+
+/** Target margin in basis points, or null (use default). */
+export function parseTargetMarginBps(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  const n = Math.round(value);
+  if (n < 500 || n > 9000) return null;
+  return n;
 }
 
 export function getSettingsSnapshot(): WorkspaceSettings {

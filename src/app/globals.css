@@ -9648,6 +9648,11 @@ a.auth-link-btn {
   color: var(--ink-soft);
 }
 
+.price-book-margin.is-low {
+  color: var(--warn);
+  font-weight: 650;
+}
+
 .price-book-billing-tabs {
   margin-top: 0.65rem;
 }

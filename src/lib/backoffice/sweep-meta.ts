@@ -22,6 +22,7 @@ export const SWEEP_NAMES = [
   "parts_job_pick",
   "parts_return_visit_unlock",
   "parts_catalogize",
+  "price_margin_drift",
 ] as const;
 
 export type SweepName = (typeof SWEEP_NAMES)[number];
@@ -50,6 +51,7 @@ export const SWEEP_META: Record<SweepName, SweepMeta> = {
     skill: "parts",
   },
   parts_catalogize: { type: "parts.catalogize_propose", skill: "parts" },
+  price_margin_drift: { type: "price.margin_drift", skill: "price" },
 };
 
 /** flow_events.kind → sweeps to re-run (same as former workers/lib/events.js). */

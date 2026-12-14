@@ -5,7 +5,11 @@ import { parseInvoicePaymentMethod, type InvoicePayment } from "@/lib/payments";
 import type { Quote } from "@/lib/quotes";
 import { ensureJobVisits, type Job } from "@/lib/schedule";
 import type { WorkspaceSettings } from "@/lib/settings";
-import { DEFAULT_SETTINGS, parseLaborRateCents } from "@/lib/settings";
+import {
+  DEFAULT_SETTINGS,
+  parseLaborRateCents,
+  parseTargetMarginBps,
+} from "@/lib/settings";
 import { normalizePartsMarkupTiers } from "@/lib/parts-markup";
 import type { Crew, TeamMember } from "@/lib/team";
 
@@ -800,5 +804,6 @@ export function settingsFromJson(raw: unknown): WorkspaceSettings {
         ? partial.partsMarkupEnabled
         : DEFAULT_SETTINGS.partsMarkupEnabled,
     partsMarkupTiers: normalizePartsMarkupTiers(partial.partsMarkupTiers),
+    targetMarginBps: parseTargetMarginBps(partial.targetMarginBps),
   };
 }
