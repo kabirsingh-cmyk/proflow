@@ -5,6 +5,7 @@ import { FormEvent, useMemo, useState, useSyncExternalStore, useTransition } fro
 import { useCan } from "@/components/auth/RoleGate";
 import { SiteEditorDialog } from "@/components/customers/SiteEditorDialog";
 import { CustomerEquipmentPanel } from "@/components/customers/CustomerEquipmentPanel";
+import { CustomerMemoryPanel } from "@/components/customers/CustomerMemoryPanel";
 import { PortalInvitePanel } from "@/components/customers/PortalInvitePanel";
 import {
   archiveCustomer,
@@ -245,6 +246,8 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
           )}
         </div>
       </section>
+
+      <CustomerMemoryPanel customerId={customer.id} />
 
       <section className="panel settings-panel summary-grid">
         {canSeeMoney ? (

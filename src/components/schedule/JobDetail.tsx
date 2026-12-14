@@ -78,6 +78,7 @@ import {
 import { PartsRequestPanel } from "@/components/parts/PartsRequestPanel";
 import { JobExpensesPanel } from "@/components/expenses/JobExpensesPanel";
 import { JobEquipmentPanel } from "@/components/schedule/JobEquipmentPanel";
+import { CustomerMemoryPanel } from "@/components/customers/CustomerMemoryPanel";
 import { JobCostPanel } from "@/components/timesheets/JobCostPanel";
 import { ensureTimesheetsHydrated } from "@/lib/timesheets";
 import {
@@ -710,6 +711,10 @@ export function JobDetail({ jobId }: Props) {
           </span>
         </Link>
       </div>
+
+      {job.customerId && job.kind !== "stop" ? (
+        <CustomerMemoryPanel customerId={job.customerId} compact />
+      ) : null}
 
       {isEnRoute ? (
         <section className="onsite-hero is-en-route" aria-live="polite">

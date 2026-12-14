@@ -5749,6 +5749,69 @@ textarea.field-control {
   font-size: 1.1rem;
 }
 
+.customer-memory-panel {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0 0 0.85rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.customer-memory-panel.is-compact {
+  margin-top: 0.15rem;
+  padding: 0.6rem 0.75rem;
+}
+
+.customer-memory-panel.is-empty {
+  opacity: 0.85;
+}
+
+.customer-memory-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.customer-memory-head .section-kicker {
+  margin: 0;
+}
+
+.customer-memory-cached {
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.customer-memory-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.28rem;
+}
+
+.customer-memory-lines li {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.customer-memory-loading,
+.customer-memory-error {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+}
+
+.customer-memory-error {
+  color: var(--danger, #9b2c2c);
+}
+
 .onsite-hero {
   position: relative;
   overflow: hidden;
