@@ -8,6 +8,7 @@ import { glyphForNavItem, NavGlyph } from "@/components/nav/NavGlyph";
 import { SupportEnterBanner } from "@/components/support/SupportEnterBanner";
 import { DispatchModal } from "@/components/schedule/DispatchModal";
 import { IntentChooser } from "@/components/schedule/IntentChooser";
+import { AskJobsFlow } from "@/components/ask/AskJobsFlow";
 import { QuickCreate } from "@/components/schedule/QuickCreate";
 import {
   can,
@@ -771,6 +772,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             </div>
           </div>
           <div className="topbar-trailing">
+            <AskJobsFlow />
             {showExceptionNav ? (
               <Link
                 href="/insights#exception-desk"
