@@ -23,7 +23,7 @@ Every factual claim is labelled:
 | D8 | #3 hazards | **Red flag on the triage card + an immediate Exception-desk item.** The customer is never sent AI-written safety advice. |
 | D9 | #14 "already paid" replies | **No automatic pause.** It becomes a proposal; reminders keep going until the office confirms. The plan has **no automatic actions at all**. |
 | D10 | #5 tuning threshold | **30** accepted/declined quotes per org before follow-up timing tunes itself. |
-| D11 | Retention | **AI call logs (`ai_runs`, `ai_outcomes`) deleted after 180 days.** Retention of uploaded customer photos and inbound email bodies was **not decided**; keep them with their record until Kabir says otherwise. |
+| D11 | Retention | **AI call logs (`ai_runs`, `ai_outcomes`) deleted after 180 days.** Uploaded customer photos and inbound email bodies are **kept as long as the record they belong to** (job, assessment, invoice, quote or customer). |
 | D12 | Reply address | **One shared reply address** on a subdomain, with a token in Reply-To identifying org + invoice/quote. |
 | D13 | Eval answers | **Kabir writes the golden answers alone, against a made-up shop.** No partner data in the repo. |
 
@@ -408,9 +408,7 @@ F1 → F2 → F3 → #7 → F6 → #4 → F5 → #3 → #6 → F4 → #14 → #1
 
 ## 9. Open questions
 
-All eight were answered by Kabir on 2026-12-13; see D6–D13 in §0. One thing is still open:
-
-- **Retention of uploaded customer photos and inbound email bodies** (D11 covered AI logs only). Until decided, they live as long as the record they belong to.
+None. All were answered by Kabir on 2026-12-13 (D6–D13 in §0).
 
 ---
 
