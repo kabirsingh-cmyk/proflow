@@ -77,6 +77,7 @@ import {
 } from "@/components/inventory/JobPartsPicker";
 import { PartsRequestPanel } from "@/components/parts/PartsRequestPanel";
 import { JobExpensesPanel } from "@/components/expenses/JobExpensesPanel";
+import { JobEquipmentPanel } from "@/components/schedule/JobEquipmentPanel";
 import { JobCostPanel } from "@/components/timesheets/JobCostPanel";
 import { ensureTimesheetsHydrated } from "@/lib/timesheets";
 import {
@@ -1055,6 +1056,15 @@ export function JobDetail({ jobId }: Props) {
             readOnly={isDone}
             onFlash={flash}
           />
+
+          {job.kind === "job" ? (
+            <JobEquipmentPanel
+              jobId={job.id}
+              customerId={job.customerId}
+              siteId={job.siteId}
+              compact
+            />
+          ) : null}
 
           <section className="panel settings-panel visit-dense-panel">
             <header className="panel-head panel-head-spread">
