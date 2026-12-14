@@ -7,6 +7,7 @@ import type { DataPlateProposal } from "@/lib/ai/data-plate-types";
 import {
   EQUIPMENT_KINDS,
   emptyEquipmentDraft,
+  removeEquipmentPlatePhoto,
   uploadEquipmentPlatePhoto,
   type Equipment,
   type EquipmentKind,
@@ -224,17 +225,22 @@ export function EquipmentEditorDialog({
     setSaveBusy(true);
     setError(null);
 
+    // Photo uploaded by this attempt — deleted again if the save fails.
+    let uploaded: { path: string; file: File } | null = null;
+
     try {
       let sourcePhotoPath = fromPlate
         ? platePhotoPath
         : draft.sourcePhotoPath ?? null;
 
       if (fromPlate && pendingPlateFileRef.current && workspace.orgId) {
+        const file = pendingPlateFileRef.current;
         sourcePhotoPath = await uploadEquipmentPlatePhoto({
           organizationId: workspace.orgId,
           customerId,
-          file: pendingPlateFileRef.current,
+          file,
         });
+        uploaded = { path: sourcePhotoPath, file };
         pendingPlateFileRef.current = null;
         setPlatePhotoPath(sourcePhotoPath);
       }
@@ -301,6 +307,12 @@ export function EquipmentEditorDialog({
       }
     } catch (err) {
       // Remote/DB failed: no accepted/edited — Close can still log discarded.
+      // Drop the photo this attempt uploaded; keep the file so a retry re-uploads.
+      if (uploaded) {
+        void removeEquipmentPlatePhoto(uploaded.path);
+        pendingPlateFileRef.current = uploaded.file;
+        setPlatePhotoPath(null);
+      }
       setError(err instanceof Error ? err.message : "Could not save equipment");
     } finally {
       setSaveBusy(false);
