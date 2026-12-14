@@ -5,9 +5,11 @@ export type {
   BackofficeProposalType,
   BackofficeSkill,
   EnRouteNotifyPayload,
+  InboundUnroutablePayload,
   InvoiceFollowupPayload,
   InvoiceReplyTriagePayload,
   PartsCatalogizeOrderMode,
+  QuoteReplyReceivedPayload,
   PartsCatalogizePayload,
   PartsJobPickLine,
   PartsJobPickPayload,
@@ -68,10 +70,12 @@ export {
 export { rejectBackofficeProposal } from "@/lib/backoffice/decide";
 
 export {
+  confirmInboundUnroutableProposal,
   confirmInvoiceFollowupProposal,
   confirmInvoiceReadyProposal,
   confirmInvoiceReplyTriageProposal,
   confirmQuoteFollowupProposal,
+  confirmQuoteReplyReceivedProposal,
   confirmTimesheetNudgeProposal,
   type ConfirmResult,
 } from "@/lib/backoffice/confirm";

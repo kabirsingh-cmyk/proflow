@@ -56,6 +56,37 @@ function invoiceNumberLabel(number: unknown): string {
   return `INV-${n}`;
 }
 
+function quoteNumberLabel(number: unknown): string {
+  const n = typeof number === "number" ? number : Number(number);
+  if (!Number.isFinite(n)) return "Quote";
+  return `Q-${n}`;
+}
+
+function bodyPreview(text: string, max = 280): string {
+  const compact = text.replace(/\s+/g, " ").trim();
+  if (compact.length <= max) return compact;
+  return `${compact.slice(0, max - 1)}…`;
+}
+
+/** Consumer inboxes — domain match is too ambiguous to route on. */
+const PUBLIC_EMAIL_DOMAINS = new Set([
+  "gmail.com",
+  "googlemail.com",
+  "yahoo.com",
+  "ymail.com",
+  "hotmail.com",
+  "outlook.com",
+  "live.com",
+  "msn.com",
+  "icloud.com",
+  "me.com",
+  "mac.com",
+  "aol.com",
+  "proton.me",
+  "protonmail.com",
+  "pm.me",
+]);
+
 async function fetchReceivedEmail(
   emailId: string,
 ): Promise<ReceivedEmailBody | null> {
@@ -234,17 +265,173 @@ async function insertReplyTriageProposal(
   return id;
 }
 
+async function insertQuoteReplyProposal(
+  sb: SupabaseClient,
+  opts: {
+    organizationId: string;
+    quoteId: string;
+    quoteNumber: number;
+    customerId: string | null;
+    customerName: string;
+    inboundMessageId: string;
+    subject: string;
+    fromEmail: string;
+    bodyText: string;
+  },
+): Promise<string | null> {
+  const fingerprint = `quote.reply_received:${opts.quoteId}:${opts.inboundMessageId}`;
+  const { data: existing } = await sb
+    .from("backoffice_proposals")
+    .select("id")
+    .eq("organization_id", opts.organizationId)
+    .eq("fingerprint", fingerprint)
+    .in("status", ["pending", "confirmed", "rejected"])
+    .maybeSingle();
+  if (existing) return typeof existing.id === "string" ? existing.id : null;
+
+  const id = createEntityId("boprop");
+  const quoteLabel = quoteNumberLabel(opts.quoteNumber);
+  const preview = bodyPreview(opts.bodyText || opts.subject);
+  const title = `Quote reply — ${quoteLabel} (${opts.customerName})`;
+  const summary = preview
+    ? `Customer replied to ${quoteLabel}. ${preview}`
+    : `Customer replied to ${quoteLabel}. Open the quote to read the full message.`;
+  const payload = {
+    title,
+    quoteId: opts.quoteId,
+    quoteNumber: opts.quoteNumber,
+    customerId: opts.customerId,
+    customerName: opts.customerName,
+    inboundMessageId: opts.inboundMessageId,
+    summary,
+    subject: opts.subject,
+    fromEmail: opts.fromEmail,
+    bodyPreview: preview || null,
+  };
+  const { error } = await sb.from("backoffice_proposals").insert({
+    id,
+    organization_id: opts.organizationId,
+    skill: "quote",
+    type: "quote.reply_received",
+    status: "pending",
+    fingerprint,
+    payload,
+    reason: `${summary} Confirm acknowledges only — nothing is sent.`,
+    confidence: 0.9,
+    source: "system",
+    source_flow_event_id: null,
+    entity_type: "quote",
+    entity_id: opts.quoteId,
+    created_at: new Date().toISOString(),
+    decided_at: null,
+    decided_by: null,
+    decision_note: null,
+  });
+  if (error) {
+    if (error.code === "23505") return id;
+    console.error("[inbound] quote reply proposal", error.message);
+    return null;
+  }
+  return id;
+}
+
+async function insertUnroutableProposal(
+  sb: SupabaseClient,
+  opts: {
+    organizationId: string;
+    inboundMessageId: string;
+    customerId: string | null;
+    customerName: string | null;
+    subject: string;
+    fromEmail: string;
+    bodyText: string;
+    reason: "unknown_sender" | "no_open_invoice" | "customer_only" | "ambiguous";
+  },
+): Promise<string | null> {
+  const fingerprint = `inbound.unroutable:${opts.inboundMessageId}`;
+  const { data: existing } = await sb
+    .from("backoffice_proposals")
+    .select("id")
+    .eq("organization_id", opts.organizationId)
+    .eq("fingerprint", fingerprint)
+    .in("status", ["pending", "confirmed", "rejected"])
+    .maybeSingle();
+  if (existing) return typeof existing.id === "string" ? existing.id : null;
+
+  const id = createEntityId("boprop");
+  const preview = bodyPreview(opts.bodyText || opts.subject);
+  const who = opts.fromEmail || "unknown sender";
+  const title =
+    opts.reason === "unknown_sender"
+      ? `Unroutable reply from ${who}`
+      : opts.customerName
+        ? `Customer reply — ${opts.customerName} (no open invoice)`
+        : `Unroutable reply from ${who}`;
+  const summaryParts = [
+    opts.reason === "unknown_sender"
+      ? "Sender is not in your customer list — could not auto-thread."
+      : opts.reason === "no_open_invoice"
+        ? "Matched customer by email, but no open/unpaid invoice to attach."
+        : opts.reason === "customer_only"
+          ? "Matched customer by email; no invoice/quote thread."
+          : "Could not uniquely route this reply.",
+    preview ? preview : null,
+  ].filter(Boolean);
+  const summary = summaryParts.join(" ");
+  const payload = {
+    title,
+    inboundMessageId: opts.inboundMessageId,
+    customerId: opts.customerId,
+    customerName: opts.customerName,
+    summary,
+    subject: opts.subject,
+    fromEmail: opts.fromEmail,
+    bodyPreview: preview || null,
+    reason: opts.reason,
+  };
+  const { error } = await sb.from("backoffice_proposals").insert({
+    id,
+    organization_id: opts.organizationId,
+    skill: "invoice",
+    type: "inbound.unroutable",
+    status: "pending",
+    fingerprint,
+    payload,
+    reason: `${summary} Confirm clears the card — place the reply yourself.`,
+    confidence: 0.7,
+    source: "system",
+    source_flow_event_id: null,
+    entity_type: opts.customerId ? "customer" : null,
+    entity_id: opts.customerId,
+    created_at: new Date().toISOString(),
+    decided_at: null,
+    decided_by: null,
+    decision_note: null,
+  });
+  if (error) {
+    if (error.code === "23505") return id;
+    console.error("[inbound] unroutable proposal", error.message);
+    return null;
+  }
+  return id;
+}
+
 type ResolvedRoute = {
   organizationId: string;
-  entityType: "invoice" | "quote" | "customer";
+  entityType: "invoice" | "quote" | "customer" | null;
   entityId: string | null;
   customerId: string | null;
-  via: "token" | "from_email";
+  via: "token" | "from_email" | "unroutable";
+  unroutableReason?:
+    | "unknown_sender"
+    | "no_open_invoice"
+    | "customer_only"
+    | "ambiguous";
 };
 
 /**
  * When Reply-To token is missing/unknown, try from_email → customer, then the
- * customer's most recent open invoice so the reply still lands on Exception desk.
+ * customer's most recent open/unpaid invoice (never paid — bug #33).
  */
 async function resolveRouteFromSender(
   sb: SupabaseClient,
@@ -290,16 +477,17 @@ async function resolveRouteFromSender(
     .filter(Boolean);
   if (!customerIds.length) return null;
 
-  const { data: invoices } = await sb
+  // Bug #33: prefer open/unpaid; never attach triage to paid (or draft/void).
+  const { data: openInvoices } = await sb
     .from("invoices")
     .select("id, customer_id, status, updated_at")
     .eq("organization_id", organizationId)
     .in("customer_id", customerIds)
-    .neq("status", "void")
+    .in("status", ["sent", "overdue"])
     .order("updated_at", { ascending: false })
     .limit(1);
 
-  const invoice = invoices?.[0];
+  const invoice = openInvoices?.[0];
   if (invoice?.id) {
     return {
       organizationId,
@@ -317,106 +505,83 @@ async function resolveRouteFromSender(
     entityId: customerIds[0]!,
     customerId: customerIds[0]!,
     via: "from_email",
+    unroutableReason: "no_open_invoice",
   };
 }
 
 /**
- * Handle one Resend `email.received` event (after signature verify).
- * Idempotent on provider_message_id.
+ * Bug #12: sender not in customer list — still try to land an Exception card.
+ * Prefer unique work-domain → org match; else single org that uses inbound tokens.
  */
-export async function processInboundReceived(
+async function resolveUnknownSenderOrg(
   sb: SupabaseClient,
-  meta: ReceivedEmailMeta,
-): Promise<{ ok: boolean; inboundId?: string; skipped?: string }> {
-  const emailId = meta.emailId.trim();
-  if (!emailId) return { ok: false, skipped: "missing_email_id" };
-
-  const { data: prior } = await sb
-    .from("inbound_messages")
-    .select("id")
-    .eq("provider", "resend")
-    .eq("provider_message_id", emailId)
-    .maybeSingle();
-  if (prior?.id) {
-    return { ok: true, inboundId: String(prior.id), skipped: "duplicate" };
-  }
-
-  const full = await fetchReceivedEmail(emailId);
-  const toList =
-    (full?.to && full.to.length ? full.to : meta.to)?.map(String) ?? [];
-  const fromRaw = (full?.from || meta.from || "").trim();
-  const { email: fromEmail, name: fromName } = parseFrom(fromRaw);
-  const subject = (full?.subject || meta.subject || "").trim();
-  const bodyText = (full?.text || "").trim();
-  const bodyHtml =
-    typeof full?.html === "string" && full.html.trim() ? full.html : null;
-  const receivedAt =
-    full?.created_at || meta.createdAt || new Date().toISOString();
-
-  const tokenId = findToken(toList);
-  const token = tokenId ? await lookupReplyToken(sb, tokenId) : null;
-
-  let route: ResolvedRoute | null = token?.organizationId
-    ? {
-        organizationId: token.organizationId,
-        entityType: token.entityType,
-        entityId: token.entityId,
-        customerId: token.customerId,
-        via: "token",
+  fromEmail: string,
+): Promise<{ organizationId: string; reason: "unknown_sender" } | null> {
+  const email = fromEmail.trim().toLowerCase();
+  const domain = email.includes("@") ? email.split("@").pop() || "" : "";
+  if (domain && !PUBLIC_EMAIL_DOMAINS.has(domain)) {
+    const { data: domainHits, error } = await sb
+      .from("customers")
+      .select("organization_id, email")
+      .ilike("email", `%@${domain}`)
+      .limit(40);
+    if (error) {
+      console.error("[inbound] domain org lookup", error.message);
+    } else {
+      const orgIds = [
+        ...new Set(
+          (domainHits ?? [])
+            .map((c) =>
+              typeof c.organization_id === "string" ? c.organization_id : "",
+            )
+            .filter(Boolean),
+        ),
+      ];
+      if (orgIds.length === 1) {
+        return { organizationId: orgIds[0]!, reason: "unknown_sender" };
       }
-    : null;
-
-  if (!route) {
-    route = await resolveRouteFromSender(sb, fromEmail);
-  }
-
-  // Unroutable — no token and no unique from_email→customer match.
-  // Without org we cannot satisfy NOT NULL organization_id; skip persist.
-  if (!route?.organizationId) {
-    console.warn("[inbound] no reply token match", { emailId, toList, fromEmail });
-    return { ok: true, skipped: "unroutable" };
-  }
-
-  const inboundId = createEntityId("inb");
-  const baseRow: Record<string, unknown> = {
-    id: inboundId,
-    organization_id: route.organizationId,
-    provider: "resend",
-    provider_message_id: emailId,
-    from_email: fromEmail,
-    from_name: fromName,
-    to_emails: toList,
-    reply_token: tokenId,
-    subject,
-    body_text: bodyText,
-    body_html: bodyHtml,
-    received_at: receivedAt,
-    entity_type: route.entityType,
-    entity_id: route.entityId,
-    customer_id: route.customerId,
-    classification_payload:
-      route.via === "from_email" ? { routedVia: "from_email" } : {},
-    raw_meta: {
-      webhook: meta,
-      fetched: Boolean(full),
-      routedVia: route.via,
-    },
-    created_at: new Date().toISOString(),
-  };
-
-  const { error: insertErr } = await sb.from("inbound_messages").insert(baseRow);
-  if (insertErr) {
-    if (insertErr.code === "23505") {
-      return { ok: true, skipped: "duplicate" };
     }
-    console.error("[inbound] insert message", insertErr.message);
-    return { ok: false, skipped: insertErr.message };
   }
 
-  // #14.2 — invoice replies only when flag on.
-  if (route.entityType !== "invoice" || !route.entityId) {
-    return { ok: true, inboundId };
+  const { data: tokenRows, error: tokenErr } = await sb
+    .from("inbound_reply_tokens")
+    .select("organization_id")
+    .limit(200);
+  if (tokenErr) {
+    console.error("[inbound] token org scan", tokenErr.message);
+    return null;
   }
+  const orgIds = [
+    ...new Set(
+      (tokenRows ?? [])
+        .map((r) =>
+          typeof r.organization_id === "string" ? r.organization_id : "",
+        )
+        .filter(Boolean),
+    ),
+  ];
+  if (orgIds.length === 1) {
+    return { organizationId: orgIds[0]!, reason: "unknown_sender" };
+  }
+  console.warn("[inbound] unknown sender — cannot pick org", {
+    fromEmail: email,
+    inboundOrgCount: orgIds.length,
+  });
+  return null;
+}
+
+async function openInvoiceReplyTriage(
+  sb: SupabaseClient,
+  opts: {
+    route: ResolvedRoute;
+    inboundId: string;
+    subject: string;
+    bodyText: string;
+    fromEmail: string;
+  },
+): Promise<{ proposalId: string | null; skipped?: string }> {
+  const { route, inboundId, subject, bodyText, fromEmail } = opts;
+  if (!route.entityId) return { proposalId: null, skipped: "invoice_missing" };
 
   const flagOn = await isFeatureFlagEnabled(
     sb,
@@ -424,7 +589,7 @@ export async function processInboundReceived(
     route.organizationId,
   );
   if (!flagOn) {
-    return { ok: true, inboundId, skipped: "flag_off" };
+    return { proposalId: null, skipped: "flag_off" };
   }
 
   const { data: invoice, error: invErr } = await sb
@@ -437,7 +602,12 @@ export async function processInboundReceived(
     .maybeSingle();
   if (invErr || !invoice) {
     console.error("[inbound] invoice load", invErr?.message);
-    return { ok: true, inboundId, skipped: "invoice_missing" };
+    return { proposalId: null, skipped: "invoice_missing" };
+  }
+
+  // Defensive: token can still point at a paid invoice; don't triage there.
+  if (route.via === "from_email" && String(invoice.status) === "paid") {
+    return { proposalId: null, skipped: "invoice_paid" };
   }
 
   const { data: customer } = await sb
@@ -546,8 +716,292 @@ export async function processInboundReceived(
     .eq("id", inboundId);
 
   return {
-    ok: true,
-    inboundId,
+    proposalId,
     ...(triage.ok ? {} : { skipped: `triage_${triage.reason}` }),
   };
+}
+
+async function openQuoteReplyCard(
+  sb: SupabaseClient,
+  opts: {
+    route: ResolvedRoute;
+    inboundId: string;
+    subject: string;
+    bodyText: string;
+    fromEmail: string;
+  },
+): Promise<string | null> {
+  const { route, inboundId, subject, bodyText, fromEmail } = opts;
+  if (!route.entityId) return null;
+
+  const { data: quote, error } = await sb
+    .from("quotes")
+    .select("id, number, customer_id")
+    .eq("organization_id", route.organizationId)
+    .eq("id", route.entityId)
+    .maybeSingle();
+  if (error || !quote) {
+    console.error("[inbound] quote load", error?.message);
+    return null;
+  }
+
+  const customerId =
+    typeof quote.customer_id === "string"
+      ? quote.customer_id
+      : route.customerId;
+  let customerName = "Customer";
+  if (customerId) {
+    const { data: customer } = await sb
+      .from("customers")
+      .select("id, first_name, last_name, company_name")
+      .eq("organization_id", route.organizationId)
+      .eq("id", customerId)
+      .maybeSingle();
+    customerName = customerDisplayName(customer);
+  }
+
+  const proposalId = await insertQuoteReplyProposal(sb, {
+    organizationId: route.organizationId,
+    quoteId: String(quote.id),
+    quoteNumber: Number(quote.number) || 0,
+    customerId: customerId ?? null,
+    customerName,
+    inboundMessageId: inboundId,
+    subject,
+    fromEmail,
+    bodyText,
+  });
+
+  await sb
+    .from("inbound_messages")
+    .update({
+      classification: "other",
+      classification_payload: {
+        kind: "quote.reply_received",
+        summary: `Quote reply from ${fromEmail || "customer"}`,
+        subject,
+        bodyPreview: bodyPreview(bodyText || subject),
+      },
+      proposal_id: proposalId,
+      customer_id: customerId ?? route.customerId,
+    })
+    .eq("id", inboundId);
+
+  return proposalId;
+}
+
+async function openUnroutableCard(
+  sb: SupabaseClient,
+  opts: {
+    route: ResolvedRoute;
+    inboundId: string;
+    subject: string;
+    bodyText: string;
+    fromEmail: string;
+  },
+): Promise<string | null> {
+  const { route, inboundId, subject, bodyText, fromEmail } = opts;
+  let customerName: string | null = null;
+  if (route.customerId) {
+    const { data: customer } = await sb
+      .from("customers")
+      .select("id, first_name, last_name, company_name")
+      .eq("organization_id", route.organizationId)
+      .eq("id", route.customerId)
+      .maybeSingle();
+    customerName = customerDisplayName(customer);
+  }
+
+  const reason =
+    route.unroutableReason ??
+    (route.customerId ? "customer_only" : "unknown_sender");
+
+  const proposalId = await insertUnroutableProposal(sb, {
+    organizationId: route.organizationId,
+    inboundMessageId: inboundId,
+    customerId: route.customerId,
+    customerName,
+    subject,
+    fromEmail,
+    bodyText,
+    reason,
+  });
+
+  await sb
+    .from("inbound_messages")
+    .update({
+      classification: "other",
+      classification_payload: {
+        kind: "inbound.unroutable",
+        reason,
+        summary: `Unroutable reply from ${fromEmail || "unknown"}`,
+        subject,
+        bodyPreview: bodyPreview(bodyText || subject),
+        routedVia: route.via,
+      },
+      proposal_id: proposalId,
+    })
+    .eq("id", inboundId);
+
+  return proposalId;
+}
+
+/**
+ * Handle one Resend `email.received` event (after signature verify).
+ * Idempotent on provider_message_id.
+ */
+export async function processInboundReceived(
+  sb: SupabaseClient,
+  meta: ReceivedEmailMeta,
+): Promise<{ ok: boolean; inboundId?: string; skipped?: string }> {
+  const emailId = meta.emailId.trim();
+  if (!emailId) return { ok: false, skipped: "missing_email_id" };
+
+  const { data: prior } = await sb
+    .from("inbound_messages")
+    .select("id")
+    .eq("provider", "resend")
+    .eq("provider_message_id", emailId)
+    .maybeSingle();
+  if (prior?.id) {
+    return { ok: true, inboundId: String(prior.id), skipped: "duplicate" };
+  }
+
+  const full = await fetchReceivedEmail(emailId);
+  const toList =
+    (full?.to && full.to.length ? full.to : meta.to)?.map(String) ?? [];
+  const fromRaw = (full?.from || meta.from || "").trim();
+  const { email: fromEmail, name: fromName } = parseFrom(fromRaw);
+  const subject = (full?.subject || meta.subject || "").trim();
+  const bodyText = (full?.text || "").trim();
+  const bodyHtml =
+    typeof full?.html === "string" && full.html.trim() ? full.html : null;
+  const receivedAt =
+    full?.created_at || meta.createdAt || new Date().toISOString();
+
+  const tokenId = findToken(toList);
+  const token = tokenId ? await lookupReplyToken(sb, tokenId) : null;
+
+  let route: ResolvedRoute | null = token?.organizationId
+    ? {
+        organizationId: token.organizationId,
+        entityType: token.entityType,
+        entityId: token.entityId,
+        customerId: token.customerId,
+        via: "token",
+      }
+    : null;
+
+  if (!route) {
+    route = await resolveRouteFromSender(sb, fromEmail);
+  }
+
+  // Bug #12: still no customer match — try org heuristics so Exception desk sees it.
+  if (!route?.organizationId) {
+    const unknown = await resolveUnknownSenderOrg(sb, fromEmail);
+    if (unknown) {
+      route = {
+        organizationId: unknown.organizationId,
+        entityType: null,
+        entityId: null,
+        customerId: null,
+        via: "unroutable",
+        unroutableReason: unknown.reason,
+      };
+    }
+  }
+
+  if (!route?.organizationId) {
+    console.warn("[inbound] no reply token match", { emailId, toList, fromEmail });
+    return { ok: true, skipped: "unroutable" };
+  }
+
+  const inboundId = createEntityId("inb");
+  const baseRow: Record<string, unknown> = {
+    id: inboundId,
+    organization_id: route.organizationId,
+    provider: "resend",
+    provider_message_id: emailId,
+    from_email: fromEmail,
+    from_name: fromName,
+    to_emails: toList,
+    reply_token: tokenId,
+    subject,
+    body_text: bodyText,
+    body_html: bodyHtml,
+    received_at: receivedAt,
+    entity_type: route.entityType,
+    entity_id: route.entityId,
+    customer_id: route.customerId,
+    classification_payload: {
+      ...(route.via !== "token" ? { routedVia: route.via } : {}),
+      ...(route.unroutableReason
+        ? { unroutableReason: route.unroutableReason }
+        : {}),
+    },
+    raw_meta: {
+      webhook: meta,
+      fetched: Boolean(full),
+      routedVia: route.via,
+      unroutableReason: route.unroutableReason ?? null,
+    },
+    created_at: new Date().toISOString(),
+  };
+
+  const { error: insertErr } = await sb.from("inbound_messages").insert(baseRow);
+  if (insertErr) {
+    if (insertErr.code === "23505") {
+      return { ok: true, skipped: "duplicate" };
+    }
+    console.error("[inbound] insert message", insertErr.message);
+    return { ok: false, skipped: insertErr.message };
+  }
+
+  // Invoice → #14.2 triage Exception.
+  if (route.entityType === "invoice" && route.entityId) {
+    const triage = await openInvoiceReplyTriage(sb, {
+      route,
+      inboundId,
+      subject,
+      bodyText,
+      fromEmail,
+    });
+    if (triage.skipped === "invoice_paid") {
+      // Fall through to unroutable card rather than silent store.
+      route = {
+        ...route,
+        entityType: "customer",
+        entityId: route.customerId,
+        unroutableReason: "no_open_invoice",
+      };
+    } else {
+      return {
+        ok: true,
+        inboundId,
+        ...(triage.skipped ? { skipped: triage.skipped } : {}),
+      };
+    }
+  }
+
+  // Quote → Exception card (bug #19).
+  if (route.entityType === "quote" && route.entityId) {
+    await openQuoteReplyCard(sb, {
+      route,
+      inboundId,
+      subject,
+      bodyText,
+      fromEmail,
+    });
+    return { ok: true, inboundId };
+  }
+
+  // Customer-only / unknown sender → unroutable Exception (bug #12).
+  await openUnroutableCard(sb, {
+    route,
+    inboundId,
+    subject,
+    bodyText,
+    fromEmail,
+  });
+  return { ok: true, inboundId, skipped: route.unroutableReason ?? "unroutable" };
 }

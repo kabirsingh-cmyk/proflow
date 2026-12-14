@@ -6,9 +6,11 @@ import {
   BACKOFFICE_PROPOSAL_TYPE_LABELS,
   confirmAssessmentQuoteProposal,
   confirmEnRouteNotifyProposal,
+  confirmInboundUnroutableProposal,
   confirmInvoiceFollowupProposal,
   confirmInvoiceReadyProposal,
   confirmInvoiceReplyTriageProposal,
+  confirmQuoteReplyReceivedProposal,
   catalogizeNeedsPricing,
   confirmPartsCatalogizeProposal,
   confirmPartsJobPickProposal,
@@ -40,12 +42,14 @@ import {
   type BackofficeProposal,
   type BackofficeProposalType,
   type ConfirmResult,
+  type InboundUnroutablePayload,
   type InvoiceFollowupPayload,
   type InvoiceReplyTriagePayload,
   type PartsCatalogizePayload,
   type PartsTransferPayload,
   type PriceMarginDriftPayload,
   type QuoteLinesProposePayload,
+  type QuoteReplyReceivedPayload,
 } from "@/lib/backoffice";
 import { formatPriceBookMoney } from "@/lib/price-book";
 import {
@@ -114,6 +118,8 @@ const CONFIRMERS: Partial<
   "invoice.ready_propose": confirmInvoiceReadyProposal,
   "invoice.followup_propose": confirmInvoiceFollowupProposal,
   "invoice.reply_triage": confirmInvoiceReplyTriageProposal,
+  "quote.reply_received": confirmQuoteReplyReceivedProposal,
+  "inbound.unroutable": confirmInboundUnroutableProposal,
   "quote.followup_propose": confirmQuoteFollowupProposal,
   "quote.lines_propose": confirmQuoteLinesProposal,
   "quote.from_assessment_propose": confirmAssessmentQuoteProposal,
@@ -143,6 +149,10 @@ const CONFIRM_HINTS: Partial<Record<BackofficeProposalType, string>> = {
     "Apply the proposed next step (pause reminders only when that is the action) — never auto-replies",
   "invoice.underbill_flag":
     "Exception only — open the invoice and fix lines; no auto money write",
+  "quote.reply_received":
+    "Acknowledge the quote reply (notes activity; never auto-replies)",
+  "inbound.unroutable":
+    "Clear the unroutable reply card — place it on the right record yourself",
   "quote.followup_propose": "Email the customer a quote follow-up",
   "quote.lines_propose":
     "Add/update draft quote lines (price-book re-read; never auto-sends)",
@@ -171,6 +181,19 @@ function entityHref(p: BackofficeProposal): string | null {
   }
   if (p.entityType === "quote" && p.entityId) {
     return `/quotes/${p.entityId}`;
+  }
+  if (p.entityType === "customer" && p.entityId) {
+    return `/customers/${p.entityId}`;
+  }
+  if (p.type === "quote.reply_received") {
+    const quoteId = p.payload.quoteId;
+    if (typeof quoteId === "string" && quoteId) return `/quotes/${quoteId}`;
+  }
+  if (p.type === "inbound.unroutable") {
+    const customerId = p.payload.customerId;
+    if (typeof customerId === "string" && customerId) {
+      return `/customers/${customerId}`;
+    }
   }
   if (p.entityType === "inventory_item" && p.entityId) {
     return `/inventory/${p.entityId}`;
@@ -210,6 +233,8 @@ function followupPriority(p: BackofficeProposal): number {
     if (payload.classification === "paid_already") return 100;
     return 50;
   }
+  if (p.type === "quote.reply_received") return 70;
+  if (p.type === "inbound.unroutable") return 85;
   if (p.type !== "invoice.followup_propose") return 0;
   const payload = p.payload as Partial<InvoiceFollowupPayload>;
   if (typeof payload.chasePriority === "number") return payload.chasePriority;
@@ -994,6 +1019,81 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
                             <p className="field-hint">
                               Customer says paid — reminders keep going until
                               you Confirm pause (never automatic).
+                            </p>
+                          ) : null}
+                        </>
+                      );
+                    })()}
+                  </div>
+                ) : null}
+                {p.type === "quote.reply_received" ? (
+                  <div className="exception-reply-triage">
+                    {(() => {
+                      const payload =
+                        p.payload as Partial<QuoteReplyReceivedPayload>;
+                      return (
+                        <>
+                          <p className="field-hint">
+                            From{" "}
+                            <strong>
+                              {typeof payload.fromEmail === "string" &&
+                              payload.fromEmail
+                                ? payload.fromEmail
+                                : "customer"}
+                            </strong>
+                            {typeof payload.subject === "string" &&
+                            payload.subject.trim()
+                              ? ` · ${payload.subject.trim()}`
+                              : null}
+                          </p>
+                          {typeof payload.bodyPreview === "string" &&
+                          payload.bodyPreview.trim() ? (
+                            <p className="exception-desk-reason">
+                              {payload.bodyPreview}
+                            </p>
+                          ) : typeof payload.summary === "string" &&
+                            payload.summary.trim() ? (
+                            <p className="exception-desk-reason">
+                              {payload.summary}
+                            </p>
+                          ) : null}
+                        </>
+                      );
+                    })()}
+                  </div>
+                ) : null}
+                {p.type === "inbound.unroutable" ? (
+                  <div className="exception-reply-triage">
+                    {(() => {
+                      const payload =
+                        p.payload as Partial<InboundUnroutablePayload>;
+                      return (
+                        <>
+                          <p className="field-hint">
+                            From{" "}
+                            <strong>
+                              {typeof payload.fromEmail === "string" &&
+                              payload.fromEmail
+                                ? payload.fromEmail
+                                : "unknown"}
+                            </strong>
+                            {payload.reason
+                              ? ` · ${String(payload.reason).replace(/_/g, " ")}`
+                              : null}
+                            {typeof payload.subject === "string" &&
+                            payload.subject.trim()
+                              ? ` · ${payload.subject.trim()}`
+                              : null}
+                          </p>
+                          {typeof payload.bodyPreview === "string" &&
+                          payload.bodyPreview.trim() ? (
+                            <p className="exception-desk-reason">
+                              {payload.bodyPreview}
+                            </p>
+                          ) : typeof payload.summary === "string" &&
+                            payload.summary.trim() ? (
+                            <p className="exception-desk-reason">
+                              {payload.summary}
                             </p>
                           ) : null}
                         </>

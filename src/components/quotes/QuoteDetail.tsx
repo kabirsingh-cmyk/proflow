@@ -78,6 +78,7 @@ import {
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
+import { InboundRepliesPanel } from "@/components/inbound/InboundRepliesPanel";
 
 export function QuoteDetail({ quoteId }: { quoteId: string }) {
   const router = useRouter();
@@ -1138,6 +1139,12 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
             </div>
           ) : null}
         </section>
+
+        <InboundRepliesPanel
+          entityType="quote"
+          entityId={current.id}
+          customerId={current.customerId}
+        />
       </div>
 
       <PriceBookPicker
