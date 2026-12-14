@@ -80,6 +80,8 @@ export type VisitCharge = {
   label: string;
   amountCents: number;
   kind: "charge" | "discount";
+  /** When set, amount came from the shop price book (voice / book attach). */
+  priceBookItemId: string | null;
 };
 
 /** Work-order lifecycle (same WO across diagnose → parts → return visits). */
@@ -899,6 +901,7 @@ export const DEFAULT_JOBS: Job[] = [
         label: "Dual run capacitor",
         amountCents: 4500,
         kind: "charge",
+        priceBookItemId: null,
       },
     ],
     customerReportNotes: "Split-system diagnostic completed Dec 1.",
@@ -1693,11 +1696,16 @@ function migrateCharges(raw: unknown): VisitCharge[] {
       if (!label) return null;
       const amountCents =
         typeof row.amountCents === "number" ? Math.round(row.amountCents) : 0;
+      const priceBookItemId =
+        typeof row.priceBookItemId === "string" && row.priceBookItemId.trim()
+          ? row.priceBookItemId.trim()
+          : null;
       return {
         id: typeof row.id === "string" ? row.id : `charge-${index}`,
         label,
         amountCents,
         kind: row.kind === "discount" ? "discount" : "charge",
+        priceBookItemId,
       } satisfies VisitCharge;
     })
     .filter((item): item is VisitCharge => Boolean(item));

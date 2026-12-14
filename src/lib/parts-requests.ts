@@ -1561,6 +1561,7 @@ export function ensurePartsDemoSeeds(): void {
           label: "Diagnostic visit",
           amountCents: 9500,
           kind: "charge",
+          priceBookItemId: null,
         },
       ],
       createdAt: "2026-12-05T16:00:00.000Z",

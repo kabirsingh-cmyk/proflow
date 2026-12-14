@@ -6084,6 +6084,30 @@ textarea.field-control {
   box-shadow: var(--shadow-soft);
 }
 
+.voice-wrapup-block {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.voice-wrapup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.voice-wrapup-preview {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
 .visit-complete-head {
   display: flex;
   align-items: center;

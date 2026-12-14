@@ -136,6 +136,90 @@ export async function openAiChat(opts: {
   };
 }
 
+const OPENAI_TRANSCRIBE_URL = "https://api.openai.com/v1/audio/transcriptions";
+
+export type OpenAiTranscribeResult =
+  | {
+      ok: true;
+      text: string;
+      model: string;
+      /** Best-effort duration from the client; OpenAI may not return seconds. */
+      audioSeconds: number | null;
+    }
+  | { ok: false; reason: string; status?: number };
+
+/**
+ * Whisper / gpt-4o-mini-transcribe — multipart audio upload.
+ * Server-only. Prefer calling via the voice wrap-up route.
+ */
+export async function openAiTranscribe(opts: {
+  file: Blob;
+  filename?: string;
+  model?: string;
+  language?: string;
+  timeoutMs?: number;
+  audioSeconds?: number | null;
+}): Promise<OpenAiTranscribeResult> {
+  const key = getOpenAiApiKey();
+  if (!key) {
+    return { ok: false, reason: "openai_key_missing" };
+  }
+  const model =
+    opts.model?.trim() ||
+    process.env.AI_MODEL_VOICE_TRANSCRIBE?.trim() ||
+    "gpt-4o-mini-transcribe";
+  const form = new FormData();
+  const filename = opts.filename?.trim() || "wrapup.webm";
+  form.append("file", opts.file, filename);
+  form.append("model", model);
+  if (opts.language?.trim()) {
+    form.append("language", opts.language.trim());
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(OPENAI_TRANSCRIBE_URL, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}` },
+      body: form,
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 90_000),
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      reason: err instanceof Error ? err.message : "openai_transcribe_failed",
+    };
+  }
+
+  const json = (await res.json().catch(() => null)) as {
+    error?: { message?: string };
+    text?: string;
+  } | null;
+
+  if (!res.ok) {
+    return {
+      ok: false,
+      status: res.status,
+      reason: json?.error?.message || `openai_http_${res.status}`,
+    };
+  }
+
+  const text = typeof json?.text === "string" ? json.text.trim() : "";
+  if (!text) {
+    return { ok: false, reason: "openai_empty_transcript" };
+  }
+
+  return {
+    ok: true,
+    text,
+    model,
+    audioSeconds:
+      typeof opts.audioSeconds === "number" && Number.isFinite(opts.audioSeconds)
+        ? Math.max(0, opts.audioSeconds)
+        : null,
+  };
+}
+
 /** Parse assistant JSON content; null if missing/invalid. */
 export function parseMessageJson(
   message: OpenAiMessage,

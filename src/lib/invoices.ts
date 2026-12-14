@@ -879,6 +879,7 @@ export function buildInvoiceLinesFromJob(
         description: `Discount — ${charge.label}`,
         quantity: 1,
         unitCents: -Math.abs(charge.amountCents),
+        priceBookItemId: charge.priceBookItemId || null,
       });
     } else {
       lines.push({
@@ -886,6 +887,7 @@ export function buildInvoiceLinesFromJob(
         description: charge.label,
         quantity: 1,
         unitCents: Math.abs(charge.amountCents),
+        priceBookItemId: charge.priceBookItemId || null,
       });
     }
   }
