@@ -7,6 +7,8 @@ import {
 } from "@/lib/workspace/store";
 import { VOICE_WRAPUP_MAX_AUDIO_SECONDS } from "@/lib/ai/voice-wrapup-constants";
 import type { VisitCharge } from "@/lib/schedule";
+import { createEntityId } from "@/lib/ids";
+import { parseMoneyInput } from "@/lib/invoices";
 import { formatMoney } from "@/lib/schedule";
 
 export type VoiceWrapUpApply = {
@@ -54,6 +56,10 @@ export function VoiceWrapUpControls({
   const [elapsedSec, setElapsedSec] = useState(0);
   const [transcript, setTranscript] = useState("");
   const [preview, setPreview] = useState<DraftPreview | null>(null);
+  /** Office/tech price for each not-in-book item, by index into unmatched. */
+  const [unmatchedPrices, setUnmatchedPrices] = useState<Record<number, string>>(
+    {},
+  );
   const mediaRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const startedAtRef = useRef<number>(0);
@@ -232,6 +238,7 @@ export function VoiceWrapUpControls({
         aiRunId: json.aiRunId ?? null,
       };
       if (next.transcript) setTranscript(next.transcript);
+      setUnmatchedPrices({});
       setPreview(next);
       onFlash(
         next.charges.length
@@ -247,9 +254,41 @@ export function VoiceWrapUpControls({
 
   function applyPreview() {
     if (!preview) return;
-    onApply(preview);
+    // Items the book can't price never vanish: priced here → custom charge,
+    // left blank → "Not billed" line in private notes for the office.
+    const custom: VisitCharge[] = [];
+    const unbilled: string[] = [];
+    preview.unmatched.forEach((item, index) => {
+      const cents = parseMoneyInput(unmatchedPrices[index] ?? "");
+      if (cents > 0) {
+        custom.push({
+          id: createEntityId("chg"),
+          label: item.label,
+          amountCents: cents,
+          kind: "charge",
+          priceBookItemId: null,
+        });
+      } else {
+        unbilled.push(item.label);
+      }
+    });
+    const baseNotes = preview.visitNotes || existingVisitNotes || "";
+    const visitNotes = unbilled.length
+      ? [baseNotes, `Not billed (not in price book): ${unbilled.join(", ")}`]
+          .filter(Boolean)
+          .join("\n")
+      : preview.visitNotes;
+    onApply({
+      ...preview,
+      visitNotes,
+      charges: [...preview.charges, ...custom],
+    });
     setPreview(null);
-    onFlash("Applied wrap-up to this visit");
+    onFlash(
+      unbilled.length
+        ? `Applied · not billed: ${unbilled.join(", ")} (noted in private notes)`
+        : "Applied wrap-up to this visit",
+    );
   }
 
   const busy = disabled || pending || recording;
@@ -348,10 +387,33 @@ export function VoiceWrapUpControls({
             <p className="field-hint">No book-priced charges in this draft.</p>
           )}
           {preview.unmatched.length ? (
-            <p className="field-hint">
-              Not in book:{" "}
-              {preview.unmatched.map((u) => u.label).join(", ")}
-            </p>
+            <div className="voice-wrapup-unmatched">
+              <p className="field-hint">
+                Not in your price book — add a price to bill it, or leave
+                blank and it&apos;s noted as not billed:
+              </p>
+              {preview.unmatched.map((item, index) => (
+                <label
+                  key={`${item.label}-${index}`}
+                  className="field"
+                  style={{ marginTop: "0.25rem" }}
+                >
+                  <span className="field-label">{item.label} ($)</span>
+                  <input
+                    className="field-control"
+                    inputMode="decimal"
+                    placeholder="Not billed"
+                    value={unmatchedPrices[index] ?? ""}
+                    onChange={(event) =>
+                      setUnmatchedPrices((prev) => ({
+                        ...prev,
+                        [index]: event.target.value,
+                      }))
+                    }
+                  />
+                </label>
+              ))}
+            </div>
           ) : null}
           <div className="voice-wrapup-actions" style={{ marginTop: "0.5rem" }}>
             <button
