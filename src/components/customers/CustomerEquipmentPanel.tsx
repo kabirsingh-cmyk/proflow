@@ -96,7 +96,8 @@ export function CustomerEquipmentPanel({
             <span className="count-pill">{rows.length}</span>
           </h2>
           <p>
-            Units at this customer&apos;s sites — plate photo fill comes later.
+            Units at this customer&apos;s sites — snap a data plate to propose
+            fields, then confirm.
           </p>
         </div>
         <button type="button" className="btn btn-primary" onClick={openCreate}>

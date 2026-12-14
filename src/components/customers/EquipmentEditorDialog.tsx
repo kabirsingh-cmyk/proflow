@@ -1,6 +1,8 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState, useSyncExternalStore } from "react";
+import { recordAiOutcome } from "@/lib/ai/outcome-client";
+import type { DataPlateProposal } from "@/lib/ai/data-plate-types";
 import {
   EQUIPMENT_KINDS,
   emptyEquipmentDraft,
@@ -9,6 +11,10 @@ import {
   type UpsertEquipmentInput,
 } from "@/lib/equipment";
 import { siteTitle, type Site } from "@/lib/customers";
+import {
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 type Props = {
   open: boolean;
@@ -20,6 +26,22 @@ type Props = {
   onClose: () => void;
   onSave: (input: UpsertEquipmentInput) => void;
   onArchive?: () => void;
+};
+
+type PlateApiOk = {
+  ok: true;
+  proposal: DataPlateProposal;
+  aiRunId: string | null;
+  model?: string;
+  sourcePhotoPath: string | null;
+};
+
+type PlateApiErr = {
+  ok: false;
+  error?: string;
+  reason?: string;
+  aiRunId?: string | null;
+  sourcePhotoPath?: string | null;
 };
 
 export function EquipmentEditorDialog({
@@ -34,6 +56,14 @@ export function EquipmentEditorDialog({
   onArchive,
 }: Props) {
   // Parent remounts via key when open/id changes — no effect reset needed.
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getWorkspaceState,
+  );
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const savedPlateRef = useRef(false);
+
   const [draft, setDraft] = useState<UpsertEquipmentInput>(() =>
     initial
       ? fromEquipment(initial)
@@ -50,11 +80,104 @@ export function EquipmentEditorDialog({
     () => initial?.attributes.voltage ?? "",
   );
   const [error, setError] = useState<string | null>(null);
+  const [plateBusy, setPlateBusy] = useState(false);
+  const [plateHint, setPlateHint] = useState<string | null>(null);
+  const [platePreview, setPlatePreview] = useState<string | null>(null);
+  const [proposed, setProposed] = useState<DataPlateProposal | null>(null);
+  const [plateAiRunId, setPlateAiRunId] = useState<string | null>(
+    () => initial?.aiRunId ?? null,
+  );
+  const [platePhotoPath, setPlatePhotoPath] = useState<string | null>(
+    () => initial?.sourcePhotoPath ?? null,
+  );
+  const [fromPlate, setFromPlate] = useState(
+    () => initial?.source === "plate_photo",
+  );
 
   if (!open) return null;
 
   function patch(partial: Partial<UpsertEquipmentInput>) {
     setDraft((current) => ({ ...current, ...partial }));
+  }
+
+  function handleClose() {
+    if (proposed && plateAiRunId && !savedPlateRef.current) {
+      recordAiOutcome({
+        aiRunId: plateAiRunId,
+        outcome: "discarded",
+        reasonCode: "data_plate_close",
+        original: proposed,
+      });
+    }
+    onClose();
+  }
+
+  async function runPlateRead(file: File) {
+    if (!workspace.orgId) {
+      setError("Sign in to a workspace to read a data plate");
+      return;
+    }
+    setPlateBusy(true);
+    setError(null);
+    setPlateHint(null);
+    if (platePreview) URL.revokeObjectURL(platePreview);
+    setPlatePreview(URL.createObjectURL(file));
+
+    try {
+      const form = new FormData();
+      form.set("organizationId", workspace.orgId);
+      form.set("customerId", customerId);
+      if (draft.id || initial?.id) {
+        form.set("equipmentId", (draft.id || initial?.id)!);
+      }
+      form.set("photo", file);
+
+      const res = await fetch("/api/ai/data-plate", {
+        method: "POST",
+        body: form,
+      });
+      const data = (await res.json()) as PlateApiOk | PlateApiErr;
+      if (!res.ok || !data.ok) {
+        const err = data as PlateApiErr;
+        if (err.aiRunId) setPlateAiRunId(err.aiRunId);
+        if (err.sourcePhotoPath) setPlatePhotoPath(err.sourcePhotoPath);
+        throw new Error(err.error || err.reason || `Plate read failed (${res.status})`);
+      }
+      setPlateAiRunId(data.aiRunId);
+      setProposed(data.proposal);
+      setFromPlate(true);
+      setPlatePhotoPath(data.sourcePhotoPath);
+      setCapacity(data.proposal.attributes.capacity ?? "");
+      setFuel(data.proposal.attributes.fuel ?? "");
+      setRefrigerant(data.proposal.attributes.refrigerant ?? "");
+      setVoltage(data.proposal.attributes.voltage ?? "");
+      setDraft((current) => ({
+        ...current,
+        kind: data.proposal.kind,
+        manufacturer: data.proposal.manufacturer,
+        model: data.proposal.model,
+        serial: data.proposal.serial,
+        manufacturedOn: data.proposal.manufacturedOn,
+        locationNote:
+          data.proposal.locationNote || current.locationNote || "",
+        attributes: {
+          ...(current.attributes || {}),
+          ...data.proposal.attributes,
+        },
+        source: "plate_photo",
+        sourcePhotoPath: data.sourcePhotoPath,
+        aiRunId: data.aiRunId,
+      }));
+      setPlateHint(
+        data.proposal.notes
+          ? `Proposed from plate — ${data.proposal.notes}. Edit anything wrong before saving.`
+          : "Proposed from plate — edit anything wrong before saving. Manufacture date is only filled when printed (never from serial).",
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Plate read failed");
+    } finally {
+      setPlateBusy(false);
+    }
   }
 
   function submit(event: FormEvent) {
@@ -65,7 +188,14 @@ export function EquipmentEditorDialog({
       setError("Add a manufacturer or model so crews can tell units apart.");
       return;
     }
-    onSave({
+
+    const verifiedBy =
+      fromPlate
+        ? workspace.userEmail || workspace.userId || "verified"
+        : draft.verifiedBy ?? null;
+    const verifiedAt = fromPlate ? new Date().toISOString() : draft.verifiedAt ?? null;
+
+    const finalInput: UpsertEquipmentInput = {
       ...draft,
       customerId,
       manufacturer,
@@ -81,12 +211,54 @@ export function EquipmentEditorDialog({
         refrigerant: refrigerant.trim() || undefined,
         voltage: voltage.trim() || undefined,
       },
-      source: draft.source || "manual",
-    });
+      source: fromPlate ? "plate_photo" : draft.source || "manual",
+      sourcePhotoPath: fromPlate
+        ? platePhotoPath
+        : draft.sourcePhotoPath ?? null,
+      aiRunId: fromPlate ? plateAiRunId : draft.aiRunId ?? null,
+      verifiedBy,
+      verifiedAt,
+    };
+
+    if (fromPlate && plateAiRunId && proposed) {
+      const edited =
+        proposed.manufacturer !== manufacturer ||
+        proposed.model !== model ||
+        proposed.serial !== (finalInput.serial || "") ||
+        (proposed.manufacturedOn || null) !== (finalInput.manufacturedOn || null) ||
+        (proposed.attributes.capacity || "") !== (capacity.trim() || "") ||
+        (proposed.attributes.fuel || "") !== (fuel.trim() || "") ||
+        (proposed.attributes.refrigerant || "") !== (refrigerant.trim() || "") ||
+        (proposed.attributes.voltage || "") !== (voltage.trim() || "") ||
+        proposed.kind !== (finalInput.kind || "other");
+      savedPlateRef.current = true;
+      recordAiOutcome({
+        aiRunId: plateAiRunId,
+        outcome: edited ? "edited" : "accepted",
+        reasonCode: "data_plate_save",
+        original: proposed,
+        final: {
+          manufacturer: finalInput.manufacturer,
+          model: finalInput.model,
+          serial: finalInput.serial,
+          kind: finalInput.kind,
+          manufacturedOn: finalInput.manufacturedOn,
+          attributes: finalInput.attributes,
+        },
+      });
+    }
+
+    onSave(finalInput);
   }
 
   return (
-    <div className="modal-backdrop" role="presentation" onClick={onClose}>
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      onClick={() => {
+        if (!plateBusy) handleClose();
+      }}
+    >
       <div
         className="modal-sheet equipment-editor-sheet"
         role="dialog"
@@ -103,12 +275,57 @@ export function EquipmentEditorDialog({
               {mode === "create" ? "Add equipment" : "Update unit"}
             </h2>
             <p className="field-hint">
-              Manual registry for now — plate photo fill lands with AI #2.
+              Snap the data plate to propose make / model / serial — confirm
+              before save.
             </p>
           </div>
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={handleClose}
+            disabled={plateBusy}
+          >
             Close
           </button>
+        </div>
+
+        <div className="equipment-plate-block">
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+            capture="environment"
+            className="sr-only"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) void runPlateRead(file);
+              event.target.value = "";
+            }}
+          />
+          <div className="equipment-plate-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={plateBusy}
+              onClick={() => fileRef.current?.click()}
+            >
+              {plateBusy ? "Reading plate…" : "Read data plate"}
+            </button>
+            {fromPlate ? (
+              <span className="status-pill">From plate photo</span>
+            ) : (
+              <span className="field-hint">JPG / PNG / WebP</span>
+            )}
+          </div>
+          {platePreview ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={platePreview}
+              alt="Data plate preview"
+              className="equipment-plate-preview"
+            />
+          ) : null}
+          {plateHint ? <p className="field-hint">{plateHint}</p> : null}
         </div>
 
         <form className="equipment-editor-form" onSubmit={submit}>
@@ -206,6 +423,9 @@ export function EquipmentEditorDialog({
                   })
                 }
               />
+              <span className="field-hint">
+                Only when printed on the plate — AI never guesses from serial.
+              </span>
             </label>
 
             <label className="field">
@@ -271,6 +491,7 @@ export function EquipmentEditorDialog({
                 type="button"
                 className="btn btn-ghost"
                 onClick={onArchive}
+                disabled={plateBusy}
               >
                 Archive
               </button>
@@ -278,11 +499,26 @@ export function EquipmentEditorDialog({
               <span />
             )}
             <div className="hero-actions">
-              <button type="button" className="btn btn-ghost" onClick={onClose}>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={handleClose}
+                disabled={plateBusy}
+              >
                 Cancel
               </button>
-              <button type="submit" className="btn btn-primary">
-                {mode === "create" ? "Add equipment" : "Save"}
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={plateBusy}
+              >
+                {fromPlate
+                  ? mode === "create"
+                    ? "Confirm & add"
+                    : "Confirm & save"
+                  : mode === "create"
+                    ? "Add equipment"
+                    : "Save"}
               </button>
             </div>
           </div>
