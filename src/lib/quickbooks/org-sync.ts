@@ -1,11 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { QuickBooksAuthError } from "@/lib/quickbooks/api";
 import { orgIdKey } from "@/lib/quickbooks/connection";
+import { pushPendingPayments } from "@/lib/quickbooks/payment-push";
 import { pushPendingInvoices } from "@/lib/quickbooks/push";
 import { runQuickBooksSync } from "@/lib/quickbooks/run-sync";
 
 /**
- * One org's server-side QuickBooks sync (push waiting invoices, then pull),
+ * One org's server-side QuickBooks sync (push waiting invoices, then
+ * waiting payments, then pull),
  * one at a time per org. Called by the 15-minute cron and by QuickBooks
  * webhooks, which can arrive in bursts.
  *
@@ -47,6 +49,9 @@ export async function syncOrgQuickBooks(sb: SupabaseClient, orgId: string): Prom
   let rounds = 0;
   let pushed = 0;
   let failed = 0;
+  let paymentsPushed = 0;
+  let paymentsFailed = 0;
+  let paymentsDeleted = 0;
   let imported: unknown = null;
   try {
     for (;;) {
@@ -57,6 +62,13 @@ export async function syncOrgQuickBooks(sb: SupabaseClient, orgId: string): Prom
       const pushes = await pushPendingInvoices(sb, orgId);
       pushed += pushes.pushed;
       failed += pushes.failed;
+      // Then payments recorded or changed in JobsFlow, once their invoice is
+      // there. Inside the lock and before the pull, so the pull never sees a
+      // payment half-pushed (and imports it a second time).
+      const payments = await pushPendingPayments(sb, orgId);
+      paymentsPushed += payments.pushed;
+      paymentsFailed += payments.failed;
+      paymentsDeleted += payments.deleted;
       const run = await runQuickBooksSync({
         kind: "org",
         orgId,
@@ -81,7 +93,15 @@ export async function syncOrgQuickBooks(sb: SupabaseClient, orgId: string): Prom
       }
       if (rounds >= MAX_ROUNDS) break;
     }
-    return { orgId, ok: true, ms: Date.now() - started, rounds, pushes: { pushed, failed }, imported };
+    return {
+      orgId,
+      ok: true,
+      ms: Date.now() - started,
+      rounds,
+      pushes: { pushed, failed },
+      payments: { pushed: paymentsPushed, failed: paymentsFailed, deleted: paymentsDeleted },
+      imported,
+    };
   } catch (err) {
     return {
       orgId,

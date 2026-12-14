@@ -681,6 +681,14 @@ export function paymentFromRow(row: Row): InvoicePayment {
     receivedOn: dateStr(row.received_on) ?? "",
     reference: str(row.reference),
     source: row.source === "quickbooks" ? "quickbooks" : "jobsflow",
+    qboPushState:
+      row.qbo_push_state === "pending" ||
+      row.qbo_push_state === "pushing" ||
+      row.qbo_push_state === "synced" ||
+      row.qbo_push_state === "failed"
+        ? row.qbo_push_state
+        : null,
+    qboPushError: typeof row.qbo_push_error === "string" && row.qbo_push_error ? row.qbo_push_error : null,
     createdAt: str(row.created_at),
     updatedAt: str(row.updated_at),
   };
