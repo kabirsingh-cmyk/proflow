@@ -70,6 +70,12 @@ export type Invoice = {
   lineItems: InvoiceLineItem[];
   /** Tax rate in basis points (875 = 8.75%). */
   taxRateBps: number;
+  /**
+   * QuickBooks-imported invoices only: QuickBooks' own tax in cents, used in
+   * place of rate × subtotal (QuickBooks can tax some lines and not others,
+   * which no single rate reproduces). Null/absent = tax from the rate.
+   */
+  taxCents?: number | null;
   notes: string;
   memo: string;
   /** Last office send channel (email live Resend; sms stub until Twilio). */
@@ -171,15 +177,18 @@ export function invoiceSubtotalCents(invoice: Pick<Invoice, "lineItems">): numbe
 }
 
 export function invoiceTaxCents(
-  invoice: Pick<Invoice, "lineItems" | "taxRateBps">,
+  invoice: Pick<Invoice, "lineItems" | "taxRateBps" | "taxCents">,
 ): number {
+  if (typeof invoice.taxCents === "number" && Number.isFinite(invoice.taxCents)) {
+    return invoice.taxCents;
+  }
   const subtotal = invoiceSubtotalCents(invoice);
   const bps = Number.isFinite(invoice.taxRateBps) ? invoice.taxRateBps : 0;
   return Math.round((subtotal * bps) / 10000);
 }
 
 export function invoiceTotalCents(
-  invoice: Pick<Invoice, "lineItems" | "taxRateBps">,
+  invoice: Pick<Invoice, "lineItems" | "taxRateBps" | "taxCents">,
 ): number {
   return invoiceSubtotalCents(invoice) + invoiceTaxCents(invoice);
 }
