@@ -251,7 +251,10 @@ function mapLines(raw: QbInvoice): InvoiceLineItem[] {
   return mapped;
 }
 
-/** Effective rate that reproduces QBO's tax on our subtotal (to the cent where bps allows). */
+/**
+ * Rate shown for QBO's tax. Only a label: QBO can tax some lines and not
+ * others, so the invoice carries QBO's own tax in `taxCents`.
+ */
 function mapTaxRateBps(raw: QbInvoice, lines: InvoiceLineItem[]): number {
   const tax = moneyToCents(raw.TxnTaxDetail?.TotalTax);
   const subtotal = lines.reduce(
@@ -290,6 +293,7 @@ export function mapQbInvoice(raw: QbInvoice): Invoice | null {
     dueDate,
     lineItems,
     taxRateBps: mapTaxRateBps(raw, lineItems),
+    taxCents: moneyToCents(raw.TxnTaxDetail?.TotalTax),
     notes: raw.PrivateNote || "",
     memo: raw.CustomerMemo?.value || "",
     sentVia: status === "draft" ? null : "email",
@@ -348,6 +352,7 @@ type QbPaymentLine = {
 type QbPayment = {
   Id?: string;
   TxnDate?: string;
+  TotalAmt?: number;
   PaymentRefNum?: string;
   PrivateNote?: string;
   PaymentMethodRef?: { value?: string; name?: string };
@@ -397,9 +402,23 @@ export function mapQbPayments(
     Boolean(payment.CreditCardPayment),
   );
 
+  // A credit memo applied to an invoice comes as a Payment whose lines link
+  // the invoice and the CreditMemo; with nothing else received, its TotalAmt
+  // is 0. Say so in the reference, so a credit doesn't read as money in.
+  const lines = payment.Line ?? [];
+  const credit = lines.some((line) =>
+    (line.LinkedTxn ?? []).some((txn) => txn.TxnType === "CreditMemo"),
+  );
+  const ref = payment.PaymentRefNum?.trim() ?? "";
+  const reference = !credit
+    ? ref
+    : moneyToCents(payment.TotalAmt) > 0
+      ? [ref, "part credit memo"].filter(Boolean).join(" · ")
+      : "Credit memo";
+
   // Sum per invoice: a payment can carry more than one line for an invoice.
   const byInvoice = new Map<string, number>();
-  for (const line of payment.Line ?? []) {
+  for (const line of lines) {
     const cents = moneyToCents(line.Amount);
     for (const txn of line.LinkedTxn ?? []) {
       if (txn.TxnType !== "Invoice" || !txn.TxnId) continue;
@@ -415,7 +434,7 @@ export function mapQbPayments(
       method,
       amountCents: cents,
       receivedOn,
-      reference: payment.PaymentRefNum?.trim() ?? "",
+      reference,
       qboPaymentId: qbId,
       jobsflowPaymentId: jobsflowPaymentIdFromNote(payment.PrivateNote),
     }));

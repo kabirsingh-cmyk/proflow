@@ -67,6 +67,7 @@ const INVOICE_FIELDS = [
   "due_date",
   "line_items",
   "tax_rate_bps",
+  "tax_cents",
   "memo",
   "paid_at",
 ] as const;

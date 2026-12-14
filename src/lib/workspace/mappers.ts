@@ -633,6 +633,7 @@ export function invoiceFromRow(row: Row): Invoice {
       ? (row.line_items as Invoice["lineItems"])
       : [],
     taxRateBps: num(row.tax_rate_bps, 875),
+    taxCents: typeof row.tax_cents === "number" ? row.tax_cents : null,
     notes: str(row.notes),
     memo: str(row.memo),
     sentVia:
@@ -707,6 +708,7 @@ export function invoiceToRow(invoice: Invoice, organizationId: string): Row {
     due_date: invoice.dueDate,
     line_items: invoice.lineItems,
     tax_rate_bps: invoice.taxRateBps,
+    tax_cents: invoice.taxCents ?? null,
     notes: invoice.notes,
     memo: invoice.memo,
     sent_via: invoice.sentVia,
