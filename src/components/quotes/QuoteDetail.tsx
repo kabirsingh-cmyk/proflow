@@ -44,10 +44,12 @@ import {
   moneyInputValue,
   parseMoneyInput,
   parseTaxPercentInput,
+  quoteHasTiers,
   quoteOptionalServices,
   quoteSubtotalCents,
   quoteTaxCents,
   quoteTotalCents,
+  QUOTE_TIER_LABELS,
   serviceSubtotalCents,
   statusLabel,
   getQuotesSnapshot,
@@ -67,7 +69,17 @@ import {
   subscribeNotifySentLog,
 } from "@/lib/notify/sent-log";
 import { onPartsQuoteAccepted } from "@/lib/parts-requests";
+import {
+  activePriceBookItems,
+  getPriceBookSnapshot,
+  getServerPriceBookSnapshot,
+  subscribePriceBook,
+} from "@/lib/price-book";
 import { getSettingsSnapshot } from "@/lib/settings";
+import {
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 export function QuoteDetail({ quoteId }: { quoteId: string }) {
   const router = useRouter();
@@ -117,6 +129,17 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
     getNotifySentLog,
     getServerNotifySentLog,
   );
+  const priceBookState = useSyncExternalStore(
+    subscribePriceBook,
+    getPriceBookSnapshot,
+    getServerPriceBookSnapshot,
+  );
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getWorkspaceState,
+  );
+  const [gbbPending, setGbbPending] = useState(false);
 
   function moneyField(
     key: string,
@@ -227,6 +250,53 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
         "Added service",
       ),
     );
+  }
+
+  function draftGbbOptions() {
+    if (!workspace.orgId) {
+      flash("Sign in to a workspace to draft Good / Better / Best");
+      return;
+    }
+    const book = activePriceBookItems(priceBookState);
+    if (!book.length) {
+      flash("Add price book items before drafting tiers");
+      return;
+    }
+    setGbbPending(true);
+    startTransition(() => {
+      void fetch("/api/ai/quote-gbb", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          organizationId: workspace.orgId,
+          quote: current,
+          priceBook: book,
+        }),
+      })
+        .then(async (res) => {
+          const json = (await res.json().catch(() => null)) as {
+            ok?: boolean;
+            error?: string;
+            services?: QuoteService[];
+            unmatched?: Array<{ tier: string; label: string }>;
+          } | null;
+          if (!res.ok || !json?.ok || !json.services) {
+            flash(json?.error || "Could not draft tiers");
+            return;
+          }
+          const next = appendActivity(
+            { ...current, services: json.services },
+            "Drafted Good / Better / Best options",
+          );
+          upsertQuote(next);
+          const unmatched = json.unmatched?.length
+            ? ` · ${json.unmatched.length} not in price book`
+            : "";
+          flash(`Good / Better / Best drafted${unmatched}`);
+        })
+        .catch(() => flash("Could not draft tiers"))
+        .finally(() => setGbbPending(false));
+    });
   }
 
   function addFromPriceBook(item: {
@@ -382,6 +452,25 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
           </p>
         </div>
         <div className="hero-actions quote-hero-actions">
+          {!locked ? (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={isPending || gbbPending || !workspace.orgId}
+              title={
+                workspace.orgId
+                  ? "Draft Good / Better / Best from your price book"
+                  : "Sign in to a workspace to draft tiers"
+              }
+              onClick={draftGbbOptions}
+            >
+              {gbbPending
+                ? "Drafting options…"
+                : quoteHasTiers(current)
+                  ? "Re-draft Good / Better / Best"
+                  : "Draft Good / Better / Best"}
+            </button>
+          ) : null}
           {customer ? (
             <Link
               href={`/portal/quotes/${current.id}?as=${customer.id}`}
@@ -685,11 +774,16 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
               {current.services.map((service, index) => (
                 <div
                   key={service.id}
-                  className={`quote-line-row${service.optional ? " is-optional" : ""}`}
+                  className={`quote-line-row${service.optional ? " is-optional" : ""}${service.tier ? ` is-tier-${service.tier}` : ""}`}
                 >
                   <label className="field quote-line-name">
                     <span className="field-label">
                       {index === 0 ? "Service" : "\u00a0"}
+                      {service.tier ? (
+                        <span className={`quote-tier-chip tier-${service.tier}`}>
+                          {QUOTE_TIER_LABELS[service.tier]}
+                        </span>
+                      ) : null}
                       {service.optional ? (
                         <span className="quote-optional-chip">Optional</span>
                       ) : null}

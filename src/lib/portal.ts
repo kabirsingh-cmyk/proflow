@@ -14,12 +14,15 @@ import {
 } from "@/lib/invoices";
 import {
   applyOptionalSelections,
+  applyTierSelection,
   effectiveStatus as quoteEffectiveStatus,
   getQuotesSnapshot,
   markQuoteAccepted,
   markQuoteDeclined,
+  quoteHasTiers,
   upsertQuote,
   type Quote,
+  type QuoteTier,
 } from "@/lib/quotes";
 import {
   getJob,
@@ -258,16 +261,23 @@ export function paymentMethodLabel(method: PaymentMethod | null): string {
 export async function portalRespondToQuote(
   quote: Quote,
   accept: boolean,
-  opts?: { selectedOptionalIds?: ReadonlySet<string> },
+  opts?: {
+    selectedOptionalIds?: ReadonlySet<string>;
+    selectedTier?: QuoteTier;
+  },
 ): Promise<Quote> {
+  let working = quote;
+  if (accept && opts?.selectedTier && quoteHasTiers(quote)) {
+    working = applyTierSelection(quote, opts.selectedTier);
+  }
   const selected =
     opts?.selectedOptionalIds ??
     new Set(
-      quote.services.filter((s) => s.optional).map((s) => s.id),
+      working.services.filter((s) => s.optional).map((s) => s.id),
     );
   const withSelections = accept
-    ? applyOptionalSelections(quote, selected)
-    : quote;
+    ? applyOptionalSelections(working, selected)
+    : working;
 
   const workspace = getWorkspaceState();
   if (

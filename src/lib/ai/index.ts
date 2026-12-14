@@ -24,3 +24,8 @@ export {
   type AiOutcomeKind,
   type AiRunStatus,
 } from "@/lib/ai/runs";
+export {
+  draftQuoteGbb,
+  QUOTE_GBB_PROMPT_VERSION,
+  type GbbDraftResult,
+} from "@/lib/ai/quote-gbb";

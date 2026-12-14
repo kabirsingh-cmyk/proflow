@@ -23,12 +23,18 @@ import {
   effectiveStatus,
   formatQuoteDate,
   formatQuoteNumber,
+  quoteHasTiers,
   quoteOptionalServices,
   quoteSubtotalCents,
   quoteTaxCents,
+  quoteTierTotalCents,
   quoteTotalCents,
+  QUOTE_TIER_LABELS,
+  QUOTE_TIERS,
   serviceSubtotalCents,
+  servicesForTier,
   statusLabel,
+  type QuoteTier,
 } from "@/lib/quotes";
 
 export function PortalQuoteDetail() {
@@ -50,6 +56,7 @@ export function PortalQuoteDetail() {
   const [selectedOptional, setSelectedOptional] = useState<Set<string>>(
     () => new Set(),
   );
+  const [selectedTier, setSelectedTier] = useState<QuoteTier>("better");
   const selectedKey = optionalIds.join("|");
   const [syncedKey, setSyncedKey] = useState(selectedKey);
   if (selectedKey !== syncedKey) {
@@ -73,13 +80,20 @@ export function PortalQuoteDetail() {
   const status = effectiveStatus(currentQuote);
   const actionable = status === "sent" || status === "expired";
   const next = portalQuoteNextStep(currentQuote, portal.invoices);
+  const hasTiers = quoteHasTiers(currentQuote);
+  const displayQuote = hasTiers
+    ? {
+        ...currentQuote,
+        services: servicesForTier(currentQuote, selectedTier),
+      }
+    : currentQuote;
   const selectionMode = actionable
     ? (selectedOptional as ReadonlySet<string>)
     : ("all" as const);
-  const subtotal = quoteSubtotalCents(currentQuote, selectionMode);
-  const tax = quoteTaxCents(currentQuote, selectionMode);
-  const total = quoteTotalCents(currentQuote, selectionMode);
-  const optionals = quoteOptionalServices(currentQuote);
+  const subtotal = quoteSubtotalCents(displayQuote, selectionMode);
+  const tax = quoteTaxCents(displayQuote, selectionMode);
+  const total = quoteTotalCents(displayQuote, selectionMode);
+  const optionals = quoteOptionalServices(displayQuote);
 
   function toggleOptional(serviceId: string) {
     setSelectedOptional((prev) => {
@@ -94,6 +108,7 @@ export function PortalQuoteDetail() {
     startTransition(() => {
       void portalRespondToQuote(currentQuote, accept, {
         selectedOptionalIds: selectedOptional,
+        selectedTier: hasTiers ? selectedTier : undefined,
       }).then(() => {
         setToast(
           accept
@@ -172,8 +187,38 @@ export function PortalQuoteDetail() {
           </div>
         ) : null}
 
+        {hasTiers && actionable ? (
+          <div className="portal-tier-picker" role="radiogroup" aria-label="Package">
+            <p className="portal-optional-hint">
+              Pick Good, Better, or Best — totals update before you approve.
+            </p>
+            <div className="portal-tier-options">
+              {QUOTE_TIERS.map((tier) => {
+                const tierTotal = quoteTierTotalCents(currentQuote, tier);
+                return (
+                  <label
+                    key={tier}
+                    className={`portal-tier-option${selectedTier === tier ? " is-selected" : ""}`}
+                  >
+                    <input
+                      type="radio"
+                      name="quote-tier"
+                      checked={selectedTier === tier}
+                      onChange={() => setSelectedTier(tier)}
+                    />
+                    <span>
+                      <strong>{QUOTE_TIER_LABELS[tier]}</strong>
+                      <span>{formatMoney(tierTotal)}</span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
         <ul className="portal-lines portal-lines-dense">
-          {currentQuote.services.map((service) => {
+          {displayQuote.services.map((service) => {
             const isOptional = service.optional;
             const included =
               !isOptional || !actionable || selectedOptional.has(service.id);
