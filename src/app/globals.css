@@ -13681,3 +13681,306 @@ a.god-stat:hover {
   margin: 0;
   color: var(--warn);
 }
+
+/* Ask JobsFlow (#15+#17) — chat panel in app shell */
+.ask-jobsflow-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--line));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 72%, white);
+  color: var(--accent-ink);
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: transform 160ms ease, background 160ms ease, box-shadow 160ms ease;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--accent-ink) 8%, transparent);
+}
+
+.ask-jobsflow-trigger:hover,
+.ask-jobsflow-trigger.is-open {
+  background: var(--accent);
+  transform: translateY(-1px);
+}
+
+.ask-jobsflow-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: color-mix(in srgb, var(--ink) 28%, transparent);
+  backdrop-filter: blur(2px);
+  animation: ask-jobsflow-fade 180ms ease;
+}
+
+@keyframes ask-jobsflow-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.ask-jobsflow-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(420px, 100vw);
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(120% 80% at 100% 0%, color-mix(in srgb, var(--accent) 28%, transparent), transparent 55%),
+    radial-gradient(90% 60% at 0% 100%, color-mix(in srgb, var(--teal) 18%, transparent), transparent 50%),
+    linear-gradient(165deg, #f7fbf8 0%, var(--mist) 48%, #e8f1ec 100%);
+  border-left: 1px solid color-mix(in srgb, var(--teal) 22%, var(--line));
+  box-shadow: -18px 0 48px color-mix(in srgb, var(--ink) 16%, transparent);
+  animation: ask-jobsflow-slide 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes ask-jobsflow-slide {
+  from { transform: translateX(18px); opacity: 0.6; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+.ask-jobsflow-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1.1rem 1.15rem 0.85rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--teal) 16%, transparent);
+}
+
+.ask-jobsflow-brand {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 720;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  line-height: 1.15;
+}
+
+.ask-jobsflow-sub {
+  margin: 0.28rem 0 0;
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+  max-width: 16rem;
+  line-height: 1.35;
+}
+
+.ask-jobsflow-scroll {
+  flex: 1;
+  overflow: auto;
+  padding: 1rem 1.1rem;
+}
+
+.ask-jobsflow-empty-lead {
+  margin: 0 0 1rem;
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.ask-jobsflow-starters {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.ask-jobsflow-starter {
+  width: 100%;
+  text-align: left;
+  padding: 0.7rem 0.85rem;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--teal) 18%, var(--line));
+  background: color-mix(in srgb, white 78%, var(--mist));
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 0.88rem;
+  line-height: 1.35;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease, transform 150ms ease;
+}
+
+.ask-jobsflow-starter:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--teal) 45%, var(--line));
+  background: white;
+  transform: translateY(-1px);
+}
+
+.ask-jobsflow-starter:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.ask-jobsflow-thread {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.ask-jobsflow-bubble {
+  max-width: 96%;
+  padding: 0.75rem 0.85rem;
+  border-radius: 16px;
+  animation: ask-jobsflow-bubble-in 200ms ease;
+}
+
+@keyframes ask-jobsflow-bubble-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.ask-jobsflow-bubble.is-user {
+  align-self: flex-end;
+  background: color-mix(in srgb, var(--teal) 88%, var(--ink));
+  color: white;
+  border-bottom-right-radius: 6px;
+}
+
+.ask-jobsflow-bubble.is-assistant {
+  align-self: flex-start;
+  background: color-mix(in srgb, white 86%, var(--mist));
+  border: 1px solid color-mix(in srgb, var(--teal) 14%, transparent);
+  color: var(--ink);
+  border-bottom-left-radius: 6px;
+}
+
+.ask-jobsflow-bubble.is-error {
+  border-color: color-mix(in srgb, var(--warn) 40%, transparent);
+  color: var(--warn);
+}
+
+.ask-jobsflow-bubble.is-thinking .ask-jobsflow-bubble-text {
+  opacity: 0.7;
+  font-style: italic;
+}
+
+.ask-jobsflow-bubble-text {
+  margin: 0;
+  white-space: pre-wrap;
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.ask-jobsflow-tools {
+  list-style: none;
+  margin: 0.65rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.ask-jobsflow-tools li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.5rem;
+  font-size: 0.72rem;
+  color: var(--ink-soft);
+}
+
+.ask-jobsflow-tool-pill {
+  display: inline-flex;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--teal) 14%, white);
+  color: var(--teal);
+  font-weight: 650;
+  font-family: var(--font-body);
+  letter-spacing: 0.02em;
+}
+
+.ask-jobsflow-tool-pill.is-fail {
+  background: color-mix(in srgb, var(--warn) 16%, white);
+  color: var(--warn);
+}
+
+.ask-jobsflow-tool-sum {
+  flex: 1 1 8rem;
+}
+
+.ask-jobsflow-inline-link {
+  color: var(--teal);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ask-jobsflow-proposals,
+.ask-jobsflow-navs {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.65rem;
+}
+
+.ask-jobsflow-proposal-chip {
+  display: block;
+  padding: 0.45rem 0.6rem;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 55%, white);
+  color: var(--accent-ink);
+  font-size: 0.78rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.ask-jobsflow-proposal-chip:hover {
+  background: var(--accent);
+}
+
+.ask-jobsflow-composer {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.55rem;
+  padding: 0.85rem 1.1rem 1.1rem;
+  border-top: 1px solid color-mix(in srgb, var(--teal) 16%, transparent);
+  background: color-mix(in srgb, white 55%, transparent);
+}
+
+.ask-jobsflow-input {
+  resize: none;
+  width: 100%;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--teal) 22%, var(--line));
+  background: white;
+  padding: 0.65rem 0.75rem;
+  font-family: var(--font-body);
+  font-size: 0.92rem;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.ask-jobsflow-input:focus {
+  outline: 2px solid color-mix(in srgb, var(--teal) 35%, transparent);
+  outline-offset: 1px;
+}
+
+.ask-jobsflow-send {
+  align-self: end;
+  background: var(--ink);
+  color: white;
+  border: none;
+  border-radius: 12px;
+  padding: 0.65rem 0.95rem;
+  font-weight: 650;
+}
+
+.ask-jobsflow-send:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+@media (max-width: 520px) {
+  .ask-jobsflow-panel {
+    width: 100vw;
+  }
+}
