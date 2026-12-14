@@ -481,8 +481,10 @@ export type UpsertEquipmentInput = {
   archived?: boolean;
 };
 
-export function upsertEquipment(input: UpsertEquipmentInput): Equipment {
-  const state = readLocal();
+function buildUpsertedEquipment(
+  input: UpsertEquipmentInput,
+  state: EquipmentState,
+): { next: Equipment; equipment: Equipment[]; at: string } {
   const existing = input.id
     ? state.equipment.find((row) => row.id === input.id)
     : undefined;
@@ -540,8 +542,53 @@ export function upsertEquipment(input: UpsertEquipmentInput): Equipment {
     ? state.equipment.map((row) => (row.id === next.id ? next : row))
     : [next, ...state.equipment];
 
+  return { next, equipment, at };
+}
+
+export function upsertEquipment(input: UpsertEquipmentInput): Equipment {
+  const state = readLocal();
+  const { next, equipment, at } = buildUpsertedEquipment(input, state);
   writeLocal({ ...state, equipment, updatedAt: at });
   return next;
+}
+
+/**
+ * Upsert locally, then await Postgres persist. Throws if the server write
+ * cannot run or fails — callers that log ai_outcomes must use this so
+ * accepted/edited are never recorded on a local-only save.
+ */
+export async function upsertEquipmentAndPersist(
+  input: UpsertEquipmentInput,
+): Promise<Equipment> {
+  const previous = readLocal();
+  const { next, equipment, at } = buildUpsertedEquipment(input, previous);
+  writeLocal(
+    { ...previous, equipment, updatedAt: at },
+    { skipRemote: true },
+  );
+
+  const ws = getWorkspaceState();
+  if (!ws.orgId || !isSupabaseConfigured()) {
+    const msg = "Equipment could not sync to the server";
+    lastSyncError = msg;
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event(EQUIPMENT_CHANGE_EVENT));
+    }
+    throw new Error(msg);
+  }
+
+  try {
+    await persistRemote(readLocal(), previous);
+    lastSyncError = null;
+    return next;
+  } catch (err) {
+    lastSyncError =
+      err instanceof Error ? err.message : "Equipment sync failed";
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event(EQUIPMENT_CHANGE_EVENT));
+    }
+    throw err instanceof Error ? err : new Error(lastSyncError);
+  }
 }
 
 export function archiveEquipment(id: string): Equipment | null {

@@ -26,7 +26,8 @@ type Props = {
   initial?: Equipment | null;
   defaultSiteId?: string | null;
   onClose: () => void;
-  onSave: (input: UpsertEquipmentInput) => void;
+  /** May be async; plate confirms must reject if remote/DB persist fails. */
+  onSave: (input: UpsertEquipmentInput) => void | Promise<void>;
   onArchive?: () => void;
 };
 
@@ -267,9 +268,10 @@ export function EquipmentEditorDialog({
         verifiedAt,
       };
 
-      onSave(finalInput);
+      // Await parent persist — plate path must succeed on Postgres before
+      // accepted/edited (#10). Local-only upsert must not log outcomes.
+      await Promise.resolve(onSave(finalInput));
 
-      // Log outcome only after local save accepted (#10) — not on propose.
       if (fromPlate && plateAiRunId && proposed) {
         const edited =
           proposed.manufacturer !== manufacturer ||
@@ -298,6 +300,7 @@ export function EquipmentEditorDialog({
         });
       }
     } catch (err) {
+      // Remote/DB failed: no accepted/edited — Close can still log discarded.
       setError(err instanceof Error ? err.message : "Could not save equipment");
     } finally {
       setSaveBusy(false);
