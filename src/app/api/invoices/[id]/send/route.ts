@@ -13,6 +13,7 @@ import { renderInvoiceSent } from "@/lib/notify/templates";
 import { isOfficeOrAbove, parseMembershipRole } from "@/lib/permissions";
 import { isResendKeyPresent } from "@/lib/resend/env";
 import { sendResendEmail } from "@/lib/resend/send";
+import { replyToForNotify } from "@/lib/inbound/reply-to-for-notify";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
@@ -246,11 +247,20 @@ export async function POST(
     const portalUrl = `${new URL(request.url).origin}/login?next=${encodeURIComponent("/portal")}`;
     const rendered = renderInvoiceSent(invoice, customer, { portalUrl, payUrl, businessName: shop });
     if (isResendKeyPresent()) {
+      // F4: Reply-To irt_…@inbound so customer replies land on the Exception desk.
+      const replyTo = await replyToForNotify({
+        kind: "invoice_sent",
+        entityId: invoice.id,
+        customerId: invoice.customerId || null,
+        organizationId: orgId,
+        sb,
+      });
       const result = await sendResendEmail({
         to,
         subject: rendered.subject,
         text: rendered.body,
         fromDisplayName: shop,
+        replyTo: replyTo ?? undefined,
         tags: [
           { name: "kind", value: "invoice_sent" },
           { name: "channel", value: "email" },
