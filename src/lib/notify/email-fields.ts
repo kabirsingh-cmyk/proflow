@@ -208,6 +208,8 @@ export type QuoteSentFields = {
   quoteNumber: string;
   title: string;
   totalCents: number;
+  /** Good/better/best quote: totalCents is the base package ("from $X"). */
+  totalIsFrom?: boolean;
   depositCents?: number;
   hasOptionals?: boolean;
   customerMessage?: string;
@@ -221,6 +223,8 @@ export type QuoteFollowupFields = {
   quoteNumber: string;
   title: string;
   totalCents: number;
+  /** Good/better/best quote: totalCents is the base package ("from $X"). */
+  totalIsFrom?: boolean;
   sentOn?: string;
   validUntilLapsed?: string;
 };
@@ -445,7 +449,7 @@ function renderQuoteSentEmail(fields: QuoteSentFields): RenderedEmail {
   const first = fields.customerFirstName?.trim() || "there";
   const number = fields.quoteNumber;
   const title = fields.title.trim() || "your project";
-  const total = formatMoney(fields.totalCents);
+  const total = `${fields.totalIsFrom ? "from " : ""}${formatMoney(fields.totalCents)}`;
   const deposit =
     typeof fields.depositCents === "number" && fields.depositCents > 0
       ? ` A deposit of ${formatMoney(fields.depositCents)} is requested to hold the schedule.`
@@ -483,7 +487,7 @@ function renderQuoteFollowupEmail(fields: QuoteFollowupFields): RenderedEmail {
   const first = fields.customerFirstName?.trim() || "there";
   const number = fields.quoteNumber;
   const title = fields.title.trim() || "your project";
-  const total = formatMoney(fields.totalCents);
+  const total = `${fields.totalIsFrom ? "from " : ""}${formatMoney(fields.totalCents)}`;
   const sentOn = fields.sentOn?.trim();
   const lapsed = fields.validUntilLapsed?.trim();
   return {
@@ -726,10 +730,14 @@ function parseQuoteSent(raw: Record<string, unknown>): QuoteSentFields | { error
   if (raw.hasOptionals !== undefined && typeof raw.hasOptionals !== "boolean") {
     return { error: "Invalid hasOptionals" };
   }
+  if (raw.totalIsFrom !== undefined && typeof raw.totalIsFrom !== "boolean") {
+    return { error: "Invalid totalIsFrom" };
+  }
   return {
     quoteNumber,
     title,
     totalCents,
+    totalIsFrom: raw.totalIsFrom === true,
     depositCents,
     hasOptionals: raw.hasOptionals === true,
     customerMessage,
@@ -753,10 +761,14 @@ function parseQuoteFollowup(
     integer: true,
   });
   if (isError(totalCents)) return totalCents;
+  if (raw.totalIsFrom !== undefined && typeof raw.totalIsFrom !== "boolean") {
+    return { error: "Invalid totalIsFrom" };
+  }
   return {
     quoteNumber,
     title,
     totalCents,
+    totalIsFrom: raw.totalIsFrom === true,
     sentOn: asOptionalString(raw.sentOn, MAX.date),
     validUntilLapsed: asOptionalString(raw.validUntilLapsed, MAX.date),
     customerFirstName: asOptionalString(raw.customerFirstName, MAX.name),

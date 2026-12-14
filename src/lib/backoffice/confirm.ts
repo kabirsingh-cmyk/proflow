@@ -30,6 +30,7 @@ import {
 import {
   formatQuoteNumber,
   getQuotesSnapshot,
+  quoteHasTiers,
   quoteTotalCents,
 } from "@/lib/quotes";
 import { getSettingsSnapshot } from "@/lib/settings";
@@ -323,6 +324,7 @@ export function confirmQuoteFollowupProposal(
         quoteNumber: formatQuoteNumber(quote.number),
         title: quote.title.trim() || "your project",
         totalCents: quoteTotalCents(quote, "required"),
+        totalIsFrom: quoteHasTiers(quote),
         sentOn,
         validUntilLapsed,
       };

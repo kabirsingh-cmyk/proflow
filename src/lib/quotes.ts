@@ -291,18 +291,38 @@ export function quoteOptionalServices(
 }
 
 /**
+ * The package a tiered quote is priced at before the customer picks: the
+ * first tier present (Good, unless it was left out). Null when untiered.
+ */
+export function quoteBaseTier(
+  quote: Pick<Quote, "services">,
+): QuoteTier | null {
+  return (
+    QUOTE_TIERS.find((tier) =>
+      quote.services.some((service) => service.tier === tier),
+    ) ?? null
+  );
+}
+
+/**
  * Lines that count toward a total.
  * - `all` (default): every line (office book total / “if all options”)
  * - `required`: base package only
  * - selectedIds: required + checked optionals (portal approve)
+ * A tiered quote counts shared lines + its base tier only (“from $X”), never
+ * every package added together.
  */
 export function quoteActiveServices(
   quote: Pick<Quote, "services">,
   mode: "all" | "required" | ReadonlySet<string> = "all",
 ): QuoteService[] {
-  if (mode === "all") return quote.services;
-  if (mode === "required") return quoteRequiredServices(quote);
-  return quote.services.filter(
+  const baseTier = quoteBaseTier(quote);
+  const services = baseTier
+    ? servicesForTier(quote, baseTier)
+    : quote.services;
+  if (mode === "all") return services;
+  if (mode === "required") return services.filter((service) => !service.optional);
+  return services.filter(
     (service) => !service.optional || mode.has(service.id),
   );
 }

@@ -44,12 +44,15 @@ import {
   moneyInputValue,
   parseMoneyInput,
   parseTaxPercentInput,
+  quoteBaseTier,
   quoteHasTiers,
   quoteOptionalServices,
   quoteSubtotalCents,
   quoteTaxCents,
+  quoteTierTotalCents,
   quoteTotalCents,
   QUOTE_TIER_LABELS,
+  QUOTE_TIERS,
   serviceSubtotalCents,
   statusLabel,
   getQuotesSnapshot,
@@ -60,6 +63,7 @@ import {
   type Quote,
   type QuoteSendChannel,
   type QuoteService,
+  type QuoteTier,
 } from "@/lib/quotes";
 import { deliverQuoteSend } from "@/lib/quote-send";
 import { useNotifyProviderStatus } from "@/lib/notify/status-client";
@@ -181,6 +185,8 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
   const tax = quoteTaxCents(current);
   const total = quoteTotalCents(current);
   const baseTotal = quoteTotalCents(current, "required");
+  // Tiered: totals are the base package ("from"), not every package summed.
+  const baseTier = quoteBaseTier(current);
   const optionalLines = quoteOptionalServices(current);
   const locked = status === "accepted" || status === "void";
   const preferred: QuoteSendChannel =
@@ -263,6 +269,7 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
             error?: string;
             services?: QuoteService[];
             unmatched?: Array<{ tier: string; label: string }>;
+            droppedTiers?: Array<{ tier: QuoteTier; reason: string }>;
           } | null;
           if (!res.ok || !json?.ok || !json.services) {
             flash(json?.error || "Could not draft tiers");
@@ -276,7 +283,12 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
           const unmatched = json.unmatched?.length
             ? ` · ${json.unmatched.length} not in price book`
             : "";
-          flash(`Good / Better / Best drafted${unmatched}`);
+          const dropped = (json.droppedTiers ?? [])
+            .map(
+              (row) => ` · ${QUOTE_TIER_LABELS[row.tier]} left out: ${row.reason}`,
+            )
+            .join("");
+          flash(`Good / Better / Best drafted${unmatched}${dropped}`);
         })
         .catch(() => flash("Could not draft tiers"))
         .finally(() => setGbbPending(false));
@@ -580,9 +592,25 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
       <section className="summary-grid summary-grid-dense quote-summary-strip">
         <div className="panel settings-panel">
           <p className="field-label">
-            {optionalLines.length > 0 ? "Total (all options)" : "Total"}
+            {baseTier
+              ? `Total from (${QUOTE_TIER_LABELS[baseTier]})`
+              : optionalLines.length > 0
+                ? "Total (all options)"
+                : "Total"}
           </p>
           <p className="summary-value">{formatMoney(total)}</p>
+          {baseTier ? (
+            <p className="field-hint quote-strip-hint">
+              {QUOTE_TIERS.filter((tier) =>
+                current.services.some((service) => service.tier === tier),
+              )
+                .map(
+                  (tier) =>
+                    `${QUOTE_TIER_LABELS[tier]} ${formatMoney(quoteTierTotalCents(current, tier))}`,
+                )
+                .join(" · ")}
+            </p>
+          ) : null}
           {optionalLines.length > 0 ? (
             <p className="field-hint quote-strip-hint">
               Base {formatMoney(baseTotal)} · {optionalLines.length} optional
@@ -906,7 +934,7 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
               </div>
             ) : null}
             <div className="invoice-totals-grand">
-              <dt>Total</dt>
+              <dt>{baseTier ? "Total from" : "Total"}</dt>
               <dd>{formatMoney(total)}</dd>
             </div>
           </div>
