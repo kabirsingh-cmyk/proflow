@@ -1500,6 +1500,10 @@ export function JobDetail({ jobId }: Props) {
                 billingType={job.billingType}
                 existingVisitNotes={privateNotes}
                 existingCustomerReportNotes={reportNotes}
+                existingBookItemIds={[
+                  ...(job.priceBookLines || []).map((line) => line.priceBookItemId),
+                  ...(job.charges || []).map((charge) => charge.priceBookItemId || ""),
+                ].filter(Boolean)}
                 disabled={isDone}
                 onFlash={flash}
                 onApply={(draft) => {
