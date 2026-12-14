@@ -25,6 +25,8 @@ const FEATURE_DEFAULT_MODELS: Record<string, string> = {
   price_book_draft: "gpt-4.1-mini",
   /** #6 receipt-line → item match — mini-class (plan default). */
   receipt_line_match: "gpt-4.1-mini",
+  /** #2 data plate vision — mini-class (plan default). */
+  data_plate: "gpt-4.1-mini",
 };
 
 export function getOpenAiApiKey(): string | undefined {

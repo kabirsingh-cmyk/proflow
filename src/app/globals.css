@@ -13413,13 +13413,38 @@ a.god-stat:hover {
   }
 }
 
-/* F6 equipment registry */
+/* F6 equipment registry + #2 data plate */
 .equipment-editor-sheet {
   max-width: 36rem;
 }
 
 .equipment-form-grid {
   grid-template-columns: 1fr 1fr;
+}
+
+.equipment-plate-block {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0 0 1rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.equipment-plate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-items: center;
+}
+
+.equipment-plate-preview {
+  display: block;
+  width: 100%;
+  max-height: 10rem;
+  object-fit: contain;
+  border-radius: 0.45rem;
+  background: color-mix(in srgb, var(--panel, #111) 92%, transparent);
+  border: 1px solid var(--line);
 }
 
 .equipment-card {
