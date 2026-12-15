@@ -6,6 +6,7 @@ import {
   BACKOFFICE_PROPOSAL_TYPE_LABELS,
   confirmAssessmentQuoteProposal,
   confirmEnRouteNotifyProposal,
+  confirmExpenseCategorizeProposal,
   confirmInboundUnroutableProposal,
   confirmInvoiceFollowupProposal,
   confirmInvoiceReadyProposal,
@@ -32,6 +33,8 @@ import {
   subscribeBackofficeProposals,
   syncAssessmentQuoteProposals,
   syncEnRouteNotifyProposals,
+  syncExpenseCategorizeProposals,
+  syncExpenseJobCostGapProposals,
   syncPartsCatalogizeProposals,
   syncPartsJobPickProposals,
   syncPartsPoHintProposals,
@@ -42,6 +45,8 @@ import {
   type BackofficeProposal,
   type BackofficeProposalType,
   type ConfirmResult,
+  type ExpenseCategorizePayload,
+  type ExpenseJobCostGapPayload,
   type InboundUnroutablePayload,
   type InvoiceFollowupPayload,
   type InvoiceReplyTriagePayload,
@@ -51,6 +56,16 @@ import {
   type QuoteLinesProposePayload,
   type QuoteReplyReceivedPayload,
 } from "@/lib/backoffice";
+import {
+  EXPENSE_CATEGORY_OPTIONS,
+} from "@/lib/backoffice/expense-build";
+import {
+  ensureExpensesHydrated,
+  formatMoney as formatExpenseMoney,
+  getExpensesSnapshot,
+  getServerExpensesSnapshot,
+  subscribeExpenses,
+} from "@/lib/expenses";
 import { formatPriceBookMoney } from "@/lib/price-book";
 import {
   ensureInventoryHydrated,
@@ -130,6 +145,7 @@ const CONFIRMERS: Partial<
   "parts.return_visit_unlock_propose": confirmPartsReturnVisitUnlockProposal,
   "parts.catalogize_propose": confirmPartsCatalogizeProposal,
   "price.margin_drift": confirmPriceMarginDriftProposal,
+  "expense.categorize_propose": confirmExpenseCategorizeProposal,
 };
 
 /** What Confirm does, shown as the button tooltip. */
@@ -164,11 +180,20 @@ const CONFIRM_HINTS: Partial<Record<BackofficeProposalType, string>> = {
     "Email the tech a reminder to submit (does not submit for them)",
   "price.margin_drift":
     "Update the price book unit price to restore target margin (rules; not auto)",
+  "expense.categorize_propose":
+    "Link this expense to the proposed job + category (never voids or QBO-pushes)",
+  "expense.job_cost_gap_flag":
+    "Exception only — review job costs vs billable; no auto money write",
 };
 
 /** Types with a confirm path today; the rest can only be rejected (dismissed). */
 function canConfirm(p: BackofficeProposal): boolean {
-  if (p.type === "invoice.underbill_flag") return false;
+  if (
+    p.type === "invoice.underbill_flag" ||
+    p.type === "expense.job_cost_gap_flag"
+  ) {
+    return false;
+  }
   return p.type === "parts.transfer_propose" || Boolean(CONFIRMERS[p.type]);
 }
 
@@ -200,6 +225,16 @@ function entityHref(p: BackofficeProposal): string | null {
   }
   if (p.entityType === "price_book_item" && p.entityId) {
     return `/price-book/${p.entityId}`;
+  }
+  if (p.entityType === "expense" && p.entityId) {
+    return "/expenses";
+  }
+  if (p.type === "expense.categorize_propose") {
+    return "/expenses";
+  }
+  if (p.type === "expense.job_cost_gap_flag") {
+    const jobId = p.payload.jobId;
+    if (typeof jobId === "string" && jobId) return `/schedule/${jobId}`;
   }
   if (p.type === "price.margin_drift") {
     const bookId = p.payload.priceBookItemId;
@@ -290,12 +325,20 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
     getInvoicesSnapshot,
     getServerInvoicesSnapshot,
   );
+  const expenses = useSyncExternalStore(
+    subscribeExpenses,
+    getExpensesSnapshot,
+    getServerExpensesSnapshot,
+  );
   const [busyId, setBusyId] = useState<string | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
   const [aiModel, setAiModel] = useState<string | null>(null);
   const [chaseEdits, setChaseEdits] = useState<
     Record<string, { subject: string; body: string }>
+  >({});
+  const [expenseEdits, setExpenseEdits] = useState<
+    Record<string, { category: string; jobId: string }>
   >({});
 
   useEffect(() => {
@@ -318,6 +361,10 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
     void syncPartsJobPickProposals({ limit: 6 });
     void syncPartsReturnVisitUnlockProposals({ limit: 6 });
     void syncPartsCatalogizeProposals({ limit: 6 });
+    void ensureExpensesHydrated().then(() => {
+      void syncExpenseCategorizeProposals({ limit: 6 });
+      void syncExpenseJobCostGapProposals({ limit: 6 });
+    });
   }, [workspace.orgId]);
 
   useEffect(() => {
@@ -325,7 +372,13 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
     void syncPartsJobPickProposals({ limit: 6 });
     void syncPartsReturnVisitUnlockProposals({ limit: 6 });
     void syncPartsCatalogizeProposals({ limit: 6 });
+    void syncExpenseJobCostGapProposals({ limit: 6 });
   }, [schedule]);
+
+  useEffect(() => {
+    void syncExpenseCategorizeProposals({ limit: 6 });
+    void syncExpenseJobCostGapProposals({ limit: 6 });
+  }, [expenses]);
 
   useEffect(() => {
     let cancelled = false;
@@ -738,6 +791,49 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
           });
         }
       }
+      if (p.type === "expense.categorize_propose") {
+        const edit = expenseEdits[p.id];
+        const payload = p.payload as Partial<ExpenseCategorizePayload>;
+        const category =
+          edit?.category.trim() ||
+          (typeof payload.proposedCategory === "string"
+            ? payload.proposedCategory
+            : "");
+        const jobId =
+          edit && "jobId" in edit
+            ? edit.jobId.trim() || null
+            : typeof payload.proposedJobId === "string"
+              ? payload.proposedJobId
+              : payload.proposedJobId === null
+                ? null
+                : null;
+        const jobTitle =
+          jobId && schedule.jobs.find((j) => j.id === jobId)?.title
+            ? schedule.jobs.find((j) => j.id === jobId)!.title
+            : typeof payload.proposedJobTitle === "string"
+              ? payload.proposedJobTitle
+              : null;
+        if (edit) {
+          await patchBackofficeProposal(p.id, {
+            payload: {
+              ...p.payload,
+              proposedCategory: category,
+              proposedJobId: jobId,
+              proposedJobTitle: jobTitle,
+            },
+          });
+        }
+        const result = await confirmExpenseCategorizeProposal(p.id, {
+          proposedCategory: category,
+          proposedJobId: jobId,
+        });
+        if (!result.ok) {
+          flash(result.reason);
+          return;
+        }
+        flash(result.message);
+        return;
+      }
       const confirmer = CONFIRMERS[p.type];
       if (!confirmer) {
         flash("Confirm path for this proposal type ships in a later slice.");
@@ -898,7 +994,9 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
         {rows.map((p) => {
           const copy = rowCopy(p);
           const href = entityHref(p);
-          const flagOnly = p.type === "invoice.underbill_flag";
+          const flagOnly =
+            p.type === "invoice.underbill_flag" ||
+            p.type === "expense.job_cost_gap_flag";
           return (
             <li key={p.id} className="exception-desk-row">
               <div className="exception-desk-copy">
@@ -909,9 +1007,136 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
                 <p className="exception-desk-reason">{copy.detail}</p>
                 {flagOnly ? (
                   <p className="field-hint">
-                    Exception only — fix the invoice yourself; Confirm never
-                    writes money for this flag.
+                    {p.type === "expense.job_cost_gap_flag"
+                      ? "Exception only — review job costs vs billable; Confirm never writes money for this flag."
+                      : "Exception only — fix the invoice yourself; Confirm never writes money for this flag."}
                   </p>
+                ) : null}
+                {p.type === "expense.categorize_propose" ? (
+                  <div className="exception-expense-categorize">
+                    {(() => {
+                      const payload =
+                        p.payload as Partial<ExpenseCategorizePayload>;
+                      const edit = expenseEdits[p.id] ?? {
+                        category:
+                          typeof payload.proposedCategory === "string"
+                            ? payload.proposedCategory
+                            : "",
+                        jobId:
+                          typeof payload.proposedJobId === "string"
+                            ? payload.proposedJobId
+                            : "",
+                      };
+                      const jobs = schedule.jobs.filter(
+                        (j) => j.kind === "job" && j.status !== "cancelled",
+                      );
+                      return (
+                        <>
+                          <p className="field-hint">
+                            {typeof payload.vendor === "string"
+                              ? payload.vendor
+                              : "Vendor"}
+                            {typeof payload.totalCents === "number"
+                              ? ` · ${formatExpenseMoney(payload.totalCents, typeof payload.currency === "string" ? payload.currency : "USD")}`
+                              : null}
+                            {typeof payload.matchReason === "string" &&
+                            payload.matchReason
+                              ? ` · ${payload.matchReason}`
+                              : null}
+                          </p>
+                          <label className="field">
+                            <span className="field-label">Category</span>
+                            <select
+                              className="field-control"
+                              value={edit.category}
+                              disabled={busyId === p.id}
+                              onChange={(event) =>
+                                setExpenseEdits((prev) => ({
+                                  ...prev,
+                                  [p.id]: {
+                                    category: event.target.value,
+                                    jobId: edit.jobId,
+                                  },
+                                }))
+                              }
+                            >
+                              <option value="">Select category</option>
+                              {EXPENSE_CATEGORY_OPTIONS.map((opt) => (
+                                <option key={opt} value={opt}>
+                                  {opt}
+                                </option>
+                              ))}
+                              {edit.category &&
+                              !(
+                                EXPENSE_CATEGORY_OPTIONS as readonly string[]
+                              ).includes(edit.category) ? (
+                                <option value={edit.category}>
+                                  {edit.category}
+                                </option>
+                              ) : null}
+                            </select>
+                          </label>
+                          <label className="field">
+                            <span className="field-label">Job</span>
+                            <select
+                              className="field-control"
+                              value={edit.jobId}
+                              disabled={busyId === p.id}
+                              onChange={(event) =>
+                                setExpenseEdits((prev) => ({
+                                  ...prev,
+                                  [p.id]: {
+                                    category: edit.category,
+                                    jobId: event.target.value,
+                                  },
+                                }))
+                              }
+                            >
+                              <option value="">No job</option>
+                              {jobs.map((job) => (
+                                <option key={job.id} value={job.id}>
+                                  {job.title}
+                                  {job.date ? ` · ${job.date}` : ""}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </>
+                      );
+                    })()}
+                  </div>
+                ) : null}
+                {p.type === "expense.job_cost_gap_flag" ? (
+                  <div className="exception-job-cost-gap">
+                    {(() => {
+                      const payload =
+                        p.payload as Partial<ExpenseJobCostGapPayload>;
+                      const gap =
+                        typeof payload.gapCents === "number"
+                          ? payload.gapCents
+                          : 0;
+                      const total =
+                        typeof payload.totalCostCents === "number"
+                          ? payload.totalCostCents
+                          : 0;
+                      const billable =
+                        typeof payload.billableCents === "number"
+                          ? payload.billableCents
+                          : 0;
+                      const expensesCents =
+                        typeof payload.expensesCostCents === "number"
+                          ? payload.expensesCostCents
+                          : 0;
+                      return (
+                        <p className="field-hint">
+                          Costs {formatExpenseMoney(total)} (expenses{" "}
+                          {formatExpenseMoney(expensesCents)}) vs billable{" "}
+                          {formatExpenseMoney(billable)} — short{" "}
+                          {formatExpenseMoney(gap)} on margin.
+                        </p>
+                      );
+                    })()}
+                  </div>
                 ) : null}
                 {p.type === "invoice.followup_propose" ? (
                   <div className="exception-chase-draft">

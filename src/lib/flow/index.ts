@@ -19,6 +19,8 @@ export {
 export {
   flowEmitAssessmentBooked,
   flowEmitAssessmentCreated,
+  flowEmitExpenseCreated,
+  flowEmitExpenseUpdated,
   flowEmitInvoiceCreated,
   flowEmitInvoiceStatus,
   flowEmitJobCreated,

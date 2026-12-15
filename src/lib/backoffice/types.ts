@@ -319,6 +319,49 @@ export type QuoteFromAssessmentPayload = {
 };
 
 /**
+ * expense.categorize_propose — link receipt to job + category after OCR.
+ * Confirm patches the expense; never voids or pushes QBO.
+ */
+export type ExpenseCategorizePayload = {
+  title: string;
+  expenseId: string;
+  vendor: string;
+  totalCents: number;
+  currency: string;
+  currentCategory: string;
+  currentJobId: string | null;
+  currentJobTitle: string | null;
+  proposedCategory: string;
+  proposedJobId: string | null;
+  proposedJobTitle: string | null;
+  proposedCustomerId: string | null;
+  proposedCustomerName: string | null;
+  matchReason: string | null;
+};
+
+/**
+ * expense.job_cost_gap_flag — Exception only (no Confirm money write).
+ * Costs (expenses + labor + parts) exceed billable invoice/job/quote.
+ */
+export type ExpenseJobCostGapPayload = {
+  title: string;
+  jobId: string;
+  jobTitle: string;
+  customerId: string | null;
+  customerName: string;
+  billableCents: number;
+  billableSource: "invoice" | "job_price" | "quote";
+  expensesCostCents: number;
+  laborCostCents: number;
+  partsCostCents: number;
+  totalCostCents: number;
+  gapCents: number;
+  invoiceId: string | null;
+  invoiceNumber: number | null;
+  quoteId: string | null;
+};
+
+/**
  * #6 Margin drift — material cost vs book sell below target.
  * Confirm raises price_book_items.unit_cents (mostly rules; LLM only for match).
  */

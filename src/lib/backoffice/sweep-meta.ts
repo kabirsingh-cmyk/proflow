@@ -23,6 +23,8 @@ export const SWEEP_NAMES = [
   "parts_return_visit_unlock",
   "parts_catalogize",
   "price_margin_drift",
+  "expense_categorize",
+  "expense_job_cost_gap",
 ] as const;
 
 export type SweepName = (typeof SWEEP_NAMES)[number];
@@ -52,13 +54,21 @@ export const SWEEP_META: Record<SweepName, SweepMeta> = {
   },
   parts_catalogize: { type: "parts.catalogize_propose", skill: "parts" },
   price_margin_drift: { type: "price.margin_drift", skill: "price" },
+  expense_categorize: {
+    type: "expense.categorize_propose",
+    skill: "expense",
+  },
+  expense_job_cost_gap: {
+    type: "expense.job_cost_gap_flag",
+    skill: "expense",
+  },
 };
 
 /** flow_events.kind → sweeps to re-run (same as former workers/lib/events.js). */
 export const KIND_TO_SWEEPS: Record<string, SweepName[]> = {
-  "job.completed": ["invoice_ready"],
-  "invoice.created": ["invoice_ready", "invoice_underbill"],
-  "invoice.sent": ["invoice_followup", "invoice_underbill"],
+  "job.completed": ["invoice_ready", "expense_job_cost_gap"],
+  "invoice.created": ["invoice_ready", "invoice_underbill", "expense_job_cost_gap"],
+  "invoice.sent": ["invoice_followup", "invoice_underbill", "expense_job_cost_gap"],
   "invoice.paid": ["invoice_followup", "invoice_underbill"],
   "invoice.voided": ["invoice_ready", "invoice_followup", "invoice_underbill"],
   "quote.sent": ["quote_followup"],
@@ -74,6 +84,8 @@ export const KIND_TO_SWEEPS: Record<string, SweepName[]> = {
   "timesheet.locked": ["timesheet_submit"],
   "job.created": ["parts_job_pick"],
   "job.updated": ["parts_job_pick"],
+  "expense.created": ["expense_categorize", "expense_job_cost_gap"],
+  "expense.updated": ["expense_categorize", "expense_job_cost_gap"],
 };
 
 export function isSweepName(value: string): value is SweepName {

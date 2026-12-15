@@ -5,6 +5,8 @@ export type {
   BackofficeProposalType,
   BackofficeSkill,
   EnRouteNotifyPayload,
+  ExpenseCategorizePayload,
+  ExpenseJobCostGapPayload,
   InboundUnroutablePayload,
   InvoiceFollowupPayload,
   InvoiceReplyTriagePayload,
@@ -104,3 +106,10 @@ export {
   confirmPriceMarginDriftProposal,
   type MarginDriftConfirmResult,
 } from "@/lib/backoffice/margin-drift";
+
+export {
+  confirmExpenseCategorizeProposal,
+  syncExpenseCategorizeProposals,
+  syncExpenseJobCostGapProposals,
+  type ExpenseConfirmResult,
+} from "@/lib/backoffice/expense";

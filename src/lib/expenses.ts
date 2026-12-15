@@ -3,6 +3,10 @@
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createEntityId, isDemoSeedOrgSlug } from "@/lib/ids";
+import {
+  flowEmitExpenseCreated,
+  flowEmitExpenseUpdated,
+} from "@/lib/flow/emitters";
 import { formatMoney as formatInvoiceMoney } from "@/lib/invoices";
 import { getJob, getScheduleSnapshot } from "@/lib/schedule";
 import {
@@ -145,6 +149,41 @@ function demoSeedExpenses(): Expense[] {
       createdAt: "2026-12-06T22:10:00.000Z",
       updatedAt: "2026-12-06T22:10:00.000Z",
       ocrMode: "manual",
+    },
+    // Unlinked receipt — Exception desk categorize propose (job + category).
+    {
+      id: "exp-uncategorized-johnstone",
+      vendor: "Johnstone Supply",
+      expenseDate: "2026-12-08",
+      totalCents: 6240,
+      currency: "USD",
+      category: "",
+      lineHints: [
+        {
+          description: "MERV-13 filter 16x25x1",
+          amountCents: 3120,
+          quantity: 4,
+          productCode: "FLT-M13-1625",
+        },
+        {
+          description: "RTU belt A48",
+          amountCents: 3120,
+          quantity: 2,
+          productCode: "BLT-A48",
+        },
+      ],
+      receiptMime: null,
+      receiptName: null,
+      rawEntities: null,
+      jobId: null,
+      status: "saved",
+      qboSyncStatus: "unlinked",
+      qboTxnId: null,
+      notes: "Filters + belt for Chen RTU PM — not linked yet",
+      createdByName: "Greg Edwards",
+      createdAt: "2026-12-08T16:00:00.000Z",
+      updatedAt: "2026-12-08T16:00:00.000Z",
+      ocrMode: "demo",
     },
   ];
 }
@@ -350,6 +389,7 @@ export function createExpense(input: CreateExpenseInput): Expense {
     expenses: [expense, ...state.expenses],
     updatedAt: nowIso(),
   });
+  flowEmitExpenseCreated(expense);
   return expense;
 }
 
@@ -387,6 +427,7 @@ export function updateExpense(
   const expenses = [...state.expenses];
   expenses[idx] = next;
   writeLocal({ expenses, updatedAt: nowIso() });
+  flowEmitExpenseUpdated(next);
   return next;
 }
 

@@ -27,6 +27,13 @@ import {
   quoteLinesFingerprint,
 } from "@/lib/backoffice/quote-lines-build";
 import {
+  buildExpenseCategorizeCandidate,
+  buildJobCostGapCandidate,
+  suggestExpenseCategory,
+  suggestJobForExpense,
+  type ExpenseJobCandidate,
+} from "@/lib/backoffice/expense-build";
+import {
   buildMarginDriftCandidate,
   expenseLineUnitCostCents,
   normalizeTargetMarginBps,
@@ -1764,6 +1771,280 @@ export async function loadAiCandidates(
         });
       }
       if (unscanned > 0) incompleteTypes.add("price.margin_drift");
+    }
+  }
+
+  // --- expense categorize (fingerprint: expense.categorize:${expenseId})
+  if (wantsType(types, "expense.categorize_propose")) {
+    const expenseLim = sweep ? 80 : 30;
+    const { data: expenses, error: expErr } = await sb
+      .from("expenses")
+      .select(
+        "id, vendor, total_cents, currency, category, job_id, notes, line_hints, status",
+      )
+      .eq("organization_id", orgId)
+      .eq("status", "saved")
+      .order("updated_at", { ascending: false })
+      .limit(expenseLim);
+    if (expErr) throw expErr;
+    noteCap("expense.categorize_propose", (expenses ?? []).length, expenseLim);
+
+    const needsWork = (expenses ?? []).filter((e) => {
+      const cat = String(e.category || "").trim();
+      const jobId = e.job_id as string | null;
+      return !cat || !jobId;
+    });
+
+    const jobLim = sweep ? 200 : 80;
+    const { data: jobs, error: jobErr } = await sb
+      .from("jobs")
+      .select(
+        "id, title, service, notes, internal_notes, status, customer_id, date, kind",
+      )
+      .eq("organization_id", orgId)
+      .eq("kind", "job")
+      .neq("status", "cancelled")
+      .gte("date", since)
+      .limit(jobLim);
+    if (jobErr) throw jobErr;
+    noteCap("expense.categorize_propose", (jobs ?? []).length, jobLim);
+
+    const names = await customerNames(
+      sb,
+      orgId,
+      (jobs ?? []).map((j) => j.customer_id as string),
+    );
+    const jobCandidates: ExpenseJobCandidate[] = (jobs ?? []).map((j) => ({
+      id: j.id as string,
+      title: String(j.title || j.service || "Visit"),
+      service: (j.service as string | null) ?? null,
+      notes: (j.notes as string | null) ?? null,
+      internalNotes: (j.internal_notes as string | null) ?? null,
+      status: String(j.status || ""),
+      customerId: (j.customer_id as string | null) ?? null,
+      customerName: names.get(j.customer_id as string) ?? null,
+      date: (j.date as string | null) ?? null,
+    }));
+    const jobById = new Map(jobCandidates.map((j) => [j.id, j]));
+
+    for (const expense of needsWork) {
+      const lineHints = Array.isArray(expense.line_hints)
+        ? (expense.line_hints as Array<{
+            description?: string;
+            productCode?: string;
+          }>)
+        : [];
+      const currentCategory = String(expense.category || "");
+      const currentJobId = (expense.job_id as string | null) ?? null;
+      const suggestedCat =
+        suggestExpenseCategory({
+          vendor: String(expense.vendor || ""),
+          notes: (expense.notes as string | null) ?? null,
+          lineHints,
+          currentCategory,
+        }) || (currentCategory.trim() ? null : "Other");
+
+      let proposedJobId = currentJobId;
+      let proposedJobTitle: string | null = currentJobId
+        ? jobById.get(currentJobId)?.title ?? null
+        : null;
+      let proposedCustomerId: string | null = currentJobId
+        ? jobById.get(currentJobId)?.customerId ?? null
+        : null;
+      let proposedCustomerName: string | null = currentJobId
+        ? jobById.get(currentJobId)?.customerName ?? null
+        : null;
+      let matchReason: string | null = null;
+
+      if (!currentJobId) {
+        const match = suggestJobForExpense({
+          vendor: String(expense.vendor || ""),
+          notes: (expense.notes as string | null) ?? null,
+          lineHints,
+          jobs: jobCandidates,
+        });
+        if (match) {
+          proposedJobId = match.job.id;
+          proposedJobTitle = match.job.title;
+          proposedCustomerId = match.job.customerId;
+          proposedCustomerName = match.job.customerName;
+          matchReason = match.reason;
+        }
+      }
+
+      const built = buildExpenseCategorizeCandidate({
+        expenseId: expense.id as string,
+        vendor: String(expense.vendor || ""),
+        totalCents: Number(expense.total_cents) || 0,
+        currency: String(expense.currency || "USD"),
+        notes: (expense.notes as string | null) ?? null,
+        lineHints,
+        currentCategory,
+        currentJobId,
+        currentJobTitle: currentJobId
+          ? jobById.get(currentJobId)?.title ?? null
+          : null,
+        proposedCategory:
+          suggestedCat ||
+          (currentCategory.trim() ? currentCategory.trim() : null),
+        proposedJobId,
+        proposedJobTitle,
+        proposedCustomerId,
+        proposedCustomerName,
+        matchReason,
+      });
+      if (!built) continue;
+      out.push({
+        id: built.fingerprint,
+        type: "expense.categorize_propose",
+        skill: "expense",
+        fingerprint: built.fingerprint,
+        entityType: "expense",
+        entityId: expense.id as string,
+        reasonHint: built.reasonHint,
+        payload: built.payload,
+        summary: `expense categorize ${expense.id}: ${built.payload.vendor}`,
+      });
+    }
+  }
+
+  // --- job-cost gap vs billable (fingerprint: expense.job_cost_gap:${jobId})
+  if (wantsType(types, "expense.job_cost_gap_flag")) {
+    const expenseLim = sweep ? 200 : 80;
+    const { data: expenses, error: expErr } = await sb
+      .from("expenses")
+      .select("id, job_id, total_cents, status")
+      .eq("organization_id", orgId)
+      .eq("status", "saved")
+      .not("job_id", "is", null)
+      .limit(expenseLim);
+    if (expErr) throw expErr;
+    noteCap("expense.job_cost_gap_flag", (expenses ?? []).length, expenseLim);
+
+    const expenseByJob = new Map<string, number>();
+    for (const e of expenses ?? []) {
+      const jobId = e.job_id as string;
+      if (!jobId) continue;
+      expenseByJob.set(
+        jobId,
+        (expenseByJob.get(jobId) || 0) + (Number(e.total_cents) || 0),
+      );
+    }
+    const jobIds = [...expenseByJob.keys()];
+    if (jobIds.length) {
+      const { data: jobs, error: jobErr } = await sb
+        .from("jobs")
+        .select("id, title, service, customer_id, price_cents, status, kind")
+        .eq("organization_id", orgId)
+        .eq("kind", "job")
+        .in("id", jobIds);
+      if (jobErr) throw jobErr;
+
+      const { data: invoices, error: invErr } = await sb
+        .from("invoices")
+        .select("id, number, job_id, status, line_items")
+        .eq("organization_id", orgId)
+        .in("job_id", jobIds)
+        .neq("status", "void");
+      if (invErr) throw invErr;
+
+      const laborByJob = new Map<string, number>();
+      const { data: entries, error: tsErr } = await sb
+        .from("timesheet_entries")
+        .select("job_id, hours, cost_rate_cents")
+        .eq("organization_id", orgId)
+        .in("job_id", jobIds);
+      if (!tsErr) {
+        for (const row of entries ?? []) {
+          const jobId = row.job_id as string | null;
+          if (!jobId) continue;
+          const hours = Number(row.hours) || 0;
+          const rate = Number(row.cost_rate_cents) || 0;
+          if (hours <= 0 || rate <= 0) continue;
+          laborByJob.set(
+            jobId,
+            (laborByJob.get(jobId) || 0) + Math.round(hours * rate),
+          );
+        }
+      }
+
+      const invoiceByJob = new Map<
+        string,
+        { id: string; number: number; billed: number }
+      >();
+      for (const inv of invoices ?? []) {
+        const jobId = inv.job_id as string | null;
+        if (!jobId) continue;
+        const lines = Array.isArray(inv.line_items) ? inv.line_items : [];
+        const billed = lines.reduce(
+          (sum: number, line: { quantity?: number; unitCents?: number }) => {
+            const q = Number.isFinite(line?.quantity) ? Number(line.quantity) : 0;
+            const u = Number.isFinite(line?.unitCents) ? Number(line.unitCents) : 0;
+            return sum + Math.round(q * u);
+          },
+          0,
+        );
+        const prev = invoiceByJob.get(jobId);
+        if (!prev || billed > prev.billed) {
+          invoiceByJob.set(jobId, {
+            id: inv.id as string,
+            number: Number(inv.number) || 0,
+            billed,
+          });
+        }
+      }
+
+      const names = await customerNames(
+        sb,
+        orgId,
+        (jobs ?? []).map((j) => j.customer_id as string),
+      );
+
+      for (const job of jobs ?? []) {
+        if (String(job.status) === "cancelled") continue;
+        const jobId = job.id as string;
+        const expensesCost = expenseByJob.get(jobId) || 0;
+        const laborCost = laborByJob.get(jobId) || 0;
+        const inv = invoiceByJob.get(jobId);
+        let billableCents = 0;
+        let billableSource: "invoice" | "job_price" | "quote" = "job_price";
+        if (inv && inv.billed > 0) {
+          billableCents = inv.billed;
+          billableSource = "invoice";
+        } else {
+          billableCents = Number(job.price_cents) || 0;
+          billableSource = "job_price";
+        }
+        const label =
+          String(job.title || "").trim() ||
+          String(job.service || "").trim() ||
+          "Visit";
+        const built = buildJobCostGapCandidate({
+          jobId,
+          jobTitle: label,
+          customerId: (job.customer_id as string | null) ?? null,
+          customerName: names.get(job.customer_id as string) ?? "Customer",
+          billableCents,
+          billableSource,
+          expensesCostCents: expensesCost,
+          laborCostCents: laborCost,
+          partsCostCents: 0,
+          invoiceId: inv?.id ?? null,
+          invoiceNumber: inv?.number ?? null,
+        });
+        if (!built) continue;
+        out.push({
+          id: built.fingerprint,
+          type: "expense.job_cost_gap_flag",
+          skill: "expense",
+          fingerprint: built.fingerprint,
+          entityType: "job",
+          entityId: jobId,
+          reasonHint: built.reasonHint,
+          payload: built.payload,
+          summary: `job-cost gap ${jobId}: ${money(built.payload.gapCents)}`,
+        });
+      }
     }
   }
 
