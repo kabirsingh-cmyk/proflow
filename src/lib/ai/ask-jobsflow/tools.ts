@@ -41,7 +41,7 @@ export const ASK_READ_TOOLS: OpenAiTool[] = [
     function: {
       name: "ar_aging",
       description:
-        "Accounts receivable aging buckets for open invoices (current, 1–30, 31–60, 61–90, 90+ days past due). Org-scoped.",
+        "Accounts receivable aging buckets for open invoices (current, 1–30, 31–60, 61–90, 90+ days past due). Each bucket reports invoiceCount and distinct customerCount (use customerCount for collections “how many customers” answers). Org-scoped.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -61,7 +61,7 @@ export const ASK_READ_TOOLS: OpenAiTool[] = [
     function: {
       name: "invoices_search",
       description:
-        "Search invoices by status, customer name/id, number, or overdue-only. Returns capped rows with balances and links.",
+        "Search invoices by status, customer name/id, number, or overdue-only. Returns capped rows with balances and links, plus distinct customerCount for unpaid/overdue collections questions.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -206,7 +206,7 @@ export const ASK_READ_TOOLS: OpenAiTool[] = [
     function: {
       name: "revenue_by_period",
       description:
-        "Revenue from paid (and optionally sent) invoices grouped by day/week/month in a date range.",
+        "Cash revenue from payment rows (received_on) in a date range, including part-paid invoices. Optionally also include unpaid issued amounts by issue_date. Grouped by day/week/month. Pages past 500 rows.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -220,7 +220,8 @@ export const ASK_READ_TOOLS: OpenAiTool[] = [
           },
           includeUnpaid: {
             type: "boolean",
-            description: "Include sent/overdue invoice totals (default false = paid only)",
+            description:
+              "Also add remaining balances of sent/overdue invoices issued in the same range (default false = cash/payments only)",
           },
         },
         required: [],

@@ -3,7 +3,7 @@
  */
 
 export const ASK_JOBSFLOW_FEATURE = "ask_jobsflow";
-export const ASK_JOBSFLOW_PROMPT_VERSION = "ask_jobsflow_v1";
+export const ASK_JOBSFLOW_PROMPT_VERSION = "ask_jobsflow_v2";
 
 /** Default row cap per read tool (plan: capped + paging). */
 export const ASK_ROW_CAP = 25;

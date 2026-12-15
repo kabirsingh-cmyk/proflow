@@ -5,6 +5,11 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ASK_ROW_CAP } from "@/lib/ai/ask-jobsflow/types";
+import { todayIsoDate } from "@/lib/invoices";
+
+/** Page size for aggregate tools that must scan beyond the old 500 hard stop. */
+const ASK_AGG_PAGE = 500;
+const ASK_AGG_MAX_PAGES = 40;
 
 function clampLimit(raw: unknown): number {
   const n = typeof raw === "number" && Number.isFinite(raw) ? Math.floor(raw) : ASK_ROW_CAP;
@@ -26,10 +31,8 @@ function num(v: unknown): number | null {
   return null;
 }
 
-function todayIso(): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Los_Angeles",
-  }).format(new Date());
+function todayIso(timeZone = "America/Los_Angeles"): string {
+  return todayIsoDate(timeZone);
 }
 
 function addDaysIso(iso: string, days: number): string {
@@ -37,6 +40,21 @@ function addDaysIso(iso: string, days: number): string {
   return new Date(Date.UTC(y, m - 1, d) + days * 86_400_000)
     .toISOString()
     .slice(0, 10);
+}
+
+function periodKey(isoDate: string, groupBy: string): string {
+  const when = isoDate.slice(0, 10);
+  if (groupBy === "day") return when;
+  if (groupBy === "week") {
+    const [y, m, d] = when.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    const day = dt.getUTCDay();
+    const monday = new Date(
+      dt.getTime() - (day === 0 ? 6 : day - 1) * 86_400_000,
+    );
+    return monday.toISOString().slice(0, 10);
+  }
+  return when.slice(0, 7);
 }
 
 function daysBetween(fromIso: string, toIso: string): number {
@@ -139,13 +157,14 @@ export async function executeReadTool(
   args: Record<string, unknown>,
   sb: SupabaseClient,
   orgId: string,
+  timeZone = "America/Los_Angeles",
 ): Promise<ReadToolResult> {
   try {
     switch (name) {
       case "ar_aging":
-        return await toolArAging(sb, orgId, args);
+        return await toolArAging(sb, orgId, args, timeZone);
       case "invoices_search":
-        return await toolInvoicesSearch(sb, orgId, args);
+        return await toolInvoicesSearch(sb, orgId, args, timeZone);
       case "jobs_search":
         return await toolJobsSearch(sb, orgId, args);
       case "customer_lookup":
@@ -153,11 +172,11 @@ export async function executeReadTool(
       case "quote_pipeline":
         return await toolQuotePipeline(sb, orgId, args);
       case "tech_utilization":
-        return await toolTechUtilization(sb, orgId, args);
+        return await toolTechUtilization(sb, orgId, args, timeZone);
       case "price_book_search":
         return await toolPriceBookSearch(sb, orgId, args);
       case "revenue_by_period":
-        return await toolRevenueByPeriod(sb, orgId, args);
+        return await toolRevenueByPeriod(sb, orgId, args, timeZone);
       case "equipment_at_site":
         return await toolEquipmentAtSite(sb, orgId, args);
       case "proposals_pending":
@@ -179,15 +198,27 @@ export async function executeReadTool(
   }
 }
 
+type AgingBucketKey = "current" | "d1_30" | "d31_60" | "d61_90" | "d90_plus";
+
+function emptyAgingBucket() {
+  return {
+    invoiceCount: 0,
+    customerCount: 0,
+    cents: 0,
+    customers: new Set<string>(),
+  };
+}
+
 async function toolArAging(
   sb: SupabaseClient,
   orgId: string,
   args: Record<string, unknown>,
+  timeZone: string,
 ): Promise<ReadToolResult> {
   const limit = clampLimit(args.limit);
   const offset = clampOffset(args.offset);
   const minBal = num(args.minBalanceCents) ?? 0;
-  const today = todayIso();
+  const today = todayIso(timeZone);
 
   const { data, error } = await sb
     .from("invoices")
@@ -200,13 +231,14 @@ async function toolArAging(
     .range(offset, offset + 199);
   if (error) throw error;
 
-  const buckets = {
-    current: { count: 0, cents: 0 },
-    d1_30: { count: 0, cents: 0 },
-    d31_60: { count: 0, cents: 0 },
-    d61_90: { count: 0, cents: 0 },
-    d90_plus: { count: 0, cents: 0 },
+  const buckets: Record<AgingBucketKey, ReturnType<typeof emptyAgingBucket>> = {
+    current: emptyAgingBucket(),
+    d1_30: emptyAgingBucket(),
+    d31_60: emptyAgingBucket(),
+    d61_90: emptyAgingBucket(),
+    d90_plus: emptyAgingBucket(),
   };
+  const allCustomers = new Set<string>();
   const rows: Array<Record<string, unknown>> = [];
 
   const names = await customerNameMap(
@@ -220,13 +252,18 @@ async function toolArAging(
     if (balance < minBal) continue;
     const due = str(inv.due_date) || today;
     const daysPast = Math.max(0, daysBetween(due, today));
-    let bucket: keyof typeof buckets = "current";
+    let bucket: AgingBucketKey = "current";
     if (daysPast >= 91) bucket = "d90_plus";
     else if (daysPast >= 61) bucket = "d61_90";
     else if (daysPast >= 31) bucket = "d31_60";
     else if (daysPast >= 1) bucket = "d1_30";
-    buckets[bucket].count += 1;
+    const customerId = str(inv.customer_id);
+    buckets[bucket].invoiceCount += 1;
     buckets[bucket].cents += balance;
+    if (customerId) {
+      buckets[bucket].customers.add(customerId);
+      allCustomers.add(customerId);
+    }
     rows.push({
       id: inv.id,
       number: inv.number,
@@ -243,25 +280,35 @@ async function toolArAging(
     });
   }
 
+  const serializeBucket = (b: ReturnType<typeof emptyAgingBucket>) => ({
+    invoiceCount: b.invoiceCount,
+    // Alias kept so older prompt traces that read `count` still work.
+    count: b.invoiceCount,
+    customerCount: b.customers.size,
+    cents: b.cents,
+    total: money(b.cents),
+  });
+
   const page = rows.slice(0, limit);
   const totalCents = Object.values(buckets).reduce((s, b) => s + b.cents, 0);
+  const customerCount = allCustomers.size;
   return {
     ok: true,
-    summary: `AR open ${money(totalCents)} across ${rows.length} invoice(s)`,
+    summary: `AR open ${money(totalCents)} across ${rows.length} invoice(s) / ${customerCount} customer(s)`,
     data: {
       asOf: today,
+      timeZone,
       buckets: {
-        current: { ...buckets.current, total: money(buckets.current.cents) },
-        "1_30": { ...buckets.d1_30, total: money(buckets.d1_30.cents) },
-        "31_60": { ...buckets.d31_60, total: money(buckets.d31_60.cents) },
-        "61_90": { ...buckets.d61_90, total: money(buckets.d61_90.cents) },
-        "90_plus": {
-          ...buckets.d90_plus,
-          total: money(buckets.d90_plus.cents),
-        },
+        current: serializeBucket(buckets.current),
+        "1_30": serializeBucket(buckets.d1_30),
+        "31_60": serializeBucket(buckets.d31_60),
+        "61_90": serializeBucket(buckets.d61_90),
+        "90_plus": serializeBucket(buckets.d90_plus),
       },
       totalOpenCents: totalCents,
       totalOpen: money(totalCents),
+      invoiceCount: rows.length,
+      customerCount,
       invoices: page,
       returned: page.length,
       truncated: rows.length > limit,
@@ -274,6 +321,7 @@ async function toolInvoicesSearch(
   sb: SupabaseClient,
   orgId: string,
   args: Record<string, unknown>,
+  timeZone: string,
 ): Promise<ReadToolResult> {
   const limit = clampLimit(args.limit);
   const offset = clampOffset(args.offset);
@@ -282,7 +330,7 @@ async function toolInvoicesSearch(
   const status = str(args.status);
   const overdueOnly = args.overdueOnly === true;
   const minBal = num(args.minBalanceCents) ?? 0;
-  const today = todayIso();
+  const today = todayIso(timeZone);
 
   let q = sb
     .from("invoices")
@@ -342,10 +390,25 @@ async function toolInvoicesSearch(
   }
 
   const page = rows.slice(0, limit);
+  const customerCount = new Set(
+    rows.map((r) => str(r.customerId)).filter(Boolean),
+  ).size;
+  const openLike =
+    overdueOnly || status === "overdue" || status === "unpaid";
   return {
     ok: true,
-    summary: `${page.length} invoice(s)${query ? ` matching “${query}”` : ""}`,
-    data: { invoices: page, returned: page.length, truncated: rows.length > limit },
+    summary: openLike
+      ? `${page.length} invoice(s) / ${customerCount} customer(s)${query ? ` matching “${query}”` : ""}`
+      : `${page.length} invoice(s)${query ? ` matching “${query}”` : ""}`,
+    data: {
+      asOf: today,
+      timeZone,
+      invoices: page,
+      invoiceCount: rows.length,
+      customerCount,
+      returned: page.length,
+      truncated: rows.length > limit,
+    },
     href: "/invoices",
   };
 }
@@ -600,9 +663,10 @@ async function toolTechUtilization(
   sb: SupabaseClient,
   orgId: string,
   args: Record<string, unknown>,
+  timeZone: string,
 ): Promise<ReadToolResult> {
   const limit = clampLimit(args.limit);
-  const today = todayIso();
+  const today = todayIso(timeZone);
   const dateTo = str(args.dateTo) || today;
   const dateFrom = str(args.dateFrom) || addDaysIso(dateTo, -7);
   const memberId = str(args.memberId);
@@ -758,82 +822,177 @@ async function toolRevenueByPeriod(
   sb: SupabaseClient,
   orgId: string,
   args: Record<string, unknown>,
+  timeZone: string,
 ): Promise<ReadToolResult> {
-  const today = todayIso();
+  const today = todayIso(timeZone);
   const dateTo = str(args.dateTo) || today;
   const dateFrom = str(args.dateFrom) || addDaysIso(dateTo, -30);
   const groupBy = str(args.groupBy) || "month";
   const includeUnpaid = args.includeUnpaid === true;
 
-  const statuses = includeUnpaid
-    ? ["paid", "sent", "overdue"]
-    : ["paid"];
-
-  const { data, error } = await sb
-    .from("invoices")
-    .select(
-      "id, status, issue_date, paid_at, line_items, tax_cents, tax_rate_bps, amount_paid_cents",
-    )
-    .eq("organization_id", orgId)
-    .in("status", statuses)
-    .gte("issue_date", dateFrom)
-    .lte("issue_date", dateTo)
-    .limit(500);
-  if (error) throw error;
-
-  const periods = new Map<string, { cents: number; count: number }>();
-
-  for (const inv of data ?? []) {
-    const when =
-      str(inv.paid_at)?.slice(0, 10) || str(inv.issue_date) || dateFrom;
-    let key = when.slice(0, 7);
-    if (groupBy === "day") key = when;
-    else if (groupBy === "week") {
-      const [y, m, d] = when.split("-").map(Number);
-      const dt = new Date(Date.UTC(y, m - 1, d));
-      const day = dt.getUTCDay();
-      const monday = new Date(dt.getTime() - ((day === 0 ? 6 : day - 1) * 86_400_000));
-      key = monday.toISOString().slice(0, 10);
+  type PeriodAcc = {
+    cents: number;
+    paymentCount: number;
+    unpaidInvoiceCount: number;
+    invoiceIds: Set<string>;
+  };
+  const periods = new Map<string, PeriodAcc>();
+  const ensurePeriod = (when: string): PeriodAcc | null => {
+    if (!when || when < dateFrom || when > dateTo) return null;
+    const key = periodKey(when, groupBy);
+    let cur = periods.get(key);
+    if (!cur) {
+      cur = {
+        cents: 0,
+        paymentCount: 0,
+        unpaidInvoiceCount: 0,
+        invoiceIds: new Set<string>(),
+      };
+      periods.set(key, cur);
     }
-
-    const lines = lineItemsTotalCents(inv.line_items);
-    let tax = 0;
-    if (typeof inv.tax_cents === "number" && Number.isFinite(inv.tax_cents)) {
-      tax = inv.tax_cents as number;
-    } else {
-      tax = Math.round((lines * (Number(inv.tax_rate_bps) || 0)) / 10_000);
-    }
-    let cents = 0;
-    if (str(inv.status) === "paid") {
-      const paid = Number(inv.amount_paid_cents) || 0;
-      cents = paid > 0 ? paid : lines + tax;
-    } else {
-      cents = lines + tax;
-    }
-    const cur = periods.get(key) ?? { cents: 0, count: 0 };
+    return cur;
+  };
+  const addCash = (when: string, cents: number, invoiceId?: string) => {
+    if (cents <= 0) return;
+    const cur = ensurePeriod(when);
+    if (!cur) return;
     cur.cents += cents;
-    cur.count += 1;
-    periods.set(key, cur);
+    cur.paymentCount += 1;
+    if (invoiceId) cur.invoiceIds.add(invoiceId);
+  };
+  const addUnpaid = (when: string, cents: number, invoiceId?: string) => {
+    if (cents <= 0) return;
+    const cur = ensurePeriod(when);
+    if (!cur) return;
+    cur.cents += cents;
+    cur.unpaidInvoiceCount += 1;
+    if (invoiceId) cur.invoiceIds.add(invoiceId);
+  };
+
+  let paymentRows = 0;
+  let paymentsTruncated = false;
+  for (let page = 0; page < ASK_AGG_MAX_PAGES; page += 1) {
+    const from = page * ASK_AGG_PAGE;
+    const { data, error } = await sb
+      .from("payments")
+      .select("id, invoice_id, amount_cents, received_on")
+      .eq("organization_id", orgId)
+      .gte("received_on", dateFrom)
+      .lte("received_on", dateTo)
+      .order("received_on", { ascending: true })
+      .range(from, from + ASK_AGG_PAGE - 1);
+    if (error) throw error;
+    const rows = data ?? [];
+    paymentRows += rows.length;
+    for (const pay of rows) {
+      addCash(
+        str(pay.received_on).slice(0, 10),
+        Number(pay.amount_cents) || 0,
+        str(pay.invoice_id) || undefined,
+      );
+    }
+    if (rows.length < ASK_AGG_PAGE) break;
+    if (page === ASK_AGG_MAX_PAGES - 1) paymentsTruncated = true;
+  }
+
+  // Legacy/QB paid invoices may have status=paid with no payment rows yet.
+  // Narrow by issue_date window (paid_at often mirrors that day for imports).
+  let legacyPaidRows = 0;
+  for (let page = 0; page < ASK_AGG_MAX_PAGES; page += 1) {
+    const from = page * ASK_AGG_PAGE;
+    const { data, error } = await sb
+      .from("invoices")
+      .select(
+        "id, status, issue_date, paid_at, line_items, tax_cents, tax_rate_bps, amount_paid_cents",
+      )
+      .eq("organization_id", orgId)
+      .eq("status", "paid")
+      .eq("amount_paid_cents", 0)
+      .gte("issue_date", dateFrom)
+      .lte("issue_date", dateTo)
+      .order("issue_date", { ascending: true })
+      .range(from, from + ASK_AGG_PAGE - 1);
+    if (error) throw error;
+    const rows = data ?? [];
+    for (const inv of rows) {
+      const when =
+        str(inv.paid_at)?.slice(0, 10) || str(inv.issue_date) || "";
+      const lines = lineItemsTotalCents(inv.line_items);
+      let tax = 0;
+      if (typeof inv.tax_cents === "number" && Number.isFinite(inv.tax_cents)) {
+        tax = inv.tax_cents as number;
+      } else {
+        tax = Math.round((lines * (Number(inv.tax_rate_bps) || 0)) / 10_000);
+      }
+      const cents = lines + tax;
+      if (when && cents > 0) {
+        legacyPaidRows += 1;
+        addCash(when, cents, str(inv.id) || undefined);
+      }
+    }
+    if (rows.length < ASK_AGG_PAGE) break;
+  }
+
+  let unpaidInvoiceRows = 0;
+  let unpaidTruncated = false;
+  if (includeUnpaid) {
+    for (let page = 0; page < ASK_AGG_MAX_PAGES; page += 1) {
+      const from = page * ASK_AGG_PAGE;
+      const { data, error } = await sb
+        .from("invoices")
+        .select(
+          "id, status, issue_date, line_items, tax_cents, tax_rate_bps, amount_paid_cents",
+        )
+        .eq("organization_id", orgId)
+        .in("status", ["sent", "overdue"])
+        .gte("issue_date", dateFrom)
+        .lte("issue_date", dateTo)
+        .order("issue_date", { ascending: true })
+        .range(from, from + ASK_AGG_PAGE - 1);
+      if (error) throw error;
+      const rows = data ?? [];
+      unpaidInvoiceRows += rows.length;
+      for (const inv of rows) {
+        const balance = invoiceBalanceFromRow(inv as Record<string, unknown>);
+        addUnpaid(
+          str(inv.issue_date).slice(0, 10),
+          balance,
+          str(inv.id) || undefined,
+        );
+      }
+      if (rows.length < ASK_AGG_PAGE) break;
+      if (page === ASK_AGG_MAX_PAGES - 1) unpaidTruncated = true;
+    }
   }
 
   const series = [...periods.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([period, v]) => ({
       period,
-      invoiceCount: v.count,
+      paymentCount: v.paymentCount,
+      unpaidInvoiceCount: v.unpaidInvoiceCount,
+      invoiceCount: v.invoiceIds.size,
       cents: v.cents,
       total: money(v.cents),
     }));
 
   const totalCents = series.reduce((s, r) => s + r.cents, 0);
+  const truncated = paymentsTruncated || unpaidTruncated;
   return {
     ok: true,
-    summary: `Revenue ${dateFrom}→${dateTo}: ${money(totalCents)} (${groupBy})`,
+    summary: `Revenue ${dateFrom}→${dateTo}: ${money(totalCents)} (${groupBy}${includeUnpaid ? ", +unpaid issued" : ", cash"})${truncated ? " — truncated" : ""}`,
     data: {
       dateFrom,
       dateTo,
       groupBy,
       includeUnpaid,
+      basis: includeUnpaid ? "cash_plus_unpaid_issued" : "cash_payments",
+      timeZone,
+      asOf: today,
+      paymentRows,
+      legacyPaidRows,
+      unpaidInvoiceRows,
+      truncated,
       totalCents,
       total: money(totalCents),
       series,
