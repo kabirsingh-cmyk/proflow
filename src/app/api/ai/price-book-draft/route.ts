@@ -22,7 +22,7 @@ type Body = {
   laborRateCents?: unknown;
   pastedSheet?: unknown;
   mode?: unknown;
-  /** Prior draft run to mark discarded when the office re-drafts (#18). */
+  /** Prior draft run to mark discarded when the office re-drafts (#18 / #18b sole path). */
   supersedeAiRunId?: unknown;
 };
 

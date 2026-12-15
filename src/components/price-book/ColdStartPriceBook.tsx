@@ -184,18 +184,10 @@ export function ColdStartPriceBook({
     }
 
     startTransition(() => {
-      // Bug #18: re-draft without accept/discard left the prior run with no
-      // ai_outcomes. Mark the previous run discarded before replacing.
+      // Bug #18b: prior run is marked discarded once via supersedeAiRunId on
+      // the server (authoritative). Do not also call recordAiOutcome here —
+      // that double-logged discarded rows on every re-draft.
       const priorRunId = aiRunId;
-      if (priorRunId) {
-        recordAiOutcome({
-          aiRunId: priorRunId,
-          outcome: "discarded",
-          reasonCode: "re_draft",
-          original: { lines: drafts.length },
-          final: null,
-        });
-      }
 
       void fetch("/api/ai/price-book-draft", {
         method: "POST",
