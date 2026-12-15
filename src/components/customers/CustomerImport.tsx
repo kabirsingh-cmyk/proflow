@@ -10,11 +10,65 @@ import {
   parseCustomerCsv,
   type CsvRow,
 } from "@/lib/customers";
+import type {
+  CustomerImportMode,
+  CustomerImportRow,
+} from "@/lib/ai/customer-import-types";
 import {
   getServerSettingsSnapshot,
   getSettingsSnapshot,
   subscribeSettings,
 } from "@/lib/settings";
+import { getWorkspaceState } from "@/lib/workspace/store";
+
+function importRowsToCsv(rows: CustomerImportRow[]): CsvRow[] {
+  return rows.map((row) => ({
+    companyName: row.companyName,
+    customerType: row.customerType,
+    firstName: row.firstName,
+    lastName: row.lastName,
+    phone: row.phone,
+    email: row.email,
+    line1: row.line1,
+    city: row.city,
+    state: row.state,
+    zip: row.zip,
+  }));
+}
+
+type ExtractApiOk = {
+  ok: true;
+  rows: CustomerImportRow[];
+  mode?: CustomerImportMode;
+  ocrMode?: "live" | "demo" | null;
+  warning?: string | null;
+};
+
+type ExtractApiErr = {
+  ok: false;
+  error?: string;
+  reason?: string;
+};
+
+function fileToBase64(file: File): Promise<{ base64: string; mimeType: string }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read file"));
+    reader.onload = () => {
+      const result = String(reader.result || "");
+      const comma = result.indexOf(",");
+      const base64 = comma >= 0 ? result.slice(comma + 1) : result;
+      resolve({ base64, mimeType: file.type || "application/octet-stream" });
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function isCsvFile(file: File): boolean {
+  const name = file.name.toLowerCase();
+  const type = (file.type || "").toLowerCase();
+  return type === "text/csv" || name.endsWith(".csv");
+}
 
 export function CustomerImport() {
   const router = useRouter();
@@ -26,17 +80,81 @@ export function CustomerImport() {
   const [rows, setRows] = useState<CsvRow[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
   const [fileName, setFileName] = useState<string | null>(null);
+  const [extractMode, setExtractMode] = useState<CustomerImportMode | null>(
+    null,
+  );
+  const [ocrMode, setOcrMode] = useState<"live" | "demo" | null>(null);
+  const [warning, setWarning] = useState<string | null>(null);
+  const [extracting, setExtracting] = useState(false);
   const [isPending, startTransition] = useTransition();
+
+  function resetMeta() {
+    setExtractMode(null);
+    setOcrMode(null);
+    setWarning(null);
+  }
 
   async function onFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
-    const text = await file.text();
-    const parsed = parseCustomerCsv(text);
-    setFileName(file.name);
-    setRows(parsed.rows);
-    setErrors(parsed.errors);
     event.target.value = "";
+    setErrors([]);
+    resetMeta();
+    setFileName(file.name);
+
+    if (isCsvFile(file)) {
+      const text = await file.text();
+      const parsed = parseCustomerCsv(text);
+      setRows(parsed.rows);
+      setErrors(parsed.errors);
+      setExtractMode("live");
+      return;
+    }
+
+    setExtracting(true);
+    setRows([]);
+    try {
+      const { base64, mimeType } = await fileToBase64(file);
+      let mime = mimeType;
+      if (!mime || mime === "application/octet-stream") {
+        if (/\.pdf$/i.test(file.name)) mime = "application/pdf";
+        else if (/\.txt$/i.test(file.name)) mime = "text/plain";
+        else if (/\.png$/i.test(file.name)) mime = "image/png";
+        else if (/\.webp$/i.test(file.name)) mime = "image/webp";
+        else if (/\.gif$/i.test(file.name)) mime = "image/gif";
+        else mime = "image/jpeg";
+      }
+
+      const workspace = getWorkspaceState();
+      const res = await fetch("/api/ai/customer-import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          organizationId: workspace.orgId || undefined,
+          contentBase64: base64,
+          mimeType: mime,
+          fileName: file.name,
+        }),
+      });
+      const data = (await res.json()) as ExtractApiOk | ExtractApiErr;
+      if (!res.ok || !data.ok) {
+        const err = data as ExtractApiErr;
+        throw new Error(err.error || err.reason || `Extract failed (${res.status})`);
+      }
+      const csvRows = importRowsToCsv(data.rows);
+      setRows(csvRows);
+      setExtractMode(data.mode || "live");
+      setOcrMode(data.ocrMode === "live" || data.ocrMode === "demo" ? data.ocrMode : null);
+      if (data.warning) setWarning(data.warning);
+      if (csvRows.length === 0) {
+        setErrors(["No customers found in this file"]);
+      }
+    } catch (err) {
+      setRows([]);
+      setErrors([err instanceof Error ? err.message : "Extract failed"]);
+    } finally {
+      setExtracting(false);
+    }
   }
 
   function loadSample() {
@@ -44,10 +162,15 @@ export function CustomerImport() {
     setFileName("sample-customers.csv");
     setRows(parsed.rows);
     setErrors(parsed.errors);
+    resetMeta();
+    setExtractMode("live");
   }
 
+  const isDemoExtract =
+    extractMode === "demo" || ocrMode === "demo";
+
   function importRows() {
-    if (rows.length === 0) return;
+    if (rows.length === 0 || isDemoExtract) return;
     startTransition(() => {
       addCustomersBulk(csvRowsToCustomers(rows, settings.industries));
       router.push("/customers");
@@ -65,8 +188,9 @@ export function CustomerImport() {
           </p>
           <h1 className="page-title">Import customers</h1>
           <p className="page-lede">
-            Upload a CSV with company, type, contact, and address columns. Tags
-            auto-fill from type plus your business industries.
+            Upload a CSV, a photo of a list, or a PDF — AI pulls company,
+            contact, and address fields. Tags auto-fill from type plus your
+            business industries.
           </p>
         </div>
       </section>
@@ -74,19 +198,32 @@ export function CustomerImport() {
       <section className="panel settings-panel">
         <div className="panel-head">
           <div>
-            <h2>Upload CSV</h2>
+            <h2>Upload CSV, photo, or PDF</h2>
             <p>
-              Expected headers: company, type, first_name, last_name, phone,
-              email, address, city, state, zip.
+              CSV headers: company, type, first_name, last_name, phone, email,
+              address, city, state, zip. Photos and PDFs are read with Document
+              AI + OpenAI — unreadable files return an error, never sample
+              customers.
             </p>
           </div>
         </div>
         <div className="hero-actions">
           <label className="btn btn-primary file-btn">
-            Choose CSV
-            <input type="file" accept=".csv,text/csv" hidden onChange={onFile} />
+            {extracting ? "Reading…" : "Choose file"}
+            <input
+              type="file"
+              accept=".csv,text/csv,image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain,.pdf,.jpg,.jpeg,.png,.webp,.gif,.txt"
+              hidden
+              disabled={extracting}
+              onChange={onFile}
+            />
           </label>
-          <button type="button" className="btn btn-ghost" onClick={loadSample}>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={loadSample}
+            disabled={extracting}
+          >
             Load sample
           </button>
           <a
@@ -98,6 +235,24 @@ export function CustomerImport() {
           </a>
         </div>
         {fileName ? <p className="body-copy">File: {fileName}</p> : null}
+        {extracting ? (
+          <p className="body-copy">Extracting customers from your file…</p>
+        ) : null}
+        {extractMode || ocrMode ? (
+          <p className="body-copy">
+            {extractMode === "demo" || ocrMode === "demo" ? (
+              <span className="expenses-ocr-chip is-demo">Demo extract</span>
+            ) : (
+              <span className="expenses-ocr-chip">AI extract</span>
+            )}
+            {ocrMode === "live"
+              ? " · Document AI OCR"
+              : ocrMode === "demo"
+                ? " · Demo OCR"
+                : null}
+          </p>
+        ) : null}
+        {warning ? <p className="body-copy">{warning}</p> : null}
         {errors.length > 0 ? (
           <ul className="error-list">
             {errors.map((error) => (
@@ -112,12 +267,16 @@ export function CustomerImport() {
           <div className="panel-head panel-head-spread">
             <div>
               <h2>Review {rows.length} rows</h2>
-              <p>Imported customers start as Leads with From an import.</p>
+              <p>
+                {isDemoExtract
+                  ? "Demo extract cannot be confirmed — upload a real CSV, photo, or PDF."
+                  : "Imported customers start as Leads with From an import."}
+              </p>
             </div>
             <button
               type="button"
               className="btn btn-primary"
-              disabled={isPending}
+              disabled={isPending || extracting || isDemoExtract}
               onClick={importRows}
             >
               {isPending ? "Importing…" : "Confirm import"}

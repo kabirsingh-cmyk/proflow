@@ -247,33 +247,57 @@ async function buildAuthClient(env: DocumentAiEnv) {
   return authClient;
 }
 
+async function processRawDocument(input: {
+  contentBase64: string;
+  mimeType: string;
+}): Promise<{
+  entities: EntityLike[];
+  text: string;
+}> {
+  const env = getDocumentAiEnv();
+  if (!env || !isDocumentAiConfigured()) {
+    throw new Error("Document AI env/OIDC not available");
+  }
+
+  const authClient = await buildAuthClient(env);
+  const client = new DocumentProcessorServiceClient({
+    authClient,
+    apiEndpoint: `${env.location}-documentai.googleapis.com`,
+  });
+
+  const name = documentAiProcessorName(env);
+  const [result] = await client.processDocument({
+    name,
+    rawDocument: {
+      content: input.contentBase64,
+      mimeType: input.mimeType || "image/jpeg",
+    },
+  });
+
+  return {
+    entities: (result.document?.entities ?? []) as EntityLike[],
+    text: (result.document?.text || "").trim(),
+  };
+}
+
+function isLocalOrOidcFailure(message: string): boolean {
+  return (
+    /oidc|VERCEL_OIDC|getVercelOidcToken|not available|ENOENT/i.test(message) ||
+    process.env.VERCEL !== "1"
+  );
+}
+
 export async function parseExpenseReceipt(input: {
   contentBase64: string;
   mimeType: string;
   fileName?: string;
 }): Promise<ParsedExpenseFields> {
-  const env = getDocumentAiEnv();
-  if (!env || !isDocumentAiConfigured()) {
+  if (!isDocumentAiConfigured()) {
     return demoParse(input.fileName);
   }
 
   try {
-    const authClient = await buildAuthClient(env);
-    const client = new DocumentProcessorServiceClient({
-      authClient,
-      apiEndpoint: `${env.location}-documentai.googleapis.com`,
-    });
-
-    const name = documentAiProcessorName(env);
-    const [result] = await client.processDocument({
-      name,
-      rawDocument: {
-        content: input.contentBase64,
-        mimeType: input.mimeType || "image/jpeg",
-      },
-    });
-
-    const entities = (result.document?.entities ?? []) as EntityLike[];
+    const { entities } = await processRawDocument(input);
     const parsed = parseExpenseEntities(entities);
     if (!parsed.vendor && !parsed.totalCents && parsed.lineHints.length === 0) {
       return {
@@ -292,15 +316,47 @@ export async function parseExpenseReceipt(input: {
       ? " First-call 403 may be IAM propagation — retry after a few minutes."
       : "";
     // Local / missing OIDC → honest demo; deployed failures surface the error.
-    if (
-      /oidc|VERCEL_OIDC|getVercelOidcToken|not available|ENOENT/i.test(message) ||
-      process.env.VERCEL !== "1"
-    ) {
+    if (isLocalOrOidcFailure(message)) {
       return {
         ...demoParse(input.fileName),
         warning: `${message}${hint}`,
       };
     }
     throw new Error(`${message}${hint}`);
+  }
+}
+
+export type ExtractedDocumentText = {
+  text: string;
+  mode: "live";
+};
+
+export const DOCUMENT_READ_FAILED_MESSAGE = "Couldn't read this file";
+
+/**
+ * OCR any image/PDF to plain text via the existing Document AI processor.
+ * Reuses expense WIF setup; returns document.text (not expense entities).
+ * Never invents demo text — empty/failed OCR throws DOCUMENT_READ_FAILED_MESSAGE.
+ */
+export async function extractDocumentText(input: {
+  contentBase64: string;
+  mimeType: string;
+  fileName?: string;
+}): Promise<ExtractedDocumentText> {
+  if (!isDocumentAiConfigured()) {
+    throw new Error(DOCUMENT_READ_FAILED_MESSAGE);
+  }
+
+  try {
+    const { text } = await processRawDocument(input);
+    if (!text) {
+      throw new Error(DOCUMENT_READ_FAILED_MESSAGE);
+    }
+    return { text, mode: "live" };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Document AI failed";
+    if (message === DOCUMENT_READ_FAILED_MESSAGE) throw err;
+    // Customer-import callers want a single user-facing read failure.
+    throw new Error(DOCUMENT_READ_FAILED_MESSAGE);
   }
 }
