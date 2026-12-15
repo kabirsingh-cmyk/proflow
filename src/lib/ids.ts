@@ -1,9 +1,12 @@
 /** Entity ID helpers — avoid fixed global seed PKs colliding across tenants. */
 
-/** Named demo org(s) that keep classic seed PKs (cus-chen, etc.). */
+/**
+ * Named demo org(s) that keep classic seed PKs (cus-chen, etc.).
+ * Do NOT include `edwards-hvac` — production Edwards must not densify or
+ * persist Chen demo units (missing site-chen-* → RLS 403 on whole upsert).
+ */
 export const DEMO_SEED_ORG_SLUGS = new Set([
-  "edwards-hvac",
-  // Legacy slug kept so hosted orgs seeded before the Jobsflow cutover still densify.
+  // Legacy slug only: pre-Jobsflow cutover tenants that still densify.
   "simply-simp",
 ]);
 

@@ -19,6 +19,7 @@ import {
   type Equipment,
   type UpsertEquipmentInput,
 } from "@/lib/equipment";
+import { getWorkspaceState } from "@/lib/workspace/store";
 
 type Props = {
   customerId: string;
@@ -71,11 +72,18 @@ export function CustomerEquipmentPanel({
     setEditorOpen(true);
   }
 
-  async function handleSave(input: UpsertEquipmentInput) {
+  async function handleSave(
+    input: UpsertEquipmentInput,
+    extras?: { plateFile?: File | null },
+  ) {
     // Data-plate confirm must wait for Postgres before ai_outcomes (#10).
+    // Plate file uploads only after the row persists (#36).
     const saved =
       input.source === "plate_photo"
-        ? await upsertEquipmentAndPersist(input)
+        ? await upsertEquipmentAndPersist(input, {
+            plateFile: extras?.plateFile ?? null,
+            organizationId: getWorkspaceState().orgId,
+          })
         : upsertEquipment(input);
     setEditorOpen(false);
     setEditingId(null);
