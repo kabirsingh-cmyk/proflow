@@ -65,4 +65,11 @@ describe("automations", () => {
     assert.equal(normalizeVisitReminderDaysBefore(99), 14);
     assert.equal(normalizeVisitReminderDaysBefore(2.7), 3);
   });
+
+  it("leaves unknown placeholders empty rather than inventing a name", () => {
+    const out = renderFollowUpTemplate("Hi {{customerFirstName}}", {
+      customerFirstName: "there",
+    });
+    assert.equal(out, "Hi there");
+  });
 });

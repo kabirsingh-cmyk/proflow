@@ -9,19 +9,26 @@ import type {
   BackofficeProposal,
   BackofficeProposalType,
 } from "@/lib/backoffice/types";
-import { getCustomersSnapshot } from "@/lib/customers";
+import {
+  normalizeFollowUpAutomations,
+  renderFollowUpTemplate,
+  stageRuleForDays,
+} from "@/lib/automations";
+import { getCustomersSnapshot, type Customer } from "@/lib/customers";
 import { flowEmitBackofficeProposal } from "@/lib/flow/emitters";
 import {
   appendInvoiceActivity,
   createOrOpenInvoiceForJob,
   effectiveStatus,
   formatInvoiceNumber,
+  formatMoney,
   getInvoicesSnapshot,
   invoiceBalanceCents,
   invoiceTotalCents,
   isoDateDiffDays,
   todayIsoDate,
   upsertInvoice,
+  type Invoice,
 } from "@/lib/invoices";
 import { emitNotify, type EmitNotifyResult } from "@/lib/notify/bus";
 import {
@@ -36,6 +43,7 @@ import {
   quoteHasTiers,
   quoteTotalCents,
   upsertQuote,
+  type Quote,
 } from "@/lib/quotes";
 import { getSettingsSnapshot } from "@/lib/settings";
 import { getTeamSnapshot } from "@/lib/team";
@@ -43,6 +51,75 @@ import {
   ensureTimesheetsHydrated,
   getTimesheetsSnapshot,
 } from "@/lib/timesheets";
+
+/** Greeting name for Automations templates — never company name. */
+function customerFirstNameForTemplate(customer: Customer | null): string {
+  const first = customer?.firstName?.trim();
+  return first || "there";
+}
+
+function payloadStage(payload: Record<string, unknown>): number | null {
+  return typeof payload.stage === "number" && Number.isFinite(payload.stage)
+    ? Math.round(payload.stage)
+    : null;
+}
+
+/**
+ * Fill Settings → Automations templates at Confirm from live invoice/quote.
+ * AI / office subjectDraft+messageDraft still win when both are set.
+ */
+function automationCopyFromSettings(opts: {
+  kind: "invoice" | "quote";
+  stage: number | null;
+  vars: Record<string, string | number | null | undefined>;
+}): { subject: string; body: string } | null {
+  if (opts.stage == null) return null;
+  const settings = getSettingsSnapshot();
+  const rules = normalizeFollowUpAutomations(
+    opts.kind === "invoice"
+      ? settings.invoiceFollowupAutomations
+      : settings.quoteFollowupAutomations,
+    opts.kind,
+  );
+  const rule = stageRuleForDays(rules, opts.stage);
+  if (!rule) return null;
+  const subject = renderFollowUpTemplate(rule.subjectTemplate, opts.vars).trim();
+  const body = renderFollowUpTemplate(rule.bodyTemplate, opts.vars).trim();
+  if (!subject || !body) return null;
+  return { subject, body };
+}
+
+function invoiceAutomationVars(
+  invoice: Invoice,
+  customer: Customer | null,
+  daysPastDue: number,
+): Record<string, string | number | null | undefined> {
+  return {
+    customerFirstName: customerFirstNameForTemplate(customer),
+    businessName: getSettingsSnapshot().businessName?.trim() || "Jobsflow",
+    invoiceNumber: formatInvoiceNumber(invoice.number),
+    amount: formatMoney(invoiceBalanceCents(invoice)),
+    dueDate: invoice.dueDate,
+    daysOverdue: daysPastDue,
+  };
+}
+
+function quoteAutomationVars(
+  quote: Quote,
+  customer: Customer | null,
+  sentOn: string | undefined,
+  daysSinceSent: number,
+): Record<string, string | number | null | undefined> {
+  return {
+    customerFirstName: customerFirstNameForTemplate(customer),
+    businessName: getSettingsSnapshot().businessName?.trim() || "Jobsflow",
+    quoteNumber: formatQuoteNumber(quote.number),
+    title: quote.title.trim() || "your project",
+    amount: formatMoney(quoteTotalCents(quote, "required")),
+    sentOn: sentOn ?? "",
+    daysSinceSent,
+  };
+}
 
 export type ConfirmResult =
   | { ok: true; proposal: BackofficeProposal; message: string }
@@ -242,19 +319,27 @@ export function confirmInvoiceFollowupProposal(
           ? proposal.payload.messageDraft.trim()
           : "";
       const useDraft = Boolean(draftSubject && draftBody);
-      const subject = useDraft ? draftSubject : rendered.subject;
-      const body = useDraft ? draftBody : rendered.body;
+      const automation = useDraft
+        ? null
+        : automationCopyFromSettings({
+            kind: "invoice",
+            stage: payloadStage(proposal.payload),
+            vars: invoiceAutomationVars(invoice, customer, daysPastDue),
+          });
+      const subject = useDraft
+        ? draftSubject
+        : automation?.subject || rendered.subject;
+      const body = useDraft ? draftBody : automation?.body || rendered.body;
+      const useCustom = useDraft || Boolean(automation);
       const fields = {
-        customerFirstName: customer?.firstName?.trim() || undefined,
+        customerFirstName: customerFirstNameForTemplate(customer),
         businessName: getSettingsSnapshot().businessName?.trim() || undefined,
         invoiceNumber: formatInvoiceNumber(invoice.number),
         totalCents: invoiceTotalCents(invoice),
         balanceCents: invoiceBalanceCents(invoice),
         dueDate: invoice.dueDate,
         daysPastDue,
-        ...(useDraft
-          ? { customSubject: draftSubject, customBody: draftBody }
-          : {}),
+        ...(useCustom ? { customSubject: subject, customBody: body } : {}),
       };
       const result = await emitNotify({
         kind: "invoice_followup",
@@ -525,10 +610,27 @@ export function confirmQuoteFollowupProposal(
           ? proposal.payload.messageDraft.trim()
           : "";
       const useDraft = Boolean(draftSubject && draftBody);
-      const subject = useDraft ? draftSubject : rendered.subject;
-      const body = useDraft ? draftBody : rendered.body;
+      const daysSinceSent =
+        typeof proposal.payload.daysSinceSent === "number" &&
+        Number.isFinite(proposal.payload.daysSinceSent)
+          ? Math.max(0, Math.round(proposal.payload.daysSinceSent))
+          : sentOn
+            ? Math.max(0, isoDateDiffDays(sentOn, today))
+            : 0;
+      const automation = useDraft
+        ? null
+        : automationCopyFromSettings({
+            kind: "quote",
+            stage: payloadStage(proposal.payload),
+            vars: quoteAutomationVars(quote, customer, sentOn, daysSinceSent),
+          });
+      const subject = useDraft
+        ? draftSubject
+        : automation?.subject || rendered.subject;
+      const body = useDraft ? draftBody : automation?.body || rendered.body;
+      const useCustom = useDraft || Boolean(automation);
       const fields = {
-        customerFirstName: customer?.firstName?.trim() || undefined,
+        customerFirstName: customerFirstNameForTemplate(customer),
         businessName: getSettingsSnapshot().businessName?.trim() || undefined,
         quoteNumber: formatQuoteNumber(quote.number),
         title: quote.title.trim() || "your project",
@@ -536,9 +638,7 @@ export function confirmQuoteFollowupProposal(
         totalIsFrom: quoteHasTiers(quote),
         sentOn,
         validUntilLapsed,
-        ...(useDraft
-          ? { customSubject: draftSubject, customBody: draftBody }
-          : {}),
+        ...(useCustom ? { customSubject: subject, customBody: body } : {}),
       };
       const result = await emitNotify({
         kind: "quote_followup",

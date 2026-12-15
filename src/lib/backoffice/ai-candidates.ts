@@ -35,7 +35,6 @@ import {
   DEFAULT_QUOTE_FOLLOWUPS,
   enabledStageDays,
   normalizeFollowUpAutomations,
-  renderFollowUpTemplate,
   stageRuleForDays,
   type FollowUpAutomation,
 } from "@/lib/automations";
@@ -292,13 +291,12 @@ export async function loadAiCandidates(
 
   // --- overdue invoices (fingerprint: invoice.followup:${id}:d${stage})
   // QuickBooks-imported invoices (qb-inv-*) are skipped, same as the worker.
-  // Stages come from Settings → Automations (Jobber-style follow-up rules).
+  // Stages come from Settings → Automations. Template copy (amount, first name)
+  // is filled at Confirm from the live invoice — not here.
   if (wantsType(types, "invoice.followup_propose") && invoiceFollowupsOn) {
     const { data: invoices, error } = await sb
       .from("invoices")
-      .select(
-        "id, number, customer_id, due_date, status, reminders_paused_at, line_items",
-      )
+      .select("id, number, customer_id, due_date, status, reminders_paused_at")
       .eq("organization_id", orgId)
       .in("status", ["sent", "overdue"])
       .lt("due_date", today)
@@ -312,11 +310,6 @@ export async function loadAiCandidates(
       orgId,
       chaseable.map((i) => i.customer_id as string),
     );
-    const businessName =
-      typeof orgSettings.businessName === "string" &&
-      orgSettings.businessName.trim()
-        ? orgSettings.businessName.trim()
-        : "Jobsflow";
     for (const inv of chaseable) {
       const days = Math.max(1, daysBetween(inv.due_date as string, today));
       if (days < invoiceStages[0]!) continue;
@@ -325,31 +318,6 @@ export async function loadAiCandidates(
       const customerName = names.get(inv.customer_id as string) ?? "Customer";
       const number = invoiceNumber(Number(inv.number));
       const fingerprint = `invoice.followup:${inv.id}:d${stage}`;
-      const lines = Array.isArray(inv.line_items) ? inv.line_items : [];
-      const totalCents = lines.reduce(
-        (sum: number, line: { quantity?: number; unitCents?: number }) => {
-          const q = Number.isFinite(line?.quantity) ? Number(line.quantity) : 0;
-          const u = Number.isFinite(line?.unitCents) ? Number(line.unitCents) : 0;
-          return sum + Math.round(q * u);
-        },
-        0,
-      );
-      const firstName =
-        customerName.split(/\s+/)[0]?.trim() || customerName || "there";
-      const vars = {
-        customerFirstName: firstName,
-        businessName,
-        invoiceNumber: number,
-        amount: money(totalCents),
-        dueDate: String(inv.due_date),
-        daysOverdue: days,
-      };
-      const subjectDraft = rule
-        ? renderFollowUpTemplate(rule.subjectTemplate, vars).trim()
-        : "";
-      const messageDraft = rule
-        ? renderFollowUpTemplate(rule.bodyTemplate, vars).trim()
-        : "";
       out.push({
         id: fingerprint,
         type: "invoice.followup_propose",
@@ -369,13 +337,9 @@ export async function loadAiCandidates(
           dueDate: inv.due_date,
           daysOverdue: days,
           stage,
-          totalCents,
           chasePriority:
             days * 2 +
             (stage >= 30 ? 40 : stage >= 14 ? 25 : stage >= 7 ? 12 : 5),
-          ...(subjectDraft && messageDraft
-            ? { subjectDraft, messageDraft }
-            : {}),
         },
         summary: `overdue invoice ${inv.id}: ${number} / ${customerName} / ${days}d`,
       });
@@ -472,14 +436,14 @@ export async function loadAiCandidates(
   }
 
   // --- quiet quotes (fingerprint: quote.followup:${id}:d${stage})
-  // Stages from Settings → Automations.
+  // Stages from Settings → Automations. Template copy filled at Confirm.
   if (wantsType(types, "quote.followup_propose") && quoteFollowupsOn) {
     const sentBefore = new Date(
       Date.now() - quoteMinDays * 86_400_000,
     ).toISOString();
     const { data: quotes, error } = await sb
       .from("quotes")
-      .select("id, number, title, customer_id, sent_at, valid_until, services")
+      .select("id, number, title, customer_id, sent_at, valid_until")
       .eq("organization_id", orgId)
       .eq("status", "sent")
       .not("sent_at", "is", null)
@@ -492,11 +456,6 @@ export async function loadAiCandidates(
       orgId,
       (quotes ?? []).map((q) => q.customer_id as string),
     );
-    const businessName =
-      typeof orgSettings.businessName === "string" &&
-      orgSettings.businessName.trim()
-        ? orgSettings.businessName.trim()
-        : "Jobsflow";
     for (const quote of quotes ?? []) {
       let sentDay: string;
       try {
@@ -512,39 +471,6 @@ export async function loadAiCandidates(
       const rule = stageRuleForDays(quoteFollowupRules, stage);
       const customerName = names.get(quote.customer_id as string) ?? "Customer";
       const fingerprint = `quote.followup:${quote.id}:d${stage}`;
-      const services = Array.isArray(quote.services) ? quote.services : [];
-      const totalCents = services.reduce(
-        (
-          sum: number,
-          line: { quantity?: number; unitCents?: number; optional?: boolean },
-        ) => {
-          if (line?.optional) return sum;
-          const q = Number.isFinite(line?.quantity) ? Number(line.quantity) : 0;
-          const u = Number.isFinite(line?.unitCents) ? Number(line.unitCents) : 0;
-          return sum + Math.round(q * u);
-        },
-        0,
-      );
-      const firstName =
-        customerName.split(/\s+/)[0]?.trim() || customerName || "there";
-      const title =
-        (typeof quote.title === "string" && quote.title.trim()) ||
-        "your project";
-      const vars = {
-        customerFirstName: firstName,
-        businessName,
-        quoteNumber: `#${quote.number}`,
-        title,
-        amount: money(totalCents),
-        sentOn: sentDay,
-        daysSinceSent: days,
-      };
-      const subjectDraft = rule
-        ? renderFollowUpTemplate(rule.subjectTemplate, vars).trim()
-        : "";
-      const messageDraft = rule
-        ? renderFollowUpTemplate(rule.bodyTemplate, vars).trim()
-        : "";
       out.push({
         id: fingerprint,
         type: "quote.followup_propose",
@@ -564,9 +490,6 @@ export async function loadAiCandidates(
           sentAt: quote.sent_at,
           daysSinceSent: days,
           stage,
-          ...(subjectDraft && messageDraft
-            ? { subjectDraft, messageDraft }
-            : {}),
         },
         summary: `quiet quote ${quote.id}: #${quote.number} / ${customerName} / ${days}d`,
       });

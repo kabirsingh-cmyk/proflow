@@ -225,9 +225,11 @@ export async function scanVisitReminders(
   let sent = 0;
   let skipped = 0;
   for (const job of candidates) {
-    const result = await notifyVisitReminder(job.id, {
-      dateBucket: `${date}:v${targetVisitDate}`,
-    });
+    // Days-before 0 keeps the legacy dedupe key (`date`) so morning-of
+    // reminders aren't re-sent after Automations ships.
+    const dateBucket =
+      daysBefore === 0 ? date : `${date}:v${targetVisitDate}`;
+    const result = await notifyVisitReminder(job.id, { dateBucket });
     if (!result) continue;
     results.push(result);
     if (result.ok && !result.skipped) sent += 1;

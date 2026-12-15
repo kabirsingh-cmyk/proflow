@@ -157,7 +157,7 @@ function FollowUpCard({
           </Field>
           <Field
             label="Subject"
-            hint={`Placeholders: ${placeholders.join(" ")}`}
+            hint={`Placeholders: ${placeholders.join(" ")}. {{amount}} and {{customerFirstName}} fill from the live invoice/quote at Confirm.`}
           >
             <TextInput
               value={draft.subjectTemplate}
