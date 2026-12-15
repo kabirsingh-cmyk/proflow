@@ -10,6 +10,7 @@ import {
 } from "@/lib/ai/invoice-reply-triage";
 import { isFeatureFlagEnabled } from "@/lib/ai/feature-flags";
 import { createEntityId } from "@/lib/ids";
+import { resolveUnknownSenderOrg } from "@/lib/inbound/resolve-unknown-sender-org";
 import {
   extractTokenFromAddress,
   lookupReplyToken,
@@ -67,25 +68,6 @@ function bodyPreview(text: string, max = 280): string {
   if (compact.length <= max) return compact;
   return `${compact.slice(0, max - 1)}…`;
 }
-
-/** Consumer inboxes — domain match is too ambiguous to route on. */
-const PUBLIC_EMAIL_DOMAINS = new Set([
-  "gmail.com",
-  "googlemail.com",
-  "yahoo.com",
-  "ymail.com",
-  "hotmail.com",
-  "outlook.com",
-  "live.com",
-  "msn.com",
-  "icloud.com",
-  "me.com",
-  "mac.com",
-  "aol.com",
-  "proton.me",
-  "protonmail.com",
-  "pm.me",
-]);
 
 async function fetchReceivedEmail(
   emailId: string,
@@ -509,67 +491,6 @@ async function resolveRouteFromSender(
   };
 }
 
-/**
- * Bug #12: sender not in customer list — still try to land an Exception card.
- * Prefer unique work-domain → org match; else single org that uses inbound tokens.
- */
-async function resolveUnknownSenderOrg(
-  sb: SupabaseClient,
-  fromEmail: string,
-): Promise<{ organizationId: string; reason: "unknown_sender" } | null> {
-  const email = fromEmail.trim().toLowerCase();
-  const domain = email.includes("@") ? email.split("@").pop() || "" : "";
-  if (domain && !PUBLIC_EMAIL_DOMAINS.has(domain)) {
-    const { data: domainHits, error } = await sb
-      .from("customers")
-      .select("organization_id, email")
-      .ilike("email", `%@${domain}`)
-      .limit(40);
-    if (error) {
-      console.error("[inbound] domain org lookup", error.message);
-    } else {
-      const orgIds = [
-        ...new Set(
-          (domainHits ?? [])
-            .map((c) =>
-              typeof c.organization_id === "string" ? c.organization_id : "",
-            )
-            .filter(Boolean),
-        ),
-      ];
-      if (orgIds.length === 1) {
-        return { organizationId: orgIds[0]!, reason: "unknown_sender" };
-      }
-    }
-  }
-
-  const { data: tokenRows, error: tokenErr } = await sb
-    .from("inbound_reply_tokens")
-    .select("organization_id")
-    .limit(200);
-  if (tokenErr) {
-    console.error("[inbound] token org scan", tokenErr.message);
-    return null;
-  }
-  const orgIds = [
-    ...new Set(
-      (tokenRows ?? [])
-        .map((r) =>
-          typeof r.organization_id === "string" ? r.organization_id : "",
-        )
-        .filter(Boolean),
-    ),
-  ];
-  if (orgIds.length === 1) {
-    return { organizationId: orgIds[0]!, reason: "unknown_sender" };
-  }
-  console.warn("[inbound] unknown sender — cannot pick org", {
-    fromEmail: email,
-    inboundOrgCount: orgIds.length,
-  });
-  return null;
-}
-
 async function openInvoiceReplyTriage(
   sb: SupabaseClient,
   opts: {
@@ -896,7 +817,8 @@ export async function processInboundReceived(
     route = await resolveRouteFromSender(sb, fromEmail);
   }
 
-  // Bug #12: still no customer match — try org heuristics so Exception desk sees it.
+  // Bug #12/#38: unknown sender — Exception only on a clear unique work-domain
+  // signal. No "sole inbound-token org" fallback (steals spam / can mis-count).
   if (!route?.organizationId) {
     const unknown = await resolveUnknownSenderOrg(sb, fromEmail);
     if (unknown) {
@@ -912,6 +834,7 @@ export async function processInboundReceived(
   }
 
   if (!route?.organizationId) {
+    // No org to attach — leave message unstored in app; do not open Exception.
     console.warn("[inbound] no reply token match", { emailId, toList, fromEmail });
     return { ok: true, skipped: "unroutable" };
   }
