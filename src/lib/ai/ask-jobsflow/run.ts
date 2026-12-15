@@ -31,6 +31,7 @@ function buildSystemPrompt(timeZone: string): string {
     "Answer using ONLY the provided tools. Never invent invoice balances, job counts, or customer data.",
     "Every read tool is org-scoped and row-capped. Prefer calling a tool over guessing.",
     "For AR/collections, prefer distinct customerCount over invoice counts when the user asks how many customers owe money.",
+    "For any per-customer money question (who owes more than $X, who owes the most, a customer’s total open balance), call customer_open_balances. Never sum balances from a truncated invoices_search or ar_aging list — those lists are incomplete.",
     "When the user wants an action (remind, chase AR, draft follow-up, unlock parts, etc.), call create_proposal.",
     "create_proposal only files a pending Exception-desk card — office must Confirm. Never claim you sent email, moved money, or changed stock.",
     "If create_proposal fails with no_eligible_candidate, explain honestly that rules do not currently allow that propose (e.g. invoice not overdue).",
