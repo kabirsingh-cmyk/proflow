@@ -28,11 +28,11 @@ describe("week-grid DnD helpers", () => {
     assert.equal(normalizeHhmm(""), null);
   });
 
-  it("blocks drag for done / cancelled / rescheduled", () => {
+  it("blocks drag for live / done / cancelled / rescheduled", () => {
     assert.equal(canWeekDragJob({ status: "scheduled" }), true);
-    assert.equal(canWeekDragJob({ status: "en_route" }), true);
-    assert.equal(canWeekDragJob({ status: "in_progress" }), true);
-    assert.equal(canWeekDragJob({ status: "paused" }), true);
+    assert.equal(canWeekDragJob({ status: "en_route" }), false);
+    assert.equal(canWeekDragJob({ status: "in_progress" }), false);
+    assert.equal(canWeekDragJob({ status: "paused" }), false);
     assert.equal(canWeekDragJob({ status: "done" }), false);
     assert.equal(canWeekDragJob({ status: "cancelled" }), false);
     assert.equal(canWeekDragJob({ status: "rescheduled" }), false);

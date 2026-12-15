@@ -2101,7 +2101,8 @@ export function rescheduleJobToSlot(
   if (!canWeekDragJob(job)) {
     return {
       ok: false,
-      reason: "Finished or cancelled visits stay put on the week grid.",
+      reason:
+        "Live, finished, or cancelled visits stay put on the week grid.",
     };
   }
   if (

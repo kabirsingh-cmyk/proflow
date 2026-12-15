@@ -1,9 +1,22 @@
-/** Visits office can drag on the week time grid (not done / cancelled / rescheduled). */
+/** Live field statuses — visit is underway; do not drag on the week grid. */
+const LIVE_WEEK_DRAG_BLOCKED = new Set([
+  "en_route",
+  "in_progress",
+  "paused",
+]);
+
+/** Terminal / ghost statuses already blocked from week-grid drag. */
+const TERMINAL_WEEK_DRAG_BLOCKED = new Set([
+  "done",
+  "cancelled",
+  "rescheduled",
+]);
+
+/** Visits office can drag on the week time grid (not live / done / cancelled / rescheduled). */
 export function canWeekDragJob(job: { status: string }): boolean {
   return (
-    job.status !== "done" &&
-    job.status !== "cancelled" &&
-    job.status !== "rescheduled"
+    !LIVE_WEEK_DRAG_BLOCKED.has(job.status) &&
+    !TERMINAL_WEEK_DRAG_BLOCKED.has(job.status)
   );
 }
 
