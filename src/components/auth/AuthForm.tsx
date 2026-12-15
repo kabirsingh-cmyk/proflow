@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { MfaChallengePanel } from "@/components/auth/MfaChallengePanel";
 import {
   normalizePhone,
   parseJoinMembershipRole,
@@ -16,6 +17,12 @@ import { shouldEnterOnboardingAfterAuth } from "@/lib/onboarding";
 import { createClient } from "@/lib/supabase/client";
 import { resolveAuthRedirectOrigin } from "@/lib/supabase/origin";
 import { ensureWorkspace, resetWorkspace } from "@/lib/workspace/store";
+
+type MfaPending = {
+  joinSlug: string | null;
+  inviteToken: string | null;
+  joinRole: JoinMembershipRole | null;
+};
 
 type Mode = "login" | "signup";
 type Channel = "email" | "phone";
@@ -128,6 +135,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   );
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [mfaPending, setMfaPending] = useState<MfaPending | null>(null);
 
   useEffect(() => {
     if (!inviteFromUrl) return;
@@ -241,6 +249,25 @@ export function AuthForm({ mode }: { mode: Mode }) {
     router.refresh();
   }
 
+  /** After password/OTP, pause for TOTP when the account has MFA enrolled. */
+  async function continueOrChallengeMfa(pending: MfaPending) {
+    const supabase = createClient();
+    const { data: aal, error: aalError } =
+      await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aalError) throw aalError;
+    if (aal.currentLevel === "aal1" && aal.nextLevel === "aal2") {
+      setMfaPending(pending);
+      setInfo(null);
+      setError(null);
+      return;
+    }
+    await finishAuthenticated(
+      pending.joinSlug,
+      pending.inviteToken,
+      pending.joinRole,
+    );
+  }
+
   async function validateJoinIfNeeded(joinSlug: string | null) {
     if (!joinSlug || mode !== "signup" || inviteToken) return;
     const supabase = createClient();
@@ -299,7 +326,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
         if (signError) throw signError;
       }
 
-      await finishAuthenticated(joinSlug, token, role);
+      await continueOrChallengeMfa({
+        joinSlug,
+        inviteToken: token,
+        joinRole: role,
+      });
     } catch (err) {
       setError(
         humanizeAuthError(
@@ -377,7 +408,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
         type: "sms",
       });
       if (verifyError) throw verifyError;
-      await finishAuthenticated(joinSlug, token, role);
+      await continueOrChallengeMfa({
+        joinSlug,
+        inviteToken: token,
+        joinRole: role,
+      });
     } catch (err) {
       setError(
         humanizeAuthError(
@@ -507,20 +542,64 @@ export function AuthForm({ mode }: { mode: Mode }) {
           <span className="brand-word">Jobsflow</span>
         </p>
         <h1 className="auth-title">
-          {mode === "login"
-            ? "Sign in"
-            : inviteToken
-              ? "Accept invite"
-              : "Create your workspace"}
+          {mfaPending
+            ? "Check your authenticator"
+            : mode === "login"
+              ? "Sign in"
+              : inviteToken
+                ? "Accept invite"
+                : "Create your workspace"}
         </h1>
         <p className="auth-copy">
-          {mode === "login"
-            ? "Email, phone, Google, or Microsoft — same org for your crew."
-            : inviteToken
-              ? "Create your account with the invited email to join the shop."
-              : "One org for your crew — multi-user from day one."}
+          {mfaPending
+            ? "Password accepted — confirm the second factor to enter Jobsflow."
+            : mode === "login"
+              ? "Email, phone, Google, or Microsoft — same org for your crew."
+              : inviteToken
+                ? "Create your account with the invited email to join the shop."
+                : "One org for your crew — multi-user from day one."}
         </p>
 
+        {mfaPending ? (
+          <MfaChallengePanel
+            onVerified={async () => {
+              const pending = mfaPending;
+              setMfaPending(null);
+              setBusy(true);
+              try {
+                await finishAuthenticated(
+                  pending.joinSlug,
+                  pending.inviteToken,
+                  pending.joinRole,
+                );
+              } catch (err) {
+                setError(
+                  humanizeAuthError(
+                    err instanceof Error ? err.message : "Authentication failed",
+                  ),
+                );
+              } finally {
+                setBusy(false);
+              }
+            }}
+            onCancel={() => {
+              void (async () => {
+                try {
+                  const supabase = createClient();
+                  await supabase.auth.signOut({ scope: "local" });
+                } catch {
+                  /* ignore */
+                }
+                setMfaPending(null);
+                setError(null);
+                setInfo(null);
+              })();
+            }}
+          />
+        ) : null}
+
+        {!mfaPending ? (
+          <>
         <div className="auth-channel" role="tablist" aria-label="Sign-in method">
           <button
             type="button"
@@ -689,6 +768,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
             </>
           )}
         </p>
+          </>
+        ) : null}
 
         <p className="auth-legal">
           <Link href="/legal/terms">Terms</Link>
