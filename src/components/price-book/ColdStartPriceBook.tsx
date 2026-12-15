@@ -145,6 +145,23 @@ export function ColdStartPriceBook({
     );
   }
 
+  /** #18: abandon an open draft without accept/discard still needs ai_outcomes. */
+  function discardOpenDraft(reasonCode: "closed" | "start_over") {
+    const priorRunId = aiRunId;
+    const lineCount = drafts.length;
+    if (priorRunId && lineCount > 0) {
+      recordAiOutcome({
+        aiRunId: priorRunId,
+        outcome: "discarded",
+        reasonCode,
+        original: { lines: lineCount },
+        final: null,
+      });
+    }
+    setDrafts([]);
+    setAiRunId(null);
+  }
+
   function onDraft(event: FormEvent) {
     event.preventDefault();
     setError(null);
@@ -363,7 +380,10 @@ export function ColdStartPriceBook({
         <button
           type="button"
           className="btn btn-ghost btn-tiny"
-          onClick={() => setOpen(false)}
+          onClick={() => {
+            discardOpenDraft("closed");
+            setOpen(false);
+          }}
         >
           Close
         </button>
@@ -510,10 +530,7 @@ export function ColdStartPriceBook({
               type="button"
               className="btn btn-ghost"
               disabled={pending}
-              onClick={() => {
-                setDrafts([]);
-                setAiRunId(null);
-              }}
+              onClick={() => discardOpenDraft("start_over")}
             >
               Start over
             </button>
