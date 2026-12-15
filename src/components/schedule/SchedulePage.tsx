@@ -760,6 +760,7 @@ export function SchedulePage() {
           jobs={monthJobs}
           crewById={crewById}
           labelFor={labelFor}
+          canEdit={canCreateJobs}
           onOpenDay={(date) => {
             setFocusDate(date);
             setView("day");

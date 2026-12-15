@@ -1,24 +1,30 @@
-/** Live field statuses — visit is underway; do not drag on the week grid. */
-const LIVE_WEEK_DRAG_BLOCKED = new Set([
+/** Live field statuses — visit is underway; do not move on calendars. */
+const LIVE_RESCHEDULE_BLOCKED = new Set([
   "en_route",
   "in_progress",
   "paused",
 ]);
 
-/** Terminal / ghost statuses already blocked from week-grid drag. */
-const TERMINAL_WEEK_DRAG_BLOCKED = new Set([
+/** Terminal / ghost statuses — do not move on calendars. */
+const TERMINAL_RESCHEDULE_BLOCKED = new Set([
   "done",
   "cancelled",
   "rescheduled",
 ]);
 
-/** Visits office can drag on the week time grid (not live / done / cancelled / rescheduled). */
-export function canWeekDragJob(job: { status: string }): boolean {
+/**
+ * Whether office may move a visit (week slot or month day).
+ * Blocks live + done / cancelled / rescheduled.
+ */
+export function canRescheduleVisit(job: { status: string }): boolean {
   return (
-    !LIVE_WEEK_DRAG_BLOCKED.has(job.status) &&
-    !TERMINAL_WEEK_DRAG_BLOCKED.has(job.status)
+    !LIVE_RESCHEDULE_BLOCKED.has(job.status) &&
+    !TERMINAL_RESCHEDULE_BLOCKED.has(job.status)
   );
 }
+
+/** @deprecated Prefer canRescheduleVisit — same rule for week + month. */
+export const canWeekDragJob = canRescheduleVisit;
 
 export function minutesToHhmm(totalMinutes: number): string {
   const clamped = Math.max(0, Math.min(23 * 60 + 30, Math.floor(totalMinutes)));

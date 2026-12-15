@@ -3619,11 +3619,15 @@ textarea.field-control {
   text-decoration: none;
   background: var(--month-bar-color, #7a8f86);
   border-left: 3px solid color-mix(in srgb, #000 25%, transparent);
-  cursor: grab;
+  cursor: pointer;
   max-width: 100%;
 }
 
-.month-bar:active {
+.month-bar.is-draggable {
+  cursor: grab;
+}
+
+.month-bar.is-draggable:active {
   cursor: grabbing;
 }
 

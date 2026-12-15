@@ -17,6 +17,7 @@ import {
   todayIsoDate,
   type Job,
 } from "@/lib/schedule";
+import { canRescheduleVisit } from "@/lib/week-grid-dnd";
 import type { Crew } from "@/lib/team";
 
 const VISIBLE_CHIPS = 4;
@@ -27,6 +28,7 @@ type Props = {
   jobs: Job[];
   crewById: Map<string, Crew>;
   labelFor: (job: Job) => string;
+  canEdit: boolean;
   onOpenDay: (date: string) => void;
   onAddJob: (date: string) => void;
 };
@@ -36,6 +38,7 @@ export function MonthCalendar({
   jobs,
   crewById,
   labelFor,
+  canEdit,
   onOpenDay,
   onAddJob,
 }: Props) {
@@ -77,11 +80,15 @@ export function MonthCalendar({
     setDaySheetDate(date);
   }
 
-  function onDragStart(event: DragEvent<HTMLAnchorElement>, jobId: string) {
-    event.dataTransfer.setData("text/proflow-job-id", jobId);
-    event.dataTransfer.setData("text/plain", jobId);
+  function onDragStart(event: DragEvent<HTMLAnchorElement>, job: Job) {
+    if (!canEdit || !canRescheduleVisit(job)) {
+      event.preventDefault();
+      return;
+    }
+    event.dataTransfer.setData("text/proflow-job-id", job.id);
+    event.dataTransfer.setData("text/plain", job.id);
     event.dataTransfer.effectAllowed = "move";
-    setDraggingId(jobId);
+    setDraggingId(job.id);
   }
 
   function onDragEnd() {
@@ -90,7 +97,7 @@ export function MonthCalendar({
   }
 
   function onDragOverCell(event: DragEvent<HTMLDivElement>, date: string) {
-    if (!draggingId) return;
+    if (!draggingId || !canEdit) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
     if (dropDate !== date) setDropDate(date);
@@ -103,10 +110,18 @@ export function MonthCalendar({
       event.dataTransfer.getData("text/plain");
     setDraggingId(null);
     setDropDate(null);
-    if (!jobId) return;
+    if (!canEdit || !jobId) return;
     const job = jobs.find((item) => item.id === jobId);
     if (!job || job.date === date) return;
-    rescheduleJobToDate(jobId, date);
+    if (!canRescheduleVisit(job)) {
+      flash("Live, finished, or cancelled visits stay put.");
+      return;
+    }
+    const result = rescheduleJobToDate(jobId, date);
+    if (!result.ok) {
+      flash(result.reason);
+      return;
+    }
     flash(`Moved to ${formatDayHeading(date)}`);
   }
 
@@ -130,8 +145,9 @@ export function MonthCalendar({
           <span className="saved-pill">{summary.onDemand} anytime</span>
         ) : null}
         <span className="month-summary-hint">
-          Drag visits between days · click a chip for the job · day header opens
-          overview
+          {canEdit
+            ? "Drag visits between days · click a chip for the job · day header opens overview"
+            : "Click a chip for the job · day header opens overview"}
         </span>
       </div>
 
@@ -193,14 +209,16 @@ export function MonthCalendar({
                     ? crewById.get(job.crewId)
                     : undefined;
                   const overdue = isOverdue(job, today);
+                  const draggable =
+                    canEdit && canRescheduleVisit(job);
                   return (
                     <Link
                       key={job.id}
                       href={`/schedule/${job.id}`}
-                      draggable
-                      onDragStart={(event) => onDragStart(event, job.id)}
+                      draggable={draggable}
+                      onDragStart={(event) => onDragStart(event, job)}
                       onDragEnd={onDragEnd}
-                      className={`month-bar${isGhostStatus(job.status) ? " is-ghost" : ""}${job.status === "done" ? " is-done" : ""}${overdue ? " is-overdue" : ""}${isAnytimeJob(job) ? " is-anytime" : ""}${draggingId === job.id ? " is-dragging" : ""}`}
+                      className={`month-bar${isGhostStatus(job.status) ? " is-ghost" : ""}${job.status === "done" ? " is-done" : ""}${overdue ? " is-overdue" : ""}${isAnytimeJob(job) ? " is-anytime" : ""}${draggingId === job.id ? " is-dragging" : ""}${draggable ? " is-draggable" : ""}`}
                       style={{
                         ["--month-bar-color" as string]:
                           crew?.color ||

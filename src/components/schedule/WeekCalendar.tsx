@@ -15,7 +15,7 @@ import {
   type Job,
 } from "@/lib/schedule";
 import {
-  canWeekDragJob,
+  canRescheduleVisit,
   halfHourSlotFromHourAndRatio,
 } from "@/lib/week-grid-dnd";
 import type { Crew } from "@/lib/team";
@@ -111,7 +111,7 @@ export function WeekCalendar({
   }
 
   function onDragStart(event: DragEvent<HTMLAnchorElement>, job: Job) {
-    if (!canEdit || !canWeekDragJob(job)) {
+    if (!canEdit || !canRescheduleVisit(job)) {
       event.preventDefault();
       return;
     }
@@ -164,7 +164,7 @@ export function WeekCalendar({
     setDropSlot(null);
     if (!jobId) return;
     const job = jobs.find((item) => item.id === jobId);
-    if (!job || !canWeekDragJob(job)) return;
+    if (!job || !canRescheduleVisit(job)) return;
     if (job.date === slot.date && job.startTime === slot.startTime) return;
     setPending({ job, date: slot.date, startTime: slot.startTime });
   }
@@ -256,7 +256,7 @@ export function WeekCalendar({
                         ? crewById.get(job.crewId)
                         : undefined;
                       const draggable =
-                        canEdit && canWeekDragJob(job);
+                        canEdit && canRescheduleVisit(job);
                       return (
                         <Link
                           key={job.id}
