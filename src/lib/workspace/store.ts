@@ -624,6 +624,7 @@ async function markSeededEmpty(orgId: string) {
 /**
  * Insert Dec 4 day-of board seeds that are missing from this org.
  * Job ids are globally unique — skip any id already owned by another org.
+ * Returns only jobs that were newly upserted (empty when nothing to add).
  *
  * Runs off the critical boot path: sequential per-id lookups used to add
  * multi-second stalls on cold deep links for demo orgs.
@@ -634,7 +635,7 @@ async function ensureDayOfBoardJobs(
 ): Promise<Job[]> {
   const have = new Set(existing.map((job) => job.id));
   const candidates = dayOfBoardSeedJobs().filter((job) => !have.has(job.id));
-  if (!candidates.length) return existing;
+  if (!candidates.length) return [];
 
   const sb = client();
   const candidateIds = candidates.map((job) => job.id);
@@ -642,7 +643,7 @@ async function ensureDayOfBoardJobs(
     .from("jobs")
     .select("id, organization_id")
     .in("id", candidateIds);
-  if (lookupError) return existing;
+  if (lookupError) return [];
 
   const ownerById = new Map<string, string>();
   for (const row of takenRows ?? []) {
@@ -656,7 +657,7 @@ async function ensureDayOfBoardJobs(
     const owner = ownerById.get(job.id);
     return !owner || owner === orgId;
   });
-  if (!toInsert.length) return existing;
+  if (!toInsert.length) return [];
 
   const { error } = await sb
     .from("jobs")
@@ -664,16 +665,24 @@ async function ensureDayOfBoardJobs(
       toInsert.map((job) => jobToRow(job, orgId)),
       { onConflict: "id" },
     );
-  if (error) return existing;
-  return [...existing, ...toInsert];
+  if (error) return [];
+  return toInsert;
 }
 
+/**
+ * After ready, append day-of seed jobs without replacing in-memory edits.
+ * Replacing with the boot-time list would clobber workspaceUpsertJob changes
+ * made in the first seconds after UI became interactive (demo orgs only).
+ */
 function queueDayOfBoardDensify(orgId: string, existing: Job[]) {
   void ensureDayOfBoardJobs(orgId, existing)
-    .then((jobs) => {
-      if (jobs === existing) return;
+    .then((inserted) => {
+      if (!inserted.length) return;
       if (state.orgId !== orgId) return;
-      setState({ jobs }, "jobs");
+      const have = new Set(state.jobs.map((job) => job.id));
+      const toAdd = inserted.filter((job) => !have.has(job.id));
+      if (!toAdd.length) return;
+      setState({ jobs: [...state.jobs, ...toAdd] }, "jobs");
     })
     .catch((error) => {
       console.error("[proflow workspace] day-of densify", error);
