@@ -60,7 +60,8 @@ function eventEnabled(kind: NotifyEventKind, toggles: NotifyEventToggles): boole
     kind === "invoice_sent" ||
     kind === "quote_followup" ||
     kind === "quote_sent" ||
-    kind === "timesheet_nudge"
+    kind === "timesheet_nudge" ||
+    kind === "service_report"
   ) {
     return true;
   }

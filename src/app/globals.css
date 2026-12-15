@@ -6452,6 +6452,22 @@ textarea.field-control {
   gap: 0.35rem;
 }
 
+.visit-photo-list-thumbs a {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  text-decoration: none;
+  color: inherit;
+}
+
+.visit-photo-list-thumbs img {
+  width: 2.5rem;
+  height: 2.5rem;
+  object-fit: cover;
+  border-radius: 0.4rem;
+  flex-shrink: 0;
+}
+
 .visit-check-row {
   display: flex;
   gap: 0.55rem;
@@ -6585,6 +6601,82 @@ textarea.field-control {
   border-radius: 0.75rem;
   border: 1px solid var(--line);
   background: rgba(238, 243, 240, 0.85);
+}
+
+.visit-report-photo-grid {
+  list-style: none;
+  margin: 0.55rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
+  gap: 0.35rem;
+}
+
+.visit-report-photo-grid li {
+  aspect-ratio: 1;
+  border-radius: 0.45rem;
+  overflow: hidden;
+  background: rgba(12, 31, 28, 0.06);
+  display: grid;
+  place-items: center;
+  font-size: 0.72rem;
+  color: var(--ink-soft);
+}
+
+.visit-report-photo-grid img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.visit-report-send-opts {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.25rem;
+}
+
+.visit-report-send-opts .visit-check-row small {
+  display: inline;
+  margin-left: 0.25rem;
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+
+.portal-service-report .pre-wrap {
+  white-space: pre-wrap;
+}
+
+.portal-report-photos {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: 0.45rem;
+}
+
+.portal-report-photos a,
+.portal-report-photo-label {
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 0.65rem;
+  overflow: hidden;
+  background: rgba(12, 31, 28, 0.06);
+}
+
+.portal-report-photos img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.portal-report-photo-label {
+  display: grid;
+  place-items: center;
+  padding: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+  text-align: center;
 }
 
 .visit-report-card p {

@@ -6,6 +6,7 @@ import {
   useMemo,
   useState,
   useSyncExternalStore,
+  useTransition,
 } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -123,6 +124,16 @@ import {
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
+import {
+  deliverServiceReportSend,
+  jobSupportsServiceReport,
+} from "@/lib/service-report-send";
+import { useNotifyProviderStatus } from "@/lib/notify/status-client";
+import {
+  getNotifySentLog,
+  getServerNotifySentLog,
+  subscribeNotifySentLog,
+} from "@/lib/notify/sent-log";
 
 type TabId = "visit" | "details" | "notes";
 
@@ -170,10 +181,19 @@ export function JobDetail({ jobId }: Props) {
   const [bookOpen, setBookOpen] = useState(false);
   const [privateNotes, setPrivateNotes] = useState("");
   const [reportNotes, setReportNotes] = useState("");
+  const [emailReport, setEmailReport] = useState(true);
+  const [includeBeforePhotos, setIncludeBeforePhotos] = useState(false);
   const [partsDraft, setPartsDraft] = useState<JobPartsDraft>(emptyPartsDraft());
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [photosOpen, setPhotosOpen] = useState<"before" | "after" | null>(
     "before",
+  );
+  const [isSendingReport, startReportTransition] = useTransition();
+  const { resendReady } = useNotifyProviderStatus();
+  const sentLog = useSyncExternalStore(
+    subscribeNotifySentLog,
+    getNotifySentLog,
+    getServerNotifySentLog,
   );
   const canInvoiceMoney = useCan("action.invoiceMoney");
   const canCompleteInvoice = useCan("action.completeVisitInvoice");
@@ -200,6 +220,18 @@ export function JobDetail({ jobId }: Props) {
     ? team.members.find((item) => item.id === job.assigneeId)
     : undefined;
   const mapsUrl = mapsUrlForSite(site);
+  const customerEmail = customer?.email?.trim() || "";
+  const supportsServiceReport = job ? jobSupportsServiceReport(job) : false;
+  const reportAlreadySent = useMemo(() => {
+    if (!job) return false;
+    return sentLog.some(
+      (entry) =>
+        entry.kind === "service_report" &&
+        entry.entityId === job.id &&
+        entry.ok &&
+        !entry.skipped,
+    );
+  }, [sentLog, job]);
 
   const liveClock =
     job?.status === "in_progress" || job?.status === "paused";
@@ -316,6 +348,13 @@ export function JobDetail({ jobId }: Props) {
     }
     setPrivateNotes(job.visitNotes || job.internalNotes || "");
     setReportNotes(job.customerReportNotes || "");
+    const email = customers.customers
+      .find((item) => item.id === job.customerId)
+      ?.email?.trim();
+    setEmailReport(
+      Boolean(email) && jobSupportsServiceReport(job),
+    );
+    setIncludeBeforePhotos(false);
     const inv = getInventorySnapshot();
     const truck = truckForMember(inv, job.assigneeId);
     const draft = emptyPartsDraft(truck?.id || "");
@@ -344,6 +383,33 @@ export function JobDetail({ jobId }: Props) {
     setPartsDraft(draft);
     setCompleteOpen(true);
     setMoreOpen(false);
+  }
+
+  function sendServiceReportNow(opts?: {
+    notes?: string;
+    includeBefore?: boolean;
+  }) {
+    if (!job || !supportsServiceReport) return;
+    const notes = (opts?.notes ?? job.customerReportNotes ?? "").trim();
+    if (!notes) {
+      flash("Add customer notes before sending the service report");
+      return;
+    }
+    if (!customerEmail) {
+      flash("Add an email on the customer before sending");
+      return;
+    }
+    startReportTransition(() => {
+      void deliverServiceReportSend({
+        job,
+        customer: customer ?? null,
+        channel: "email",
+        reportNotes: notes,
+        includeBeforePhotos: opts?.includeBefore ?? includeBeforePhotos,
+      }).then((result) => {
+        flash(result.message);
+      });
+    });
   }
 
   async function confirmComplete() {
@@ -406,6 +472,36 @@ export function JobDetail({ jobId }: Props) {
       markRequestFulfilledOnReturn(job.id);
     }
 
+    const shouldEmailReport =
+      emailReport &&
+      jobSupportsServiceReport(job) &&
+      Boolean(reportNotes.trim()) &&
+      Boolean(customerEmail);
+
+    let reportMessage = "";
+    if (shouldEmailReport) {
+      const sendResult = await deliverServiceReportSend({
+        job: {
+          ...job,
+          status: "done",
+          customerReportNotes: reportNotes,
+        },
+        customer: customer ?? null,
+        channel: "email",
+        reportNotes,
+        includeBeforePhotos,
+      });
+      reportMessage = sendResult.message;
+    } else if (
+      emailReport &&
+      jobSupportsServiceReport(job) &&
+      !reportNotes.trim()
+    ) {
+      reportMessage = "Visit done — add customer notes to email the report.";
+    } else if (emailReport && jobSupportsServiceReport(job) && !customerEmail) {
+      reportMessage = "Visit done — add a customer email to send the report.";
+    }
+
     setCompleteOpen(false);
     setPartsDraft(emptyPartsDraft());
 
@@ -419,29 +515,43 @@ export function JobDetail({ jobId }: Props) {
       const result = await createOrOpenInvoiceForJob(job.id, { partLines });
       if (result.ok) {
         flash(
-          result.created
-            ? `Visit done · invoice ${formatInvoiceNumber(result.invoice.number)} drafted`
-            : `Visit done · opening ${formatInvoiceNumber(result.invoice.number)}`,
+          [
+            result.created
+              ? `Visit done · invoice ${formatInvoiceNumber(result.invoice.number)} drafted`
+              : `Visit done · opening ${formatInvoiceNumber(result.invoice.number)}`,
+            reportMessage || null,
+          ]
+            .filter(Boolean)
+            .join(" · "),
         );
         router.push(`/invoices/${result.invoice.id}`);
         return;
       }
-      flash(result.reason || "Visit completed.");
+      flash(
+        [result.reason || "Visit completed.", reportMessage || null]
+          .filter(Boolean)
+          .join(" · "),
+      );
       return;
     }
 
     flash(
-      partLines?.length
-        ? canCompleteInvoice
-          ? shouldAutoInvoiceOnComplete(job)
-            ? "Visit completed · parts consumed."
-            : "Visit completed · parts consumed. Invoice left for office (manual billing)."
-          : "Visit completed · parts consumed. Office will invoice."
-        : canCompleteInvoice
-          ? shouldAutoInvoiceOnComplete(job)
-            ? "Visit completed."
-            : "Visit completed. Manual billing — open Invoice when ready."
-          : "Visit completed. Office handles the invoice.",
+      [
+        partLines?.length
+          ? canCompleteInvoice
+            ? shouldAutoInvoiceOnComplete(job)
+              ? "Visit completed · parts consumed."
+              : "Visit completed · parts consumed. Invoice left for office (manual billing)."
+            : "Visit completed · parts consumed. Office will invoice."
+          : canCompleteInvoice
+            ? shouldAutoInvoiceOnComplete(job)
+              ? "Visit completed."
+              : "Visit completed. Manual billing — open Invoice when ready."
+            : "Visit completed. Office handles the invoice.",
+        reportMessage || null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
     );
   }
 
@@ -905,31 +1015,72 @@ export function JobDetail({ jobId }: Props) {
         ) : null}
 
         {isDone ? (
-          <div className="visit-cta-row">
-            {canInvoice ? (
+          <>
+            <div className="visit-cta-row">
+              {supportsServiceReport && !canInvoice ? (
+                <button
+                  type="button"
+                  className="btn btn-primary visit-cta-main"
+                  disabled={isSendingReport || !customerEmail}
+                  onClick={() => sendServiceReportNow()}
+                >
+                  {isSendingReport
+                    ? "Sending…"
+                    : reportAlreadySent
+                      ? resendReady
+                        ? "Send report again"
+                        : "Send report again (demo)"
+                      : resendReady
+                        ? "Send service report"
+                        : "Send service report (demo)"}
+                </button>
+              ) : canInvoice ? (
+                <button
+                  type="button"
+                  className="btn btn-primary visit-cta-main"
+                  onClick={openLinkedInvoice}
+                >
+                  {linkedInvoice
+                    ? `Open invoice ${formatInvoiceNumber(linkedInvoice.number)}`
+                    : "Create invoice"}
+                </button>
+              ) : (
+                <Link
+                  href={scheduleHref}
+                  className="btn btn-primary visit-cta-main"
+                >
+                  Back to day board
+                </Link>
+              )}
               <button
                 type="button"
-                className="btn btn-primary visit-cta-main"
-                onClick={openLinkedInvoice}
+                className="btn btn-ghost visit-more-btn"
+                aria-expanded={moreOpen}
+                onClick={() => setMoreOpen((v) => !v)}
               >
-                {linkedInvoice
-                  ? `Open invoice ${formatInvoiceNumber(linkedInvoice.number)}`
-                  : "Create invoice"}
+                ···
               </button>
-            ) : (
-              <Link href={scheduleHref} className="btn btn-primary visit-cta-main">
-                Back to day board
-              </Link>
-            )}
-            <button
-              type="button"
-              className="btn btn-ghost visit-more-btn"
-              aria-expanded={moreOpen}
-              onClick={() => setMoreOpen((v) => !v)}
-            >
-              ···
-            </button>
-          </div>
+            </div>
+            {supportsServiceReport && canInvoice ? (
+              <button
+                type="button"
+                className="btn btn-ghost visit-resume-btn"
+                disabled={isSendingReport || !customerEmail}
+                onClick={() => sendServiceReportNow()}
+              >
+                {isSendingReport
+                  ? "Sending report…"
+                  : reportAlreadySent
+                    ? "Send report again"
+                    : "Send service report"}
+              </button>
+            ) : null}
+            {supportsServiceReport && !customerEmail ? (
+              <p className="field-hint">
+                Add a customer email to send the service report.
+              </p>
+            ) : null}
+          </>
         ) : null}
 
         {job.status === "cancelled" || job.status === "rescheduled" ? (
@@ -940,11 +1091,25 @@ export function JobDetail({ jobId }: Props) {
           </div>
         ) : null}
 
-        {moreOpen ? (
+            {moreOpen ? (
           <div className="visit-more-menu panel">
             {!isDone && job.status !== "cancelled" ? (
               <button type="button" onClick={openComplete}>
                 Complete visit
+              </button>
+            ) : null}
+            {isDone && supportsServiceReport ? (
+              <button
+                type="button"
+                disabled={isSendingReport || !customerEmail}
+                onClick={() => {
+                  setMoreOpen(false);
+                  sendServiceReportNow();
+                }}
+              >
+                {reportAlreadySent
+                  ? "Send the report again"
+                  : "Send service report"}
               </button>
             ) : null}
             {mapsUrl ? (
@@ -1093,12 +1258,14 @@ export function JobDetail({ jobId }: Props) {
                   {(job.afterPhotos || []).length === 0 ? (
                     <p className="field-hint">No after photos yet.</p>
                   ) : (
-                    <ul className="visit-photo-list">
+                    <ul className="visit-photo-list visit-photo-list-thumbs">
                       {(job.afterPhotos || []).map((photo) => (
                         <li key={photo.id}>
                           {photo.url ? (
                             <a href={photo.url} target="_blank" rel="noreferrer">
-                              {photo.label}
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={photo.url} alt="" />
+                              <span>{photo.label}</span>
                             </a>
                           ) : (
                             photo.label
@@ -1642,8 +1809,8 @@ export function JobDetail({ jobId }: Props) {
             <div className="visit-report-preview">
               <p className="section-kicker">What {firstName} will see</p>
               <p className="field-hint">
-                The service report, as it will reach them. Add after photos on
-                the visit to include them.
+                After photos are shared with the customer. Optionally include
+                before photos when you email the report.
               </p>
               <div className="visit-report-card">
                 <strong>Your service today</strong>
@@ -1651,13 +1818,70 @@ export function JobDetail({ jobId }: Props) {
                   {reportNotes.trim() ||
                     "Your customer notes will appear here."}
                 </p>
-                <p className="field-hint">
-                  {(job.afterPhotos || []).length
-                    ? `${(job.afterPhotos || []).length} after photo stub(s)`
-                    : "No photos yet."}
-                </p>
+                {(job.afterPhotos || []).length > 0 ? (
+                  <ul className="visit-report-photo-grid">
+                    {(job.afterPhotos || []).slice(0, 6).map((photo) => (
+                      <li key={photo.id}>
+                        {photo.url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={photo.url} alt={photo.label} />
+                        ) : (
+                          <span>{photo.label}</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="field-hint">No after photos yet.</p>
+                )}
+                {includeBeforePhotos &&
+                (job.beforePhotos || []).length > 0 ? (
+                  <p className="field-hint">
+                    + {(job.beforePhotos || []).length} before photo
+                    {(job.beforePhotos || []).length === 1 ? "" : "s"}
+                  </p>
+                ) : null}
               </div>
             </div>
+
+            {supportsServiceReport ? (
+              <div className="visit-report-send-opts">
+                <label className="visit-check-row">
+                  <input
+                    type="checkbox"
+                    checked={emailReport}
+                    disabled={!customerEmail}
+                    onChange={(event) => setEmailReport(event.target.checked)}
+                  />
+                  <span>
+                    Email service report
+                    {customerEmail ? (
+                      <small> → {customerEmail}</small>
+                    ) : (
+                      <small> — add a customer email first</small>
+                    )}
+                  </span>
+                </label>
+                <label className="visit-check-row">
+                  <input
+                    type="checkbox"
+                    checked={includeBeforePhotos}
+                    disabled={(job.beforePhotos || []).length === 0}
+                    onChange={(event) =>
+                      setIncludeBeforePhotos(event.target.checked)
+                    }
+                  />
+                  <span>
+                    Include before photos
+                    <small>
+                      {(job.beforePhotos || []).length
+                        ? ` ${(job.beforePhotos || []).length} on this visit`
+                        : " — none on this visit"}
+                    </small>
+                  </span>
+                </label>
+              </div>
+            ) : null}
 
             {canInvoice && shouldAutoInvoiceOnComplete(job) ? (
               <p className="visit-complete-invoice-hint">

@@ -39,12 +39,14 @@ export {
   renderInvoiceSent,
   renderQuoteSent,
   renderQuoteFollowup,
+  renderServiceReport,
 } from "@/lib/notify/templates";
 
 export {
   parseAndRenderNotifyEmail,
   renderPortalInviteEmail,
   renderTeamInviteEmail,
+  renderServiceReportEmail,
   isAllowedNotifyUrl,
 } from "@/lib/notify/email-fields";
 

@@ -46,6 +46,7 @@ const KINDS = new Set<NotifyEventKind>([
   "quote_followup",
   "quote_sent",
   "timesheet_nudge",
+  "service_report",
 ]);
 
 /**
@@ -55,6 +56,8 @@ const KINDS = new Set<NotifyEventKind>([
  */
 const KIND_TIER: Record<NotifyEventKind, "member" | "office"> = {
   en_route: "member",
+  // Field close-out — crew can email the customer report after complete.
+  service_report: "member",
   visit_reminder: "office",
   invoice_due: "office",
   invoice_sent: "office",
