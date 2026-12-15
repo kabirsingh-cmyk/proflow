@@ -22,7 +22,7 @@ type Body = {
   laborRateCents?: unknown;
   pastedSheet?: unknown;
   mode?: unknown;
-  /** Prior draft run to mark discarded when the office re-drafts (#18 / #18b sole path). */
+  /** Prior draft run to mark discarded after a successful re-draft (#18 / #18b / #42). */
   supersedeAiRunId?: unknown;
 };
 
@@ -175,17 +175,6 @@ export async function POST(request: Request) {
     ? bookLoad.items.map((item) => item.name)
     : [];
 
-  if (supersedeAiRunId) {
-    await insertAiOutcome({
-      organizationId: pick.organization_id,
-      aiRunId: supersedeAiRunId,
-      outcome: "discarded",
-      reasonCode: "re_draft",
-      reasonNote: "Superseded by a new price-book draft",
-      decidedBy: user.email || user.id,
-    });
-  }
-
   const drafted = await draftPriceBook({
     organizationId: pick.organization_id,
     trades,
@@ -198,6 +187,8 @@ export async function POST(request: Request) {
   });
 
   if (!drafted.ok) {
+    // Bug #42: leave the prior run untouched when re-draft fails so the
+    // on-screen draft stays the sole outcome (no discarded+accepted later).
     return NextResponse.json(
       {
         ok: false,
@@ -212,6 +203,18 @@ export async function POST(request: Request) {
       },
       { status: 422 },
     );
+  }
+
+  // Only supersede after the new draft succeeds (#42).
+  if (supersedeAiRunId) {
+    await insertAiOutcome({
+      organizationId: pick.organization_id,
+      aiRunId: supersedeAiRunId,
+      outcome: "discarded",
+      reasonCode: "re_draft",
+      reasonNote: "Superseded by a new price-book draft",
+      decidedBy: user.email || user.id,
+    });
   }
 
   return NextResponse.json({
