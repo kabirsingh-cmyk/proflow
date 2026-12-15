@@ -14,30 +14,27 @@ At the very top of the drawer is your identity: your profile photo (or your init
 
 ## Main navigation
 
-Jobsflow groups the drawer into everyday work, people, and support. What you see depends on your [role](/help/team/roles-and-permissions).
+The left rail keeps day-to-day work objects **always on**, and parks the rest under **More** — so the drawer stays calm without hiding capability. What you see still depends on your [role](/help/team/roles-and-permissions).
 
-**Ops** (office-heavy; field roles see a thinner set):
+**Always on** (office roles; field roles see a thinner set):
 
 * **Home** — your daily dashboard ([learn more](/help/getting-started/homebase))
 * **Schedule** — the calendar and weekly schedule ([learn more](/help/scheduling/weekly-schedule))
+* **Dispatch** — assign work on the day board (office)
 * **Jobs** — the global visit list across days and crews
-* **Quotes** — the quotes you've drafted, sent, and had answered ([learn more](/help/customers/managing-quotes))
-* **Invoices** — create, send, and track AR ([learn more](/help/billing/invoices))
-* **Inventory** — warehouse and truck stock (when your role can open it)
-* **Timesheets** — hours and job costing
-* **Insights** — week/month shop pulse for office roles ([learn more](/help/billing/insights))
-
-**People:**
-
 * **Customers** — your customer list ([learn more](/help/customers/adding-customers))
-* **Team** — roster, invites, and roles ([learn more](/help/team/team-roster))
+* **Quotes** — drafts, sent, and answered ([learn more](/help/customers/managing-quotes))
+* **Invoices** — create, send, and track AR ([learn more](/help/billing/invoices))
+* **Insights** — shop pulse + Exception desk for office roles ([learn more](/help/billing/insights))
 
-**Support:**
+**More** (expand to reach everything else):
 
-* **Customer portal** — portal links and invite tooling
-* **Help** — this in-app guide at `/help` (search + full article tree)
+* **Pipeline** — Sales board, Assessments
+* **Ops** — Inventory, Expenses, Parts queue, Checklists, Price book, Timesheets, Activity
+* **People** — Team
+* **Support** — Customer portal, Help (this in-app guide at `/help`)
 
-Whichever screen you're on stays highlighted in the drawer so you always know where you are.
+On a computer you can **unpin** the rail to icons only; hover expands labels again. Whichever screen you're on stays highlighted so you always know where you are.
 
 > [!NOTE]
 >

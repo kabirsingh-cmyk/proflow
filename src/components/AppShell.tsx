@@ -23,14 +23,13 @@ import {
   subscribeBackofficeProposals,
 } from "@/lib/backoffice";
 import {
-  DEFAULT_GROUP_EXPANDED,
-  getServerExpandedGroups,
+  getServerNavMoreOpen,
   getServerNavPinned,
-  readExpandedGroups,
+  readNavMoreOpen,
   readNavPinned,
-  subscribeExpandedGroups,
+  subscribeNavMoreOpen,
   subscribeNavPinned,
-  writeExpandedGroups,
+  writeNavMoreOpen,
   writeNavPinned,
 } from "@/lib/nav-prefs";
 import { needsOnboarding } from "@/lib/onboarding";
@@ -94,10 +93,10 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     readNavPinned,
     getServerNavPinned,
   );
-  const expandedGroups = useSyncExternalStore(
-    subscribeExpandedGroups,
-    readExpandedGroups,
-    getServerExpandedGroups,
+  const moreOpenPref = useSyncExternalStore(
+    subscribeNavMoreOpen,
+    readNavMoreOpen,
+    getServerNavMoreOpen,
   );
   const workspace = useSyncExternalStore(
     subscribeWorkspace,
@@ -216,49 +215,69 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const role = roleEarly;
   const localPreview = workspace.ready && !workspace.orgId;
 
-  const allGroups: NavGroup[] = [
+  // Jobber-calm primary (~8) + More overflow — capability preserved, chrome reduced.
+  const primaryItemsAll: NavItem[] = [
     {
-      id: "today",
-      label: "Today",
-      items: [
-        {
-          kind: "link",
-          href: "/",
-          label: "Home",
-          capability: "nav.home",
-          match: (path) => path === "/",
-        },
-      ],
+      kind: "link",
+      href: "/",
+      label: "Home",
+      capability: "nav.home",
+      match: (path) => path === "/",
     },
     {
-      id: "day",
-      label: "The day",
-      items: [
-        {
-          kind: "link",
-          href: "/schedule",
-          label: "Schedule",
-          capability: "nav.schedule",
-          match: (path, dispatch) => path.startsWith("/schedule") && !dispatch,
-        },
-        {
-          kind: "action",
-          id: "dispatch",
-          label: "Dispatch",
-          capability: "nav.dispatch",
-          active: (_path, dispatch) => dispatch,
-          onSelect: () =>
-            router.push(`/schedule?view=dispatch&date=${todayIsoDate()}`),
-        },
-        {
-          kind: "link",
-          href: "/jobs",
-          label: "Jobs",
-          capability: "nav.jobs",
-          match: (path) => path.startsWith("/jobs"),
-        },
-      ],
+      kind: "link",
+      href: "/schedule",
+      label: "Schedule",
+      capability: "nav.schedule",
+      match: (path, dispatch) => path.startsWith("/schedule") && !dispatch,
     },
+    {
+      kind: "action",
+      id: "dispatch",
+      label: "Dispatch",
+      capability: "nav.dispatch",
+      active: (_path, dispatch) => dispatch,
+      onSelect: () =>
+        router.push(`/schedule?view=dispatch&date=${todayIsoDate()}`),
+    },
+    {
+      kind: "link",
+      href: "/jobs",
+      label: "Jobs",
+      capability: "nav.jobs",
+      match: (path) => path.startsWith("/jobs"),
+    },
+    {
+      kind: "link",
+      href: "/customers",
+      label: "Customers",
+      capability: "nav.customers",
+      match: (path) => path.startsWith("/customers"),
+    },
+    {
+      kind: "link",
+      href: "/quotes",
+      label: "Quotes",
+      capability: "nav.quotes",
+      match: (path) => path.startsWith("/quotes"),
+    },
+    {
+      kind: "link",
+      href: "/invoices",
+      label: "Invoices",
+      capability: "nav.invoices",
+      match: (path) => path.startsWith("/invoices"),
+    },
+    {
+      kind: "link",
+      href: "/insights",
+      label: "Insights",
+      capability: "nav.insights",
+      match: (path) => path.startsWith("/insights"),
+    },
+  ];
+
+  const moreGroupsAll: NavGroup[] = [
     {
       id: "pipeline",
       label: "Pipeline",
@@ -276,20 +295,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           label: "Assessments",
           capability: "nav.assessments",
           match: (path) => path.startsWith("/assessments"),
-        },
-        {
-          kind: "link",
-          href: "/quotes",
-          label: "Quotes",
-          capability: "nav.quotes",
-          match: (path) => path.startsWith("/quotes"),
-        },
-        {
-          kind: "link",
-          href: "/invoices",
-          label: "Invoices",
-          capability: "nav.invoices",
-          match: (path) => path.startsWith("/invoices"),
         },
       ],
     },
@@ -346,26 +351,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           capability: "nav.activity",
           match: (path) => path.startsWith("/activity"),
         },
-        {
-          kind: "link",
-          href: "/insights",
-          label: "Insights",
-          capability: "nav.insights",
-          match: (path) => path.startsWith("/insights"),
-        },
       ],
     },
     {
       id: "people",
       label: "People",
       items: [
-        {
-          kind: "link",
-          href: "/customers",
-          label: "Customers",
-          capability: "nav.customers",
-          match: (path) => path.startsWith("/customers"),
-        },
         {
           kind: "link",
           href: "/team",
@@ -375,7 +366,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         },
       ],
     },
-
     {
       id: "support",
       label: "Support",
@@ -399,12 +389,19 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     },
   ];
 
-  const groups = allGroups
+  const primaryItems = primaryItemsAll.filter((item) =>
+    can(role, item.capability),
+  );
+  const moreGroups = moreGroupsAll
     .map((group) => ({
       ...group,
       items: group.items.filter((item) => can(role, item.capability)),
     }))
     .filter((group) => group.items.length > 0);
+  const moreItemCount = moreGroups.reduce(
+    (sum, group) => sum + group.items.length,
+    0,
+  );
 
   const routeCapability = capabilityForPath(pathname);
   const deniedCapability: Capability | null =
@@ -509,19 +506,19 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       : pathname.startsWith(item.href);
   }
 
-  const activeGroupId =
-    groups.find((group) => group.items.some(itemIsActive))?.id ?? null;
+  const overflowActive = moreGroups.some((group) =>
+    group.items.some(itemIsActive),
+  );
+  // Active overflow route keeps More open; otherwise honor saved pref.
+  const moreOpen = overflowActive || moreOpenPref;
 
-  function isGroupExpanded(groupId: string): boolean {
-    if (activeGroupId === groupId) return true;
-    return expandedGroups[groupId] ?? DEFAULT_GROUP_EXPANDED[groupId] ?? true;
-  }
-
-  function toggleGroupExpanded(groupId: string) {
-    if (activeGroupId === groupId) return;
-    const currently =
-      expandedGroups[groupId] ?? DEFAULT_GROUP_EXPANDED[groupId] ?? true;
-    writeExpandedGroups({ ...expandedGroups, [groupId]: !currently });
+  function toggleMoreOpen() {
+    if (overflowActive) {
+      // Stay open while on an overflow page; still persist "prefer open".
+      writeNavMoreOpen(true);
+      return;
+    }
+    writeNavMoreOpen(!moreOpenPref);
   }
 
   function toggleSidebarPinned(
@@ -607,39 +604,47 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       </div>
 
       <nav className="nav" aria-label="Primary">
-        {groups.map((group) => {
-          const expanded = isGroupExpanded(group.id);
-          // Icon rail needs every destination visible; collapse only when pinned.
-          const showItems = !sidebarPinned || expanded;
-          const panelId = `nav-group-${group.id}`;
-          return (
-            <div
-              key={group.id}
-              className={`nav-group${expanded ? " is-expanded" : " is-collapsed"}`}
+        <div className="nav-primary">{primaryItems.map(renderItem)}</div>
+
+        {moreItemCount > 0 ? (
+          <div
+            className={`nav-more${moreOpen ? " is-expanded" : " is-collapsed"}${
+              overflowActive ? " has-active" : ""
+            }`}
+          >
+            <button
+              type="button"
+              className="nav-item nav-item-button nav-more-toggle"
+              aria-expanded={moreOpen}
+              aria-controls="nav-more-panel"
+              title="More"
+              onClick={toggleMoreOpen}
             >
-              <button
-                type="button"
-                className="nav-group-toggle"
-                aria-expanded={showItems}
-                aria-controls={panelId}
-                onClick={() => toggleGroupExpanded(group.id)}
-              >
-                <span className="nav-group-label">{group.label}</span>
-                <span className="nav-group-meta" aria-hidden="true">
-                  <span className="nav-group-count">{group.items.length}</span>
-                  <NavGlyph name="chevron" className="nav-group-chevron" />
+              <NavGlyph name="more" />
+              <span className="nav-item-label">
+                More
+                <span className="nav-more-count" aria-hidden="true">
+                  {moreItemCount}
                 </span>
-              </button>
-              <div
-                id={panelId}
-                className="nav-group-items"
-                hidden={!showItems}
-              >
-                {group.items.map(renderItem)}
-              </div>
+              </span>
+              <NavGlyph name="chevron" className="nav-more-chevron" />
+            </button>
+            <div
+              id="nav-more-panel"
+              className="nav-more-panel"
+              hidden={!moreOpen && sidebarPinned}
+            >
+              {moreGroups.map((group) => (
+                <div key={group.id} className="nav-more-section">
+                  <p className="nav-more-label">{group.label}</p>
+                  <div className="nav-more-items">
+                    {group.items.map(renderItem)}
+                  </div>
+                </div>
+              ))}
             </div>
-          );
-        })}
+          </div>
+        ) : null}
       </nav>
 
       <div className="sidebar-foot">

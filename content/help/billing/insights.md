@@ -4,7 +4,7 @@
 
 ## Overview
 
-**Insights** is the owner / office pulse for Jobsflow. Open it from the left nav under **Ops → Insights** (office roles only). It answers: how is the shop doing, and what needs attention?
+**Insights** is the owner / office pulse for Jobsflow. Open it from the left nav **Insights** item (always on for office roles). It answers: how is the shop doing, and what needs attention?
 
 Numbers come from jobs, invoices, and timesheets already in Jobsflow — not a bank feed or live payroll export.
 
