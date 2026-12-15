@@ -35,6 +35,13 @@ function proposalHref(candidate: AiCandidate): string {
   if (candidate.entityType === "price_book_item" && candidate.entityId) {
     return `/price-book/${candidate.entityId}`;
   }
+  if (candidate.entityType === "expense" || candidate.type === "expense.categorize_propose") {
+    return "/expenses";
+  }
+  if (candidate.type === "expense.job_cost_gap_flag") {
+    const jobId = candidate.payload.jobId;
+    if (typeof jobId === "string" && jobId) return `/schedule/${jobId}`;
+  }
   if (candidate.type === "price.margin_drift") {
     const bookId = candidate.payload.priceBookItemId;
     if (typeof bookId === "string" && bookId) return `/price-book/${bookId}`;
@@ -58,6 +65,7 @@ function candidateMatchesEntity(
     "itemId",
     "inboundMessageId",
     "memberId",
+    "expenseId",
   ]) {
     if (p[key] === entityId) return true;
   }

@@ -362,6 +362,57 @@ export function flowEmitTimesheetStatus(
   });
 }
 
+type ExpenseLike = {
+  id: string;
+  vendor?: string;
+  totalCents?: number;
+  category?: string;
+  jobId?: string | null;
+  status?: string;
+};
+
+export function flowEmitExpenseCreated(expense: ExpenseLike): void {
+  const vendor = expense.vendor?.trim() || "Expense";
+  emitFlowEventAsync({
+    kind: "expense.created",
+    entityType: "expense",
+    entityId: expense.id,
+    summary: `Expense saved — ${vendor}`,
+    related: {
+      jobId: expense.jobId ?? null,
+      expenseId: expense.id,
+    },
+    payload: {
+      vendor: expense.vendor ?? null,
+      totalCents: expense.totalCents ?? null,
+      category: expense.category ?? null,
+      jobId: expense.jobId ?? null,
+      status: expense.status ?? null,
+    },
+  });
+}
+
+export function flowEmitExpenseUpdated(expense: ExpenseLike): void {
+  const vendor = expense.vendor?.trim() || "Expense";
+  emitFlowEventAsync({
+    kind: "expense.updated",
+    entityType: "expense",
+    entityId: expense.id,
+    summary: `Expense updated — ${vendor}`,
+    related: {
+      jobId: expense.jobId ?? null,
+      expenseId: expense.id,
+    },
+    payload: {
+      vendor: expense.vendor ?? null,
+      totalCents: expense.totalCents ?? null,
+      category: expense.category ?? null,
+      jobId: expense.jobId ?? null,
+      status: expense.status ?? null,
+    },
+  });
+}
+
 export function flowEmitBackofficeProposal(opts: {
   kind: Extract<
     FlowEventKind,

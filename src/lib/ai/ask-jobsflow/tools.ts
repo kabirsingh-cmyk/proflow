@@ -22,6 +22,7 @@ export const ASK_CONFIRMABLE_TYPES: BackofficeProposalType[] = [
   "parts.return_visit_unlock_propose",
   "parts.catalogize_propose",
   "price.margin_drift",
+  "expense.categorize_propose",
 ];
 
 const pagingProps = {

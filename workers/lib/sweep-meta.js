@@ -16,13 +16,16 @@ export const SWEEP_NAMES = [
   "parts_job_pick",
   "parts_return_visit_unlock",
   "parts_catalogize",
+  "price_margin_drift",
+  "expense_categorize",
+  "expense_job_cost_gap",
 ];
 
 /** flow_events.kind → sweeps to re-run via /api/backoffice/cron */
 export const KIND_TO_SWEEPS = {
-  "job.completed": ["invoice_ready"],
-  "invoice.created": ["invoice_ready", "invoice_underbill"],
-  "invoice.sent": ["invoice_followup", "invoice_underbill"],
+  "job.completed": ["invoice_ready", "expense_job_cost_gap"],
+  "invoice.created": ["invoice_ready", "invoice_underbill", "expense_job_cost_gap"],
+  "invoice.sent": ["invoice_followup", "invoice_underbill", "expense_job_cost_gap"],
   "invoice.paid": ["invoice_followup", "invoice_underbill"],
   "invoice.voided": ["invoice_ready", "invoice_followup", "invoice_underbill"],
   "quote.sent": ["quote_followup"],
@@ -38,4 +41,6 @@ export const KIND_TO_SWEEPS = {
   "timesheet.locked": ["timesheet_submit"],
   "job.created": ["parts_job_pick"],
   "job.updated": ["parts_job_pick"],
+  "expense.created": ["expense_categorize", "expense_job_cost_gap"],
+  "expense.updated": ["expense_categorize", "expense_job_cost_gap"],
 };
