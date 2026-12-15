@@ -1,18 +1,41 @@
--- FSM-176 / Kabir #59: DB-enforced MFA when the user has a verified factor.
--- RESTRICTIVE policies AND with existing permissive RLS — aal1 sessions on
--- MFA-enrolled users get zero rows; users without 2FA stay on aal1/aal2.
+-- FSM-176 / Kabir #59 follow-up: DB-enforced MFA when the user has a verified factor.
+-- Do NOT grant SELECT on auth.mfa_factors to authenticated — read factors only
+-- inside SECURITY DEFINER public.mfa_aal_ok() (owner postgres).
+--
+-- RESTRICTIVE policies AND with existing permissive RLS:
+--   - no verified factors → aal1 or aal2 OK
+--   - verified factor + aal1 → blocked (0 rows)
+--   - verified factor + aal2 → OK
 -- service_role bypasses RLS and is unaffected.
 --
--- Kabir applies this on hosted Proflow Supabase by hand before merge.
--- Safe to apply first (before app deploy): only tightens enrolled-MFA users.
---
--- Manual check after apply (aal1 JWT for a user with verified TOTP):
---   select count(*) from public.customers;  -- expect 0
+-- Prod note: the prior inline auth.mfa_factors policy broke (permission denied);
+-- this revision is safe for `supabase db reset` and for re-apply after rollback.
+
+create or replace function public.mfa_aal_ok()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select
+    (auth.jwt()->>'aal') = 'aal2'
+    or not exists (
+      select 1
+      from auth.mfa_factors f
+      where f.user_id = auth.uid()
+        and f.status = 'verified'
+    );
+$$;
+
+alter function public.mfa_aal_ok() owner to postgres;
+
+revoke all on function public.mfa_aal_ok() from public;
+grant execute on function public.mfa_aal_ok() to authenticated;
 
 do $$
 declare
   r record;
-  policy_sql text;
 begin
   for r in
     select n.nspname as schemaname, c.relname as tablename
@@ -27,39 +50,17 @@ begin
       r.schemaname,
       r.tablename
     );
-
-    policy_sql := format(
+    execute format(
       $policy$
       create policy mfa_required_when_enrolled on %I.%I
         as restrictive
         to authenticated
-        using (
-          array[(select auth.jwt()->>'aal')] <@ (
-            select case
-              when count(id) > 0 then array['aal2']
-              else array['aal1', 'aal2']
-            end
-            from auth.mfa_factors
-            where user_id = (select auth.uid())
-              and status = 'verified'
-          )
-        )
-        with check (
-          array[(select auth.jwt()->>'aal')] <@ (
-            select case
-              when count(id) > 0 then array['aal2']
-              else array['aal1', 'aal2']
-            end
-            from auth.mfa_factors
-            where user_id = (select auth.uid())
-              and status = 'verified'
-          )
-        )
+        using ((select public.mfa_aal_ok()))
+        with check ((select public.mfa_aal_ok()))
       $policy$,
       r.schemaname,
       r.tablename
     );
-    execute policy_sql;
   end loop;
 end $$;
 
@@ -79,31 +80,14 @@ begin
       create policy mfa_required_when_enrolled on storage.objects
         as restrictive
         to authenticated
-        using (
-          array[(select auth.jwt()->>'aal')] <@ (
-            select case
-              when count(id) > 0 then array['aal2']
-              else array['aal1', 'aal2']
-            end
-            from auth.mfa_factors
-            where user_id = (select auth.uid())
-              and status = 'verified'
-          )
-        )
-        with check (
-          array[(select auth.jwt()->>'aal')] <@ (
-            select case
-              when count(id) > 0 then array['aal2']
-              else array['aal1', 'aal2']
-            end
-            from auth.mfa_factors
-            where user_id = (select auth.uid())
-              and status = 'verified'
-          )
-        )
+        using ((select public.mfa_aal_ok()))
+        with check ((select public.mfa_aal_ok()))
     $policy$;
   end if;
 end $$;
 
+comment on function public.mfa_aal_ok() is
+  'True when JWT is aal2, or the user has no verified MFA factors. SECURITY DEFINER reads auth.mfa_factors — do not grant SELECT on that table to authenticated.';
+
 comment on schema public is
-  'Jobsflow public schema — MFA restrictive policy mfa_required_when_enrolled applied to all RLS tables (20261230010000).';
+  'Jobsflow public schema — MFA restrictive policy mfa_required_when_enrolled via public.mfa_aal_ok() (20261230010000).';
