@@ -33,7 +33,10 @@ import {
   workspaceUpsertJob,
 } from "@/lib/workspace/store";
 import { createEntityId } from "@/lib/ids";
-import { buildDuplicatedJob } from "@/lib/duplicate-job";
+import {
+  buildDuplicatedJob,
+  getDuplicateJobBlockReason,
+} from "@/lib/duplicate-job";
 import {
   canRescheduleVisit,
   normalizeHhmm,
@@ -2179,6 +2182,8 @@ export function duplicateJob(
 ): Job | null {
   const source = getJob(sourceId);
   if (!source) return null;
+  // Guard even if UI is bypassed: recurring/series would spawn a second cadence.
+  if (getDuplicateJobBlockReason(source)) return null;
   const date =
     opts?.date && /^\d{4}-\d{2}-\d{2}$/.test(opts.date)
       ? opts.date

@@ -49,6 +49,8 @@ export type DuplicateJobSource = {
   durationMinutes: number;
   priority: "normal" | "high" | "urgent";
   recurrence: "one_off" | "weekly" | "biweekly" | "monthly" | "on_demand";
+  /** Present on series anchors and generated siblings. */
+  seriesId?: string | null;
   recurrenceEndDate: string | null;
   visitBillingMode: "per_visit" | "manual";
   sortOrder: number;
@@ -112,6 +114,37 @@ export type DuplicateJobOptions = {
   newId?: string;
 };
 
+/** Shown in UI + returned when a recurring series would be cloned. */
+export const DUPLICATE_RECURRING_BLOCKED_MESSAGE =
+  "Recurring jobs can’t be duplicated — it would start a second series";
+
+function isRecurringSource(
+  source: Pick<DuplicateJobSource, "recurrence" | "seriesId">,
+): boolean {
+  return (
+    source.recurrence === "weekly" ||
+    source.recurrence === "biweekly" ||
+    source.recurrence === "monthly" ||
+    Boolean(source.seriesId)
+  );
+}
+
+/**
+ * Human-readable reason the job cannot be duplicated, or null if allowed
+ * (aside from date validation in `buildDuplicatedJob`).
+ */
+export function getDuplicateJobBlockReason(
+  source: Pick<DuplicateJobSource, "kind" | "recurrence" | "seriesId">,
+): string | null {
+  if (source.kind === "stop") {
+    return "Route stops can’t be duplicated — schedule a job instead.";
+  }
+  if (isRecurringSource(source)) {
+    return DUPLICATE_RECURRING_BLOCKED_MESSAGE;
+  }
+  return null;
+}
+
 function newId(prefix: string): string {
   const clean = prefix.replace(/[^a-z0-9]+/gi, "").toLowerCase() || "id";
   const suffix =
@@ -127,12 +160,14 @@ function newId(prefix: string): string {
  * duration, crew, access/job notes, checklist templates with blank answers).
  * Does **not** copy visit execution: completed visits, photos, charges,
  * timers, invoices/payments, parts requests, report notes, or unique ids.
+ *
+ * Recurring jobs / series members are refused (would create a second series).
  */
 export function buildDuplicatedJob(
   source: DuplicateJobSource,
   opts: DuplicateJobOptions,
 ): DuplicatedJob | null {
-  if (source.kind === "stop") return null;
+  if (getDuplicateJobBlockReason(source)) return null;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(opts.date)) return null;
 
   const now = opts.now ?? new Date().toISOString();
@@ -141,10 +176,6 @@ export function buildDuplicatedJob(
   const startTime = source.startTime || "09:00";
   const durationMinutes = source.durationMinutes || 60;
   const titleBase = source.title.trim() || source.service.trim() || "Job";
-  const recurring =
-    source.recurrence === "weekly" ||
-    source.recurrence === "biweekly" ||
-    source.recurrence === "monthly";
 
   return {
     id,
@@ -163,7 +194,7 @@ export function buildDuplicatedJob(
     status: "scheduled",
     priority: source.priority,
     recurrence: source.recurrence,
-    seriesId: recurring ? id : null,
+    seriesId: null,
     recurrenceEndDate: source.recurrenceEndDate,
     visitBillingMode: source.visitBillingMode,
     sortOrder: source.sortOrder,

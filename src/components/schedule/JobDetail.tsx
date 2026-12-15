@@ -113,11 +113,8 @@ import {
   type JobBillingType,
   type PriceBookItem,
 } from "@/lib/price-book";
-import {
-  generateUpcomingVisits,
-  isRecurringCadence,
-  shouldAutoInvoiceOnComplete,
-} from "@/lib/recurring";
+import { getDuplicateJobBlockReason } from "@/lib/duplicate-job";
+import { shouldAutoInvoiceOnComplete } from "@/lib/recurring";
 import { RecurringSchedulePanel } from "@/components/schedule/RecurringSchedulePanel";
 import { VoiceWrapUpControls } from "@/components/schedule/VoiceWrapUpControls";
 import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
@@ -484,8 +481,9 @@ export function JobDetail({ jobId }: Props) {
 
   function onDuplicate() {
     if (!job || !canEditSchedule) return;
-    if (job.kind === "stop") {
-      flash("Route stops can’t be duplicated — schedule a job instead.");
+    const blockReason = getDuplicateJobBlockReason(job);
+    if (blockReason) {
+      flash(blockReason);
       setMoreOpen(false);
       return;
     }
@@ -504,9 +502,6 @@ export function JobDetail({ jobId }: Props) {
     if (!copy) {
       flash("Couldn’t duplicate this job.");
       return;
-    }
-    if (isRecurringCadence(copy.recurrence)) {
-      generateUpcomingVisits(copy.id, { rebuildScheduled: false });
     }
     flash("Duplicated as a new scheduled job.");
     router.push(`/schedule/${copy.id}`);
@@ -651,6 +646,7 @@ export function JobDetail({ jobId }: Props) {
     null;
   const canInvoice =
     canInvoiceMoney && job.kind === "job" && Boolean(job.customerId);
+  const duplicateBlockReason = getDuplicateJobBlockReason(job);
 
   const etaLabel = formatLiveEta(job);
   const isEnRoute = job.status === "en_route";
@@ -961,9 +957,21 @@ export function JobDetail({ jobId }: Props) {
               <Link href={`/customers/${customer.id}`}>Open customer</Link>
             ) : null}
             {canEditSchedule && job.kind !== "stop" ? (
-              <button type="button" onClick={onDuplicate}>
-                Duplicate job
-              </button>
+              duplicateBlockReason ? (
+                <button
+                  type="button"
+                  disabled
+                  className="is-disabled"
+                  title={duplicateBlockReason}
+                  aria-label={duplicateBlockReason}
+                >
+                  Recurring jobs can’t be duplicated
+                </button>
+              ) : (
+                <button type="button" onClick={onDuplicate}>
+                  Duplicate job
+                </button>
+              )
             ) : null}
             {canInvoice ? (
               <button type="button" onClick={openLinkedInvoice}>

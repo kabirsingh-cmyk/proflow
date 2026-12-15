@@ -6111,6 +6111,18 @@ textarea.field-control {
   background: rgba(12, 31, 28, 0.06);
 }
 
+.visit-more-menu button:disabled,
+.visit-more-menu button.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  color: var(--ink-muted, #5c5348);
+}
+
+.visit-more-menu button:disabled:hover,
+.visit-more-menu button.is-disabled:hover {
+  background: transparent;
+}
+
 .visit-more-menu .is-danger {
   color: #8b1e14;
 }
