@@ -320,7 +320,7 @@ function PartsMarkupCard({
 
 export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
   const today = useTodayIsoDate();
-  const canExportRecords = useCan("settings.business");
+  const canExportRecords = useCan("action.exportRecords");
   const [toast, setToast] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const [businessDraft, setBusinessDraft] = useState<BusinessFields | null>(null);
@@ -1156,15 +1156,20 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
       <SectionCard
         id="export-records"
         title="Export your records"
-        description="Download your customer book (contacts + sites) as CSV. Office and above."
+        description="Download your customer book (contacts + sites) as CSV. Owner and admin only."
       >
         <LinkRow
           title="Download customer book"
-          subtitle="CSV with one row per site — contacts, tags, and site details"
+          subtitle={
+            canExportRecords
+              ? "CSV with one row per site — contacts, tags, and site details"
+              : "Owner or admin only"
+          }
           actionLabel="Export"
+          disabled={!canExportRecords}
           onClick={() => {
             if (!canExportRecords) {
-              flash("Only office, admin, or owner can export records");
+              flash("Owner or admin only");
               return;
             }
             const { customers } = getCustomersSnapshot();

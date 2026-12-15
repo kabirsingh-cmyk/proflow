@@ -208,11 +208,13 @@ export function LinkRow({
   subtitle,
   actionLabel = "Open",
   onClick,
+  disabled = false,
 }: {
   title: string;
   subtitle: string;
   actionLabel?: string;
   onClick?: () => void;
+  disabled?: boolean;
 }) {
   return (
     <div className="link-row">
@@ -220,7 +222,12 @@ export function LinkRow({
         <p className="link-title">{title}</p>
         <p className="link-sub">{subtitle}</p>
       </div>
-      <button type="button" className="btn btn-ghost" onClick={onClick}>
+      <button
+        type="button"
+        className="btn btn-ghost"
+        onClick={onClick}
+        disabled={disabled}
+      >
         {actionLabel}
       </button>
     </div>
