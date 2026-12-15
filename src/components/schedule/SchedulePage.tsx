@@ -13,6 +13,7 @@ import { EnRouteEtaTracker } from "@/components/schedule/EnRouteEtaTracker";
 import { JobCard } from "@/components/schedule/JobCard";
 import { MonthCalendar } from "@/components/schedule/MonthCalendar";
 import { ReorderSheet } from "@/components/schedule/ReorderSheet";
+import { WeekCalendar } from "@/components/schedule/WeekCalendar";
 import {
   displayName,
   getCustomersSnapshot,
@@ -33,15 +34,12 @@ import {
   daySummary,
   filterJobs,
   formatDayHeading,
-  formatDayShort,
-  formatMoney,
   formatMonthHeading,
   formatTime,
   formatWeekRange,
   isGhostStatus,
   jobsByCrew,
   markEnRoute,
-  minutesFromMidnight,
   monthMatrix,
   moveJobInLane,
   pauseVisit,
@@ -51,7 +49,6 @@ import {
   startVisit,
   todayIsoDate,
   weekDates,
-  weekRevenue,
   type Job,
   type ScheduleFilter,
   type ScheduleView,
@@ -87,8 +84,6 @@ const FILTER_OPTIONS: { value: ScheduleFilter; label: string }[] = [
   { value: "commercial", label: "Commercial" },
   { value: "residential", label: "Residential" },
 ];
-
-const WEEK_HOURS = Array.from({ length: 13 }, (_, i) => i + 7); // 7–19
 
 export function SchedulePage() {
   const router = useRouter();
@@ -235,7 +230,6 @@ export function SchedulePage() {
   );
 
   const summary = useMemo(() => daySummary(dayJobs), [dayJobs]);
-  const revenue = useMemo(() => weekRevenue(weekJobs), [weekJobs]);
   const plannedFinish = useMemo(
     () => plannedFinishTime(dayJobs.filter((job) => !isGhostStatus(job.status))),
     [dayJobs],
@@ -306,9 +300,10 @@ export function SchedulePage() {
           <p className="section-kicker">Dispatch</p>
           <h1 className="page-title">Schedule</h1>
           <p className="page-lede">
-            Month calendar for long-range density · Week · Day · Dispatch board —
-            drag visits between days, open a day overview, assign on the board.
-            Map pins geocoded stops; En route ETA refreshes from the tech browser.
+            Month calendar for long-range density · Week time-grid drag · Day ·
+            Dispatch board — drag visits between days or week slots, open a day
+            overview, assign on the board. Map pins geocoded stops; En route ETA
+            refreshes from the tech browser.
           </p>
         </div>
         <div className="hero-actions">
@@ -745,96 +740,18 @@ export function SchedulePage() {
       ) : null}
 
       {view === "week" ? (
-        <>
-          <div className="week-revenue panel settings-panel">
-            <span className="rev-done">
-              <strong>
-                {revenue.doneCount} done · {formatMoney(revenue.doneCents)}
-              </strong>
-            </span>
-            <span className="rev-sched">
-              <strong>
-                {revenue.scheduledCount} scheduled ·{" "}
-                {formatMoney(revenue.scheduledCents)} projected
-              </strong>
-            </span>
-          </div>
-          <div className="week-grid-wrap panel settings-panel">
-            <div className="week-grid">
-              <div className="week-grid-corner" />
-              {week.map((date) => {
-                const count = weekJobs.filter((j) => j.date === date).length;
-                const isToday = date === todayIsoDate();
-                return (
-                  <button
-                    key={date}
-                    type="button"
-                    className={`week-grid-dayhead${isToday ? " is-today" : ""}`}
-                    onClick={() => {
-                      setFocusDate(date);
-                      setView("day");
-                    }}
-                  >
-                    <span>{formatDayShort(date)}</span>
-                    <span className="week-day-count">{count}</span>
-                  </button>
-                );
-              })}
-              {WEEK_HOURS.map((hour) => (
-                <div key={`row-${hour}`} className="week-grid-row">
-                  <div className="week-grid-time">
-                    {hour > 12 ? hour - 12 : hour}
-                    {hour >= 12 ? " PM" : " AM"}
-                  </div>
-                  {week.map((date) => {
-                    const cellJobs = weekJobs.filter((job) => {
-                      if (job.date !== date) return false;
-                      const m = minutesFromMidnight(job.startTime);
-                      return m >= hour * 60 && m < (hour + 1) * 60;
-                    });
-                    return (
-                      <div key={`${date}-${hour}`} className="week-grid-cell">
-                        {cellJobs.map((job) => {
-                          const crew = job.crewId
-                            ? crewById.get(job.crewId)
-                            : undefined;
-                          return (
-                            <Link
-                              key={job.id}
-                              href={`/schedule/${job.id}`}
-                              className={`week-block ${statusToneClass(job)}`}
-                              style={{
-                                borderLeftColor: crew?.color || "#94a3b8",
-                              }}
-                              title={labelFor(job)}
-                            >
-                              <strong>{formatTime(job.startTime)}</strong>
-                              <span>
-                                {job.kind === "assessment"
-                                  ? "Assessment"
-                                  : job.title}
-                              </span>
-                            </Link>
-                          );
-                        })}
-                        {!cellJobs.length ? (
-                          <button
-                            type="button"
-                            className="week-cell-add"
-                            aria-label={`Add job ${date} ${hour}:00`}
-                            onClick={() => openIntent(date)}
-                          >
-                            +
-                          </button>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          </div>
-        </>
+        <WeekCalendar
+          week={week}
+          jobs={weekJobs}
+          crewById={crewById}
+          labelFor={labelFor}
+          canEdit={canCreateJobs}
+          onOpenDay={(date) => {
+            setFocusDate(date);
+            setView("day");
+          }}
+          onAddJob={(date) => openIntent(date)}
+        />
       ) : null}
 
       {view === "month" ? (
@@ -915,17 +832,4 @@ export function SchedulePage() {
       ) : null}
     </div>
   );
-}
-
-function statusToneClass(job: Job): string {
-  if (isGhostStatus(job.status)) return "is-ghost";
-  if (job.status === "done") return "is-done";
-  if (
-    job.status === "en_route" ||
-    job.status === "in_progress" ||
-    job.status === "paused"
-  ) {
-    return "is-live";
-  }
-  return "is-sched";
 }
