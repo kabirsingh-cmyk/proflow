@@ -323,7 +323,8 @@ export function upsertDefinition(
     name,
     appliesTo,
     options,
-    required: Boolean(input.required),
+    // v1: required UI removed; keep column always false (no migration).
+    required: false,
     sortOrder:
       typeof input.sortOrder === "number"
         ? input.sortOrder

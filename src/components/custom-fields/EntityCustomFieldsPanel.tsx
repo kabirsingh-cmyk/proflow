@@ -235,10 +235,7 @@ export function EntityCustomFieldsPanel({
       <div className="stack-list custom-fields-entity-list">
         {definitions.map((definition) => (
           <label key={definition.id} className="field">
-            <span className="field-label">
-              {definition.name}
-              {definition.required ? " *" : ""}
-            </span>
+            <span className="field-label">{definition.name}</span>
             <FieldControl
               definition={definition}
               value={bag[definition.id]}

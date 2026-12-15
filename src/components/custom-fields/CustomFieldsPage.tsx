@@ -138,17 +138,6 @@ function Editor({
         </label>
       ) : null}
 
-      <label className="toggle-row" style={{ marginTop: "0.75rem" }}>
-        <input
-          type="checkbox"
-          checked={draft.required}
-          onChange={(event) =>
-            onChange({ ...draft, required: event.target.checked })
-          }
-        />
-        <span>Required</span>
-      </label>
-
       <div className="hero-actions" style={{ marginTop: "1rem" }}>
         <button
           type="button"
@@ -316,7 +305,6 @@ export function CustomFieldsPage() {
                   <p className="link-title">{definition.name}</p>
                   <p className="link-sub">
                     {FIELD_TYPE_LABELS[definition.fieldType]}
-                    {definition.required ? " · Required" : ""}
                     {" · "}
                     {definition.appliesTo
                       .map((item) => APPLIES_TO_LABELS[item])
