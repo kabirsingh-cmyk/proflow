@@ -33,6 +33,7 @@ import {
   workspaceUpsertJob,
 } from "@/lib/workspace/store";
 import { createEntityId } from "@/lib/ids";
+import { buildDuplicatedJob } from "@/lib/duplicate-job";
 
 export type { JobChecklistAttachment };
 
@@ -2067,6 +2068,27 @@ export function rescheduleJobToDate(
 export function deleteJob(jobId: string): ScheduleState {
   workspaceDeleteJob(jobId);
   return getScheduleSnapshot();
+}
+
+/** Persist a duplicated job (office+ via `action.createJobs` / RLS insert). */
+export function duplicateJob(
+  sourceId: string,
+  opts?: { date?: string },
+): Job | null {
+  const source = getJob(sourceId);
+  if (!source) return null;
+  const date =
+    opts?.date && /^\d{4}-\d{2}-\d{2}$/.test(opts.date)
+      ? opts.date
+      : todayIsoDate();
+  const draft = buildDuplicatedJob(source, { date });
+  if (!draft) return null;
+  const copy: Job = {
+    ...draft,
+    sortOrder: sortOrderForStartTime(date, draft.startTime),
+  };
+  upsertJob(copy);
+  return copy;
 }
 
 export function getJob(jobId: string): Job | undefined {

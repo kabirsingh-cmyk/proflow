@@ -24,6 +24,7 @@ import {
   completeVisit,
   createJobId,
   deleteJob,
+  duplicateJob,
   endTime,
   formatDayHeading,
   formatDuration,
@@ -112,7 +113,11 @@ import {
   type JobBillingType,
   type PriceBookItem,
 } from "@/lib/price-book";
-import { shouldAutoInvoiceOnComplete } from "@/lib/recurring";
+import {
+  generateUpcomingVisits,
+  isRecurringCadence,
+  shouldAutoInvoiceOnComplete,
+} from "@/lib/recurring";
 import { RecurringSchedulePanel } from "@/components/schedule/RecurringSchedulePanel";
 import { VoiceWrapUpControls } from "@/components/schedule/VoiceWrapUpControls";
 import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
@@ -475,6 +480,36 @@ export function JobDetail({ jobId }: Props) {
       return;
     deleteJob(job.id);
     router.push("/schedule");
+  }
+
+  function onDuplicate() {
+    if (!job || !canEditSchedule) return;
+    if (job.kind === "stop") {
+      flash("Route stops can’t be duplicated — schedule a job instead.");
+      setMoreOpen(false);
+      return;
+    }
+    const ok = window.confirm(
+      [
+        "Duplicate this job as a new scheduled visit?",
+        "",
+        "Copied: customer/site, service & price book lines, duration, billing, crew, access/job notes, checklists (blank answers).",
+        "",
+        "Not copied: completed visits, photos, charges, timers, invoices/payments, parts requests, or unique IDs.",
+      ].join("\n"),
+    );
+    if (!ok) return;
+    const copy = duplicateJob(job.id);
+    setMoreOpen(false);
+    if (!copy) {
+      flash("Couldn’t duplicate this job.");
+      return;
+    }
+    if (isRecurringCadence(copy.recurrence)) {
+      generateUpcomingVisits(copy.id, { rebuildScheduled: false });
+    }
+    flash("Duplicated as a new scheduled job.");
+    router.push(`/schedule/${copy.id}`);
   }
 
   function persistVisitNotes(value: string) {
@@ -924,6 +959,11 @@ export function JobDetail({ jobId }: Props) {
             <Link href={scheduleHref}>Open day schedule</Link>
             {customer ? (
               <Link href={`/customers/${customer.id}`}>Open customer</Link>
+            ) : null}
+            {canEditSchedule && job.kind !== "stop" ? (
+              <button type="button" onClick={onDuplicate}>
+                Duplicate job
+              </button>
             ) : null}
             {canInvoice ? (
               <button type="button" onClick={openLinkedInvoice}>
