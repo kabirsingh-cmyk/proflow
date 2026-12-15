@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test \"src/lib/inbound/*.test.ts\""
+    "test": "node --experimental-strip-types --test \"src/lib/**/*.test.ts\""
   },
   "dependencies": {
     "@google-cloud/documentai": "^10.4.0",

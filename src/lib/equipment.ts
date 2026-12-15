@@ -10,9 +10,15 @@ import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createEntityId, isDemoSeedOrgSlug } from "@/lib/ids";
 import {
+  equipmentPhotoAttachFailureMessage,
+  isEquipmentPhotoAttachFailure,
+} from "@/lib/equipment-photo-attach";
+import {
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
+
+export { persistedEquipmentIdFromPhotoAttachFailure } from "@/lib/equipment-photo-attach";
 
 export type EquipmentKind =
   | "furnace"
@@ -553,12 +559,38 @@ export function upsertEquipment(input: UpsertEquipmentInput): Equipment {
 }
 
 /**
+ * Row persisted, but plate photo upload / second save failed (#37).
+ * Callers should keep the dialog open, stash `equipment.id` on the draft,
+ * and let Save retry the same unit (pending plate file is already retained).
+ */
+export class EquipmentPhotoAttachError extends Error {
+  readonly equipment: Equipment;
+
+  constructor(equipment: Equipment, cause?: unknown) {
+    super(equipmentPhotoAttachFailureMessage(equipment.id, cause));
+    this.name = "EquipmentPhotoAttachError";
+    this.equipment = equipment;
+  }
+}
+
+export function isEquipmentPhotoAttachError(
+  err: unknown,
+): err is EquipmentPhotoAttachError {
+  return (
+    err instanceof EquipmentPhotoAttachError ||
+    isEquipmentPhotoAttachFailure(err)
+  );
+}
+
+/**
  * Upsert locally, then await Postgres persist. Throws if the server write
  * cannot run or fails — callers that log ai_outcomes must use this so
  * accepted/edited are never recorded on a local-only save.
  *
  * Optional `plateFile`: persist the row first, then upload/attach the plate
  * photo so a failed DB write never leaves storage orphans (#36).
+ * If the row saves but photo attach fails, throws `EquipmentPhotoAttachError`
+ * with the saved unit so retry updates the same id (#37).
  */
 export async function upsertEquipmentAndPersist(
   input: UpsertEquipmentInput,
@@ -589,7 +621,7 @@ export async function upsertEquipmentAndPersist(
     if (uploadedPath) {
       await removeEquipmentPlatePhoto(uploadedPath);
     }
-    throw err instanceof Error ? err : new Error("Could not attach plate photo");
+    throw new EquipmentPhotoAttachError(first, err);
   }
 }
 
