@@ -184,9 +184,9 @@ export function ColdStartPriceBook({
     }
 
     startTransition(() => {
-      // Bug #18b: prior run is marked discarded once via supersedeAiRunId on
-      // the server (authoritative). Do not also call recordAiOutcome here —
-      // that double-logged discarded rows on every re-draft.
+      // Bug #18b / #42: prior run is marked discarded once via supersedeAiRunId
+      // on the server after a successful draft (authoritative). Do not also
+      // call recordAiOutcome here — that double-logged discarded rows.
       const priorRunId = aiRunId;
 
       void fetch("/api/ai/price-book-draft", {
