@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useState, useTransition } from "react";
 import {
   Field,
   FilePicker,
@@ -9,6 +9,13 @@ import {
   ToggleRow,
   Toast,
 } from "@/components/settings/ui";
+import {
+  BrowserSessionsCard,
+  DeleteAccountCard,
+  PushNotificationsRow,
+  TwoFactorCard,
+  UpdatePasswordCard,
+} from "@/components/settings/ProfileSecurityPanels";
 import {
   initialsFromName,
   readImageAsDataUrl,
@@ -35,19 +42,13 @@ function ownerFromSettings(settings: WorkspaceSettings): OwnerFields {
 export function MyProfileTab({ settings }: { settings: WorkspaceSettings }) {
   const [draftState, setDraftState] = useState<OwnerFields | null>(null);
   const draft = draftState ?? ownerFromSettings(settings);
-  const [passwordDraft, setPasswordDraft] = useState({
-    current: "",
-    next: "",
-    confirm: "",
-  });
   const [toast, setToast] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
-  const [twoFactorOn, setTwoFactorOn] = useState(false);
 
-  function flash(message: string) {
+  const flash = useCallback((message: string) => {
     setToast(message);
-    window.setTimeout(() => setToast(null), 2200);
-  }
+    window.setTimeout(() => setToast(null), 2800);
+  }, []);
 
   function patchDraft(patch: Partial<OwnerFields>) {
     setDraftState((d) => ({ ...(d ?? ownerFromSettings(settings)), ...patch }));
@@ -135,21 +136,16 @@ export function MyProfileTab({ settings }: { settings: WorkspaceSettings }) {
       >
         <ToggleRow
           label="SMS notifications"
-          description="Receive transactional and marketing text messages, including account updates, service notifications, and promotional offers."
+          description="Preference for transactional and marketing texts. Live SMS delivery stays parked with Twilio; email notify uses Resend when configured."
           checked={settings.smsNotifications}
           onChange={(smsNotifications) => {
             saveSettings({ smsNotifications });
             flash("Notification preferences updated");
           }}
         />
-        <ToggleRow
-          label="Push notifications"
-          description="Get updates as push notifications on this device. (Requires installed app — stubbed for web MVP.)"
+        <PushNotificationsRow
           checked={settings.pushNotifications}
-          onChange={(pushNotifications) => {
-            saveSettings({ pushNotifications });
-            flash("Notification preferences updated");
-          }}
+          flash={flash}
         />
       </SectionCard>
 
@@ -180,144 +176,10 @@ export function MyProfileTab({ settings }: { settings: WorkspaceSettings }) {
         </div>
       </SectionCard>
 
-      <SectionCard
-        id="password"
-        title="Update Password"
-        description="Enter your current password, then your new one twice."
-      >
-        <div className="fields fields-tight">
-          <Field label="Current password">
-            <TextInput
-              type="password"
-              value={passwordDraft.current}
-              onChange={(current) =>
-                setPasswordDraft((d) => ({ ...d, current }))
-              }
-            />
-          </Field>
-          <Field label="New password">
-            <TextInput
-              type="password"
-              value={passwordDraft.next}
-              onChange={(next) => setPasswordDraft((d) => ({ ...d, next }))}
-            />
-          </Field>
-          <Field label="Confirm new password">
-            <TextInput
-              type="password"
-              value={passwordDraft.confirm}
-              onChange={(confirm) =>
-                setPasswordDraft((d) => ({ ...d, confirm }))
-              }
-            />
-          </Field>
-        </div>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => {
-            if (!passwordDraft.current || !passwordDraft.next) {
-              flash("Enter current and new passwords");
-              return;
-            }
-            if (passwordDraft.next !== passwordDraft.confirm) {
-              flash("New passwords do not match");
-              return;
-            }
-            if (passwordDraft.next.length < 8) {
-              flash("Use a stronger password (8+ characters)");
-              return;
-            }
-            setPasswordDraft({ current: "", next: "", confirm: "" });
-            flash("Password updated (local MVP stub)");
-          }}
-        >
-          Update password
-        </button>
-      </SectionCard>
-
-      <SectionCard
-        id="two-factor"
-        title="Two Factor Authentication"
-        description="Add a second step at login using an authenticator app."
-      >
-        <ToggleRow
-          label="Authenticator app"
-          description={
-            twoFactorOn
-              ? "Enabled. Recovery codes are shown once at setup (stub)."
-              : "Tap Enable, confirm password, scan QR, enter the 6-digit code."
-          }
-          checked={twoFactorOn}
-          onChange={(next) => {
-            setTwoFactorOn(next);
-            flash(next ? "2FA enabled (stub)" : "2FA disabled (stub)");
-          }}
-        />
-        {twoFactorOn ? (
-          <div className="inline-actions">
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => flash("Recovery codes: PF-DEMO-01 … PF-DEMO-08")}
-            >
-              Show recovery codes
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => flash("Recovery codes regenerated (stub)")}
-            >
-              Regenerate recovery codes
-            </button>
-          </div>
-        ) : null}
-      </SectionCard>
-
-      <SectionCard
-        id="browser-sessions"
-        title="Browser Sessions"
-        description="Where you're currently signed in."
-      >
-        <div className="session-list">
-          <div className="session-row">
-            <div>
-              <p className="link-title">This browser · San Francisco</p>
-              <p className="link-sub">Active now · Chrome on Linux</p>
-            </div>
-            <span className="badge">Current</span>
-          </div>
-          <div className="session-row">
-            <div>
-              <p className="link-title">iPhone · Mission District</p>
-              <p className="link-sub">2 days ago · Safari</p>
-            </div>
-          </div>
-        </div>
-        <button
-          type="button"
-          className="btn btn-ghost"
-          onClick={() => flash("Other browser sessions signed out (stub)")}
-        >
-          Log out other browser sessions
-        </button>
-      </SectionCard>
-
-      <SectionCard
-        id="delete-account"
-        title="Delete Account"
-        description="Permanently deletes your user account and its data. This can't be undone."
-      >
-        <button
-          type="button"
-          className="btn btn-danger"
-          onClick={() =>
-            flash("Delete account requires confirmation in a later auth build")
-          }
-        >
-          Delete account
-        </button>
-      </SectionCard>
+      <UpdatePasswordCard flash={flash} />
+      <TwoFactorCard flash={flash} />
+      <BrowserSessionsCard flash={flash} />
+      <DeleteAccountCard flash={flash} />
     </div>
   );
 }

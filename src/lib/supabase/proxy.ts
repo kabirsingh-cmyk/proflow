@@ -7,6 +7,7 @@ const PUBLIC_PREFIXES = [
   "/signup",
   "/forgot-password",
   "/reset-password",
+  "/mfa",
   "/auth",
   "/legal",
   "/api/integrations/quickbooks/callback",
@@ -18,6 +19,23 @@ const PUBLIC_PREFIXES = [
   // Resend-called; checks Svix signature (no user session).
   "/api/integrations/resend/inbound",
 ];
+
+/**
+ * Fail closed: if AAL cannot be read, treat MFA as required so we never
+ * let an enrolled user through on a broken check (Kabir #59).
+ */
+async function needsMfaChallenge(
+  supabase: ReturnType<typeof createServerClient>,
+): Promise<boolean> {
+  try {
+    const { data, error } =
+      await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (error || !data) return true;
+    return data.currentLevel === "aal1" && data.nextLevel === "aal2";
+  } catch {
+    return true;
+  }
+}
 
 function isPublicPath(pathname: string): boolean {
   if (
@@ -68,6 +86,13 @@ export async function updateSession(request: NextRequest) {
     return to;
   }
 
+  if (!user && pathname === "/mfa") {
+    const redirectUrl = request.nextUrl.clone();
+    redirectUrl.pathname = "/login";
+    redirectUrl.search = "";
+    return copySessionCookies(NextResponse.redirect(redirectUrl));
+  }
+
   if (!user && !isPublicPath(pathname)) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/login";
@@ -78,7 +103,31 @@ export async function updateSession(request: NextRequest) {
     return copySessionCookies(NextResponse.redirect(redirectUrl));
   }
 
+  // Signed-in but MFA still required — keep them on /mfa until AAL2.
+  if (user && pathname !== "/mfa" && pathname !== "/auth/callback") {
+    const mfaRequired = await needsMfaChallenge(supabase);
+    if (mfaRequired && !isPublicPath(pathname)) {
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = "/mfa";
+      const nextPath = `${pathname}${request.nextUrl.search}`;
+      redirectUrl.search = "";
+      redirectUrl.searchParams.set("next", nextPath);
+      return copySessionCookies(NextResponse.redirect(redirectUrl));
+    }
+    if (mfaRequired && (pathname === "/login" || pathname === "/signup")) {
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = "/mfa";
+      const next = request.nextUrl.searchParams.get("next");
+      redirectUrl.search = "";
+      if (next && next.startsWith("/") && !next.startsWith("//")) {
+        redirectUrl.searchParams.set("next", next);
+      }
+      return copySessionCookies(NextResponse.redirect(redirectUrl));
+    }
+  }
+
   // Recovery session lands here after /auth/callback — do not bounce to home.
+  // /mfa stays reachable while AAL1→AAL2 is pending.
   if (
     user &&
     (pathname === "/login" ||
