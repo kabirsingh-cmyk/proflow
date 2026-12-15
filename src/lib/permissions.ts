@@ -49,6 +49,7 @@ export type Capability =
   | "action.manageTeam"
   | "action.archiveCustomers"
   | "action.editPayRates"
+  | "action.exportRecords"
   | "action.editPriceBook"
   | "action.invoiceMoney"
   | "action.completeVisitInvoice"
@@ -86,6 +87,7 @@ const ALL: Capability[] = [
   "action.manageTeam",
   "action.archiveCustomers",
   "action.editPayRates",
+  "action.exportRecords",
   "action.editPriceBook",
   "action.invoiceMoney",
   "action.completeVisitInvoice",
@@ -112,8 +114,11 @@ const TECH_CAPS: Capability[] = [
 
 const OFFICE_CAPS: Capability[] = ALL.filter(
   (cap) =>
-    // Invites + pay rates stay owner/admin (matches invite RPC + payroll sensitivity).
-    cap !== "action.inviteMembers" && cap !== "action.editPayRates",
+    // Invites, pay rates, and record export stay owner/admin
+    // (invite RPC + payroll / customer-book sensitivity).
+    cap !== "action.inviteMembers" &&
+    cap !== "action.editPayRates" &&
+    cap !== "action.exportRecords",
 );
 
 const ROLE_CAPS: Record<MembershipRole, ReadonlySet<Capability>> = {
@@ -260,6 +265,11 @@ export function deniedCopy(capability: Capability): {
       return {
         title: "Pay rates are locked",
         body: "Only owners and admins can edit member pay.",
+      };
+    case "action.exportRecords":
+      return {
+        title: "Export is locked",
+        body: "Only owners and admins can download the customer book.",
       };
     case "action.approveTimesheets":
       return {
