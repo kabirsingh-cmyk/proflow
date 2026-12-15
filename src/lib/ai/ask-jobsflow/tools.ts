@@ -41,7 +41,7 @@ export const ASK_READ_TOOLS: OpenAiTool[] = [
     function: {
       name: "ar_aging",
       description:
-        "Accounts receivable aging buckets for open invoices (current, 1–30, 31–60, 61–90, 90+ days past due). Each bucket reports invoiceCount and distinct customerCount (use customerCount for collections “how many customers” answers). Org-scoped.",
+        "Accounts receivable aging buckets for open invoices (current, 1–30, 31–60, 61–90, 90+ days past due). Each bucket reports invoiceCount and distinct customerCount (use customerCount for collections “how many customers” answers). Org-scoped. For per-customer totals (“who owes more than $X”), use customer_open_balances instead of summing this list.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -61,7 +61,7 @@ export const ASK_READ_TOOLS: OpenAiTool[] = [
     function: {
       name: "invoices_search",
       description:
-        "Search invoices by status, customer name/id, number, or overdue-only. Returns capped rows with balances and links, plus distinct customerCount for unpaid/overdue collections questions.",
+        "Search invoices by status, customer name/id, number, or overdue-only. Returns capped rows with balances and links, plus distinct customerCount for unpaid/overdue collections questions. Do NOT use this to total how much each customer owes — use customer_open_balances instead.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -77,6 +77,35 @@ export const ASK_READ_TOOLS: OpenAiTool[] = [
           },
           minBalanceCents: { type: "number" },
           overdueOnly: { type: "boolean" },
+          ...pagingProps,
+        },
+        required: [],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "customer_open_balances",
+      description:
+        "Open AR balance totaled per customer (sum of remaining balances on sent/overdue invoices). Use for any per-customer money question: who owes the most, who owes more than $X, a named customer’s total open balance. Pages past the usual invoice row cap — never sum a truncated invoice list yourself.",
+      parameters: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          minBalanceCents: {
+            type: "number",
+            description:
+              "Only return customers whose total open balance is ≥ this (cents). E.g. 50000 for $500.",
+          },
+          query: {
+            type: "string",
+            description: "Optional customer name fragment filter",
+          },
+          customerId: {
+            type: "string",
+            description: "Optional: focus on one customer id",
+          },
           ...pagingProps,
         },
         required: [],
@@ -123,7 +152,7 @@ export const ASK_READ_TOOLS: OpenAiTool[] = [
     function: {
       name: "customer_lookup",
       description:
-        "Find customers by name, email, phone, or id. Includes unpaid balance and tags.",
+        "Find customers by name, email, phone, or id. Includes cached unpaid balance and tags. For live open-AR totals per customer (or “who owes more than $X”), prefer customer_open_balances.",
       parameters: {
         type: "object",
         additionalProperties: false,

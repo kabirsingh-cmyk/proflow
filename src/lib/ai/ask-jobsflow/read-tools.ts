@@ -165,6 +165,8 @@ export async function executeReadTool(
         return await toolArAging(sb, orgId, args, timeZone);
       case "invoices_search":
         return await toolInvoicesSearch(sb, orgId, args, timeZone);
+      case "customer_open_balances":
+        return await toolCustomerOpenBalances(sb, orgId, args, timeZone);
       case "jobs_search":
         return await toolJobsSearch(sb, orgId, args);
       case "customer_lookup":
@@ -408,6 +410,126 @@ async function toolInvoicesSearch(
       customerCount,
       returned: page.length,
       truncated: rows.length > limit,
+    },
+    href: "/invoices",
+  };
+}
+
+/**
+ * Aggregate open (sent/overdue) invoice balances per customer.
+ * Pages past the usual row cap so “who owes more than $X” is complete —
+ * never sum a truncated invoices_search / ar_aging list for this.
+ */
+async function toolCustomerOpenBalances(
+  sb: SupabaseClient,
+  orgId: string,
+  args: Record<string, unknown>,
+  timeZone: string,
+): Promise<ReadToolResult> {
+  const limit = clampLimit(args.limit);
+  const offset = clampOffset(args.offset);
+  const minBal = num(args.minBalanceCents) ?? 0;
+  const customerId = str(args.customerId);
+  const query = str(args.query).toLowerCase();
+  const today = todayIso(timeZone);
+
+  type Acc = {
+    customerId: string;
+    openBalanceCents: number;
+    invoiceCount: number;
+  };
+  const byCustomer = new Map<string, Acc>();
+  let invoiceRows = 0;
+  let truncated = false;
+
+  for (let page = 0; page < ASK_AGG_MAX_PAGES; page += 1) {
+    const from = page * ASK_AGG_PAGE;
+    let q = sb
+      .from("invoices")
+      .select(
+        "id, customer_id, status, line_items, tax_cents, tax_rate_bps, amount_paid_cents",
+      )
+      .eq("organization_id", orgId)
+      .in("status", ["sent", "overdue"])
+      .order("id", { ascending: true })
+      .range(from, from + ASK_AGG_PAGE - 1);
+    if (customerId) q = q.eq("customer_id", customerId);
+
+    const { data, error } = await q;
+    if (error) throw error;
+    const rows = data ?? [];
+    invoiceRows += rows.length;
+
+    for (const inv of rows) {
+      const cid = str(inv.customer_id);
+      if (!cid) continue;
+      const balance = invoiceBalanceFromRow(inv as Record<string, unknown>);
+      if (balance <= 0) continue;
+      const cur = byCustomer.get(cid) ?? {
+        customerId: cid,
+        openBalanceCents: 0,
+        invoiceCount: 0,
+      };
+      cur.openBalanceCents += balance;
+      cur.invoiceCount += 1;
+      byCustomer.set(cid, cur);
+    }
+
+    if (rows.length < ASK_AGG_PAGE) break;
+    if (page === ASK_AGG_MAX_PAGES - 1) truncated = true;
+  }
+
+  const names = await customerNameMap(sb, orgId, [...byCustomer.keys()]);
+
+  let customers = [...byCustomer.values()]
+    .map((acc) => {
+      const name = names.get(acc.customerId) ?? "Customer";
+      return {
+        customerId: acc.customerId,
+        customerName: name,
+        href: `/customers/${acc.customerId}`,
+        openBalanceCents: acc.openBalanceCents,
+        openBalance: money(acc.openBalanceCents),
+        invoiceCount: acc.invoiceCount,
+      };
+    })
+    .filter((r) => r.openBalanceCents >= minBal);
+
+  if (query) {
+    customers = customers.filter((r) =>
+      r.customerName.toLowerCase().includes(query),
+    );
+  }
+
+  customers.sort(
+    (a, b) =>
+      b.openBalanceCents - a.openBalanceCents ||
+      a.customerName.localeCompare(b.customerName),
+  );
+
+  const totalOpenCents = customers.reduce((s, r) => s + r.openBalanceCents, 0);
+  const pageRows = customers.slice(offset, offset + limit);
+  const matchingCount = customers.length;
+
+  return {
+    ok: true,
+    summary: truncated
+      ? `Open balances (truncated scan): ${matchingCount} customer(s) totaling ${money(totalOpenCents)}`
+      : `${matchingCount} customer(s) with open balance totaling ${money(totalOpenCents)}${minBal > 0 ? ` (≥ ${money(minBal)})` : ""}`,
+    data: {
+      asOf: today,
+      timeZone,
+      minBalanceCents: minBal,
+      invoiceRowsScanned: invoiceRows,
+      truncated,
+      totalOpenCents,
+      totalOpen: money(totalOpenCents),
+      customerCount: matchingCount,
+      customers: pageRows,
+      returned: pageRows.length,
+      offset,
+      // True when the returned page is shorter than the full matching set.
+      pageTruncated: offset + pageRows.length < matchingCount,
     },
     href: "/invoices",
   };
