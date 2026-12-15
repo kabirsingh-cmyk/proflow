@@ -18,7 +18,10 @@ import {
   ToggleRow,
   Toast,
 } from "@/components/settings/ui";
+import { useCan } from "@/components/auth/RoleGate";
 import { NotifyPanel } from "@/components/settings/NotifyPanel";
+import { downloadCustomerBookCsv } from "@/lib/customer-book-export";
+import { getCustomersSnapshot } from "@/lib/customers";
 import { INDUSTRIES, LICENSE_SUGGESTIONS, type Industry } from "@/lib/industries";
 import {
   OVERDUE_AT_OPTIONS,
@@ -317,6 +320,7 @@ function PartsMarkupCard({
 
 export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
   const today = useTodayIsoDate();
+  const canExportRecords = useCan("settings.business");
   const [toast, setToast] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const [businessDraft, setBusinessDraft] = useState<BusinessFields | null>(null);
@@ -1152,13 +1156,33 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
       <SectionCard
         id="export-records"
         title="Export your records"
-        description="Download your accounting ledger or customer book as CSV. Owner only."
+        description="Download your customer book (contacts + sites) as CSV. Office and above."
       >
         <LinkRow
-          title="Export your records"
-          subtitle="Choose a file and a period"
+          title="Download customer book"
+          subtitle="CSV with one row per site — contacts, tags, and site details"
           actionLabel="Export"
-          onClick={() => flash("Exports land with Money MVP")}
+          onClick={() => {
+            if (!canExportRecords) {
+              flash("Only office, admin, or owner can export records");
+              return;
+            }
+            const { customers } = getCustomersSnapshot();
+            const result = downloadCustomerBookCsv(customers);
+            if (!result.ok) {
+              flash(result.reason);
+              return;
+            }
+            if (result.customerCount === 0) {
+              flash("Downloaded empty customer book CSV");
+              return;
+            }
+            flash(
+              `Downloaded ${result.customerCount} customer${
+                result.customerCount === 1 ? "" : "s"
+              } (${result.rowCount} row${result.rowCount === 1 ? "" : "s"})`,
+            );
+          }}
         />
       </SectionCard>
 
