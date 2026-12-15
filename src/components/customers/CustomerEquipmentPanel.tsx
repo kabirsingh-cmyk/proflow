@@ -78,6 +78,11 @@ export function CustomerEquipmentPanel({
   ) {
     // Data-plate confirm must wait for Postgres before ai_outcomes (#10).
     // Plate file uploads only after the row persists (#36).
+    // After photo-attach fail (#37), draft already has the saved id — retry
+    // is an update even though the panel still has editingId null (#41).
+    const existedBefore =
+      Boolean(input.id) &&
+      getEquipmentSnapshot().equipment.some((row) => row.id === input.id);
     const saved =
       input.source === "plate_photo"
         ? await upsertEquipmentAndPersist(input, {
@@ -88,7 +93,9 @@ export function CustomerEquipmentPanel({
     setEditorOpen(false);
     setEditingId(null);
     onToast?.(
-      editing ? "Equipment updated" : `Added ${equipmentDisplayLabel(saved)}`,
+      editing || existedBefore
+        ? "Equipment updated"
+        : `Added ${equipmentDisplayLabel(saved)}`,
     );
   }
 
