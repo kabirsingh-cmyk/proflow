@@ -2,13 +2,13 @@
  * Photo / PDF / plain-text customer list → proposed import rows.
  * Images: OpenAI vision (data-plate pattern). PDFs: Document AI OCR → LLM.
  * Propose only — human confirms before addCustomersBulk.
+ * Never invents demo/sample customers — OCR/AI failures return errors.
  */
 
 import { runAi } from "@/lib/ai/run";
 import {
   CUSTOMER_IMPORT_FEATURE,
   CUSTOMER_IMPORT_PROMPT_VERSION,
-  demoCustomerImportRows,
   parseCustomerImportJson,
   type CustomerImportMode,
   type CustomerImportRow,
@@ -16,7 +16,7 @@ import {
 import { isOpenAiConfigured } from "@/lib/ai/env";
 import type { CsvRow } from "@/lib/customers";
 import {
-  demoCustomerListText,
+  DOCUMENT_READ_FAILED_MESSAGE,
   extractDocumentText,
 } from "@/lib/google/document-ai";
 
@@ -37,10 +37,10 @@ export type CustomerImportResult =
       mode: CustomerImportMode;
       aiRunId: string | null;
       model: string | null;
-      ocrMode?: "live" | "demo";
+      ocrMode?: "live";
       warning?: string;
     }
-  | { ok: false; reason: string; aiRunId: string | null };
+  | { ok: false; reason: string; error?: string; aiRunId: string | null };
 
 const ROW_SCHEMA = {
   type: "object",
@@ -103,6 +103,15 @@ export function customerImportRowsToCsvRows(
   return rows.map((row) => ({ ...row }));
 }
 
+function readFailed(aiRunId: string | null = null): CustomerImportResult {
+  return {
+    ok: false,
+    reason: "document_read_failed",
+    error: DOCUMENT_READ_FAILED_MESSAGE,
+    aiRunId,
+  };
+}
+
 async function structureFromText(opts: {
   organizationId: string;
   text: string;
@@ -111,18 +120,18 @@ async function structureFromText(opts: {
 }): Promise<CustomerImportResult> {
   if (!isOpenAiConfigured()) {
     return {
-      ok: true,
-      rows: demoCustomerImportRows(),
-      mode: "demo",
+      ok: false,
+      reason: "openai_key_missing",
+      error: "Customer import AI is not configured",
       aiRunId: null,
-      model: null,
-      warning: opts.fileName
-        ? `OPENAI_API_KEY missing — demo customers for ${opts.fileName}.`
-        : "OPENAI_API_KEY missing — demo customers.",
     };
   }
 
   const clipped = opts.text.slice(0, 60_000);
+  if (!clipped.trim()) {
+    return readFailed();
+  }
+
   const result = await runAi({
     feature: CUSTOMER_IMPORT_FEATURE,
     promptVersion: CUSTOMER_IMPORT_PROMPT_VERSION,
@@ -164,6 +173,7 @@ async function structureFromText(opts: {
     return {
       ok: false,
       reason: "empty_customer_rows",
+      error: "Could not find customer names in this file",
       aiRunId: result.aiRunId,
     };
   }
@@ -185,14 +195,10 @@ async function structureFromImage(opts: {
 }): Promise<CustomerImportResult> {
   if (!isOpenAiConfigured()) {
     return {
-      ok: true,
-      rows: demoCustomerImportRows(),
-      mode: "demo",
+      ok: false,
+      reason: "openai_key_missing",
+      error: "Customer import AI is not configured",
       aiRunId: null,
-      model: null,
-      warning: opts.fileName
-        ? `OPENAI_API_KEY missing — demo customers for ${opts.fileName}.`
-        : "OPENAI_API_KEY missing — demo customers.",
     };
   }
 
@@ -242,6 +248,7 @@ async function structureFromImage(opts: {
     return {
       ok: false,
       reason: "empty_customer_rows",
+      error: "Could not find customer names in this file",
       aiRunId: result.aiRunId,
     };
   }
@@ -257,9 +264,10 @@ async function structureFromImage(opts: {
 
 /**
  * Extract customer rows from an uploaded document.
- * - image/* → vision (or demo)
+ * - image/* → vision
  * - application/pdf → Document AI OCR → LLM
  * - text/plain → LLM on text
+ * Never returns invented demo customers.
  */
 export async function extractCustomersFromDocument(opts: {
   organizationId: string;
@@ -269,7 +277,6 @@ export async function extractCustomersFromDocument(opts: {
   createdBy?: string | null;
 }): Promise<CustomerImportResult> {
   const mime = (opts.mimeType || "image/jpeg").toLowerCase();
-  const warnings: string[] = [];
 
   if (mime === "text/plain" || mime === "text/csv") {
     let text = "";
@@ -277,16 +284,6 @@ export async function extractCustomersFromDocument(opts: {
       text = Buffer.from(opts.contentBase64, "base64").toString("utf8");
     } catch {
       return { ok: false, reason: "invalid_text_payload", aiRunId: null };
-    }
-    if (mime === "text/csv") {
-      // Caller usually parses CSV client-side; still allow API path.
-      const structured = await structureFromText({
-        organizationId: opts.organizationId,
-        text,
-        createdBy: opts.createdBy,
-        fileName: opts.fileName,
-      });
-      return structured;
     }
     return structureFromText({
       organizationId: opts.organizationId,
@@ -297,47 +294,41 @@ export async function extractCustomersFromDocument(opts: {
   }
 
   if (mime === "application/pdf") {
-    const ocr = await extractDocumentText({
-      contentBase64: opts.contentBase64,
-      mimeType: mime,
-      fileName: opts.fileName,
-    });
-    if (ocr.warning) warnings.push(ocr.warning);
-    if (ocr.mode === "demo" && !isOpenAiConfigured()) {
-      return {
-        ok: true,
-        rows: demoCustomerImportRows(),
-        mode: "demo",
-        aiRunId: null,
-        model: null,
-        ocrMode: ocr.mode,
-        warning: warnings.join(" "),
-      };
+    let ocrText = "";
+    try {
+      const ocr = await extractDocumentText({
+        contentBase64: opts.contentBase64,
+        mimeType: mime,
+        fileName: opts.fileName,
+      });
+      ocrText = ocr.text;
+    } catch {
+      return readFailed();
+    }
+    if (!ocrText.trim()) {
+      return readFailed();
     }
     const structured = await structureFromText({
       organizationId: opts.organizationId,
-      text: ocr.text || demoCustomerListText(opts.fileName).text,
+      text: ocrText,
       createdBy: opts.createdBy,
       fileName: opts.fileName,
     });
     if (!structured.ok) return structured;
     return {
       ...structured,
-      mode: structured.mode === "demo" || ocr.mode === "demo" ? "demo" : "live",
-      ocrMode: ocr.mode,
-      warning: [structured.warning, ...warnings].filter(Boolean).join(" ") || undefined,
+      ocrMode: "live",
     };
   }
 
   if (mime.startsWith("image/")) {
     const imageDataUrl = `data:${mime};base64,${opts.contentBase64}`;
-    const structured = await structureFromImage({
+    return structureFromImage({
       organizationId: opts.organizationId,
       imageDataUrl,
       createdBy: opts.createdBy,
       fileName: opts.fileName,
     });
-    return structured;
   }
 
   return { ok: false, reason: "unsupported_type", aiRunId: null };

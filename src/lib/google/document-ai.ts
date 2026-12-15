@@ -328,29 +328,15 @@ export async function parseExpenseReceipt(input: {
 
 export type ExtractedDocumentText = {
   text: string;
-  mode: "live" | "demo";
-  warning?: string;
+  mode: "live";
 };
 
-/** Demo OCR text shaped like a paper customer list (local / missing WIF). */
-export function demoCustomerListText(fileName?: string): ExtractedDocumentText {
-  return {
-    text: [
-      "Customer list",
-      "Bay HVAC Partners — Jordan Lee — (415) 555-0177 — jordan@bayhvac.com — 900 Market St, San Francisco, CA 94102 — commercial",
-      "Sam Patel — (408) 555-0112 — sam@patel.co — 12 Castro St, Mountain View, CA 94041 — residential",
-      "North Bay Mechanical — Priya Shah — (707) 555-0144 — priya@nbmech.com — 44 Redwood Hwy, San Rafael, CA 94901 — commercial",
-    ].join("\n"),
-    mode: "demo",
-    warning: fileName
-      ? `Document AI env/OIDC not available locally — demo OCR text for ${fileName}. Deployed Vercel uses WIF.`
-      : "Document AI env/OIDC not available locally — demo OCR text. Deployed Vercel uses WIF.",
-  };
-}
+export const DOCUMENT_READ_FAILED_MESSAGE = "Couldn't read this file";
 
 /**
  * OCR any image/PDF to plain text via the existing Document AI processor.
  * Reuses expense WIF setup; returns document.text (not expense entities).
+ * Never invents demo text — empty/failed OCR throws DOCUMENT_READ_FAILED_MESSAGE.
  */
 export async function extractDocumentText(input: {
   contentBase64: string;
@@ -358,32 +344,19 @@ export async function extractDocumentText(input: {
   fileName?: string;
 }): Promise<ExtractedDocumentText> {
   if (!isDocumentAiConfigured()) {
-    return demoCustomerListText(input.fileName);
+    throw new Error(DOCUMENT_READ_FAILED_MESSAGE);
   }
 
   try {
     const { text } = await processRawDocument(input);
     if (!text) {
-      return {
-        ...demoCustomerListText(input.fileName),
-        mode: "live",
-        warning:
-          "Document AI returned no text — check the image/PDF and retry. First-call 403 can be IAM propagation.",
-      };
+      throw new Error(DOCUMENT_READ_FAILED_MESSAGE);
     }
     return { text, mode: "live" };
   } catch (err) {
     const message = err instanceof Error ? err.message : "Document AI failed";
-    const is403 = /\b403\b|PERMISSION_DENIED|permission denied/i.test(message);
-    const hint = is403
-      ? " First-call 403 may be IAM propagation — retry after a few minutes."
-      : "";
-    if (isLocalOrOidcFailure(message)) {
-      return {
-        ...demoCustomerListText(input.fileName),
-        warning: `${message}${hint}`,
-      };
-    }
-    throw new Error(`${message}${hint}`);
+    if (message === DOCUMENT_READ_FAILED_MESSAGE) throw err;
+    // Customer-import callers want a single user-facing read failure.
+    throw new Error(DOCUMENT_READ_FAILED_MESSAGE);
   }
 }

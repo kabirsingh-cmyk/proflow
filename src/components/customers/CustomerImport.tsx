@@ -166,8 +166,11 @@ export function CustomerImport() {
     setExtractMode("live");
   }
 
+  const isDemoExtract =
+    extractMode === "demo" || ocrMode === "demo";
+
   function importRows() {
-    if (rows.length === 0) return;
+    if (rows.length === 0 || isDemoExtract) return;
     startTransition(() => {
       addCustomersBulk(csvRowsToCustomers(rows, settings.industries));
       router.push("/customers");
@@ -199,7 +202,8 @@ export function CustomerImport() {
             <p>
               CSV headers: company, type, first_name, last_name, phone, email,
               address, city, state, zip. Photos and PDFs are read with Document
-              AI + OpenAI (demo rows when keys are missing locally).
+              AI + OpenAI — unreadable files return an error, never sample
+              customers.
             </p>
           </div>
         </div>
@@ -263,12 +267,16 @@ export function CustomerImport() {
           <div className="panel-head panel-head-spread">
             <div>
               <h2>Review {rows.length} rows</h2>
-              <p>Imported customers start as Leads with From an import.</p>
+              <p>
+                {isDemoExtract
+                  ? "Demo extract cannot be confirmed — upload a real CSV, photo, or PDF."
+                  : "Imported customers start as Leads with From an import."}
+              </p>
             </div>
             <button
               type="button"
               className="btn btn-primary"
-              disabled={isPending || extracting}
+              disabled={isPending || extracting || isDemoExtract}
               onClick={importRows}
             >
               {isPending ? "Importing…" : "Confirm import"}

@@ -4,8 +4,10 @@ import {
   extractCustomersFromDocument,
 } from "@/lib/ai/customer-import";
 import { isOpenAiConfigured } from "@/lib/ai/env";
+import { DOCUMENT_READ_FAILED_MESSAGE } from "@/lib/google/document-ai";
 import { isDocumentAiConfigured } from "@/lib/google/document-ai-env";
 import {
+  isOfficeOrAbove,
   parseMembershipRole,
   type MembershipRole,
 } from "@/lib/permissions";
@@ -77,12 +79,32 @@ async function resolveMembership(
 }
 
 /**
- * Office: photo / PDF / text of a customer list → proposed rows.
+ * Office+: photo / PDF / text of a customer list → proposed rows.
  * Propose only — client confirms before addCustomersBulk.
- * When OpenAI / Document AI are missing, returns honest demo rows.
+ * Never returns invented demo customers.
  */
 export async function POST(request: Request) {
-  // Demo path works without keys; signed-in org preferred for ai_runs.
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json(
+      {
+        ok: false,
+        reason: "supabase_not_configured",
+        error: "Sign in to a workspace to import customers from a photo or PDF",
+      },
+      { status: 503 },
+    );
+  }
+
+  const sb = await createClient();
+  const { data: userData } = await sb.auth.getUser();
+  const user = userData?.user;
+  if (!user) {
+    return NextResponse.json(
+      { ok: false, reason: "not_signed_in", error: "Sign in required" },
+      { status: 401 },
+    );
+  }
+
   const contentType = request.headers.get("content-type") || "";
   let organizationId = "";
   let contentBase64 = "";
@@ -182,53 +204,81 @@ export async function POST(request: Request) {
     );
   }
 
-  let createdBy: string | null = null;
-  let resolvedOrg = organizationId || "local-demo";
+  const membership = await resolveMembership(user.id, organizationId);
+  if (!membership.ok) {
+    return NextResponse.json(
+      {
+        ok: false,
+        reason: membership.reason,
+        error: membership.error,
+      },
+      { status: membership.status },
+    );
+  }
 
-  if (isSupabaseConfigured()) {
-    const sb = await createClient();
-    const { data: userData } = await sb.auth.getUser();
-    const user = userData?.user;
-    if (user) {
-      createdBy = user.id;
-      const membership = await resolveMembership(user.id, organizationId);
-      if (membership.ok) {
-        resolvedOrg = membership.organizationId;
-      } else if (organizationId) {
-        return NextResponse.json(
-          {
-            ok: false,
-            reason: membership.reason,
-            error: membership.error,
-          },
-          { status: membership.status },
-        );
-      }
-      // No membership + no org → still allow demo extract for local MVP.
-    }
+  if (!isOfficeOrAbove(membership.role)) {
+    return NextResponse.json(
+      { ok: false, reason: "forbidden", error: "Office role required" },
+      { status: 403 },
+    );
+  }
+
+  if (!isOpenAiConfigured()) {
+    return NextResponse.json(
+      {
+        ok: false,
+        reason: "openai_key_missing",
+        error: "Customer import AI is not configured",
+      },
+      { status: 503 },
+    );
   }
 
   try {
     const extracted = await extractCustomersFromDocument({
-      organizationId: resolvedOrg,
+      organizationId: membership.organizationId,
       contentBase64,
       mimeType,
       fileName,
-      createdBy,
+      createdBy: user.id,
     });
 
     if (!extracted.ok) {
+      const error =
+        extracted.error ||
+        (extracted.reason === "empty_customer_rows"
+          ? "Could not find customer names in this file"
+          : extracted.reason === "document_read_failed"
+            ? DOCUMENT_READ_FAILED_MESSAGE
+            : extracted.reason === "unsupported_type"
+              ? "Use a JPEG, PNG, WebP, GIF, PDF, TXT, or CSV file"
+              : extracted.reason === "openai_key_missing"
+                ? "Customer import AI is not configured"
+                : extracted.reason);
+      const status =
+        extracted.reason === "openai_key_missing"
+          ? 503
+          : extracted.reason === "document_read_failed"
+            ? 422
+            : 422;
       return NextResponse.json(
         {
           ok: false,
           reason: extracted.reason,
-          error:
-            extracted.reason === "empty_customer_rows"
-              ? "Could not find customer names in this file"
-              : extracted.reason === "unsupported_type"
-                ? "Use a JPEG, PNG, WebP, GIF, PDF, TXT, or CSV file"
-                : extracted.reason,
+          error,
           aiRunId: extracted.aiRunId,
+        },
+        { status },
+      );
+    }
+
+    // Belt: never surface demo invents even if a future path sets mode=demo.
+    if (extracted.mode === "demo") {
+      return NextResponse.json(
+        {
+          ok: false,
+          reason: "demo_blocked",
+          error: DOCUMENT_READ_FAILED_MESSAGE,
         },
         { status: 422 },
       );
@@ -251,6 +301,16 @@ export async function POST(request: Request) {
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Customer import extract failed";
+    if (message === DOCUMENT_READ_FAILED_MESSAGE) {
+      return NextResponse.json(
+        {
+          ok: false,
+          reason: "document_read_failed",
+          error: DOCUMENT_READ_FAILED_MESSAGE,
+        },
+        { status: 422 },
+      );
+    }
     const status = /\b403\b|PERMISSION_DENIED/i.test(message) ? 403 : 502;
     return NextResponse.json({ ok: false, error: message }, { status });
   }
