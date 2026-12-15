@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { AccessDenied } from "@/components/auth/AccessDenied";
 import { useMembershipRole } from "@/components/auth/RoleGate";
+import { AutomationsTab } from "@/components/settings/AutomationsTab";
 import { BusinessTab } from "@/components/settings/BusinessTab";
 import { IntegrationsTab } from "@/components/settings/IntegrationsTab";
 import { MyProfileTab } from "@/components/settings/MyProfileTab";
@@ -20,6 +21,11 @@ const TABS = [
   {
     id: "business",
     label: "Business",
+    capability: "settings.business" as Capability,
+  },
+  {
+    id: "automations",
+    label: "Automations",
     capability: "settings.business" as Capability,
   },
   {
@@ -54,6 +60,7 @@ function parseTab(hash: string): TabId {
   return value === "me" ||
     value === "payments" ||
     value === "business" ||
+    value === "automations" ||
     value === "integrations"
     ? value
     : "me";
@@ -101,7 +108,14 @@ export function SettingsPage() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const hash = window.location.hash.replace(/^#/, "");
-    if (!hash || hash === "me" || hash === "business" || hash === "payments" || hash === "integrations") {
+    if (
+      !hash ||
+      hash === "me" ||
+      hash === "business" ||
+      hash === "automations" ||
+      hash === "payments" ||
+      hash === "integrations"
+    ) {
       return;
     }
     // Deep-link section ids inside Business (e.g. #parts-markup).
@@ -118,8 +132,8 @@ export function SettingsPage() {
           <h1 className="page-title">Profile &amp; settings</h1>
           <p className="page-lede">
             {can(role, "settings.business")
-              ? "Full ProBase parity for My Profile, Business, Payments, and Integrations — owner, business, industries, licenses, contact form, scheduling, invoice defaults, payment apps, and QuickBooks connect."
-              : "Your personal profile. Business, payments, and integrations stay with office or owners."}
+              ? "My Profile, Business, Automations, Payments, and Integrations — workspace identity, follow-up rules, payment apps, and connectors."
+              : "Your personal profile. Business, automations, payments, and integrations stay with office or owners."}
           </p>
         </div>
       </section>
@@ -163,6 +177,12 @@ export function SettingsPage() {
         {activeTab === "business" && can(role, "settings.business") ? (
           <BusinessTab
             key={`business-${settings.updatedAt ?? "default"}`}
+            settings={settings}
+          />
+        ) : null}
+        {activeTab === "automations" && can(role, "settings.business") ? (
+          <AutomationsTab
+            key={`automations-${settings.updatedAt ?? "default"}`}
             settings={settings}
           />
         ) : null}

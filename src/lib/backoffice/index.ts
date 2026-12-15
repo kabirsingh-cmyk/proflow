@@ -8,6 +8,7 @@ export type {
   InboundUnroutablePayload,
   InvoiceFollowupPayload,
   InvoiceReplyTriagePayload,
+  QuoteFollowupPayload,
   PartsCatalogizeOrderMode,
   QuoteReplyReceivedPayload,
   PartsCatalogizePayload,

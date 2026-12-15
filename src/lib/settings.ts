@@ -6,12 +6,20 @@ import {
 
 import type { Industry } from "@/lib/industries";
 import {
+  DEFAULT_INVOICE_FOLLOWUPS,
+  DEFAULT_QUOTE_FOLLOWUPS,
+  normalizeFollowUpAutomations,
+  normalizeVisitReminderDaysBefore,
+  type FollowUpAutomation,
+} from "@/lib/automations";
+import {
   DEFAULT_PARTS_MARKUP_TIERS,
   normalizePartsMarkupTiers,
   type PartsMarkupTier,
 } from "@/lib/parts-markup";
 
 export type { PartsMarkupTier } from "@/lib/parts-markup";
+export type { FollowUpAutomation } from "@/lib/automations";
 export {
   DEFAULT_PARTS_MARKUP_TIERS,
   createPartsMarkupTierId,
@@ -115,6 +123,15 @@ export type WorkspaceSettings = {
   notifyVisitReminder: boolean;
   notifyEnRoute: boolean;
   notifyInvoiceDue: boolean;
+
+  /**
+   * Productized Automations (Jobber-style follow-up rules). Feeds Exception
+   * propose stages + default Confirm copy — not a second approvals inbox.
+   */
+  quoteFollowupAutomations: FollowUpAutomation[];
+  invoiceFollowupAutomations: FollowUpAutomation[];
+  /** 0 = day-of visit reminder; 1–14 = days before the visit date. */
+  visitReminderDaysBefore: number;
 
   // Materials
   materialsCount: number;
@@ -243,6 +260,10 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
   notifyEnRoute: true,
   notifyInvoiceDue: true,
 
+  quoteFollowupAutomations: DEFAULT_QUOTE_FOLLOWUPS.map((r) => ({ ...r })),
+  invoiceFollowupAutomations: DEFAULT_INVOICE_FOLLOWUPS.map((r) => ({ ...r })),
+  visitReminderDaysBefore: 0,
+
   materialsCount: 7,
 
   partsMarkupEnabled: true,
@@ -316,6 +337,17 @@ function parseSettings(raw: string | null): WorkspaceSettings {
           : DEFAULT_SETTINGS.partsMarkupEnabled,
       partsMarkupTiers: normalizePartsMarkupTiers(parsed.partsMarkupTiers),
       targetMarginBps: parseTargetMarginBps(parsed.targetMarginBps),
+      quoteFollowupAutomations: normalizeFollowUpAutomations(
+        parsed.quoteFollowupAutomations,
+        "quote",
+      ),
+      invoiceFollowupAutomations: normalizeFollowUpAutomations(
+        parsed.invoiceFollowupAutomations,
+        "invoice",
+      ),
+      visitReminderDaysBefore: normalizeVisitReminderDaysBefore(
+        parsed.visitReminderDaysBefore,
+      ),
     };
   } catch {
     return DEFAULT_SETTINGS;

@@ -516,6 +516,17 @@ export function confirmQuoteFollowupProposal(
         quote.validUntil && quote.validUntil < today
           ? quote.validUntil
           : undefined;
+      const draftSubject =
+        typeof proposal.payload.subjectDraft === "string"
+          ? proposal.payload.subjectDraft.trim()
+          : "";
+      const draftBody =
+        typeof proposal.payload.messageDraft === "string"
+          ? proposal.payload.messageDraft.trim()
+          : "";
+      const useDraft = Boolean(draftSubject && draftBody);
+      const subject = useDraft ? draftSubject : rendered.subject;
+      const body = useDraft ? draftBody : rendered.body;
       const fields = {
         customerFirstName: customer?.firstName?.trim() || undefined,
         businessName: getSettingsSnapshot().businessName?.trim() || undefined,
@@ -525,13 +536,16 @@ export function confirmQuoteFollowupProposal(
         totalIsFrom: quoteHasTiers(quote),
         sentOn,
         validUntilLapsed,
+        ...(useDraft
+          ? { customSubject: draftSubject, customBody: draftBody }
+          : {}),
       };
       const result = await emitNotify({
         kind: "quote_followup",
         channel: "email",
         to,
-        subject: rendered.subject,
-        body: rendered.body,
+        subject,
+        body,
         fields,
         entityId: quote.id,
         customerId: quote.customerId,
