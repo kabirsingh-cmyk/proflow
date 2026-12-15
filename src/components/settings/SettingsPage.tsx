@@ -46,7 +46,8 @@ function parseTab(hash: string): TabId {
     value === "quote-terms" ||
     value === "materials" ||
     value === "scheduling" ||
-    value === "bulk-data"
+    value === "bulk-data" ||
+    value === "custom-fields"
   ) {
     return "business";
   }

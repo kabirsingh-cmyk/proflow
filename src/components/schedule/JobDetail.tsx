@@ -94,6 +94,7 @@ import {
   LiveEtaBadge,
 } from "@/components/schedule/EnRouteEtaTracker";
 import { VisitChecklistsPanel } from "@/components/checklists/VisitChecklistsPanel";
+import { EntityCustomFieldsPanel } from "@/components/custom-fields/EntityCustomFieldsPanel";
 import { useCan } from "@/components/auth/RoleGate";
 import { PriceBookPicker } from "@/components/price-book/PriceBookPicker";
 import {
@@ -1129,6 +1130,16 @@ export function JobDetail({ jobId }: Props) {
             attachments={job.attachedChecklists || []}
             readOnly={isDone}
             onFlash={flash}
+          />
+
+          <EntityCustomFieldsPanel
+            appliesTo="job"
+            values={job.customFieldValues}
+            readOnly={isDone}
+            dense
+            onChange={(customFieldValues) => {
+              updateVisitFields(job.id, { customFieldValues });
+            }}
           />
 
           {job.kind === "job" ? (

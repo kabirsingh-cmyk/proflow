@@ -198,6 +198,7 @@ export function capabilityForPath(pathname: string): Capability | null {
   if (pathname.startsWith("/team")) return "nav.team";
   if (pathname.startsWith("/help")) return "nav.help";
   if (pathname.startsWith("/profile")) return "nav.profile";
+  if (pathname.startsWith("/custom-fields")) return "settings.business";
   if (pathname.startsWith("/integrations")) return "settings.integrations";
   return null;
 }

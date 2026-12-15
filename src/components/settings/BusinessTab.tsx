@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import {
   useEffect,
   useMemo,
@@ -7,7 +8,6 @@ import {
   useSyncExternalStore,
   useTransition,
 } from "react";
-import { useRouter } from "next/navigation";
 import {
   Field,
   FilePicker,
@@ -1111,6 +1111,19 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
           subtitle="Open the material library"
           actionLabel="Open"
           onClick={() => flash("Material library ships with services MVP")}
+        />
+      </SectionCard>
+
+      <SectionCard
+        id="custom-fields"
+        title="Custom fields"
+        description="Shop-defined extras on customers, jobs, and quotes — account numbers, PO numbers, gate codes, and the like."
+      >
+        <LinkRow
+          title="Manage custom fields"
+          subtitle="Define fields once; fill values on each record"
+          actionLabel="Open"
+          onClick={() => router.push("/custom-fields")}
         />
       </SectionCard>
 

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useMemo, useState, useSyncExternalStore, useTransition } from "react";
 import { useCan } from "@/components/auth/RoleGate";
+import { EntityCustomFieldsPanel } from "@/components/custom-fields/EntityCustomFieldsPanel";
 import { SiteEditorDialog } from "@/components/customers/SiteEditorDialog";
 import { CustomerEquipmentPanel } from "@/components/customers/CustomerEquipmentPanel";
 import { CustomerMemoryPanel } from "@/components/customers/CustomerMemoryPanel";
@@ -270,6 +271,19 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
       </section>
 
       <CustomerMemoryPanel customerId={customer.id} />
+
+      <EntityCustomFieldsPanel
+        appliesTo="customer"
+        values={customer.customFieldValues}
+        readOnly={!canArchive}
+        onChange={(customFieldValues) => {
+          upsertCustomer({
+            ...customer,
+            customFieldValues,
+            updatedAt: new Date().toISOString(),
+          });
+        }}
+      />
 
       <section className="panel settings-panel summary-grid">
         {canSeeMoney ? (
