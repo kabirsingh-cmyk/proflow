@@ -34,8 +34,18 @@ import {
 } from "@/lib/workspace/store";
 import { createEntityId } from "@/lib/ids";
 import { buildDuplicatedJob } from "@/lib/duplicate-job";
+import {
+  canWeekDragJob,
+  normalizeHhmm,
+} from "@/lib/week-grid-dnd";
 
 export type { JobChecklistAttachment };
+export {
+  canWeekDragJob,
+  halfHourSlotFromHourAndRatio,
+  minutesToHhmm,
+  normalizeHhmm,
+} from "@/lib/week-grid-dnd";
 
 export type JobStatus =
   | "scheduled"
@@ -2063,6 +2073,78 @@ export function rescheduleJobToDate(
     flowEmitJobRescheduled(next, fromDate, nextDate),
   );
   return getScheduleSnapshot();
+}
+
+export type RescheduleSlotResult =
+  | { ok: true; state: ScheduleState; fromDate: string; fromTime: string }
+  | { ok: false; reason: string };
+
+/**
+ * Move a visit to a day + start time (ProBase-style week grid DnD).
+ * Updates this occurrence only — does not rewrite a recurring series.
+ */
+export function rescheduleJobToSlot(
+  jobId: string,
+  nextDate: string,
+  nextStartTime: string,
+): RescheduleSlotResult {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
+    return { ok: false, reason: "Pick a valid date." };
+  }
+  const startTime = normalizeHhmm(nextStartTime);
+  if (!startTime) {
+    return { ok: false, reason: "Pick a valid start time." };
+  }
+  const state = readStorage();
+  const job = state.jobs.find((item) => item.id === jobId);
+  if (!job) return { ok: false, reason: "Visit not found." };
+  if (!canWeekDragJob(job)) {
+    return {
+      ok: false,
+      reason: "Finished or cancelled visits stay put on the week grid.",
+    };
+  }
+  if (
+    job.recurrenceEndDate &&
+    /^\d{4}-\d{2}-\d{2}$/.test(job.recurrenceEndDate) &&
+    nextDate > job.recurrenceEndDate
+  ) {
+    return {
+      ok: false,
+      reason: `Series ends ${job.recurrenceEndDate} — pick a day on or before then.`,
+    };
+  }
+  if (job.date === nextDate && job.startTime === startTime) {
+    return {
+      ok: true,
+      state,
+      fromDate: job.date,
+      fromTime: job.startTime,
+    };
+  }
+  const now = new Date().toISOString();
+  const fromDate = job.date;
+  const fromTime = job.startTime;
+  const next: Job = {
+    ...job,
+    date: nextDate,
+    startTime,
+    sortOrder: sortOrderForStartTime(nextDate, startTime, job.id, state.jobs),
+    rescheduledFrom: nextDate !== fromDate ? fromDate : job.rescheduledFrom,
+    updatedAt: now,
+  };
+  workspaceUpsertJob(next);
+  if (nextDate !== fromDate) {
+    void import("@/lib/flow").then(({ flowEmitJobRescheduled }) =>
+      flowEmitJobRescheduled(next, fromDate, nextDate),
+    );
+  }
+  return {
+    ok: true,
+    state: getScheduleSnapshot(),
+    fromDate,
+    fromTime,
+  };
 }
 
 export function deleteJob(jobId: string): ScheduleState {

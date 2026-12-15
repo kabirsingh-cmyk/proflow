@@ -3215,6 +3215,18 @@ textarea.field-control {
   color: #7a3b00;
 }
 
+.week-calendar {
+  display: grid;
+  gap: 0.75rem;
+  position: relative;
+}
+
+.week-revenue .week-dnd-hint {
+  margin-left: auto;
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+}
+
 .week-grid-wrap {
   overflow: auto;
 }
@@ -3266,6 +3278,47 @@ textarea.field-control {
   border-top: 1px solid var(--line);
   border-left: 1px solid rgba(12, 31, 28, 0.06);
   padding: 0.2rem;
+  transition: background 120ms ease, box-shadow 120ms ease;
+}
+
+.week-half-rule {
+  position: absolute;
+  left: 0.15rem;
+  right: 0.15rem;
+  top: 50%;
+  height: 0;
+  border-top: 1px dashed rgba(12, 31, 28, 0.08);
+  pointer-events: none;
+}
+
+.week-grid-cell.is-drop-target {
+  background: rgba(26, 61, 52, 0.1);
+  box-shadow: inset 0 0 0 2px var(--accent, #d6ff3f);
+}
+
+.week-grid-cell.is-drop-target[data-drop-half="half-00"]::after,
+.week-grid-cell.is-drop-target[data-drop-half="half-30"]::after {
+  content: "";
+  position: absolute;
+  left: 0.2rem;
+  right: 0.2rem;
+  height: 2px;
+  background: color-mix(in srgb, var(--teal, #1a3d34) 75%, #d6ff3f);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.week-grid-cell.is-drop-target[data-drop-half="half-00"]::after {
+  top: 0.2rem;
+}
+
+.week-grid-cell.is-drop-target[data-drop-half="half-30"]::after {
+  top: calc(50% + 0.1rem);
+}
+
+.week-calendar.is-dnd-active .week-cell-add {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .week-block {
@@ -3278,6 +3331,28 @@ textarea.field-control {
   background: rgba(255, 255, 255, 0.82);
   font-size: 0.72rem;
   line-height: 1.2;
+  position: relative;
+  z-index: 1;
+}
+
+.week-block.is-draggable {
+  cursor: grab;
+}
+
+.week-block.is-draggable:active {
+  cursor: grabbing;
+}
+
+.week-block.is-dragging {
+  opacity: 0.45;
+  transform: scale(0.98);
+}
+
+.week-block-series {
+  font-size: 0.62rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
 }
 
 .week-block strong {
@@ -3314,8 +3389,43 @@ textarea.field-control {
   font: inherit;
 }
 
-.week-grid-cell:hover .week-cell-add {
+.week-cell-add:disabled {
+  cursor: default;
+}
+
+.week-grid-cell:hover .week-cell-add:not(:disabled) {
   opacity: 0.7;
+}
+
+.week-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 1.25rem;
+  transform: translateX(-50%);
+  z-index: 40;
+  padding: 0.65rem 1rem;
+  border-radius: 999px;
+  background: #1a3d34;
+  color: #f4f7f2;
+  font-size: 0.85rem;
+  box-shadow: 0 10px 30px rgba(12, 31, 28, 0.28);
+}
+
+.week-toast.is-error {
+  background: #7a2e1b;
+}
+
+.week-move-sheet {
+  max-width: 26rem;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.week-move-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
 }
 
 .month-calendar {
