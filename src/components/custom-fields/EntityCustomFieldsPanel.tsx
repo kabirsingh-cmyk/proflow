@@ -1,7 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type FocusEvent,
+  type KeyboardEvent,
+} from "react";
 import {
   activeDefinitions,
   coerceCustomFieldValue,
@@ -24,6 +31,54 @@ type Props = {
   /** Compact heading for dense visit panels. */
   dense?: boolean;
 };
+
+/** Text/number: local draft while typing; persist on blur (or Enter). */
+function DeferredTextControl({
+  type,
+  value,
+  readOnly,
+  onCommit,
+}: {
+  type: "text" | "number";
+  value: string | number | boolean | null | undefined;
+  readOnly: boolean;
+  onCommit: (raw: string) => void;
+}) {
+  const committed =
+    typeof value === "string" || typeof value === "number" ? String(value) : "";
+  /** null = show committed; string = editing draft. */
+  const [draft, setDraft] = useState<string | null>(null);
+  const display = draft !== null ? draft : committed;
+
+  function commit(raw: string) {
+    setDraft(null);
+    if (raw === committed) return;
+    onCommit(raw);
+  }
+
+  function onBlur(event: FocusEvent<HTMLInputElement>) {
+    commit(event.target.value);
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    (event.target as HTMLInputElement).blur();
+  }
+
+  return (
+    <input
+      type={type}
+      className="field-control"
+      disabled={readOnly}
+      value={display}
+      onFocus={() => setDraft(committed)}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={onBlur}
+      onKeyDown={onKeyDown}
+    />
+  );
+}
 
 function FieldControl({
   definition,
@@ -71,12 +126,11 @@ function FieldControl({
 
   if (definition.fieldType === "number") {
     return (
-      <input
+      <DeferredTextControl
         type="number"
-        className="field-control"
-        disabled={readOnly}
-        value={typeof value === "number" ? value : ""}
-        onChange={(event) => onChange(event.target.value)}
+        value={value}
+        readOnly={readOnly}
+        onCommit={onChange}
       />
     );
   }
@@ -94,12 +148,11 @@ function FieldControl({
   }
 
   return (
-    <input
+    <DeferredTextControl
       type="text"
-      className="field-control"
-      disabled={readOnly}
-      value={typeof value === "string" || typeof value === "number" ? String(value) : ""}
-      onChange={(event) => onChange(event.target.value)}
+      value={value}
+      readOnly={readOnly}
+      onCommit={onChange}
     />
   );
 }
