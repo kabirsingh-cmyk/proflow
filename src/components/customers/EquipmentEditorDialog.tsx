@@ -7,6 +7,7 @@ import type { DataPlateProposal } from "@/lib/ai/data-plate-types";
 import {
   EQUIPMENT_KINDS,
   emptyEquipmentDraft,
+  persistedEquipmentIdFromPhotoAttachFailure,
   type Equipment,
   type EquipmentKind,
   type UpsertEquipmentInput,
@@ -304,6 +305,10 @@ export function EquipmentEditorDialog({
       // Remote/DB failed: no accepted/edited — Close can still log discarded.
       // Pending plate file kept so user can retry without re-snapping.
       // Photo is only uploaded after persist, so no storage orphan here (#36).
+      // If the unit row already saved but photo attach failed, keep its id on
+      // the draft so Save retries the same unit instead of duplicating (#37).
+      const savedId = persistedEquipmentIdFromPhotoAttachFailure(err);
+      if (savedId) patch({ id: savedId });
       setError(err instanceof Error ? err.message : "Could not save equipment");
     } finally {
       setSaveBusy(false);
