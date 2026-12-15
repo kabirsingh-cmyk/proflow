@@ -8,14 +8,34 @@ import {
   getServerScheduleSnapshot,
   subscribeSchedule,
 } from "@/lib/schedule";
+import {
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 export function EditJobClient({ jobId }: { jobId: string }) {
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getWorkspaceState,
+  );
   const schedule = useSyncExternalStore(
     subscribeSchedule,
     getScheduleSnapshot,
     getServerScheduleSnapshot,
   );
   const job = schedule.jobs.find((item) => item.id === jobId);
+
+  // Wait for workspace boot so deep links don't flash "not found".
+  if (!workspace.ready) {
+    return (
+      <div className="profile-page settings-page">
+        <section className="panel settings-panel">
+          <p className="body-copy">Loading job…</p>
+        </section>
+      </div>
+    );
+  }
 
   if (!job) {
     return (
