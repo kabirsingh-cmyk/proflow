@@ -249,7 +249,7 @@ export function renderFollowUpTemplate(
   vars: FollowUpTemplateVars,
 ): string {
   const sentOn = String(vars.sentOn ?? "").trim();
-  const withPhrase = {
+  const withPhrase: FollowUpTemplateVars = {
     ...vars,
     sentOnPhrase: sentOn ? ` on ${sentOn}` : "",
   };
