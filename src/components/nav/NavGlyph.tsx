@@ -190,6 +190,14 @@ export function NavGlyph({ name, className = "nav-glyph" }: Props) {
           <path d="M9 7.5 13.5 12 9 16.5" />
         </svg>
       );
+    case "more":
+      return (
+        <svg {...common}>
+          <circle cx="6" cy="12" r="1.35" fill="currentColor" stroke="none" />
+          <circle cx="12" cy="12" r="1.35" fill="currentColor" stroke="none" />
+          <circle cx="18" cy="12" r="1.35" fill="currentColor" stroke="none" />
+        </svg>
+      );
     default:
       return (
         <svg {...common}>
