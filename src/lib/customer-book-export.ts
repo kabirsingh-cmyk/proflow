@@ -68,6 +68,22 @@ export const CUSTOMER_BOOK_CSV_HEADERS = [
   "next_visit",
 ] as const;
 
+/** Neutralize spreadsheet formula injection (=, +, -, @, tab, CR). */
+function neutralizeCsvFormula(value: string): string {
+  const first = value.charAt(0);
+  if (
+    first === "=" ||
+    first === "+" ||
+    first === "-" ||
+    first === "@" ||
+    first === "\t" ||
+    first === "\r"
+  ) {
+    return `'${value}`;
+  }
+  return value;
+}
+
 function csvEscapeCell(value: string): string {
   if (/[",\n\r]/.test(value)) {
     return `"${value.replace(/"/g, '""')}"`;
@@ -79,7 +95,7 @@ function csvCell(value: string | number | boolean | null | undefined): string {
   if (value == null) return "";
   if (typeof value === "boolean") return value ? "true" : "false";
   if (typeof value === "number") return String(value);
-  return csvEscapeCell(value);
+  return csvEscapeCell(neutralizeCsvFormula(value));
 }
 
 function displayName(customer: CustomerBookRow): string {

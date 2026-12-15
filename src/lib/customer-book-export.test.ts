@@ -112,4 +112,29 @@ describe("buildCustomerBookCsv", () => {
     const csv = buildCustomerBookCsv([]);
     assert.equal(csv, `${CUSTOMER_BOOK_CSV_HEADERS.join(",")}\n`);
   });
+
+  it("prefixes formula-like cells with a single quote", () => {
+    const csv = buildCustomerBookCsv([
+      sampleCustomer({
+        companyName: "=1+1",
+        firstName: "+cmd",
+        lastName: "-drop",
+        email: "@evil",
+        sites: [
+          site({
+            name: "Main",
+            line1: "\tTABBED",
+            accessNotes: "\rCRLF note",
+          }),
+        ],
+      }),
+    ]);
+    assert.match(csv, /'=1\+1/);
+    assert.match(csv, /'\+cmd/);
+    assert.match(csv, /'-drop/);
+    assert.match(csv, /'@evil/);
+    // Tab alone is not a CSV delimiter, so the neutralized cell stays unquoted.
+    assert.match(csv, /'\tTABBED/);
+    assert.match(csv, /"'\rCRLF note"/);
+  });
 });
