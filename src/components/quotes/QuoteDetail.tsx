@@ -20,6 +20,7 @@ import {
   siteTitle,
   subscribeCustomers,
 } from "@/lib/customers";
+import { EntityCustomFieldsPanel } from "@/components/custom-fields/EntityCustomFieldsPanel";
 import { PriceBookPicker } from "@/components/price-book/PriceBookPicker";
 import {
   BILLING_TYPE_LABELS,
@@ -1018,6 +1019,13 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
           </label>
         </section>
       </div>
+
+      <EntityCustomFieldsPanel
+        appliesTo="quote"
+        values={current.customFieldValues}
+        readOnly={locked}
+        onChange={(customFieldValues) => patch({ customFieldValues })}
+      />
 
       <section className="panel settings-panel quote-meta-panel">
         <div className="quote-meta-row quote-meta-row-dense">

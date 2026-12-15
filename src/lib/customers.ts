@@ -1,3 +1,5 @@
+import type { CustomFieldValues } from "@/lib/custom-fields";
+import { migrateCustomFieldValues } from "@/lib/custom-fields";
 import { createEntityId } from "@/lib/ids";
 import {
   getWorkspaceState,
@@ -92,6 +94,8 @@ export type Customer = {
   authUserId: string | null;
   /** Hourly labor rate for this customer in cents; null/absent = shop rate. */
   laborRateCents?: number | null;
+  /** Shop-defined custom field values keyed by definition id. */
+  customFieldValues?: CustomFieldValues;
   sites: Site[];
   notes: CustomerNote[];
   createdAt: string;
@@ -637,6 +641,7 @@ function migrateCustomer(raw: Record<string, unknown>): Customer {
     nextVisitAt: typeof raw.nextVisitAt === "string" ? raw.nextVisitAt : null,
     unpaidCents: typeof raw.unpaidCents === "number" ? raw.unpaidCents : 0,
     authUserId: typeof raw.authUserId === "string" ? raw.authUserId : null,
+    customFieldValues: migrateCustomFieldValues(raw.customFieldValues),
     sites: normalizeSiteRoles(
       sitesRaw.map((site, index) => migrateSite(site, customerType, index)),
     ),
@@ -800,6 +805,7 @@ export function emptyCustomer(industries: string[] = []): Customer {
     nextVisitAt: null,
     unpaidCents: 0,
     authUserId: null,
+    customFieldValues: {},
     sites: [],
     notes: [],
     createdAt: now,

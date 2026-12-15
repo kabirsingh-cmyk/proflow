@@ -46,7 +46,11 @@ function parseTab(hash: string): TabId {
     value === "quote-terms" ||
     value === "materials" ||
     value === "scheduling" ||
+<<<<<<< HEAD
     value === "bulk-data"
+=======
+    value === "custom-fields"
+>>>>>>> b1eb8cc (feat(custom-fields): org-defined fields on customers, jobs, quotes)
   ) {
     return "business";
   }

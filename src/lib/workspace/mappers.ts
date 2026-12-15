@@ -1,4 +1,5 @@
 import type { Assessment } from "@/lib/assessments";
+import { migrateCustomFieldValues } from "@/lib/custom-fields";
 import type { Customer, CustomerNote, Site } from "@/lib/customers";
 import type { Invoice } from "@/lib/invoices";
 import { parseInvoicePaymentMethod, type InvoicePayment } from "@/lib/payments";
@@ -68,6 +69,7 @@ export function customerFromRows(
     unpaidCents: num(row.unpaid_cents),
     authUserId: typeof row.auth_user_id === "string" ? row.auth_user_id : null,
     laborRateCents: parseLaborRateCents(row.labor_rate_cents),
+    customFieldValues: migrateCustomFieldValues(row.custom_field_values),
     sites,
     notes,
     createdAt: str(row.created_at, new Date().toISOString()),
@@ -137,6 +139,7 @@ export function customerToRow(customer: Customer, organizationId: string): Row {
     unpaid_cents: customer.unpaidCents,
     auth_user_id: customer.authUserId,
     labor_rate_cents: customer.laborRateCents ?? null,
+    custom_field_values: customer.customFieldValues ?? {},
     created_at: customer.createdAt,
     updated_at: customer.updatedAt,
   };
@@ -445,6 +448,7 @@ export function jobFromRow(row: Row): Job {
     attachedChecklists: Array.isArray(row.attached_checklists)
       ? (row.attached_checklists as Job["attachedChecklists"])
       : [],
+    customFieldValues: migrateCustomFieldValues(row.custom_field_values),
     charges: Array.isArray(row.charges) ? (row.charges as Job["charges"]) : [],
     beforePhotos: Array.isArray(row.before_photos)
       ? (row.before_photos as Job["beforePhotos"])
@@ -521,6 +525,7 @@ export function jobToRow(job: Job, organizationId: string): Row {
     customer_report_notes: job.customerReportNotes,
     checklist_items: job.checklistItems,
     attached_checklists: job.attachedChecklists ?? [],
+    custom_field_values: job.customFieldValues ?? {},
     charges: job.charges,
     before_photos: job.beforePhotos,
     after_photos: job.afterPhotos,
@@ -581,6 +586,7 @@ export function quoteFromRow(row: Row): Quote {
     acceptedAt: iso(row.accepted_at),
     declinedAt: iso(row.declined_at),
     activity: Array.isArray(row.activity) ? (row.activity as Quote["activity"]) : [],
+    customFieldValues: migrateCustomFieldValues(row.custom_field_values),
     createdAt: str(row.created_at, new Date().toISOString()),
     updatedAt: str(row.updated_at, new Date().toISOString()),
   };
@@ -608,6 +614,7 @@ export function quoteToRow(quote: Quote, organizationId: string): Row {
     accepted_at: quote.acceptedAt,
     declined_at: quote.declinedAt,
     activity: quote.activity,
+    custom_field_values: quote.customFieldValues ?? {},
     created_at: quote.createdAt,
     updated_at: quote.updatedAt,
   };

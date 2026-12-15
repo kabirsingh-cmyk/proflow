@@ -6,6 +6,8 @@ import {
   snapshotAttachment,
   type JobChecklistAttachment,
 } from "@/lib/checklists";
+import type { CustomFieldValues } from "@/lib/custom-fields";
+import { migrateCustomFieldValues } from "@/lib/custom-fields";
 import {
   displayName,
   getCustomersSnapshot,
@@ -216,6 +218,8 @@ export type Job = {
   checklistItems: VisitChecklistItem[];
   /** Template instances snapped onto this visit (answers). */
   attachedChecklists: JobChecklistAttachment[];
+  /** Shop-defined custom field values keyed by definition id. */
+  customFieldValues?: CustomFieldValues;
   charges: VisitCharge[];
   beforePhotos: VisitPhotoStub[];
   afterPhotos: VisitPhotoStub[];
@@ -499,6 +503,7 @@ export function emptyJob(partial?: Partial<Job>): Job {
     customerReportNotes: "",
     checklistItems: defaultVisitChecklist(),
     attachedChecklists: [],
+    customFieldValues: {},
     charges: [],
     beforePhotos: [],
     afterPhotos: [],
@@ -1866,6 +1871,7 @@ function migrateJob(raw: Record<string, unknown>): Job | null {
         : "",
     checklistItems: migrateChecklist(raw.checklistItems),
     attachedChecklists: migrateAttachedChecklists(raw.attachedChecklists),
+    customFieldValues: migrateCustomFieldValues(raw.customFieldValues),
     charges: migrateCharges(raw.charges),
     beforePhotos: migratePhotos(raw.beforePhotos),
     afterPhotos: migratePhotos(raw.afterPhotos),
@@ -2551,6 +2557,7 @@ export function updateVisitFields(
       | "internalNotes"
       | "checklistItems"
       | "attachedChecklists"
+      | "customFieldValues"
       | "charges"
       | "beforePhotos"
       | "afterPhotos"

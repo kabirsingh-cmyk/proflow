@@ -1,5 +1,7 @@
 /** Quotes — denser than ProBase: line items, send channels, convert-to-job. */
 
+import type { CustomFieldValues } from "@/lib/custom-fields";
+import { migrateCustomFieldValues } from "@/lib/custom-fields";
 import {
   displayName,
   getCustomersSnapshot,
@@ -113,6 +115,8 @@ export type Quote = {
   acceptedAt: string | null;
   declinedAt: string | null;
   activity: QuoteActivity[];
+  /** Shop-defined custom field values keyed by definition id. */
+  customFieldValues?: CustomFieldValues;
   createdAt: string;
   updatedAt: string;
 };
@@ -650,6 +654,7 @@ function migrateQuote(raw: Record<string, unknown>): Quote {
       activityRaw.length > 0
         ? activityRaw.map(migrateActivity)
         : [activity("Created")],
+    customFieldValues: migrateCustomFieldValues(raw.customFieldValues),
     createdAt:
       typeof raw.createdAt === "string"
         ? raw.createdAt
@@ -760,6 +765,7 @@ export function emptyQuote(partial?: Partial<Quote>): Quote {
     acceptedAt: null,
     declinedAt: null,
     activity: [activity("Created", now)],
+    customFieldValues: {},
     createdAt: now,
     updatedAt: now,
     ...partial,
