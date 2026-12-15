@@ -624,6 +624,9 @@ async function markSeededEmpty(orgId: string) {
 /**
  * Insert Dec 4 day-of board seeds that are missing from this org.
  * Job ids are globally unique — skip any id already owned by another org.
+ *
+ * Runs off the critical boot path: sequential per-id lookups used to add
+ * multi-second stalls on cold deep links for demo orgs.
  */
 async function ensureDayOfBoardJobs(
   orgId: string,
@@ -634,24 +637,47 @@ async function ensureDayOfBoardJobs(
   if (!candidates.length) return existing;
 
   const sb = client();
-  const added: Job[] = [];
-  for (const job of candidates) {
-    const { data: taken, error: lookupError } = await sb
-      .from("jobs")
-      .select("id, organization_id")
-      .eq("id", job.id)
-      .maybeSingle();
-    if (lookupError) continue;
-    if (taken && String((taken as { organization_id: string }).organization_id) !== orgId) {
-      continue;
-    }
-    const { error } = await sb
-      .from("jobs")
-      .upsert(jobToRow(job, orgId), { onConflict: "id" });
-    if (!error) added.push(job);
+  const candidateIds = candidates.map((job) => job.id);
+  const { data: takenRows, error: lookupError } = await sb
+    .from("jobs")
+    .select("id, organization_id")
+    .in("id", candidateIds);
+  if (lookupError) return existing;
+
+  const ownerById = new Map<string, string>();
+  for (const row of takenRows ?? []) {
+    ownerById.set(
+      String((row as { id: string }).id),
+      String((row as { organization_id: string }).organization_id),
+    );
   }
-  if (!added.length) return existing;
-  return [...existing, ...added];
+
+  const toInsert = candidates.filter((job) => {
+    const owner = ownerById.get(job.id);
+    return !owner || owner === orgId;
+  });
+  if (!toInsert.length) return existing;
+
+  const { error } = await sb
+    .from("jobs")
+    .upsert(
+      toInsert.map((job) => jobToRow(job, orgId)),
+      { onConflict: "id" },
+    );
+  if (error) return existing;
+  return [...existing, ...toInsert];
+}
+
+function queueDayOfBoardDensify(orgId: string, existing: Job[]) {
+  void ensureDayOfBoardJobs(orgId, existing)
+    .then((jobs) => {
+      if (jobs === existing) return;
+      if (state.orgId !== orgId) return;
+      setState({ jobs }, "jobs");
+    })
+    .catch((error) => {
+      console.error("[proflow workspace] day-of densify", error);
+    });
 }
 
 function readDemoMembershipRole(): MembershipRole | null {
@@ -742,9 +768,13 @@ export async function ensureWorkspace(
     setState({ loading: true, error: null });
     try {
       const sb = client();
-      const { data: userData, error: userError } = await sb.auth.getUser();
-      if (userError) throw userError;
-      const user = userData.user;
+      // Client boot: read the cached session (local; refreshes only when
+      // expired). getUser() always hits Auth over the network and was the
+      // main intermittent cold-deep-link stall (often multi-second).
+      const { data: sessionData, error: sessionError } =
+        await sb.auth.getSession();
+      if (sessionError) throw sessionError;
+      const user = sessionData.session?.user ?? null;
       if (!user) {
         // Signed-out but env present: still allow a mutable day board locally.
         activateLocalPreview(null);
@@ -756,7 +786,7 @@ export async function ensureWorkspace(
         pendingMeta &&
         (pendingMeta.full_name || pendingMeta.business_name)
       ) {
-        const { error: metaError } = await sb.auth.updateUser({
+        const { data: updated, error: metaError } = await sb.auth.updateUser({
           data: {
             ...(pendingMeta.full_name
               ? { full_name: pendingMeta.full_name }
@@ -766,12 +796,8 @@ export async function ensureWorkspace(
               : {}),
           },
         });
-        if (!metaError) {
-          // Refresh user so bootstrap sees updated metadata.
-          const refreshed = await sb.auth.getUser();
-          if (refreshed.data.user) {
-            Object.assign(user, refreshed.data.user);
-          }
+        if (!metaError && updated.user) {
+          Object.assign(user, updated.user);
         }
       }
 
@@ -810,8 +836,22 @@ export async function ensureWorkspace(
       let organizationId: string | null = null;
       let supportActive = false;
 
-      // Platform support enter-as: prefer active support session org.
-      const { data: supportRows } = await sb.rpc("god_active_support_session");
+      // Common cold path: support RPC + first membership in parallel.
+      // Invite/join still win after support when present.
+      const needsJoinOrInvite = Boolean(inviteToken || joinSlug);
+      const supportPromise = sb.rpc("god_active_support_session");
+      const membershipPromise =
+        !needsJoinOrInvite && !options.preferOrgId
+          ? sb
+              .from("organization_members")
+              .select("organization_id")
+              .eq("user_id", user.id)
+              .order("created_at", { ascending: true })
+              .limit(1)
+              .maybeSingle()
+          : null;
+
+      const { data: supportRows } = await supportPromise;
       const supportRow = Array.isArray(supportRows)
         ? supportRows[0]
         : supportRows;
@@ -831,7 +871,7 @@ export async function ensureWorkspace(
         if (inviteError) {
           throw new Error(inviteError.message || "Invite could not be accepted");
         }
-          if (accepted) {
+        if (accepted) {
           organizationId = String(accepted);
           clearInviteToken();
           clearJoinRole();
@@ -867,13 +907,15 @@ export async function ensureWorkspace(
         }
       }
       if (!organizationId) {
-        const { data: existingMembership } = await sb
-          .from("organization_members")
-          .select("organization_id")
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: true })
-          .limit(1)
-          .maybeSingle();
+        const { data: existingMembership } = membershipPromise
+          ? await membershipPromise
+          : await sb
+              .from("organization_members")
+              .select("organization_id")
+              .eq("user_id", user.id)
+              .order("created_at", { ascending: true })
+              .limit(1)
+              .maybeSingle();
         if (existingMembership?.organization_id) {
           organizationId = String(existingMembership.organization_id);
         }
@@ -949,12 +991,18 @@ export async function ensureWorkspace(
         clearSignupMeta();
       }
 
+      // Domain + membership role in parallel (role does not depend on seed).
+      const membershipRolePromise = supportActive
+        ? Promise.resolve("admin" as MembershipRole)
+        : loadMembershipRole(organizationId, user.id);
+
       let domain = await loadDomain(organizationId);
       const empty =
         domain.customers.length === 0 &&
         domain.jobs.length === 0 &&
         domain.members.length === 0;
 
+      let deferDayOfDensify = false;
       if (empty && !domain.seededAt) {
         // Full Edwards HVAC demo world only for named demo org slugs.
         // Other tenants get empty Postgres truth — no fixed cus-chen PKs.
@@ -966,11 +1014,8 @@ export async function ensureWorkspace(
         }
         domain = await loadDomain(organizationId);
       } else if (domain.jobs.length > 0 && isDemoSeedOrgSlug(domain.orgSlug)) {
-        // Orgs seeded before day-of densify lack Dec 4 board jobs.
-        domain = {
-          ...domain,
-          jobs: await ensureDayOfBoardJobs(organizationId, domain.jobs),
-        };
+        // Densify after ready — do not block customer deep links.
+        deferDayOfDensify = true;
       }
 
       // Jobber-style first-run: only brand-new owner orgs (not join/invite).
@@ -1010,9 +1055,7 @@ export async function ensureWorkspace(
         }
       }
 
-      const membershipRole = supportActive
-        ? "admin"
-        : await loadMembershipRole(organizationId, user.id);
+      const membershipRole = await membershipRolePromise;
 
       setState({
         ready: true,
@@ -1038,6 +1081,9 @@ export async function ensureWorkspace(
       });
       attachRealtime(organizationId);
       emitWorkspaceReady();
+      if (deferDayOfDensify) {
+        queueDayOfBoardDensify(organizationId, domain.jobs);
+      }
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Failed to load workspace";

@@ -115,6 +115,7 @@ import {
 import { shouldAutoInvoiceOnComplete } from "@/lib/recurring";
 import { RecurringSchedulePanel } from "@/components/schedule/RecurringSchedulePanel";
 import { VoiceWrapUpControls } from "@/components/schedule/VoiceWrapUpControls";
+import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
 import {
   getWorkspaceState,
   subscribeWorkspace,
@@ -555,7 +556,7 @@ export function JobDetail({ jobId }: Props) {
     return (
       <div className="profile-page settings-page">
         <section className="panel settings-panel">
-          <p className="body-copy">Loading visit…</p>
+          <WorkspaceBootStatus loadingLabel="Loading visit…" />
         </section>
       </div>
     );
