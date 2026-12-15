@@ -30,10 +30,12 @@ import {
   renderTimesheetNudge,
 } from "@/lib/notify/templates";
 import {
+  appendActivity,
   formatQuoteNumber,
   getQuotesSnapshot,
   quoteHasTiers,
   quoteTotalCents,
+  upsertQuote,
 } from "@/lib/quotes";
 import { getSettingsSnapshot } from "@/lib/settings";
 import { getTeamSnapshot } from "@/lib/team";
@@ -387,6 +389,82 @@ export function confirmInvoiceReplyTriageProposal(
             : proposedAction === "flag_call"
               ? `Noted — call the customer about ${number} (reminders unchanged).`
               : `Noted reply on ${number} (no auto-reply; reminders unchanged).`,
+      };
+    },
+  );
+}
+
+/**
+ * quote.reply_received → office acknowledges the customer reply.
+ * Never auto-replies; only notes activity on the quote.
+ */
+export function confirmQuoteReplyReceivedProposal(
+  proposalId: string,
+  opts?: { decidedBy?: string },
+): Promise<ConfirmResult> {
+  return claimAndWrite(
+    proposalId,
+    "quote.reply_received",
+    opts?.decidedBy,
+    async (proposal) => {
+      const quoteId = str(proposal.payload.quoteId);
+      const quote = quoteId
+        ? getQuotesSnapshot().quotes.find((q) => q.id === quoteId)
+        : null;
+      if (!quote) return { ok: false, reason: "Quote not found" };
+      const number = formatQuoteNumber(quote.number);
+      const from =
+        typeof proposal.payload.fromEmail === "string"
+          ? proposal.payload.fromEmail.trim()
+          : "";
+      const noted = appendActivity(
+        {
+          ...quote,
+          updatedAt: new Date().toISOString(),
+        },
+        from
+          ? `Customer reply noted (${from})`
+          : "Customer reply noted",
+      );
+      upsertQuote(noted);
+      return {
+        ok: true,
+        entityType: "quote",
+        entityId: quote.id,
+        summary: `Noted reply on ${number}`,
+        message: `Noted reply on ${number} (nothing emailed).`,
+      };
+    },
+  );
+}
+
+/**
+ * inbound.unroutable → office acknowledges an unmatched / unknown reply.
+ * No auto-routing; Confirm only clears the Exception card.
+ */
+export function confirmInboundUnroutableProposal(
+  proposalId: string,
+  opts?: { decidedBy?: string },
+): Promise<ConfirmResult> {
+  return claimAndWrite(
+    proposalId,
+    "inbound.unroutable",
+    opts?.decidedBy,
+    async (proposal) => {
+      const from =
+        typeof proposal.payload.fromEmail === "string"
+          ? proposal.payload.fromEmail.trim()
+          : "unknown sender";
+      const customerId = str(proposal.payload.customerId);
+      return {
+        ok: true,
+        entityType: customerId ? "customer" : "inbound_message",
+        entityId:
+          customerId ||
+          str(proposal.payload.inboundMessageId) ||
+          proposal.id,
+        summary: `Cleared unroutable reply from ${from}`,
+        message: `Cleared unroutable reply from ${from}. Place it on the right record yourself if needed.`,
       };
     },
   );

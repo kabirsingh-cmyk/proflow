@@ -60,6 +60,7 @@ import {
   getSettingsSnapshot,
   subscribeSettings,
 } from "@/lib/settings";
+import { InboundRepliesPanel } from "@/components/inbound/InboundRepliesPanel";
 
 function formatActivityAt(iso: string): string {
   try {
@@ -787,6 +788,12 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
               ))}
             </ul>
           </section>
+
+          <InboundRepliesPanel
+            entityType="invoice"
+            entityId={currentInvoice.id}
+            customerId={currentInvoice.customerId}
+          />
         </div>
       </div>
     </div>

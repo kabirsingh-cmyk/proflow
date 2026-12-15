@@ -22,10 +22,12 @@ export type BackofficeProposalType =
   | "quote.lines_propose"
   | "quote.from_assessment_propose"
   | "quote.followup_propose"
+  | "quote.reply_received"
   | "invoice.ready_propose"
   | "invoice.followup_propose"
   | "invoice.underbill_flag"
   | "invoice.reply_triage"
+  | "inbound.unroutable"
   | "expense.categorize_propose"
   | "expense.job_cost_gap_flag"
   | "timesheet.submit_propose"
@@ -242,6 +244,43 @@ export type InvoiceReplyTriagePayload = {
   fromEmail?: string;
 };
 
+/**
+ * Quote inbound reply (bug #19) — Exception card so office sees it.
+ * Confirm acknowledges only; never auto-replies.
+ */
+export type QuoteReplyReceivedPayload = {
+  title: string;
+  quoteId: string;
+  quoteNumber: number;
+  customerId: string | null;
+  customerName: string;
+  inboundMessageId: string;
+  summary: string;
+  subject?: string;
+  fromEmail?: string;
+  bodyPreview?: string;
+};
+
+/**
+ * Unroutable / unknown-sender inbound (bug #12) — Exception card so office
+ * can place the reply. Confirm acknowledges only.
+ */
+export type InboundUnroutablePayload = {
+  title: string;
+  inboundMessageId: string;
+  customerId: string | null;
+  customerName: string | null;
+  summary: string;
+  subject?: string;
+  fromEmail?: string;
+  bodyPreview?: string;
+  reason:
+    | "unknown_sender"
+    | "no_open_invoice"
+    | "customer_only"
+    | "ambiguous";
+};
+
 /** ETA slipped vs scheduled window — Confirm emails update (SMS waits Twilio). */
 export type EnRouteNotifyPayload = {
   title: string;
@@ -339,10 +378,12 @@ export const BACKOFFICE_PROPOSAL_TYPE_LABELS: Record<
   "quote.lines_propose": "Quote lines",
   "quote.from_assessment_propose": "Quote from assessment",
   "quote.followup_propose": "Quote follow-up",
+  "quote.reply_received": "Quote reply",
   "invoice.ready_propose": "Ready to invoice",
   "invoice.followup_propose": "Invoice follow-up",
   "invoice.underbill_flag": "Underbill flag",
   "invoice.reply_triage": "Invoice reply triage",
+  "inbound.unroutable": "Unroutable reply",
   "expense.categorize_propose": "Expense categorize",
   "expense.job_cost_gap_flag": "Job-cost gap",
   "timesheet.submit_propose": "Timesheet not submitted",
