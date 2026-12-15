@@ -89,9 +89,13 @@ import {
 import { recordAiOutcome } from "@/lib/ai/outcome-client";
 import { chasePriorityScore } from "@/lib/ai/invoice-chase-rank";
 import {
+  formatInvoiceNumber,
   getInvoicesSnapshot,
   getServerInvoicesSnapshot,
+  isoDateDiffDays,
   subscribeInvoices,
+  todayIsoDate,
+  type Invoice,
 } from "@/lib/invoices";
 
 type Props = {
@@ -114,8 +118,58 @@ function transferCopy(p: BackofficeProposal): {
   };
 }
 
-function rowCopy(p: BackofficeProposal): { title: string; detail: string } {
+/** Days past due from the invoice due date (not proposal createdAt). */
+function liveDaysOverdue(
+  dueDate: string | undefined,
+  timeZone: string,
+): number | null {
+  if (!dueDate || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return null;
+  return Math.max(1, isoDateDiffDays(dueDate, todayIsoDate(timeZone)));
+}
+
+function invoiceFollowupLiveDays(
+  p: BackofficeProposal,
+  invoices: Invoice[],
+): number | null {
+  if (p.type !== "invoice.followup_propose") return null;
+  const payload = p.payload as Partial<InvoiceFollowupPayload>;
+  const invoiceId =
+    (typeof payload.invoiceId === "string" && payload.invoiceId) ||
+    (p.entityType === "invoice" ? p.entityId : null);
+  const invoice = invoiceId
+    ? invoices.find((row) => row.id === invoiceId)
+    : undefined;
+  const timeZone = getSettingsSnapshot().timezone || "America/Los_Angeles";
+  const live = liveDaysOverdue(invoice?.dueDate ?? payload.dueDate, timeZone);
+  if (live != null) return live;
+  return typeof payload.daysOverdue === "number" ? payload.daysOverdue : null;
+}
+
+function rowCopy(
+  p: BackofficeProposal,
+  invoices: Invoice[],
+): { title: string; detail: string } {
   if (p.type === "parts.transfer_propose") return transferCopy(p);
+
+  if (p.type === "invoice.followup_propose") {
+    const payload = p.payload as Partial<InvoiceFollowupPayload>;
+    const days = invoiceFollowupLiveDays(p, invoices);
+    const customerName =
+      typeof payload.customerName === "string" && payload.customerName.trim()
+        ? payload.customerName.trim()
+        : "Customer";
+    const number =
+      typeof payload.invoiceNumber === "number"
+        ? formatInvoiceNumber(payload.invoiceNumber)
+        : "invoice";
+    if (days != null) {
+      return {
+        title: `Follow up ${number} — ${customerName}, ${days}d overdue`,
+        detail: `Invoice ${number} to ${customerName} is ${days} day(s) past due.`,
+      };
+    }
+  }
+
   const title = p.payload.title;
   return {
     title:
@@ -261,7 +315,7 @@ function entityHref(p: BackofficeProposal): string | null {
   return null;
 }
 
-function followupPriority(p: BackofficeProposal): number {
+function followupPriority(p: BackofficeProposal, invoices: Invoice[]): number {
   if (p.type === "invoice.reply_triage") {
     const payload = p.payload as Partial<InvoiceReplyTriagePayload>;
     if (typeof payload.triagePriority === "number") return payload.triagePriority;
@@ -272,6 +326,16 @@ function followupPriority(p: BackofficeProposal): number {
   if (p.type === "inbound.unroutable") return 85;
   if (p.type !== "invoice.followup_propose") return 0;
   const payload = p.payload as Partial<InvoiceFollowupPayload>;
+  // Prefer live overdue days over frozen payload / AI chasePriority.
+  const liveDays = invoiceFollowupLiveDays(p, invoices);
+  if (liveDays != null) {
+    return chasePriorityScore({
+      daysOverdue: liveDays,
+      balanceCents:
+        typeof payload.totalCents === "number" ? payload.totalCents : 0,
+      stage: typeof payload.stage === "number" ? payload.stage : 1,
+    });
+  }
   if (typeof payload.chasePriority === "number") return payload.chasePriority;
   return chasePriorityScore({
     daysOverdue:
@@ -284,6 +348,7 @@ function followupPriority(p: BackofficeProposal): number {
 function pendingForOrg(
   proposals: BackofficeProposal[],
   orgId: string | null,
+  invoices: Invoice[],
 ): BackofficeProposal[] {
   return proposals
     .filter((p) => {
@@ -293,7 +358,7 @@ function pendingForOrg(
       return true;
     })
     .sort((a, b) => {
-      const pri = followupPriority(b) - followupPriority(a);
+      const pri = followupPriority(b, invoices) - followupPriority(a, invoices);
       if (pri !== 0) return pri;
       return b.createdAt.localeCompare(a.createdAt);
     });
@@ -400,8 +465,8 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
   }, []);
 
   const pending = useMemo(
-    () => pendingForOrg(proposals, workspace.orgId),
-    [proposals, workspace.orgId],
+    () => pendingForOrg(proposals, workspace.orgId, invoices.invoices),
+    [proposals, workspace.orgId, invoices.invoices],
   );
 
   const rows = compact ? pending.slice(0, 5) : pending;
@@ -640,7 +705,9 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
         body: JSON.stringify({
           organizationId: workspace.orgId,
           invoice,
-          daysOverdue: payload.daysOverdue,
+          daysOverdue:
+            invoiceFollowupLiveDays(p, invoices.invoices) ??
+            payload.daysOverdue,
           stage: payload.stage,
           customerName: payload.customerName,
           businessName: getSettingsSnapshot().businessName,
@@ -992,7 +1059,7 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
       </header>
       <ul className="exception-desk-list">
         {rows.map((p) => {
-          const copy = rowCopy(p);
+          const copy = rowCopy(p, invoices.invoices);
           const href = entityHref(p);
           const flagOnly =
             p.type === "invoice.underbill_flag" ||

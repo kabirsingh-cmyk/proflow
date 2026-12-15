@@ -3,7 +3,17 @@
  * Free-form subject/body are rejected — the server renders fixed templates.
  */
 
+import { formatInvoiceDate } from "@/lib/invoices";
 import type { NotifyEventKind } from "@/lib/notify/types";
+
+/** Prefer US display dates; leave already-formatted strings alone. */
+function displayDueDate(raw: string): string {
+  const trimmed = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return formatInvoiceDate(trimmed);
+  }
+  return trimmed;
+}
 
 export type RenderedEmail = { subject: string; body: string };
 
@@ -376,12 +386,13 @@ function renderInvoiceDueEmail(fields: InvoiceDueFields): RenderedEmail {
   const first = fields.customerFirstName?.trim() || "there";
   const total = amountText(fields.totalCents, fields.balanceCents);
   const number = fields.invoiceNumber;
+  const due = displayDueDate(fields.dueDate);
   return {
-    subject: `Invoice ${number} is due ${fields.dueDate}`,
+    subject: `Invoice ${number} is due ${due}`,
     body: [
       `Hi ${first},`,
       "",
-      `Friendly reminder: invoice ${number} for ${total} is due on ${fields.dueDate}.`,
+      `Friendly reminder: invoice ${number} for ${total} is due on ${due}.`,
       "",
       `— ${who}`,
     ].join("\n"),
@@ -393,6 +404,7 @@ function renderInvoiceSentEmail(fields: InvoiceSentFields): RenderedEmail {
   const first = fields.customerFirstName?.trim() || "there";
   const total = amountText(fields.totalCents, fields.balanceCents);
   const number = fields.invoiceNumber;
+  const due = displayDueDate(fields.dueDate);
   const portalUrl = fields.portalUrl?.trim();
   const payUrl = fields.payUrl?.trim();
   const memo = fields.memo?.trim();
@@ -401,7 +413,7 @@ function renderInvoiceSentEmail(fields: InvoiceSentFields): RenderedEmail {
     body: [
       `Hi ${first},`,
       "",
-      `Here's your invoice ${number} from ${who} for ${total}, due ${fields.dueDate}.`,
+      `Here's your invoice ${number} from ${who} for ${total}, due ${due}.`,
       memo ? "" : null,
       memo || null,
       payUrl ? "" : null,
@@ -432,13 +444,14 @@ function renderInvoiceFollowupEmail(fields: InvoiceFollowupFields): RenderedEmai
   const first = fields.customerFirstName?.trim() || "there";
   const total = amountText(fields.totalCents, fields.balanceCents);
   const number = fields.invoiceNumber;
+  const due = displayDueDate(fields.dueDate);
   const days = Math.max(1, Math.round(fields.daysPastDue));
   return {
     subject: `Reminder: invoice ${number} is past due`,
     body: [
       `Hi ${first},`,
       "",
-      `This is a reminder that invoice ${number} from ${who} for ${total} was due on ${fields.dueDate} and is now ${days} day${days === 1 ? "" : "s"} past due.`,
+      `This is a reminder that invoice ${number} from ${who} for ${total} was due on ${due} and is now ${days} day${days === 1 ? "" : "s"} past due.`,
       "",
       "If you've already sent payment, thank you — please disregard this note. If you have any questions about the invoice, please give us a call.",
       "",
