@@ -35,12 +35,13 @@ import {
 import { createEntityId } from "@/lib/ids";
 import { buildDuplicatedJob } from "@/lib/duplicate-job";
 import {
-  canWeekDragJob,
+  canRescheduleVisit,
   normalizeHhmm,
 } from "@/lib/week-grid-dnd";
 
 export type { JobChecklistAttachment };
 export {
+  canRescheduleVisit,
   canWeekDragJob,
   halfHourSlotFromHourAndRatio,
   minutesToHhmm,
@@ -2051,15 +2052,30 @@ export function upsertJob(
   return getScheduleSnapshot();
 }
 
+export type RescheduleDateResult =
+  | { ok: true; state: ScheduleState; fromDate: string }
+  | { ok: false; reason: string };
+
 /** Move a visit to another calendar day (Jobber-style month drag / day pick). */
 export function rescheduleJobToDate(
   jobId: string,
   nextDate: string,
-): ScheduleState {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) return getScheduleSnapshot();
+): RescheduleDateResult {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
+    return { ok: false, reason: "Pick a valid date." };
+  }
   const state = readStorage();
   const job = state.jobs.find((item) => item.id === jobId);
-  if (!job || job.date === nextDate) return state;
+  if (!job) return { ok: false, reason: "Visit not found." };
+  if (!canRescheduleVisit(job)) {
+    return {
+      ok: false,
+      reason: "Live, finished, or cancelled visits stay put.",
+    };
+  }
+  if (job.date === nextDate) {
+    return { ok: true, state, fromDate: job.date };
+  }
   const now = new Date().toISOString();
   const fromDate = job.date;
   const next: Job = {
@@ -2072,7 +2088,11 @@ export function rescheduleJobToDate(
   void import("@/lib/flow").then(({ flowEmitJobRescheduled }) =>
     flowEmitJobRescheduled(next, fromDate, nextDate),
   );
-  return getScheduleSnapshot();
+  return {
+    ok: true,
+    state: getScheduleSnapshot(),
+    fromDate,
+  };
 }
 
 export type RescheduleSlotResult =
@@ -2098,10 +2118,10 @@ export function rescheduleJobToSlot(
   const state = readStorage();
   const job = state.jobs.find((item) => item.id === jobId);
   if (!job) return { ok: false, reason: "Visit not found." };
-  if (!canWeekDragJob(job)) {
+  if (!canRescheduleVisit(job)) {
     return {
       ok: false,
-      reason: "Finished or cancelled visits stay put on the week grid.",
+      reason: "Live, finished, or cancelled visits stay put.",
     };
   }
   if (

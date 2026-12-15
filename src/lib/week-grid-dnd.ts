@@ -1,11 +1,30 @@
-/** Visits office can drag on the week time grid (not done / cancelled / rescheduled). */
-export function canWeekDragJob(job: { status: string }): boolean {
+/** Live field statuses — visit is underway; do not move on calendars. */
+const LIVE_RESCHEDULE_BLOCKED = new Set([
+  "en_route",
+  "in_progress",
+  "paused",
+]);
+
+/** Terminal / ghost statuses — do not move on calendars. */
+const TERMINAL_RESCHEDULE_BLOCKED = new Set([
+  "done",
+  "cancelled",
+  "rescheduled",
+]);
+
+/**
+ * Whether office may move a visit (week slot or month day).
+ * Blocks live + done / cancelled / rescheduled.
+ */
+export function canRescheduleVisit(job: { status: string }): boolean {
   return (
-    job.status !== "done" &&
-    job.status !== "cancelled" &&
-    job.status !== "rescheduled"
+    !LIVE_RESCHEDULE_BLOCKED.has(job.status) &&
+    !TERMINAL_RESCHEDULE_BLOCKED.has(job.status)
   );
 }
+
+/** @deprecated Prefer canRescheduleVisit — same rule for week + month. */
+export const canWeekDragJob = canRescheduleVisit;
 
 export function minutesToHhmm(totalMinutes: number): string {
   const clamped = Math.max(0, Math.min(23 * 60 + 30, Math.floor(totalMinutes)));
