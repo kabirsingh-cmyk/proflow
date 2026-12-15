@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { use, useMemo, useSyncExternalStore } from "react";
 import { CustomerForm } from "@/components/customers/CustomerForm";
+import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
 import {
   getCustomersSnapshot,
   getServerCustomersSnapshot,
@@ -35,11 +36,12 @@ export default function EditCustomerPage({
   );
 
   // Wait for workspace boot so deep links don't flash "not found".
+  // On boot failure ready stays false — show the error instead of spinning forever.
   if (!workspace.ready) {
     return (
       <div className="profile-page settings-page">
         <section className="panel settings-panel">
-          <p className="body-copy">Loading customer…</p>
+          <WorkspaceBootStatus loadingLabel="Loading customer…" />
         </section>
       </div>
     );

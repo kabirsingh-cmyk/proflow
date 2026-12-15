@@ -41,6 +41,7 @@ import {
   getServerScheduleSnapshot,
   subscribeSchedule,
 } from "@/lib/schedule";
+import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
 import {
   getWorkspaceState,
   subscribeWorkspace,
@@ -92,11 +93,12 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
   const canSeeMoney = useCan("action.invoiceMoney");
 
   // Wait for workspace boot so deep links don't flash "not found".
+  // On boot failure ready stays false — show the error instead of spinning forever.
   if (!workspace.ready) {
     return (
       <div className="profile-page settings-page">
         <section className="panel settings-panel">
-          <p className="body-copy">Loading customer…</p>
+          <WorkspaceBootStatus loadingLabel="Loading customer…" />
         </section>
       </div>
     );

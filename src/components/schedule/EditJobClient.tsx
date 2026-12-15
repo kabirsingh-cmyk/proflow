@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { JobForm } from "@/components/schedule/JobForm";
+import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
 import {
   getScheduleSnapshot,
   getServerScheduleSnapshot,
@@ -31,7 +32,7 @@ export function EditJobClient({ jobId }: { jobId: string }) {
     return (
       <div className="profile-page settings-page">
         <section className="panel settings-panel">
-          <p className="body-copy">Loading job…</p>
+          <WorkspaceBootStatus loadingLabel="Loading job…" />
         </section>
       </div>
     );
