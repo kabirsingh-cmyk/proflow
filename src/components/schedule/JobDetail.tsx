@@ -115,6 +115,10 @@ import {
 import { shouldAutoInvoiceOnComplete } from "@/lib/recurring";
 import { RecurringSchedulePanel } from "@/components/schedule/RecurringSchedulePanel";
 import { VoiceWrapUpControls } from "@/components/schedule/VoiceWrapUpControls";
+import {
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 type TabId = "visit" | "details" | "notes";
 
@@ -148,6 +152,11 @@ export function JobDetail({ jobId }: Props) {
     () => () => undefined,
     () => true,
     () => false,
+  );
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getWorkspaceState,
   );
 
   const [toast, setToast] = useState<string | null>(null);
@@ -539,6 +548,17 @@ export function JobDetail({ jobId }: Props) {
         error instanceof Error ? error.message : "Could not add photo",
       );
     }
+  }
+
+  // Wait for workspace boot so deep links don't flash "not found".
+  if (!workspace.ready) {
+    return (
+      <div className="profile-page settings-page">
+        <section className="panel settings-panel">
+          <p className="body-copy">Loading visit…</p>
+        </section>
+      </div>
+    );
   }
 
   if (!job) {

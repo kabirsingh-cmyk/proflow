@@ -41,8 +41,17 @@ import {
   getServerScheduleSnapshot,
   subscribeSchedule,
 } from "@/lib/schedule";
+import {
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 export function CustomerDetail({ customerId }: { customerId: string }) {
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getWorkspaceState,
+  );
   const state = useSyncExternalStore(
     subscribeCustomers,
     getCustomersSnapshot,
@@ -81,6 +90,17 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
   const [editingSiteId, setEditingSiteId] = useState<string | null>(null);
   const canArchive = useCan("action.archiveCustomers");
   const canSeeMoney = useCan("action.invoiceMoney");
+
+  // Wait for workspace boot so deep links don't flash "not found".
+  if (!workspace.ready) {
+    return (
+      <div className="profile-page settings-page">
+        <section className="panel settings-panel">
+          <p className="body-copy">Loading customer…</p>
+        </section>
+      </div>
+    );
+  }
 
   if (!customer) {
     return (

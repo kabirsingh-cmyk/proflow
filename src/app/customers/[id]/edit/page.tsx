@@ -8,6 +8,10 @@ import {
   getServerCustomersSnapshot,
   subscribeCustomers,
 } from "@/lib/customers";
+import {
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 export default function EditCustomerPage({
   params,
@@ -15,6 +19,11 @@ export default function EditCustomerPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getWorkspaceState,
+  );
   const state = useSyncExternalStore(
     subscribeCustomers,
     getCustomersSnapshot,
@@ -24,6 +33,17 @@ export default function EditCustomerPage({
     () => state.customers.find((item) => item.id === id) ?? null,
     [state.customers, id],
   );
+
+  // Wait for workspace boot so deep links don't flash "not found".
+  if (!workspace.ready) {
+    return (
+      <div className="profile-page settings-page">
+        <section className="panel settings-panel">
+          <p className="body-copy">Loading customer…</p>
+        </section>
+      </div>
+    );
+  }
 
   if (!customer) {
     return (
