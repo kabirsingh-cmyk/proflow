@@ -1,5 +1,6 @@
 import { displayName, type Customer } from "@/lib/customers";
 import {
+  formatInvoiceDate,
   formatInvoiceNumber,
   invoiceBalanceCents,
   invoiceTotalCents,
@@ -131,11 +132,12 @@ export function renderInvoiceDue(
   const who = businessName();
   const number = formatInvoiceNumber(invoice.number);
   const total = invoiceAmountText(invoice);
-  const subject = `Invoice ${number} is due ${invoice.dueDate}`;
+  const due = formatInvoiceDate(invoice.dueDate);
+  const subject = `Invoice ${number} is due ${due}`;
   if (channel === "sms") {
     return {
       subject,
-      body: `Hi ${customerFirst(customer)} — invoice ${number} from ${who} for ${total} is due ${invoice.dueDate}. Reply STOP to opt out.`,
+      body: `Hi ${customerFirst(customer)} — invoice ${number} from ${who} for ${total} is due ${due}. Reply STOP to opt out.`,
     };
   }
   return {
@@ -143,7 +145,7 @@ export function renderInvoiceDue(
     body: [
       `Hi ${customerFirst(customer)},`,
       "",
-      `Friendly reminder: invoice ${number} for ${total} is due on ${invoice.dueDate}.`,
+      `Friendly reminder: invoice ${number} for ${total} is due on ${due}.`,
       "",
       `— ${who}`,
     ].join("\n"),
@@ -179,6 +181,7 @@ export function renderInvoiceSent(
   const who = opts?.businessName?.trim() || businessName();
   const number = formatInvoiceNumber(invoice.number);
   const total = invoiceAmountText(invoice);
+  const due = formatInvoiceDate(invoice.dueDate);
   const portalUrl = opts?.portalUrl?.trim();
   // QuickBooks' own pay page (card/ACH as the shop set it up in QuickBooks).
   const payUrl = opts?.payUrl?.trim();
@@ -187,7 +190,7 @@ export function renderInvoiceSent(
     body: [
       `Hi ${customerFirst(customer)},`,
       "",
-      `Here's your invoice ${number} from ${who} for ${total}, due ${invoice.dueDate}.`,
+      `Here's your invoice ${number} from ${who} for ${total}, due ${due}.`,
       invoice.memo.trim() ? "" : null,
       invoice.memo.trim() ? invoice.memo.trim() : null,
       payUrl ? "" : null,
@@ -216,6 +219,7 @@ export function renderInvoiceFollowup(
   const who = businessName();
   const number = formatInvoiceNumber(invoice.number);
   const total = invoiceAmountText(invoice);
+  const due = formatInvoiceDate(invoice.dueDate);
   const days = Math.max(
     1,
     isoDateDiffDays(invoice.dueDate, todayIsoDate(settingsTimeZone())),
@@ -225,7 +229,7 @@ export function renderInvoiceFollowup(
     body: [
       `Hi ${customerFirst(customer)},`,
       "",
-      `This is a reminder that invoice ${number} from ${who} for ${total} was due on ${invoice.dueDate} and is now ${days} day${days === 1 ? "" : "s"} past due.`,
+      `This is a reminder that invoice ${number} from ${who} for ${total} was due on ${due} and is now ${days} day${days === 1 ? "" : "s"} past due.`,
       "",
       "If you've already sent payment, thank you — please disregard this note. If you have any questions about the invoice, please give us a call.",
       "",

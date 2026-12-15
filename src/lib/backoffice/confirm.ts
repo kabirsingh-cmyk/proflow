@@ -20,6 +20,7 @@ import {
   appendInvoiceActivity,
   createOrOpenInvoiceForJob,
   effectiveStatus,
+  formatInvoiceDate,
   formatInvoiceNumber,
   formatMoney,
   getInvoicesSnapshot,
@@ -99,7 +100,8 @@ function invoiceAutomationVars(
     businessName: getSettingsSnapshot().businessName?.trim() || "Jobsflow",
     invoiceNumber: formatInvoiceNumber(invoice.number),
     amount: formatMoney(invoiceBalanceCents(invoice)),
-    dueDate: invoice.dueDate,
+    // US customer-facing date (not raw YYYY-MM-DD).
+    dueDate: formatInvoiceDate(invoice.dueDate),
     daysOverdue: daysPastDue,
   };
 }
@@ -337,7 +339,7 @@ export function confirmInvoiceFollowupProposal(
         invoiceNumber: formatInvoiceNumber(invoice.number),
         totalCents: invoiceTotalCents(invoice),
         balanceCents: invoiceBalanceCents(invoice),
-        dueDate: invoice.dueDate,
+        dueDate: formatInvoiceDate(invoice.dueDate),
         daysPastDue,
         ...(useCustom ? { customSubject: subject, customBody: body } : {}),
       };
