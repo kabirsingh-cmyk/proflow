@@ -115,7 +115,57 @@ export function EquipmentEditorDialog({
     setDraft((current) => ({ ...current, ...partial }));
   }
 
+  function plateReadingWasEdited(final: {
+    manufacturer: string;
+    model: string;
+    serial: string;
+    kind: string;
+    manufacturedOn: string | null;
+    attributes: UpsertEquipmentInput["attributes"];
+  }): boolean {
+    if (!proposed) return false;
+    return (
+      proposed.manufacturer !== final.manufacturer ||
+      proposed.model !== final.model ||
+      proposed.serial !== (final.serial || "") ||
+      (proposed.manufacturedOn || null) !== (final.manufacturedOn || null) ||
+      (proposed.attributes.capacity || "") !==
+        (final.attributes?.capacity || "") ||
+      (proposed.attributes.fuel || "") !== (final.attributes?.fuel || "") ||
+      (proposed.attributes.refrigerant || "") !==
+        (final.attributes?.refrigerant || "") ||
+      (proposed.attributes.voltage || "") !==
+        (final.attributes?.voltage || "") ||
+      proposed.kind !== (final.kind || "other")
+    );
+  }
+
+  /** Log accepted/edited once when the plate reading was used for a saved unit. */
+  function logPlateAcceptedOrEdited(final: {
+    manufacturer: string;
+    model: string;
+    serial: string;
+    kind: string;
+    manufacturedOn: string | null;
+    attributes: UpsertEquipmentInput["attributes"];
+  }) {
+    if (!fromPlate || !plateAiRunId || !proposed || savedPlateRef.current) {
+      return;
+    }
+    savedPlateRef.current = true;
+    recordAiOutcome({
+      aiRunId: plateAiRunId,
+      outcome: plateReadingWasEdited(final) ? "edited" : "accepted",
+      reasonCode: "data_plate_save",
+      original: proposed,
+      final,
+    });
+  }
+
   function handleClose() {
+    // Only discarded when the reading was never persisted. If the unit row
+    // already saved (photo-attach fail path), outcome was logged as
+    // accepted/edited in submit (#41).
     if (proposed && plateAiRunId && !savedPlateRef.current) {
       recordAiOutcome({
         aiRunId: plateAiRunId,
@@ -274,41 +324,40 @@ export function EquipmentEditorDialog({
       );
       pendingPlateFileRef.current = null;
 
-      if (fromPlate && plateAiRunId && proposed) {
-        const edited =
-          proposed.manufacturer !== manufacturer ||
-          proposed.model !== model ||
-          proposed.serial !== (finalInput.serial || "") ||
-          (proposed.manufacturedOn || null) !== (finalInput.manufacturedOn || null) ||
-          (proposed.attributes.capacity || "") !== (capacity.trim() || "") ||
-          (proposed.attributes.fuel || "") !== (fuel.trim() || "") ||
-          (proposed.attributes.refrigerant || "") !== (refrigerant.trim() || "") ||
-          (proposed.attributes.voltage || "") !== (voltage.trim() || "") ||
-          proposed.kind !== (finalInput.kind || "other");
-        savedPlateRef.current = true;
-        recordAiOutcome({
-          aiRunId: plateAiRunId,
-          outcome: edited ? "edited" : "accepted",
-          reasonCode: "data_plate_save",
-          original: proposed,
-          final: {
-            manufacturer: finalInput.manufacturer,
-            model: finalInput.model,
-            serial: finalInput.serial,
-            kind: finalInput.kind,
-            manufacturedOn: finalInput.manufacturedOn,
-            attributes: finalInput.attributes,
-          },
-        });
-      }
+      logPlateAcceptedOrEdited({
+        manufacturer,
+        model,
+        serial: finalInput.serial || "",
+        kind: finalInput.kind || "other",
+        manufacturedOn: finalInput.manufacturedOn ?? null,
+        attributes: finalInput.attributes,
+      });
     } catch (err) {
-      // Remote/DB failed: no accepted/edited — Close can still log discarded.
       // Pending plate file kept so user can retry without re-snapping.
       // Photo is only uploaded after persist, so no storage orphan here (#36).
       // If the unit row already saved but photo attach failed, keep its id on
       // the draft so Save retries the same unit instead of duplicating (#37).
+      // The plate reading was used — log accepted/edited now so Close does
+      // not record discarded (#41).
       const savedId = persistedEquipmentIdFromPhotoAttachFailure(err);
-      if (savedId) patch({ id: savedId });
+      if (savedId) {
+        patch({ id: savedId });
+        logPlateAcceptedOrEdited({
+          manufacturer,
+          model,
+          serial: (draft.serial || "").trim(),
+          kind: draft.kind || "other",
+          manufacturedOn: draft.manufacturedOn ?? null,
+          attributes: {
+            ...(draft.attributes || {}),
+            capacity: capacity.trim() || undefined,
+            fuel: fuel.trim() || undefined,
+            refrigerant: refrigerant.trim() || undefined,
+            voltage: voltage.trim() || undefined,
+          },
+        });
+      }
+      // Full remote/DB fail (no saved row): Close can still log discarded.
       setError(err instanceof Error ? err.message : "Could not save equipment");
     } finally {
       setSaveBusy(false);
