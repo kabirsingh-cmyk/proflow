@@ -74,15 +74,33 @@ export function flowEmitJobRescheduled(
   job: JobLike,
   fromDate: string,
   toDate: string,
+  opts?: { fromTime?: string; toTime?: string },
 ): void {
   if (job.kind === "stop") return;
+  const fromTime = opts?.fromTime?.trim() || null;
+  const toTime = opts?.toTime?.trim() || null;
+  let range: string;
+  if (fromTime && toTime) {
+    range =
+      fromDate === toDate
+        ? `${fromTime} → ${toTime}`
+        : `${fromDate} ${fromTime} → ${toDate} ${toTime}`;
+  } else {
+    range = `${fromDate} → ${toDate}`;
+  }
   emitFlowEventAsync({
     kind: "job.rescheduled",
     entityType: "job",
     entityId: job.id,
-    summary: `Rescheduled ${jobLabel(job)} (${fromDate} → ${toDate})`,
+    summary: `Rescheduled ${jobLabel(job)} (${range})`,
     related: { customerId: job.customerId ?? null, jobId: job.id },
-    payload: { fromDate, toDate, title: jobLabel(job) },
+    payload: {
+      fromDate,
+      toDate,
+      fromTime,
+      toTime,
+      title: jobLabel(job),
+    },
   });
 }
 

@@ -2157,11 +2157,13 @@ export function rescheduleJobToSlot(
     updatedAt: now,
   };
   workspaceUpsertJob(next);
-  if (nextDate !== fromDate) {
-    void import("@/lib/flow").then(({ flowEmitJobRescheduled }) =>
-      flowEmitJobRescheduled(next, fromDate, nextDate),
-    );
-  }
+  // Activity for day moves and same-day time moves (no customer notice either way).
+  void import("@/lib/flow").then(({ flowEmitJobRescheduled }) =>
+    flowEmitJobRescheduled(next, fromDate, nextDate, {
+      fromTime,
+      toTime: startTime,
+    }),
+  );
   return {
     ok: true,
     state: getScheduleSnapshot(),
