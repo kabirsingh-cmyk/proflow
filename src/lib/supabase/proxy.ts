@@ -20,16 +20,20 @@ const PUBLIC_PREFIXES = [
   "/api/integrations/resend/inbound",
 ];
 
+/**
+ * Fail closed: if AAL cannot be read, treat MFA as required so we never
+ * let an enrolled user through on a broken check (Kabir #59).
+ */
 async function needsMfaChallenge(
   supabase: ReturnType<typeof createServerClient>,
 ): Promise<boolean> {
   try {
     const { data, error } =
       await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-    if (error || !data) return false;
+    if (error || !data) return true;
     return data.currentLevel === "aal1" && data.nextLevel === "aal2";
   } catch {
-    return false;
+    return true;
   }
 }
 

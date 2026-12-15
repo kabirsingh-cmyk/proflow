@@ -1,16 +1,22 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createEphemeralAuthClient } from "@/lib/supabase/ephemeral";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 
 type Body = {
   confirm?: unknown;
+  /** Current password — required when the user has no verified MFA factor. */
+  password?: unknown;
+  /** TOTP code — required when the user has a verified MFA factor (Kabir #60). */
+  mfaCode?: unknown;
+  factorId?: unknown;
 };
 
 /**
  * Permanently delete the signed-in Auth user.
+ * Re-checks identity first: password (ephemeral verify) or fresh TOTP when enrolled.
  * Blocks when the user is the sole owner of any organization (transfer first).
- * Memberships cascade via organization_members.user_id → auth.users ON DELETE CASCADE.
  */
 export async function POST(request: Request) {
   if (!isSupabaseConfigured()) {
@@ -34,9 +40,93 @@ export async function POST(request: Request) {
   }
   if (body.confirm !== "DELETE") {
     return NextResponse.json(
-      { error: "Confirmation required — send { confirm: \"DELETE\" }" },
+      { error: 'Confirmation required — send { confirm: "DELETE" }' },
       { status: 400 },
     );
+  }
+
+  const { data: factorsData, error: factorsError } =
+    await sb.auth.mfa.listFactors();
+  if (factorsError) {
+    return NextResponse.json({ error: factorsError.message }, { status: 500 });
+  }
+  const totpFactors = factorsData?.totp ?? [];
+  const hasMfa = totpFactors.length > 0;
+
+  if (hasMfa) {
+    const code =
+      typeof body.mfaCode === "string"
+        ? body.mfaCode.replace(/\s+/g, "")
+        : "";
+    if (!/^\d{6}$/.test(code)) {
+      return NextResponse.json(
+        { error: "Enter a fresh 6-digit authenticator code to delete your account." },
+        { status: 401 },
+      );
+    }
+    const factorId =
+      (typeof body.factorId === "string" && body.factorId) ||
+      totpFactors[0]?.id;
+    if (!factorId) {
+      return NextResponse.json(
+        { error: "No authenticator factor found." },
+        { status: 400 },
+      );
+    }
+    const { data: challenge, error: challengeError } =
+      await sb.auth.mfa.challenge({ factorId });
+    if (challengeError) {
+      return NextResponse.json(
+        { error: challengeError.message },
+        { status: 401 },
+      );
+    }
+    const { error: verifyError } = await sb.auth.mfa.verify({
+      factorId,
+      challengeId: challenge.id,
+      code,
+    });
+    if (verifyError) {
+      return NextResponse.json(
+        { error: "That authenticator code is invalid. Try the latest code." },
+        { status: 401 },
+      );
+    }
+  } else {
+    const password = typeof body.password === "string" ? body.password : "";
+    if (!password) {
+      return NextResponse.json(
+        { error: "Enter your current password to delete your account." },
+        { status: 401 },
+      );
+    }
+    const email = userData.user.email?.trim();
+    if (!email) {
+      return NextResponse.json(
+        {
+          error:
+            "No email/password on this account. Enroll an authenticator, then delete with a 2FA code.",
+        },
+        { status: 400 },
+      );
+    }
+    const probe = createEphemeralAuthClient();
+    if (!probe) {
+      return NextResponse.json(
+        { error: "Supabase is not configured" },
+        { status: 503 },
+      );
+    }
+    const { error: verifyError } = await probe.auth.signInWithPassword({
+      email,
+      password,
+    });
+    if (verifyError) {
+      return NextResponse.json(
+        { error: "Current password is incorrect." },
+        { status: 401 },
+      );
+    }
   }
 
   const userId = userData.user.id;

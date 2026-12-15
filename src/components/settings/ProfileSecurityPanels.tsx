@@ -121,6 +121,8 @@ export function UpdatePasswordCard({
     next: "",
     confirm: "",
   });
+  const [nonce, setNonce] = useState("");
+  const [needsNonce, setNeedsNonce] = useState(false);
   const [busy, setBusy] = useState(false);
   const [hasPassword, setHasPassword] = useState<boolean | null>(null);
   const [email, setEmail] = useState<string | null>(null);
@@ -144,7 +146,7 @@ export function UpdatePasswordCard({
     };
   }, []);
 
-  async function onUpdate() {
+  async function submitPassword(opts?: { nonce?: string }) {
     if (!passwordDraft.current || !passwordDraft.next) {
       flash("Enter current and new passwords");
       return;
@@ -163,20 +165,47 @@ export function UpdatePasswordCard({
     }
     setBusy(true);
     try {
-      const supabase = createClient();
-      const { error: verifyError } = await supabase.auth.signInWithPassword({
-        email,
-        password: passwordDraft.current,
+      // Never signInWithPassword on the browser session — that drops AAL2 → /mfa.
+      // Server verifies current password on an ephemeral client, then updateUser
+      // on the existing cookie session (Kabir #62).
+      const res = await fetch("/api/account/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword: passwordDraft.current,
+          newPassword: passwordDraft.next,
+          ...(opts?.nonce ? { nonce: opts.nonce } : {}),
+        }),
       });
-      if (verifyError) throw verifyError;
-
-      const { error: updateError } = await supabase.auth.updateUser({
-        password: passwordDraft.next,
-      });
-      if (updateError) throw updateError;
-
-      setPasswordDraft({ current: "", next: "", confirm: "" });
-      flash("Password updated");
+      const body = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        needsNonce?: boolean;
+        ok?: boolean;
+      };
+      if (res.ok) {
+        setPasswordDraft({ current: "", next: "", confirm: "" });
+        setNonce("");
+        setNeedsNonce(false);
+        flash("Password updated");
+        return;
+      }
+      if (body.needsNonce) {
+        const reauth = await fetch("/api/account/reauthenticate", {
+          method: "POST",
+        });
+        const reauthBody = (await reauth.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        if (!reauth.ok) {
+          throw new Error(
+            reauthBody.error || "Could not send verification code",
+          );
+        }
+        setNeedsNonce(true);
+        flash("Check your email for a verification code, then confirm");
+        return;
+      }
+      throw new Error(body.error || `Could not update password (${res.status})`);
     } catch (err) {
       flash(
         humanizeSecurityError(
@@ -195,7 +224,7 @@ export function UpdatePasswordCard({
       description={
         hasPassword === false
           ? "This account signs in with Google, Microsoft, or phone — there is no password to change. Use Forgot password on login if you want to add one."
-          : "Enter your current password, then your new one twice. Updates live in Supabase Auth."
+          : "Enter your current password, then your new one twice. Updates the existing session (2FA stays intact — no bounce to MFA)."
       }
     >
       {hasPassword !== false ? (
@@ -226,14 +255,27 @@ export function UpdatePasswordCard({
                 }
               />
             </Field>
+            {needsNonce ? (
+              <Field label="Email verification code" hint="From the reauthenticate email Supabase just sent.">
+                <TextInput value={nonce} onChange={setNonce} />
+              </Field>
+            ) : null}
           </div>
           <button
             type="button"
             className="btn btn-primary"
-            disabled={busy || hasPassword === null}
-            onClick={() => void onUpdate()}
+            disabled={busy || hasPassword === null || (needsNonce && !nonce.trim())}
+            onClick={() =>
+              void submitPassword(
+                needsNonce ? { nonce: nonce.trim() } : undefined,
+              )
+            }
           >
-            {busy ? "Updating…" : "Update password"}
+            {busy
+              ? "Updating…"
+              : needsNonce
+                ? "Confirm with code"
+                : "Update password"}
           </button>
         </>
       ) : (
@@ -652,12 +694,51 @@ export function DeleteAccountCard({
 }) {
   const router = useRouter();
   const [confirmText, setConfirmText] = useState("");
+  const [password, setPassword] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
+  const [hasMfa, setHasMfa] = useState<boolean | null>(null);
+  const [hasPassword, setHasPassword] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const supabase = createClient();
+        const [{ data: userData }, { data: factors }] = await Promise.all([
+          supabase.auth.getUser(),
+          supabase.auth.mfa.listFactors(),
+        ]);
+        if (cancelled) return;
+        setHasPassword(
+          userData.user ? userHasPasswordIdentity(userData.user) : false,
+        );
+        setHasMfa((factors?.totp?.length ?? 0) > 0);
+      } catch {
+        if (!cancelled) {
+          setHasMfa(false);
+          setHasPassword(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   async function onDelete() {
     if (confirmText.trim() !== "DELETE") {
       flash("Type DELETE in capitals to confirm");
+      return;
+    }
+    if (hasMfa && !/^\d{6}$/.test(mfaCode.replace(/\s+/g, ""))) {
+      flash("Enter a fresh 6-digit authenticator code");
+      return;
+    }
+    if (!hasMfa && hasPassword && !password) {
+      flash("Enter your current password");
       return;
     }
     const ok = window.confirm(
@@ -669,7 +750,12 @@ export function DeleteAccountCard({
       const res = await fetch("/api/account/delete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ confirm: "DELETE" }),
+        body: JSON.stringify({
+          confirm: "DELETE",
+          ...(hasMfa
+            ? { mfaCode: mfaCode.replace(/\s+/g, "") }
+            : { password }),
+        }),
       });
       const body = (await res.json().catch(() => ({}))) as {
         error?: string;
@@ -698,11 +784,20 @@ export function DeleteAccountCard({
     }
   }
 
+  const identityReady =
+    hasMfa === true
+      ? /^\d{6}$/.test(mfaCode.replace(/\s+/g, ""))
+      : hasMfa === false && hasPassword
+        ? Boolean(password)
+        : hasMfa === false && hasPassword === false
+          ? false
+          : false;
+
   return (
     <SectionCard
       id="delete-account"
       title="Delete Account"
-      description="Permanently deletes your Auth user. Organization memberships cascade off. If you are the only owner of a business, transfer ownership before deleting."
+      description="Permanently deletes your Auth user. Re-checks identity first (password or authenticator code). Organization memberships cascade off. If you are the only owner of a business, transfer ownership before deleting."
     >
       {!open ? (
         <button
@@ -714,14 +809,44 @@ export function DeleteAccountCard({
         </button>
       ) : (
         <div className="security-delete">
-          <Field label='Type DELETE to confirm'>
+          <Field label="Type DELETE to confirm">
             <TextInput value={confirmText} onChange={setConfirmText} />
           </Field>
+          {hasMfa ? (
+            <Field
+              label="Authenticator code"
+              hint="Required because 2FA is enrolled on this account."
+            >
+              <TextInput
+                value={mfaCode}
+                onChange={(v) => setMfaCode(v.replace(/\D/g, "").slice(0, 6))}
+              />
+            </Field>
+          ) : hasPassword ? (
+            <Field label="Current password">
+              <TextInput
+                type="password"
+                value={password}
+                onChange={setPassword}
+              />
+            </Field>
+          ) : hasMfa === false && hasPassword === false ? (
+            <p className="link-sub">
+              Enroll an authenticator or add a password before deleting this
+              account.
+            </p>
+          ) : (
+            <p className="link-sub">Checking identity options…</p>
+          )}
           <div className="inline-actions security-inline">
             <button
               type="button"
               className="btn btn-danger"
-              disabled={busy || confirmText.trim() !== "DELETE"}
+              disabled={
+                busy ||
+                confirmText.trim() !== "DELETE" ||
+                !identityReady
+              }
               onClick={() => void onDelete()}
             >
               {busy ? "Deleting…" : "Permanently delete account"}
@@ -733,6 +858,8 @@ export function DeleteAccountCard({
               onClick={() => {
                 setOpen(false);
                 setConfirmText("");
+                setPassword("");
+                setMfaCode("");
               }}
             >
               Cancel
