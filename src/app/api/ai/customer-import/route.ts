@@ -1,0 +1,257 @@
+import { NextResponse } from "next/server";
+import {
+  CUSTOMER_IMPORT_PROMPT_VERSION,
+  extractCustomersFromDocument,
+} from "@/lib/ai/customer-import";
+import { isOpenAiConfigured } from "@/lib/ai/env";
+import { isDocumentAiConfigured } from "@/lib/google/document-ai-env";
+import {
+  parseMembershipRole,
+  type MembershipRole,
+} from "@/lib/permissions";
+import { createClient } from "@/lib/supabase/server";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+
+const MAX_BYTES = 12 * 1024 * 1024;
+const ALLOWED_MIME = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "application/pdf",
+  "text/plain",
+  "text/csv",
+]);
+
+type JsonBody = {
+  organizationId?: unknown;
+  contentBase64?: unknown;
+  mimeType?: unknown;
+  fileName?: unknown;
+};
+
+async function resolveMembership(
+  userId: string,
+  requestedOrg: string,
+): Promise<
+  | { ok: true; organizationId: string; role: MembershipRole }
+  | { ok: false; status: number; reason: string; error: string }
+> {
+  const sb = await createClient();
+  const { data: memberships, error: memErr } = await sb
+    .from("organization_members")
+    .select("organization_id, role")
+    .eq("user_id", userId);
+  if (memErr) {
+    return {
+      ok: false,
+      status: 500,
+      reason: "membership_lookup_failed",
+      error: memErr.message,
+    };
+  }
+  const parsed: Array<{ organization_id: string; role: MembershipRole }> = [];
+  for (const row of memberships ?? []) {
+    const role = parseMembershipRole(row.role);
+    if (!role) continue;
+    parsed.push({ organization_id: row.organization_id as string, role });
+  }
+  if (!parsed.length) {
+    return {
+      ok: false,
+      status: 401,
+      reason: "no_org",
+      error: "No workspace membership",
+    };
+  }
+  const pick =
+    (requestedOrg
+      ? parsed.find((m) => m.organization_id === requestedOrg)
+      : null) ?? parsed[0]!;
+  return {
+    ok: true,
+    organizationId: pick.organization_id,
+    role: pick.role,
+  };
+}
+
+/**
+ * Office: photo / PDF / text of a customer list → proposed rows.
+ * Propose only — client confirms before addCustomersBulk.
+ * When OpenAI / Document AI are missing, returns honest demo rows.
+ */
+export async function POST(request: Request) {
+  // Demo path works without keys; signed-in org preferred for ai_runs.
+  const contentType = request.headers.get("content-type") || "";
+  let organizationId = "";
+  let contentBase64 = "";
+  let mimeType = "image/jpeg";
+  let fileName = "customer-list";
+
+  if (contentType.includes("multipart/form-data")) {
+    const form = await request.formData();
+    organizationId = String(form.get("organizationId") || "").trim();
+    const file = form.get("file") ?? form.get("photo") ?? form.get("image");
+    if (file instanceof Blob && file.size > 0) {
+      if (file.size > MAX_BYTES) {
+        return NextResponse.json(
+          {
+            ok: false,
+            reason: "file_too_large",
+            error: "File must be under 12 MB",
+          },
+          { status: 400 },
+        );
+      }
+      if (file instanceof File && file.name) fileName = file.name;
+      mimeType = (file.type || "image/jpeg").toLowerCase();
+      if (mimeType === "image/jpg") mimeType = "image/jpeg";
+      const bytes = await file.arrayBuffer();
+      contentBase64 = Buffer.from(bytes).toString("base64");
+    }
+  } else {
+    let body: JsonBody = {};
+    try {
+      body = (await request.json()) as JsonBody;
+    } catch {
+      body = {};
+    }
+    organizationId =
+      typeof body.organizationId === "string" ? body.organizationId.trim() : "";
+    contentBase64 =
+      typeof body.contentBase64 === "string" ? body.contentBase64.trim() : "";
+    mimeType =
+      typeof body.mimeType === "string" && body.mimeType.trim()
+        ? body.mimeType.trim().toLowerCase()
+        : "image/jpeg";
+    if (mimeType === "image/jpg") mimeType = "image/jpeg";
+    fileName =
+      typeof body.fileName === "string" && body.fileName.trim()
+        ? body.fileName.trim()
+        : fileName;
+  }
+
+  if (!contentBase64) {
+    return NextResponse.json(
+      {
+        ok: false,
+        reason: "file_required",
+        error: "Photo, PDF, or text file required",
+      },
+      { status: 400 },
+    );
+  }
+
+  if (contentBase64.length > 16_000_000) {
+    return NextResponse.json(
+      {
+        ok: false,
+        reason: "file_too_large",
+        error: "File must be under 12 MB",
+      },
+      { status: 413 },
+    );
+  }
+
+  if (
+    mimeType === "image/heic" ||
+    mimeType === "image/heif" ||
+    /\.heic$/i.test(fileName) ||
+    /\.heif$/i.test(fileName)
+  ) {
+    return NextResponse.json(
+      {
+        ok: false,
+        reason: "unsupported_type",
+        error:
+          "HEIC/HEIF is not supported for list import. Use JPEG, PNG, WebP, GIF, PDF, or TXT.",
+      },
+      { status: 400 },
+    );
+  }
+
+  if (!ALLOWED_MIME.has(mimeType)) {
+    return NextResponse.json(
+      {
+        ok: false,
+        reason: "unsupported_type",
+        error: "Use a JPEG, PNG, WebP, GIF, PDF, TXT, or CSV file",
+      },
+      { status: 400 },
+    );
+  }
+
+  let createdBy: string | null = null;
+  let resolvedOrg = organizationId || "local-demo";
+
+  if (isSupabaseConfigured()) {
+    const sb = await createClient();
+    const { data: userData } = await sb.auth.getUser();
+    const user = userData?.user;
+    if (user) {
+      createdBy = user.id;
+      const membership = await resolveMembership(user.id, organizationId);
+      if (membership.ok) {
+        resolvedOrg = membership.organizationId;
+      } else if (organizationId) {
+        return NextResponse.json(
+          {
+            ok: false,
+            reason: membership.reason,
+            error: membership.error,
+          },
+          { status: membership.status },
+        );
+      }
+      // No membership + no org → still allow demo extract for local MVP.
+    }
+  }
+
+  try {
+    const extracted = await extractCustomersFromDocument({
+      organizationId: resolvedOrg,
+      contentBase64,
+      mimeType,
+      fileName,
+      createdBy,
+    });
+
+    if (!extracted.ok) {
+      return NextResponse.json(
+        {
+          ok: false,
+          reason: extracted.reason,
+          error:
+            extracted.reason === "empty_customer_rows"
+              ? "Could not find customer names in this file"
+              : extracted.reason === "unsupported_type"
+                ? "Use a JPEG, PNG, WebP, GIF, PDF, TXT, or CSV file"
+                : extracted.reason,
+          aiRunId: extracted.aiRunId,
+        },
+        { status: 422 },
+      );
+    }
+
+    return NextResponse.json({
+      ok: true,
+      rows: extracted.rows,
+      mode: extracted.mode,
+      ocrMode: extracted.ocrMode ?? null,
+      warning: extracted.warning ?? null,
+      aiRunId: extracted.aiRunId,
+      model: extracted.model,
+      promptVersion: CUSTOMER_IMPORT_PROMPT_VERSION,
+      configured: {
+        openai: isOpenAiConfigured(),
+        documentAi: isDocumentAiConfigured(),
+      },
+    });
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Customer import extract failed";
+    const status = /\b403\b|PERMISSION_DENIED/i.test(message) ? 403 : 502;
+    return NextResponse.json({ ok: false, error: message }, { status });
+  }
+}

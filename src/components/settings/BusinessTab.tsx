@@ -7,6 +7,7 @@ import {
   useSyncExternalStore,
   useTransition,
 } from "react";
+import { useRouter } from "next/navigation";
 import {
   Field,
   FilePicker,
@@ -319,6 +320,7 @@ function PartsMarkupCard({
 }
 
 export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
+  const router = useRouter();
   const today = useTodayIsoDate();
   const canExportRecords = useCan("action.exportRecords");
   const [toast, setToast] = useState<string | null>(null);
@@ -492,9 +494,9 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
       >
         <LinkRow
           title="Import customers"
-          subtitle="Upload opens your imports (coming with customers MVP)."
+          subtitle="CSV, photo of a list, or PDF — review rows before they become Leads."
           actionLabel="Import"
-          onClick={() => flash("Customer import lands with the core loop MVP")}
+          onClick={() => router.push("/customers/import")}
         />
       </SectionCard>
 

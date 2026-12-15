@@ -247,33 +247,57 @@ async function buildAuthClient(env: DocumentAiEnv) {
   return authClient;
 }
 
+async function processRawDocument(input: {
+  contentBase64: string;
+  mimeType: string;
+}): Promise<{
+  entities: EntityLike[];
+  text: string;
+}> {
+  const env = getDocumentAiEnv();
+  if (!env || !isDocumentAiConfigured()) {
+    throw new Error("Document AI env/OIDC not available");
+  }
+
+  const authClient = await buildAuthClient(env);
+  const client = new DocumentProcessorServiceClient({
+    authClient,
+    apiEndpoint: `${env.location}-documentai.googleapis.com`,
+  });
+
+  const name = documentAiProcessorName(env);
+  const [result] = await client.processDocument({
+    name,
+    rawDocument: {
+      content: input.contentBase64,
+      mimeType: input.mimeType || "image/jpeg",
+    },
+  });
+
+  return {
+    entities: (result.document?.entities ?? []) as EntityLike[],
+    text: (result.document?.text || "").trim(),
+  };
+}
+
+function isLocalOrOidcFailure(message: string): boolean {
+  return (
+    /oidc|VERCEL_OIDC|getVercelOidcToken|not available|ENOENT/i.test(message) ||
+    process.env.VERCEL !== "1"
+  );
+}
+
 export async function parseExpenseReceipt(input: {
   contentBase64: string;
   mimeType: string;
   fileName?: string;
 }): Promise<ParsedExpenseFields> {
-  const env = getDocumentAiEnv();
-  if (!env || !isDocumentAiConfigured()) {
+  if (!isDocumentAiConfigured()) {
     return demoParse(input.fileName);
   }
 
   try {
-    const authClient = await buildAuthClient(env);
-    const client = new DocumentProcessorServiceClient({
-      authClient,
-      apiEndpoint: `${env.location}-documentai.googleapis.com`,
-    });
-
-    const name = documentAiProcessorName(env);
-    const [result] = await client.processDocument({
-      name,
-      rawDocument: {
-        content: input.contentBase64,
-        mimeType: input.mimeType || "image/jpeg",
-      },
-    });
-
-    const entities = (result.document?.entities ?? []) as EntityLike[];
+    const { entities } = await processRawDocument(input);
     const parsed = parseExpenseEntities(entities);
     if (!parsed.vendor && !parsed.totalCents && parsed.lineHints.length === 0) {
       return {
@@ -292,12 +316,71 @@ export async function parseExpenseReceipt(input: {
       ? " First-call 403 may be IAM propagation — retry after a few minutes."
       : "";
     // Local / missing OIDC → honest demo; deployed failures surface the error.
-    if (
-      /oidc|VERCEL_OIDC|getVercelOidcToken|not available|ENOENT/i.test(message) ||
-      process.env.VERCEL !== "1"
-    ) {
+    if (isLocalOrOidcFailure(message)) {
       return {
         ...demoParse(input.fileName),
+        warning: `${message}${hint}`,
+      };
+    }
+    throw new Error(`${message}${hint}`);
+  }
+}
+
+export type ExtractedDocumentText = {
+  text: string;
+  mode: "live" | "demo";
+  warning?: string;
+};
+
+/** Demo OCR text shaped like a paper customer list (local / missing WIF). */
+export function demoCustomerListText(fileName?: string): ExtractedDocumentText {
+  return {
+    text: [
+      "Customer list",
+      "Bay HVAC Partners — Jordan Lee — (415) 555-0177 — jordan@bayhvac.com — 900 Market St, San Francisco, CA 94102 — commercial",
+      "Sam Patel — (408) 555-0112 — sam@patel.co — 12 Castro St, Mountain View, CA 94041 — residential",
+      "North Bay Mechanical — Priya Shah — (707) 555-0144 — priya@nbmech.com — 44 Redwood Hwy, San Rafael, CA 94901 — commercial",
+    ].join("\n"),
+    mode: "demo",
+    warning: fileName
+      ? `Document AI env/OIDC not available locally — demo OCR text for ${fileName}. Deployed Vercel uses WIF.`
+      : "Document AI env/OIDC not available locally — demo OCR text. Deployed Vercel uses WIF.",
+  };
+}
+
+/**
+ * OCR any image/PDF to plain text via the existing Document AI processor.
+ * Reuses expense WIF setup; returns document.text (not expense entities).
+ */
+export async function extractDocumentText(input: {
+  contentBase64: string;
+  mimeType: string;
+  fileName?: string;
+}): Promise<ExtractedDocumentText> {
+  if (!isDocumentAiConfigured()) {
+    return demoCustomerListText(input.fileName);
+  }
+
+  try {
+    const { text } = await processRawDocument(input);
+    if (!text) {
+      return {
+        ...demoCustomerListText(input.fileName),
+        mode: "live",
+        warning:
+          "Document AI returned no text — check the image/PDF and retry. First-call 403 can be IAM propagation.",
+      };
+    }
+    return { text, mode: "live" };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Document AI failed";
+    const is403 = /\b403\b|PERMISSION_DENIED|permission denied/i.test(message);
+    const hint = is403
+      ? " First-call 403 may be IAM propagation — retry after a few minutes."
+      : "";
+    if (isLocalOrOidcFailure(message)) {
+      return {
+        ...demoCustomerListText(input.fileName),
         warning: `${message}${hint}`,
       };
     }

@@ -29,6 +29,8 @@ const FEATURE_DEFAULT_MODELS: Record<string, string> = {
   data_plate: "gpt-4.1-mini",
   /** #8 customer memory — mini-class (≈ $0.002/regen). */
   customer_memory: "gpt-4.1-mini",
+  /** Customer list photo/PDF extract — mini-class vision/text. */
+  customer_import: "gpt-4.1-mini",
   /** #15+#17 Ask JobsFlow — mini-class with tools (plan default). */
   ask_jobsflow: "gpt-4.1-mini",
 };
