@@ -1,16 +1,25 @@
-# PR check — MFA restrictive RLS (#59)
+# PR check — MFA restrictive RLS via `public.mfa_aal_ok()` (#59 follow-up)
 
-After applying `20261230010000_mfa_required_when_enrolled.sql` on hosted Proflow:
+Policies call `public.mfa_aal_ok()` (SECURITY DEFINER). **Do not** grant `SELECT` on `auth.mfa_factors` to `authenticated`.
 
-1. Enroll TOTP on a test user; complete verify so `auth.mfa_factors.status = 'verified'`.
-2. Sign in with password only (do **not** complete MFA) → session JWT `aal` claim is `aal1`.
-3. As that session (SQL editor with user JWT, or app with MFA gate temporarily bypassed):
+## Local (`supabase start` + reset)
 
-```sql
-select count(*) from public.customers;
+```bash
+npx supabase start
+npx supabase db reset
+npx supabase db query -f supabase/tests/mfa_aal_ok_local_check.sql
 ```
 
-**Expect:** `0` (RESTRICTIVE policy blocks aal1 when factors exist).
+Expect NOTICE lines:
 
-4. Complete MFA → `aal2` → same select returns the org’s customers again.
-5. A user **without** any verified factor still reads rows at `aal1`.
+| Case | Setup | `select count(*) from customers` |
+| --- | --- | --- |
+| **A** | authenticated, no verified factors, `aal1` | rows (> 0) |
+| **B** | verified factor, `aal1` | **0** |
+| **C** | verified factor, `aal2` | rows (> 0) |
+
+Also: `has_table_privilege('authenticated', 'auth.mfa_factors', 'select')` is **false**.
+
+## Hosted (after re-apply post-rollback)
+
+Same three JWT cases. Hosted migration history may already list `mfa_required_when_enrolled` — re-apply the revised SQL via dashboard / `apply_migration` with a **new** version name after Claude review.
