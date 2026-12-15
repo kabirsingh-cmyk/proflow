@@ -114,9 +114,9 @@ export type DuplicateJobOptions = {
   newId?: string;
 };
 
-/** Shown in UI + thrown/returned when a recurring series would be cloned. */
+/** Shown in UI + returned when a recurring series would be cloned. */
 export const DUPLICATE_RECURRING_BLOCKED_MESSAGE =
-  "Recurring jobs can’t be duplicated — that would start a second visit series and the customer would get double visits. Edit the existing series schedule, or create a new one-off job instead.";
+  "Recurring jobs can’t be duplicated — it would start a second series";
 
 function isRecurringSource(
   source: Pick<DuplicateJobSource, "recurrence" | "seriesId">,

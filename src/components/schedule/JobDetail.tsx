@@ -965,7 +965,7 @@ export function JobDetail({ jobId }: Props) {
                   title={duplicateBlockReason}
                   aria-label={duplicateBlockReason}
                 >
-                  Can’t duplicate recurring job
+                  Recurring jobs can’t be duplicated
                 </button>
               ) : (
                 <button type="button" onClick={onDuplicate}>
