@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildDuplicatedJob,
+  DUPLICATE_RECURRING_BLOCKED_MESSAGE,
+  getDuplicateJobBlockReason,
   type DuplicateJobSource,
 } from "./duplicate-job.ts";
 
@@ -23,6 +25,7 @@ function sampleJob(
     durationMinutes: 45,
     priority: "high",
     recurrence: "one_off",
+    seriesId: null,
     recurrenceEndDate: null,
     visitBillingMode: "per_visit",
     sortOrder: 40,
@@ -97,6 +100,8 @@ describe("buildDuplicatedJob", () => {
     assert.equal(copy.priceBookLines.length, 1);
     assert.notEqual(copy.priceBookLines[0].id, "pbl-old");
     assert.equal(copy.priceBookLines[0].name, "Winterize");
+    assert.equal(copy.seriesId, null);
+    assert.equal(copy.recurrence, "one_off");
 
     assert.equal(copy.visitNotes, "");
     assert.equal(copy.customerReportNotes, "");
@@ -123,18 +128,59 @@ describe("buildDuplicatedJob", () => {
     assert.equal(copy.attachedChecklists[0].items[0].checked, false);
   });
 
-  it("refuses route stops and anchors recurring series on the copy", () => {
+  it("refuses route stops", () => {
     assert.equal(
       buildDuplicatedJob(sampleJob({ kind: "stop" }), { date: "2026-12-15" }),
       null,
     );
-
-    const recurring = buildDuplicatedJob(
-      sampleJob({ recurrence: "weekly" }),
-      { date: "2026-12-20", newId: "job-series-copy" },
+    assert.match(
+      getDuplicateJobBlockReason(sampleJob({ kind: "stop" })) || "",
+      /Route stops/i,
     );
-    assert.ok(recurring);
-    assert.equal(recurring.recurrence, "weekly");
-    assert.equal(recurring.seriesId, "job-series-copy");
+  });
+
+  it("refuses recurring cadence so a second series cannot start", () => {
+    for (const recurrence of ["weekly", "biweekly", "monthly"] as const) {
+      const source = sampleJob({ recurrence });
+      assert.equal(
+        getDuplicateJobBlockReason(source),
+        DUPLICATE_RECURRING_BLOCKED_MESSAGE,
+      );
+      assert.equal(
+        buildDuplicatedJob(source, {
+          date: "2026-12-20",
+          newId: "job-series-copy",
+        }),
+        null,
+      );
+    }
+  });
+
+  it("refuses series members even if cadence were cleared", () => {
+    const sibling = sampleJob({
+      recurrence: "one_off",
+      seriesId: "job-anchor",
+    });
+    assert.equal(
+      getDuplicateJobBlockReason(sibling),
+      DUPLICATE_RECURRING_BLOCKED_MESSAGE,
+    );
+    assert.equal(
+      buildDuplicatedJob(sibling, { date: "2026-12-20" }),
+      null,
+    );
+  });
+
+  it("allows on_demand and one_off without a series", () => {
+    assert.equal(
+      getDuplicateJobBlockReason(sampleJob({ recurrence: "on_demand" })),
+      null,
+    );
+    assert.ok(
+      buildDuplicatedJob(sampleJob({ recurrence: "on_demand" }), {
+        date: "2026-12-15",
+        newId: "job-od",
+      }),
+    );
   });
 });
