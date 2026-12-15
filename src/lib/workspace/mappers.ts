@@ -5,6 +5,10 @@ import type { Invoice } from "@/lib/invoices";
 import { parseInvoicePaymentMethod, type InvoicePayment } from "@/lib/payments";
 import type { Quote } from "@/lib/quotes";
 import { ensureJobVisits, type Job } from "@/lib/schedule";
+import {
+  normalizeFollowUpAutomations,
+  normalizeVisitReminderDaysBefore,
+} from "@/lib/automations";
 import type { WorkspaceSettings } from "@/lib/settings";
 import {
   DEFAULT_SETTINGS,
@@ -812,5 +816,16 @@ export function settingsFromJson(raw: unknown): WorkspaceSettings {
         : DEFAULT_SETTINGS.partsMarkupEnabled,
     partsMarkupTiers: normalizePartsMarkupTiers(partial.partsMarkupTiers),
     targetMarginBps: parseTargetMarginBps(partial.targetMarginBps),
+    quoteFollowupAutomations: normalizeFollowUpAutomations(
+      partial.quoteFollowupAutomations,
+      "quote",
+    ),
+    invoiceFollowupAutomations: normalizeFollowUpAutomations(
+      partial.invoiceFollowupAutomations,
+      "invoice",
+    ),
+    visitReminderDaysBefore: normalizeVisitReminderDaysBefore(
+      partial.visitReminderDaysBefore,
+    ),
   };
 }

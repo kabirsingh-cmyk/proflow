@@ -196,14 +196,27 @@ export type NotifyScanSummary = {
 };
 
 /** Day-of reminders for scheduled visits on `date` (default: today LA). */
+function addCalendarDays(isoDate: string, days: number): string {
+  const [y, m, d] = isoDate.slice(0, 10).split("-").map(Number);
+  const ms = Date.UTC(y, m - 1, d) + days * 86_400_000;
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
 export async function scanVisitReminders(
   date = todayIsoDate(),
 ): Promise<NotifyScanSummary> {
+  const settings = getSettingsSnapshot();
+  const daysBefore = Math.max(
+    0,
+    Math.min(14, Math.round(settings.visitReminderDaysBefore || 0)),
+  );
+  // Automations: 0 = morning-of; N = remind for visits N days ahead.
+  const targetVisitDate = addCalendarDays(date, daysBefore);
   const { jobs } = getScheduleSnapshot();
   const candidates = jobs.filter(
     (job) =>
       job.kind !== "stop" &&
-      job.date === date &&
+      job.date === targetVisitDate &&
       (job.status === "scheduled" || job.status === "en_route") &&
       Boolean(job.customerId),
   );
@@ -212,7 +225,11 @@ export async function scanVisitReminders(
   let sent = 0;
   let skipped = 0;
   for (const job of candidates) {
-    const result = await notifyVisitReminder(job.id, { dateBucket: date });
+    // Days-before 0 keeps the legacy dedupe key (`date`) so morning-of
+    // reminders aren't re-sent after Automations ships.
+    const dateBucket =
+      daysBefore === 0 ? date : `${date}:v${targetVisitDate}`;
+    const result = await notifyVisitReminder(job.id, { dateBucket });
     if (!result) continue;
     results.push(result);
     if (result.ok && !result.skipped) sent += 1;

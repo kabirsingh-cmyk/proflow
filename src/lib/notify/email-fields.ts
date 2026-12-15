@@ -227,6 +227,9 @@ export type QuoteFollowupFields = {
   totalIsFrom?: boolean;
   sentOn?: string;
   validUntilLapsed?: string;
+  /** Settings Automations / Exception draft copy — both required to override. */
+  customSubject?: string;
+  customBody?: string;
 };
 
 export type TimesheetNudgeFields = {
@@ -483,6 +486,11 @@ function renderQuoteSentEmail(fields: QuoteSentFields): RenderedEmail {
 }
 
 function renderQuoteFollowupEmail(fields: QuoteFollowupFields): RenderedEmail {
+  const customSubject = fields.customSubject?.trim();
+  const customBody = fields.customBody?.trim();
+  if (customSubject && customBody) {
+    return { subject: customSubject, body: customBody };
+  }
   const who = shopName(fields.businessName);
   const first = fields.customerFirstName?.trim() || "there";
   const number = fields.quoteNumber;
@@ -764,6 +772,17 @@ function parseQuoteFollowup(
   if (raw.totalIsFrom !== undefined && typeof raw.totalIsFrom !== "boolean") {
     return { error: "Invalid totalIsFrom" };
   }
+  const customSubject = asOptionalString(raw.customSubject, MAX.chaseSubject);
+  const customBody = asOptionalString(raw.customBody, MAX.chaseBody);
+  if (
+    (customSubject && !customBody) ||
+    (!customSubject && customBody)
+  ) {
+    return { error: "customSubject and customBody must both be set" };
+  }
+  if (customBody && /<\/?[a-z][\s\S]*>/i.test(customBody)) {
+    return { error: "customBody must be plain text" };
+  }
   return {
     quoteNumber,
     title,
@@ -773,6 +792,7 @@ function parseQuoteFollowup(
     validUntilLapsed: asOptionalString(raw.validUntilLapsed, MAX.date),
     customerFirstName: asOptionalString(raw.customerFirstName, MAX.name),
     businessName: asOptionalString(raw.businessName, MAX.business),
+    ...(customSubject && customBody ? { customSubject, customBody } : {}),
   };
 }
 

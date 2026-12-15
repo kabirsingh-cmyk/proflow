@@ -38,11 +38,19 @@ import {
   expenseLineUnitCostCents,
   normalizeTargetMarginBps,
 } from "@/lib/margin-drift";
+import {
+  DEFAULT_QUOTE_FOLLOWUPS,
+  enabledStageDays,
+  normalizeFollowUpAutomations,
+  stageRuleForDays,
+  type FollowUpAutomation,
+} from "@/lib/automations";
 import { parseTargetMarginBps } from "@/lib/settings";
 
 const LOOKBACK_DAYS = 60;
 const UNINVOICED_GRACE_HOURS = 2;
-const QUOTE_FOLLOWUP_DAYS = 3;
+/** Fallback first stage when org has no enabled quote follow-ups configured. */
+const DEFAULT_QUOTE_STAGES = enabledStageDays(DEFAULT_QUOTE_FOLLOWUPS);
 
 export type LoadAiCandidatesOpts = {
   /** When set, only build these proposal types (event-lane sweeps). */
@@ -128,6 +136,15 @@ function stageFor(days: number, stages: number[]): number {
   return stage;
 }
 
+function readFollowUpRules(
+  settings: Record<string, unknown> | null | undefined,
+  kind: "quote" | "invoice",
+): FollowUpAutomation[] {
+  const key =
+    kind === "quote" ? "quoteFollowupAutomations" : "invoiceFollowupAutomations";
+  return normalizeFollowUpAutomations(settings?.[key], kind);
+}
+
 function customerLabel(c: {
   company_name?: string | null;
   first_name?: string | null;
@@ -182,6 +199,31 @@ export async function loadAiCandidates(
   ) => {
     if (rowCount >= lim) incompleteTypes.add(type);
   };
+
+  const needsFollowUpSettings =
+    wantsType(types, "invoice.followup_propose") ||
+    wantsType(types, "quote.followup_propose") ||
+    wantsType(types, "price.margin_drift");
+  let orgSettings: Record<string, unknown> = {};
+  if (needsFollowUpSettings) {
+    const { data: orgRow, error: orgSettingsErr } = await sb
+      .from("organizations")
+      .select("settings")
+      .eq("id", orgId)
+      .maybeSingle();
+    if (orgSettingsErr) throw orgSettingsErr;
+    orgSettings =
+      orgRow?.settings && typeof orgRow.settings === "object"
+        ? (orgRow.settings as Record<string, unknown>)
+        : {};
+  }
+  const quoteFollowupRules = readFollowUpRules(orgSettings, "quote");
+  const invoiceFollowupRules = readFollowUpRules(orgSettings, "invoice");
+  const quoteStages = enabledStageDays(quoteFollowupRules);
+  const invoiceStages = enabledStageDays(invoiceFollowupRules);
+  const quoteFollowupsOn = quoteStages.length > 0;
+  const invoiceFollowupsOn = invoiceStages.length > 0;
+  const quoteMinDays = quoteStages[0] ?? DEFAULT_QUOTE_STAGES[0]!;
 
   // --- uninvoiced completed jobs (fingerprint: invoice.ready:${jobId})
   if (wantsType(types, "invoice.ready_propose")) {
@@ -256,7 +298,9 @@ export async function loadAiCandidates(
 
   // --- overdue invoices (fingerprint: invoice.followup:${id}:d${stage})
   // QuickBooks-imported invoices (qb-inv-*) are skipped, same as the worker.
-  if (wantsType(types, "invoice.followup_propose")) {
+  // Stages come from Settings → Automations. Template copy (amount, first name)
+  // is filled at Confirm from the live invoice — not here.
+  if (wantsType(types, "invoice.followup_propose") && invoiceFollowupsOn) {
     const { data: invoices, error } = await sb
       .from("invoices")
       .select("id, number, customer_id, due_date, status, reminders_paused_at")
@@ -275,7 +319,9 @@ export async function loadAiCandidates(
     );
     for (const inv of chaseable) {
       const days = Math.max(1, daysBetween(inv.due_date as string, today));
-      const stage = stageFor(days, [1, 7, 14, 30]);
+      if (days < invoiceStages[0]!) continue;
+      const stage = stageFor(days, invoiceStages);
+      const rule = stageRuleForDays(invoiceFollowupRules, stage);
       const customerName = names.get(inv.customer_id as string) ?? "Customer";
       const number = invoiceNumber(Number(inv.number));
       const fingerprint = `invoice.followup:${inv.id}:d${stage}`;
@@ -288,7 +334,9 @@ export async function loadAiCandidates(
         entityId: inv.id as string,
         reasonHint: `Invoice ${number} to ${customerName} is ${days} day(s) past due.`,
         payload: {
-          title: `Follow up ${number} — ${customerName}, ${days}d overdue`,
+          title:
+            rule?.title?.trim() ||
+            `Follow up ${number} — ${customerName}, ${days}d overdue`,
           invoiceId: inv.id,
           invoiceNumber: inv.number,
           customerId: inv.customer_id,
@@ -395,9 +443,10 @@ export async function loadAiCandidates(
   }
 
   // --- quiet quotes (fingerprint: quote.followup:${id}:d${stage})
-  if (wantsType(types, "quote.followup_propose")) {
+  // Stages from Settings → Automations. Template copy filled at Confirm.
+  if (wantsType(types, "quote.followup_propose") && quoteFollowupsOn) {
     const sentBefore = new Date(
-      Date.now() - QUOTE_FOLLOWUP_DAYS * 86_400_000,
+      Date.now() - quoteMinDays * 86_400_000,
     ).toISOString();
     const { data: quotes, error } = await sb
       .from("quotes")
@@ -424,10 +473,9 @@ export async function loadAiCandidates(
         sentDay = (quote.sent_at as string).slice(0, 10);
       }
       const days = daysBetween(sentDay, today);
-      const stage = stageFor(
-        days,
-        [QUOTE_FOLLOWUP_DAYS, 7, 14].filter((s) => s >= QUOTE_FOLLOWUP_DAYS),
-      );
+      if (days < quoteMinDays) continue;
+      const stage = stageFor(days, quoteStages);
+      const rule = stageRuleForDays(quoteFollowupRules, stage);
       const customerName = names.get(quote.customer_id as string) ?? "Customer";
       const fingerprint = `quote.followup:${quote.id}:d${stage}`;
       out.push({
@@ -439,7 +487,9 @@ export async function loadAiCandidates(
         entityId: quote.id as string,
         reasonHint: `Quote #${quote.number} to ${customerName} sent ${sentDay} — no response in ${days} days.`,
         payload: {
-          title: `Follow up quote #${quote.number} — ${customerName}, ${days}d no reply`,
+          title:
+            rule?.title?.trim() ||
+            `Follow up quote #${quote.number} — ${customerName}, ${days}d no reply`,
           quoteId: quote.id,
           quoteNumber: quote.number,
           customerId: quote.customer_id,
@@ -1413,17 +1463,8 @@ export async function loadAiCandidates(
   // --- #6 margin drift (fingerprint: price.margin_drift:${bookId}:${cost}:${proposed})
   // Mostly rules. LLM only matches receipt lines when no SKU / inventory link.
   if (wantsType(types, "price.margin_drift")) {
-    const { data: orgRow, error: orgErr } = await sb
-      .from("organizations")
-      .select("settings")
-      .eq("id", orgId)
-      .maybeSingle();
-    if (orgErr) throw orgErr;
-    const settings = (orgRow?.settings ?? {}) as {
-      targetMarginBps?: unknown;
-    };
     const targetMarginBps = normalizeTargetMarginBps(
-      parseTargetMarginBps(settings.targetMarginBps),
+      parseTargetMarginBps(orgSettings.targetMarginBps),
     );
 
     const bookSelectWithLink =

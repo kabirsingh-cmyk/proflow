@@ -210,6 +210,21 @@ export type InvoiceFollowupPayload = {
   chaseAiRunId?: string | null;
 };
 
+/** Quiet quote follow-up — Confirm emails reminder (Automations template or AI draft). */
+export type QuoteFollowupPayload = {
+  title: string;
+  quoteId: string;
+  quoteNumber: number;
+  customerId: string;
+  customerName: string;
+  sentAt: string;
+  daysSinceSent: number;
+  stage: number;
+  /** Settings Automations / edited subject + body; Confirm sends when both set. */
+  subjectDraft?: string;
+  messageDraft?: string;
+};
+
 /**
  * #14.2 inbound reply triage — classify customer email; Confirm may pause
  * reminders. Never auto-pause (D9). Never auto-reply.
