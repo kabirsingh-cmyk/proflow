@@ -75,7 +75,10 @@ import {
   subscribeNotifySentLog,
 } from "@/lib/notify/sent-log";
 import { onPartsQuoteAccepted } from "@/lib/parts-requests";
-import { getSettingsSnapshot } from "@/lib/settings";
+import {
+  getSettingsSnapshot,
+  pricedQuoteFeePackLines,
+} from "@/lib/settings";
 import {
   getWorkspaceState,
   subscribeWorkspace,
@@ -124,6 +127,8 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
     useState<JobBillingType | null>(null);
   const [convertTier, setConvertTier] = useState<QuoteTier | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const feePackBusyRef = useRef(false);
+  const [feePackBusy, setFeePackBusy] = useState(false);
   const [isPending, startTransition] = useTransition();
   const { resendReady, status: notifyStatus } = useNotifyProviderStatus();
   const sentLog = useSyncExternalStore(
@@ -205,7 +210,8 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
   );
   const settings = getSettingsSnapshot();
   const messagesOn = settings.proflowSendsCustomerMessages !== false;
-  const feePackLines = settings.quoteFeePackLines ?? [];
+  const feePackLines = pricedQuoteFeePackLines(settings.quoteFeePackLines);
+  const feePackConfigured = (settings.quoteFeePackLines ?? []).length > 0;
   const feePackReady = feePackLines.length > 0;
 
   function flash(message: string) {
@@ -336,13 +342,30 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
   }
 
   function addFeePack() {
-    const pack = quoteServicesFromFeePack(
-      getSettingsSnapshot().quoteFeePackLines ?? [],
-    );
+    if (feePackBusyRef.current || feePackBusy) return;
+    const configured = getSettingsSnapshot().quoteFeePackLines ?? [];
+    const pack = quoteServicesFromFeePack(configured);
     if (!pack.length) {
-      flash("Configure a fee pack in Business settings first");
+      flash(
+        configured.length
+          ? "Set rates above $0 in the fee pack before adding"
+          : "Configure a fee pack in Business settings first",
+      );
       return;
     }
+    // Same pack already on this quote (name + rate) — avoid accidental double-add.
+    const alreadyOnQuote = pack.every((line) =>
+      current.services.some(
+        (service) =>
+          service.name === line.name && service.unitCents === line.unitCents,
+      ),
+    );
+    if (alreadyOnQuote) {
+      flash("Fee pack already on this quote");
+      return;
+    }
+    feePackBusyRef.current = true;
+    setFeePackBusy(true);
     save(
       appendActivity(
         { ...current, services: [...current.services, ...pack] },
@@ -350,6 +373,10 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
       ),
       `Added fee pack (${pack.length})`,
     );
+    window.setTimeout(() => {
+      feePackBusyRef.current = false;
+      setFeePackBusy(false);
+    }, 800);
   }
 
   function removeService(serviceId: string) {
@@ -809,15 +836,17 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
                 <button
                   type="button"
                   className="text-link"
-                  disabled={!feePackReady}
+                  disabled={!feePackReady || feePackBusy || isPending}
                   title={
                     feePackReady
                       ? "Add your org fee pack lines"
-                      : "Set up a fee pack in Business settings"
+                      : feePackConfigured
+                        ? "Set rates above $0 in Business settings"
+                        : "Set up a fee pack in Business settings"
                   }
                   onClick={addFeePack}
                 >
-                  + Fee pack
+                  {feePackBusy ? "Adding…" : "+ Fee pack"}
                 </button>
                 <button
                   type="button"
@@ -842,7 +871,9 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
                   <>
                     {" "}
                     <Link href="/profile#quote-fee-pack" className="text-link">
-                      Configure fee pack
+                      {feePackConfigured
+                        ? "Set fee pack rates"
+                        : "Configure fee pack"}
                     </Link>
                   </>
                 ) : null}
@@ -853,9 +884,10 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
                     <button
                       type="button"
                       className="btn btn-primary"
+                      disabled={feePackBusy || isPending}
                       onClick={addFeePack}
                     >
-                      Add fee pack
+                      {feePackBusy ? "Adding…" : "Add fee pack"}
                     </button>
                   ) : null}
                   <button

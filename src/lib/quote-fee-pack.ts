@@ -111,6 +111,19 @@ export function normalizeQuoteFeePackLines(raw: unknown): QuoteFeePackLine[] {
   return out;
 }
 
+/** Lines with a positive rate — one-click add skips $0 so customers never see blank fees. */
+export function pricedQuoteFeePackLines(
+  raw: unknown,
+): QuoteFeePackLine[] {
+  return normalizeQuoteFeePackLines(raw).filter((line) => line.unitCents > 0);
+}
+
+export function zeroRateQuoteFeePackLines(
+  raw: unknown,
+): QuoteFeePackLine[] {
+  return normalizeQuoteFeePackLines(raw).filter((line) => line.unitCents <= 0);
+}
+
 export function emptyQuoteFeePackLine(
   partial?: Partial<QuoteFeePackLine>,
 ): QuoteFeePackLine {

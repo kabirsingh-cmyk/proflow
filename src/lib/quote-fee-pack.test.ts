@@ -4,6 +4,8 @@ import {
   STARTER_QUOTE_FEE_PACK_LINES,
   emptyQuoteFeePackLine,
   normalizeQuoteFeePackLines,
+  pricedQuoteFeePackLines,
+  zeroRateQuoteFeePackLines,
 } from "./quote-fee-pack.ts";
 
 describe("quote-fee-pack", () => {
@@ -32,6 +34,16 @@ describe("quote-fee-pack", () => {
     assert.equal(lines[1]?.name, "Fuel");
     assert.equal(lines[1]?.unitCents, 0);
     assert.ok((lines[1]?.quantity ?? 0) >= 0.01);
+  });
+
+  it("priced lines skip $0 rates", () => {
+    const priced = pricedQuoteFeePackLines([
+      { id: "a", name: "Travel", unitCents: 4500, quantity: 1, itemType: "other" },
+      { id: "b", name: "Fuel", unitCents: 0, quantity: 1, itemType: "other" },
+    ]);
+    assert.equal(priced.length, 1);
+    assert.equal(priced[0]?.name, "Travel");
+    assert.equal(zeroRateQuoteFeePackLines(STARTER_QUOTE_FEE_PACK_LINES).length, 4);
   });
 
   it("starter pack has the four common fee names", () => {

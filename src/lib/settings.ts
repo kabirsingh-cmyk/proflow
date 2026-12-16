@@ -38,6 +38,8 @@ export {
   createQuoteFeePackLineId,
   emptyQuoteFeePackLine,
   normalizeQuoteFeePackLines,
+  pricedQuoteFeePackLines,
+  zeroRateQuoteFeePackLines,
 } from "@/lib/quote-fee-pack";
 
 export type MapsApp = "google" | "apple";

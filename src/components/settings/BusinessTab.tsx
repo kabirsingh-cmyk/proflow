@@ -40,6 +40,7 @@ import {
   normalizeWebsite,
   readImageAsDataUrl,
   saveSettings,
+  zeroRateQuoteFeePackLines,
   type LicenseEntry,
   type OverdueAt,
   type PartsMarkupTier,
@@ -350,14 +351,24 @@ function QuoteFeePackCard({
       return;
     }
     const normalized = normalizeQuoteFeePackLines(lines);
+    const zeroCount = zeroRateQuoteFeePackLines(normalized).length;
     saveSettings({ quoteFeePackLines: normalized });
     setLines(normalized);
+    if (!normalized.length) {
+      flash("Fee pack cleared");
+      return;
+    }
     flash(
-      normalized.length
-        ? `Fee pack saved (${normalized.length} line${normalized.length === 1 ? "" : "s"})`
-        : "Fee pack cleared",
+      zeroCount
+        ? `Fee pack saved (${normalized.length}) · ${zeroCount} at $0 skipped on Add fee pack`
+        : `Fee pack saved (${normalized.length} line${normalized.length === 1 ? "" : "s"})`,
     );
   }
+
+  const zeroRateLines = zeroRateQuoteFeePackLines(lines);
+  const hasProcessingFee = lines.some((line) =>
+    /processing/i.test(line.name),
+  );
 
   return (
     <SectionCard
@@ -495,8 +506,23 @@ function QuoteFeePackCard({
           Load starter fees
         </button>
       </div>
+      {zeroRateLines.length > 0 ? (
+        <p className="field-hint" role="status">
+          {zeroRateLines.length} line
+          {zeroRateLines.length === 1 ? "" : "s"} at $0 (
+          {zeroRateLines.map((line) => line.name).join(", ")}) — set a rate
+          before Add fee pack, or those lines are skipped.
+        </p>
+      ) : null}
+      {hasProcessingFee ? (
+        <p className="field-hint">
+          Processing Fee: some US states ban, cap, or require disclosure of card
+          surcharges — this is not legal advice; confirm your state rules before
+          charging customers.
+        </p>
+      ) : null}
       <p className="field-hint">
-        Starter fees are blank rates you fill in. Saving does not change
+        Starter fees start at $0 until you fill rates. Saving does not change
         existing quotes — only the pack available for one-click add.
       </p>
     </SectionCard>
