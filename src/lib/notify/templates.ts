@@ -288,26 +288,25 @@ export function renderServiceReport(
   opts?: {
     portalUrl?: string | null;
     reportNotes?: string | null;
-    includeBeforePhotos?: boolean;
+    businessName?: string | null;
+    date?: string | null;
   },
 ): RenderedTemplate {
-  const who = businessName();
+  const who = opts?.businessName?.trim() || businessName();
   const service = (job.service || job.title || "your visit").trim();
   const notes = (opts?.reportNotes ?? job.customerReportNotes ?? "").trim();
   const afterCount = (job.afterPhotos || []).length;
-  const beforeCount = (job.beforePhotos || []).length;
-  const includeBefore = opts?.includeBeforePhotos === true && beforeCount > 0;
   const portalUrl = opts?.portalUrl?.trim();
-  const when = job.date?.trim();
-  const photoLines: (string | null)[] = [];
-  if (afterCount > 0) {
-    photoLines.push(
-      `After photos (${afterCount}) are ready for you in the customer portal.`,
-    );
-  }
-  if (includeBefore) {
-    photoLines.push(`Before photos (${beforeCount}) are included too.`);
-  }
+  const whenRaw = (opts?.date ?? job.date)?.trim();
+  const when = whenRaw
+    ? /^\d{4}-\d{2}-\d{2}$/.test(whenRaw)
+      ? formatInvoiceDate(whenRaw)
+      : whenRaw
+    : undefined;
+  const photoLine =
+    afterCount > 0
+      ? `After photos (${afterCount}) are ready for you in the customer portal.`
+      : null;
   return {
     subject: `Your service report from ${who}`,
     body: [
@@ -318,8 +317,8 @@ export function renderServiceReport(
         : `Here's your service report from ${who} for ${service}.`,
       notes ? "" : null,
       notes || null,
-      photoLines.length ? "" : null,
-      ...photoLines,
+      photoLine ? "" : null,
+      photoLine,
       "",
       portalUrl
         ? "View the full report and photos in your customer portal:"

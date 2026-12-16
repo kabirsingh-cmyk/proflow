@@ -1,10 +1,17 @@
 /** Field close-out — email the customer service report (Resend). SMS stays parked. */
 
+import type { ServiceReportSendResponse } from "@/app/api/jobs/[id]/service-report/send/route";
 import { displayName, type Customer } from "@/lib/customers";
 import { emitNotify } from "@/lib/notify/bus";
+import { appendNotifySent, createNotifySentId } from "@/lib/notify/sent-log";
 import { renderServiceReport } from "@/lib/notify/templates";
-import type { Job } from "@/lib/schedule";
+import { getJob, type Job } from "@/lib/schedule";
 import { getSettingsSnapshot } from "@/lib/settings";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import {
+  getWorkspaceState,
+  workspacePersistJobNow,
+} from "@/lib/workspace/store";
 
 export type ServiceReportSendChannel = "email" | "sms";
 
@@ -38,9 +45,6 @@ export async function deliverServiceReportSend(input: {
   job: Job;
   customer: Customer | null;
   channel?: ServiceReportSendChannel;
-  /** Override notes (Complete modal draft before persist lands). */
-  reportNotes?: string;
-  includeBeforePhotos?: boolean;
 }): Promise<ServiceReportSendResult> {
   const id = input.job.id;
   if (sendsInFlight.has(id)) {
@@ -52,22 +56,91 @@ export async function deliverServiceReportSend(input: {
   }
   sendsInFlight.add(id);
   try {
-    return await sendServiceReport(input);
+    return getWorkspaceState().orgId && isSupabaseConfigured()
+      ? await sendServiceReportOnServer(input.job.id, input.channel ?? "email")
+      : await sendServiceReportLocal(input);
   } finally {
     sendsInFlight.delete(id);
   }
 }
 
-async function sendServiceReport(input: {
+/**
+ * Signed-in workspace: flush the latest job row, then the server loads notes,
+ * customer email, shop name, and portal link from the database (RLS).
+ */
+async function sendServiceReportOnServer(
+  jobId: string,
+  channel: ServiceReportSendChannel,
+): Promise<ServiceReportSendResult> {
+  const latest = getJob(jobId);
+  if (latest) {
+    try {
+      await workspacePersistJobNow(latest);
+    } catch (error) {
+      return {
+        ok: false,
+        deferred: false,
+        message:
+          error instanceof Error
+            ? error.message
+            : "Couldn't save the visit before sending",
+      };
+    }
+  }
+
+  let data: ServiceReportSendResponse;
+  try {
+    const response = await fetch(
+      `/api/jobs/${encodeURIComponent(jobId)}/service-report/send`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channel }),
+      },
+    );
+    data = (await response.json()) as ServiceReportSendResponse;
+  } catch {
+    return {
+      ok: false,
+      deferred: false,
+      message: "Couldn't reach the server — check your connection and try again",
+    };
+  }
+
+  if (data.sent && data.sent.subject) {
+    appendNotifySent({
+      id: createNotifySentId(),
+      at: new Date().toISOString(),
+      kind: "service_report",
+      channel: "email",
+      provider: data.sent.provider,
+      to: data.sent.to,
+      subject: data.sent.subject,
+      body: data.sent.body,
+      entityId: jobId,
+      customerId: data.sent.customerId,
+      dedupeKey: `service_report:${jobId}:${Date.now().toString(36)}`,
+      ok: true,
+      skipped: false,
+      externalId: data.sent.externalId,
+    });
+  }
+
+  return {
+    ok: data.ok,
+    deferred: data.deferred,
+    message: data.message,
+  };
+}
+
+/** Local demo (no workspace): render + notify bus (mock when Resend absent). */
+async function sendServiceReportLocal(input: {
   job: Job;
   customer: Customer | null;
   channel?: ServiceReportSendChannel;
-  reportNotes?: string;
-  includeBeforePhotos?: boolean;
 }): Promise<ServiceReportSendResult> {
   const { job, customer } = input;
   const channel = input.channel ?? "email";
-  const includeBeforePhotos = input.includeBeforePhotos === true;
 
   if (!jobSupportsServiceReport(job)) {
     return {
@@ -77,11 +150,7 @@ async function sendServiceReport(input: {
     };
   }
 
-  const reportNotes = (
-    input.reportNotes !== undefined
-      ? input.reportNotes
-      : job.customerReportNotes || ""
-  ).trim();
+  const reportNotes = (job.customerReportNotes || "").trim();
   if (!reportNotes) {
     return {
       ok: false,
@@ -118,11 +187,10 @@ async function sendServiceReport(input: {
   const shop = businessName();
   const portalUrl = portalJobUrlForSend(job.id);
   const afterPhotoCount = (job.afterPhotos || []).length;
-  const beforePhotoCount = (job.beforePhotos || []).length;
   const rendered = renderServiceReport(job, customer, {
     portalUrl,
     reportNotes,
-    includeBeforePhotos,
+    businessName: shop,
   });
   const fields = {
     customerFirstName: customer?.firstName?.trim() || undefined,
@@ -131,9 +199,6 @@ async function sendServiceReport(input: {
     reportNotes,
     date: job.date || undefined,
     afterPhotoCount,
-    beforePhotoCount: includeBeforePhotos ? beforePhotoCount : undefined,
-    includeBeforePhotos:
-      includeBeforePhotos && beforePhotoCount > 0 ? true : undefined,
     portalUrl: portalUrl || undefined,
   };
 
@@ -154,7 +219,6 @@ async function sendServiceReport(input: {
       shopDisplayName: shop,
       customerName: customer ? displayName(customer) : undefined,
       afterPhotoCount,
-      includeBeforePhotos,
     },
   });
 

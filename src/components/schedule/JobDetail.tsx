@@ -182,7 +182,6 @@ export function JobDetail({ jobId }: Props) {
   const [privateNotes, setPrivateNotes] = useState("");
   const [reportNotes, setReportNotes] = useState("");
   const [emailReport, setEmailReport] = useState(true);
-  const [includeBeforePhotos, setIncludeBeforePhotos] = useState(false);
   const [partsDraft, setPartsDraft] = useState<JobPartsDraft>(emptyPartsDraft());
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [photosOpen, setPhotosOpen] = useState<"before" | "after" | null>(
@@ -354,7 +353,6 @@ export function JobDetail({ jobId }: Props) {
     setEmailReport(
       Boolean(email) && jobSupportsServiceReport(job),
     );
-    setIncludeBeforePhotos(false);
     const inv = getInventorySnapshot();
     const truck = truckForMember(inv, job.assigneeId);
     const draft = emptyPartsDraft(truck?.id || "");
@@ -385,12 +383,9 @@ export function JobDetail({ jobId }: Props) {
     setMoreOpen(false);
   }
 
-  function sendServiceReportNow(opts?: {
-    notes?: string;
-    includeBefore?: boolean;
-  }) {
+  function sendServiceReportNow() {
     if (!job || !supportsServiceReport) return;
-    const notes = (opts?.notes ?? job.customerReportNotes ?? "").trim();
+    const notes = (job.customerReportNotes || "").trim();
     if (!notes) {
       flash("Add customer notes before sending the service report");
       return;
@@ -404,8 +399,6 @@ export function JobDetail({ jobId }: Props) {
         job,
         customer: customer ?? null,
         channel: "email",
-        reportNotes: notes,
-        includeBeforePhotos: opts?.includeBefore ?? includeBeforePhotos,
       }).then((result) => {
         flash(result.message);
       });
@@ -480,16 +473,16 @@ export function JobDetail({ jobId }: Props) {
 
     let reportMessage = "";
     if (shouldEmailReport) {
+      // completeVisit already wrote notes into workspace state; server send
+      // flushes that row then loads notes/email/shop from the DB.
       const sendResult = await deliverServiceReportSend({
-        job: {
+        job: getScheduleSnapshot().jobs.find((item) => item.id === job.id) || {
           ...job,
           status: "done",
           customerReportNotes: reportNotes,
         },
         customer: customer ?? null,
         channel: "email",
-        reportNotes,
-        includeBeforePhotos,
       });
       reportMessage = sendResult.message;
     } else if (
@@ -1809,8 +1802,7 @@ export function JobDetail({ jobId }: Props) {
             <div className="visit-report-preview">
               <p className="section-kicker">What {firstName} will see</p>
               <p className="field-hint">
-                After photos are shared with the customer. Optionally include
-                before photos when you email the report.
+                After photos are shared with the customer on the portal report.
               </p>
               <div className="visit-report-card">
                 <strong>Your service today</strong>
@@ -1834,13 +1826,6 @@ export function JobDetail({ jobId }: Props) {
                 ) : (
                   <p className="field-hint">No after photos yet.</p>
                 )}
-                {includeBeforePhotos &&
-                (job.beforePhotos || []).length > 0 ? (
-                  <p className="field-hint">
-                    + {(job.beforePhotos || []).length} before photo
-                    {(job.beforePhotos || []).length === 1 ? "" : "s"}
-                  </p>
-                ) : null}
               </div>
             </div>
 
@@ -1860,24 +1845,6 @@ export function JobDetail({ jobId }: Props) {
                     ) : (
                       <small> — add a customer email first</small>
                     )}
-                  </span>
-                </label>
-                <label className="visit-check-row">
-                  <input
-                    type="checkbox"
-                    checked={includeBeforePhotos}
-                    disabled={(job.beforePhotos || []).length === 0}
-                    onChange={(event) =>
-                      setIncludeBeforePhotos(event.target.checked)
-                    }
-                  />
-                  <span>
-                    Include before photos
-                    <small>
-                      {(job.beforePhotos || []).length
-                        ? ` ${(job.beforePhotos || []).length} on this visit`
-                        : " — none on this visit"}
-                    </small>
                   </span>
                 </label>
               </div>

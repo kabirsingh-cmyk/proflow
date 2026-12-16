@@ -1289,6 +1289,15 @@ async function persistJobRow(job: Job, orgId: string) {
   if (insertError) throw insertError;
 }
 
+/**
+ * Await a single job write so a follow-up server action (e.g. service-report
+ * send) reads the notes/photos that just landed in local state.
+ */
+export async function workspacePersistJobNow(job: Job) {
+  if (!state.orgId) return;
+  await persistJobRow(job, state.orgId);
+}
+
 export function workspaceUpsertJob(job: Job) {
   const jobs = [...state.jobs];
   const index = jobs.findIndex((item) => item.id === job.id);
