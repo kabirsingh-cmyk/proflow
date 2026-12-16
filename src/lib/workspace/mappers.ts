@@ -16,6 +16,8 @@ import {
   parseTargetMarginBps,
 } from "@/lib/settings";
 import { normalizePartsMarkupTiers } from "@/lib/parts-markup";
+import { normalizeQuoteFeePackLines } from "@/lib/quote-fee-pack";
+
 import type { Crew, TeamMember } from "@/lib/team";
 
 type Row = Record<string, unknown>;
@@ -816,6 +818,7 @@ export function settingsFromJson(raw: unknown): WorkspaceSettings {
         : DEFAULT_SETTINGS.partsMarkupEnabled,
     partsMarkupTiers: normalizePartsMarkupTiers(partial.partsMarkupTiers),
     targetMarginBps: parseTargetMarginBps(partial.targetMarginBps),
+    quoteFeePackLines: normalizeQuoteFeePackLines(partial.quoteFeePackLines),
     quoteFollowupAutomations: normalizeFollowUpAutomations(
       partial.quoteFollowupAutomations,
       "quote",

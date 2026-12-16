@@ -25,7 +25,12 @@ import {
   type Job,
 } from "@/lib/schedule";
 import { getSettingsSnapshot } from "@/lib/settings";
+import {
+  pricedQuoteFeePackLines,
+  type QuoteFeePackLine,
+} from "@/lib/quote-fee-pack";
 import type { JobBillingType } from "@/lib/price-book";
+
 
 import {
   getWorkspaceState,
@@ -173,6 +178,26 @@ export function emptyService(partial?: Partial<QuoteService>): QuoteService {
     tier: null,
     ...partial,
   };
+}
+
+/**
+ * Snapshot org fee pack lines onto a quote as normal editable services.
+ * Skips $0-rate lines so a starter pack with blank rates cannot land on a customer quote.
+ */
+export function quoteServicesFromFeePack(
+  lines: QuoteFeePackLine[],
+): QuoteService[] {
+  return pricedQuoteFeePackLines(lines).map((line) =>
+    emptyService({
+      id: createServiceId(),
+      name: line.name,
+      description: line.description,
+      quantity: line.quantity,
+      unitCents: line.unitCents,
+      itemType: line.itemType,
+      priceBookItemId: line.priceBookItemId,
+    }),
+  );
 }
 
 export function parseQuoteTier(raw: unknown): QuoteTier | null {
