@@ -1,0 +1,298 @@
+import { NextResponse } from "next/server";
+import { displayName, type Customer } from "@/lib/customers";
+import { mockNotifyProvider } from "@/lib/notify/providers/mock";
+import { renderServiceReportEmail } from "@/lib/notify/email-fields";
+import { parseMembershipRole } from "@/lib/permissions";
+import { isResendKeyPresent } from "@/lib/resend/env";
+import { sendResendEmail } from "@/lib/resend/send";
+import { createClient } from "@/lib/supabase/server";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import {
+  customerFromRows,
+  jobFromRow,
+  settingsFromJson,
+} from "@/lib/workspace/mappers";
+import type { Job } from "@/lib/schedule";
+
+type Row = Record<string, unknown>;
+
+export type ServiceReportSendResponse = {
+  ok: boolean;
+  deferred: boolean;
+  message: string;
+  reason?: string;
+  /** What went out, for the browser's notify log. */
+  sent?: {
+    provider: "resend" | "mock";
+    externalId?: string;
+    to: string;
+    subject: string;
+    body: string;
+    customerId: string | null;
+    afterPhotoCount: number;
+  };
+};
+
+function reply(
+  status: number,
+  body: Omit<ServiceReportSendResponse, "deferred"> &
+    Partial<Pick<ServiceReportSendResponse, "deferred">>,
+) {
+  return NextResponse.json(
+    { deferred: false, ...body } satisfies ServiceReportSendResponse,
+    { status },
+  );
+}
+
+function portalJobUrl(origin: string, jobId: string): string {
+  const next = `/portal/jobs/${encodeURIComponent(jobId)}`;
+  return `${origin.replace(/\/$/, "")}/login?next=${encodeURIComponent(next)}`;
+}
+
+/**
+ * Email a completed job's service report to its customer.
+ *
+ * Everything sensitive comes from the database via the caller's Supabase
+ * client (RLS): job notes, after-photo count, customer email, shop name,
+ * portal link. Request body may only choose channel; `to` / notes / URLs
+ * from the client are ignored.
+ */
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  if (!isSupabaseConfigured()) {
+    return reply(503, {
+      ok: false,
+      reason: "supabase_not_configured",
+      message: "Sign in to a workspace to send service reports",
+    });
+  }
+
+  const { id } = await context.params;
+  let channel: "email" | "sms" = "email";
+  try {
+    const body = (await request.json()) as { channel?: unknown };
+    if (body.channel === "sms") channel = "sms";
+    else if (body.channel !== undefined && body.channel !== "email") {
+      return reply(400, {
+        ok: false,
+        reason: "bad_channel",
+        message: "Unknown channel",
+      });
+    }
+  } catch {
+    // No body → email.
+  }
+
+  const sb = await createClient();
+  const { data: userData } = await sb.auth.getUser();
+  const user = userData?.user;
+  if (!user) {
+    return reply(401, {
+      ok: false,
+      reason: "not_signed_in",
+      message: "Sign in to send service reports",
+    });
+  }
+
+  // RLS limits this to jobs in the user's own orgs / assignments.
+  const { data: jobRow, error: jobError } = await sb
+    .from("jobs")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+  if (jobError) {
+    return reply(500, { ok: false, reason: "db_error", message: jobError.message });
+  }
+  if (!jobRow) {
+    return reply(404, { ok: false, reason: "not_found", message: "Job not found" });
+  }
+
+  const orgId = String((jobRow as Row).organization_id);
+  const { data: memberRows } = await sb
+    .from("organization_members")
+    .select("role")
+    .eq("user_id", user.id)
+    .eq("organization_id", orgId);
+  const roles = (memberRows ?? [])
+    .map((row) => parseMembershipRole((row as Row).role))
+    .filter((role): role is NonNullable<typeof role> => role !== null);
+  if (roles.length === 0) {
+    return reply(403, {
+      ok: false,
+      reason: "forbidden",
+      message: "No workspace membership for this job",
+    });
+  }
+
+  const job: Job = jobFromRow(jobRow as Row);
+  if (job.kind !== "job") {
+    return reply(400, {
+      ok: false,
+      reason: "unsupported_kind",
+      message: "Assessments and stops don't get a service report",
+    });
+  }
+
+  const reportNotes = (job.customerReportNotes || "").trim();
+  if (!reportNotes) {
+    return reply(400, {
+      ok: false,
+      reason: "missing_notes",
+      message: "Add customer notes before sending the service report",
+    });
+  }
+
+  const { data: orgRow } = await sb
+    .from("organizations")
+    .select("name,settings")
+    .eq("id", orgId)
+    .maybeSingle();
+  const settings = settingsFromJson((orgRow as Row | null)?.settings);
+  const shop =
+    settings.businessName?.trim() ||
+    String((orgRow as Row | null)?.name ?? "").trim() ||
+    "your service team";
+
+  if (channel === "email" && !settings.proflowSendsCustomerMessages) {
+    return reply(409, {
+      ok: false,
+      reason: "proflow_messages_off",
+      message: "Turn on customer messages in Business settings to send",
+    });
+  }
+
+  let customer: Customer | null = null;
+  if (job.customerId) {
+    const { data: customerRow } = await sb
+      .from("customers")
+      .select("*")
+      .eq("id", job.customerId)
+      .eq("organization_id", orgId)
+      .maybeSingle();
+    if (customerRow) {
+      customer = customerFromRows(customerRow as Row, [], []);
+    }
+  }
+
+  const to =
+    channel === "sms"
+      ? customer?.phone?.trim() || ""
+      : customer?.email?.trim() || "";
+  if (!to) {
+    return reply(400, {
+      ok: false,
+      reason: "missing_recipient",
+      message:
+        channel === "sms"
+          ? "Add a phone on the customer before SMS stub"
+          : "Add an email on the customer before sending",
+    });
+  }
+
+  if (channel === "sms") {
+    return reply(200, {
+      ok: true,
+      deferred: true,
+      message: `SMS stub → ${to} (Twilio parked)`,
+      sent: {
+        provider: "mock",
+        to,
+        subject: "",
+        body: "",
+        customerId: job.customerId || null,
+        afterPhotoCount: (job.afterPhotos || []).length,
+      },
+    });
+  }
+
+  const afterPhotoCount = (job.afterPhotos || []).length;
+  const portalUrl = portalJobUrl(new URL(request.url).origin, job.id);
+  const rendered = renderServiceReportEmail({
+    customerFirstName: customer?.firstName?.trim() || undefined,
+    businessName: shop,
+    service: (job.service || job.title || "your visit").trim(),
+    reportNotes,
+    date: job.date?.trim() || undefined,
+    afterPhotoCount,
+    portalUrl,
+  });
+
+  if (isResendKeyPresent()) {
+    const result = await sendResendEmail({
+      to,
+      subject: rendered.subject,
+      text: rendered.body,
+      fromDisplayName: shop,
+      tags: [
+        { name: "kind", value: "service_report" },
+        { name: "channel", value: "email" },
+      ],
+    });
+    if (!result.ok) {
+      return reply(result.reason === "missing_from_email" ? 503 : 502, {
+        ok: false,
+        reason: result.reason || "provider_error",
+        message:
+          result.reason === "missing_from_email"
+            ? "Resend key is set but RESEND_FROM_EMAIL is missing"
+            : result.error || "Could not send service report email",
+      });
+    }
+    const photoBit =
+      afterPhotoCount > 0
+        ? ` · ${afterPhotoCount} after photo${afterPhotoCount === 1 ? "" : "s"}`
+        : "";
+    return reply(200, {
+      ok: true,
+      deferred: false,
+      message: `Service report emailed via Resend → ${to}${photoBit}`,
+      sent: {
+        provider: "resend",
+        externalId: result.id,
+        to,
+        subject: rendered.subject,
+        body: rendered.body,
+        customerId: job.customerId || null,
+        afterPhotoCount,
+      },
+    });
+  }
+
+  const mockResult = await mockNotifyProvider.send({
+    kind: "service_report",
+    channel: "email",
+    to,
+    subject: rendered.subject,
+    body: rendered.body,
+    entityId: job.id,
+    customerId: job.customerId || null,
+    dedupeKey: `service_report:${job.id}:${Date.now().toString(36)}`,
+    meta: {
+      businessName: shop,
+      shopDisplayName: shop,
+      customerName: customer ? displayName(customer) : undefined,
+      afterPhotoCount,
+    },
+  });
+
+  const photoBit =
+    afterPhotoCount > 0
+      ? ` · ${afterPhotoCount} after photo${afterPhotoCount === 1 ? "" : "s"}`
+      : "";
+  return reply(200, {
+    ok: true,
+    deferred: false,
+    message: `Service report emailed via demo mock (no Resend key) → ${to}${photoBit}`,
+    sent: {
+      provider: "mock",
+      externalId: mockResult.externalId,
+      to,
+      subject: rendered.subject,
+      body: rendered.body,
+      customerId: job.customerId || null,
+      afterPhotoCount,
+    },
+  });
+}

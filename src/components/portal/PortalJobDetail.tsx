@@ -35,6 +35,10 @@ export function PortalJobDetail() {
   }
 
   const site = portal.customer?.sites.find((item) => item.id === job.siteId);
+  const reportNotes = job.customerReportNotes?.trim() || "";
+  const afterPhotos = job.afterPhotos || [];
+  const isDone = job.status === "done";
+  const showReport = isDone && (reportNotes || afterPhotos.length > 0);
 
   return (
     <div className="portal-detail">
@@ -54,12 +58,36 @@ export function PortalJobDetail() {
           {site ? ` · ${siteAddress(site)}` : job.address ? ` · ${job.address}` : ""}
         </p>
         {job.service ? <p>{job.service}</p> : null}
-        {job.visitNotes ? (
-          <div className="portal-notes">
-            <h3>Service notes</h3>
-            <p>{job.visitNotes}</p>
+
+        {showReport ? (
+          <div className="portal-notes portal-service-report">
+            <h3>Service report</h3>
+            {reportNotes ? (
+              <p className="pre-wrap">{reportNotes}</p>
+            ) : (
+              <p className="field-hint">Photos from your visit.</p>
+            )}
+            {afterPhotos.length > 0 ? (
+              <ul className="portal-report-photos">
+                {afterPhotos.map((photo) => (
+                  <li key={photo.id}>
+                    {photo.url ? (
+                      <a href={photo.url} target="_blank" rel="noreferrer">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={photo.url} alt={photo.label} />
+                      </a>
+                    ) : (
+                      <span className="portal-report-photo-label">
+                        {photo.label}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </div>
         ) : null}
+
         <div className="portal-actions">
           {job.invoiceId ? (
             <Link

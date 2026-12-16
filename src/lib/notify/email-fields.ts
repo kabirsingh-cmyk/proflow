@@ -251,6 +251,17 @@ export type TimesheetNudgeFields = {
   hours: number;
 };
 
+export type ServiceReportFields = {
+  customerFirstName?: string;
+  businessName?: string;
+  service: string;
+  reportNotes: string;
+  /** Prefer ISO YYYY-MM-DD; rendered via formatInvoiceDate. */
+  date?: string;
+  afterPhotoCount?: number;
+  portalUrl?: string;
+};
+
 export type NotifyTemplateFields =
   | PortalInviteFields
   | TeamInviteFields
@@ -261,7 +272,8 @@ export type NotifyTemplateFields =
   | InvoiceFollowupFields
   | QuoteSentFields
   | QuoteFollowupFields
-  | TimesheetNudgeFields;
+  | TimesheetNudgeFields
+  | ServiceReportFields;
 
 export function renderPortalInviteEmail(
   fields: PortalInviteFields,
@@ -545,6 +557,50 @@ function renderTimesheetNudgeEmail(fields: TimesheetNudgeFields): RenderedEmail 
       "",
       `— ${who} office`,
     ].join("\n"),
+  };
+}
+
+export function renderServiceReportEmail(
+  fields: ServiceReportFields,
+): RenderedEmail {
+  const who = shopName(fields.businessName);
+  const first = fields.customerFirstName?.trim() || "there";
+  const service = fields.service.trim() || "your visit";
+  const whenRaw = fields.date?.trim();
+  const when = whenRaw
+    ? /^\d{4}-\d{2}-\d{2}$/.test(whenRaw)
+      ? formatInvoiceDate(whenRaw)
+      : whenRaw
+    : undefined;
+  const notes = fields.reportNotes.trim();
+  const afterCount = Math.max(0, Math.round(fields.afterPhotoCount ?? 0));
+  const portalUrl = fields.portalUrl?.trim();
+  const photoLine =
+    afterCount > 0
+      ? `After photos (${afterCount}) are ready for you in the customer portal.`
+      : null;
+  return {
+    subject: `Your service report from ${who}`,
+    body: [
+      `Hi ${first},`,
+      "",
+      when
+        ? `Here's your service report from ${who} for ${service} on ${when}.`
+        : `Here's your service report from ${who} for ${service}.`,
+      notes ? "" : null,
+      notes || null,
+      photoLine ? "" : null,
+      photoLine,
+      "",
+      portalUrl
+        ? "View the full report and photos in your customer portal:"
+        : "Reply to this email or call us if you have questions.",
+      portalUrl || null,
+      "",
+      `— ${who}`,
+    ]
+      .filter((line) => line !== null)
+      .join("\n"),
   };
 }
 
@@ -836,6 +892,36 @@ function parseTimesheetNudge(
   };
 }
 
+function parseServiceReport(
+  raw: Record<string, unknown>,
+): ServiceReportFields | { error: string } {
+  const service = asRequiredString(raw.service, MAX.service, "service");
+  if (isError(service)) return service;
+  const reportNotes = asRequiredString(raw.reportNotes, MAX.message, "reportNotes");
+  if (isError(reportNotes)) return reportNotes;
+  const portalUrl = asOptionalUrl(raw.portalUrl, "portalUrl");
+  if (isError(portalUrl)) return portalUrl;
+  let afterPhotoCount: number | undefined;
+  if (raw.afterPhotoCount !== undefined && raw.afterPhotoCount !== null) {
+    const n = asFiniteNumber(raw.afterPhotoCount, "afterPhotoCount", {
+      min: 0,
+      max: 200,
+      integer: true,
+    });
+    if (isError(n)) return n;
+    afterPhotoCount = n;
+  }
+  return {
+    service,
+    reportNotes,
+    date: asOptionalString(raw.date, MAX.date),
+    afterPhotoCount,
+    portalUrl,
+    customerFirstName: asOptionalString(raw.customerFirstName, MAX.name),
+    businessName: asOptionalString(raw.businessName, MAX.business),
+  };
+}
+
 /**
  * Validate allowlisted fields for a kind and render the fixed template.
  * Callers must not send free-form subject/body to the email API.
@@ -900,6 +986,11 @@ export function parseAndRenderNotifyEmail(input: {
       const fields = parseTimesheetNudge(raw);
       if (isError(fields)) return fields;
       return renderTimesheetNudgeEmail(fields);
+    }
+    case "service_report": {
+      const fields = parseServiceReport(raw);
+      if (isError(fields)) return fields;
+      return renderServiceReportEmail(fields);
     }
     default:
       return { error: "Invalid notify kind" };

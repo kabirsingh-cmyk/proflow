@@ -281,6 +281,57 @@ export function renderQuoteSent(
   };
 }
 
+/** Field close-out — customer-facing service report (email). */
+export function renderServiceReport(
+  job: Job,
+  customer: Customer | null,
+  opts?: {
+    portalUrl?: string | null;
+    reportNotes?: string | null;
+    businessName?: string | null;
+    date?: string | null;
+  },
+): RenderedTemplate {
+  const who = opts?.businessName?.trim() || businessName();
+  const service = (job.service || job.title || "your visit").trim();
+  const notes = (opts?.reportNotes ?? job.customerReportNotes ?? "").trim();
+  const afterCount = (job.afterPhotos || []).length;
+  const portalUrl = opts?.portalUrl?.trim();
+  const whenRaw = (opts?.date ?? job.date)?.trim();
+  const when = whenRaw
+    ? /^\d{4}-\d{2}-\d{2}$/.test(whenRaw)
+      ? formatInvoiceDate(whenRaw)
+      : whenRaw
+    : undefined;
+  const photoLine =
+    afterCount > 0
+      ? `After photos (${afterCount}) are ready for you in the customer portal.`
+      : null;
+  return {
+    subject: `Your service report from ${who}`,
+    body: [
+      `Hi ${customerFirst(customer)},`,
+      "",
+      when
+        ? `Here's your service report from ${who} for ${service} on ${when}.`
+        : `Here's your service report from ${who} for ${service}.`,
+      notes ? "" : null,
+      notes || null,
+      photoLine ? "" : null,
+      photoLine,
+      "",
+      portalUrl
+        ? "View the full report and photos in your customer portal:"
+        : "Reply to this email or call us if you have questions.",
+      portalUrl || null,
+      "",
+      `— ${who}`,
+    ]
+      .filter((line) => line !== null)
+      .join("\n"),
+  };
+}
+
 /** Backoffice-confirmed follow-up on a sent quote with no reply (email). */
 export function renderQuoteFollowup(
   quote: Quote,

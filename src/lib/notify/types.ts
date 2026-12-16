@@ -10,7 +10,8 @@ export type NotifyEventKind =
   | "invoice_followup"
   | "quote_followup"
   | "quote_sent"
-  | "timesheet_nudge";
+  | "timesheet_nudge"
+  | "service_report";
 
 export type NotifyChannel = "email" | "sms";
 
@@ -89,6 +90,7 @@ export const NOTIFY_EVENT_LABELS: Record<NotifyEventKind, string> = {
   quote_followup: "Quote follow-up",
   quote_sent: "Quote sent",
   timesheet_nudge: "Timesheet nudge (tech)",
+  service_report: "Service report",
 };
 
 export const DEFAULT_NOTIFY_TOGGLES: NotifyEventToggles = {
