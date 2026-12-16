@@ -17,9 +17,14 @@ import {
   normalizePartsMarkupTiers,
   type PartsMarkupTier,
 } from "@/lib/parts-markup";
+import {
+  normalizeQuoteFeePackLines,
+  type QuoteFeePackLine,
+} from "@/lib/quote-fee-pack";
 
 export type { PartsMarkupTier } from "@/lib/parts-markup";
 export type { FollowUpAutomation } from "@/lib/automations";
+export type { QuoteFeePackLine } from "@/lib/quote-fee-pack";
 export {
   DEFAULT_PARTS_MARKUP_TIERS,
   createPartsMarkupTierId,
@@ -28,6 +33,12 @@ export {
   sellFromPartsMarkup,
   tierForCost,
 } from "@/lib/parts-markup";
+export {
+  STARTER_QUOTE_FEE_PACK_LINES,
+  createQuoteFeePackLineId,
+  emptyQuoteFeePackLine,
+  normalizeQuoteFeePackLines,
+} from "@/lib/quote-fee-pack";
 
 export type MapsApp = "google" | "apple";
 export type PaymentTerms = "upon_receipt" | "net_7" | "net_15" | "net_30" | "custom";
@@ -107,6 +118,13 @@ export type WorkspaceSettings = {
 
   // Quote terms
   quoteTerms: string;
+
+  /**
+   * Org fee pack — reusable quote lines (Labor / Travel / Fuel / Processing).
+   * Not stamped onto new quotes; one-click add from the quote draft.
+   */
+  quoteFeePackLines: QuoteFeePackLine[];
+
 
   // Scheduling
   timezone: string;
@@ -247,7 +265,10 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
   quoteTerms:
     "This quote is valid for 30 days. Work begins after written acceptance. Customer is responsible for rooftop/mechanical-room access, badges, and any required permits unless otherwise noted.",
 
+  quoteFeePackLines: [],
+
   timezone: "America/Los_Angeles",
+
   overdueAt: "21:00",
   driveTimeBuffer: "25",
   autoOptimizeRoutes: false,
@@ -337,6 +358,7 @@ function parseSettings(raw: string | null): WorkspaceSettings {
           : DEFAULT_SETTINGS.partsMarkupEnabled,
       partsMarkupTiers: normalizePartsMarkupTiers(parsed.partsMarkupTiers),
       targetMarginBps: parseTargetMarginBps(parsed.targetMarginBps),
+      quoteFeePackLines: normalizeQuoteFeePackLines(parsed.quoteFeePackLines),
       quoteFollowupAutomations: normalizeFollowUpAutomations(
         parsed.quoteFollowupAutomations,
         "quote",

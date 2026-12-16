@@ -14141,6 +14141,35 @@ a.god-stat:hover {
   }
 }
 
+/* Quote fee pack (Business settings) */
+.quote-fee-pack-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+.quote-fee-pack-head,
+.quote-fee-pack-row {
+  display: grid;
+  grid-template-columns: 1.4fr 0.8fr 0.55fr 0.7fr auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+.quote-fee-pack-head {
+  font-size: 0.75rem;
+  opacity: 0.7;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+@media (max-width: 640px) {
+  .quote-fee-pack-head {
+    display: none;
+  }
+  .quote-fee-pack-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 /* Invoice save conflict / failure notice (AppShell). */
 .save-notice {
   display: flex;

@@ -29,10 +29,14 @@ import {
   TIMEZONE_OPTIONS,
   createLicenseId,
   DEFAULT_PARTS_MARKUP_TIERS,
+  STARTER_QUOTE_FEE_PACK_LINES,
   createPartsMarkupTierId,
+  createQuoteFeePackLineId,
+  emptyQuoteFeePackLine,
   formatTierBand,
   initialsFromName,
   normalizePartsMarkupTiers,
+  normalizeQuoteFeePackLines,
   normalizeWebsite,
   readImageAsDataUrl,
   saveSettings,
@@ -40,6 +44,7 @@ import {
   type OverdueAt,
   type PartsMarkupTier,
   type PaymentTerms,
+  type QuoteFeePackLine,
   type TipMode,
   type WorkspaceSettings,
 } from "@/lib/settings";
@@ -314,6 +319,185 @@ function PartsMarkupCard({
       <p className="field-hint">
         Markup is on cost (5% on a $100 cost → $105 sell). Saving does not
         rewrite existing catalog prices — only new suggestions.
+      </p>
+    </SectionCard>
+  );
+}
+
+function QuoteFeePackCard({
+  settings,
+  flash,
+}: {
+  settings: WorkspaceSettings;
+  flash: (message: string) => void;
+}) {
+  const [lines, setLines] = useState<QuoteFeePackLine[]>(() =>
+    normalizeQuoteFeePackLines(settings.quoteFeePackLines),
+  );
+
+  useEffect(() => {
+    setLines(normalizeQuoteFeePackLines(settings.quoteFeePackLines));
+  }, [settings.quoteFeePackLines, settings.updatedAt]);
+
+  function updateLines(next: QuoteFeePackLine[]) {
+    setLines(next);
+  }
+
+  function save() {
+    const missingName = lines.some((line) => !line.name.trim());
+    if (missingName) {
+      flash("Each fee pack line needs a name");
+      return;
+    }
+    const normalized = normalizeQuoteFeePackLines(lines);
+    saveSettings({ quoteFeePackLines: normalized });
+    setLines(normalized);
+    flash(
+      normalized.length
+        ? `Fee pack saved (${normalized.length} line${normalized.length === 1 ? "" : "s"})`
+        : "Fee pack cleared",
+    );
+  }
+
+  return (
+    <SectionCard
+      id="quote-fee-pack"
+      title="Quote fee pack"
+      description="Reusable lines (Labor, Travel, Fuel, Processing) you can add in one click on a quote draft. Not attached automatically to new quotes."
+      actions={
+        <button type="button" className="btn btn-primary" onClick={save}>
+          Save
+        </button>
+      }
+    >
+      <div className="quote-fee-pack-lines">
+        <div className="quote-fee-pack-head">
+          <span>Name</span>
+          <span>Type</span>
+          <span>Qty</span>
+          <span>Rate</span>
+          <span />
+        </div>
+        {lines.length === 0 ? (
+          <p className="field-hint">
+            No fee pack yet. Load starter fees or add a line, set rates, then
+            Save. On a draft quote, use &ldquo;Add fee pack.&rdquo;
+          </p>
+        ) : (
+          lines.map((line, index) => (
+            <div key={line.id} className="quote-fee-pack-row">
+              <input
+                className="field-control"
+                aria-label={`Fee pack line ${index + 1} name`}
+                placeholder="e.g. Travel Charge"
+                value={line.name}
+                onChange={(e) => {
+                  updateLines(
+                    lines.map((row) =>
+                      row.id === line.id
+                        ? { ...row, name: e.target.value }
+                        : row,
+                    ),
+                  );
+                }}
+              />
+              <select
+                className="field-control"
+                aria-label={`Fee pack line ${index + 1} type`}
+                value={line.itemType}
+                onChange={(e) => {
+                  const itemType = e.target.value as QuoteFeePackLine["itemType"];
+                  updateLines(
+                    lines.map((row) =>
+                      row.id === line.id ? { ...row, itemType } : row,
+                    ),
+                  );
+                }}
+              >
+                <option value="labor">Labor</option>
+                <option value="material">Material</option>
+                <option value="other">Other</option>
+              </select>
+              <input
+                className="field-control"
+                inputMode="decimal"
+                aria-label={`Fee pack line ${index + 1} quantity`}
+                value={String(line.quantity)}
+                onChange={(e) => {
+                  const n = Number(e.target.value);
+                  if (!Number.isFinite(n) || n <= 0) return;
+                  updateLines(
+                    lines.map((row) =>
+                      row.id === line.id
+                        ? {
+                            ...row,
+                            quantity: Math.round(n * 100) / 100,
+                          }
+                        : row,
+                    ),
+                  );
+                }}
+              />
+              <input
+                className="field-control"
+                inputMode="decimal"
+                aria-label={`Fee pack line ${index + 1} rate`}
+                value={centsInputValue(line.unitCents)}
+                onChange={(e) => {
+                  const cents = parseDollarsToCents(e.target.value);
+                  if (cents == null) return;
+                  updateLines(
+                    lines.map((row) =>
+                      row.id === line.id ? { ...row, unitCents: cents } : row,
+                    ),
+                  );
+                }}
+              />
+              <button
+                type="button"
+                className="btn btn-ghost btn-tiny"
+                onClick={() =>
+                  updateLines(lines.filter((row) => row.id !== line.id))
+                }
+              >
+                Remove
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+      <div className="choice-row" style={{ marginTop: "0.75rem" }}>
+        <button
+          type="button"
+          className="btn btn-ghost btn-tiny"
+          onClick={() =>
+            updateLines([
+              ...lines,
+              emptyQuoteFeePackLine({
+                id: createQuoteFeePackLineId(),
+                name: "",
+                itemType: "other",
+              }),
+            ])
+          }
+        >
+          Add line
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost btn-tiny"
+          onClick={() =>
+            updateLines(
+              STARTER_QUOTE_FEE_PACK_LINES.map((line) => ({ ...line })),
+            )
+          }
+        >
+          Load starter fees
+        </button>
+      </div>
+      <p className="field-hint">
+        Starter fees are blank rates you fill in. Saving does not change
+        existing quotes — only the pack available for one-click add.
       </p>
     </SectionCard>
   );
@@ -1009,6 +1193,8 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
           professional review your terms before you rely on them.
         </p>
       </SectionCard>
+
+      <QuoteFeePackCard settings={settings} flash={flash} />
 
       <SectionCard
         id="scheduling"

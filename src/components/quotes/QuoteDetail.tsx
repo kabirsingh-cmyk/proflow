@@ -48,6 +48,7 @@ import {
   quoteBaseTier,
   quoteHasTiers,
   quoteOptionalServices,
+  quoteServicesFromFeePack,
   quoteSubtotalCents,
   quoteTaxCents,
   quoteTierTotalCents,
@@ -202,7 +203,10 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
   const sendActivity = current.activity.filter((entry) =>
     /sent by|email stub|sms stub|emailed/i.test(entry.label),
   );
-  const messagesOn = getSettingsSnapshot().proflowSendsCustomerMessages !== false;
+  const settings = getSettingsSnapshot();
+  const messagesOn = settings.proflowSendsCustomerMessages !== false;
+  const feePackLines = settings.quoteFeePackLines ?? [];
+  const feePackReady = feePackLines.length > 0;
 
   function flash(message: string) {
     if (toastTimerRef.current != null) {
@@ -328,6 +332,23 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
         `Added “${item.name}” from price book`,
       ),
       `Added ${item.name}`,
+    );
+  }
+
+  function addFeePack() {
+    const pack = quoteServicesFromFeePack(
+      getSettingsSnapshot().quoteFeePackLines ?? [],
+    );
+    if (!pack.length) {
+      flash("Configure a fee pack in Business settings first");
+      return;
+    }
+    save(
+      appendActivity(
+        { ...current, services: [...current.services, ...pack] },
+        `Added fee pack (${pack.length} line${pack.length === 1 ? "" : "s"})`,
+      ),
+      `Added fee pack (${pack.length})`,
     );
   }
 
@@ -788,6 +809,19 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
                 <button
                   type="button"
                   className="text-link"
+                  disabled={!feePackReady}
+                  title={
+                    feePackReady
+                      ? "Add your org fee pack lines"
+                      : "Set up a fee pack in Business settings"
+                  }
+                  onClick={addFeePack}
+                >
+                  + Fee pack
+                </button>
+                <button
+                  type="button"
+                  className="text-link"
                   onClick={() => setBookOpen(true)}
                 >
                   + From price book
@@ -802,14 +836,31 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
           {current.services.length === 0 ? (
             <div className="empty-inline quote-empty-lines">
               <p className="field-hint">
-                Pull fixed rates from the price book, or add a custom line —
-                denser than ProBase empty services.
+                Pull fixed rates from the price book, add your fee pack in one
+                click, or add a custom line.
+                {!feePackReady ? (
+                  <>
+                    {" "}
+                    <Link href="/profile#quote-fee-pack" className="text-link">
+                      Configure fee pack
+                    </Link>
+                  </>
+                ) : null}
               </p>
               {!locked ? (
                 <div className="panel-actions">
+                  {feePackReady ? (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={addFeePack}
+                    >
+                      Add fee pack
+                    </button>
+                  ) : null}
                   <button
                     type="button"
-                    className="btn btn-primary"
+                    className={feePackReady ? "btn btn-ghost" : "btn btn-primary"}
                     onClick={() => setBookOpen(true)}
                   >
                     Add from price book

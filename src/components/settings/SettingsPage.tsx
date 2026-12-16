@@ -50,6 +50,7 @@ function parseTab(hash: string): TabId {
   if (
     value === "parts-markup" ||
     value === "quote-terms" ||
+    value === "quote-fee-pack" ||
     value === "materials" ||
     value === "scheduling" ||
     value === "bulk-data" ||
