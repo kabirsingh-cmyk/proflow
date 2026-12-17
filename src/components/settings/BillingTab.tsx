@@ -9,19 +9,26 @@ type PlanCard = {
   id: string;
   name: string;
   monthlyUsd: number;
+  annualUsd: number;
   includedUsers: number;
   summary: string;
-  priceConfigured: boolean;
+  monthlyConfigured: boolean;
+  annualConfigured: boolean;
 };
 
 type BillingStatus = {
   status: string;
   plan: string | null;
+  interval: "monthly" | "annual" | null;
+  userCount: number;
   cancelAtPeriodEnd: boolean;
   currentPeriodEnd: string | null;
+  trialEndsAt: string | null;
   hasCustomer: boolean;
+  extraUserMonthlyUsd: number;
+  extraUserAnnualUsd: number;
   plans: PlanCard[];
-  missingEnv: string[];
+  missingLookupKeys: string[];
   stripeConfigured: boolean;
   error?: string;
 };
@@ -29,6 +36,10 @@ type BillingStatus = {
 function orgHeaders(): Record<string, string> {
   const orgId = getWorkspaceState().orgId;
   return orgId ? { [STRIPE_ORG_HEADER]: orgId } : {};
+}
+
+function money(amount: number): string {
+  return amount.toLocaleString("en-US");
 }
 
 function statusLabel(status: string): string {
@@ -41,6 +52,8 @@ function statusLabel(status: string): string {
       return "Past due";
     case "canceled":
       return "Canceled";
+    case "expired":
+      return "Trial ended";
     case "unpaid":
       return "Unpaid";
     case "incomplete":
@@ -48,7 +61,7 @@ function statusLabel(status: string): string {
     case "paused":
       return "Paused";
     default:
-      return "Not subscribed";
+      return "Trial";
   }
 }
 
@@ -56,6 +69,7 @@ export function BillingTab() {
   const [billing, setBilling] = useState<BillingStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
   const [pending, startTransition] = useTransition();
 
   useEffect(() => {
@@ -75,7 +89,7 @@ export function BillingTab() {
       } else if (billingReturn === "cancel") {
         setToast("Checkout canceled. No subscription change was saved.");
       } else if (billingReturn === "required") {
-        setToast("This workspace needs an active subscription.");
+        setToast("This workspace is read-only until a plan is active.");
       }
       if (billingReturn) sessionStorage.removeItem("jobsflow-billing-return");
     }, 0);
@@ -89,6 +103,9 @@ export function BillingTab() {
           return;
         }
         setBilling(body);
+        if (body.interval === "annual" || body.interval === "monthly") {
+          setInterval(body.interval);
+        }
       })
       .catch(() => {
         if (!cancelled) setError("Could not load billing.");
@@ -106,7 +123,11 @@ export function BillingTab() {
       const response = await fetch("/api/billing/checkout", {
         method: "POST",
         headers: { "content-type": "application/json", ...orgHeaders() },
-        body: JSON.stringify({ plan: planId, orgId: getWorkspaceState().orgId }),
+        body: JSON.stringify({
+          plan: planId,
+          interval,
+          orgId: getWorkspaceState().orgId,
+        }),
       });
       const body = (await response.json()) as { ok?: boolean; url?: string; error?: string };
       if (!response.ok || !body.url) {
@@ -138,13 +159,19 @@ export function BillingTab() {
     billing?.status === "active" ||
     billing?.status === "trialing" ||
     billing?.status === "past_due";
+  const hasStripeSubscription = Boolean(billing?.hasCustomer && subscribed && billing.plan);
+
+  const extraUsd =
+    interval === "annual"
+      ? billing?.extraUserAnnualUsd ?? 348
+      : billing?.extraUserMonthlyUsd ?? 29;
 
   return (
     <div id="billing">
       {toast ? <Toast>{toast}</Toast> : null}
       <SectionCard
         title="Plan & billing"
-        description="Jobsflow subscription for this workspace. Billed monthly on the Jobsflow Stripe account, separate from customer card payments."
+        description="Jobsflow subscription for this workspace. Billed on the Jobsflow Stripe account, separate from customer card payments."
         actions={
           billing?.hasCustomer ? (
             <button
@@ -161,11 +188,17 @@ export function BillingTab() {
         {error ? <p className="field-hint">{error}</p> : null}
         {billing ? (
           <p>
+            Plan: <strong>{billing.plan ?? "Trial"}</strong>
+            {" · "}
             Status: <strong>{statusLabel(billing.status)}</strong>
-            {billing.plan ? ` · ${billing.plan}` : ""}
+            {billing.interval ? ` · ${billing.interval}` : ""}
+            {` · ${billing.userCount} user${billing.userCount === 1 ? "" : "s"}`}
             {billing.cancelAtPeriodEnd ? " · cancels at period end" : ""}
             {billing.currentPeriodEnd
               ? ` · renews ${new Date(billing.currentPeriodEnd).toLocaleDateString()}`
+              : ""}
+            {billing.status === "trialing" && billing.trialEndsAt
+              ? ` · trial ends ${new Date(billing.trialEndsAt).toLocaleDateString()}`
               : ""}
           </p>
         ) : (
@@ -174,41 +207,69 @@ export function BillingTab() {
         {billing && !billing.stripeConfigured ? (
           <p className="field-hint">Stripe is not configured in this environment.</p>
         ) : null}
-        {billing && billing.missingEnv.length > 0 ? (
+        {billing && billing.missingLookupKeys.length > 0 ? (
           <p className="field-hint">
-            Price IDs are not set yet: {billing.missingEnv.join(", ")}.
+            {billing.missingLookupKeys[0] === "Could not load Stripe prices"
+              ? "Could not load Stripe prices."
+              : `Stripe prices are missing lookup keys: ${billing.missingLookupKeys.join(", ")}.`}
           </p>
         ) : null}
         <p className="field-hint">
-          Month-to-month, flat per workspace, no trial. Prices match Jobber’s
-          no-commitment monthly list: Core $49, Connect $139, Grow $199, Plus $499.
+          14-day trial, no card required. Each plan includes 1 user. Extra users are $
+          {extraUsd}
+          {interval === "annual" ? "/yr" : "/mo"} and use the extra-user price that
+          matches the plan interval.
         </p>
+        <div className="integration-actions" style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+          <button
+            type="button"
+            className={interval === "monthly" ? "btn btn-primary" : "btn btn-ghost"}
+            onClick={() => setInterval("monthly")}
+          >
+            Monthly
+          </button>
+          <button
+            type="button"
+            className={interval === "annual" ? "btn btn-primary" : "btn btn-ghost"}
+            onClick={() => setInterval("annual")}
+          >
+            Annual
+          </button>
+        </div>
         <div>
           {(billing?.plans ?? []).map((plan) => {
-            const current = billing?.plan === plan.id && subscribed;
+            const current =
+              billing?.plan === plan.id &&
+              billing.interval === interval &&
+              subscribed &&
+              Boolean(billing.plan);
+            const priceConfigured =
+              interval === "annual" ? plan.annualConfigured : plan.monthlyConfigured;
+            const amount = interval === "annual" ? plan.annualUsd : plan.monthlyUsd;
             return (
               <article key={plan.id} className="panel settings-panel">
                 <div className="panel-head panel-head-spread">
                   <div>
                     <h3>{plan.name}</h3>
                     <p>
-                      ${plan.monthlyUsd}/mo · {plan.includedUsers} user
-                      {plan.includedUsers === 1 ? "" : "s"} included
+                      ${money(amount)}
+                      {interval === "annual" ? "/yr" : "/mo"} · {plan.includedUsers} user
+                      included
                     </p>
                     <p className="field-hint">{plan.summary}</p>
                   </div>
                   <button
                     type="button"
                     className="btn btn-primary"
-                    disabled={pending || current || !plan.priceConfigured}
+                    disabled={pending || current || !priceConfigured}
                     onClick={() =>
-                      subscribed ? manageBilling() : subscribe(plan.id)
+                      hasStripeSubscription ? manageBilling() : subscribe(plan.id)
                     }
                   >
                     {current
                       ? "Current plan"
-                      : subscribed
-                        ? "Upgrade"
+                      : hasStripeSubscription
+                        ? "Change plan"
                         : "Subscribe"}
                   </button>
                 </div>

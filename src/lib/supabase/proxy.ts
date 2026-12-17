@@ -2,8 +2,9 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import {
   isBillingGateExempt,
-  userHasBillingAccess,
+  userHasBillingWriteAccess,
 } from "@/lib/billing/gate";
+import { isBillingReadMethod } from "@/lib/billing/gate-paths";
 import { getSupabaseAnonKey, getSupabaseUrl } from "@/lib/supabase/env";
 
 const PUBLIC_PREFIXES = [
@@ -153,9 +154,15 @@ export async function updateSession(request: NextRequest) {
     return copySessionCookies(NextResponse.redirect(redirectUrl));
   }
 
-  // Server decides access from stored subscription status, not from the client.
-  if (userId && !isBillingGateExempt(pathname) && !isPublicPath(pathname)) {
-    const allowed = await userHasBillingAccess(supabase, userId);
+  // Server decides writes from stored subscription status, not from the client.
+  // Canceled or expired workspaces stay readable.
+  if (
+    userId &&
+    !isBillingReadMethod(request.method) &&
+    !isBillingGateExempt(pathname) &&
+    !isPublicPath(pathname)
+  ) {
+    const allowed = await userHasBillingWriteAccess(supabase, userId);
     if (!allowed) {
       if (pathname.startsWith("/api/")) {
         return copySessionCookies(
@@ -163,7 +170,7 @@ export async function updateSession(request: NextRequest) {
             {
               ok: false,
               code: "subscription_required",
-              error: "This workspace subscription is not active.",
+              error: "This workspace is read-only until billing is active.",
             },
             { status: 402 },
           ),

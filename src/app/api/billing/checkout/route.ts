@@ -1,7 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { subscriptionAllowsAccess } from "@/lib/billing/access";
-import { subscriptionCheckoutSessionParams } from "@/lib/billing/checkout-params";
-import { isBillingPlanId, priceIdForPlan } from "@/lib/billing/plans";
+import { billingAccessLevel } from "@/lib/billing/access";
+import {
+  checkoutTrialEndUnix,
+  subscriptionCheckoutSessionParams,
+} from "@/lib/billing/checkout-params";
+import { isBillingInterval, isBillingPlanId } from "@/lib/billing/plans";
+import {
+  listBillingPrices,
+  requireExtraUserPrice,
+  requirePlanPrice,
+} from "@/lib/billing/prices";
+import { countBillableUsers } from "@/lib/billing/seats";
 import {
   billingOrgHint,
   billingScopeError,
@@ -24,6 +33,7 @@ export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as {
     orgId?: string;
     plan?: string;
+    interval?: string;
   };
   const resolved = await resolveBillingScope(
     body.orgId || billingOrgHint(request),
@@ -47,18 +57,7 @@ export async function POST(request: NextRequest) {
       { status: 400 },
     );
   }
-
-  const priceId = priceIdForPlan(body.plan);
-  if (!priceId) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error: `Missing price for ${body.plan}. Set STRIPE_PRICE_${body.plan.toUpperCase()}_MONTHLY.`,
-        code: "missing_price",
-      },
-      { status: 400 },
-    );
-  }
+  const interval = isBillingInterval(body.interval) ? body.interval : "monthly";
 
   if (!isStripeConfigured()) {
     return NextResponse.json(
@@ -80,9 +79,15 @@ export async function POST(request: NextRequest) {
 
   try {
     const existing = await readWorkspaceSubscription(admin, orgId);
+    const access = billingAccessLevel({
+      status: existing?.status ?? null,
+      trialEndsAt: existing?.trial_ends_at,
+      stripeSubscriptionId: existing?.stripe_subscription_id,
+    });
     if (
       existing?.stripe_subscription_id &&
-      subscriptionAllowsAccess(existing.status) &&
+      access !== "readonly" &&
+      existing.status !== "canceled" &&
       existing.status !== "none"
     ) {
       return NextResponse.json(
@@ -94,6 +99,11 @@ export async function POST(request: NextRequest) {
         { status: 409 },
       );
     }
+
+    const prices = await listBillingPrices(stripe);
+    const planPrice = requirePlanPrice(prices, body.plan, interval);
+    const extraPrice = requireExtraUserPrice(prices, interval);
+    const userCount = await countBillableUsers(admin, orgId);
 
     let customerId = existing?.stripe_customer_id ?? null;
     if (!customerId) {
@@ -115,16 +125,26 @@ export async function POST(request: NextRequest) {
       await upsertWorkspaceSubscription(admin, {
         organizationId: orgId,
         stripeCustomerId: customerId,
-        status: existing?.status ?? "none",
+        status: existing?.status ?? "trialing",
+        trialEndsAt: existing?.trial_ends_at,
       });
     }
+
+    const trialEndUnix =
+      existing && !existing.stripe_subscription_id
+        ? checkoutTrialEndUnix(existing.trial_ends_at)
+        : null;
 
     const params = subscriptionCheckoutSessionParams({
       workspaceId: orgId,
       planId: body.plan,
-      priceId,
+      interval,
+      planPriceId: planPrice.id,
+      extraUserPriceId: extraPrice.id,
+      userCount,
       appUrl: billingAppUrl(request.nextUrl.origin),
       customerId,
+      trialEndUnix,
     });
 
     // Platform account. Do not pass { stripeAccount }.

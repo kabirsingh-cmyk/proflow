@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
-  subscriptionAllowsAccess,
+  billingAccessLevel,
+  effectiveBillingStatus,
   subscriptionShowsPastDueBanner,
 } from "@/lib/billing/access";
 import {
@@ -17,8 +18,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       ok: true,
       status: "none",
+      access: "full",
       allowsAccess: true,
       pastDue: false,
+      readOnly: false,
     });
   }
 
@@ -40,12 +43,20 @@ export async function GET(request: NextRequest) {
 
   try {
     const row = await readWorkspaceSubscription(admin, scope.orgId);
-    const status = row?.status ?? "none";
+    const accessInput = {
+      status: row?.status ?? null,
+      trialEndsAt: row?.trial_ends_at,
+      stripeSubscriptionId: row?.stripe_subscription_id,
+    };
+    const status = row ? effectiveBillingStatus(accessInput) : "none";
+    const access = billingAccessLevel(accessInput);
     return NextResponse.json({
       ok: true,
       status,
       plan: row?.plan ?? null,
-      allowsAccess: subscriptionAllowsAccess(row ? status : null),
+      access,
+      allowsAccess: access !== "readonly",
+      readOnly: access === "readonly",
       pastDue: subscriptionShowsPastDueBanner(status),
       cancelAtPeriodEnd: Boolean(row?.cancel_at_period_end),
     });

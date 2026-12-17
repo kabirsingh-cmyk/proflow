@@ -1155,6 +1155,20 @@ async function persistCustomer(customer: Customer) {
   }
 }
 
+function syncBillingSeats(orgId: string) {
+  if (typeof window === "undefined") return;
+  void fetch("/api/billing/seats", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-jobsflow-org-id": orgId,
+    },
+    body: JSON.stringify({ orgId }),
+  }).catch(() => {
+    // Seat sync is best-effort; the next billing status load recounts.
+  });
+}
+
 function queue(task: () => Promise<void>) {
   void task().catch((error) => {
     console.error("[proflow workspace]", error);
@@ -1196,6 +1210,7 @@ export function workspaceUpsertMember(member: TeamMember) {
         .from("team_members")
         .upsert(memberToRow(member, orgId), { onConflict: "id" });
       if (error) throw error;
+      syncBillingSeats(orgId);
     });
   }
 }
@@ -1220,6 +1235,7 @@ export function workspaceReplaceTeam(members: TeamMember[], crews: Crew[]) {
         { onConflict: "id" },
       );
     if (cErr) throw cErr;
+    syncBillingSeats(orgId);
   });
 }
 
@@ -1237,6 +1253,7 @@ export function workspaceDeleteMember(memberId: string) {
       .eq("id", memberId)
       .eq("organization_id", orgId);
     if (error) throw error;
+    syncBillingSeats(orgId);
   });
 }
 

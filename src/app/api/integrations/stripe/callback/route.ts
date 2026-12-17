@@ -20,7 +20,7 @@ function back(request: NextRequest, stripe: string, extra?: Record<string, strin
 }
 
 /**
- * Return URL after Stripe Express onboarding. Refreshes account status from
+ * Return URL after Stripe Connect onboarding. Refreshes account status from
  * Stripe, then sends the user back to Payments settings.
  */
 export async function GET(request: NextRequest) {

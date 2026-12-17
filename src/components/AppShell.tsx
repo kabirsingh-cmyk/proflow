@@ -122,6 +122,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const isGodRoute = pathname.startsWith("/god");
   const supportHint = searchParams.get("support");
   const [pastDue, setPastDue] = useState(false);
+  const [readOnly, setReadOnly] = useState(false);
   const roleEarly = workspace.membershipRole;
   const showExceptionNav = can(roleEarly, "nav.insights");
   const pendingExceptions = showExceptionNav
@@ -142,7 +143,10 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!workspace.orgId || isAuthRoute || isPortalRoute || isGodRoute) {
-      const clear = window.setTimeout(() => setPastDue(false), 0);
+      const clear = window.setTimeout(() => {
+        setPastDue(false);
+        setReadOnly(false);
+      }, 0);
       return () => window.clearTimeout(clear);
     }
     let cancelled = false;
@@ -150,11 +154,20 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       headers: { "x-jobsflow-org-id": workspace.orgId },
     })
       .then(async (response) => {
-        const body = (await response.json()) as { pastDue?: boolean };
-        if (!cancelled) setPastDue(Boolean(response.ok && body.pastDue));
+        const body = (await response.json()) as {
+          pastDue?: boolean;
+          readOnly?: boolean;
+        };
+        if (!cancelled) {
+          setPastDue(Boolean(response.ok && body.pastDue));
+          setReadOnly(Boolean(response.ok && body.readOnly));
+        }
       })
       .catch(() => {
-        if (!cancelled) setPastDue(false);
+        if (!cancelled) {
+          setPastDue(false);
+          setReadOnly(false);
+        }
       });
     return () => {
       cancelled = true;
@@ -742,6 +755,15 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       ) : null}
       {pastDue && !isAuthRoute && !isPortalRoute && !isGodRoute ? (
         <PastDueBanner />
+      ) : null}
+      {readOnly && !pastDue && !isAuthRoute && !isPortalRoute && !isGodRoute ? (
+        <div className="status-banner" role="status">
+          <strong>Workspace is read-only. </strong>
+          <span>The trial ended or the subscription was canceled. Choose a plan to make changes.</span>{" "}
+          <a href="/profile#billing" className="btn btn-ghost">
+            Plan &amp; billing
+          </a>
+        </div>
       ) : null}
 
       <aside className="sidebar sidebar-desktop">{sidebar}</aside>

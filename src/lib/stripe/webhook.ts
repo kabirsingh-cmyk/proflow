@@ -15,6 +15,14 @@ export type StripeWebhookVerifyResult =
     }
   | { ok: false; error: "not_configured" | "bad_signature" };
 
+/** Log once at process start when a destination secret is missing. */
+export function warnStripeWebhookSecrets() {
+  warnMissingSecrets(
+    readSecret("STRIPE_WEBHOOK_SECRET"),
+    readSecret("STRIPE_CONNECT_WEBHOOK_SECRET"),
+  );
+}
+
 function warnMissingSecrets(
   platformSecret: string | undefined,
   connectSecret: string | undefined,

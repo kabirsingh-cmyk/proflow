@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isBillingGateExempt } from "./gate-paths.ts";
+import { isBillingGateExempt, isBillingReadMethod } from "./gate-paths.ts";
 
 describe("billing gate paths", () => {
   it("lets a canceled workspace reach Profile billing and portal pay", () => {
@@ -10,9 +10,14 @@ describe("billing gate paths", () => {
     assert.equal(isBillingGateExempt("/portal/invoices"), true);
   });
 
-  it("gates the rest of the app", () => {
+  it("gates writes on the rest of the app", () => {
     assert.equal(isBillingGateExempt("/jobs"), false);
     assert.equal(isBillingGateExempt("/api/ai/ask"), false);
     assert.equal(isBillingGateExempt("/invoices"), false);
+  });
+
+  it("treats GET as a read so canceled workspaces stay readable", () => {
+    assert.equal(isBillingReadMethod("GET"), true);
+    assert.equal(isBillingReadMethod("POST"), false);
   });
 });

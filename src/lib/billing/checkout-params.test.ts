@@ -1,14 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { subscriptionCheckoutSessionParams } from "./checkout-params.ts";
-import { priceIdForPlan } from "./plans.ts";
+import {
+  checkoutTrialEndUnix,
+  subscriptionCheckoutSessionParams,
+} from "./checkout-params.ts";
 
 describe("subscription Checkout params", () => {
   it("builds a platform subscription session without a connected account", () => {
     const params = subscriptionCheckoutSessionParams({
       workspaceId: "11111111-1111-1111-1111-111111111111",
       planId: "core",
-      priceId: "price_core_test",
+      interval: "monthly",
+      planPriceId: "price_core_test",
+      extraUserPriceId: "price_extra_monthly",
+      userCount: 1,
       appUrl: "https://www.jobsflow.io",
       customerId: "cus_test",
     });
@@ -18,12 +23,17 @@ describe("subscription Checkout params", () => {
       type: "subscription",
       workspace_id: "11111111-1111-1111-1111-111111111111",
       plan: "core",
+      interval: "monthly",
     });
     assert.deepEqual(params.subscription_data.metadata, {
       type: "subscription",
       workspace_id: "11111111-1111-1111-1111-111111111111",
       plan: "core",
+      interval: "monthly",
     });
+    assert.deepEqual(params.line_items, [
+      { price: "price_core_test", quantity: 1 },
+    ]);
     assert.equal(
       params.success_url,
       "https://www.jobsflow.io/profile?billing=success#billing",
@@ -35,14 +45,29 @@ describe("subscription Checkout params", () => {
     assert.equal("stripeAccount" in params, false);
   });
 
-  it("reads price ids from env, not from code", () => {
-    const previous = process.env.STRIPE_PRICE_CORE_MONTHLY;
-    process.env.STRIPE_PRICE_CORE_MONTHLY = "price_from_env";
-    try {
-      assert.equal(priceIdForPlan("core"), "price_from_env");
-    } finally {
-      if (previous === undefined) delete process.env.STRIPE_PRICE_CORE_MONTHLY;
-      else process.env.STRIPE_PRICE_CORE_MONTHLY = previous;
-    }
+  it("adds the matching extra-user price and keeps a trial end", () => {
+    const params = subscriptionCheckoutSessionParams({
+      workspaceId: "11111111-1111-1111-1111-111111111111",
+      planId: "grow",
+      interval: "annual",
+      planPriceId: "price_grow_annual",
+      extraUserPriceId: "price_extra_annual",
+      userCount: 3,
+      appUrl: "https://preview.example.test",
+      customerId: "cus_test",
+      trialEndUnix: 1_800_000_000,
+    });
+    assert.deepEqual(params.line_items, [
+      { price: "price_grow_annual", quantity: 1 },
+      { price: "price_extra_annual", quantity: 2 },
+    ]);
+    assert.equal(params.subscription_data.trial_end, 1_800_000_000);
+  });
+
+  it("omits a trial end that Stripe would reject as too soon", () => {
+    const soon = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    assert.equal(checkoutTrialEndUnix(soon), null);
+    const later = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString();
+    assert.equal(typeof checkoutTrialEndUnix(later), "number");
   });
 });

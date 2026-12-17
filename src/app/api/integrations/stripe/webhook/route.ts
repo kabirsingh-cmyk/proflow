@@ -7,7 +7,13 @@ import {
   readStripeConnectionByAccount,
   updateStripeConnectionFromAccount,
 } from "@/lib/stripe/connection";
-import { verifyStripeWebhookEvent } from "@/lib/stripe/webhook";
+import { jobPaymentIds } from "@/lib/stripe/job-payment";
+import {
+  verifyStripeWebhookEvent,
+  warnStripeWebhookSecrets,
+} from "@/lib/stripe/webhook";
+
+warnStripeWebhookSecrets();
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -136,12 +142,13 @@ async function handleCheckoutCompleted(
   if (session.metadata?.type === "subscription") return;
   if (session.mode !== "payment" || session.payment_status !== "paid") return;
 
-  const orgId = session.metadata?.jobsflow_org_id?.trim();
-  const invoiceId = session.metadata?.jobsflow_invoice_id?.trim();
-  if (!orgId || !invoiceId) {
+  const ids = jobPaymentIds(session.metadata);
+  if (!ids) {
     console.error("[stripe webhook] checkout missing Jobsflow metadata", session.id);
     return;
   }
+  const orgId = ids.workspaceId;
+  const invoiceId = ids.invoiceId;
 
   const amount =
     typeof session.amount_total === "number" ? session.amount_total : 0;

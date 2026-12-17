@@ -5,6 +5,7 @@ import {
   isSubscriptionCheckoutSession,
   subscriptionWorkspaceId,
 } from "@/lib/billing/events";
+import { syncSubscriptionSeats } from "@/lib/billing/seats";
 import {
   customerIdOf,
   findWorkspaceByStripeCustomer,
@@ -69,7 +70,7 @@ export async function handlePlatformBillingEvent(
     case "customer.subscription.created":
     case "customer.subscription.updated": {
       const subscription = event.data.object as Stripe.Subscription;
-      await handleSubscriptionUpsert(admin, subscription);
+      await handleSubscriptionUpsert(stripe, admin, subscription);
       return true;
     }
     case "customer.subscription.deleted": {
@@ -123,11 +124,15 @@ async function handleSubscriptionCheckout(
     return;
   }
 
-  const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+  const subscription = await stripe.subscriptions.retrieve(subscriptionId, {
+    expand: ["items.data.price"],
+  });
   await syncWorkspaceFromSubscription(admin, workspaceId, subscription);
+  await syncSubscriptionSeats(stripe, admin, workspaceId);
 }
 
 async function handleSubscriptionUpsert(
+  stripe: Stripe,
   admin: SupabaseClient,
   subscription: Stripe.Subscription,
 ) {
@@ -143,7 +148,15 @@ async function handleSubscriptionUpsert(
     );
     return;
   }
-  await syncWorkspaceFromSubscription(admin, workspaceId, subscription);
+  const expanded = subscription.items.data.some(
+    (item) => typeof item.price !== "string" && item.price?.lookup_key,
+  )
+    ? subscription
+    : await stripe.subscriptions.retrieve(subscription.id, {
+        expand: ["items.data.price"],
+      });
+  await syncWorkspaceFromSubscription(admin, workspaceId, expanded);
+  await syncSubscriptionSeats(stripe, admin, workspaceId);
 }
 
 async function handleSubscriptionDeleted(
@@ -173,7 +186,9 @@ async function handleInvoicePaid(
 ) {
   const subscriptionId = invoiceSubscriptionId(invoice);
   if (!subscriptionId) return;
-  const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+  const subscription = await stripe.subscriptions.retrieve(subscriptionId, {
+    expand: ["items.data.price"],
+  });
   const workspaceId = await resolveWorkspaceId(admin, {
     metadata: subscription.metadata,
     subscriptionId,
@@ -192,7 +207,9 @@ async function handleInvoicePaymentFailed(
 ) {
   const subscriptionId = invoiceSubscriptionId(invoice);
   if (!subscriptionId) return;
-  const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+  const subscription = await stripe.subscriptions.retrieve(subscriptionId, {
+    expand: ["items.data.price"],
+  });
   const workspaceId = await resolveWorkspaceId(admin, {
     metadata: subscription.metadata,
     subscriptionId,

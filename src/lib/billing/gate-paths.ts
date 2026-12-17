@@ -15,7 +15,7 @@ const EXEMPT_PREFIXES = [
   "/api/billing",
   "/api/account",
   "/api/portal",
-  "/api/integrations/stripe/webhook",
+  "/api/integrations/stripe",
   "/api/integrations/quickbooks/webhook",
   "/api/integrations/quickbooks/callback",
   "/api/integrations/quickbooks/cron",
@@ -27,4 +27,9 @@ export function isBillingGateExempt(pathname: string): boolean {
   return EXEMPT_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
+}
+
+export function isBillingReadMethod(method: string): boolean {
+  const verb = method.toUpperCase();
+  return verb === "GET" || verb === "HEAD" || verb === "OPTIONS";
 }
