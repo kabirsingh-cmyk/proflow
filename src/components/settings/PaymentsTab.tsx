@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
+import { useSyncExternalStore } from "react";
 import {
   Field,
   SectionCard,
@@ -9,12 +10,18 @@ import {
   ToggleRow,
   Toast,
 } from "@/components/settings/ui";
+import { STRIPE_ORG_HEADER } from "@/lib/stripe/constants";
+import type { StripeConnectionMeta } from "@/lib/stripe/types";
 import {
   saveSettings,
   type PaymentTerms,
   type TipMode,
   type WorkspaceSettings,
 } from "@/lib/settings";
+import {
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 type InvoiceFields = {
   paymentTerms: PaymentTerms;
@@ -42,9 +49,23 @@ function invoiceFromSettings(settings: WorkspaceSettings): InvoiceFields {
   };
 }
 
+function orgHeaders(extra?: Record<string, string>): Record<string, string> {
+  const orgId = getWorkspaceState().orgId;
+  return { ...(orgId ? { [STRIPE_ORG_HEADER]: orgId } : {}), ...(extra || {}) };
+}
+
+type StripeStatusResponse = StripeConnectionMeta & {
+  ok?: boolean;
+  error?: string;
+  missingEnv?: string[];
+};
+
 export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
   const [toast, setToast] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [stripePending, startStripe] = useTransition();
+  const [stripe, setStripe] = useState<StripeConnectionMeta | null>(null);
+  const [stripeError, setStripeError] = useState<string | null>(null);
   const [venmoDraft, setVenmoDraft] = useState<{
     enabled: boolean;
     username: string;
@@ -72,6 +93,12 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
   const [invoiceDraft, setInvoiceDraft] = useState<InvoiceFields | null>(null);
   const invoice = invoiceDraft ?? invoiceFromSettings(settings);
 
+  const orgId = useSyncExternalStore(
+    subscribeWorkspace,
+    () => getWorkspaceState().orgId,
+    () => null,
+  );
+
   function flash(message: string) {
     setToast(message);
     window.setTimeout(() => setToast(null), 2200);
@@ -85,6 +112,113 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
     setInvoiceDraft((d) => ({ ...(d ?? invoiceFromSettings(settings)), ...patch }));
   }
 
+  const refreshStripe = useCallback(() => {
+    startStripe(async () => {
+      setStripeError(null);
+      try {
+        const res = await fetch("/api/integrations/stripe/status", {
+          cache: "no-store",
+          headers: orgHeaders(),
+        });
+        const json = (await res.json()) as StripeStatusResponse;
+        if (!res.ok) {
+          setStripeError(json.error || "Could not read Stripe status");
+          return;
+        }
+        setStripe(json);
+      } catch {
+        setStripeError("Could not read Stripe status");
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    refreshStripe();
+  }, [orgId, refreshStripe]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const stripeParam = params.get("stripe");
+    if (!stripeParam) return;
+    if (stripeParam === "connected") flash("Stripe connected — card payments are live.");
+    else if (stripeParam === "pending") {
+      flash("Stripe setup saved — finish any remaining items Stripe still needs.");
+    } else if (stripeParam === "refresh") {
+      flash("Continue Stripe setup when you’re ready.");
+    } else if (stripeParam === "error") {
+      flash(params.get("reason") || "Stripe connect did not finish.");
+    }
+    refreshStripe();
+    params.delete("stripe");
+    params.delete("reason");
+    const next = `${window.location.pathname}${params.toString() ? `?${params}` : ""}`;
+    window.history.replaceState({}, "", next);
+    // Intentionally once on mount for return-from-Stripe query params.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function connectStripe() {
+    startStripe(async () => {
+      setStripeError(null);
+      try {
+        const res = await fetch("/api/integrations/stripe/connect", {
+          method: "POST",
+          headers: orgHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ orgId }),
+        });
+        const json = (await res.json()) as {
+          ok?: boolean;
+          url?: string;
+          error?: string;
+          missingEnv?: string[];
+        };
+        if (!res.ok || !json.url) {
+          setStripeError(
+            json.error ||
+              (json.missingEnv?.length
+                ? `Missing env: ${json.missingEnv.join(", ")}`
+                : "Could not start Stripe Connect"),
+          );
+          return;
+        }
+        window.location.href = json.url;
+      } catch {
+        setStripeError("Could not start Stripe Connect");
+      }
+    });
+  }
+
+  function disconnectStripe() {
+    startStripe(async () => {
+      setStripeError(null);
+      try {
+        const res = await fetch("/api/integrations/stripe/disconnect", {
+          method: "POST",
+          headers: orgHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ orgId }),
+        });
+        const json = (await res.json()) as { ok?: boolean; error?: string };
+        if (!res.ok) {
+          setStripeError(json.error || "Could not disconnect Stripe");
+          return;
+        }
+        flash("Stripe disconnected from Jobsflow.");
+        refreshStripe();
+      } catch {
+        setStripeError("Could not disconnect Stripe");
+      }
+    });
+  }
+
+  const stripeStatus = stripe?.status ?? "not_connected";
+  const stripeBanner =
+    stripeStatus === "active"
+      ? "is-good"
+      : stripeStatus === "restricted"
+        ? "is-warn"
+        : "";
+
   return (
     <div className="tab-stack">
       {toast ? <Toast>{toast}</Toast> : null}
@@ -95,37 +229,106 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
         description="See all the ways you can get paid — cards and payment apps."
       >
         <p className="body-copy">
-          Payment settings are owner/admin surfaces in ProBase. Thin stubs here
-          keep parity while Stripe Connect and ledger ship with Money.
+          Card payments use Stripe Connect. Venmo, Cash App, and PayPal stay
+          separate rails — turn them on only when you have a real handle to show
+          customers.
         </p>
       </SectionCard>
 
       <SectionCard
         id="stripe"
         title="Credit Card Processing via Stripe"
-        description="Accept credit and debit cards, save customer payment methods securely, and get paid directly to your bank account."
+        description="Accept credit and debit cards. Customers pay unpaid invoices in Client Hub through Stripe Checkout. Money goes to your connected Stripe account."
       >
-        {settings.stripeConnected ? (
-          <div className="status-banner is-good">
-            Stripe connected · payouts to your bank
+        {!stripe && !stripeError ? (
+          <div className="status-banner">Checking Stripe…</div>
+        ) : null}
+        {stripeError ? (
+          <div className="status-banner" role="status">
+            {stripeError}
           </div>
-        ) : (
-          <div className="status-banner">Not connected</div>
-        )}
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => {
-            saveSettings({ stripeConnected: !settings.stripeConnected });
-            flash(
-              settings.stripeConnected
-                ? "Stripe disconnected (stub)"
-                : "Stripe connected (stub) — real Connect onboarding later",
-            );
-          }}
-        >
-          {settings.stripeConnected ? "Disconnect Stripe" : "Connect with Stripe"}
-        </button>
+        ) : null}
+        {stripe ? (
+          <>
+            <div className={`status-banner ${stripeBanner}`.trim()} role="status">
+              {!stripe.configured
+                ? "Stripe platform keys are not in this environment yet"
+                : stripeStatus === "active"
+                  ? `Stripe connected · card payments live${stripe.testMode ? " (test mode)" : ""}`
+                  : stripeStatus === "restricted"
+                    ? "Stripe needs more information before customers can pay"
+                    : stripeStatus === "pending"
+                      ? "Stripe account started — finish setup to accept cards"
+                      : "Not connected"}
+            </div>
+            {stripe.requirementsDue.length > 0 ? (
+              <div className="preview-block">
+                <p className="link-title">Stripe still needs</p>
+                <ul className="body-copy">
+                  {stripe.requirementsDue.slice(0, 8).map((item) => (
+                    <li key={item}>{item.replace(/_/g, " ")}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {stripe.disabledReason ? (
+              <p className="field-hint">{stripe.disabledReason.replace(/_/g, " ")}</p>
+            ) : null}
+            <div className="integration-actions" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {stripeStatus === "not_connected" ? (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={stripePending || !stripe.configured}
+                  onClick={connectStripe}
+                >
+                  {stripePending ? "Opening Stripe…" : "Connect with Stripe"}
+                </button>
+              ) : null}
+              {stripeStatus === "pending" || stripeStatus === "restricted" ? (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={stripePending}
+                  onClick={connectStripe}
+                >
+                  {stripePending ? "Opening Stripe…" : "Continue setup"}
+                </button>
+              ) : null}
+              {stripe.connected ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    disabled={stripePending}
+                    onClick={refreshStripe}
+                  >
+                    Refresh status
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    disabled={stripePending}
+                    onClick={disconnectStripe}
+                  >
+                    Disconnect
+                  </button>
+                </>
+              ) : null}
+            </div>
+            {!stripe.configured ? (
+              <p className="field-hint">
+                Set <code>STRIPE_SECRET_KEY</code> and{" "}
+                <code>NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY</code> on Vercel, then
+                redeploy.
+              </p>
+            ) : (
+              <p className="field-hint">
+                Portal Pay stays hidden until charges are enabled. No fake collect.
+              </p>
+            )}
+          </>
+        ) : null}
       </SectionCard>
 
       <SectionCard

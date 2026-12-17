@@ -18,6 +18,8 @@ const PUBLIC_PREFIXES = [
   "/api/integrations/quickbooks/webhook",
   // Resend-called; checks Svix signature (no user session).
   "/api/integrations/resend/inbound",
+  // Stripe-called; checks Stripe-Signature (no user session).
+  "/api/integrations/stripe/webhook",
 ];
 
 /**
