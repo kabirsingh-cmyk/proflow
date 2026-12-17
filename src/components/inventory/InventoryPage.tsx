@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useCan } from "@/components/auth/RoleGate";
 import {
@@ -34,6 +35,7 @@ import {
   type InventoryPurchaseOrder,
 } from "@/lib/inventory";
 import { InventoryCountPanel } from "@/components/inventory/InventoryCountPanel";
+import { InventoryItemCreateSheet } from "@/components/inventory/InventoryItemCreateSheet";
 import { InventoryMoveSheet } from "@/components/inventory/InventoryMoveSheet";
 import { InventoryPoReceiveSheet } from "@/components/inventory/InventoryPoReceiveSheet";
 import { InventoryPoSheet } from "@/components/inventory/InventoryPoSheet";
@@ -49,6 +51,7 @@ type TabId =
   | "ledger";
 
 export function InventoryPage() {
+  const router = useRouter();
   const state = useSyncExternalStore(
     subscribeInventory,
     getInventorySnapshot,
@@ -66,6 +69,7 @@ export function InventoryPage() {
   const [receiveOpen, setReceiveOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
   const [poCreateOpen, setPoCreateOpen] = useState(false);
+  const [itemCreateOpen, setItemCreateOpen] = useState(false);
   const [receivePo, setReceivePo] = useState<InventoryPurchaseOrder | null>(
     null,
   );
@@ -158,6 +162,16 @@ export function InventoryPage() {
               <button
                 type="button"
                 className="btn btn-primary"
+                onClick={() => {
+                  setTab("catalog");
+                  setItemCreateOpen(true);
+                }}
+              >
+                Add item
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
                 onClick={() => setPoCreateOpen(true)}
               >
                 New PO
@@ -323,6 +337,21 @@ export function InventoryPage() {
 
       {tab === "catalog" ? (
         <section className="panel inventory-table-panel">
+          <header className="panel-head">
+            <div>
+              <p className="section-kicker">SKUs</p>
+              <h2 className="panel-title">Catalog</h2>
+            </div>
+            {canWarehouse ? (
+              <button
+                type="button"
+                className="btn btn-ghost btn-tiny"
+                onClick={() => setItemCreateOpen(true)}
+              >
+                Add item
+              </button>
+            ) : null}
+          </header>
           <div className="inventory-table-wrap">
             <table className="inventory-table inventory-table-dense">
               <thead>
@@ -393,7 +422,27 @@ export function InventoryPage() {
             </table>
           </div>
           {!items.length ? (
-            <p className="empty-hint">No parts match that search.</p>
+            <div className="checklists-empty inventory-catalog-empty">
+              <p className="empty-title">
+                {query.trim()
+                  ? "No parts match that search"
+                  : "No catalog items yet"}
+              </p>
+              <p className="field-hint">
+                {query.trim()
+                  ? "Try another SKU, name, or barcode — or add a new item."
+                  : "Add a SKU to the warehouse catalog, then receive stock or open a PO."}
+              </p>
+              {canWarehouse ? (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => setItemCreateOpen(true)}
+                >
+                  Add item
+                </button>
+              ) : null}
+            </div>
           ) : null}
         </section>
       ) : null}
@@ -889,6 +938,19 @@ export function InventoryPage() {
             <p className="empty-hint">No movements match.</p>
           ) : null}
         </section>
+      ) : null}
+
+      {itemCreateOpen && canWarehouse ? (
+        <InventoryItemCreateSheet
+          suppliers={state.suppliers}
+          onClose={() => setItemCreateOpen(false)}
+          onCreated={(itemId, sku) => {
+            setItemCreateOpen(false);
+            setTab("catalog");
+            flash(`Created ${sku}`);
+            router.push(`/inventory/${itemId}`);
+          }}
+        />
       ) : null}
 
       {poCreateOpen && warehouse && canWarehouse ? (

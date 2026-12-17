@@ -8684,6 +8684,26 @@ a.auth-link-btn {
   overflow: auto;
 }
 
+.inventory-item-create-sheet {
+  max-width: min(560px, 100%);
+  max-height: min(92vh, 960px);
+  overflow: auto;
+}
+
+.inventory-item-create-grid {
+  margin: 0.85rem 0 1rem;
+}
+
+.inventory-item-create-actions {
+  margin-top: 0.5rem;
+  justify-content: flex-end;
+}
+
+.inventory-catalog-empty {
+  padding: 1.25rem 0.5rem 1.5rem;
+  text-align: center;
+}
+
 .inventory-table-dense {
   font-size: 0.86rem;
 }
