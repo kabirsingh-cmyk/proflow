@@ -101,6 +101,7 @@
   --danger-strong: #7a1f1f;
   --status-warn-ink: #7a3b00;
   --month-bar: #7a8f86;
+  --month-done: #9aa8a1;
   --conflict: #8a2f4b;
   --tone-cancelled: #9a9a9a;
   --live-lime: #9fe870;
@@ -4006,7 +4007,7 @@ textarea.field-control {
 }
 
 .month-bar.is-done {
-  background: var(--tone-cancelled);
+  background: var(--month-done);
   color: color-mix(in srgb, var(--white) 92%, transparent);
 }
 
