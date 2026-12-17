@@ -6,8 +6,8 @@
   --surface: rgba(255, 255, 255, 0.72);
   --surface-sunk: #d5e3dc;
   --sidebar-bg: rgba(255, 255, 255, 0.55);
-  --sidebar-ink: #0c1f1c;
-  --sidebar-ink-muted: #2a403a;
+  --sidebar-ink: var(--ink);
+  --sidebar-ink-muted: var(--ink-muted);
   --sidebar-active-bg: rgba(12, 31, 28, 0.07);
   --line: rgba(12, 31, 28, 0.12);
   --line-strong: rgba(12, 31, 28, 0.22);
@@ -15,9 +15,9 @@
   --ink-muted: #2a403a;
   --ink-faint: rgba(42, 64, 58, 0.58);
   --link: #1f7a68;
-  --primary-bg: #0c1f1c;
+  --primary-bg: var(--ink);
   --primary-ink: #d6ff3f;
-  --focus: #1f7a68;
+  --focus: var(--link);
   --success-bg: #e6f3ea;
   --success-ink: #1f5a38;
   --info-bg: #dce8ff;
@@ -79,9 +79,9 @@
   --font-display: var(--font-bricolage), "Avenir Next", sans-serif;
 
   /* —— Existing supporting tokens —— */
-  --mist-deep: #d5e3dc;
+  --mist-deep: var(--surface-sunk);
   --panel-strong: rgba(255, 255, 255, 0.9);
-  --accent: #d6ff3f;
+  --accent: var(--primary-ink);
   --accent-ink: #10241c;
   --teal-soft: #b7e4d6;
   --warn: #c45c26;
@@ -89,116 +89,31 @@
   --black: #000000;
 
   --black-soft: #111111;
-  /* —— Named colours. Values match the previous palette exactly. —— */
+  /* —— Distinct colours the semantic set does not cover —— */
+  --unassigned: #94a3b8;
   --hero-ink: #071612;
-  --hero-enroute-ink: #0a1624;
-  --tone-enroute-ink: #0b3d6e;
-  --notify-ink: #0f172a;
-  --hero-mid: #0f3d34;
-  --trade-ink: #0f4a63;
   --status-progress-ink: #0f4b3d;
-  --parts-ready-ink: #0f4f40;
-  --hero-end: #102820;
-  --map-ink: #15241f;
   --primary-hover: #16352e;
-  --hero-enroute-mid: #163552;
-  --hero-paused-ink: #1a1712;
   --toast-ink: #1a3d34;
-  --hero-bright: #1a5c4c;
-  --eta-ink: #1a5f8a;
-  --map-start: #1c2f28;
-  --hero-enroute-end: #1f5f7a;
-  --map-mid: #2d463c;
   --tone-scheduled: #2f6fed;
-  --map-glow: #3a5a4e;
-  --insights-done: #3aa68c;
-  --hero-paused-mid: #3d3220;
-  --prio-normal-ink: #3d524a;
   --tone-done: #5a7a6c;
-  --status-hold-ink: #5c3d12;
-  --hero-paused-end: #5c4a28;
-  --ink-warm: #5c5348;
-  --auth-muted: #5c6570;
   --chip-amber-ink: #6a4d00;
-  --intent-job-ink: #6a4d12;
-  --prio-high-ink: #6b3d00;
-  --quote-remove-hover: #6d1515;
-  --kind-assessment-ink: #6d4a28;
-  --expense-error-ink: #7a1c14;
   --danger-strong: #7a1f1f;
-  --toast-error: #7a2e1b;
-  --parts-running-ink: #7a3410;
   --status-warn-ink: #7a3b00;
   --month-bar: #7a8f86;
   --conflict: #8a2f4b;
-  --danger-menu: #8b1e14;
-  --quote-remove: #9a3030;
   --tone-cancelled: #9a9a9a;
-  --month-done: #9aa8a1;
-  --hero-enroute-label: #9ad7ff;
-  --danger: #9b2c2c;
-  --wash-mint: #9fd7c8;
   --live-lime: #9fe870;
-  --banner-rust: #a84a1c;
-  --expense-error: #b42318;
-  --amber: #b45309;
-  --wash-sage: #b7cfc4;
   --tone-paused: #b8860b;
   --tone-rescheduled: #b8894a;
   --tone-assessment: #c4a035;
-  --deposit-gold: #c4a574;
-  --toggle-off: #c5d2cc;
-  --wash-sage-mid: #c5d9d0;
-  --wash-foam: #c9f5df;
-  --wash-mist: #cfe0d8;
-  --waiting-mark: #d4a017;
-  --wash-mist-soft: #d7e8e1;
-  --wash-page-end: #d8e8e1;
-  --intent-quote-bg: #d8ebe3;
-  --trade-bg: #d9eef8;
-  --wash-page-mid: #dce8e2;
-  --insights-live: #e08a4f;
-  --wash-page: #e4efe9;
-  --prio-normal-bg: #e8eee9;
-  --god-ink: #e8f0ec;
-  --map-bg: #e8f1ec;
-  --eta-hero-ink: #e8f6ff;
-  --god-org-ink: #e8ff8a;
-  --avatar-ink: #eafff5;
-  --modal-end: #eef5f1;
-  --intent-job-bg: #efe2c8;
   --chip-sand-bg: #efe6d8;
-  --chip-danger-bg: #f0d7d7;
-  --wash-paper: #f3efe6;
-  --toast-on-ink: #f4f7f2;
-  --month-today-ink: #f4faf6;
   --wash-lime: #f4ffb8;
-  --god-active-ink: #f4ffd0;
   --on-dark-ink: #f4fff8;
-  --wash-page-start: #f5f8f6;
-  --sheet-bg: #f7faf8;
-  --portal-wash: #f7fbf8;
   --tone-enroute: #ffb066;
   --amber-glow: #ffd27a;
-  --prio-urgent-bg: #ffd4c4;
   --chip-warn-bg: #ffe0c2;
-  --chip-high-bg: #ffe8b5;
-  --live-block-bg: #ffe8d6;
   --chip-amber-bg: #ffe9a8;
-  --btn-danger-ink: #ffe9e5;
-  --banner-ink: #fff8f2;
-  --hero-enroute-wash: #0c2824;
-  --map-route: #78aad2;
-  --danger-deep: #a0281e;
-  --sand: #a67c52;
-  --mint-mist: #b4dcd2;
-  --ink-wash: #142822;
-  --wash-pale: #e8f2ec;
-  --wash-cool: #f4f8f6;
-  --peach-wash: #ffe6d2;
-  --cream: #fff4d6;
-  --cream-pale: #fff8dc;
-  --hero-shade: #071210;
 
 }
 
@@ -255,10 +170,10 @@ select {
   inset: 0;
   z-index: -2;
   background:
-    radial-gradient(900px 520px at 12% -10%, var(--wash-foam) 0%, transparent 55%),
+    radial-gradient(900px 520px at 12% -10%, var(--teal-soft) 0%, transparent 55%),
     radial-gradient(700px 480px at 92% 8%, var(--wash-lime) 0%, transparent 45%),
-    radial-gradient(800px 600px at 70% 100%, var(--wash-mint) 0%, transparent 50%),
-    linear-gradient(160deg, var(--wash-page-start) 0%, var(--wash-page) 48%, var(--wash-page-end) 100%);
+    radial-gradient(800px 600px at 70% 100%, var(--teal-soft) 0%, transparent 50%),
+    linear-gradient(160deg, var(--bg) 0%, var(--success-bg) 48%, var(--surface-sunk) 100%);
 }
 
 .grain {
@@ -1062,8 +977,8 @@ select {
 }
 
 .edit-pill {
-  background: var(--chip-high-bg);
-  color: var(--prio-high-ink);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
 }
 
 .profile-grid {
@@ -1163,7 +1078,7 @@ select {
   background: linear-gradient(
     165deg,
     var(--surface),
-    color-mix(in srgb, var(--wash-cool) 55%, transparent)
+    color-mix(in srgb, var(--bg) 55%, transparent)
   );
   padding: 0.95rem 1rem;
   transition:
@@ -1325,7 +1240,7 @@ select {
   height: 1.85rem;
   border: none;
   border-radius: var(--radius-pill);
-  background: var(--toggle-off);
+  background: var(--surface-sunk);
   padding: 0.18rem;
   cursor: pointer;
   flex-shrink: 0;
@@ -1415,7 +1330,7 @@ select {
   margin: 0.55rem 0 0;
   padding: 0.65rem 0.75rem;
   border-radius: var(--radius-md);
-  background: color-mix(in oklab, var(--panel) 82%, var(--notify-ink) 18%);
+  background: color-mix(in oklab, var(--panel) 82%, var(--black-soft) 18%);
   font-size: var(--fs-sm);
   line-height: 1.45;
   white-space: pre-wrap;
@@ -1452,7 +1367,7 @@ select {
 
 .btn-danger {
   background: var(--danger-ink);
-  color: var(--btn-danger-ink);
+  color: var(--danger-bg);
 }
 
 .btn-danger-ghost {
@@ -1626,7 +1541,7 @@ select {
 
 .status-lead {
   background: var(--warn-bg);
-  color: var(--tech-4);
+  color: var(--warn-ink);
 }
 
 .status-active {
@@ -1899,9 +1814,9 @@ select {
   margin-top: 0.15rem;
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--modal-end) 0%, transparent),
-    color-mix(in srgb, var(--modal-end) 95%, transparent) 28%,
-    var(--modal-end) 55%
+    color-mix(in srgb, var(--bg) 0%, transparent),
+    color-mix(in srgb, var(--bg) 95%, transparent) 28%,
+    var(--bg) 55%
   );
 }
 
@@ -2211,8 +2126,8 @@ select {
 }
 
 .avatar-person {
-  background: linear-gradient(145deg, var(--primary-hover), var(--tech-1));
-  color: var(--avatar-ink);
+  background: linear-gradient(145deg, var(--primary-hover), var(--link));
+  color: var(--success-bg);
 }
 
 .avatar-logo {
@@ -2278,7 +2193,7 @@ select {
 /* —— Team / crews —— */
 .status-pending {
   background: var(--warn-bg);
-  color: var(--tech-4);
+  color: var(--warn-ink);
 }
 
 .status-role {
@@ -2435,7 +2350,7 @@ select {
 
 .crew-warn {
   margin: 0;
-  color: var(--tech-4);
+  color: var(--warn-ink);
   font-weight: 600;
   font-size: var(--fs-base);
 }
@@ -2530,7 +2445,7 @@ select {
   padding: 1.25rem 1.3rem 1.4rem;
   border-radius: var(--radius-lg);
   border: 1px solid var(--line);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--white) 96%, transparent), var(--modal-end));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--white) 96%, transparent), var(--bg));
   box-shadow: var(--shadow-soft);
   animation: rise 220ms ease;
 }
@@ -2642,7 +2557,7 @@ textarea.field-control {
   width: 4.25rem;
   height: 4.25rem;
   border-radius: var(--radius-lg);
-  background: linear-gradient(145deg, var(--ink), var(--tech-1));
+  background: linear-gradient(145deg, var(--ink), var(--link));
   color: var(--accent);
   font-family: var(--font-display);
   font-weight: 700;
@@ -2735,7 +2650,7 @@ textarea.field-control {
 
 .status-employment {
   background: var(--chip-sand-bg);
-  color: var(--status-hold-ink);
+  color: var(--warn-ink);
 }
 
 .activity-list {
@@ -2971,11 +2886,11 @@ textarea.field-control {
 }
 
 .job-card.tone-en-route {
-  border-left-color: var(--tech-2);
+  border-left-color: var(--warn);
 }
 
 .job-card.tone-progress {
-  border-left-color: var(--tech-1);
+  border-left-color: var(--link);
 }
 
 .job-card.tone-done {
@@ -2991,7 +2906,7 @@ textarea.field-control {
 .job-card.prio-urgent {
   background: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--peach-wash) 65%, transparent),
+    color-mix(in srgb, var(--chip-warn-bg) 65%, transparent),
     color-mix(in srgb, var(--white) 75%, transparent)
   );
 }
@@ -2999,7 +2914,7 @@ textarea.field-control {
 .job-card.prio-high {
   background: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--cream) 55%, transparent),
+    color-mix(in srgb, var(--warn-bg) 55%, transparent),
     color-mix(in srgb, var(--white) 75%, transparent)
   );
 }
@@ -3079,7 +2994,7 @@ textarea.field-control {
   gap: 0.35rem;
   padding: 0.2rem 0.5rem;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--crew-color, var(--tech-unassigned)) 22%, white);
+  background: color-mix(in srgb, var(--crew-color, var(--unassigned)) 22%, white);
   font-size: var(--fs-sm);
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -3087,12 +3002,12 @@ textarea.field-control {
 
 .job-crew-chip.is-unassigned {
   background: var(--chip-sand-bg);
-  color: var(--status-hold-ink);
+  color: var(--warn-ink);
 }
 
 .job-crew-chip.is-solo {
   background: color-mix(in srgb, var(--warn-ink) 14%, transparent);
-  color: var(--tech-4);
+  color: var(--warn-ink);
 }
 
 .job-assignee {
@@ -3171,18 +3086,18 @@ textarea.field-control {
 }
 
 .job-prio.prio-urgent {
-  background: var(--prio-urgent-bg);
+  background: var(--danger-bg);
   color: var(--danger-ink);
 }
 
 .job-prio.prio-high {
-  background: var(--chip-high-bg);
-  color: var(--prio-high-ink);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
 }
 
 .job-prio.prio-normal {
-  background: var(--prio-normal-bg);
-  color: var(--prio-normal-ink);
+  background: var(--bg);
+  color: var(--neutral-ink);
 }
 
 .job-detail-grid {
@@ -3453,14 +3368,14 @@ textarea.field-control {
   background:
     radial-gradient(circle at 20% 30%, color-mix(in srgb, var(--teal-soft) 70%, transparent), transparent 45%),
     radial-gradient(circle at 80% 70%, color-mix(in srgb, var(--primary-ink) 25%, transparent), transparent 40%),
-    linear-gradient(160deg, var(--wash-mist-soft) 0%, var(--wash-sage-mid) 55%, var(--wash-sage) 100%);
+    linear-gradient(160deg, var(--surface-sunk) 0%, var(--surface-sunk) 55%, var(--surface-sunk) 100%);
   color: var(--teal);
 }
 
 .day-map.is-satellite {
   background:
-    radial-gradient(circle at 30% 40%, var(--map-glow) 0%, transparent 50%),
-    linear-gradient(145deg, var(--map-start) 0%, var(--map-mid) 50%, var(--map-ink) 100%);
+    radial-gradient(circle at 30% 40%, var(--neutral-ink) 0%, transparent 50%),
+    linear-gradient(145deg, var(--accent-ink) 0%, var(--ink-muted) 50%, var(--ink) 100%);
   color: var(--accent);
 }
 
@@ -3525,12 +3440,12 @@ textarea.field-control {
 }
 
 .day-map.day-map-google {
-  background: var(--map-bg);
+  background: var(--bg);
   padding: 0;
 }
 
 .day-map.day-map-google.is-satellite {
-  background: var(--map-ink);
+  background: var(--ink);
 }
 
 .dispatch-day-map {
@@ -3621,7 +3536,7 @@ textarea.field-control {
   border-left-color: var(--tone-assessment);
   background: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--cream-pale) 55%, transparent),
+    color-mix(in srgb, var(--warn-bg) 55%, transparent),
     color-mix(in srgb, var(--white) 50%, transparent)
   );
 }
@@ -3639,7 +3554,7 @@ textarea.field-control {
 
 .job-status.tone-rescheduled {
   background: var(--chip-sand-bg);
-  color: var(--status-hold-ink);
+  color: var(--warn-ink);
 }
 
 .job-card.tone-rescheduled {
@@ -3773,7 +3688,7 @@ textarea.field-control {
   gap: 0.05rem;
   margin-bottom: 0.2rem;
   padding: 0.25rem 0.35rem;
-  border-left: 3px solid var(--tech-unassigned);
+  border-left: 3px solid var(--unassigned);
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--white) 82%, transparent);
   font-size: var(--fs-sm);
@@ -3807,7 +3722,7 @@ textarea.field-control {
 }
 
 .week-block.is-live {
-  background: var(--live-block-bg);
+  background: var(--chip-warn-bg);
 }
 
 .week-block.is-done {
@@ -3853,13 +3768,13 @@ textarea.field-control {
   padding: 0.65rem 1rem;
   border-radius: var(--radius-pill);
   background: var(--toast-ink);
-  color: var(--toast-on-ink);
+  color: var(--bg);
   font-size: var(--fs-base);
   box-shadow: 0 10px 30px color-mix(in srgb, var(--ink) 28%, transparent);
 }
 
 .week-toast.is-error {
-  background: var(--toast-error);
+  background: var(--danger-ink);
 }
 
 .week-move-sheet {
@@ -3912,7 +3827,7 @@ textarea.field-control {
   border-radius: var(--radius-lg);
   background:
     radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--primary-ink) 8%, transparent), transparent 55%),
-    linear-gradient(180deg, var(--surface), color-mix(in srgb, var(--modal-end) 92%, transparent));
+    linear-gradient(180deg, var(--surface), color-mix(in srgb, var(--bg) 92%, transparent));
 }
 
 .month-dow {
@@ -3999,7 +3914,7 @@ textarea.field-control {
 
 .month-cell.is-today .month-cell-num {
   background: var(--ink);
-  color: var(--month-today-ink);
+  color: var(--bg);
   border-radius: var(--radius-pill);
   min-width: 1.55rem;
   text-align: center;
@@ -4091,12 +4006,12 @@ textarea.field-control {
 }
 
 .month-bar.is-done {
-  background: var(--month-done);
+  background: var(--tone-cancelled);
   color: color-mix(in srgb, var(--white) 92%, transparent);
 }
 
 .month-bar.is-overdue:not(.is-done):not(.is-ghost) {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger-deep) 55%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger-ink) 55%, transparent);
 }
 
 .month-bar.is-ghost {
@@ -4168,7 +4083,7 @@ textarea.field-control {
   padding: 0.55rem 0.9rem;
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--ink) 92%, transparent);
-  color: var(--month-today-ink);
+  color: var(--bg);
   font-size: var(--fs-base);
   box-shadow: var(--shadow-soft);
   pointer-events: none;
@@ -4908,8 +4823,8 @@ textarea.field-control {
 }
 
 .intent-card.intent-job .intent-icon {
-  background: var(--intent-job-bg);
-  color: var(--intent-job-ink);
+  background: var(--chip-sand-bg);
+  color: var(--chip-amber-ink);
 }
 
 .intent-card.intent-visit .intent-icon {
@@ -4956,7 +4871,7 @@ textarea.field-control {
 
 .method-card.method-onsite {
   background:
-    radial-gradient(120% 80% at 100% 0%, color-mix(in srgb, var(--mint-mist) 45%, transparent), transparent 55%),
+    radial-gradient(120% 80% at 100% 0%, color-mix(in srgb, var(--teal-soft) 45%, transparent), transparent 55%),
     color-mix(in srgb, var(--white) 62%, transparent);
 }
 
@@ -5116,7 +5031,7 @@ textarea.field-control {
     color-mix(in srgb, var(--primary-ink) 28%, transparent),
     color-mix(in srgb, var(--white) 92%, transparent) 55%
   );
-  box-shadow: 0 10px 28px color-mix(in srgb, var(--ink-wash) 12%, transparent);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--accent-ink) 12%, transparent);
 }
 
 .dispatch-assign-bar span {
@@ -5173,7 +5088,7 @@ textarea.field-control {
   height: 1.45rem;
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--warn-ink) 16%, transparent);
-  color: var(--tech-4);
+  color: var(--warn-ink);
   font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -5196,7 +5111,7 @@ textarea.field-control {
 .lane-load-track {
   height: 0.4rem;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--ink-wash) 10%, transparent);
+  background: color-mix(in srgb, var(--accent-ink) 10%, transparent);
   overflow: hidden;
 }
 
@@ -5208,11 +5123,11 @@ textarea.field-control {
 }
 
 .lane-load.level-steady .lane-load-fill {
-  background: var(--tech-3);
+  background: var(--info-ink);
 }
 
 .lane-load.level-heavy .lane-load-fill {
-  background: var(--tech-2);
+  background: var(--warn);
 }
 
 .lane-load.level-over .lane-load-fill {
@@ -5280,7 +5195,7 @@ textarea.field-control {
 
 .conflict-chip.kind-double_book {
   background: color-mix(in srgb, var(--warn) 16%, transparent);
-  color: var(--tech-2);
+  color: var(--warn);
 }
 
 .conflict-panel {
@@ -5415,11 +5330,11 @@ textarea.field-control {
   width: 0.55rem;
   height: 0.55rem;
   border-radius: 50%;
-  background: var(--tech-unassigned);
+  background: var(--unassigned);
 }
 
 .assessment-group-title.waiting::before {
-  background: var(--waiting-mark);
+  background: var(--tone-assessment);
 }
 
 .assessment-group-title.scheduled::before {
@@ -5512,7 +5427,7 @@ textarea.field-control {
   border-radius: var(--radius-lg);
   border: 1px solid var(--line);
   background:
-    linear-gradient(160deg, color-mix(in srgb, var(--cream-pale) 55%, transparent), color-mix(in srgb, var(--white) 70%, transparent));
+    linear-gradient(160deg, color-mix(in srgb, var(--warn-bg) 55%, transparent), color-mix(in srgb, var(--white) 70%, transparent));
 }
 
 .customer-upload-preview h3,
@@ -5543,8 +5458,8 @@ textarea.field-control {
   padding: 2rem 1rem;
   background:
     radial-gradient(60% 50% at 20% 10%, color-mix(in srgb, var(--chip-amber-bg) 45%, transparent), transparent),
-    radial-gradient(50% 40% at 90% 80%, color-mix(in srgb, var(--mint-mist) 35%, transparent), transparent),
-    var(--wash-paper);
+    radial-gradient(50% 40% at 90% 80%, color-mix(in srgb, var(--teal-soft) 35%, transparent), transparent),
+    var(--neutral-bg);
 }
 
 .customer-upload-card {
@@ -5598,14 +5513,14 @@ textarea.field-control {
 }
 
 .status-cancelled {
-  background: var(--chip-danger-bg);
+  background: var(--danger-bg);
   color: var(--danger-strong);
 }
 
 /* —— Quotes / Send a Quote —— */
 
 .intent-card.intent-quote .intent-icon {
-  background: var(--intent-quote-bg);
+  background: var(--surface-sunk);
   color: var(--status-progress-ink);
 }
 
@@ -5782,7 +5697,7 @@ textarea.field-control {
 }
 
 .quote-line-row.is-optional {
-  background: color-mix(in srgb, var(--panel) 88%, var(--accent, var(--deposit-gold)) 12%);
+  background: color-mix(in srgb, var(--panel) 88%, var(--accent, var(--tone-rescheduled)) 12%);
   border-radius: var(--radius-sm);
   padding: 0.45rem 0.4rem 0.55rem;
   border-bottom: 0;
@@ -5831,8 +5746,8 @@ textarea.field-control {
   gap: 0.2rem;
   margin: 0.65rem 0 0.85rem;
   padding: 0.7rem 0.85rem;
-  border-left: 3px solid var(--accent, var(--deposit-gold));
-  background: color-mix(in srgb, var(--panel) 90%, var(--accent, var(--deposit-gold)) 10%);
+  border-left: 3px solid var(--accent, var(--tone-rescheduled));
+  background: color-mix(in srgb, var(--panel) 90%, var(--accent, var(--tone-rescheduled)) 10%);
 }
 
 .portal-deposit-callout strong {
@@ -6001,7 +5916,7 @@ textarea.field-control {
 .quote-line-x {
   border: 0;
   background: transparent;
-  color: var(--quote-remove);
+  color: var(--danger-ink);
   cursor: pointer;
   font-size: var(--fs-md);
   line-height: 1;
@@ -6009,7 +5924,7 @@ textarea.field-control {
 }
 
 .quote-line-x:hover {
-  color: var(--quote-remove-hover);
+  color: var(--danger-ink);
 }
 
 .quote-card-list,
@@ -6138,7 +6053,7 @@ textarea.field-control {
 
 .status-quote-declined,
 .status-quote-void {
-  background: var(--chip-danger-bg);
+  background: var(--danger-bg);
   color: var(--danger-strong);
 }
 
@@ -6258,8 +6173,8 @@ textarea.field-control {
   align-items: center;
   padding: 0.2rem 0.55rem;
   border-radius: var(--radius-pill);
-  background: var(--trade-bg);
-  color: var(--trade-ink);
+  background: var(--bg);
+  color: var(--info-ink);
   font-size: var(--fs-sm);
   font-weight: 650;
 }
@@ -6370,7 +6285,7 @@ textarea.field-control {
 }
 
 .customer-memory-error {
-  color: var(--danger, var(--danger));
+  color: var(--danger-ink);
 }
 
 .onsite-hero {
@@ -6379,26 +6294,26 @@ textarea.field-control {
   margin: 0.35rem 0 0.85rem;
   padding: 1.15rem 1.25rem 1.25rem;
   border-radius: var(--radius-lg);
-  background: linear-gradient(145deg, var(--hero-ink) 0%, var(--hero-mid) 55%, var(--hero-bright) 100%);
+  background: linear-gradient(145deg, var(--hero-ink) 0%, var(--toast-ink) 55%, var(--success-ink) 100%);
   color: var(--on-dark-ink);
   box-shadow: 0 18px 40px color-mix(in srgb, var(--hero-ink) 28%, transparent);
   animation: onsite-enter 420ms ease both;
 }
 
 .onsite-hero.is-paused {
-  background: linear-gradient(145deg, var(--hero-paused-ink) 0%, var(--hero-paused-mid) 55%, var(--hero-paused-end) 100%);
+  background: linear-gradient(145deg, var(--black-soft) 0%, var(--black-soft) 55%, var(--chip-amber-ink) 100%);
 }
 
 .onsite-hero.is-en-route {
-  background: linear-gradient(145deg, var(--hero-enroute-ink) 0%, var(--hero-enroute-mid) 52%, var(--hero-enroute-end) 100%);
+  background: linear-gradient(145deg, var(--black-soft) 0%, var(--info-ink) 52%, var(--info-ink) 100%);
 }
 
 .onsite-hero.is-en-route .onsite-hero-label {
-  color: var(--hero-enroute-label);
+  color: var(--info-bg);
 }
 
 .onsite-hero.is-en-route .onsite-hero-pulse {
-  background: radial-gradient(circle, color-mix(in srgb, var(--hero-enroute-label) 32%, transparent), transparent 70%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--info-bg) 32%, transparent), transparent 70%);
 }
 
 .eta-hero-clock {
@@ -6408,12 +6323,12 @@ textarea.field-control {
 .eta-hero-clock .job-live-eta {
   font-size: inherit;
   letter-spacing: -0.03em;
-  color: var(--eta-hero-ink);
+  color: var(--bg);
   font-style: normal;
 }
 
 .eta-hero-clock .job-live-eta.is-unavailable {
-  color: color-mix(in srgb, var(--eta-hero-ink) 82%, transparent);
+  color: color-mix(in srgb, var(--bg) 82%, transparent);
   font-weight: 600;
 }
 
@@ -6562,7 +6477,7 @@ textarea.field-control {
 .visit-more-menu button.is-disabled {
   opacity: 0.55;
   cursor: not-allowed;
-  color: var(--ink-muted, var(--ink-warm));
+  color: var(--ink-muted, var(--neutral-ink));
 }
 
 .visit-more-menu button:disabled:hover,
@@ -6571,7 +6486,7 @@ textarea.field-control {
 }
 
 .visit-more-menu .is-danger {
-  color: var(--danger-menu);
+  color: var(--danger-ink);
 }
 
 .visit-tabs {
@@ -6685,18 +6600,18 @@ textarea.field-control {
 }
 
 .visit-invoice-panel {
-  border-left: 3px solid var(--accent, var(--tech-2));
+  border-left: 3px solid var(--accent, var(--warn));
 }
 
 .visit-complete-invoice-hint {
   margin: 0.75rem 0 0;
   padding: 0.65rem 0.75rem;
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--accent, var(--tech-2)) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent, var(--tech-2)) 28%, transparent);
+  background: color-mix(in srgb, var(--accent, var(--warn)) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent, var(--warn)) 28%, transparent);
   font-size: var(--fs-base);
   line-height: 1.4;
-  color: var(--ink-muted, var(--ink-warm));
+  color: var(--ink-muted, var(--neutral-ink));
 }
 
 .visit-detail-dl {
@@ -6720,7 +6635,7 @@ textarea.field-control {
   display: grid;
   place-items: center;
   padding: 1rem;
-  background: color-mix(in srgb, var(--hero-shade) 55%, transparent);
+  background: color-mix(in srgb, var(--hero-ink) 55%, transparent);
   backdrop-filter: blur(4px);
   animation: onsite-enter 180ms ease both;
 }
@@ -6732,7 +6647,7 @@ textarea.field-control {
   padding: 1rem 1.1rem 1.2rem;
   display: grid;
   gap: 0.75rem;
-  background: var(--sheet-bg);
+  background: var(--bg);
   box-shadow: var(--shadow-soft);
 }
 
@@ -6942,7 +6857,7 @@ textarea.field-control {
   font-size: var(--fs-sm);
   font-weight: 700;
   letter-spacing: 0.02em;
-  color: var(--eta-ink);
+  color: var(--info-ink);
 }
 
 .job-live-eta.is-live {
@@ -6956,7 +6871,7 @@ textarea.field-control {
 }
 
 .job-card.tone-en-route .job-live-eta.is-live {
-  color: var(--tone-enroute-ink);
+  color: var(--info-ink);
 }
 
 .job-prio.prio-job-kind {
@@ -7107,7 +7022,7 @@ textarea.field-control {
   background:
     radial-gradient(90% 80% at 0% 0%, color-mix(in srgb, var(--primary-ink) 28%, transparent), transparent 55%),
     radial-gradient(70% 70% at 100% 20%, color-mix(in srgb, var(--teal-soft) 55%, transparent), transparent 50%),
-    linear-gradient(155deg, color-mix(in srgb, var(--white) 78%, transparent), color-mix(in srgb, var(--wash-pale) 88%, transparent));
+    linear-gradient(155deg, color-mix(in srgb, var(--white) 78%, transparent), color-mix(in srgb, var(--success-bg) 88%, transparent));
   box-shadow: var(--shadow-soft);
 }
 
@@ -7166,7 +7081,7 @@ textarea.field-control {
   border-radius: var(--radius-lg);
   border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
   background:
-    linear-gradient(165deg, color-mix(in srgb, var(--ink) 92%, transparent), var(--primary-hover) 55%, var(--tech-1));
+    linear-gradient(165deg, color-mix(in srgb, var(--ink) 92%, transparent), var(--primary-hover) 55%, var(--link));
   color: var(--on-dark-ink);
   box-shadow: 0 22px 48px var(--line-strong);
 }
@@ -7405,7 +7320,7 @@ textarea.field-control {
   background:
     radial-gradient(1200px 600px at 10% -10%, color-mix(in srgb, var(--teal-soft) 55%, transparent), transparent 60%),
     radial-gradient(900px 500px at 100% 0%, color-mix(in srgb, var(--primary-ink) 28%, transparent), transparent 55%),
-    linear-gradient(165deg, var(--bg) 0%, var(--wash-page-mid) 48%, var(--wash-mist) 100%);
+    linear-gradient(165deg, var(--bg) 0%, var(--surface-sunk) 48%, var(--surface-sunk) 100%);
 }
 
 .auth-card {
@@ -7464,7 +7379,7 @@ textarea.field-control {
 
 .auth-info {
   margin: 0;
-  color: var(--ink-soft, var(--auth-muted));
+  color: var(--ink-soft, var(--neutral-ink));
   font-size: var(--fs-base);
   line-height: 1.45;
 }
@@ -8866,7 +8781,7 @@ a.auth-link-btn {
 
 .inventory-sheet {
   max-width: min(520px, 100%);
-  background: var(--sheet-bg);
+  background: var(--bg);
   box-shadow: var(--shadow-soft);
 }
 
@@ -9128,7 +9043,7 @@ a.auth-link-btn {
   max-width: min(640px, 100%);
   max-height: min(88vh, 900px);
   overflow: auto;
-  background: var(--sheet-bg);
+  background: var(--bg);
 }
 
 .inventory-count-scan-toolbar {
@@ -9709,13 +9624,13 @@ a.auth-link-btn {
 .status-badge.status-parts-in_shop,
 .status-badge.status-wo-parts_running {
   background: color-mix(in srgb, var(--warn) 18%, white);
-  color: var(--parts-running-ink);
+  color: var(--status-warn-ink);
 }
 
 .status-badge.status-parts-ready,
 .status-badge.status-wo-parts_ready {
   background: color-mix(in srgb, var(--teal) 18%, white);
-  color: var(--parts-ready-ink);
+  color: var(--status-progress-ink);
 }
 
 .status-badge.status-wo-return_scheduled {
@@ -10370,7 +10285,7 @@ a.auth-link-btn {
 }
 
 .cold-start-estimate-chip.is-warn {
-  color: var(--amber, var(--amber));
+  color: var(--warn);
   font-weight: 650;
 }
 
@@ -10435,7 +10350,7 @@ a.auth-link-btn {
 }
 
 .job-billing-chip.billing-series {
-  background: color-mix(in srgb, var(--map-route) 35%, transparent);
+  background: color-mix(in srgb, var(--unassigned) 35%, transparent);
   color: var(--ink);
   border-color: var(--line);
 }
@@ -11027,7 +10942,7 @@ a.auth-link-btn {
 .job-cost-bar-cost {
   position: absolute;
   inset: 0 auto 0 0;
-  background: linear-gradient(90deg, var(--tech-1), var(--primary-ink));
+  background: linear-gradient(90deg, var(--link), var(--primary-ink));
   border-radius: var(--radius-pill);
   transition: width 280ms ease;
 }
@@ -11515,7 +11430,7 @@ a.auth-link-btn {
 
 .sales-kanban-column.tone-mint {
   background:
-    linear-gradient(180deg, color-mix(in srgb, var(--wash-foam) 35%, transparent), var(--sidebar-bg)),
+    linear-gradient(180deg, color-mix(in srgb, var(--teal-soft) 35%, transparent), var(--sidebar-bg)),
     color-mix(in srgb, var(--white) 50%, transparent);
 }
 
@@ -11676,8 +11591,8 @@ a.auth-link-btn {
 }
 
 .sales-kanban-kind.kind-assessment {
-  background: color-mix(in srgb, var(--sand) 16%, transparent);
-  color: var(--kind-assessment-ink);
+  background: color-mix(in srgb, var(--tone-rescheduled) 16%, transparent);
+  color: var(--warn-ink);
 }
 
 .sales-kanban-kind.kind-quote {
@@ -11979,10 +11894,10 @@ a.auth-link-btn {
   inset: 0;
   z-index: -2;
   background:
-    radial-gradient(900px 520px at 8% -8%, var(--wash-foam) 0%, transparent 55%),
+    radial-gradient(900px 520px at 8% -8%, var(--teal-soft) 0%, transparent 55%),
     radial-gradient(720px 460px at 96% 4%, var(--wash-lime) 0%, transparent 48%),
-    radial-gradient(780px 560px at 70% 110%, var(--wash-mint) 0%, transparent 52%),
-    linear-gradient(160deg, var(--wash-page-start) 0%, var(--wash-page) 48%, var(--wash-page-end) 100%);
+    radial-gradient(780px 560px at 70% 110%, var(--teal-soft) 0%, transparent 52%),
+    linear-gradient(160deg, var(--bg) 0%, var(--success-bg) 48%, var(--surface-sunk) 100%);
 }
 
 .portal-grain {
@@ -12351,7 +12266,7 @@ a.portal-chip.is-link {
   margin-left: -0.35rem;
   margin-right: -0.35rem;
   border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--wash-page-start) 92%, transparent);
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
   backdrop-filter: blur(10px);
   border: 1px solid var(--line);
 }
@@ -12922,7 +12837,7 @@ a.portal-chip.is-link {
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr);
   min-height: 100vh;
-  color: var(--god-ink);
+  color: var(--bg);
   isolation: isolate;
 }
 
@@ -12933,8 +12848,8 @@ a.portal-chip.is-link {
   background:
     radial-gradient(900px 520px at 8% -8%, color-mix(in srgb, var(--primary-ink) 18%, transparent) 0%, transparent 55%),
     radial-gradient(700px 480px at 96% 4%, color-mix(in srgb, var(--link) 35%, transparent) 0%, transparent 48%),
-    radial-gradient(800px 600px at 60% 110%, color-mix(in srgb, var(--hero-enroute-wash) 90%, transparent) 0%, transparent 55%),
-    linear-gradient(165deg, var(--hero-ink) 0%, var(--primary-bg) 42%, var(--hero-end) 100%);
+    radial-gradient(800px 600px at 60% 110%, color-mix(in srgb, var(--accent-ink) 90%, transparent) 0%, transparent 55%),
+    linear-gradient(165deg, var(--hero-ink) 0%, var(--primary-bg) 42%, var(--accent-ink) 100%);
 }
 
 .god-grain {
@@ -12956,7 +12871,7 @@ a.portal-chip.is-link {
   gap: 1.5rem;
   min-height: 100vh;
   padding: 1.4rem 1rem 1.25rem;
-  border-right: 1px solid color-mix(in srgb, var(--god-ink) 10%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--bg) 10%, transparent);
   background: color-mix(in srgb, var(--hero-ink) 55%, transparent);
   backdrop-filter: blur(18px);
 }
@@ -12992,7 +12907,7 @@ a.portal-chip.is-link {
   font-size: var(--fs-sm);
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: color-mix(in srgb, var(--god-ink) 55%, transparent);
+  color: color-mix(in srgb, var(--bg) 55%, transparent);
 }
 
 .god-nav {
@@ -13004,14 +12919,14 @@ a.portal-chip.is-link {
 .god-nav-link {
   padding: 0.55rem 0.75rem;
   border-radius: var(--radius-md);
-  color: color-mix(in srgb, var(--god-ink) 72%, transparent);
+  color: color-mix(in srgb, var(--bg) 72%, transparent);
   transition: background 160ms ease, color 160ms ease;
 }
 
 .god-nav-link:hover,
 .god-nav-link.is-active {
   background: color-mix(in srgb, var(--primary-ink) 12%, transparent);
-  color: var(--god-active-ink);
+  color: var(--wash-lime);
 }
 
 .god-sidebar-foot {
@@ -13023,7 +12938,7 @@ a.portal-chip.is-link {
 .god-operator-email {
   margin: 0;
   font-size: var(--fs-sm);
-  color: color-mix(in srgb, var(--god-ink) 50%, transparent);
+  color: color-mix(in srgb, var(--bg) 50%, transparent);
   word-break: break-all;
 }
 
@@ -13072,7 +12987,7 @@ a.portal-chip.is-link {
 .god-lede {
   margin: 0.65rem 0 0;
   max-width: 40rem;
-  color: color-mix(in srgb, var(--god-ink) 72%, transparent);
+  color: color-mix(in srgb, var(--bg) 72%, transparent);
   line-height: 1.5;
 }
 
@@ -13095,7 +13010,7 @@ a.portal-chip.is-link {
   display: grid;
   gap: 0.2rem;
   padding: 1rem 1.05rem;
-  border: 1px solid color-mix(in srgb, var(--god-ink) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--bg) 10%, transparent);
   border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--white) 4%, transparent);
   transition: border-color 160ms ease, transform 180ms ease;
@@ -13114,7 +13029,7 @@ a.god-stat:hover {
 
 .god-stat-label {
   font-size: var(--fs-sm);
-  color: color-mix(in srgb, var(--god-ink) 55%, transparent);
+  color: color-mix(in srgb, var(--bg) 55%, transparent);
 }
 
 .god-callout,
@@ -13123,7 +13038,7 @@ a.god-stat:hover {
 .god-denied-panel {
   margin-top: 1.25rem;
   padding: 1.15rem 1.2rem;
-  border: 1px solid color-mix(in srgb, var(--god-ink) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--bg) 10%, transparent);
   border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--white) 4%, transparent);
 }
@@ -13153,7 +13068,7 @@ a.god-stat:hover {
 .god-panel-head p,
 .god-callout p {
   margin: 0.35rem 0 0;
-  color: color-mix(in srgb, var(--god-ink) 65%, transparent);
+  color: color-mix(in srgb, var(--bg) 65%, transparent);
 }
 
 .god-simple-list {
@@ -13179,7 +13094,7 @@ a.god-stat:hover {
 
 .god-simple-list span {
   font-size: var(--fs-sm);
-  color: color-mix(in srgb, var(--god-ink) 55%, transparent);
+  color: color-mix(in srgb, var(--bg) 55%, transparent);
 }
 
 .god-search {
@@ -13192,7 +13107,7 @@ a.god-stat:hover {
   flex: 1;
   min-width: 0;
   padding: 0.7rem 0.85rem;
-  border: 1px solid color-mix(in srgb, var(--god-ink) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--bg) 14%, transparent);
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--black) 25%, transparent);
   color: inherit;
@@ -13200,7 +13115,7 @@ a.god-stat:hover {
 
 .god-table-wrap {
   overflow-x: auto;
-  border: 1px solid color-mix(in srgb, var(--god-ink) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--bg) 10%, transparent);
   border-radius: var(--radius-lg);
 }
 
@@ -13214,14 +13129,14 @@ a.god-stat:hover {
 .god-table td {
   padding: 0.75rem 0.85rem;
   text-align: left;
-  border-bottom: 1px solid color-mix(in srgb, var(--god-ink) 8%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--bg) 8%, transparent);
 }
 
 .god-table th {
   font-size: var(--fs-sm);
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: color-mix(in srgb, var(--god-ink) 50%, transparent);
+  color: color-mix(in srgb, var(--bg) 50%, transparent);
 }
 
 .god-table tr:last-child td {
@@ -13240,7 +13155,7 @@ a.god-stat:hover {
 }
 
 .god-empty {
-  color: color-mix(in srgb, var(--god-ink) 50%, transparent);
+  color: color-mix(in srgb, var(--bg) 50%, transparent);
   padding: 1rem 0.25rem;
 }
 
@@ -13271,7 +13186,7 @@ a.god-stat:hover {
 .god-flag-desc {
   margin: 0.25rem 0 0;
   font-size: var(--fs-sm);
-  color: color-mix(in srgb, var(--god-ink) 55%, transparent);
+  color: color-mix(in srgb, var(--bg) 55%, transparent);
 }
 
 .god-pill {
@@ -13290,7 +13205,7 @@ a.god-stat:hover {
 
 .god-pill.is-org {
   background: color-mix(in srgb, var(--primary-ink) 15%, transparent);
-  color: var(--god-org-ink);
+  color: var(--primary-ink);
 }
 
 .god-toggle {
@@ -13299,7 +13214,7 @@ a.god-stat:hover {
   gap: 0.45rem;
   min-width: 4.6rem;
   padding: 0.25rem 0.4rem 0.25rem 0.25rem;
-  border: 1px solid color-mix(in srgb, var(--god-ink) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--bg) 18%, transparent);
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--black) 30%, transparent);
   color: inherit;
@@ -13315,7 +13230,7 @@ a.god-stat:hover {
   width: 1.15rem;
   height: 1.15rem;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--god-ink) 45%, transparent);
+  background: color-mix(in srgb, var(--bg) 45%, transparent);
   transition: transform 160ms ease, background 160ms ease;
 }
 
@@ -13349,7 +13264,7 @@ a.god-stat:hover {
   gap: 0.75rem;
   margin-bottom: 0.25rem;
   font-size: var(--fs-sm);
-  color: color-mix(in srgb, var(--god-ink) 55%, transparent);
+  color: color-mix(in srgb, var(--bg) 55%, transparent);
 }
 
 .god-audit-action {
@@ -13365,8 +13280,8 @@ a.god-stat:hover {
   justify-content: space-between;
   gap: 1rem;
   padding: 0.7rem 1rem;
-  background: linear-gradient(90deg, var(--tech-2), var(--banner-rust));
-  color: var(--banner-ink);
+  background: linear-gradient(90deg, var(--warn), var(--warn));
+  color: var(--white);
 }
 
 .god-support-banner {
@@ -13401,7 +13316,7 @@ a.god-stat:hover {
   display: grid;
   place-items: center;
   padding: 1.5rem;
-  color: var(--god-ink);
+  color: var(--bg);
 }
 
 .god-denied-panel {
@@ -13423,7 +13338,7 @@ a.god-stat:hover {
     position: relative;
     min-height: 0;
     border-right: 0;
-    border-bottom: 1px solid color-mix(in srgb, var(--god-ink) 10%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--bg) 10%, transparent);
   }
 
   .god-nav {
@@ -13878,11 +13793,11 @@ a.god-stat:hover {
 }
 
 .insights-board-fill-done {
-  background: linear-gradient(90deg, var(--teal), var(--insights-done));
+  background: linear-gradient(90deg, var(--teal), var(--link));
 }
 
 .insights-board-fill-live {
-  background: linear-gradient(90deg, var(--tech-2), var(--insights-live));
+  background: linear-gradient(90deg, var(--warn), var(--tone-enroute));
 }
 
 .insights-board-fill-scheduled {
@@ -14135,9 +14050,9 @@ a.god-stat:hover {
 }
 
 .expenses-error {
-  border: 1px solid color-mix(in srgb, var(--expense-error) 40%, var(--line));
-  background: color-mix(in srgb, var(--expense-error) 8%, var(--panel));
-  color: var(--expense-error-ink);
+  border: 1px solid color-mix(in srgb, var(--danger-ink) 40%, var(--line));
+  background: color-mix(in srgb, var(--danger-ink) 8%, var(--panel));
+  color: var(--danger-ink);
 }
 
 .job-expenses-panel .expenses-job-list {
@@ -14467,7 +14382,7 @@ a.god-stat:hover {
   background:
     radial-gradient(120% 80% at 100% 0%, color-mix(in srgb, var(--accent) 28%, transparent), transparent 55%),
     radial-gradient(90% 60% at 0% 100%, color-mix(in srgb, var(--teal) 18%, transparent), transparent 50%),
-    linear-gradient(165deg, var(--portal-wash) 0%, var(--mist) 48%, var(--map-bg) 100%);
+    linear-gradient(165deg, var(--bg) 0%, var(--mist) 48%, var(--bg) 100%);
   border-left: 1px solid color-mix(in srgb, var(--teal) 22%, var(--line));
   box-shadow: -18px 0 48px color-mix(in srgb, var(--ink) 16%, transparent);
   animation: ask-jobsflow-slide 220ms cubic-bezier(0.22, 1, 0.36, 1);
