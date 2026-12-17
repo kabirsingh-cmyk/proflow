@@ -177,10 +177,6 @@ function CrewFormEditor({
           <h1 className="page-title">
             {mode === "create" ? "New crew" : `Edit ${initial.name}`}
           </h1>
-          <p className="page-lede">
-            Name, color, hours, start point, and members — ready for the day
-            board when scheduling lands.
-          </p>
         </div>
       </section>
 

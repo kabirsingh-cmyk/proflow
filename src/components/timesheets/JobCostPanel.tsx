@@ -71,7 +71,6 @@ export function JobCostPanel({ jobId, compact }: Props) {
     <section className={`panel job-cost-panel${compact ? " is-compact" : ""}`}>
       <div className="panel-head job-cost-head">
         <div>
-          <p className="section-kicker">Costing</p>
           <h2 className="panel-title">Job margin</h2>
         </div>
         <Link href="/timesheets?tab=jobs" className="text-link">

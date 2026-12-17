@@ -195,12 +195,7 @@ export function SalesPipelineBoard() {
     >
       <section className="hero-band sales-pipeline-hero">
         <div>
-          <p className="section-kicker">Sales</p>
           <h1 className="page-title">Pipeline board</h1>
-          <p className="page-lede">
-            Drag assessments and quotes across columns — same statuses as the
-            list views, denser for office dispatch.
-          </p>
         </div>
         <div className="hero-actions">
           <Link href="/assessments/new" className="btn btn-ghost">

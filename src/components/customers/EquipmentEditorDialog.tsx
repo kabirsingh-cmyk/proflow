@@ -385,9 +385,6 @@ export function EquipmentEditorDialog({
       >
         <div className="modal-head">
           <div>
-            <p className="section-kicker">
-              {mode === "create" ? "New equipment" : "Edit equipment"}
-            </p>
             <h2 id="equipment-editor-title" className="panel-title">
               {mode === "create" ? "Add equipment" : "Update unit"}
             </h2>

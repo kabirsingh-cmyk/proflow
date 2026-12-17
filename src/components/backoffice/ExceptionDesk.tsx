@@ -965,13 +965,10 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
         >
           <header className="panel-head exception-desk-head">
             <div>
-              <p className="section-kicker">
-                Backoffice Agent
-                {aiStatusLabel ? ` · ${aiStatusLabel}` : null}
-              </p>
               <h2 className="panel-title">Exception desk</h2>
               <p className="field-hint">
-                No exceptions — Backoffice Agent clear.{" "}
+                No exceptions — Backoffice Agent clear
+                {aiStatusLabel ? ` · ${aiStatusLabel}` : ""}.{" "}
                 <Link href="/inventory" className="text-link">
                   Inventory suggestions
                 </Link>{" "}
@@ -1011,20 +1008,19 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
     >
       <header className="panel-head exception-desk-head">
         <div>
-          <p className="section-kicker">
-            Backoffice Agent · propose→confirm
-            {getBackofficeStoreMode() === "local"
-              ? " · demo (this browser only)"
-              : null}
-            {getBackofficeStoreMode() === "remote" && aiStatusLabel
-              ? ` · ${aiStatusLabel}`
-              : null}
-          </p>
           <h2 className="panel-title">Exception desk</h2>
           <p className="field-hint">
-            {pending.length} pending · Confirm runs the action (draft,
-            transfer request or email); nothing changes or gets sent until you
-            approve. Hover Confirm to see what it does.
+            {pending.length} pending
+            {getBackofficeStoreMode() === "local"
+              ? " · demo (this browser only)"
+              : ""}
+            {getBackofficeStoreMode() === "remote" && aiStatusLabel
+              ? ` · ${aiStatusLabel}`
+              : ""}
+            {" · "}
+            Confirm runs the action (draft, transfer request or email); nothing
+            changes or gets sent until you approve. Hover Confirm to see what it
+            does.
           </p>
         </div>
         <div className="exception-desk-head-actions">

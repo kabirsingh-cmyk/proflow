@@ -288,12 +288,7 @@ export function InvoicesList() {
 
       <section className="hero-band">
         <div>
-          <p className="section-kicker">Accounts receivable</p>
           <h1 className="page-title">Invoices</h1>
-          <p className="page-lede">
-            Create, send, and track invoices for commercial accounts and
-            residential stops — tax, totals, and AR status in one place.
-          </p>
         </div>
         <div className="hero-actions">
           {readySummary.draftCount > 0 ? (

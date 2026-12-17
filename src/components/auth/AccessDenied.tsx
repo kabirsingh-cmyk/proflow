@@ -21,7 +21,6 @@ export function AccessDenied({
   return (
     <div className="profile-page settings-page is-ready access-denied-page">
       <section className="panel settings-panel empty-state access-denied">
-        <p className="section-kicker">Access</p>
         <h2>{copy.title}</h2>
         <p>{copy.body}</p>
         <p className="access-denied-role">

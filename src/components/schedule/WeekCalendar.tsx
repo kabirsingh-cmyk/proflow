@@ -333,11 +333,10 @@ export function WeekCalendar({
             aria-labelledby="week-move-title"
             onClick={(event) => event.stopPropagation()}
           >
-            <p className="section-kicker">Week schedule</p>
             <h2 id="week-move-title" className="page-title">
               Move visit?
             </h2>
-            <p className="page-lede">
+            <p className="page-summary">
               <strong>{labelFor(pending.job)}</strong>
               <br />
               {formatDayHeading(pending.job.date)} ·{" "}

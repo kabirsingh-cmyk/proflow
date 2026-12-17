@@ -134,13 +134,7 @@ export function SettingsPage() {
     <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
       <section className="hero-band">
         <div>
-          <p className="section-kicker">Workspace identity</p>
           <h1 className="page-title">Profile &amp; settings</h1>
-          <p className="page-lede">
-            {can(role, "settings.business")
-              ? "My Profile, Business, Automations, Payments, and Integrations — workspace identity, follow-up rules, payment apps, and connectors."
-              : "Your personal profile. Business, automations, payments, and integrations stay with office or owners."}
-          </p>
         </div>
       </section>
 

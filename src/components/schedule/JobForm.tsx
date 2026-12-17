@@ -207,16 +207,9 @@ export function JobForm({ initial, mode, defaultDate }: Props) {
     <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
       <section className="hero-band">
         <div>
-          <p className="section-kicker">
-            {mode === "create" ? "New stop" : "Edit job"}
-          </p>
           <h1 className="page-title">
             {mode === "create" ? "Schedule a job" : "Edit appointment"}
           </h1>
-          <p className="page-lede">
-            Assign a crew or tech, pin customer + site, and drop it on the day
-            board.
-          </p>
         </div>
         <div className="hero-actions">
           <Link

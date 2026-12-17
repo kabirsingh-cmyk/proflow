@@ -327,7 +327,6 @@ export function PartsRequestPanel({
     <section className="panel settings-panel visit-dense-panel parts-request-panel">
       <header className="panel-head panel-head-spread">
         <div>
-          <p className="section-kicker">Parts loop</p>
           <h2 className="panel-title">
             {phaseLabel(phase)}
             {job.currentVisitIndex

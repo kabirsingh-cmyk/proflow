@@ -176,7 +176,6 @@ export function ReorderSheet({ date, jobs, labelFor, crew, onClose }: Props) {
       >
         <header className="modal-head">
           <div>
-            <p className="section-kicker">Day itinerary</p>
             <h2 id="reorder-title" className="panel-title">
               Reorder stops
             </h2>

@@ -202,7 +202,6 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
       >
         <header className="modal-head">
           <div>
-            <p className="section-kicker">On-demand</p>
             <h2 id="dispatch-title" className="panel-title">
               Dispatch
             </h2>
@@ -217,7 +216,7 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
             <h3 className="page-title" style={{ fontSize: "1.8rem" }}>
               Dispatched {dispatched} job{dispatched === 1 ? "" : "s"}
             </h3>
-            <p className="page-lede">
+            <p className="page-summary">
               Visits landed on {visitDate}
               {doneTargetLabel
                 ? ` for ${doneTargetLabel}${assignMode === "solo" ? " (solo)" : ""}`
@@ -247,10 +246,6 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
         ) : pool.length === 0 ? (
           <div className="dispatch-empty">
             <h3 className="panel-title">One-tap dispatch for unscheduled jobs</h3>
-            <p className="page-lede">
-              On-demand / storm / callback work lands here. Set a job frequency to
-              On demand, then dispatch visits onto a crew day or solo tech.
-            </p>
             <div className="panel-actions">
               <Link
                 href={`/schedule?view=dispatch&date=${todayIsoDate()}`}

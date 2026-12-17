@@ -45,7 +45,6 @@ export function JobExpensesPanel({ jobId, compact }: Props) {
     <section className={`panel job-expenses-panel${compact ? " is-compact" : ""}`}>
       <div className="panel-head job-cost-head">
         <div>
-          <p className="section-kicker">Receipts</p>
           <h2 className="panel-title">Job expenses</h2>
         </div>
         <div className="hero-actions">

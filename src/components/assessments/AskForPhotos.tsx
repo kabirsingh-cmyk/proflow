@@ -114,7 +114,7 @@ export function AskForPhotos({ assessmentId }: Props) {
             </Link>
           </p>
           <h1 className="page-title">Ask for photos</h1>
-          <p className="page-lede">
+          <p className="page-summary">
             To {customer ? displayName(customer) : "customer"}
             {customer?.phone ? ` · ${formatPhone(customer.phone)}` : ""}
             {site ? ` · ${siteLabel(site)}` : ""}
@@ -175,7 +175,6 @@ export function AskForPhotos({ assessmentId }: Props) {
             <aside className="ask-preview">
               <p className="field-label">Customer preview</p>
               <div className="customer-upload-preview">
-                <p className="section-kicker">Jobsflow</p>
                 <h3>Photos for your visit</h3>
                 <p>{question.trim() || "Your question appears here."}</p>
                 <div className="upload-stub">Drop photos</div>

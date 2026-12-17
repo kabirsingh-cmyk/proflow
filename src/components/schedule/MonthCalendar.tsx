@@ -284,15 +284,18 @@ export function MonthCalendar({
           >
             <div className="month-day-sheet-head">
               <div>
-                <p className="section-kicker">Day overview</p>
                 <h2 id="month-day-sheet-title" className="page-title">
                   {formatDayHeading(daySheetDate)}
                 </h2>
-                <p className="page-lede">
-                  {sheetJobs.length
-                    ? `${sheetJobs.length} visit${sheetJobs.length === 1 ? "" : "s"} on the calendar`
-                    : "No visits yet — schedule one or open the day board."}
-                </p>
+                {sheetJobs.length ? (
+                  <p className="page-summary">
+                    {sheetJobs.length} visit{sheetJobs.length === 1 ? "" : "s"} on the calendar
+                  </p>
+                ) : (
+                  <p className="page-lede">
+                    No visits yet — schedule one or open the day board.
+                  </p>
+                )}
               </div>
               <button
                 type="button"

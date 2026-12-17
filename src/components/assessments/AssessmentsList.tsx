@@ -117,15 +117,10 @@ export function AssessmentsList() {
     <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
       <section className="hero-band">
         <div>
-          <p className="section-kicker">Pre-price discovery</p>
           <h1 className="page-title">
             Assessments{" "}
             <span className="count-pill">{openCount} open</span>
           </h1>
-          <p className="page-lede">
-            Waiting on customer photos vs scheduled on-site visits — find them
-            before you quote.
-          </p>
         </div>
         <div className="hero-actions">
           <Link href="/sales?board=assessments" className="btn btn-ghost">

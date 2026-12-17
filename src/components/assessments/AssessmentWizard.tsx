@@ -178,19 +178,7 @@ export function AssessmentWizard({ defaultDate }: Props) {
     <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
       <section className="hero-band">
         <div>
-          <p className="section-kicker">
-            Step {step + 1} of {STEPS.length} —{" "}
-            {step === 0
-              ? "Customer"
-              : step === 1
-                ? "Property / Site"
-                : "Assessment method"}
-          </p>
           <h1 className="page-title">New assessment</h1>
-          <p className="page-lede">
-            Visit the property first — ask for photos or book an on-site look
-            before you price the work. Denser than a thin job stub.
-          </p>
         </div>
         <div className="hero-actions">
           <Link href="/assessments" className="btn btn-ghost">
@@ -449,7 +437,6 @@ export function AssessmentWizard({ defaultDate }: Props) {
           >
             <header className="modal-head">
               <div>
-                <p className="section-kicker">On-site visit</p>
                 <h2 id="onsite-title" className="panel-title">
                   When will you go?
                 </h2>

@@ -214,7 +214,6 @@ export function ReceiptScanSheet({
       >
         <header className="panel-head">
           <div>
-            <p className="section-kicker">Receipt OCR</p>
             <h2 id="expenses-scan-title" className="panel-title">
               Scan receipt
             </h2>
@@ -229,10 +228,6 @@ export function ReceiptScanSheet({
           </button>
         </header>
 
-        <p className="page-lede expenses-sheet-lede">
-          Upload a parts-house photo. Document AI fills vendor, date, total, and
-          line hints — edit before saving.
-        </p>
 
         <div className="expenses-upload-row">
           <input

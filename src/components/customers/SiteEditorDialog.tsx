@@ -86,9 +86,6 @@ export function SiteEditorDialog({
       >
         <div className="modal-head">
           <div>
-            <p className="section-kicker">
-              {mode === "create" ? "New site" : "Edit site"}
-            </p>
             <h2 id="site-editor-title" className="panel-title">
               {mode === "create"
                 ? "Add site"

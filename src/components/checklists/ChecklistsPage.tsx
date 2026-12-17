@@ -82,12 +82,7 @@ export function ChecklistsPage() {
     <div className="profile-page settings-page checklists-page">
       <header className="page-hero">
         <div>
-          <p className="section-kicker">Ops</p>
           <h1 className="page-title">Checklists</h1>
-          <p className="page-lede">
-            Named templates with checkbox, number, or short text items. Office
-            builds them here; attach to any job; techs fill before Complete.
-          </p>
         </div>
         <div className="hero-actions">
           <Link href="/checklists/new" className="btn btn-primary">

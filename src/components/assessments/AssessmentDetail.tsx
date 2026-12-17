@@ -116,7 +116,7 @@ export function AssessmentDetail({ assessmentId }: Props) {
               {ASSESSMENT_STATUS_LABELS[assessment.status]}
             </span>
           </h1>
-          <p className="page-lede">{assessmentListMeta(assessment)}</p>
+          <p className="page-summary">{assessmentListMeta(assessment)}</p>
         </div>
         <div className="hero-actions">
           {assessment.status === "waiting_on_customer" ? (

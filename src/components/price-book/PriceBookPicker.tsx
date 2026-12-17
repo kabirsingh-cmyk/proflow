@@ -71,7 +71,6 @@ export function PriceBookPicker({
       >
         <header className="price-book-picker-head">
           <div>
-            <p className="section-kicker">Price book</p>
             <h2 className="panel-title">{title}</h2>
           </div>
           <button type="button" className="btn btn-ghost btn-tiny" onClick={onClose}>
