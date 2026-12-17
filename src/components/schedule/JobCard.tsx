@@ -26,6 +26,8 @@ type Props = {
   customer?: Customer;
   crew?: Crew;
   assignee?: TeamMember;
+  techColor?: string;
+  doubleBooked?: boolean;
   compact?: boolean;
   /** 1-based stop index on the day ops list. */
   stopIndex?: number;
@@ -49,6 +51,8 @@ export function JobCard({
   customer,
   crew,
   assignee,
+  techColor,
+  doubleBooked = false,
   compact = false,
   stopIndex,
   onMoveUp,
@@ -111,7 +115,8 @@ export function JobCard({
 
   return (
     <article
-      className={`job-card ${statusTone(job.status)} ${priorityTone(job.priority)}${compact ? " is-compact" : ""}${job.kind === "stop" ? " is-stop" : ""}${isAssessment ? " is-assessment" : ""}${ghost ? " is-ghost" : ""}${isLive ? " is-live-stop" : ""}`}
+      className={`job-card ${statusTone(job.status)} ${priorityTone(job.priority)}${compact ? " is-compact" : ""}${job.kind === "stop" ? " is-stop" : ""}${isAssessment ? " is-assessment" : ""}${ghost ? " is-ghost" : ""}${isLive ? " is-live-stop" : ""}${!job.assigneeId && !ghost && job.status !== "done" ? " is-unassigned" : ""}${doubleBooked ? " is-double" : ""}${job.status === "done" ? " is-done" : ""}`}
+      style={techColor ? { ["--tech" as string]: techColor } : undefined}
     >
       <div className="job-card-top">
         <div className="job-card-time">
@@ -166,9 +171,26 @@ export function JobCard({
               {job.priority}
             </span>
           ) : null}
-          <span className={`job-status ${statusTone(job.status)}`}>
-            {STATUS_LABELS[job.status]}
-          </span>
+          {doubleBooked ||
+          (!job.assigneeId && !ghost && job.status !== "done") ||
+          job.status === "in_progress" ||
+          job.status === "en_route" ? (
+            <span
+              className={`job-status ${
+                doubleBooked
+                  ? "tone-cancelled"
+                  : !job.assigneeId
+                    ? "tone-unassigned"
+                    : statusTone(job.status)
+              }`}
+            >
+              {doubleBooked
+                ? "Double-booked"
+                : !job.assigneeId
+                  ? "Unassigned"
+                  : STATUS_LABELS[job.status]}
+            </span>
+          ) : null}
           {job.kind === "job" &&
           job.workOrderPhase &&
           job.workOrderPhase !== "open" &&

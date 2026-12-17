@@ -56,6 +56,7 @@ import {
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
+import { doubleBookedIds, techColorValue } from "@/lib/schedule-blocks";
 
 type Props = {
   date: string;
@@ -106,6 +107,10 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
     () => new Map(team.members.map((m) => [m.id, m])),
     [team.members],
   );
+  const memberIds = useMemo(
+    () => team.members.map((member) => member.id),
+    [team.members],
+  );
 
   const solos = useMemo(
     () => soloFieldTechs(team.members, team.crews),
@@ -126,6 +131,7 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
     () => schedule.jobs.filter((job) => job.date === date),
     [schedule.jobs, date],
   );
+  const bookedIds = useMemo(() => doubleBookedIds(dayJobs), [dayJobs]);
 
   const mapPins = useMemo(
     () =>
@@ -329,6 +335,8 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
             customerById={customerById}
             crewById={crewById}
             memberById={memberById}
+            memberIds={memberIds}
+            bookedIds={bookedIds}
             onToggle={toggle}
             onSelectLane={() => selectLane(lane)}
             onAssignJob={(job) => openAssignFor([job.id])}
@@ -407,6 +415,8 @@ function DispatchLaneColumn({
   customerById,
   crewById,
   memberById,
+  memberIds,
+  bookedIds,
   onToggle,
   onSelectLane,
   onAssignJob,
@@ -426,6 +436,8 @@ function DispatchLaneColumn({
   customerById: Map<string, Customer>;
   crewById: Map<string, Crew>;
   memberById: Map<string, TeamMember>;
+  memberIds: readonly string[];
+  bookedIds: Set<string>;
   onToggle: (jobId: string) => void;
   onSelectLane: () => void;
   onAssignJob: (job: Job) => void;
@@ -603,6 +615,8 @@ function DispatchLaneColumn({
                         ? memberById.get(job.assigneeId)
                         : undefined
                     }
+                    techColor={techColorValue(job.assigneeId, memberIds)}
+                    doubleBooked={bookedIds.has(job.id)}
                     onAssign={() => onAssignJob(job)}
                     assignLabel={
                       lane.kind === "unassigned" ? "Assign" : "Reassign"
