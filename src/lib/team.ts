@@ -1983,6 +1983,21 @@ export function addTechnician(input: {
       error: "Enter a valid email or leave it blank",
     };
   }
+  if (email) {
+    const duplicate = getTeamSnapshot().members.find(
+      (item) =>
+        item.email === email &&
+        (item.status === "active" || item.status === "pending"),
+    );
+    if (duplicate) {
+      return {
+        state: getTeamSnapshot(),
+        member: emptyMember(),
+        error:
+          "A person with that email is already on the roster (active or pending)",
+      };
+    }
+  }
   const now = new Date().toISOString();
   const member = emptyMember({
     fullName,
@@ -2072,17 +2087,68 @@ export async function resendInvite(
   return refreshInvite(memberId);
 }
 
-export function revokeInvite(memberId: string): TeamState {
+export type RevokeInviteResult = {
+  state: TeamState;
+  error: string | null;
+  revokedInDb: boolean;
+};
+
+async function revokeInviteInDb(member: TeamMember): Promise<{
+  ok: boolean;
+  error: string | null;
+  offlineDemo: boolean;
+}> {
+  if (!isSupabaseConfigured() || !getWorkspaceState().orgId) {
+    return {
+      ok: false,
+      error: null,
+      offlineDemo: true,
+    };
+  }
+  try {
+    const sb = createClient();
+    const { error } = await sb.rpc("revoke_organization_invite", {
+      p_team_member_id: member.id,
+      p_email: member.email.trim().toLowerCase() || null,
+    });
+    if (error) throw error;
+    return { ok: true, error: null, offlineDemo: false };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Could not revoke invite in the database",
+      offlineDemo: false,
+    };
+  }
+}
+
+/**
+ * Revoke open DB invites (owner/admin RPC) then clear local invite state.
+ * Active person-first rows stay on the roster; pending invite-first rows are removed.
+ */
+export async function revokeInvite(
+  memberId: string,
+): Promise<RevokeInviteResult> {
   const state = getTeamSnapshot();
   const member = state.members.find((item) => item.id === memberId);
-  if (!member || !needsAccountInvite(member)) return state;
+  if (!member || !needsAccountInvite(member)) {
+    return { state, error: null, revokedInDb: false };
+  }
+
+  const db = await revokeInviteInDb(member);
+  if (!db.ok && !db.offlineDemo && db.error) {
+    return { state: getTeamSnapshot(), error: db.error, revokedInDb: false };
+  }
+
   inviteLinkCache.delete(memberId);
 
   // Person-first active rows stay on the roster; only drop invite markers.
-  // Creating a new invite for the same email revokes prior open DB invites.
   if (member.status === "active") {
     const now = new Date().toISOString();
-    return upsertMember({
+    const next = upsertMember({
       ...member,
       invitedAt: null,
       updatedAt: now,
@@ -2091,11 +2157,14 @@ export function revokeInvite(memberId: string): TeamState {
           id: id("act"),
           at: now,
           kind: "note",
-          summary: "Invite markers cleared — person kept on roster",
+          summary: db.ok
+            ? "Invite revoked — person kept on roster"
+            : "Invite markers cleared locally — sign in to revoke live invites",
         },
         ...member.activity,
       ],
     });
+    return { state: next, error: null, revokedInDb: db.ok };
   }
 
   const members = state.members.filter((item) => item.id !== memberId);
@@ -2104,7 +2173,11 @@ export function revokeInvite(memberId: string): TeamState {
     memberIds: crew.memberIds.filter((idValue) => idValue !== memberId),
   }));
   const synced = syncMembership(members, crews);
-  return writeState(synced.members, synced.crews);
+  return {
+    state: writeState(synced.members, synced.crews),
+    error: null,
+    revokedInDb: db.ok,
+  };
 }
 
 export function setMemberStatus(

@@ -102,9 +102,15 @@ export function RosterTab({ state }: { state: TeamState }) {
                       onToast={flash}
                       onRevoke={() => {
                         if (!window.confirm("Revoke this invitation?")) return;
-                        revokeInvite(member.id);
-                        setExpandedId(null);
-                        flash("Invite revoked");
+                        void (async () => {
+                          const result = await revokeInvite(member.id);
+                          if (result.error && !result.revokedInDb) {
+                            flash(result.error);
+                            return;
+                          }
+                          setExpandedId(null);
+                          flash("Invite revoked");
+                        })();
                       }}
                     />
                   ) : null}

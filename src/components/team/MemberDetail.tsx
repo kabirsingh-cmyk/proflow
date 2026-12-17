@@ -215,17 +215,23 @@ export function MemberDetail({ memberId }: { memberId: string }) {
                 if (
                   !window.confirm(
                     keepPerson
-                      ? "Clear invite markers for this person? They stay on the roster."
+                      ? "Revoke their confirm link? They stay on the roster."
                       : "Revoke this invitation?",
                   )
                 ) {
                   return;
                 }
-                startTransition(() => {
-                  revokeInvite(member.id);
+                startTransition(async () => {
+                  const result = await revokeInvite(member.id);
+                  if (result.error && !result.revokedInDb) {
+                    flash(result.error);
+                    return;
+                  }
                   flash(
                     keepPerson
-                      ? "Invite markers cleared — person kept"
+                      ? result.revokedInDb
+                        ? "Invite revoked — person kept"
+                        : "Invite markers cleared — person kept"
                       : "Invite revoked",
                   );
                   if (!keepPerson) router.push("/team");
