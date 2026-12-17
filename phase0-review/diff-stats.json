@@ -1,0 +1,110 @@
+[
+  {
+    "file": "insights-1440x900.png",
+    "meanDelta": 6.85,
+    "maxDelta": 231.3,
+    "strongPixels": 87120
+  },
+  {
+    "file": "insights-390x844.png",
+    "meanDelta": 9.254,
+    "maxDelta": 229.7,
+    "strongPixels": 28301
+  },
+  {
+    "file": "inventory-1440x900.png",
+    "meanDelta": 5.001,
+    "maxDelta": 231.3,
+    "strongPixels": 70370
+  },
+  {
+    "file": "inventory-390x844.png",
+    "meanDelta": 8.036,
+    "maxDelta": 229.3,
+    "strongPixels": 29709
+  },
+  {
+    "file": "invoices-1440x900.png",
+    "meanDelta": 3.876,
+    "maxDelta": 231.3,
+    "strongPixels": 66191
+  },
+  {
+    "file": "invoices-390x844.png",
+    "meanDelta": 9.929,
+    "maxDelta": 227.0,
+    "strongPixels": 36225
+  },
+  {
+    "file": "jobs-1440x900.png",
+    "meanDelta": 3.648,
+    "maxDelta": 255.0,
+    "strongPixels": 59356
+  },
+  {
+    "file": "jobs-390x844.png",
+    "meanDelta": 4.922,
+    "maxDelta": 254.0,
+    "strongPixels": 22221
+  },
+  {
+    "file": "quotes-1440x900.png",
+    "meanDelta": 4.066,
+    "maxDelta": 231.3,
+    "strongPixels": 72616
+  },
+  {
+    "file": "quotes-390x844.png",
+    "meanDelta": 5.29,
+    "maxDelta": 230.7,
+    "strongPixels": 23692
+  },
+  {
+    "file": "schedule-day-1440x900.png",
+    "meanDelta": 3.454,
+    "maxDelta": 254.7,
+    "strongPixels": 53046
+  },
+  {
+    "file": "schedule-day-390x844.png",
+    "meanDelta": 6.285,
+    "maxDelta": 223.7,
+    "strongPixels": 22872
+  },
+  {
+    "file": "schedule-dispatch-1440x900.png",
+    "meanDelta": 3.64,
+    "maxDelta": 254.7,
+    "strongPixels": 55524
+  },
+  {
+    "file": "schedule-dispatch-390x844.png",
+    "meanDelta": 6.377,
+    "maxDelta": 223.7,
+    "strongPixels": 22776
+  },
+  {
+    "file": "schedule-week-1440x900.png",
+    "meanDelta": 3.109,
+    "maxDelta": 254.7,
+    "strongPixels": 48247
+  },
+  {
+    "file": "schedule-week-390x844.png",
+    "meanDelta": 6.233,
+    "maxDelta": 223.3,
+    "strongPixels": 22245
+  },
+  {
+    "file": "visit-1440x900.png",
+    "meanDelta": 6.796,
+    "maxDelta": 231.3,
+    "strongPixels": 100243
+  },
+  {
+    "file": "visit-390x844.png",
+    "meanDelta": 9.264,
+    "maxDelta": 225.0,
+    "strongPixels": 30605
+  }
+]
