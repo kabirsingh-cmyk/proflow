@@ -5,39 +5,49 @@ import {
   readStripeConnectionByAccount,
   updateStripeConnectionFromAccount,
 } from "@/lib/stripe/connection";
-import { getStripeWebhookSecret } from "@/lib/stripe/env";
+import { verifyStripeWebhookEvent } from "@/lib/stripe/webhook";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
  * Stripe webhooks for Connect account status + Checkout payment success.
  * Endpoint: /api/integrations/stripe/webhook
  *
- * Kabir Dashboard: point the endpoint at production host and select at least
- * account.updated, capability.updated, checkout.session.completed,
- * payment_intent.payment_failed. Signing secret → STRIPE_WEBHOOK_SECRET.
+ * Two Dashboard destinations share this URL:
+ * - Platform events (no event.account) → STRIPE_WEBHOOK_SECRET
+ * - Connected-account events (event.account set) → STRIPE_CONNECT_WEBHOOK_SECRET
  */
 export async function POST(request: NextRequest) {
   const stripe = getStripe();
-  const secret = getStripeWebhookSecret();
-  if (!stripe || !secret) {
+  if (!stripe) {
     return NextResponse.json(
       { ok: false, error: "Stripe webhook is not configured" },
       { status: 503 },
     );
   }
 
+  // Raw body only — constructEvent needs the exact bytes Stripe signed.
   const body = await request.text();
   const signature = request.headers.get("stripe-signature");
   if (!signature) {
     return NextResponse.json({ ok: false, error: "Missing signature" }, { status: 400 });
   }
 
-  let event: Stripe.Event;
-  try {
-    event = stripe.webhooks.constructEvent(body, signature, secret);
-  } catch {
+  const verified = verifyStripeWebhookEvent(stripe, body, signature);
+  if (!verified.ok) {
+    if (verified.error === "not_configured") {
+      return NextResponse.json(
+        { ok: false, error: "Stripe webhook is not configured" },
+        { status: 503 },
+      );
+    }
     return NextResponse.json({ ok: false, error: "Bad signature" }, { status: 400 });
   }
+
+  const event = verified.event;
+  const connectedAccountId =
+    typeof event.account === "string" && event.account.trim()
+      ? event.account.trim()
+      : null;
 
   const admin = createAdminClient();
   if (!admin) {
@@ -58,7 +68,11 @@ export async function POST(request: NextRequest) {
           const cap = event.data.object as Stripe.Capability;
           const accountRef = cap.account;
           const accountId =
-            typeof accountRef === "string" ? accountRef : accountRef.id;
+            (typeof accountRef === "string" ? accountRef : accountRef?.id) ||
+            connectedAccountId;
+          if (!accountId) {
+            throw new Error("capability.updated missing account id");
+          }
           account = await stripe.accounts.retrieve(accountId);
         }
         const row = await readStripeConnectionByAccount(admin, account.id);
@@ -82,7 +96,7 @@ export async function POST(request: NextRequest) {
         break;
     }
   } catch (err) {
-    console.error("[stripe webhook]", event.type, err);
+    console.error("[stripe webhook]", event.type, verified.source, err);
     return NextResponse.json(
       {
         ok: false,

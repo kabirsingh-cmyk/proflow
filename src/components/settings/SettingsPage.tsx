@@ -108,6 +108,11 @@ export function SettingsPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const stripeReturn = new URLSearchParams(window.location.search).get("stripe");
+    if (stripeReturn && window.location.hash !== "#payments") {
+      window.location.hash = "payments";
+      return;
+    }
     const hash = window.location.hash.replace(/^#/, "");
     if (
       !hash ||
