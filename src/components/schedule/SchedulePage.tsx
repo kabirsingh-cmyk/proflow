@@ -378,7 +378,7 @@ export function SchedulePage() {
                   ? "Week"
                   : id === "day"
                     ? "Day"
-                    : "Dispatch"}
+                    : "Dispatch board"}
             </button>
           ))}
         </div>
