@@ -45,13 +45,48 @@
   --fs-lg: 1.35rem;
   --fs-xl: 1.55rem;
   --fs-2xl: clamp(2.4rem, 4vw, 3.4rem);
-  /* Exact fluid sizes used today (kept so titles don't jump) */
-  --fs-xl-fluid: clamp(1.55rem, 2.4vw, 2rem);
-  --fs-xl-fluid-2: clamp(1.6rem, 3vw, 2rem);
-  --fs-xl-fluid-3: clamp(1.45rem, 2.4vw, 1.95rem);
-  --fs-xl-fluid-4: clamp(1.45rem, 3vw, 1.9rem);
-  --fs-xl-fluid-5: clamp(1.45rem, 3vw, 2rem);
-  --fs-xl-fluid-6: clamp(1.35rem, 2.4vw, 1.85rem);
+  --fs-062: 0.62rem;
+  --fs-064: 0.64rem;
+  --fs-065: 0.65rem;
+  --fs-07: 0.7rem;
+  --fs-072: 0.72rem;
+  --fs-074: 0.74rem;
+  --fs-075: 0.75rem;
+  --fs-08: 0.8rem;
+  --fs-082: 0.82rem;
+  --fs-084: 0.84rem;
+  --fs-085: 0.85rem;
+  --fs-086: 0.86rem;
+  --fs-086em: 0.86em;
+  --fs-088: 0.88rem;
+  --fs-092: 0.92rem;
+  --fs-095: 0.95rem;
+  --fs-098: 0.98rem;
+  --fs-1: 1rem;
+  --fs-102: 1.02rem;
+  --fs-11: 1.1rem;
+  --fs-112: 1.12rem;
+  --fs-115: 1.15rem;
+  --fs-118: 1.18rem;
+  --fs-12: 1.2rem;
+  --fs-125: 1.25rem;
+  --fs-145: 1.45rem;
+  --fs-165: 1.65rem;
+  --fs-17: 1.7rem;
+  --fs-18: 1.8rem;
+  --fs-2: 2rem;
+  --fs-clamp-135: clamp(1.35rem, 2.4vw, 1.85rem);
+  --fs-clamp-145a: clamp(1.45rem, 2.4vw, 1.95rem);
+  --fs-clamp-145b: clamp(1.45rem, 3vw, 1.9rem);
+  --fs-clamp-145c: clamp(1.45rem, 3vw, 2rem);
+  --fs-clamp-155: clamp(1.55rem, 2.4vw, 2rem);
+  --fs-clamp-16: clamp(1.6rem, 3vw, 2rem);
+  --fs-clamp-185a: clamp(1.85rem, 3.2vw, 2.55rem);
+  --fs-clamp-185b: clamp(1.85rem, 3vw, 2.5rem);
+  --fs-clamp-185c: clamp(1.85rem, 5.5vw, 2.6rem);
+  --fs-clamp-2: clamp(2rem, 4vw, 2.75rem);
+  --fs-clamp-26: clamp(2.6rem, 8vw, 3.6rem);
+  --fs-clamp-3: clamp(3rem, 7vw, 4.6rem);
 
   --sp-1: 4px;
   --sp-2: 8px;
@@ -524,7 +559,7 @@ select {
 }
 
 .sidebar-pin-label {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   font-weight: 650;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -548,7 +583,7 @@ select {
   border-radius: var(--r-055);
   background: var(--ink);
   color: var(--accent);
-  font-size: var(--fs-base);
+  font-size: var(--fs-095);
   transform: rotate(-8deg);
   transition: transform 220ms ease;
 }
@@ -616,7 +651,7 @@ select {
   margin-left: 0.4rem;
   padding: 0.05rem 0.35rem;
   border-radius: var(--radius-pill);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-062);
   font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--ink-soft);
@@ -658,7 +693,7 @@ select {
 .nav-more-label {
   margin: 0;
   padding: 0.15rem 0.8rem 0.05rem;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-062);
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -716,7 +751,7 @@ select {
 }
 
 .soon {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--teal);
@@ -753,7 +788,7 @@ select {
 }
 
 .sidebar-note code {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-074);
   padding: 0.08rem 0.35rem;
   border-radius: var(--radius-sm);
   background: var(--a104);
@@ -761,7 +796,7 @@ select {
 
 .sidebar-role {
   margin: 0;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-075);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--teal);
@@ -773,14 +808,14 @@ select {
 }
 
 .sidebar-role-switch-label {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--ink-soft);
 }
 
 .sidebar-role-select {
-  font-size: var(--fs-base);
+  font-size: var(--fs-085);
   padding: 0.35rem 0.55rem;
 }
 
@@ -791,7 +826,7 @@ select {
 .access-denied-role {
   margin: 0.85rem 0 0;
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
 }
 
 .sidebar-account {
@@ -833,7 +868,7 @@ select {
   align-items: center;
   gap: 0.45rem;
   padding: 0.45rem 0.7rem;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-082);
   font-weight: 650;
 }
 
@@ -878,7 +913,7 @@ select {
 
 .eyebrow {
   margin: 0;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-075);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--teal);
@@ -897,7 +932,7 @@ select {
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
   background: var(--sidebar-bg);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-075);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--ink-soft);
@@ -920,7 +955,7 @@ select {
   border-radius: var(--radius-pill);
   background: var(--sidebar-bg);
   color: var(--ink-soft);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-075);
   font-weight: 650;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -1210,7 +1245,7 @@ select {
   gap: 0.65rem 1rem;
   margin-bottom: 1.25rem;
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
   animation: rise 620ms ease both;
 }
 
@@ -1223,7 +1258,7 @@ select {
 .edit-pill {
   padding: 0.25rem 0.55rem;
   border-radius: var(--radius-pill);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-075);
   letter-spacing: 0.03em;
 }
 
@@ -1377,7 +1412,7 @@ select {
 .automation-status {
   display: inline-flex;
   align-items: center;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   font-weight: 650;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -1445,7 +1480,7 @@ select {
 }
 
 .field-hint {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-082);
   color: var(--ink-soft);
 }
 
@@ -1515,7 +1550,7 @@ select {
   border-radius: var(--radius-pill);
   background: var(--white);
   color: var(--ink);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-07);
   transform: translateX(0);
   transition: transform 140ms ease;
 }
@@ -1578,7 +1613,7 @@ select {
 
 .notify-sent-meta {
   margin: 0.3rem 0 0;
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
   color: var(--ink-soft);
 }
 
@@ -1587,7 +1622,7 @@ select {
   padding: 0.65rem 0.75rem;
   border-radius: var(--r-055);
   background: color-mix(in oklab, var(--panel) 82%, var(--c4) 18%);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-082);
   line-height: 1.45;
   white-space: pre-wrap;
   overflow-x: auto;
@@ -1657,7 +1692,7 @@ select {
 
 .link-sub {
   margin: 0.2rem 0 0;
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
   color: var(--ink-soft);
 }
 
@@ -1704,7 +1739,7 @@ select {
 }
 
 .chip {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-082);
 }
 
 .chip.is-selected {
@@ -1758,7 +1793,7 @@ select {
 
 .customer-name {
   font-family: var(--font-display);
-  font-size: var(--fs-md);
+  font-size: var(--fs-115);
   font-weight: 700;
   letter-spacing: -0.02em;
 }
@@ -1780,7 +1815,7 @@ select {
   gap: 0.35rem;
   text-align: right;
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-086);
   min-width: 7rem;
 }
 
@@ -1789,7 +1824,7 @@ select {
   align-items: center;
   padding: 0.18rem 0.5rem;
   border-radius: var(--radius-pill);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   font-weight: 700;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -1866,7 +1901,7 @@ select {
 .summary-value {
   margin: 0.25rem 0 0;
   font-family: var(--font-display);
-  font-size: var(--fs-md);
+  font-size: var(--fs-115);
   letter-spacing: -0.02em;
 }
 
@@ -1897,7 +1932,7 @@ select {
 .import-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
 }
 
 .import-table th,
@@ -1909,7 +1944,7 @@ select {
 }
 
 .import-table th {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-075);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink-soft);
@@ -1941,7 +1976,7 @@ select {
   border-radius: var(--radius-pill);
   background: var(--teal-soft);
   color: var(--c7);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   vertical-align: middle;
 }
 
@@ -2114,7 +2149,7 @@ select {
   display: flex;
   align-items: flex-start;
   gap: 0.55rem;
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
 }
 
 .check-row input {
@@ -2185,7 +2220,7 @@ select {
 }
 
 .site-pick-access {
-  font-size: var(--fs-sm) !important;
+  font-size: var(--fs-08) !important;
 }
 
 .site-create-inline {
@@ -2307,7 +2342,7 @@ select {
   margin: 0.5rem 0 0;
   padding: 0.65rem 0.75rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
   letter-spacing: 0.04em;
   word-break: break-all;
   border-radius: var(--radius-md);
@@ -2508,7 +2543,7 @@ select {
 
 .invite-poke-kicker {
   margin: 0 0 0.2rem;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted);
@@ -2523,7 +2558,7 @@ select {
 .invite-poke-copy {
   margin: 0.35rem 0 0;
   color: var(--muted);
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
   line-height: 1.45;
   max-width: 42rem;
 }
@@ -2653,7 +2688,7 @@ select {
 .permission-card h3 {
   margin: 0 0 0.55rem;
   font-family: var(--font-display);
-  font-size: var(--fs-md);
+  font-size: var(--fs-1);
   letter-spacing: -0.02em;
 }
 
@@ -2769,7 +2804,7 @@ select {
   border: 1px solid var(--line);
   background: white;
   color: var(--teal);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-08);
   flex-shrink: 0;
 }
 
@@ -2817,7 +2852,7 @@ textarea.field-control {
   color: var(--accent);
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: var(--fs-lg);
+  font-size: var(--fs-12);
   letter-spacing: -0.02em;
   overflow: hidden;
   flex-shrink: 0;
@@ -2833,7 +2868,7 @@ textarea.field-control {
 .member-avatar-lg {
   width: 5.5rem;
   height: 5.5rem;
-  font-size: var(--fs-lg);
+  font-size: var(--fs-145);
 }
 
 .member-photo-row {
@@ -2871,7 +2906,7 @@ textarea.field-control {
 }
 
 .detail-dl dt {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-075);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink-soft);
@@ -2996,7 +3031,7 @@ textarea.field-control {
 
 .schedule-date-label strong {
   font-family: var(--font-display);
-  font-size: var(--fs-md);
+  font-size: var(--fs-115);
   letter-spacing: -0.03em;
 }
 
@@ -3045,14 +3080,14 @@ textarea.field-control {
 }
 
 .crew-column-count {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-082);
   color: var(--ink-soft);
   white-space: nowrap;
 }
 
 .crew-column-hours {
   margin: 0 0 0.85rem;
-  font-size: var(--fs-base);
+  font-size: var(--fs-085);
   color: var(--ink-soft);
 }
 
@@ -3102,14 +3137,14 @@ textarea.field-control {
 .week-day-name {
   display: block;
   font-family: var(--font-display);
-  font-size: var(--fs-base);
+  font-size: var(--fs-095);
   font-weight: 650;
   letter-spacing: -0.02em;
 }
 
 .week-day-count {
   display: block;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-075);
   color: var(--ink-soft);
 }
 
@@ -3190,13 +3225,13 @@ textarea.field-control {
 .job-card-time {
   display: grid;
   gap: 0.1rem;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-08);
   color: var(--ink-soft);
 }
 
 .job-card-time strong {
   font-family: var(--font-display);
-  font-size: var(--fs-base);
+  font-size: var(--fs-098);
   color: var(--ink);
   letter-spacing: -0.02em;
 }
@@ -3226,7 +3261,7 @@ textarea.field-control {
 .job-card-customer,
 .job-card-site {
   margin: 0;
-  font-size: var(--fs-base);
+  font-size: var(--fs-086);
   color: var(--ink-soft);
   line-height: 1.35;
 }
@@ -3251,7 +3286,7 @@ textarea.field-control {
   padding: 0.2rem 0.5rem;
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--crew-color, var(--tech-unassigned)) 22%, white);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   font-weight: 600;
   letter-spacing: 0.02em;
 }
@@ -3310,7 +3345,7 @@ textarea.field-control {
   align-items: center;
   padding: 0.2rem 0.5rem;
   border-radius: var(--radius-pill);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   font-weight: 650;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -3381,7 +3416,7 @@ textarea.field-control {
 
 .btn-tiny {
   padding: 0.35rem 0.65rem;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-082);
   border-radius: var(--r-065);
 }
 
@@ -3441,7 +3476,7 @@ textarea.field-control {
 
 .schedule-footnote {
   margin: 1.25rem 0 0;
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
   color: var(--ink-soft);
 }
 
@@ -3471,7 +3506,7 @@ textarea.field-control {
   border-radius: var(--radius-pill);
   background: var(--ink);
   color: var(--accent);
-  font-size: var(--fs-xl);
+  font-size: var(--fs-18);
   line-height: 1;
   cursor: pointer;
   box-shadow: 0 16px 40px var(--a112);
@@ -3560,7 +3595,7 @@ textarea.field-control {
 }
 
 .intent-card span {
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
   color: var(--ink-soft);
 }
 
@@ -3598,7 +3633,7 @@ textarea.field-control {
 
 .day-planned-finish {
   margin: 0;
-  font-size: var(--fs-base);
+  font-size: var(--fs-085);
   color: var(--ink-soft);
 }
 
@@ -3658,7 +3693,7 @@ textarea.field-control {
   place-items: center;
   margin: 0;
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-095);
 }
 
 .day-map-route {
@@ -3680,7 +3715,7 @@ textarea.field-control {
   border: 2px solid var(--white);
   background: var(--ink);
   color: var(--accent);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   font-weight: 700;
   box-shadow: 0 6px 16px var(--a111);
 }
@@ -3722,7 +3757,7 @@ textarea.field-control {
   right: 0.75rem;
   top: 50%;
   transform: translateY(-50%);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-075);
   color: var(--ink-soft);
   pointer-events: none;
 }
@@ -3766,11 +3801,11 @@ textarea.field-control {
 
 .address-autocomplete-primary {
   font-weight: 600;
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
 }
 
 .address-autocomplete-secondary {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-08);
   color: var(--ink-soft);
 }
 
@@ -3886,7 +3921,7 @@ textarea.field-control {
   padding: 0.35rem 0.4rem;
   border-top: 1px solid var(--line);
   background: var(--panel-strong);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   color: var(--ink-soft);
 }
 
@@ -3947,7 +3982,7 @@ textarea.field-control {
   border-left: 3px solid var(--tech-unassigned);
   border-radius: var(--r-04);
   background: var(--a228);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   line-height: 1.2;
   position: relative;
   z-index: 1;
@@ -3967,7 +4002,7 @@ textarea.field-control {
 }
 
 .week-block-series {
-  font-size: var(--fs-xs);
+  font-size: var(--fs-062);
   letter-spacing: 0.02em;
   text-transform: uppercase;
   color: var(--ink-soft);
@@ -3997,7 +4032,7 @@ textarea.field-control {
   place-items: center;
   opacity: 0;
   color: var(--teal);
-  font-size: var(--fs-md);
+  font-size: var(--fs-11);
   appearance: none;
   border: none;
   background: transparent;
@@ -4025,7 +4060,7 @@ textarea.field-control {
   border-radius: var(--radius-pill);
   background: var(--c14);
   color: var(--c81);
-  font-size: var(--fs-base);
+  font-size: var(--fs-085);
   box-shadow: 0 10px 30px var(--a112);
 }
 
@@ -4059,7 +4094,7 @@ textarea.field-control {
   align-items: center;
   padding: 0.55rem 0.15rem;
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
 }
 
 .month-summary-strip strong {
@@ -4088,7 +4123,7 @@ textarea.field-control {
 
 .month-dow {
   padding: 0.55rem 0.5rem 0.4rem;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink-soft);
@@ -4158,7 +4193,7 @@ textarea.field-control {
   font: inherit;
   font-family: var(--font-display);
   font-weight: 650;
-  font-size: var(--fs-base);
+  font-size: var(--fs-095);
   color: inherit;
   cursor: pointer;
   border-radius: var(--r-04);
@@ -4276,7 +4311,7 @@ textarea.field-control {
 }
 
 .month-bar-check {
-  font-size: var(--fs-xs);
+  font-size: var(--fs-062);
   opacity: 0.95;
 }
 
@@ -4293,7 +4328,7 @@ textarea.field-control {
   padding: 0.05rem 0.2rem;
   width: fit-content;
   font: inherit;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-07);
   font-weight: 650;
   color: var(--ink-soft);
   cursor: pointer;
@@ -4313,7 +4348,7 @@ textarea.field-control {
   border-radius: var(--r-04);
   padding: 0.35rem 0.4rem;
   font: inherit;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   text-align: left;
   cursor: pointer;
   opacity: 0;
@@ -4340,7 +4375,7 @@ textarea.field-control {
   border-radius: var(--radius-pill);
   background: var(--a116);
   color: var(--c82);
-  font-size: var(--fs-base);
+  font-size: var(--fs-085);
   box-shadow: var(--shadow-soft);
   pointer-events: none;
   animation: rise 180ms ease;
@@ -4359,7 +4394,7 @@ textarea.field-control {
 }
 
 .month-day-sheet-head .page-title {
-  font-size: var(--fs-lg);
+  font-size: var(--fs-145);
   margin: 0.15rem 0 0.25rem;
 }
 
@@ -4412,11 +4447,11 @@ textarea.field-control {
 }
 
 .month-day-sheet-body strong {
-  font-size: var(--fs-base);
+  font-size: var(--fs-095);
 }
 
 .month-day-sheet-body span {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-08);
   color: var(--ink-soft);
 }
 
@@ -4438,7 +4473,7 @@ textarea.field-control {
   }
 
   .month-bar {
-    font-size: var(--fs-xs);
+    font-size: var(--fs-062);
     padding: 0.1rem 0.28rem;
   }
 }
@@ -4559,7 +4594,7 @@ textarea.field-control {
   height: 1.35rem;
   border-radius: var(--radius-pill);
   background: var(--surface-sunk);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-075);
   font-weight: 700;
 }
 
@@ -4610,7 +4645,7 @@ textarea.field-control {
 }
 
 .wizard-pick span {
-  font-size: var(--fs-base);
+  font-size: var(--fs-086);
   color: var(--ink-soft);
 }
 
@@ -4783,7 +4818,7 @@ textarea.field-control {
   font-family: var(--font-display);
   font-weight: 700;
   letter-spacing: -0.03em;
-  font-size: var(--fs-md);
+  font-size: var(--fs-115);
   color: var(--accent-ink);
   background:
     radial-gradient(120% 120% at 20% 10%, var(--c83) 0%, transparent 55%),
@@ -4791,7 +4826,7 @@ textarea.field-control {
 }
 
 .invoice-letterhead.is-compact .invoice-logo-fallback {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-082);
 }
 
 .invoice-brand-copy {
@@ -4815,7 +4850,7 @@ textarea.field-control {
 .invoice-brand-line {
   margin: 0.2rem 0 0;
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
   line-height: 1.35;
 }
 
@@ -4848,7 +4883,7 @@ textarea.field-control {
 .invoice-document-number {
   margin: 0.2rem 0 0;
   font-family: var(--font-display);
-  font-size: var(--fs-xl);
+  font-size: var(--fs-17);
   letter-spacing: -0.03em;
 }
 
@@ -4864,7 +4899,7 @@ textarea.field-control {
   justify-content: space-between;
   gap: 1.25rem;
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
 }
 
 .invoice-document-dates dt {
@@ -4922,7 +4957,7 @@ textarea.field-control {
 
 .invoice-total {
   font-family: var(--font-display);
-  font-size: var(--fs-md);
+  font-size: var(--fs-11);
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--ink);
@@ -4979,7 +5014,7 @@ textarea.field-control {
   padding-top: 0.55rem;
   border-top: 1px solid var(--line);
   font-family: var(--font-display);
-  font-size: var(--fs-md);
+  font-size: var(--fs-11);
   letter-spacing: -0.02em;
 }
 
@@ -5132,7 +5167,7 @@ textarea.field-control {
 }
 
 .method-kicker {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -5141,13 +5176,13 @@ textarea.field-control {
 
 .method-card strong {
   font-family: var(--font-display);
-  font-size: var(--fs-md);
+  font-size: var(--fs-115);
   letter-spacing: -0.02em;
 }
 
 .method-card span {
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
   line-height: 1.45;
 }
 
@@ -5291,7 +5326,7 @@ textarea.field-control {
 }
 
 .dispatch-assign-bar span {
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
   color: var(--ink-soft);
 }
 
@@ -5397,7 +5432,7 @@ textarea.field-control {
   border-radius: var(--r-055);
   background: var(--a125);
   color: var(--c41);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-08);
   font-weight: 600;
 }
 
@@ -5482,14 +5517,14 @@ textarea.field-control {
   grid-template-columns: auto minmax(0, 1fr);
   gap: 0.55rem;
   align-items: start;
-  font-size: var(--fs-base);
+  font-size: var(--fs-085);
 }
 
 .conflict-force {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
   cursor: pointer;
 }
 
@@ -5577,7 +5612,7 @@ textarea.field-control {
   align-items: center;
   gap: 0.45rem;
   font-family: var(--font-display);
-  font-size: var(--fs-md);
+  font-size: var(--fs-1);
   margin: 0 0 0.65rem;
 }
 
@@ -5657,7 +5692,7 @@ textarea.field-control {
 
 .mono-link {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-082);
   word-break: break-all;
   padding: 0.65rem 0.75rem;
   border-radius: var(--r-07);
@@ -5739,7 +5774,7 @@ textarea.field-control {
 .sms-preview {
   white-space: pre-wrap;
   font-family: inherit;
-  font-size: var(--fs-base);
+  font-size: var(--fs-095);
   line-height: 1.45;
   padding: 0.85rem 1rem;
   border-radius: var(--r-085);
@@ -5935,7 +5970,7 @@ textarea.field-control {
 }
 
 .portal-tier-option strong {
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
 }
 
 .quote-optional-chip {
@@ -5965,7 +6000,7 @@ textarea.field-control {
   align-items: flex-start;
   gap: 0.45rem;
   margin: 0.1rem 0 0;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-08);
   color: var(--ink-soft);
 }
 
@@ -5982,7 +6017,7 @@ textarea.field-control {
 
 .quote-send-meta dt {
   margin: 0;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--ink-soft);
@@ -6011,7 +6046,7 @@ textarea.field-control {
 }
 
 .portal-deposit-callout span {
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
   color: var(--ink-soft);
 }
 
@@ -6021,7 +6056,7 @@ textarea.field-control {
   padding: 0.05rem 0.35rem;
   border-radius: var(--radius-pill);
   border: 1px solid var(--line);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-065);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.03em;
@@ -6050,7 +6085,7 @@ textarea.field-control {
 
 .portal-optional-hint {
   margin: 0.35rem 0 0.75rem;
-  font-size: var(--fs-base);
+  font-size: var(--fs-084);
   color: var(--ink-soft);
 }
 
@@ -6098,7 +6133,7 @@ textarea.field-control {
   display: flex;
   flex-wrap: wrap;
   gap: 0.45rem 0.95rem;
-  font-size: var(--fs-base);
+  font-size: var(--fs-086);
   color: var(--ink-soft);
 }
 
@@ -6163,7 +6198,7 @@ textarea.field-control {
   justify-content: space-between;
   gap: 0.35rem;
   font-family: var(--font-display);
-  font-size: var(--fs-base);
+  font-size: var(--fs-095);
   letter-spacing: -0.02em;
   padding-block: 0.4rem;
   white-space: nowrap;
@@ -6174,7 +6209,7 @@ textarea.field-control {
   background: transparent;
   color: var(--c43);
   cursor: pointer;
-  font-size: var(--fs-md);
+  font-size: var(--fs-115);
   line-height: 1;
   padding: 0 0.15rem;
 }
@@ -6214,7 +6249,7 @@ textarea.field-control {
 .quote-meta-aside {
   margin: 0;
   text-align: right;
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
   color: var(--ink-soft);
 }
 
@@ -6273,7 +6308,7 @@ textarea.field-control {
 
 .quote-card-meta {
   margin: 0;
-  font-size: var(--fs-base);
+  font-size: var(--fs-084);
   color: var(--ink-soft);
 }
 
@@ -6282,14 +6317,14 @@ textarea.field-control {
   align-items: center;
   gap: 0.4rem;
   font-family: var(--font-display);
-  font-size: var(--fs-md);
+  font-size: var(--fs-102);
   letter-spacing: -0.02em;
   white-space: nowrap;
 }
 
 .quote-card-chevron {
   color: var(--ink-soft);
-  font-size: var(--fs-md);
+  font-size: var(--fs-115);
 }
 
 .status-quote-draft {
@@ -6382,7 +6417,7 @@ textarea.field-control {
   gap: 0.4rem;
   align-items: center;
   margin: 0 0 0.75rem;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-08);
   color: var(--ink-soft);
 }
 
@@ -6401,14 +6436,14 @@ textarea.field-control {
 
 .visit-exec-nav-actions .btn {
   padding: 0.42rem 0.75rem;
-  font-size: var(--fs-base);
+  font-size: var(--fs-084);
   line-height: 1.2;
   border-radius: var(--r-07);
 }
 
 .visit-exec-title {
   margin: 0.1rem 0 0.35rem;
-  font-size: var(--fs-xl-fluid);
+  font-size: var(--fs-clamp-155);
 }
 
 .visit-exec-badges {
@@ -6431,7 +6466,7 @@ textarea.field-control {
   border-radius: var(--radius-pill);
   background: var(--c66);
   color: var(--c6);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   font-weight: 650;
 }
 
@@ -6464,7 +6499,7 @@ textarea.field-control {
 }
 
 .visit-link-label {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   font-weight: 650;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -6478,7 +6513,7 @@ textarea.field-control {
 
 .visit-link-chevron {
   color: var(--ink-soft);
-  font-size: var(--fs-md);
+  font-size: var(--fs-11);
 }
 
 .customer-memory-panel {
@@ -6536,7 +6571,7 @@ textarea.field-control {
 .customer-memory-loading,
 .customer-memory-error {
   margin: 0;
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
   color: var(--ink-soft);
 }
 
@@ -6573,7 +6608,7 @@ textarea.field-control {
 }
 
 .eta-hero-clock {
-  font-size: var(--fs-2xl);
+  font-size: var(--fs-clamp-185c);
 }
 
 .eta-hero-clock .job-live-eta {
@@ -6590,7 +6625,7 @@ textarea.field-control {
 
 .eta-secure-note {
   margin: 0.45rem 0 0;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-08);
   color: var(--a198);
 }
 
@@ -6609,7 +6644,7 @@ textarea.field-control {
 .onsite-hero-clock {
   margin: 0.15rem 0;
   font-family: var(--font-display);
-  font-size: var(--fs-2xl);
+  font-size: var(--fs-clamp-26);
   font-weight: 700;
   letter-spacing: -0.04em;
   line-height: 1;
@@ -6618,7 +6653,7 @@ textarea.field-control {
 
 .onsite-hero-meta {
   margin: 0.25rem 0 0;
-  font-size: var(--fs-base);
+  font-size: var(--fs-086);
   color: var(--a199);
 }
 
@@ -6843,7 +6878,7 @@ textarea.field-control {
   display: flex;
   gap: 0.55rem;
   align-items: flex-start;
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
 }
 
 .visit-charge-list li {
@@ -6865,7 +6900,7 @@ textarea.field-control {
   border-radius: var(--r-055);
   background: color-mix(in srgb, var(--accent, var(--tech-2)) 12%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent, var(--tech-2)) 28%, transparent);
-  font-size: var(--fs-base);
+  font-size: var(--fs-086);
   line-height: 1.4;
   color: var(--ink-muted, var(--c28));
 }
@@ -6881,7 +6916,7 @@ textarea.field-control {
 
 .visit-standing-notes {
   margin: 0.35rem 0 0;
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
 }
 
 .visit-modal-backdrop {
@@ -6959,7 +6994,7 @@ textarea.field-control {
   align-items: center;
   margin: 0;
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
 }
 
 .visit-report-preview {
@@ -6990,7 +7025,7 @@ textarea.field-control {
   background: var(--a104);
   display: grid;
   place-items: center;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   color: var(--ink-soft);
 }
 
@@ -7045,7 +7080,7 @@ textarea.field-control {
   display: grid;
   place-items: center;
   padding: 0.5rem;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-08);
   color: var(--ink-soft);
   text-align: center;
 }
@@ -7110,7 +7145,7 @@ textarea.field-control {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-08);
   font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--c16);
@@ -7174,7 +7209,7 @@ textarea.field-control {
 .jobs-index-when strong {
   font-family: var(--font-display);
   color: var(--ink);
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
 }
 
 .jobs-index-title {
@@ -7186,7 +7221,7 @@ textarea.field-control {
 
 .jobs-index-meta {
   margin: 0.15rem 0 0;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-082);
   color: var(--ink-soft);
 }
 
@@ -7225,7 +7260,7 @@ textarea.field-control {
   display: block;
   margin-top: 0.15rem;
   color: var(--ink-soft);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-08);
 }
 
 @media (max-width: 720px) {
@@ -7307,7 +7342,7 @@ textarea.field-control {
 .home-brand {
   margin: 0;
   font-family: var(--font-display);
-  font-size: var(--fs-2xl);
+  font-size: var(--fs-clamp-3);
   font-weight: 700;
   letter-spacing: -0.055em;
   line-height: 0.92;
@@ -7316,7 +7351,7 @@ textarea.field-control {
 .home-headline {
   margin: 0.85rem 0 0;
   font-family: var(--font-display);
-  font-size: var(--fs-xl-fluid-6);
+  font-size: var(--fs-clamp-135);
   font-weight: 650;
   letter-spacing: -0.03em;
   line-height: 1.15;
@@ -7358,7 +7393,7 @@ textarea.field-control {
 
 .home-meter-value {
   font-family: var(--font-display);
-  font-size: var(--fs-xl-fluid-4);
+  font-size: var(--fs-clamp-145b);
   font-weight: 700;
   letter-spacing: -0.04em;
   line-height: 1;
@@ -7374,7 +7409,7 @@ textarea.field-control {
 }
 
 .home-meter-label {
-  font-size: var(--fs-xs);
+  font-size: var(--fs-07);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--a196);
@@ -7392,7 +7427,7 @@ textarea.field-control {
   margin: 0;
   padding: 0.7rem 0.2rem 0.25rem;
   color: var(--a198);
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
   line-height: 1.4;
 }
 
@@ -7446,7 +7481,7 @@ textarea.field-control {
 
 .home-stop-body strong {
   font-family: var(--font-display);
-  font-size: var(--fs-base);
+  font-size: var(--fs-098);
   letter-spacing: -0.02em;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -7473,7 +7508,7 @@ textarea.field-control {
 }
 
 .home-stop-crew {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   color: var(--a195);
 }
 
@@ -7510,7 +7545,7 @@ textarea.field-control {
 
 .home-jump-link em {
   font-style: normal;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-082);
   color: var(--ink-soft);
 }
 
@@ -7602,7 +7637,7 @@ textarea.field-control {
 .auth-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: var(--fs-xl-fluid-2);
+  font-size: var(--fs-clamp-16);
   letter-spacing: -0.03em;
 }
 
@@ -7620,7 +7655,7 @@ textarea.field-control {
 .auth-form .field {
   display: grid;
   gap: 0.35rem;
-  font-size: var(--fs-base);
+  font-size: var(--fs-086);
   color: var(--ink-soft);
 }
 
@@ -7636,14 +7671,14 @@ textarea.field-control {
 .auth-info {
   margin: 0;
   color: var(--ink-soft, var(--c29));
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
   line-height: 1.45;
 }
 
 .auth-error {
   margin: 0;
   color: var(--warn);
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
 }
 
 .auth-form .btn-primary,
@@ -7710,7 +7745,7 @@ textarea.field-control {
   height: 1.55rem;
   border-radius: var(--radius-pill);
   background: var(--a105);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-075);
   font-weight: 650;
 }
 
@@ -7773,7 +7808,7 @@ textarea.field-control {
 
 @media (max-width: 560px) {
   .onboarding-progress-label {
-    font-size: var(--fs-xs);
+    font-size: var(--fs-062);
   }
 
   .onboarding-actions {
@@ -7796,7 +7831,7 @@ textarea.field-control {
 
 .auth-legal {
   margin: 1.25rem 0 0;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-082);
   color: var(--ink-soft);
   text-align: center;
 }
@@ -7809,7 +7844,7 @@ textarea.field-control {
 
 .auth-forgot {
   margin: -0.35rem 0 0;
-  font-size: var(--fs-base);
+  font-size: var(--fs-086);
   text-align: right;
 }
 
@@ -7845,7 +7880,7 @@ a.auth-link-btn {
   background: transparent;
   color: var(--ink-soft);
   font-weight: 600;
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
   cursor: pointer;
 }
 
@@ -7895,7 +7930,7 @@ a.auth-link-btn {
   background: var(--a230);
   color: var(--ink);
   font-weight: 600;
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
   cursor: pointer;
 }
 
@@ -7917,7 +7952,7 @@ a.auth-link-btn {
   border: 0;
   background: transparent;
   color: var(--teal);
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
@@ -7978,7 +8013,7 @@ a.auth-link-btn {
 
 .help-kicker {
   margin: 0 0 0.45rem;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -7988,7 +8023,7 @@ a.auth-link-btn {
 .help-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: var(--fs-2xl);
+  font-size: var(--fs-clamp-2);
   letter-spacing: -0.045em;
   line-height: 1.05;
 }
@@ -7997,7 +8032,7 @@ a.auth-link-btn {
   margin: 0.7rem 0 0;
   max-width: 38rem;
   color: var(--ink-soft);
-  font-size: var(--fs-md);
+  font-size: var(--fs-102);
   line-height: 1.5;
 }
 
@@ -8097,7 +8132,7 @@ a.auth-link-btn {
 .help-empty-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: var(--fs-lg);
+  font-size: var(--fs-125);
   letter-spacing: -0.03em;
 }
 
@@ -8139,7 +8174,7 @@ a.auth-link-btn {
 
 .help-aside-label {
   margin: 0 0 0.45rem;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-07);
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -8224,7 +8259,7 @@ a.auth-link-btn {
 .help-section-head p {
   margin: 0.35rem 0 0.85rem;
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
   line-height: 1.45;
 }
 
@@ -8271,7 +8306,7 @@ a.auth-link-btn {
 
 .help-article-desc {
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
   line-height: 1.4;
 }
 
@@ -8286,7 +8321,7 @@ a.auth-link-btn {
   flex-wrap: wrap;
   gap: 0.45rem;
   align-items: center;
-  font-size: var(--fs-base);
+  font-size: var(--fs-084);
   color: var(--ink-soft);
 }
 
@@ -8334,15 +8369,15 @@ a.auth-link-btn {
 }
 
 .help-prose h2 {
-  font-size: var(--fs-lg);
+  font-size: var(--fs-145);
 }
 
 .help-prose h3 {
-  font-size: var(--fs-md);
+  font-size: var(--fs-118);
 }
 
 .help-prose h4 {
-  font-size: var(--fs-md);
+  font-size: var(--fs-102);
 }
 
 .help-prose p,
@@ -8374,7 +8409,7 @@ a.auth-link-btn {
 }
 
 .help-prose code {
-  font-size: var(--fs-base);
+  font-size: var(--fs-086em);
   padding: 0.1rem 0.35rem;
   border-radius: var(--radius-sm);
   background: var(--a104);
@@ -8390,7 +8425,7 @@ a.auth-link-btn {
 .help-prose table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
   margin: 1rem 0;
 }
 
@@ -8421,7 +8456,7 @@ a.auth-link-btn {
 
 .help-figure figcaption {
   margin-top: 0.4rem;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-082);
   color: var(--ink-soft);
 }
 
@@ -8441,7 +8476,7 @@ a.auth-link-btn {
 
 .help-callout-label {
   margin: 0 0 0.35rem;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -8490,7 +8525,7 @@ a.auth-link-btn {
 }
 
 .help-pager-label {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -8499,7 +8534,7 @@ a.auth-link-btn {
 
 .help-pager-title {
   font-family: var(--font-display);
-  font-size: var(--fs-md);
+  font-size: var(--fs-1);
   letter-spacing: -0.02em;
 }
 
@@ -8616,7 +8651,7 @@ a.auth-link-btn {
   padding-left: 1.1rem;
   display: grid;
   gap: 0.35rem;
-  font-size: var(--fs-base);
+  font-size: var(--fs-084);
 }
 
 .integration-warn {
@@ -8660,7 +8695,7 @@ a.auth-link-btn {
 .qb-stat-value {
   margin: 0.15rem 0 0;
   font-family: var(--font-display);
-  font-size: var(--fs-lg);
+  font-size: var(--fs-12);
   font-weight: 650;
 }
 
@@ -8759,7 +8794,7 @@ a.auth-link-btn {
   border: 1px solid var(--line);
   border-radius: var(--r-10px);
   background: var(--panel-strong);
-  font-size: var(--fs-base);
+  font-size: var(--fs-085);
 }
 
 .inventory-chip.is-warn {
@@ -8828,7 +8863,7 @@ a.auth-link-btn {
 
 .inventory-scan-error {
   color: var(--warn);
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
   margin: 0 0 0.75rem;
 }
 
@@ -8856,7 +8891,7 @@ a.auth-link-btn {
 }
 
 .inventory-table th {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink-soft);
@@ -8886,7 +8921,7 @@ a.auth-link-btn {
 
 .inventory-mono {
   font-variant-numeric: tabular-nums;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-082);
 }
 
 .inventory-shortage-flag {
@@ -8975,7 +9010,7 @@ a.auth-link-btn {
   align-items: center;
   padding: 0.15rem 0.5rem;
   border-radius: var(--radius-pill);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   font-weight: 650;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -9068,7 +9103,7 @@ a.auth-link-btn {
 }
 
 .inventory-table-dense {
-  font-size: var(--fs-base);
+  font-size: var(--fs-086);
 }
 
 .inventory-table-dense th,
@@ -9126,7 +9161,7 @@ a.auth-link-btn {
 }
 
 .inventory-po-line-head {
-  font-size: var(--fs-xs);
+  font-size: var(--fs-07);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink-soft);
@@ -9140,7 +9175,7 @@ a.auth-link-btn {
 
 .inventory-po-supp-sku {
   margin-top: 0.35rem;
-  font-size: var(--fs-base);
+  font-size: var(--fs-085);
 }
 
 .inventory-cost-input {
@@ -9174,14 +9209,14 @@ a.auth-link-btn {
 
 .inventory-po-total strong {
   font-family: var(--font-display);
-  font-size: var(--fs-lg);
+  font-size: var(--fs-125);
 }
 
 .inventory-po-check {
   display: flex;
   gap: 0.45rem;
   align-items: center;
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
 }
 
 .inventory-po-actions {
@@ -9229,7 +9264,7 @@ a.auth-link-btn {
   gap: 0.55rem;
   padding: 0.4rem 0;
   border-top: 1px solid var(--line);
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
 }
 
 .inventory-cost-dl > div:first-child {
@@ -9367,7 +9402,7 @@ a.auth-link-btn {
 }
 
 .exception-desk-type {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--teal);
@@ -9376,7 +9411,7 @@ a.auth-link-btn {
 
 .exception-desk-reason {
   margin: 0.15rem 0 0;
-  font-size: var(--fs-base);
+  font-size: var(--fs-086);
   color: var(--ink-soft);
 }
 
@@ -9436,7 +9471,7 @@ a.auth-link-btn {
 
 .inventory-suggest-reason {
   margin: 0.2rem 0 0;
-  font-size: var(--fs-base);
+  font-size: var(--fs-086);
   color: var(--ink-soft);
 }
 
@@ -9460,14 +9495,14 @@ a.auth-link-btn {
 
 .inventory-count-scan-hint {
   margin: 0.35rem 0 0;
-  font-size: var(--fs-base);
+  font-size: var(--fs-086);
   color: var(--teal);
   font-weight: 600;
 }
 
 .inventory-count-progress {
   margin-bottom: 0.55rem;
-  font-size: var(--fs-base);
+  font-size: var(--fs-084);
   color: var(--ink-soft);
 }
 
@@ -9650,7 +9685,7 @@ a.auth-link-btn {
   border-radius: var(--r-12px);
   border: 1px solid var(--line);
   background: color-mix(in srgb, var(--mist-deep) 40%, var(--panel));
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   color: var(--ink-soft);
   text-align: left;
   cursor: pointer;
@@ -9658,7 +9693,7 @@ a.auth-link-btn {
 
 .parts-visit-slot strong {
   font-family: var(--font-display);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-082);
   color: var(--ink);
 }
 
@@ -9680,7 +9715,7 @@ a.auth-link-btn {
 }
 
 .parts-visit-slot-date {
-  font-size: var(--fs-xs);
+  font-size: var(--fs-064);
   color: var(--ink-soft);
 }
 
@@ -9759,7 +9794,7 @@ a.auth-link-btn {
   border-radius: var(--r-10px);
   border: 1px solid var(--line);
   background: var(--panel-strong);
-  font-size: var(--fs-base);
+  font-size: var(--fs-086);
 }
 
 .parts-gate-checklist li.is-done {
@@ -9797,7 +9832,7 @@ a.auth-link-btn {
   color: var(--ink-soft);
   border-radius: var(--radius-pill);
   padding: 0.35rem 0.75rem;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-08);
   cursor: pointer;
 }
 
@@ -10136,7 +10171,7 @@ a.auth-link-btn {
 
 .checklists-library-name {
   font-family: var(--font-display);
-  font-size: var(--fs-md);
+  font-size: var(--fs-115);
   font-weight: 650;
   letter-spacing: -0.02em;
 }
@@ -10148,7 +10183,7 @@ a.auth-link-btn {
   border-radius: var(--radius-pill);
   background: var(--a173);
   color: var(--accent-ink);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   font-weight: 650;
   letter-spacing: 0.02em;
   text-transform: uppercase;
@@ -10156,7 +10191,7 @@ a.auth-link-btn {
 
 .checklists-item-meta {
   margin: 0.35rem 0 0;
-  font-size: var(--fs-base);
+  font-size: var(--fs-086);
   color: var(--ink-soft);
 }
 
@@ -10218,7 +10253,7 @@ a.auth-link-btn {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  font-size: var(--fs-base);
+  font-size: var(--fs-086);
   color: var(--ink-soft);
 }
 
@@ -10274,7 +10309,7 @@ a.auth-link-btn {
   display: block;
   margin-top: 0.15rem;
   color: var(--ink-soft);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-082);
 }
 
 .visit-template-body {
@@ -10329,7 +10364,7 @@ a.auth-link-btn {
 
 .visit-unit {
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
   font-weight: 560;
 }
 
@@ -10376,7 +10411,7 @@ a.auth-link-btn {
   display: block;
   margin-top: 0.15rem;
   color: var(--ink-soft);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-08);
 }
 
 .visit-complete-checklist-hint {
@@ -10440,7 +10475,7 @@ a.auth-link-btn {
 .cold-start-price-book-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: var(--fs-lg);
+  font-size: var(--fs-125);
   letter-spacing: -0.02em;
 }
 
@@ -10477,13 +10512,13 @@ a.auth-link-btn {
   display: flex;
   align-items: center;
   gap: 0.45rem;
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
 }
 
 .cold-start-sheet {
   min-height: 7rem;
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: var(--fs-base);
+  font-size: var(--fs-085);
 }
 
 .cold-start-actions {
@@ -10554,7 +10589,7 @@ a.auth-link-btn {
   align-items: center;
   padding: 0.12rem 0.48rem;
   border-radius: var(--r-04);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   font-weight: 650;
   letter-spacing: 0.02em;
   text-transform: uppercase;
@@ -10638,7 +10673,7 @@ a.auth-link-btn {
   align-items: baseline;
   justify-content: space-between;
   gap: 0.35rem 0.75rem;
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
 }
 
 .job-wizard-book-field {
@@ -10762,7 +10797,7 @@ a.auth-link-btn {
 }
 
 .price-book-picker-row-main span {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-082);
   color: var(--ink-soft);
 }
 
@@ -10869,7 +10904,7 @@ a.auth-link-btn {
 .timesheets-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
 }
 
 .timesheets-table th {
@@ -10907,7 +10942,7 @@ a.auth-link-btn {
 .timesheets-job-meta,
 .timesheets-footnote {
   color: var(--ink-soft);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-082);
 }
 
 .timesheets-status.is-draft {
@@ -10970,7 +11005,7 @@ a.auth-link-btn {
 
 .timesheets-period-label strong {
   font-family: var(--font-display), sans-serif;
-  font-size: var(--fs-md);
+  font-size: var(--fs-115);
 }
 
 .timesheets-period-actions {
@@ -11081,7 +11116,7 @@ a.auth-link-btn {
 
 .timesheets-job-date {
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-085);
 }
 
 .timesheets-job-figures {
@@ -11170,7 +11205,7 @@ a.auth-link-btn {
 .job-cost-margin-value {
   margin: 0.15rem 0 0;
   font-family: var(--font-display);
-  font-size: var(--fs-xl);
+  font-size: var(--fs-165);
   letter-spacing: -0.04em;
   font-weight: 700;
 }
@@ -11178,7 +11213,7 @@ a.auth-link-btn {
 .job-cost-margin-meta {
   margin: 0.15rem 0 0;
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-085);
 }
 
 .job-cost-bar {
@@ -11312,7 +11347,7 @@ a.auth-link-btn {
 .home-ready-total {
   margin: 0.2rem 0 0;
   font-family: var(--font-display);
-  font-size: var(--fs-lg);
+  font-size: var(--fs-145);
   font-weight: 700;
   letter-spacing: -0.03em;
 }
@@ -11321,7 +11356,7 @@ a.auth-link-btn {
   margin-left: 0.35rem;
   color: var(--ink-soft);
   font-family: var(--font-body);
-  font-size: var(--fs-base);
+  font-size: var(--fs-095);
   font-weight: 500;
   letter-spacing: 0;
 }
@@ -11350,7 +11385,7 @@ a.auth-link-btn {
 .batch-selection-line {
   margin: 0;
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-095);
 }
 
 .batch-selection-line strong {
@@ -11453,7 +11488,7 @@ a.auth-link-btn {
   border: 1px solid var(--a245);
   background: var(--a142);
   color: var(--teal);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   font-weight: 650;
   letter-spacing: 0.02em;
   text-transform: lowercase;
@@ -11515,7 +11550,7 @@ a.auth-link-btn {
 
 .batch-sticky-copy span {
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
 }
 
 .batch-confirm-sheet .body-copy {
@@ -11538,7 +11573,7 @@ a.auth-link-btn {
   padding: 0.55rem 0.65rem;
   border-radius: var(--r-12px);
   background: var(--a187);
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
 }
 
 .batch-results-summary {
@@ -11555,7 +11590,7 @@ a.auth-link-btn {
 .batch-section-title {
   margin: 1.1rem 0 0.35rem;
   font-family: var(--font-display);
-  font-size: var(--fs-md);
+  font-size: var(--fs-115);
   letter-spacing: -0.02em;
 }
 
@@ -11627,7 +11662,7 @@ a.auth-link-btn {
   grid-column: 1 / -1;
   margin: 0;
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
   line-height: 1.45;
 }
 
@@ -11779,7 +11814,7 @@ a.auth-link-btn {
   border: 1px dashed var(--a109);
   border-radius: var(--r-12px);
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-085);
   text-align: center;
 }
 
@@ -11847,7 +11882,7 @@ a.auth-link-btn {
 
 .sales-kanban-amount {
   font-family: var(--font-display);
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
   font-weight: 650;
   color: var(--ink);
 }
@@ -11859,7 +11894,7 @@ a.auth-link-btn {
 
 .sales-kanban-card-title {
   font-family: var(--font-display);
-  font-size: var(--fs-md);
+  font-size: var(--fs-1);
   letter-spacing: -0.015em;
   color: var(--ink);
   line-height: 1.25;
@@ -11869,7 +11904,7 @@ a.auth-link-btn {
 .sales-kanban-card-meta {
   margin: 0;
   color: var(--ink-soft);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-08);
   line-height: 1.35;
 }
 
@@ -11883,7 +11918,7 @@ a.auth-link-btn {
   border-radius: var(--radius-pill);
   background: var(--ink);
   color: var(--accent);
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
   box-shadow: 0 16px 40px var(--a112);
   animation: sales-toast-in 180ms ease;
 }
@@ -12076,12 +12111,12 @@ a.auth-link-btn {
 
 .activity-kind {
   font-family: var(--font-display);
-  font-size: var(--fs-base);
+  font-size: var(--fs-098);
   letter-spacing: -0.01em;
 }
 
 .activity-verified {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   padding: 0.2rem 0.45rem;
@@ -12098,7 +12133,7 @@ a.auth-link-btn {
 
 .activity-summary {
   margin: 0.45rem 0 0.35rem;
-  font-size: var(--fs-base);
+  font-size: var(--fs-098);
 }
 
 .activity-meta {
@@ -12106,7 +12141,7 @@ a.auth-link-btn {
   flex-wrap: wrap;
   gap: 0.35rem 0.5rem;
   margin: 0;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-082);
   color: var(--ink-soft);
 }
 
@@ -12184,7 +12219,7 @@ a.auth-link-btn {
   place-items: center;
   background: var(--accent);
   color: var(--accent-ink);
-  font-size: var(--fs-md);
+  font-size: var(--fs-11);
 }
 
 .portal-kicker {
@@ -12198,7 +12233,7 @@ a.auth-link-btn {
 .portal-business {
   margin: 0.1rem 0 0;
   font-family: var(--font-display);
-  font-size: var(--fs-xl-fluid-5);
+  font-size: var(--fs-clamp-145c);
   letter-spacing: -0.04em;
   line-height: 1.05;
 }
@@ -12305,7 +12340,7 @@ a.auth-link-btn {
 .portal-picker-label {
   display: grid;
   gap: 0.35rem;
-  font-size: var(--fs-base);
+  font-size: var(--fs-085);
   color: var(--ink-soft);
 }
 
@@ -12383,13 +12418,13 @@ a.auth-link-btn {
 
 .portal-home-attn span {
   color: var(--ink-soft);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-08);
 }
 
 .portal-owe-compact {
   margin-top: 0;
   padding: 0.55rem 0.75rem;
-  font-size: var(--fs-base);
+  font-size: var(--fs-098);
   gap: 0.55rem;
 }
 
@@ -12408,7 +12443,7 @@ a.auth-link-btn {
   color: var(--ink-soft);
   border-radius: var(--radius-pill);
   padding: 0.28rem 0.7rem;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-082);
   cursor: pointer;
 }
 
@@ -12449,7 +12484,7 @@ a.portal-chip.is-link {
 .portal-doc-brand-name {
   margin: 0.1rem 0 0;
   font-family: var(--font-display);
-  font-size: var(--fs-md);
+  font-size: var(--fs-115);
   letter-spacing: -0.03em;
 }
 
@@ -12467,7 +12502,7 @@ a.portal-chip.is-link {
 
 .portal-doc-meta dt {
   margin: 0;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--ink-soft);
@@ -12487,7 +12522,7 @@ a.portal-chip.is-link {
   display: block;
   margin-top: 0.15rem;
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-084);
 }
 
 .portal-lines-dense {
@@ -12572,7 +12607,7 @@ a.portal-chip.is-link {
   border-radius: var(--r-1);
   background: linear-gradient(135deg, var(--a173), var(--a144));
   font-family: var(--font-display);
-  font-size: var(--fs-md);
+  font-size: var(--fs-115);
   letter-spacing: -0.02em;
 }
 
@@ -12630,7 +12665,7 @@ a.portal-chip.is-link {
 
 .portal-row span {
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
 }
 
 .portal-row-end {
@@ -12646,7 +12681,7 @@ a.portal-chip.is-link {
   border-radius: var(--radius-pill);
   border: 1px solid var(--line);
   background: var(--a224);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-075);
   text-transform: capitalize;
   color: var(--ink-soft);
 }
@@ -12674,7 +12709,7 @@ a.portal-chip.is-link {
 
 .portal-back {
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
 }
 
 .portal-detail-head {
@@ -12743,7 +12778,7 @@ a.portal-chip.is-link {
   margin: 0.35rem 0 0;
   font-weight: 400;
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
 }
 
 .portal-pay h3 {
@@ -12786,7 +12821,7 @@ a.portal-chip.is-link {
 }
 
 .portal-rail-usual {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   font-weight: 600;
   padding: 0.12rem 0.45rem;
   border-radius: var(--radius-pill);
@@ -12801,7 +12836,7 @@ a.portal-chip.is-link {
 
 .portal-rail span {
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
 }
 
 .portal-pay-cta {
@@ -12828,7 +12863,7 @@ a.portal-chip.is-link {
 
 .portal-profile dt {
   margin: 0;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-08);
   color: var(--ink-soft);
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -12836,7 +12871,7 @@ a.portal-chip.is-link {
 
 .portal-profile dd {
   margin: 0;
-  font-size: var(--fs-md);
+  font-size: var(--fs-102);
 }
 
 .portal-notes {
@@ -12848,7 +12883,7 @@ a.portal-chip.is-link {
 
 .portal-notes h3 {
   margin: 0 0 0.35rem;
-  font-size: var(--fs-base);
+  font-size: var(--fs-095);
 }
 
 .portal-link-demo {
@@ -12924,7 +12959,7 @@ a.portal-chip.is-link {
 
 .portal-invite-kicker {
   margin: 0 0 0.2rem;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted);
@@ -12939,7 +12974,7 @@ a.portal-chip.is-link {
 .portal-invite-copy {
   margin: 0.35rem 0 0;
   color: var(--muted);
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
   line-height: 1.45;
   max-width: 42rem;
 }
@@ -12970,7 +13005,7 @@ a.portal-chip.is-link {
   margin: 0;
   padding-left: 1.2rem;
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
   line-height: 1.45;
 }
 
@@ -12991,7 +13026,7 @@ a.portal-chip.is-link {
 .portal-invite-fineprint {
   margin: 0;
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
   line-height: 1.45;
 }
 
@@ -13149,7 +13184,7 @@ a.portal-chip.is-link {
 .god-brand-sub {
   display: block;
   margin-top: 0.1rem;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--a182);
@@ -13188,7 +13223,7 @@ a.portal-chip.is-link {
 }
 
 .god-back-shop {
-  font-size: var(--fs-base);
+  font-size: var(--fs-085);
   color: var(--accent);
 }
 
@@ -13214,7 +13249,7 @@ a.portal-chip.is-link {
 
 .god-kicker {
   margin: 0 0 0.35rem;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--a174);
@@ -13224,7 +13259,7 @@ a.portal-chip.is-link {
 .god-denied-panel h1 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: var(--fs-2xl);
+  font-size: var(--fs-clamp-185b);
   letter-spacing: -0.03em;
   line-height: 1.1;
 }
@@ -13237,7 +13272,7 @@ a.portal-chip.is-link {
 }
 
 .god-hero-compact h1 {
-  font-size: var(--fs-xl-fluid);
+  font-size: var(--fs-clamp-155);
 }
 
 .god-hero-actions {
@@ -13268,12 +13303,12 @@ a.god-stat:hover {
 
 .god-stat-value {
   font-family: var(--font-display);
-  font-size: var(--fs-xl);
+  font-size: var(--fs-165);
   letter-spacing: -0.03em;
 }
 
 .god-stat-label {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-08);
   color: var(--a182);
 }
 
@@ -13302,12 +13337,12 @@ a.god-stat:hover {
 .god-callout h2 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: var(--fs-md);
+  font-size: var(--fs-115);
 }
 
 .god-section-head a {
   color: var(--accent);
-  font-size: var(--fs-base);
+  font-size: var(--fs-085);
 }
 
 .god-panel-head p,
@@ -13338,7 +13373,7 @@ a.god-stat:hover {
 }
 
 .god-simple-list span {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-082);
   color: var(--a182);
 }
 
@@ -13378,7 +13413,7 @@ a.god-stat:hover {
 }
 
 .god-table th {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--a181);
@@ -13430,7 +13465,7 @@ a.god-stat:hover {
 
 .god-flag-desc {
   margin: 0.25rem 0 0;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-082);
   color: var(--a182);
 }
 
@@ -13438,7 +13473,7 @@ a.god-stat:hover {
   display: inline-flex;
   padding: 0.12rem 0.45rem;
   border-radius: var(--radius-pill);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-065);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -13485,7 +13520,7 @@ a.god-stat:hover {
 }
 
 .god-toggle-label {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-075);
   font-weight: 600;
 }
 
@@ -13552,7 +13587,7 @@ a.god-stat:hover {
 }
 
 .god-banner-btn {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-08);
 }
 
 .god-denied {
@@ -13634,7 +13669,7 @@ a.god-stat:hover {
 
 .insights-lede {
   margin-top: 0.45rem;
-  font-size: var(--fs-md);
+  font-size: var(--fs-112);
   line-height: 1.45;
   color: var(--ink);
   animation: insights-fade 0.55s ease both;
@@ -13685,7 +13720,7 @@ a.god-stat:hover {
 
 .insights-period-label {
   margin: 0 0 1.35rem;
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
   color: var(--ink-soft);
   letter-spacing: 0.01em;
 }
@@ -13747,14 +13782,14 @@ a.god-stat:hover {
 .insights-metric-value {
   margin: 0.35rem 0 0.2rem;
   font-family: var(--font-display);
-  font-size: var(--fs-2xl);
+  font-size: var(--fs-clamp-185a);
   letter-spacing: -0.035em;
   line-height: 1.05;
   animation: insights-rise 0.5s ease both;
 }
 
 .insights-metric-value-sm {
-  font-size: var(--fs-xl-fluid-3);
+  font-size: var(--fs-clamp-145a);
 }
 
 @keyframes insights-rise {
@@ -13770,7 +13805,7 @@ a.god-stat:hover {
 
 .insights-metric-hint {
   margin: 0 0 0.35rem;
-  font-size: var(--fs-base);
+  font-size: var(--fs-084);
   color: var(--ink-soft);
   line-height: 1.35;
 }
@@ -13778,7 +13813,7 @@ a.god-stat:hover {
 .insights-delta {
   display: inline-block;
   margin-top: 0.15rem;
-  font-size: var(--fs-base);
+  font-size: var(--fs-084);
   font-variant-numeric: tabular-nums;
 }
 
@@ -13797,7 +13832,7 @@ a.god-stat:hover {
 .insights-inline-link {
   display: inline-block;
   margin-top: 0.45rem;
-  font-size: var(--fs-base);
+  font-size: var(--fs-086);
   color: var(--teal);
   text-decoration: underline;
   text-underline-offset: 0.18em;
@@ -13825,7 +13860,7 @@ a.god-stat:hover {
 .insights-trust {
   margin: 0.5rem 0 0;
   max-width: 40rem;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-082);
   line-height: 1.45;
   color: var(--ink-soft);
 }
@@ -13893,7 +13928,7 @@ a.god-stat:hover {
 .insights-board-total {
   margin: 0.2rem 0 0;
   font-family: var(--font-display);
-  font-size: var(--fs-md);
+  font-size: var(--fs-115);
   letter-spacing: -0.02em;
 }
 
@@ -13940,7 +13975,7 @@ a.god-stat:hover {
 .insights-quiet-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: var(--fs-md);
+  font-size: var(--fs-115);
   letter-spacing: -0.02em;
 }
 
@@ -13948,7 +13983,7 @@ a.god-stat:hover {
 .insights-board-empty p {
   margin: 0.35rem 0 0;
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
   line-height: 1.45;
   max-width: 38rem;
 }
@@ -14000,7 +14035,7 @@ a.god-stat:hover {
 
 .insights-filter-kicker {
   margin: 0;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-07);
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -14057,7 +14092,7 @@ a.god-stat:hover {
 
 .insights-board-note {
   margin: 0.75rem 0 0;
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
   color: var(--ink-soft);
 }
 
@@ -14084,7 +14119,7 @@ a.god-stat:hover {
   padding: 0;
   display: grid;
   gap: 0.4rem;
-  font-size: var(--fs-base);
+  font-size: var(--fs-086);
   color: var(--ink-soft);
 }
 
@@ -14117,14 +14152,14 @@ a.god-stat:hover {
 
 .insights-attention-title {
   display: block;
-  font-size: var(--fs-base);
+  font-size: var(--fs-095);
   line-height: 1.3;
 }
 
 .insights-attention-meta {
   display: block;
   margin-top: 0.2rem;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-08);
   color: var(--ink-soft);
   line-height: 1.35;
 }
@@ -14136,7 +14171,7 @@ a.god-stat:hover {
 }
 
 .insights-empty-row {
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
   color: var(--ink-soft);
   padding: 0.25rem 0;
 }
@@ -14200,7 +14235,7 @@ a.god-stat:hover {
   border-radius: var(--r-8px);
   background: color-mix(in srgb, var(--teal-soft) 55%, transparent);
   color: var(--ink-soft);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -14482,12 +14517,12 @@ a.god-stat:hover {
   line-height: 1.6;
 }
 .legal-page__body h1 {
-  font-size: var(--fs-xl);
+  font-size: var(--fs-2);
   line-height: 1.2;
   margin-bottom: 0.25rem;
 }
 .legal-page__body h2 {
-  font-size: var(--fs-md);
+  font-size: var(--fs-115);
   margin: 1.75rem 0 0.5rem;
 }
 .legal-page__body p,
@@ -14518,7 +14553,7 @@ a.god-stat:hover {
   align-items: center;
 }
 .parts-markup-head {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-075);
   opacity: 0.7;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -14547,7 +14582,7 @@ a.god-stat:hover {
   align-items: center;
 }
 .quote-fee-pack-head {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-075);
   opacity: 0.7;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -14674,7 +14709,7 @@ a.god-stat:hover {
 .ask-jobsflow-empty-lead {
   margin: 0 0 1rem;
   color: var(--ink-soft);
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
   line-height: 1.45;
 }
 
@@ -14695,7 +14730,7 @@ a.god-stat:hover {
   background: color-mix(in srgb, white 78%, var(--mist));
   color: var(--ink);
   font-family: var(--font-body);
-  font-size: var(--fs-base);
+  font-size: var(--fs-088);
   line-height: 1.35;
   cursor: pointer;
   transition: border-color 150ms ease, background 150ms ease, transform 150ms ease;
@@ -14761,7 +14796,7 @@ a.god-stat:hover {
 .ask-jobsflow-bubble-text {
   margin: 0;
   white-space: pre-wrap;
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
   line-height: 1.45;
 }
 
@@ -14778,7 +14813,7 @@ a.god-stat:hover {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.35rem 0.5rem;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-072);
   color: var(--ink-soft);
 }
 
@@ -14849,7 +14884,7 @@ a.god-stat:hover {
   background: white;
   padding: 0.65rem 0.75rem;
   font-family: var(--font-body);
-  font-size: var(--fs-base);
+  font-size: var(--fs-092);
   color: var(--ink);
   line-height: 1.35;
 }
