@@ -148,8 +148,9 @@ export function InviteMemberForm({
           <div>
             <h2 id="invite-title">Invite team member</h2>
             <p>
-              Creates a pending roster row and a signup invite link. They join
-              as Auth users with membership role mapped from the team role you
+              Invite-first path: creates a pending roster row and a signup
+              link. Prefer Add technician when you need them on the schedule
+              before they accept. Membership role maps from the team role you
               pick (admin / office / tech).
             </p>
           </div>

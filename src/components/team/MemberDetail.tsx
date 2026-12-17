@@ -19,6 +19,7 @@ import {
   hasHomeAddress,
   memberDisplayName,
   memberInitials,
+  needsAccountInvite,
   PAY_TYPE_LABELS,
   PERMISSION_GROUP_LABELS,
   removeMember,
@@ -145,7 +146,7 @@ export function MemberDetail({ memberId }: { memberId: string }) {
               Edit member
             </Link>
           ) : null}
-          {member.status === "pending" && canInvite ? (
+          {needsAccountInvite(member) && canInvite ? (
             <button
               type="button"
               className="btn btn-ghost"
@@ -155,7 +156,9 @@ export function MemberDetail({ memberId }: { memberId: string }) {
                   ?.scrollIntoView({ behavior: "smooth", block: "start" });
               }}
             >
-              Copy / poke invite
+              {member.status === "pending"
+                ? "Copy / poke invite"
+                : "Send invite / confirm link"}
             </button>
           ) : null}
           {!isOwner && member.status === "active" && canManageTeam ? (
@@ -198,7 +201,7 @@ export function MemberDetail({ memberId }: { memberId: string }) {
         </div>
       </section>
 
-      {member.status === "pending" ? (
+      {needsAccountInvite(member) ? (
         <section
           id="invite-poke-panel"
           className="panel settings-panel member-pending-banner"
@@ -208,20 +211,44 @@ export function MemberDetail({ memberId }: { memberId: string }) {
               member={member}
               onToast={flash}
               onRevoke={() => {
-                if (!window.confirm("Revoke this invitation?")) return;
-                startTransition(() => {
-                  revokeInvite(member.id);
-                  flash("Invite revoked");
-                  router.push("/team");
+                const keepPerson = member.status === "active";
+                if (
+                  !window.confirm(
+                    keepPerson
+                      ? "Revoke their confirm link? They stay on the roster."
+                      : "Revoke this invitation?",
+                  )
+                ) {
+                  return;
+                }
+                startTransition(async () => {
+                  const result = await revokeInvite(member.id);
+                  if (result.error && !result.revokedInDb) {
+                    flash(result.error);
+                    return;
+                  }
+                  flash(
+                    keepPerson
+                      ? result.revokedInDb
+                        ? "Invite revoked — person kept"
+                        : "Invite markers cleared — person kept"
+                      : "Invite revoked",
+                  );
+                  if (!keepPerson) router.push("/team");
                 });
               }}
             />
           ) : (
             <div className="panel-head">
-              <h2>Pending invitation</h2>
+              <h2>
+                {member.status === "pending"
+                  ? "Pending invitation"
+                  : "Account not activated"}
+              </h2>
               <p>
-                Invited {formatShortDate(member.invitedAt)}. They still need to
-                accept and finish phone, home address, and photo.
+                {member.status === "pending"
+                  ? `Invited ${formatShortDate(member.invitedAt)}. They still need to accept and finish phone, home address, and photo.`
+                  : "On the roster for scheduling. Ask an admin to send their confirm link when they should sign in."}
               </p>
             </div>
           )}

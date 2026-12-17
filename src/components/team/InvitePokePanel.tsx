@@ -191,12 +191,18 @@ export function InvitePokePanel({
     >
       <div className="invite-poke-head">
         <div>
-          <p className="invite-poke-kicker">Invite poke · admin+</p>
+          <p className="invite-poke-kicker">Invite / confirm · admin+</p>
           <h3 className="invite-poke-title">
-            {compact ? "Share invite" : "Pending invitation"}
+            {compact
+              ? "Share invite"
+              : member.status === "active"
+                ? "Send confirm link"
+                : "Pending invitation"}
           </h3>
           <p className="invite-poke-copy">
-            {invitedLabel}
+            {member.status === "active" && !member.invitedAt
+              ? "They are already on the roster — mint a link so they can activate their account"
+              : invitedLabel}
             {roleHint}. Copy the link, open a mail draft, or send via Resend when
             configured.
           </p>
