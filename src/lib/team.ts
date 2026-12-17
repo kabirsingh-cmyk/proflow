@@ -1819,19 +1819,28 @@ async function createInviteToken(input: {
   }
 }
 
+/** True when this roster person still needs a signup/confirm invite. */
+export function needsAccountInvite(member: TeamMember): boolean {
+  return (
+    !member.authUserId &&
+    member.status !== "deactivated" &&
+    member.roleId !== "owner"
+  );
+}
+
 /** Peek the open invite link without rotating the token. */
 export async function peekInviteLink(
   memberId: string,
 ): Promise<InviteMemberResult> {
   const state = getTeamSnapshot();
   const member = state.members.find((item) => item.id === memberId);
-  if (!member || member.status !== "pending") {
+  if (!member || !needsAccountInvite(member)) {
     return {
       state,
       inviteUrl: null,
       membershipRole: null,
       expiresAt: null,
-      error: "No pending invite for that member",
+      error: "No invite available for that member",
     };
   }
 
@@ -1943,7 +1952,66 @@ export async function inviteMember(input: {
 }
 
 /**
- * Refresh invite for an existing pending roster row (rotates token).
+ * Add a person to the roster for scheduling/dispatch without minting an invite.
+ * They stay active (assignable) until deactivated. Optional invite is a follow-up.
+ */
+export function addTechnician(input: {
+  fullName: string;
+  email?: string;
+  phone?: string;
+  roleId?: BuiltInRoleId;
+  crewIds?: string[];
+  title?: string;
+}): { state: TeamState; member: TeamMember; error: string | null } {
+  const fullName = input.fullName.trim();
+  if (!fullName) {
+    return {
+      state: getTeamSnapshot(),
+      member: emptyMember(),
+      error: "Name is required",
+    };
+  }
+  const roleId =
+    input.roleId === "owner" || !input.roleId
+      ? "crew_standard"
+      : input.roleId;
+  const email = (input.email ?? "").trim().toLowerCase();
+  if (email && !email.includes("@")) {
+    return {
+      state: getTeamSnapshot(),
+      member: emptyMember(),
+      error: "Enter a valid email or leave it blank",
+    };
+  }
+  const now = new Date().toISOString();
+  const member = emptyMember({
+    fullName,
+    email,
+    phone: input.phone ?? "",
+    title: input.title?.trim() ?? "",
+    roleId,
+    status: "active",
+    crewIds: input.crewIds ?? [],
+    invitedAt: null,
+    joinedAt: null,
+    authUserId: null,
+    activity: [
+      {
+        id: id("act"),
+        at: now,
+        kind: "joined",
+        summary:
+          "Added to roster for scheduling — send an invite when they should sign in",
+      },
+    ],
+  });
+  const state = upsertMember(member);
+  return { state, member, error: null };
+}
+
+/**
+ * Mint or refresh invite for an existing roster person (pending or active).
+ * Keeps active status so they stay schedulable before they accept.
  * Does not create a duplicate member — fixes the old resend path.
  */
 export async function refreshInvite(
@@ -1951,13 +2019,22 @@ export async function refreshInvite(
 ): Promise<InviteMemberResult> {
   const { members } = getTeamSnapshot();
   const member = members.find((item) => item.id === memberId);
-  if (!member || member.status !== "pending") {
+  if (!member || !needsAccountInvite(member)) {
     return {
       state: getTeamSnapshot(),
       inviteUrl: null,
       membershipRole: null,
       expiresAt: null,
-      error: "No pending invite for that member",
+      error: "No invite available for that member",
+    };
+  }
+  if (!member.email.trim()) {
+    return {
+      state: getTeamSnapshot(),
+      inviteUrl: null,
+      membershipRole: null,
+      expiresAt: null,
+      error: "Add an email on this person before sending an invite",
     };
   }
 
@@ -1973,7 +2050,9 @@ export async function refreshInvite(
     member,
     created.offlineDemo
       ? "Invite blocked — need a signed-in live workspace"
-      : "Invite link refreshed — copy or email poke from Team",
+      : member.status === "active"
+        ? "Confirm link created — they stay on the schedule until they accept"
+        : "Invite link refreshed — copy or email poke from Team",
   );
   const state = upsertMember(next);
 
@@ -1996,8 +2075,29 @@ export async function resendInvite(
 export function revokeInvite(memberId: string): TeamState {
   const state = getTeamSnapshot();
   const member = state.members.find((item) => item.id === memberId);
-  if (!member || member.status !== "pending") return state;
+  if (!member || !needsAccountInvite(member)) return state;
   inviteLinkCache.delete(memberId);
+
+  // Person-first active rows stay on the roster; only drop invite markers.
+  // Creating a new invite for the same email revokes prior open DB invites.
+  if (member.status === "active") {
+    const now = new Date().toISOString();
+    return upsertMember({
+      ...member,
+      invitedAt: null,
+      updatedAt: now,
+      activity: [
+        {
+          id: id("act"),
+          at: now,
+          kind: "note",
+          summary: "Invite markers cleared — person kept on roster",
+        },
+        ...member.activity,
+      ],
+    });
+  }
+
   const members = state.members.filter((item) => item.id !== memberId);
   const crews = state.crews.map((crew) => ({
     ...crew,

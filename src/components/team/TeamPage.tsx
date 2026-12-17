@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useCan } from "@/components/auth/RoleGate";
+import { AddTechnicianForm } from "@/components/team/AddTechnicianForm";
 import { CrewsTab } from "@/components/team/CrewsTab";
 import { InviteMemberForm } from "@/components/team/InviteMemberForm";
 import { RolesTab } from "@/components/team/RolesTab";
@@ -14,7 +15,7 @@ import {
 } from "@/lib/team";
 
 const TABS = [
-  { id: "roster", label: "Team roster" },
+  { id: "roster", label: "People" },
   { id: "crews", label: "Crews" },
   { id: "roles", label: "Roles & permissions" },
 ] as const;
@@ -61,6 +62,7 @@ export function TeamPage() {
     () => false,
   );
   const [tab, setTab] = useHashTab();
+  const [adding, setAdding] = useState(false);
   const [inviting, setInviting] = useState(false);
   const canInvite = useCan("action.inviteMembers");
   const canManageTeam = useCan("action.manageTeam");
@@ -78,12 +80,12 @@ export function TeamPage() {
     <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
       <section className="hero-band">
         <div>
-          <p className="section-kicker">People &amp; crews</p>
+          <p className="section-kicker">People first · crews on top</p>
           <h1 className="page-title">Team</h1>
           <p className="page-lede">
-            Roster, crews, and role stubs for a {activeCount}-tech workspace —
-            invite helpers, assign routes, and keep permissions visible without
-            locking to a single trade.
+            Add technicians as people, then assign them to crews. Confirm /
+            activate accounts with an invite link when they need to sign in —
+            not before you can schedule them.
           </p>
         </div>
         <div className="hero-actions">
@@ -92,17 +94,28 @@ export function TeamPage() {
               New crew
             </Link>
           ) : null}
-          {tab !== "crews" && canInvite ? (
+          {tab !== "crews" && canManageTeam ? (
             <button
               type="button"
               className="btn btn-primary"
+              onClick={() => setAdding(true)}
+            >
+              Add technician
+            </button>
+          ) : null}
+          {tab !== "crews" && canInvite ? (
+            <button
+              type="button"
+              className="btn btn-ghost"
               onClick={() => setInviting(true)}
             >
               Invite member
             </button>
           ) : null}
           {!canInvite && !canManageTeam ? (
-            <span className="edit-pill">View only · ask an admin to invite</span>
+            <span className="edit-pill">
+              View only · ask an admin to add people
+            </span>
           ) : null}
         </div>
       </section>
@@ -136,6 +149,12 @@ export function TeamPage() {
         {tab === "roles" ? <RolesTab state={state} /> : null}
       </div>
 
+      {adding && canManageTeam ? (
+        <AddTechnicianForm
+          crews={state.crews}
+          onClose={() => setAdding(false)}
+        />
+      ) : null}
       {inviting && canInvite ? (
         <InviteMemberForm
           crews={state.crews}

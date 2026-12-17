@@ -144,10 +144,11 @@ export function RosterTab({ state }: { state: TeamState }) {
 
       {visible.length === 0 ? (
         <section className="panel settings-panel empty-state">
-          <h2>No team members yet</h2>
+          <h2>No people yet</h2>
           <p className="body-copy">
-            Invite your first tech or office helper. Seed data loads after a
-            clear localStorage refresh.
+            Add your first technician to the roster — they show up for schedule
+            and dispatch right away. Send an invite / confirm link when they
+            should sign in.
           </p>
         </section>
       ) : (
