@@ -37,6 +37,7 @@ import { todayIsoDate } from "@/lib/schedule";
 import {
   dismissSaveNotice,
   ensureWorkspace,
+  getServerWorkspaceState,
   getWorkspaceState,
   resetWorkspace,
   setDemoMembershipRole,
@@ -101,7 +102,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const workspace = useSyncExternalStore(
     subscribeWorkspace,
     getWorkspaceState,
-    getWorkspaceState,
+    getServerWorkspaceState,
   );
   const backofficeProposals = useSyncExternalStore(
     subscribeBackofficeProposals,
@@ -638,7 +639,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       </nav>
 
       <div className="sidebar-foot">
-        {(workspace.orgName || workspace.orgSlug) && (
+        {workspace.ready && (workspace.orgName || workspace.orgSlug) ? (
           <p className="sidebar-note">
             {workspace.orgName}
             {workspace.orgSlug ? (
@@ -648,12 +649,16 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               </>
             ) : null}
           </p>
-        )}
-        {role ? (
+        ) : null}
+        {workspace.ready && role ? (
           <p className="sidebar-role" aria-label="Membership role">
             Role · {membershipRoleLabel(role)}
           </p>
-        ) : null}
+        ) : (
+          <p className="sidebar-role" aria-hidden="true">
+            &nbsp;
+          </p>
+        )}
         {localPreview ? (
           <label className="sidebar-role-switch">
             <span className="sidebar-role-switch-label">Preview as</span>
