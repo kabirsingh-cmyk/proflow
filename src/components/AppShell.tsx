@@ -68,6 +68,21 @@ type NavGroup = {
   items: NavItem[];
 };
 
+/** List screens that already show a create button in the page header. */
+function pageHasCreateButton(pathname: string): boolean {
+  return (
+    pathname === "/schedule" ||
+    pathname === "/schedule/new" ||
+    pathname === "/jobs" ||
+    pathname === "/customers" ||
+    pathname === "/quotes" ||
+    pathname === "/invoices" ||
+    pathname === "/assessments" ||
+    pathname === "/sales" ||
+    pathname === "/inventory"
+  );
+}
+
 function AppShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -818,7 +833,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         </main>
       </div>
 
-      {can(role, "nav.dispatch") || can(role, "nav.quotes") ? (
+      {(can(role, "nav.dispatch") || can(role, "nav.quotes")) &&
+      !pageHasCreateButton(pathname) ? (
         <QuickCreate />
       ) : null}
 

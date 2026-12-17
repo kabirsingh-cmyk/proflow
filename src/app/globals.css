@@ -203,7 +203,8 @@ select {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  width: fit-content;
+  width: auto;
+  max-width: 100%;
   min-width: 0;
   flex: 1 1 auto;
 }
@@ -289,11 +290,16 @@ select {
 }
 
 .brand-org {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   color: var(--ink-faint);
   font-size: var(--fs-xs);
   font-weight: 500;
   line-height: 1.25;
-  white-space: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sidebar-search {
@@ -821,6 +827,15 @@ select {
     height: auto;
     overflow: visible;
     clip: auto;
+  }
+
+  .app-shell.sidebar-unpinned .sidebar-desktop:hover .brand-org,
+  .app-shell.sidebar-unpinned
+    .sidebar-desktop:focus-within:not(:has(.sidebar-pin:focus))
+    .brand-org {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .app-shell.sidebar-unpinned .sidebar-desktop:hover .sidebar-pin-label,
@@ -3257,24 +3272,24 @@ textarea.field-control {
 
 .quick-create-fab {
   position: fixed;
-  right: 1.4rem;
-  bottom: 1.4rem;
+  right: 16px;
+  bottom: 16px;
   z-index: 40;
-  width: 3.4rem;
-  height: 3.4rem;
-  border: none;
-  border-radius: var(--radius-pill);
-  background: var(--ink);
-  color: var(--accent);
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
   font-size: var(--fs-xl);
+  font-weight: 500;
   line-height: 1;
   cursor: pointer;
-  box-shadow: 0 16px 40px color-mix(in srgb, var(--ink) 28%, transparent);
-  transition: transform 140ms ease;
+  box-shadow: none;
 }
 
 .quick-create-fab:hover {
-  transform: translateY(-2px) scale(1.03);
+  background: var(--surface-sunk);
 }
 
 .modal-backdrop {
