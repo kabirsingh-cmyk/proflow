@@ -873,15 +873,12 @@ export async function ensureWorkspace(
       }
 
       if (!organizationId && inviteToken) {
-        const { data: accepted, error: inviteError } = await sb.rpc(
-          "accept_organization_invite",
-          { invite_token: inviteToken },
-        );
-        if (inviteError) {
-          throw new Error(inviteError.message || "Invite could not be accepted");
+        const accepted = await joinWorkspaceOnServer({ inviteToken });
+        if (accepted.error) {
+          throw new Error(accepted.error);
         }
-        if (accepted) {
-          organizationId = String(accepted);
+        if (accepted.organizationId) {
+          organizationId = accepted.organizationId;
           clearInviteToken();
           clearJoinRole();
           if (typeof window !== "undefined") {
@@ -892,19 +889,16 @@ export async function ensureWorkspace(
           clearSignupMeta();
         }
       } else if (!organizationId && joinSlug) {
-        const { data: joined, error: joinError } = await sb.rpc(
-          "join_organization",
-          {
-            org_slug: joinSlug,
-            p_membership_role: joinRole,
-          },
-        );
-        if (joinError) {
+        const joined = await joinWorkspaceOnServer({
+          joinSlug,
+          joinRole,
+        });
+        if (joined.error) {
           if (requireJoin || storedJoin || metaJoin) {
-            throw new Error(joinError.message || "Workspace not found");
+            throw new Error(joined.error);
           }
-        } else if (joined) {
-          organizationId = String(joined);
+        } else if (joined.organizationId) {
+          organizationId = joined.organizationId;
           clearJoinRole();
           if (typeof window !== "undefined") {
             window.localStorage.removeItem(JOIN_SLUG_KEY);
@@ -1153,6 +1147,30 @@ async function persistCustomer(customer: Customer) {
     );
     if (error) throw error;
   }
+}
+
+async function joinWorkspaceOnServer(input: {
+  inviteToken?: string;
+  joinSlug?: string;
+  joinRole?: string | null;
+}): Promise<{ organizationId: string | null; error: string | null }> {
+  const response = await fetch("/api/team/join", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  const body = (await response.json().catch(() => ({}))) as {
+    ok?: boolean;
+    organizationId?: string;
+    error?: string;
+  };
+  if (!response.ok || !body.organizationId) {
+    return {
+      organizationId: null,
+      error: body.error || "Could not join workspace",
+    };
+  }
+  return { organizationId: body.organizationId, error: null };
 }
 
 function syncBillingSeats(orgId: string) {

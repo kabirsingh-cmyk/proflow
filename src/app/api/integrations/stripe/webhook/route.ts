@@ -7,6 +7,7 @@ import {
   readStripeConnectionByAccount,
   updateStripeConnectionFromAccount,
 } from "@/lib/stripe/connection";
+import { connectCheckoutAccountMatches } from "@/lib/stripe/connect-checkout-account";
 import { jobPaymentIds } from "@/lib/stripe/job-payment";
 import {
   verifyStripeWebhookEvent,
@@ -149,6 +150,27 @@ async function handleCheckoutCompleted(
   }
   const orgId = ids.workspaceId;
   const invoiceId = ids.invoiceId;
+
+  const { data: connection, error: connectionError } = await admin
+    .from("stripe_connections")
+    .select("stripe_account_id")
+    .eq("organization_id", orgId)
+    .maybeSingle();
+  if (connectionError) throw new Error(connectionError.message);
+  if (
+    !connectCheckoutAccountMatches(
+      connection?.stripe_account_id,
+      connectedAccountId,
+    )
+  ) {
+    console.warn(
+      "[stripe webhook] checkout account does not match workspace",
+      session.id,
+      orgId,
+      connectedAccountId,
+    );
+    return;
+  }
 
   const amount =
     typeof session.amount_total === "number" ? session.amount_total : 0;

@@ -8,8 +8,8 @@ import { getStripe } from "@/lib/stripe/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
- * Recount team members and update the extra-user subscription quantity.
- * The server reads team_members; the client does not send a quantity.
+ * Recount joined organization members and update the extra-user quantity.
+ * Pending invites are not billed. The client does not send a quantity.
  */
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { orgId?: string };

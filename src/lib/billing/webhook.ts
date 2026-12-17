@@ -1,5 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
+import { normalizeSubscriptionStatus } from "@/lib/billing/access";
+import {
+  billingEventCreatedIso,
+  decideBillingEvent,
+} from "@/lib/billing/event-order";
 import {
   isConnectStripeEvent,
   isSubscriptionCheckoutSession,
@@ -49,6 +54,31 @@ async function resolveWorkspaceId(
   return null;
 }
 
+async function billingUpdateAllowed(
+  admin: SupabaseClient,
+  workspaceId: string,
+  input: {
+    eventCreated: number;
+    incomingSubscriptionId?: string | null;
+    incomingStatus?: string | null;
+  },
+): Promise<boolean> {
+  const existing = await readWorkspaceSubscription(admin, workspaceId);
+  const decision = decideBillingEvent({
+    lastEventAt: existing?.last_event_at,
+    eventCreated: input.eventCreated,
+    existingStatus: existing?.status,
+    existingSubscriptionId: existing?.stripe_subscription_id,
+    incomingSubscriptionId: input.incomingSubscriptionId,
+    incomingStatus: input.incomingStatus,
+  });
+  if (decision === "apply") return true;
+  console.info(
+    `[stripe billing] ignored ${decision} event for workspace ${workspaceId}`,
+  );
+  return false;
+}
+
 /**
  * Platform Billing events only. Connected-account events (event.account set)
  * are job or invoice payments and must never update workspace subscriptions.
@@ -64,28 +94,28 @@ export async function handlePlatformBillingEvent(
     case "checkout.session.completed": {
       const session = event.data.object as Stripe.Checkout.Session;
       if (!isSubscriptionCheckoutSession(session)) return false;
-      await handleSubscriptionCheckout(stripe, admin, session);
+      await handleSubscriptionCheckout(stripe, admin, session, event.created);
       return true;
     }
     case "customer.subscription.created":
     case "customer.subscription.updated": {
       const subscription = event.data.object as Stripe.Subscription;
-      await handleSubscriptionUpsert(stripe, admin, subscription);
+      await handleSubscriptionUpsert(stripe, admin, subscription, event.created);
       return true;
     }
     case "customer.subscription.deleted": {
       const subscription = event.data.object as Stripe.Subscription;
-      await handleSubscriptionDeleted(admin, subscription);
+      await handleSubscriptionDeleted(admin, subscription, event.created);
       return true;
     }
     case "invoice.paid": {
       const invoice = event.data.object as Stripe.Invoice;
-      await handleInvoicePaid(stripe, admin, invoice);
+      await handleInvoicePaid(stripe, admin, invoice, event.created);
       return true;
     }
     case "invoice.payment_failed": {
       const invoice = event.data.object as Stripe.Invoice;
-      await handleInvoicePaymentFailed(stripe, admin, invoice);
+      await handleInvoicePaymentFailed(stripe, admin, invoice, event.created);
       return true;
     }
     default:
@@ -97,6 +127,7 @@ async function handleSubscriptionCheckout(
   stripe: Stripe,
   admin: SupabaseClient,
   session: Stripe.Checkout.Session,
+  eventCreated: number,
 ) {
   const workspaceId =
     subscriptionWorkspaceId(session.metadata) ||
@@ -117,9 +148,15 @@ async function handleSubscriptionCheckout(
   const customerId = customerIdOf(session.customer);
 
   if (!subscriptionId) {
+    const allowed = await billingUpdateAllowed(admin, workspaceId, {
+      eventCreated,
+      incomingStatus: null,
+    });
+    if (!allowed) return;
     await upsertWorkspaceSubscription(admin, {
       organizationId: workspaceId,
       stripeCustomerId: customerId,
+      lastEventAt: billingEventCreatedIso(eventCreated),
     });
     return;
   }
@@ -127,7 +164,19 @@ async function handleSubscriptionCheckout(
   const subscription = await stripe.subscriptions.retrieve(subscriptionId, {
     expand: ["items.data.price"],
   });
-  await syncWorkspaceFromSubscription(admin, workspaceId, subscription);
+  const allowed = await billingUpdateAllowed(admin, workspaceId, {
+    eventCreated,
+    incomingSubscriptionId: subscription.id,
+    incomingStatus: subscription.status,
+  });
+  if (!allowed) return;
+  await syncWorkspaceFromSubscription(
+    admin,
+    workspaceId,
+    subscription,
+    undefined,
+    billingEventCreatedIso(eventCreated),
+  );
   await syncSubscriptionSeats(stripe, admin, workspaceId);
 }
 
@@ -135,6 +184,7 @@ async function handleSubscriptionUpsert(
   stripe: Stripe,
   admin: SupabaseClient,
   subscription: Stripe.Subscription,
+  eventCreated: number,
 ) {
   const workspaceId = await resolveWorkspaceId(admin, {
     metadata: subscription.metadata,
@@ -155,13 +205,26 @@ async function handleSubscriptionUpsert(
     : await stripe.subscriptions.retrieve(subscription.id, {
         expand: ["items.data.price"],
       });
-  await syncWorkspaceFromSubscription(admin, workspaceId, expanded);
+  const allowed = await billingUpdateAllowed(admin, workspaceId, {
+    eventCreated,
+    incomingSubscriptionId: expanded.id,
+    incomingStatus: expanded.status,
+  });
+  if (!allowed) return;
+  await syncWorkspaceFromSubscription(
+    admin,
+    workspaceId,
+    expanded,
+    undefined,
+    billingEventCreatedIso(eventCreated),
+  );
   await syncSubscriptionSeats(stripe, admin, workspaceId);
 }
 
 async function handleSubscriptionDeleted(
   admin: SupabaseClient,
   subscription: Stripe.Subscription,
+  eventCreated: number,
 ) {
   const workspaceId = await resolveWorkspaceId(admin, {
     metadata: subscription.metadata,
@@ -169,6 +232,12 @@ async function handleSubscriptionDeleted(
     customerId: customerIdOf(subscription.customer),
   });
   if (!workspaceId) return;
+  const allowed = await billingUpdateAllowed(admin, workspaceId, {
+    eventCreated,
+    incomingSubscriptionId: subscription.id,
+    incomingStatus: "canceled",
+  });
+  if (!allowed) return;
   await upsertWorkspaceSubscription(admin, {
     organizationId: workspaceId,
     stripeCustomerId: customerIdOf(subscription.customer),
@@ -176,6 +245,7 @@ async function handleSubscriptionDeleted(
     status: "canceled",
     cancelAtPeriodEnd: false,
     currentPeriodEnd: null,
+    lastEventAt: billingEventCreatedIso(eventCreated),
   });
 }
 
@@ -183,6 +253,7 @@ async function handleInvoicePaid(
   stripe: Stripe,
   admin: SupabaseClient,
   invoice: Stripe.Invoice,
+  eventCreated: number,
 ) {
   const subscriptionId = invoiceSubscriptionId(invoice);
   if (!subscriptionId) return;
@@ -195,15 +266,26 @@ async function handleInvoicePaid(
     customerId: customerIdOf(invoice.customer),
   });
   if (!workspaceId) return;
-  const status =
-    subscription.status === "trialing" ? "trialing" : "active";
-  await syncWorkspaceFromSubscription(admin, workspaceId, subscription, status);
+  const allowed = await billingUpdateAllowed(admin, workspaceId, {
+    eventCreated,
+    incomingSubscriptionId: subscription.id,
+    incomingStatus: subscription.status,
+  });
+  if (!allowed) return;
+  await syncWorkspaceFromSubscription(
+    admin,
+    workspaceId,
+    subscription,
+    normalizeSubscriptionStatus(subscription.status),
+    billingEventCreatedIso(eventCreated),
+  );
 }
 
 async function handleInvoicePaymentFailed(
   stripe: Stripe,
   admin: SupabaseClient,
   invoice: Stripe.Invoice,
+  eventCreated: number,
 ) {
   const subscriptionId = invoiceSubscriptionId(invoice);
   if (!subscriptionId) return;
@@ -216,12 +298,17 @@ async function handleInvoicePaymentFailed(
     customerId: customerIdOf(invoice.customer),
   });
   if (!workspaceId) return;
-  const existing = await readWorkspaceSubscription(admin, workspaceId);
-  if (existing?.status === "canceled") return;
+  const allowed = await billingUpdateAllowed(admin, workspaceId, {
+    eventCreated,
+    incomingSubscriptionId: subscription.id,
+    incomingStatus: "past_due",
+  });
+  if (!allowed) return;
   await syncWorkspaceFromSubscription(
     admin,
     workspaceId,
     subscription,
     "past_due",
+    billingEventCreatedIso(eventCreated),
   );
 }

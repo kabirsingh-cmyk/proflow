@@ -6,20 +6,40 @@ import {
   isExtraUserLookupKey,
 } from "@/lib/billing/plans";
 import { listBillingPrices, requireExtraUserPrice } from "@/lib/billing/prices";
+import { joinedSeatCount } from "@/lib/billing/seats-count";
 import { readWorkspaceSubscription } from "@/lib/billing/subscription";
 
-/** Billable users: active and pending team members. At least the owner seat. */
+/** Joined members in organization_members. Pending invites are not billed. */
 export async function countBillableUsers(
   admin: SupabaseClient,
   organizationId: string,
 ): Promise<number> {
   const { count, error } = await admin
-    .from("team_members")
-    .select("id", { count: "exact", head: true })
-    .eq("organization_id", organizationId)
-    .in("status", ["active", "pending"]);
+    .from("organization_members")
+    .select("user_id", { count: "exact", head: true })
+    .eq("organization_id", organizationId);
   if (error) throw new Error(error.message);
-  return Math.max(1, count ?? 0);
+  return joinedSeatCount(count ?? 0);
+}
+
+/** Re-sync extra-user quantity after a membership change. Failures are logged. */
+export async function syncSeatsAfterMembershipChange(
+  organizationId: string,
+): Promise<void> {
+  const { getStripe } = await import("@/lib/stripe/client");
+  const { createAdminClient } = await import("@/lib/supabase/admin");
+  const stripe = getStripe();
+  const admin = createAdminClient();
+  if (!stripe || !admin) return;
+  try {
+    await syncSubscriptionSeats(stripe, admin, organizationId);
+  } catch (err) {
+    console.error(
+      "[billing] seat sync failed",
+      organizationId,
+      err instanceof Error ? err.message : err,
+    );
+  }
 }
 
 function lookupKeyOf(price: string | Stripe.Price): string | null {

@@ -46,4 +46,15 @@ describe("subscription access", () => {
   it("fails open when no subscription row exists", () => {
     assert.equal(billingAccessLevel({ status: null }), "full");
   });
+
+  it("keeps an existing workspace open when trial_ends_at is null", () => {
+    assert.equal(
+      billingAccessLevel({ status: "none", trialEndsAt: null }),
+      "full",
+    );
+    assert.equal(
+      effectiveBillingStatus({ status: "trialing", trialEndsAt: null }),
+      "trialing",
+    );
+  });
 });

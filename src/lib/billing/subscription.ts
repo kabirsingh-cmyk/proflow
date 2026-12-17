@@ -23,11 +23,43 @@ export type WorkspaceSubscriptionRow = {
   trial_ends_at: string | null;
   current_period_end: string | null;
   cancel_at_period_end: boolean;
+  last_event_at: string | null;
   updated_at: string;
 };
 
 const ROW_SELECT =
+  "organization_id, stripe_customer_id, stripe_subscription_id, plan, interval, status, trial_ends_at, current_period_end, cancel_at_period_end, last_event_at, updated_at";
+const ROW_SELECT_WITHOUT_EVENT =
   "organization_id, stripe_customer_id, stripe_subscription_id, plan, interval, status, trial_ends_at, current_period_end, cancel_at_period_end, updated_at";
+
+function missingLastEventColumn(message: string): boolean {
+  return message.includes("last_event_at");
+}
+
+async function selectSubscriptionRow(
+  admin: SupabaseClient,
+  column: "organization_id" | "stripe_customer_id" | "stripe_subscription_id",
+  value: string,
+): Promise<WorkspaceSubscriptionRow | null> {
+  const first = await admin
+    .from("workspace_subscriptions")
+    .select(ROW_SELECT)
+    .eq(column, value)
+    .maybeSingle();
+  if (!first.error) {
+    return asRow((first.data as Record<string, unknown> | null) ?? null);
+  }
+  if (!missingLastEventColumn(first.error.message)) {
+    throw new Error(first.error.message);
+  }
+  const fallback = await admin
+    .from("workspace_subscriptions")
+    .select(ROW_SELECT_WITHOUT_EVENT)
+    .eq(column, value)
+    .maybeSingle();
+  if (fallback.error) throw new Error(fallback.error.message);
+  return asRow((fallback.data as Record<string, unknown> | null) ?? null);
+}
 
 function asRow(raw: Record<string, unknown> | null): WorkspaceSubscriptionRow | null {
   if (!raw || typeof raw.organization_id !== "string") return null;
@@ -51,6 +83,8 @@ function asRow(raw: Record<string, unknown> | null): WorkspaceSubscriptionRow | 
     current_period_end:
       typeof raw.current_period_end === "string" ? raw.current_period_end : null,
     cancel_at_period_end: Boolean(raw.cancel_at_period_end),
+    last_event_at:
+      typeof raw.last_event_at === "string" ? raw.last_event_at : null,
     updated_at: typeof raw.updated_at === "string" ? raw.updated_at : "",
   };
 }
@@ -59,39 +93,21 @@ export async function readWorkspaceSubscription(
   admin: SupabaseClient,
   organizationId: string,
 ): Promise<WorkspaceSubscriptionRow | null> {
-  const { data, error } = await admin
-    .from("workspace_subscriptions")
-    .select(ROW_SELECT)
-    .eq("organization_id", organizationId)
-    .maybeSingle();
-  if (error) throw new Error(error.message);
-  return asRow((data as Record<string, unknown> | null) ?? null);
+  return selectSubscriptionRow(admin, "organization_id", organizationId);
 }
 
 export async function findWorkspaceByStripeCustomer(
   admin: SupabaseClient,
   customerId: string,
 ): Promise<WorkspaceSubscriptionRow | null> {
-  const { data, error } = await admin
-    .from("workspace_subscriptions")
-    .select(ROW_SELECT)
-    .eq("stripe_customer_id", customerId)
-    .maybeSingle();
-  if (error) throw new Error(error.message);
-  return asRow((data as Record<string, unknown> | null) ?? null);
+  return selectSubscriptionRow(admin, "stripe_customer_id", customerId);
 }
 
 export async function findWorkspaceByStripeSubscription(
   admin: SupabaseClient,
   subscriptionId: string,
 ): Promise<WorkspaceSubscriptionRow | null> {
-  const { data, error } = await admin
-    .from("workspace_subscriptions")
-    .select(ROW_SELECT)
-    .eq("stripe_subscription_id", subscriptionId)
-    .maybeSingle();
-  if (error) throw new Error(error.message);
-  return asRow((data as Record<string, unknown> | null) ?? null);
+  return selectSubscriptionRow(admin, "stripe_subscription_id", subscriptionId);
 }
 
 export function subscriptionPeriodEndIso(
@@ -168,6 +184,7 @@ export async function upsertWorkspaceSubscription(
     trialEndsAt?: string | null;
     currentPeriodEnd?: string | null;
     cancelAtPeriodEnd?: boolean;
+    lastEventAt?: string | null;
   },
 ): Promise<void> {
   const existing = await readWorkspaceSubscription(admin, patch.organizationId);
@@ -197,12 +214,23 @@ export async function upsertWorkspaceSubscription(
       patch.cancelAtPeriodEnd === undefined
         ? (existing?.cancel_at_period_end ?? false)
         : patch.cancelAtPeriodEnd,
+    last_event_at:
+      patch.lastEventAt === undefined
+        ? (existing?.last_event_at ?? null)
+        : patch.lastEventAt,
     updated_at: new Date().toISOString(),
   };
   const { error } = await admin.from("workspace_subscriptions").upsert(row, {
     onConflict: "organization_id",
   });
-  if (error) throw new Error(error.message);
+  if (!error) return;
+  if (!missingLastEventColumn(error.message)) throw new Error(error.message);
+  const { last_event_at: _ignored, ...withoutEvent } = row;
+  void _ignored;
+  const retry = await admin.from("workspace_subscriptions").upsert(withoutEvent, {
+    onConflict: "organization_id",
+  });
+  if (retry.error) throw new Error(retry.error.message);
 }
 
 export async function syncWorkspaceFromSubscription(
@@ -210,6 +238,7 @@ export async function syncWorkspaceFromSubscription(
   organizationId: string,
   subscription: Stripe.Subscription,
   statusOverride?: WorkspaceSubscriptionStatus,
+  lastEventAt?: string | null,
 ): Promise<void> {
   const matched = planAndIntervalFromSubscription(subscription);
   const trialEnd =
@@ -226,5 +255,6 @@ export async function syncWorkspaceFromSubscription(
     ...(trialEnd ? { trialEndsAt: trialEnd } : {}),
     currentPeriodEnd: subscriptionPeriodEndIso(subscription),
     cancelAtPeriodEnd: Boolean(subscription.cancel_at_period_end),
+    ...(lastEventAt ? { lastEventAt } : {}),
   });
 }

@@ -2106,12 +2106,24 @@ async function revokeInviteInDb(member: TeamMember): Promise<{
     };
   }
   try {
-    const sb = createClient();
-    const { error } = await sb.rpc("revoke_organization_invite", {
-      p_team_member_id: member.id,
-      p_email: member.email.trim().toLowerCase() || null,
+    const response = await fetch("/api/team/revoke", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-jobsflow-org-id": getWorkspaceState().orgId || "",
+      },
+      body: JSON.stringify({
+        orgId: getWorkspaceState().orgId,
+        teamMemberId: member.id,
+        email: member.email.trim().toLowerCase() || null,
+      }),
     });
-    if (error) throw error;
+    const body = (await response.json().catch(() => ({}))) as {
+      error?: string;
+    };
+    if (!response.ok) {
+      throw new Error(body.error || "Could not revoke invite in the database");
+    }
     return { ok: true, error: null, offlineDemo: false };
   } catch (err) {
     return {
@@ -2218,7 +2230,21 @@ export function removeMember(memberId: string): TeamState {
     memberIds: crew.memberIds.filter((idValue) => idValue !== memberId),
   }));
   const synced = syncMembership(members, crews);
-  return writeState(synced.members, synced.crews);
+  const next = writeState(synced.members, synced.crews);
+  const orgId = getWorkspaceState().orgId;
+  if (orgId && isSupabaseConfigured()) {
+    void fetch("/api/team/remove", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-jobsflow-org-id": orgId,
+      },
+      body: JSON.stringify({ orgId, memberId }),
+    }).catch(() => {
+      // Membership removal is retried from the roster if the request fails.
+    });
+  }
+  return next;
 }
 
 export function upsertCrew(crew: Crew): TeamState {
