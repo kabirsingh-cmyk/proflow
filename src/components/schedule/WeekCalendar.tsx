@@ -19,7 +19,6 @@ import {
   halfHourSlotFromHourAndRatio,
 } from "@/lib/week-grid-dnd";
 import type { Crew } from "@/lib/team";
-import { techColorVar } from "@/lib/tech-color";
 
 const WEEK_HOURS = Array.from({ length: 13 }, (_, i) => i + 7); // 7–19
 
@@ -65,10 +64,6 @@ export function WeekCalendar({
 }: Props) {
   const revenue = useMemo(() => weekRevenue(jobs), [jobs]);
   const today = todayIsoDate();
-  const membershipIds = useMemo(
-    () => [...crewById.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
-    [crewById],
-  );
 
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropSlot, setDropSlot] = useState<DropSlot | null>(null);
@@ -271,10 +266,7 @@ export function WeekCalendar({
                           onDragEnd={onDragEnd}
                           className={`week-block ${statusToneClass(job)}${isGhostStatus(job.status) ? " is-ghost" : ""}${draggingId === job.id ? " is-dragging" : ""}${draggable ? " is-draggable" : ""}`}
                           style={{
-                            borderLeftColor: techColorVar(
-                              crew?.id,
-                              membershipIds,
-                            ),
+                            borderLeftColor: crew?.color || "#94a3b8",
                           }}
                           title={
                             draggable

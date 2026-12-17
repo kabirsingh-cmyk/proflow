@@ -194,13 +194,6 @@ export function SchedulePage() {
     () => new Map(team.members.map((m) => [m.id, m])),
     [team.members],
   );
-  const crewTechIds = useMemo(
-    () =>
-      team.crews
-        .map((crew) => crew.id)
-        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
-    [team.crews],
-  );
 
   const week = useMemo(() => weekDates(focusDate), [focusDate]);
   const month = useMemo(() => monthMatrix(focusDate), [focusDate]);
@@ -649,7 +642,6 @@ export function SchedulePage() {
                           key={job.id}
                           job={job}
                           stopIndex={index + 1}
-                          techIds={crewTechIds}
                           customer={
                             job.customerId
                               ? customerById.get(job.customerId)
@@ -740,7 +732,6 @@ export function SchedulePage() {
                   <JobCard
                     key={job.id}
                     job={job}
-                    techIds={crewTechIds}
                     customer={
                       job.customerId
                         ? customerById.get(job.customerId)

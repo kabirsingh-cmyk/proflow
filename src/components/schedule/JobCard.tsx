@@ -19,7 +19,6 @@ import {
 import type { Customer } from "@/lib/customers";
 import { displayName, siteLabel } from "@/lib/customers";
 import type { Crew, TeamMember } from "@/lib/team";
-import { techColorVar } from "@/lib/tech-color";
 import { LiveEtaBadge } from "@/components/schedule/EnRouteEtaTracker";
 
 type Props = {
@@ -27,8 +26,6 @@ type Props = {
   customer?: Customer;
   crew?: Crew;
   assignee?: TeamMember;
-  /** Sorted membership / crew ids for `--tech-1..6` (Phase 0 tokens). */
-  techIds?: readonly string[];
   compact?: boolean;
   /** 1-based stop index on the day ops list. */
   stopIndex?: number;
@@ -52,7 +49,6 @@ export function JobCard({
   customer,
   crew,
   assignee,
-  techIds,
   compact = false,
   stopIndex,
   onMoveUp,
@@ -216,12 +212,7 @@ export function JobCard({
         {crew ? (
           <span
             className="job-crew-chip"
-            style={{
-              ["--crew-color" as string]: techColorVar(
-                crew.id,
-                techIds ?? [crew.id],
-              ),
-            }}
+            style={{ ["--crew-color" as string]: crew.color }}
           >
             {crew.name}
           </span>
