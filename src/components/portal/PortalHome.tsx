@@ -54,7 +54,6 @@ export function PortalHome() {
   if (!customer) {
     return (
       <section className="portal-panel">
-        <p className="section-kicker">Portal</p>
         <h2>No customer linked</h2>
         <p>
           Ask your service provider to invite you to the portal, or pick a

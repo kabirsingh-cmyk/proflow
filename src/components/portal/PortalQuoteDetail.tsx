@@ -324,7 +324,6 @@ export function PortalQuoteDetail() {
       <section
         className={`portal-panel portal-panel-dense portal-next-step kind-${next.kind} no-print`}
       >
-        <p className="section-kicker">Next step</p>
         <h3>{next.title}</h3>
         <p className="portal-lead">{next.body}</p>
 

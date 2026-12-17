@@ -100,12 +100,7 @@ export function QuotesList() {
     <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
       <section className="hero-band">
         <div>
-          <p className="section-kicker">Pipeline</p>
           <h1 className="page-title">Quotes</h1>
-          <p className="page-lede">
-            Pipeline denser than ProBase — services, tax, deposit, live email
-            send stubs, accept/decline, convert-to-job.
-          </p>
         </div>
         <div className="hero-actions">
           <Link href="/sales?board=quotes" className="btn btn-ghost">

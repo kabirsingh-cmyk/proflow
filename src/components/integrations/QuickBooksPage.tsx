@@ -13,13 +13,7 @@ function QuickBooksPageInner() {
     <div className="profile-page settings-page qb-page is-ready">
       <section className="hero-band qb-page-hero">
         <div>
-          <p className="section-kicker">Accounting connector</p>
           <h1 className="page-title">QuickBooks</h1>
-          <p className="page-lede">
-            Intuit OAuth for Kabir’s app, plus a demo books path that syncs
-            customers and invoices into the existing Money surface — no Xero or
-            Sage in this slice.
-          </p>
         </div>
         <div className="qb-orb" aria-hidden="true" />
       </section>
@@ -39,7 +33,6 @@ export function QuickBooksPage() {
       fallback={
         <div className="profile-page settings-page qb-page">
           <section className="hero-band">
-            <p className="section-kicker">Accounting connector</p>
             <h1 className="page-title">QuickBooks</h1>
           </section>
         </div>

@@ -38,6 +38,7 @@ import { todayIsoDate } from "@/lib/schedule";
 import {
   dismissSaveNotice,
   ensureWorkspace,
+  getServerWorkspaceState,
   getWorkspaceState,
   resetWorkspace,
   setDemoMembershipRole,
@@ -102,7 +103,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const workspace = useSyncExternalStore(
     subscribeWorkspace,
     getWorkspaceState,
-    getWorkspaceState,
+    getServerWorkspaceState,
   );
   const backofficeProposals = useSyncExternalStore(
     subscribeBackofficeProposals,
@@ -674,7 +675,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       </nav>
 
       <div className="sidebar-foot">
-        {(workspace.orgName || workspace.orgSlug) && (
+        {workspace.ready && (workspace.orgName || workspace.orgSlug) ? (
           <p className="sidebar-note">
             {workspace.orgName}
             {workspace.orgSlug ? (
@@ -684,12 +685,16 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               </>
             ) : null}
           </p>
-        )}
-        {role ? (
+        ) : null}
+        {workspace.ready && role ? (
           <p className="sidebar-role" aria-label="Membership role">
             Role · {membershipRoleLabel(role)}
           </p>
-        ) : null}
+        ) : (
+          <p className="sidebar-role" aria-hidden="true">
+            &nbsp;
+          </p>
+        )}
         {localPreview ? (
           <label className="sidebar-role-switch">
             <span className="sidebar-role-switch-label">Preview as</span>
@@ -744,9 +749,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     <div
       className={`app-shell${navOpen ? " nav-open" : ""}${sidebarPinned ? "" : " sidebar-unpinned"}${workspace.supportActive ? " has-support-banner" : ""}`}
     >
-      <div className="atmosphere" aria-hidden="true" />
-      <div className="grain" aria-hidden="true" />
-
       {workspace.supportActive && workspace.orgName && workspace.orgSlug ? (
         <SupportEnterBanner
           orgName={workspace.orgName}
@@ -810,7 +812,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               Menu
             </button>
             <div>
-              <p className="eyebrow">Workspace</p>
               <p className="topbar-title">{topbarTitle}</p>
             </div>
           </div>
@@ -838,7 +839,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 ) : null}
               </Link>
             ) : null}
-            <div className="topbar-chip">{topbarChip}</div>
+            {topbarChip === "Board" ? null : (
+              <div className="topbar-chip">{topbarChip}</div>
+            )}
           </div>
         </header>
         <main className="content">

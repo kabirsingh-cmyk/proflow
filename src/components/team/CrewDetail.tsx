@@ -58,7 +58,7 @@ export function CrewDetail({ crewId }: { crewId: string }) {
             />{" "}
             {crew.name}
           </h1>
-          <p className="page-lede">
+          <p className="page-summary">
             {members.length} member{members.length === 1 ? "" : "s"} ·{" "}
             {workDaysLabel(crew.workDays)} · {formatWorkHours(crew)}
           </p>

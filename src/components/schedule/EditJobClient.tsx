@@ -43,7 +43,6 @@ export function EditJobClient({ jobId }: { jobId: string }) {
       <div className="profile-page settings-page is-ready">
         <section className="hero-band">
           <div>
-            <p className="section-kicker">Missing</p>
             <h1 className="page-title">Job not found</h1>
           </div>
           <Link href="/schedule" className="btn btn-primary">

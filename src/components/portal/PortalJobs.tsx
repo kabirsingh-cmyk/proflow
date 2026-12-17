@@ -25,7 +25,6 @@ export function PortalJobsList() {
 
   return (
     <section className="portal-panel">
-      <p className="section-kicker">Work</p>
       <h2>Jobs</h2>
       <p className="portal-lead">
         Visits and work orders on your account.

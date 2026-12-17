@@ -166,6 +166,11 @@ export function getWorkspaceState(): WorkspaceState {
   return state;
 }
 
+/** Stable not-ready snapshot for SSR and the hydration pass. */
+export function getServerWorkspaceState(): WorkspaceState {
+  return EMPTY;
+}
+
 export function subscribeWorkspace(onStoreChange: () => void): () => void {
   if (typeof window === "undefined") return () => undefined;
   const handler = () => onStoreChange();

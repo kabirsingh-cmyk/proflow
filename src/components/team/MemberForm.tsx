@@ -219,10 +219,6 @@ function MemberFormEditor({
             </Link>
           </p>
           <h1 className="page-title">Edit member</h1>
-          <p className="page-lede">
-            Dense crew profile for a paid 5–30 tech shop — contact, employment,
-            skills, credentials, availability, pay, vehicle, emergency.
-          </p>
         </div>
       </section>
 

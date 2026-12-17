@@ -37,9 +37,6 @@ export function GodShell({
 
   return (
     <div className="god-shell">
-      <div className="god-atmosphere" aria-hidden />
-      <div className="god-grain" aria-hidden />
-
       {support ? (
         <div className="god-support-banner" role="status">
           <div>

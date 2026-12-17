@@ -71,12 +71,7 @@ export function CustomersList() {
     <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
       <section className="hero-band">
         <div>
-          <p className="section-kicker">Book of business</p>
           <h1 className="page-title">Customers</h1>
-          <p className="page-lede">
-            Companies and contacts with sites, tags, and visit stubs — built for
-            field crews, not just homeowners.
-          </p>
         </div>
         <div className="hero-actions">
           {canManageCustomers ? (

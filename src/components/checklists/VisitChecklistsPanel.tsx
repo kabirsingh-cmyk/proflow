@@ -101,7 +101,6 @@ export function VisitChecklistsPanel({
     <section className="panel settings-panel visit-dense-panel visit-checklists-panel">
       <header className="panel-head panel-head-spread">
         <div>
-          <p className="section-kicker">Checklists</p>
           <h2 className="panel-title">
             {attachments.length === 0
               ? "None attached"

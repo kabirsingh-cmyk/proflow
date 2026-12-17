@@ -62,7 +62,6 @@ export function PortalInvoicesList() {
 
   return (
     <section className="portal-panel portal-panel-dense">
-      <p className="section-kicker">Billing</p>
       <div className="portal-detail-head">
         <h2>Invoices</h2>
       </div>

@@ -132,10 +132,6 @@ export function PriceBookEditor({ itemId }: Props) {
             </Link>
           </p>
           <h1 className="page-title">{isNew ? "New item" : "Edit item"}</h1>
-          <p className="page-lede">
-            Fixed unit price snaps onto quotes and jobs when you attach this
-            item.
-          </p>
         </div>
         <div className="hero-actions">
           <button type="button" className="btn btn-primary" onClick={save}>

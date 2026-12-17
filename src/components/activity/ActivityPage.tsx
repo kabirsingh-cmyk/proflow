@@ -137,12 +137,7 @@ export function ActivityPage() {
     <div className="profile-page settings-page activity-page">
       <header className="page-hero activity-hero">
         <div>
-          <p className="section-kicker">Flow layer</p>
           <h1 className="page-title">Activity</h1>
-          <p className="page-lede">
-            Named events when jobs, quotes, invoices, and assessments change —
-            durable log for agents, verified-write friendly.
-          </p>
         </div>
         <div className="activity-hero-stats" aria-live="polite">
           <div className="activity-stat activity-stat-pulse">
@@ -159,12 +154,7 @@ export function ActivityPage() {
       {toast ? <p className="toast activity-toast">{toast}</p> : null}
 
       <section className="panel activity-summary-panel">
-        <p className="section-kicker">Automation bus</p>
         <h2 className="panel-title">ServiceFlow event stream</h2>
-        <p className="page-lede">
-          Distinct from transactional customer notify. No Resend, Twilio, QBO,
-          or Stripe in this path — just the Flow record agents subscribe to.
-        </p>
       </section>
 
       <div className="activity-toolbar">

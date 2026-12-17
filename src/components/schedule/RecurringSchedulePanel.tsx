@@ -144,7 +144,6 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
     <section className="panel settings-panel visit-dense-panel recurring-schedule-panel">
       <header className="panel-head panel-head-spread">
         <div>
-          <p className="section-kicker">Recurring</p>
           <h2 className="panel-title">Visit schedule</h2>
         </div>
         {seriesId || upcoming.length ? (

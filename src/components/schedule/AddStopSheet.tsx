@@ -148,7 +148,6 @@ export function AddStopSheet({
       >
         <header className="modal-head">
           <div>
-            <p className="section-kicker">Route</p>
             <h2 id="add-stop-title" className="panel-title">
               Add stop
             </h2>

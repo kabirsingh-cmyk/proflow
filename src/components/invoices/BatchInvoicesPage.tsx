@@ -213,12 +213,11 @@ export function BatchInvoicesPage() {
               Ready to Invoice
             </p>
             <h1 className="page-title">Send results</h1>
-            <p className="page-lede">
+            <p className="page-summary">
               {results.sent.length} sent · {formatMoney(results.totalCents)}
               {results.skipped.length
                 ? ` · ${results.skipped.length} didn’t go out`
                 : ""}
-              . Notify bus stubs only — live SMS/email still deferred.
             </p>
           </div>
           <div className="hero-actions">
@@ -347,10 +346,6 @@ export function BatchInvoicesPage() {
             Ready to Invoice
           </p>
           <h1 className="page-title">Ready to Invoice</h1>
-          <p className="page-lede">
-            Review drafts, pick who to bill, then send or export PDF in one go —
-            no payment rails wired yet.
-          </p>
         </div>
         <div className="hero-actions">
           <Link href="/invoices" className="btn btn-ghost">

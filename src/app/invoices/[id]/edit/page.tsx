@@ -67,10 +67,6 @@ export default function EditInvoicePage({
             </Link>
           </p>
           <h1 className="page-title">Edit invoice</h1>
-          <p className="page-lede">
-            Update line items, tax, customer/site, and dates. Paid and void
-            invoices should stay read-only from the detail view.
-          </p>
         </div>
       </section>
       <InvoiceForm mode="edit" initial={invoice} />

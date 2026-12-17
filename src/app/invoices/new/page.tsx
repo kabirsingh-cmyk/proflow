@@ -13,10 +13,6 @@ function NewInvoiceInner() {
             </Link>
           </p>
           <h1 className="page-title">New invoice</h1>
-          <p className="page-lede">
-            Draft against an existing customer and site. Tax and due dates follow
-            your workspace payment defaults until you override them.
-          </p>
         </div>
       </section>
       <InvoiceForm mode="create" />

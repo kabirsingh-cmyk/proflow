@@ -239,10 +239,6 @@ export function CustomFieldsPage() {
             </Link>
           </p>
           <h1 className="page-title">Custom fields</h1>
-          <p className="page-lede">
-            Shop-defined extras on customers, jobs, and quotes — office builds
-            them here; values live on each record.
-          </p>
         </div>
         <div className="hero-actions">
           <button

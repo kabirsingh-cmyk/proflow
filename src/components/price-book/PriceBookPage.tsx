@@ -126,12 +126,7 @@ export function PriceBookPage() {
 
       <header className="page-hero">
         <div>
-          <p className="section-kicker">Ops</p>
           <h1 className="page-title">Price book</h1>
-          <p className="page-lede">
-            Fixed products &amp; services — attach to quotes and jobs. Flat-rate
-            jobs bill the book instead of visit time.
-          </p>
         </div>
         <div className="hero-actions">
           <Link href="/price-book/new" className="btn btn-primary">

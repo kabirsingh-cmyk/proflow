@@ -8,7 +8,6 @@ import { can } from "@/lib/permissions";
 import {
   STATUS_LABELS,
   filterJobs,
-  formatDayHeading,
   formatTime,
   isGhostStatus,
   statusTone,
@@ -19,12 +18,6 @@ import {
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
-
-function greetingForHour(hour: number): string {
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  return "Good evening";
-}
 
 function pulseHeadline(counts: {
   total: number;
@@ -50,7 +43,6 @@ export function HomePage() {
     getWorkspaceState,
   );
   const today = todayIsoDate();
-  const hour = new Date().getHours();
 
   const todayJobs = useMemo(() => {
     const filtered = filterJobs(workspace.jobs, {
@@ -101,9 +93,7 @@ export function HomePage() {
     [workspace.crews],
   );
 
-  const orgLabel = workspace.orgName?.trim();
   const role = workspace.membershipRole;
-  const greeting = greetingForHour(hour);
   const headline = pulseHeadline(counts);
   const dispatchHref = `/schedule?view=dispatch&date=${today}`;
   const dayHref = `/schedule?date=${today}`;
@@ -121,19 +111,10 @@ export function HomePage() {
     <div className="home-page is-ready">
       <section className="home-hero" aria-labelledby="home-brand">
         <div className="home-hero-copy">
-          <p className="section-kicker">
-            {greeting}
-            {orgLabel ? ` · ${orgLabel}` : ""}
-          </p>
           <h1 id="home-brand" className="home-brand">
             Jobsflow
           </h1>
           <p className="home-headline">{headline}</p>
-          <p className="page-lede home-lede">
-            {formatDayHeading(today)} — today&apos;s{" "}
-            {canDispatch ? "dispatch pulse" : "job loop"}, without the dashboard
-            noise.
-          </p>
           <div className="hero-actions">
             {canDispatch ? (
               <Link href={dispatchHref} className="btn btn-primary">

@@ -497,7 +497,7 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
               {statusLabel(status)}
             </span>
           </div>
-          <p className="page-lede">
+          <p className="page-summary">
             {formatQuoteNumber(current.number)}
             {customer ? (
               <>

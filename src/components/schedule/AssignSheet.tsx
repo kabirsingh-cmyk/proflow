@@ -129,7 +129,6 @@ export function AssignSheet({
       >
         <header className="modal-head">
           <div>
-            <p className="section-kicker">Rebalance</p>
             <h2 id="assign-title" className="panel-title">
               Assign {jobs.length} job{jobs.length === 1 ? "" : "s"}
             </h2>

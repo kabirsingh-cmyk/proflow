@@ -24,7 +24,6 @@ export function IntentChooser({ onClose, date, onBack }: Props) {
       >
         <header className="modal-head">
           <div>
-            <p className="section-kicker">New Job</p>
             <h2 id="intent-title" className="panel-title">
               What would you like to do?
             </h2>

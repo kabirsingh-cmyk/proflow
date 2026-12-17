@@ -47,12 +47,7 @@ export function SupportCustomerPortal() {
 
       <section className="hero-band">
         <div>
-          <p className="section-kicker">Support</p>
           <h1 className="page-title">Customer portal</h1>
-          <p className="page-lede">
-            Invite customers with a real login deep link, link their auth user,
-            then they use the portal themselves — not a staff-only preview.
-          </p>
         </div>
         <div className="hero-actions">
           <Link href="/portal" className="btn btn-ghost">
