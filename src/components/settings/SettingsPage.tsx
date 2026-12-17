@@ -7,6 +7,7 @@ import { AutomationsTab } from "@/components/settings/AutomationsTab";
 import { BusinessTab } from "@/components/settings/BusinessTab";
 import { IntegrationsTab } from "@/components/settings/IntegrationsTab";
 import { MyProfileTab } from "@/components/settings/MyProfileTab";
+import { BillingTab } from "@/components/settings/BillingTab";
 import { PaymentsTab } from "@/components/settings/PaymentsTab";
 import { can, type Capability } from "@/lib/permissions";
 import {
@@ -31,6 +32,11 @@ const TABS = [
   {
     id: "payments",
     label: "Payments",
+    capability: "settings.payments" as Capability,
+  },
+  {
+    id: "billing",
+    label: "Plan & billing",
     capability: "settings.payments" as Capability,
   },
   {
@@ -60,6 +66,7 @@ function parseTab(hash: string): TabId {
   }
   return value === "me" ||
     value === "payments" ||
+    value === "billing" ||
     value === "business" ||
     value === "automations" ||
     value === "integrations"
@@ -108,9 +115,24 @@ export function SettingsPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const stripeReturn = new URLSearchParams(window.location.search).get("stripe");
+    const params = new URLSearchParams(window.location.search);
+    const stripeReturn = params.get("stripe");
     if (stripeReturn && window.location.hash !== "#payments") {
       window.location.hash = "payments";
+      return;
+    }
+    const billingReturn = params.get("billing");
+    const currentHash = window.location.hash.replace(/^#/, "");
+    if (
+      billingReturn &&
+      currentHash !== "billing" &&
+      currentHash !== "me" &&
+      currentHash !== "business" &&
+      currentHash !== "automations" &&
+      currentHash !== "payments" &&
+      currentHash !== "integrations"
+    ) {
+      window.location.hash = "billing";
       return;
     }
     const hash = window.location.hash.replace(/^#/, "");
@@ -120,6 +142,7 @@ export function SettingsPage() {
       hash === "business" ||
       hash === "automations" ||
       hash === "payments" ||
+      hash === "billing" ||
       hash === "integrations"
     ) {
       return;
@@ -191,6 +214,9 @@ export function SettingsPage() {
             key={`payments-${settings.updatedAt ?? "default"}`}
             settings={settings}
           />
+        ) : null}
+        {activeTab === "billing" && can(role, "settings.payments") ? (
+          <BillingTab key="billing" />
         ) : null}
         {activeTab === "integrations" &&
         can(role, "settings.integrations") ? (

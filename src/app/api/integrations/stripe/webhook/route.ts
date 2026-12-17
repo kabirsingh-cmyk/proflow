@@ -1,20 +1,33 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type Stripe from "stripe";
+import { isConnectStripeEvent } from "@/lib/billing/events";
+import { handlePlatformBillingEvent } from "@/lib/billing/webhook";
 import { getStripe } from "@/lib/stripe/client";
 import {
   readStripeConnectionByAccount,
   updateStripeConnectionFromAccount,
 } from "@/lib/stripe/connection";
-import { verifyStripeWebhookEvent } from "@/lib/stripe/webhook";
+import { connectCheckoutAccountMatches } from "@/lib/stripe/connect-checkout-account";
+import { jobPaymentIds } from "@/lib/stripe/job-payment";
+import {
+  verifyStripeWebhookEvent,
+  warnStripeWebhookSecrets,
+} from "@/lib/stripe/webhook";
+
+warnStripeWebhookSecrets();
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
- * Stripe webhooks for Connect account status + Checkout payment success.
+ * Stripe webhooks for Connect account status, Checkout payment success,
+ * and platform SaaS subscription billing.
  * Endpoint: /api/integrations/stripe/webhook
  *
  * Two Dashboard destinations share this URL:
  * - Platform events (no event.account) → STRIPE_WEBHOOK_SECRET
+ *   Includes Billing: checkout.session.completed (subscription),
+ *   customer.subscription.*, invoice.paid, invoice.payment_failed.
  * - Connected-account events (event.account set) → STRIPE_CONNECT_WEBHOOK_SECRET
+ *   checkout.session.completed here is a job or invoice payment, never a subscription.
  */
 export async function POST(request: NextRequest) {
   const stripe = getStripe();
@@ -58,6 +71,14 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    // SaaS Billing lives on the platform account. Connect events never enter here.
+    if (!isConnectStripeEvent(event.account)) {
+      const handled = await handlePlatformBillingEvent(stripe, admin, event);
+      if (handled) {
+        return NextResponse.json({ ok: true, received: true });
+      }
+    }
+
     switch (event.type) {
       case "account.updated":
       case "capability.updated": {
@@ -86,9 +107,13 @@ export async function POST(request: NextRequest) {
         break;
       }
       case "checkout.session.completed": {
+        // Connected-account Checkout is a job/invoice payment.
+        // Platform subscription Checkout was already handled above.
+        if (!connectedAccountId) break;
         await handleCheckoutCompleted(
           admin,
           event.data.object as Stripe.Checkout.Session,
+          connectedAccountId,
         );
         break;
       }
@@ -112,13 +137,38 @@ export async function POST(request: NextRequest) {
 async function handleCheckoutCompleted(
   admin: NonNullable<ReturnType<typeof createAdminClient>>,
   session: Stripe.Checkout.Session,
+  connectedAccountId: string,
 ) {
+  if (!connectedAccountId) return;
+  if (session.metadata?.type === "subscription") return;
   if (session.mode !== "payment" || session.payment_status !== "paid") return;
 
-  const orgId = session.metadata?.jobsflow_org_id?.trim();
-  const invoiceId = session.metadata?.jobsflow_invoice_id?.trim();
-  if (!orgId || !invoiceId) {
+  const ids = jobPaymentIds(session.metadata);
+  if (!ids) {
     console.error("[stripe webhook] checkout missing Jobsflow metadata", session.id);
+    return;
+  }
+  const orgId = ids.workspaceId;
+  const invoiceId = ids.invoiceId;
+
+  const { data: connection, error: connectionError } = await admin
+    .from("stripe_connections")
+    .select("stripe_account_id")
+    .eq("organization_id", orgId)
+    .maybeSingle();
+  if (connectionError) throw new Error(connectionError.message);
+  if (
+    !connectCheckoutAccountMatches(
+      connection?.stripe_account_id,
+      connectedAccountId,
+    )
+  ) {
+    console.warn(
+      "[stripe webhook] checkout account does not match workspace",
+      session.id,
+      orgId,
+      connectedAccountId,
+    );
     return;
   }
 

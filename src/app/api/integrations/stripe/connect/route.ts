@@ -9,7 +9,7 @@ import {
 import { orgHintFrom, scopeErrorJson } from "@/lib/stripe/request";
 
 /**
- * POST: create (or resume) Express Connect onboarding Account Link.
+ * POST: create (or resume) Standard Connect onboarding Account Link.
  * Returns { url } for the browser to open Stripe-hosted onboarding.
  */
 export async function POST(request: NextRequest) {

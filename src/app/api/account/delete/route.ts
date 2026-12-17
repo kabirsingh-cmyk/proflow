@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { syncSeatsAfterMembershipChange } from "@/lib/billing/seats";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createEphemeralAuthClient } from "@/lib/supabase/ephemeral";
 import { createClient } from "@/lib/supabase/server";
@@ -175,9 +176,17 @@ export async function POST(request: Request) {
     );
   }
 
+  const orgIds = (memberships ?? [])
+    .map((row) => String(row.organization_id))
+    .filter(Boolean);
+
   const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
   if (deleteError) {
     return NextResponse.json({ error: deleteError.message }, { status: 500 });
+  }
+
+  for (const orgId of orgIds) {
+    await syncSeatsAfterMembershipChange(orgId);
   }
 
   return NextResponse.json({ ok: true });

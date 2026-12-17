@@ -1,4 +1,5 @@
 import type Stripe from "stripe";
+import { standardConnectAccountParams } from "@/lib/stripe/connect-account";
 import {
   accountFields,
   readStripeConnection,
@@ -11,7 +12,11 @@ import {
   stripeConnectReturnUrl,
 } from "@/lib/stripe/urls";
 
-/** Create or resume an Express account and return a fresh onboarding Account Link. */
+/**
+ * Create or resume a connected account and return a fresh onboarding Account Link.
+ * New accounts are Standard (controller properties). An existing account id,
+ * including an Express test account, is reused as-is.
+ */
 export async function createStripeOnboardingLink(opts: {
   stripe: Stripe;
   scope: Extract<StripeScope, { kind: "org" }>;
@@ -26,16 +31,9 @@ export async function createStripeOnboardingLink(opts: {
   let accountId = row?.stripe_account_id;
 
   if (!accountId) {
-    const account = await stripe.accounts.create({
-      type: "express",
-      capabilities: {
-        card_payments: { requested: true },
-        transfers: { requested: true },
-      },
-      metadata: {
-        jobsflow_org_id: scope.orgId,
-      },
-    });
+    const account = await stripe.accounts.create(
+      standardConnectAccountParams(scope.orgId),
+    );
     accountId = account.id;
     row = await upsertStripeConnection(scope, accountId, accountFields(account));
   }

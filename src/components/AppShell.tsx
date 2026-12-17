@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { AccessDenied } from "@/components/auth/AccessDenied";
 import { glyphForNavItem, NavGlyph } from "@/components/nav/NavGlyph";
+import { PastDueBanner } from "@/components/billing/PastDueBanner";
 import { SupportEnterBanner } from "@/components/support/SupportEnterBanner";
 import { DispatchModal } from "@/components/schedule/DispatchModal";
 import { IntentChooser } from "@/components/schedule/IntentChooser";
@@ -121,6 +122,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const isPortalRoute = pathname.startsWith("/portal");
   const isGodRoute = pathname.startsWith("/god");
   const supportHint = searchParams.get("support");
+  const [pastDue, setPastDue] = useState(false);
+  const [readOnly, setReadOnly] = useState(false);
   const roleEarly = workspace.membershipRole;
   const showExceptionNav = can(roleEarly, "nav.insights");
   const pendingExceptions = showExceptionNav
@@ -138,6 +141,39 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     if (!showExceptionNav) return;
     void ensureBackofficeHydrated();
   }, [showExceptionNav, workspace.orgId]);
+
+  useEffect(() => {
+    if (!workspace.orgId || isAuthRoute || isPortalRoute || isGodRoute) {
+      const clear = window.setTimeout(() => {
+        setPastDue(false);
+        setReadOnly(false);
+      }, 0);
+      return () => window.clearTimeout(clear);
+    }
+    let cancelled = false;
+    void fetch("/api/billing/access", {
+      headers: { "x-jobsflow-org-id": workspace.orgId },
+    })
+      .then(async (response) => {
+        const body = (await response.json()) as {
+          pastDue?: boolean;
+          readOnly?: boolean;
+        };
+        if (!cancelled) {
+          setPastDue(Boolean(response.ok && body.pastDue));
+          setReadOnly(Boolean(response.ok && body.readOnly));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPastDue(false);
+          setReadOnly(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [workspace.orgId, isAuthRoute, isPortalRoute, isGodRoute, pathname]);
 
   useEffect(() => {
     // Seed parts-loop demo job/quote once workspace is interactive.
@@ -718,6 +754,18 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           orgName={workspace.orgName}
           orgSlug={workspace.orgSlug}
         />
+      ) : null}
+      {pastDue && !isAuthRoute && !isPortalRoute && !isGodRoute ? (
+        <PastDueBanner />
+      ) : null}
+      {readOnly && !pastDue && !isAuthRoute && !isPortalRoute && !isGodRoute ? (
+        <div className="status-banner" role="status">
+          <strong>Workspace is read-only. </strong>
+          <span>The trial ended or the subscription was canceled. Choose a plan to make changes.</span>{" "}
+          <a href="/profile#billing" className="btn btn-ghost">
+            Plan &amp; billing
+          </a>
+        </div>
       ) : null}
 
       <aside className="sidebar sidebar-desktop">{sidebar}</aside>

@@ -7,7 +7,7 @@ import { orgHintFrom, scopeErrorJson } from "@/lib/stripe/request";
 
 /**
  * POST: drop the local Connect link for this org.
- * Does not delete the Stripe Express account (shop can reconnect / finish
+ * Does not delete the Stripe connected account (shop can reconnect / finish
  * onboarding later). Platform keys stay on Vercel.
  */
 export async function POST(request: NextRequest) {

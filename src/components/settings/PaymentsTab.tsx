@@ -317,6 +317,14 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
                   >
                     Refresh status
                   </button>
+                  <a
+                    className="btn btn-ghost"
+                    href="https://dashboard.stripe.com"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open Stripe Dashboard
+                  </a>
                   <button
                     type="button"
                     className="btn btn-ghost"

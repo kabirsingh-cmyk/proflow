@@ -5,6 +5,7 @@ import {
   type InvoiceLineItem,
 } from "@/lib/invoices";
 import { getStripe } from "@/lib/stripe/client";
+import { jobPaymentMetadata } from "@/lib/stripe/job-payment";
 import { isStripeConfigured } from "@/lib/stripe/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -18,7 +19,7 @@ type PortalLink = {
 /**
  * Portal card pay (honest collect).
  * GET  → { available } when this customer's shop has Stripe charges enabled.
- * POST → Checkout Session on the connected Express account for the balance due.
+ * POST → Checkout Session on the connected account for the balance due.
  * Payment is recorded only from the Stripe webhook — never marked paid here.
  */
 export async function GET(
@@ -161,17 +162,18 @@ export async function POST(
             },
           },
         ],
-        metadata: {
-          jobsflow_org_id: gate.orgId,
-          jobsflow_invoice_id: invoiceId,
-          jobsflow_customer_id: gate.customerId,
-        },
+        metadata: jobPaymentMetadata({
+          workspaceId: gate.orgId,
+          invoiceId,
+          customerId: gate.customerId,
+        }),
         payment_intent_data: {
-          metadata: {
-            jobsflow_org_id: gate.orgId,
-            jobsflow_invoice_id: invoiceId,
-            jobsflow_customer_id: gate.customerId,
-          },
+          // Platform fee stays 0. Direct charge lands on the contractor account.
+          metadata: jobPaymentMetadata({
+            workspaceId: gate.orgId,
+            invoiceId,
+            customerId: gate.customerId,
+          }),
         },
       },
       { stripeAccount: accountId },
