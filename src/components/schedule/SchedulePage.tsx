@@ -321,7 +321,7 @@ export function SchedulePage() {
                 className="btn btn-ghost"
                 onClick={() => setDispatchOpen(true)}
               >
-                On-demand
+                Dispatch
               </button>
             </>
           ) : null}
@@ -364,23 +364,35 @@ export function SchedulePage() {
       </div>
 
       <div className="panel settings-panel schedule-toolbar">
-        <div className="schedule-view-toggle" role="tablist" aria-label="View">
-          {(["month", "week", "day", "dispatch"] as ScheduleView[]).map((id) => (
+        <div className="schedule-toolbar-top">
+          <div className="schedule-view-toggle" role="tablist" aria-label="View">
+            {(["month", "week", "day", "dispatch"] as ScheduleView[]).map((id) => (
+              <button
+                key={id}
+                type="button"
+                className={`settings-tab${view === id ? " is-active" : ""}`}
+                onClick={() => setView(id)}
+              >
+                {id === "month"
+                  ? "Month"
+                  : id === "week"
+                    ? "Week"
+                    : id === "day"
+                      ? "Day"
+                      : "Dispatch board"}
+              </button>
+            ))}
+          </div>
+          {canDispatch ? (
             <button
-              key={id}
               type="button"
-              className={`settings-tab${view === id ? " is-active" : ""}`}
-              onClick={() => setView(id)}
+              className="btn btn-primary"
+              onClick={() => setDispatchOpen(true)}
+              title="Add visits to on-demand jobs"
             >
-              {id === "month"
-                ? "Month"
-                : id === "week"
-                  ? "Week"
-                  : id === "day"
-                    ? "Day"
-                    : "Dispatch board"}
+              Dispatch
             </button>
-          ))}
+          ) : null}
         </div>
 
         <div className="schedule-date-nav">
