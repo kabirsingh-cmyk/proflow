@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
 import { siteAddress } from "@/lib/customers";
 import {
   effectiveStatus,
@@ -10,6 +10,7 @@ import {
   formatInvoiceNumber,
   formatMoney,
   formatTaxRate,
+  invoiceBalanceCents,
   invoiceSubtotalCents,
   invoiceTaxCents,
   invoiceTotalCents,
@@ -29,6 +30,9 @@ import { getJob } from "@/lib/schedule";
 export function PortalInvoiceDetail() {
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
+  const [cardAvailable, setCardAvailable] = useState(false);
+  const [payError, setPayError] = useState<string | null>(null);
+  const [payPending, startPay] = useTransition();
 
   const portal = useSyncExternalStore(
     subscribePortal,
@@ -46,6 +50,29 @@ export function PortalInvoiceDetail() {
       ) ?? null)
     : null;
 
+  useEffect(() => {
+    if (!invoice) return;
+    const status = effectiveStatus(invoice);
+    if (status !== "sent" && status !== "overdue") {
+      setCardAvailable(false);
+      return;
+    }
+    let cancelled = false;
+    void fetch(`/api/portal/invoices/${encodeURIComponent(invoice.id)}/checkout`, {
+      cache: "no-store",
+    })
+      .then(async (res) => {
+        const json = (await res.json()) as { available?: boolean };
+        if (!cancelled) setCardAvailable(Boolean(json.available));
+      })
+      .catch(() => {
+        if (!cancelled) setCardAvailable(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [invoice]);
+
   if (!invoice || invoice.customerId !== portal.customer?.id) {
     return (
       <section className="portal-panel">
@@ -61,11 +88,39 @@ export function PortalInvoiceDetail() {
   const currentInvoice = invoice;
   const status = effectiveStatus(currentInvoice);
   const payable = status === "sent" || status === "overdue";
+  const balance = invoiceBalanceCents(currentInvoice);
   const site = portal.customer?.sites.find(
     (item) => item.id === currentInvoice.siteId,
   );
   const showDue =
     status === "overdue" || portal.settings.showOverdueToCustomers;
+  const paidJustNow = searchParams.get("paid") === "1";
+  const payCancelled = searchParams.get("pay") === "cancelled";
+
+  function payByCard() {
+    setPayError(null);
+    startPay(async () => {
+      try {
+        const res = await fetch(
+          `/api/portal/invoices/${encodeURIComponent(currentInvoice.id)}/checkout`,
+          { method: "POST" },
+        );
+        const json = (await res.json()) as {
+          ok?: boolean;
+          url?: string;
+          error?: string;
+        };
+        if (!res.ok || !json.url) {
+          setPayError(json.error || "Card pay is not available right now.");
+          setCardAvailable(false);
+          return;
+        }
+        window.location.href = json.url;
+      } catch {
+        setPayError("Could not start card payment. Try again.");
+      }
+    });
+  }
 
   return (
     <div className="portal-detail portal-print-root">
@@ -163,7 +218,7 @@ export function PortalInvoiceDetail() {
             <dd>
               {status === "paid"
                 ? formatMoney(0)
-                : formatMoney(invoiceTotalCents(currentInvoice))}
+                : formatMoney(balance > 0 ? balance : invoiceTotalCents(currentInvoice))}
             </dd>
           </div>
         </dl>
@@ -188,22 +243,46 @@ export function PortalInvoiceDetail() {
       {payable ? (
         <section className="portal-panel portal-panel-dense portal-pay no-print">
           <h3>How to pay</h3>
+          {paidJustNow ? (
+            <p className="portal-lead">
+              Thanks — if your card payment went through, this invoice will show
+              as paid in a moment. Refresh if it still looks open.
+            </p>
+          ) : null}
+          {payCancelled ? (
+            <p className="portal-lead">Card payment was cancelled. You can try again anytime.</p>
+          ) : null}
+          {cardAvailable ? (
+            <p>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={payPending || balance <= 0}
+                onClick={payByCard}
+              >
+                {payPending ? "Starting checkout…" : `Pay ${formatMoney(balance)} by card`}
+              </button>
+            </p>
+          ) : null}
+          {payError ? <p className="portal-lead">{payError}</p> : null}
           {currentInvoice.qboInvoiceLink ? (
             <p>
               <a
                 href={currentInvoice.qboInvoiceLink}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="btn btn-primary"
+                className={cardAvailable ? "btn btn-ghost" : "btn btn-primary"}
               >
-                Pay online
+                {cardAvailable ? "Pay via QuickBooks" : "Pay online"}
               </a>
             </p>
           ) : null}
           <p className="portal-lead">
-            {currentInvoice.qboInvoiceLink
-              ? "Opens a secure QuickBooks payment page. Questions? Contact "
-              : "Use the payment link in your invoice email, or contact "}
+            {cardAvailable
+              ? "Card pay opens a secure Stripe checkout. Questions? Contact "
+              : currentInvoice.qboInvoiceLink
+                ? "Opens a secure QuickBooks payment page. Questions? Contact "
+                : "Online card pay is not set up for this business yet. Contact "}
             {portal.businessName || "us"}
             {portal.settings.businessPhone
               ? ` at ${portal.settings.businessPhone}`
