@@ -229,16 +229,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       href: "/schedule",
       label: "Schedule",
       capability: "nav.schedule",
-      match: (path, dispatch) => path.startsWith("/schedule") && !dispatch,
-    },
-    {
-      kind: "action",
-      id: "dispatch",
-      label: "Dispatch",
-      capability: "nav.dispatch",
-      active: (_path, dispatch) => dispatch,
-      onSelect: () =>
-        router.push(`/schedule?view=dispatch&date=${todayIsoDate()}`),
+      // Schedule owns Month/Week/Day + Dispatch board; no separate rail item.
+      match: (path) => path.startsWith("/schedule"),
     },
     {
       kind: "link",
@@ -420,9 +412,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         : pathname.startsWith("/team")
           ? "Team"
           : pathname.startsWith("/schedule")
-            ? dispatchActive
-              ? "Dispatch"
-              : "Schedule"
+            ? "Schedule"
             : pathname.startsWith("/jobs")
               ? "Jobs"
               : pathname.startsWith("/sales")

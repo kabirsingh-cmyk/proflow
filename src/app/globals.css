@@ -2603,6 +2603,14 @@ textarea.field-control {
   margin-bottom: 1rem;
 }
 
+.schedule-toolbar-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
 .schedule-view-toggle {
   display: flex;
   flex-wrap: wrap;

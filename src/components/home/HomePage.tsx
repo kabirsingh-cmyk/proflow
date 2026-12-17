@@ -137,7 +137,7 @@ export function HomePage() {
           <div className="hero-actions">
             {canDispatch ? (
               <Link href={dispatchHref} className="btn btn-primary">
-                Open dispatch
+                Open dispatch board
               </Link>
             ) : (
               <Link href="/jobs" className="btn btn-primary">
