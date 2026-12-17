@@ -6,10 +6,11 @@ import {
 } from "@/lib/billing/scope";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { removeTeamMember } from "@/lib/team-remove";
 
 /**
- * Remove a roster member. If they had joined, drop organization_members too,
- * then re-sync subscription seats on the server.
+ * Remove a roster member. Office or above only. If they had joined, drop
+ * organization_members too, then re-sync subscription seats on the server.
  */
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as {
@@ -26,77 +27,89 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const memberId = body.memberId?.trim() || "";
-  if (!memberId) {
-    return NextResponse.json(
-      { ok: false, error: "Member is required." },
-      { status: 400 },
-    );
-  }
-
   const sb = await createClient();
-  const { data: member, error: memberError } = await sb
-    .from("team_members")
-    .select("id, auth_user_id, role_id")
-    .eq("organization_id", scope.orgId)
-    .eq("id", memberId)
-    .maybeSingle();
-  if (memberError) {
+  const { data: allowed, error: roleError } = await sb.rpc(
+    "current_user_is_office_or_above",
+    { p_org: scope.orgId },
+  );
+  if (roleError || allowed !== true) {
     return NextResponse.json(
-      { ok: false, error: memberError.message },
-      { status: 500 },
-    );
-  }
-  if (!member) {
-    return NextResponse.json(
-      { ok: false, error: "Member not found." },
-      { status: 404 },
-    );
-  }
-  if (member.role_id === "owner") {
-    return NextResponse.json(
-      { ok: false, error: "The owner cannot be removed." },
-      { status: 400 },
+      {
+        ok: false,
+        error: "Only owners, admins, or office can remove team members.",
+      },
+      { status: 403 },
     );
   }
 
-  const { error: deleteError } = await sb
-    .from("team_members")
-    .delete()
-    .eq("organization_id", scope.orgId)
-    .eq("id", memberId);
-  if (deleteError) {
-    return NextResponse.json(
-      { ok: false, error: deleteError.message },
-      { status: 500 },
-    );
-  }
-
-  const authUserId =
-    typeof member.auth_user_id === "string" ? member.auth_user_id : null;
-  if (authUserId && authUserId !== scope.userId) {
-    const admin = createAdminClient();
-    if (admin) {
-      const { data: membership } = await admin
-        .from("organization_members")
-        .select("role")
-        .eq("organization_id", scope.orgId)
-        .eq("user_id", authUserId)
-        .maybeSingle();
-      if (membership && membership.role !== "owner") {
-        const { error: membershipError } = await admin
+  const admin = createAdminClient();
+  let result: Awaited<ReturnType<typeof removeTeamMember>>;
+  try {
+    result = await removeTeamMember({
+      officeOrAbove: allowed === true,
+      actorUserId: scope.userId,
+      memberId: body.memberId || "",
+      loadMember: async (memberId) => {
+        const { data, error } = await sb
+          .from("team_members")
+          .select("id, auth_user_id, role_id")
+          .eq("organization_id", scope.orgId)
+          .eq("id", memberId)
+          .maybeSingle();
+        if (error) throw new Error(error.message);
+        if (!data) return null;
+        return {
+          id: String(data.id),
+          authUserId:
+            typeof data.auth_user_id === "string" ? data.auth_user_id : null,
+          roleId: typeof data.role_id === "string" ? data.role_id : null,
+        };
+      },
+      deleteTeamMember: async (memberId) => {
+        const { data, error } = await sb
+          .from("team_members")
+          .delete()
+          .eq("organization_id", scope.orgId)
+          .eq("id", memberId)
+          .select("id");
+        if (error) throw new Error(error.message);
+        return (data ?? []).map((row) => String(row.id));
+      },
+      membershipRole: async (userId) => {
+        if (!admin) return null;
+        const { data } = await admin
+          .from("organization_members")
+          .select("role")
+          .eq("organization_id", scope.orgId)
+          .eq("user_id", userId)
+          .maybeSingle();
+        return typeof data?.role === "string" ? data.role : null;
+      },
+      deleteMembership: async (userId) => {
+        if (!admin) return;
+        const { error } = await admin
           .from("organization_members")
           .delete()
           .eq("organization_id", scope.orgId)
-          .eq("user_id", authUserId);
-        if (membershipError) {
-          return NextResponse.json(
-            { ok: false, error: membershipError.message },
-            { status: 500 },
-          );
-        }
-      }
-    }
+          .eq("user_id", userId);
+        if (error) throw new Error(error.message);
+      },
+    });
+  } catch (err) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: err instanceof Error ? err.message : "Could not remove member.",
+      },
+      { status: 500 },
+    );
+  }
+
+  if (!result.ok) {
+    return NextResponse.json(
+      { ok: false, error: result.error },
+      { status: result.status },
+    );
   }
 
   await syncSeatsAfterMembershipChange(scope.orgId);

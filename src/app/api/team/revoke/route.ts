@@ -5,6 +5,7 @@ import {
   resolveMemberBillingScope,
 } from "@/lib/billing/scope";
 import { createClient } from "@/lib/supabase/server";
+import { inviteRevokeOrgMatches } from "@/lib/team-remove";
 
 /** Revoke an open invite, then re-sync seats on the server. */
 export async function POST(request: NextRequest) {
@@ -24,6 +25,28 @@ export async function POST(request: NextRequest) {
   }
 
   const sb = await createClient();
+  const { data: userData } = await sb.auth.getUser();
+  const { data: firstManaged } = await sb
+    .from("organization_members")
+    .select("organization_id")
+    .eq("user_id", userData.user?.id ?? scope.userId)
+    .in("role", ["owner", "admin"])
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  const firstManagedOrgId = firstManaged?.organization_id
+    ? String(firstManaged.organization_id)
+    : null;
+  if (!inviteRevokeOrgMatches(scope.orgId, firstManagedOrgId)) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Invite revoke must use the workspace this account manages.",
+      },
+      { status: 403 },
+    );
+  }
+
   const { error } = await sb.rpc("revoke_organization_invite", {
     p_team_member_id: body.teamMemberId?.trim() || null,
     p_email: body.email?.trim().toLowerCase() || null,
