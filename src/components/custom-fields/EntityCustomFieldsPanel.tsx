@@ -192,7 +192,6 @@ export function EntityCustomFieldsPanel({
       >
         <header className="panel-head panel-head-spread">
           <div>
-            {dense ? <p className="section-kicker">Custom fields</p> : null}
             <h2 className={dense ? "panel-title" : undefined}>Custom fields</h2>
             <p className="field-hint">
               No fields for {appliesTo === "customer" ? "customers" : appliesTo === "job" ? "jobs" : "quotes"} yet.
@@ -217,7 +216,6 @@ export function EntityCustomFieldsPanel({
     >
       <header className="panel-head panel-head-spread">
         <div>
-          {dense ? <p className="section-kicker">Custom fields</p> : null}
           <h2 className={dense ? "panel-title" : undefined}>
             {dense ? `${definitions.length} field${definitions.length === 1 ? "" : "s"}` : "Custom fields"}
           </h2>

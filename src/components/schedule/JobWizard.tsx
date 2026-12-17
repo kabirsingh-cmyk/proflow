@@ -321,14 +321,7 @@ export function JobWizard({ defaultDate }: Props) {
     <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
       <section className="hero-band">
         <div>
-          <p className="section-kicker">
-            Step {step + 1} of {STEPS.length}
-          </p>
           <h1 className="page-title">Schedule a job</h1>
-          <p className="page-lede">
-            Wizard path: customer → site → service &amp; duration → schedule →
-            confirm. Denser than a single form — closer to ProBase create.
-          </p>
         </div>
         <div className="hero-actions">
           <Link href="/schedule" className="btn btn-ghost">

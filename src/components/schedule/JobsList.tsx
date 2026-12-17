@@ -207,12 +207,7 @@ export function JobsList() {
     <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
       <section className="hero-band">
         <div>
-          <p className="section-kicker">Ops index</p>
           <h1 className="page-title">Jobs</h1>
-          <p className="page-lede">
-            Global visit list — ProBase 404s here. Filter across days, crews,
-            and live Working / Paused states; open any row into visit execution.
-          </p>
         </div>
         <div className="hero-actions">
           <Link href="/schedule?view=day" className="btn btn-ghost">
@@ -353,7 +348,6 @@ export function JobsList() {
       <section className="panel settings-panel jobs-index-panel">
         <header className="panel-head panel-head-spread">
           <div>
-            <p className="section-kicker">Results</p>
             <h2 className="panel-title">
               {rows.length} visit{rows.length === 1 ? "" : "s"}
             </h2>

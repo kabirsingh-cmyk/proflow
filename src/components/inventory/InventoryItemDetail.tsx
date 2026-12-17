@@ -178,7 +178,7 @@ export function InventoryItemDetail({ itemId }: Props) {
             <Link href="/inventory">Inventory</Link> · {item.category || "Part"}
           </p>
           <h1 className="page-title">{item.name}</h1>
-          <p className="page-lede">
+          <p className="page-summary">
             <span className="inventory-sku-badge">{item.sku}</span>
             {" · "}
             {onHand} ea across network
@@ -242,7 +242,6 @@ export function InventoryItemDetail({ itemId }: Props) {
         <section className="panel">
           <header className="panel-head">
             <div>
-              <p className="section-kicker">Supplier cost</p>
               <h2 className="panel-title">Pricing truth</h2>
             </div>
             {canWarehouse ? (
@@ -443,7 +442,6 @@ export function InventoryItemDetail({ itemId }: Props) {
         <section className="panel">
           <header className="panel-head">
             <div>
-              <p className="section-kicker">Balances</p>
               <h2 className="panel-title">By location</h2>
             </div>
           </header>
@@ -468,7 +466,6 @@ export function InventoryItemDetail({ itemId }: Props) {
         <section className="panel inventory-history-panel">
           <header className="panel-head">
             <div>
-              <p className="section-kicker">Ledger</p>
               <h2 className="panel-title">Movement history</h2>
             </div>
           </header>

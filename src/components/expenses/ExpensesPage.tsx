@@ -71,12 +71,7 @@ export function ExpensesPage() {
     >
       <section className="hero-band">
         <div>
-          <p className="section-kicker">Ops · Costs</p>
           <h1 className="page-title">Expenses</h1>
-          <p className="page-lede">
-            Snap a supplier receipt — Document AI pulls vendor, date, and total.
-            Attach to a job when it fits; QuickBooks push stays stubbed for now.
-          </p>
         </div>
         <div className="hero-actions">
           <button
@@ -125,7 +120,6 @@ export function ExpensesPage() {
       <section className="panel settings-panel">
         <header className="panel-head">
           <div>
-            <p className="section-kicker">Ledger</p>
             <h2 className="panel-title">Saved receipts</h2>
           </div>
         </header>

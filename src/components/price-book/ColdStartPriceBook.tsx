@@ -340,7 +340,6 @@ export function ColdStartPriceBook({
     return (
       <div className="cold-start-price-book cold-start-price-book-collapsed">
         <div className="cold-start-price-book-intro">
-          <p className="section-kicker">AI · propose → confirm</p>
           <h2 className="cold-start-price-book-title">Build my price book</h2>
           <p className="field-hint">
             Draft a starter catalog from your trade, labor rate, and an optional
@@ -363,7 +362,6 @@ export function ColdStartPriceBook({
     <section className="panel settings-panel cold-start-price-book">
       <header className="cold-start-price-book-head">
         <div>
-          <p className="section-kicker">AI · propose → confirm</p>
           <h2 className="cold-start-price-book-title">Build my price book</h2>
           <p className="field-hint cold-start-estimate-banner" role="note">
             {disclaimer}

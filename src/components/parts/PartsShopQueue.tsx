@@ -236,7 +236,6 @@ export function PartsShopQueue() {
         <section className="panel settings-panel">
           <header className="panel-head">
             <div>
-              <p className="section-kicker">Open requests</p>
               <h2 className="panel-title">{filtered.length} showing</h2>
             </div>
           </header>
@@ -297,7 +296,6 @@ export function PartsShopQueue() {
             <>
               <header className="panel-head panel-head-spread">
                 <div>
-                  <p className="section-kicker">Fulfill</p>
                   <h2 className="panel-title">
                     {job?.title || selected.jobId}
                   </h2>

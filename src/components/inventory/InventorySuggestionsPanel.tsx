@@ -92,7 +92,6 @@ export function InventorySuggestionsPanel({
     <section className="panel inventory-suggest-band" aria-label="Transfer suggestions">
       <header className="panel-head inventory-suggest-head">
         <div>
-          <p className="section-kicker">Backoffice Agent · parts</p>
           <h2 className="panel-title">Transfer proposals</h2>
           <p className="field-hint">
             Heuristic restock ideas become pending proposals. Confirm creates a

@@ -12,10 +12,6 @@ export default function NewCustomerPage() {
             </Link>
           </p>
           <h1 className="page-title">New customer</h1>
-          <p className="page-lede">
-            Capture a company or contact. Optionally add their first site and a
-            note in one pass — tags start from type and your industries.
-          </p>
         </div>
       </section>
       <CustomerForm mode="create" />

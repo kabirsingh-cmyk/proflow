@@ -153,7 +153,6 @@ export function PortalInvoiceDetail() {
             </span>
           )}
           <div>
-            <p className="section-kicker">Invoice</p>
             <p className="portal-doc-brand-name">{portal.businessName}</p>
           </div>
         </div>

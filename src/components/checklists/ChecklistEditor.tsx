@@ -126,7 +126,6 @@ export function ChecklistEditor({ templateId }: Props) {
       <div className="profile-page settings-page checklists-page">
         <header className="page-hero">
           <div>
-            <p className="section-kicker">Checklists</p>
             <h1 className="page-title">Template not found</h1>
             <p className="page-lede">It may have been archived or removed.</p>
           </div>
@@ -142,14 +141,9 @@ export function ChecklistEditor({ templateId }: Props) {
     <div className="profile-page settings-page checklists-page">
       <header className="page-hero">
         <div>
-          <p className="section-kicker">Checklists</p>
           <h1 className="page-title">
             {isNew ? "New template" : draft.name || "Edit template"}
           </h1>
-          <p className="page-lede">
-            One template type — mix checkbox, number, and short text items. Works
-            for any trade.
-          </p>
         </div>
         <div className="hero-actions">
           <Link href="/checklists" className="btn btn-ghost">
@@ -199,7 +193,6 @@ export function ChecklistEditor({ templateId }: Props) {
       <section className="panel settings-panel checklist-editor-panel">
         <header className="panel-head panel-head-spread">
           <div>
-            <p className="section-kicker">Items</p>
             <h2 className="panel-title">
               {draft.items.length} question
               {draft.items.length === 1 ? "" : "s"}

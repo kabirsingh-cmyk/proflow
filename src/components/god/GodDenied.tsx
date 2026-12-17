@@ -21,7 +21,6 @@ export function GodDenied({
 
   return (
     <div className="god-denied">
-      <div className="god-atmosphere" aria-hidden />
       <section className="god-denied-panel">
         <p className="god-kicker">God admin</p>
         <h1>{title}</h1>

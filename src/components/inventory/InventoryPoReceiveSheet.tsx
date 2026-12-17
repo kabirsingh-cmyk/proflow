@@ -92,10 +92,9 @@ export function InventoryPoReceiveSheet({
           <span>Receive {po.poNumber}</span>
         </header>
         <h2 className="visit-complete-title">Receive against PO</h2>
-        <p className="page-lede inventory-po-receive-lede">
+        <p className="page-summary inventory-po-receive-lede">
           {supplier?.name ?? "No supplier"} · {open.remaining} ea remaining of{" "}
-          {open.ordered}. Confirm counter / packing-slip unit costs — updates
-          warehouse + last cost on each SKU.
+          {open.ordered}.
         </p>
 
         <div className="inventory-po-lines inventory-po-receive-lines">

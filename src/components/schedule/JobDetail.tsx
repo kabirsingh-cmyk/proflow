@@ -701,7 +701,6 @@ export function JobDetail({ jobId }: Props) {
       <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
         <section className="hero-band">
           <div>
-            <p className="section-kicker">Missing</p>
             <h1 className="page-title">Visit not found</h1>
             <p className="page-lede">
               That appointment is not in local storage — it may have been
@@ -773,17 +772,6 @@ export function JobDetail({ jobId }: Props) {
 
       <header className="visit-exec-header">
         <div className="visit-exec-title-block">
-          <p className="section-kicker">
-            {job.kind === "assessment"
-              ? "Assessment visit"
-              : job.kind === "stop"
-                ? "Route stop"
-                : job.workOrderPhase &&
-                    job.workOrderPhase !== "open" &&
-                    job.status === "done"
-                  ? `Visit done · WO ${WORK_ORDER_PHASE_LABELS[job.workOrderPhase].toLowerCase()}`
-                  : "Visit execution"}
-          </p>
           <h1 className="page-title visit-exec-title">
             {job.kind === "assessment" ? "Assessment" : job.title}
           </h1>
@@ -1177,7 +1165,6 @@ export function JobDetail({ jobId }: Props) {
           <section className="panel settings-panel visit-dense-panel">
             <header className="panel-head panel-head-spread">
               <div>
-                <p className="section-kicker">Photos</p>
                 <h2 className="panel-title">Before / after</h2>
               </div>
             </header>
@@ -1314,7 +1301,6 @@ export function JobDetail({ jobId }: Props) {
           <section className="panel settings-panel visit-dense-panel">
             <header className="panel-head panel-head-spread">
               <div>
-                <p className="section-kicker">Charges</p>
                 <h2 className="panel-title">
                   {formatMoney(chargeTotal)} this visit
                 </h2>
@@ -1376,7 +1362,6 @@ export function JobDetail({ jobId }: Props) {
             <section className="panel settings-panel visit-dense-panel">
               <header className="panel-head panel-head-spread">
                 <div>
-                  <p className="section-kicker">Billing</p>
                   <h2 className="panel-title">
                     {formatPriceBookMoney(
                       priceBookLinesTotalCents(job.priceBookLines || []),
@@ -1493,7 +1478,6 @@ export function JobDetail({ jobId }: Props) {
             <section className="panel settings-panel visit-dense-panel visit-invoice-panel">
               <header className="panel-head panel-head-spread">
                 <div>
-                  <p className="section-kicker">Invoice</p>
                   <h2 className="panel-title">
                     {linkedInvoice
                       ? formatInvoiceNumber(linkedInvoice.number)
@@ -1558,7 +1542,6 @@ export function JobDetail({ jobId }: Props) {
           <section className="panel settings-panel visit-dense-panel">
             <header className="panel-head">
               <div>
-                <p className="section-kicker">Service</p>
                 <h2 className="panel-title">Plan</h2>
               </div>
             </header>
@@ -1653,7 +1636,6 @@ export function JobDetail({ jobId }: Props) {
           <section className="panel settings-panel visit-dense-panel">
             <header className="panel-head">
               <div>
-                <p className="section-kicker">This visit</p>
                 <h2 className="panel-title">Crew notes</h2>
               </div>
             </header>
@@ -1669,7 +1651,6 @@ export function JobDetail({ jobId }: Props) {
           <section className="panel settings-panel visit-dense-panel">
             <header className="panel-head">
               <div>
-                <p className="section-kicker">Property</p>
                 <h2 className="panel-title">Standing notes</h2>
               </div>
             </header>

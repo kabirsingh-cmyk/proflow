@@ -149,12 +149,7 @@ export function InventoryPage() {
     <div className={`profile-page settings-page inventory-page${hydrated ? " is-ready" : ""}`}>
       <section className="hero-band">
         <div>
-          <p className="section-kicker">Parts network</p>
           <h1 className="page-title">Inventory</h1>
-          <p className="page-lede">
-            Warehouse + truck ledger, cycle counts, and soft restock suggestions —
-            scan barcode or SKU (USB wedge or camera). Accept never auto-moves stock.
-          </p>
         </div>
         <div className="hero-actions">
           {canWarehouse ? (
@@ -339,7 +334,6 @@ export function InventoryPage() {
         <section className="panel inventory-table-panel">
           <header className="panel-head">
             <div>
-              <p className="section-kicker">SKUs</p>
               <h2 className="panel-title">Catalog</h2>
             </div>
             {canWarehouse ? (
@@ -451,7 +445,6 @@ export function InventoryPage() {
         <section className="panel inventory-table-panel">
           <header className="panel-head">
             <div>
-              <p className="section-kicker">Suppliers</p>
               <h2 className="panel-title">Purchase orders</h2>
             </div>
             {canWarehouse ? (
@@ -634,7 +627,6 @@ export function InventoryPage() {
         <section className="panel inventory-table-panel">
           <header className="panel-head">
             <div>
-              <p className="section-kicker">Physical inventory</p>
               <h2 className="panel-title">Cycle counts</h2>
               <p className="field-hint">
                 Count a location, scan to bump, then post variances to the
@@ -775,7 +767,6 @@ export function InventoryPage() {
         <section className="panel inventory-table-panel">
           <header className="panel-head">
             <div>
-              <p className="section-kicker">Workflow</p>
               <h2 className="panel-title">Transfer queue</h2>
             </div>
             <button
@@ -1107,9 +1098,6 @@ function LocationCard({
     <article className="panel inventory-location-card">
       <header className="panel-head">
         <div>
-          <p className="section-kicker">
-            {loc.locationType === "warehouse" ? "Warehouse" : "Truck"}
-          </p>
           <h2 className="panel-title">{loc.name}</h2>
         </div>
         {onCount ? (

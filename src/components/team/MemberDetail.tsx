@@ -120,7 +120,7 @@ export function MemberDetail({ memberId }: { memberId: string }) {
                 {EMPLOYMENT_STATUS_LABELS[member.employmentStatus]}
               </span>
             </h1>
-            <p className="page-lede">
+            <p className="page-summary">
               {member.title.trim() || "No title set"}
               {member.employeeId ? ` · ${member.employeeId}` : ""}
               {" · "}

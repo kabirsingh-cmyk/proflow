@@ -297,13 +297,7 @@ export function TimesheetsPage() {
     <div className="profile-page settings-page timesheets-page">
       <header className="page-hero timesheets-hero">
         <div>
-          <p className="section-kicker">Ops</p>
           <h1 className="page-title">Timesheets</h1>
-          <p className="page-lede">
-            {fieldTech
-              ? "Log and submit your visit and shop time. Office reviews for the pay period."
-              : "Approve and lock time by pay period. Labor cost vs invoice shows job margin."}
-          </p>
         </div>
         <div className="hero-actions">
           <button

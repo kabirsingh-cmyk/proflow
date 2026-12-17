@@ -119,9 +119,6 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="portal-shell">
-      <div className="portal-atmosphere" aria-hidden="true" />
-      <div className="portal-grain" aria-hidden="true" />
-
       <header className="portal-top">
         <div className="portal-brand">
           {portal.settings.logoDataUrl ? (

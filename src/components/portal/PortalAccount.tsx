@@ -40,7 +40,6 @@ export function PortalAccount() {
 
   return (
     <section className="portal-panel portal-panel-dense">
-      <p className="section-kicker">Profile</p>
       <h2>{displayName(customer)}</h2>
       <p className="portal-lead">
         Contact details your provider uses for visits and billing.

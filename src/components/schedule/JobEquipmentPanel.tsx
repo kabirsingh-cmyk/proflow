@@ -91,7 +91,6 @@ export function JobEquipmentPanel({
     >
       <div className="panel-head job-cost-head">
         <div>
-          <p className="section-kicker">Gear</p>
           <h2 className="panel-title">Equipment on this job</h2>
         </div>
       </div>

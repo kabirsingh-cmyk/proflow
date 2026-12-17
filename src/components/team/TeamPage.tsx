@@ -80,13 +80,7 @@ export function TeamPage() {
     <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
       <section className="hero-band">
         <div>
-          <p className="section-kicker">People first · crews on top</p>
           <h1 className="page-title">Team</h1>
-          <p className="page-lede">
-            Add technicians as people, then assign them to crews. Confirm /
-            activate accounts with an invite link when they need to sign in —
-            not before you can schedule them.
-          </p>
         </div>
         <div className="hero-actions">
           {tab === "crews" && canManageTeam ? (

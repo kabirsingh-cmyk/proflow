@@ -302,7 +302,7 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
               </span>
             ) : null}
           </h1>
-          <p className="page-lede">
+          <p className="page-summary">
             {customer ? (
               <>
                 <Link href={`/customers/${customer.id}`} className="text-link">

@@ -708,9 +708,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     <div
       className={`app-shell${navOpen ? " nav-open" : ""}${sidebarPinned ? "" : " sidebar-unpinned"}${workspace.supportActive ? " has-support-banner" : ""}`}
     >
-      <div className="atmosphere" aria-hidden="true" />
-      <div className="grain" aria-hidden="true" />
-
       {workspace.supportActive && workspace.orgName && workspace.orgSlug ? (
         <SupportEnterBanner
           orgName={workspace.orgName}
@@ -762,7 +759,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               Menu
             </button>
             <div>
-              <p className="eyebrow">Workspace</p>
               <p className="topbar-title">{topbarTitle}</p>
             </div>
           </div>
@@ -790,7 +786,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 ) : null}
               </Link>
             ) : null}
-            <div className="topbar-chip">{topbarChip}</div>
+            {topbarChip === "Board" ? null : (
+              <div className="topbar-chip">{topbarChip}</div>
+            )}
           </div>
         </header>
         <main className="content">

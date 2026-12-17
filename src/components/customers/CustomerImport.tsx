@@ -187,11 +187,6 @@ export function CustomerImport() {
             </Link>
           </p>
           <h1 className="page-title">Import customers</h1>
-          <p className="page-lede">
-            Upload a CSV, a photo of a list, or a PDF — AI pulls company,
-            contact, and address fields. Tags auto-fill from type plus your
-            business industries.
-          </p>
         </div>
       </section>
 

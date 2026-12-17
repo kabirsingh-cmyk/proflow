@@ -213,14 +213,7 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
     <div className="dispatch-shell">
       <div className="dispatch-shell-banner panel settings-panel">
         <div>
-          <p className="section-kicker">Day-of board</p>
           <h2 className="panel-title">{formatDayHeading(date)}</h2>
-          <p className="page-lede dispatch-shell-lede">
-            Assign jobs to crews or solo techs, build each lane&apos;s day
-            itinerary (reorder / optimize / add stop), then run the visit loop —
-            En route → Arrive → Pause/Resume → Complete. Map pins follow stop
-            order; En route ETA from the tech browser shows on each card.
-          </p>
         </div>
         <div className="dispatch-shell-stats">
           <span>
@@ -310,7 +303,6 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
       <aside className="panel settings-panel day-map-panel dispatch-day-map">
         <header className="panel-head panel-head-spread">
           <div>
-            <p className="section-kicker">Map</p>
             <h2 className="panel-title">Today&apos;s stops</h2>
           </div>
           <button
@@ -480,7 +472,6 @@ function DispatchLaneColumn({
     >
       <header className="crew-column-head">
         <div>
-          <p className="section-kicker">{kicker}</p>
           <h3 className="crew-column-title">
             {lane.kind === "crew" && accent ? (
               <span

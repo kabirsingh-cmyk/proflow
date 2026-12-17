@@ -228,7 +228,7 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
               {customer.customerType === "commercial" ? "Commercial" : "Residential"}
             </span>
           </h1>
-          <p className="page-lede">
+          <p className="page-summary">
             {customer.phone || "No phone"} · {customer.email || "No email"} · Invoices{" "}
             {customer.deliveryPreference === "email" ? "by email" : "by text"}
             {customer.sites.length > 0

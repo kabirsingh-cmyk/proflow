@@ -55,7 +55,6 @@ export function PortalQuotesList() {
 
   return (
     <section className="portal-panel portal-panel-dense">
-      <p className="section-kicker">Proposals</p>
       <div className="portal-detail-head">
         <h2>Quotes</h2>
       </div>

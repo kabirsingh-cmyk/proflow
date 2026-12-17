@@ -111,14 +111,7 @@ export function QuoteWizard() {
     <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
       <section className="hero-band">
         <div>
-          <p className="section-kicker">
-            Step {step + 1} of {STEPS.length} — {STEPS[step]}
-          </p>
           <h1 className="page-title">New quote</h1>
-          <p className="page-lede">
-            Two steps — customer, then property — then the dense editor:
-            line items, tax/deposit, SMS/email send, accept, convert-to-job.
-          </p>
         </div>
         <div className="hero-actions">
           <Link href="/quotes" className="btn btn-ghost">

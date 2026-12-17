@@ -149,7 +149,6 @@ export function JobPartsPicker({
 
       {visibleSuggestions.length ? (
         <div className="job-parts-suggest" aria-label="Part suggestions">
-          <p className="section-kicker">Soft AI · optional</p>
           <p className="field-hint">
             Suggested from this visit&apos;s title and notes — Accept adds a
             draft line only.

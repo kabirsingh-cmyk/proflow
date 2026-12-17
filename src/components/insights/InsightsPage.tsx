@@ -172,9 +172,8 @@ export function InsightsPage() {
     <div className="profile-page settings-page insights-page">
       <header className="page-hero insights-hero">
         <div className="insights-hero-copy">
-          <p className="section-kicker">Shop pulse</p>
           <h1 className="page-title">Insights</h1>
-          <p className="page-lede insights-lede">
+          <p className="page-summary insights-lede">
             {snapshot
               ? headlineFor(snapshot)
               : "Loading shop metrics from jobs, invoices, and timesheets…"}

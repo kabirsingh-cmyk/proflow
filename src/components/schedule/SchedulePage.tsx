@@ -109,7 +109,6 @@ export function SchedulePage() {
     () => false,
   );
   const canCreateJobs = useCan("action.createJobs");
-  const canDispatch = useCan("nav.dispatch");
   const canCompleteInvoice = useCan("action.completeVisitInvoice");
 
   const urlDate = searchParams.get("date");
@@ -294,44 +293,42 @@ export function SchedulePage() {
         : formatMonthHeading(focusDate);
 
   return (
-    <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
-      <section className="hero-band">
-        <div>
-          <p className="section-kicker">Dispatch</p>
-          <h1 className="page-title">Schedule</h1>
-          <p className="page-lede">
-            Month calendar for long-range density · Week time-grid drag · Day ·
-            Dispatch board — drag visits between days or week slots, open a day
-            overview, assign on the board. Map pins geocoded stops; En route ETA
-            refreshes from the tech browser.
-          </p>
+    <div className={`profile-page settings-page schedule-page${hydrated ? " is-ready" : ""}`}>
+      <section className="hero-band schedule-page-header">
+        <h1 className="page-title">Schedule</h1>
+        <div className="schedule-view-toggle" role="tablist" aria-label="View">
+          {(["month", "week", "day", "dispatch"] as ScheduleView[]).map((id) => (
+            <button
+              key={id}
+              type="button"
+              className={`settings-tab${view === id ? " is-active" : ""}`}
+              onClick={() => setView(id)}
+            >
+              {id === "month"
+                ? "Month"
+                : id === "week"
+                  ? "Week"
+                  : id === "day"
+                    ? "Day"
+                    : "Dispatch board"}
+            </button>
+          ))}
         </div>
+        <p className="page-summary">
+          <strong>{summary.total}</strong> on board ·{" "}
+          <strong>{summary.unassigned}</strong> unassigned
+          {summary.live > 0
+            ? ` · ${summary.inProgress} working · ${summary.paused} paused`
+            : ""}
+        </p>
         <div className="hero-actions">
-          {canDispatch ? (
-            <>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => setView("dispatch")}
-              >
-                Dispatch board
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => setDispatchOpen(true)}
-              >
-                Dispatch
-              </button>
-            </>
-          ) : null}
           {canCreateJobs ? (
             <button
               type="button"
               className="btn btn-primary"
               onClick={() => openIntent(focusDate)}
             >
-              + Add Job
+              New job
             </button>
           ) : (
             <span className="edit-pill">Field view · assigned jobs</span>
@@ -339,62 +336,7 @@ export function SchedulePage() {
         </div>
       </section>
 
-      <div className="status-row schedule-summary">
-        <span>
-          <strong>{summary.total}</strong> on board
-        </span>
-        <span className="saved-pill">{summary.completedOf}</span>
-        {summary.live > 0 ? (
-          <span className="saved-pill">
-            {summary.inProgress} working · {summary.paused} paused
-          </span>
-        ) : null}
-        <span>
-          <strong>{summary.unassigned}</strong> unassigned
-        </span>
-        {summary.onDemand > 0 ? (
-          <span className="edit-pill">{summary.onDemand} on-demand</span>
-        ) : null}
-        {summary.highPriority > 0 ? (
-          <span className="saved-pill">{summary.highPriority} high priority</span>
-        ) : null}
-        <Link href="/jobs" className="text-link">
-          All jobs →
-        </Link>
-      </div>
-
       <div className="panel settings-panel schedule-toolbar">
-        <div className="schedule-toolbar-top">
-          <div className="schedule-view-toggle" role="tablist" aria-label="View">
-            {(["month", "week", "day", "dispatch"] as ScheduleView[]).map((id) => (
-              <button
-                key={id}
-                type="button"
-                className={`settings-tab${view === id ? " is-active" : ""}`}
-                onClick={() => setView(id)}
-              >
-                {id === "month"
-                  ? "Month"
-                  : id === "week"
-                    ? "Week"
-                    : id === "day"
-                      ? "Day"
-                      : "Dispatch board"}
-              </button>
-            ))}
-          </div>
-          {canDispatch ? (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => setDispatchOpen(true)}
-              title="Add visits to on-demand jobs"
-            >
-              Dispatch
-            </button>
-          ) : null}
-        </div>
-
         <div className="schedule-date-nav">
           <button type="button" className="btn btn-ghost" onClick={() => shift(-1)}>
             ←
@@ -543,7 +485,7 @@ export function SchedulePage() {
                     className="btn btn-ghost"
                     onClick={() => openIntent(focusDate)}
                   >
-                    + Add Job
+                    New job
                   </button>
                 </>
               ) : null}
@@ -571,9 +513,6 @@ export function SchedulePage() {
                 >
                   <header className="crew-column-head">
                     <div>
-                      <p className="section-kicker">
-                        {crew ? "Crew" : "Needs assign"}
-                      </p>
                       <h2 className="crew-column-title">
                         {crew ? (
                           <>
@@ -699,7 +638,6 @@ export function SchedulePage() {
             <aside className="panel settings-panel day-map-panel">
               <header className="panel-head panel-head-spread">
                 <div>
-                  <p className="section-kicker">Map</p>
                   <h2 className="panel-title">Stops</h2>
                 </div>
                 <button
@@ -722,7 +660,6 @@ export function SchedulePage() {
             <section className="panel settings-panel ghost-lane">
               <header className="crew-column-head">
                 <div>
-                  <p className="section-kicker">Lane</p>
                   <h2 className="crew-column-title">Cancelled &amp; rescheduled</h2>
                 </div>
                 <span className="crew-column-count">{ghostLane.length}</span>
