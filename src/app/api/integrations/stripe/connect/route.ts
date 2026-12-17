@@ -1,11 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { createStripeOnboardingLink } from "@/lib/stripe/account-link";
+import { resolveStripeScope } from "@/lib/stripe/connection";
 import { getStripe } from "@/lib/stripe/client";
-import {
-  accountFields,
-  readStripeConnection,
-  resolveStripeScope,
-  upsertStripeConnection,
-} from "@/lib/stripe/connection";
 import {
   isStripeConfigured,
   missingStripeEnvKeys,
@@ -53,46 +49,16 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const scope = resolved.scope;
-  const origin = request.nextUrl.origin;
-  // Query params before hash so PaymentsTab can flash status, then strip them.
-  const refreshUrl = `${origin}/settings?stripe=refresh#payments`;
-  const returnUrl = `${origin}/api/integrations/stripe/callback?org=${encodeURIComponent(scope.orgId)}`;
-
   try {
-    let row = await readStripeConnection(scope);
-    let accountId = row?.stripe_account_id;
-
-    if (!accountId) {
-      const account = await stripe.accounts.create({
-        type: "express",
-        capabilities: {
-          card_payments: { requested: true },
-          transfers: { requested: true },
-        },
-        metadata: {
-          jobsflow_org_id: scope.orgId,
-        },
-      });
-      accountId = account.id;
-      row = await upsertStripeConnection(
-        scope,
-        accountId,
-        accountFields(account),
-      );
-    }
-
-    const link = await stripe.accountLinks.create({
-      account: accountId,
-      refresh_url: refreshUrl,
-      return_url: returnUrl,
-      type: "account_onboarding",
+    const link = await createStripeOnboardingLink({
+      stripe,
+      scope: resolved.scope,
+      requestOrigin: request.nextUrl.origin,
     });
-
     return NextResponse.json({
       ok: true,
       url: link.url,
-      accountId,
+      accountId: link.accountId,
     });
   } catch (err) {
     return NextResponse.json(

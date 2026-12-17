@@ -141,18 +141,30 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
     const params = new URLSearchParams(window.location.search);
     const stripeParam = params.get("stripe");
     if (!stripeParam) return;
-    if (stripeParam === "connected") flash("Stripe connected — card payments are live.");
-    else if (stripeParam === "pending") {
-      flash("Stripe setup saved — finish any remaining items Stripe still needs.");
-    } else if (stripeParam === "refresh") {
-      flash("Continue Stripe setup when you’re ready.");
-    } else if (stripeParam === "error") {
-      flash(params.get("reason") || "Stripe connect did not finish.");
+    const message =
+      stripeParam === "connected"
+        ? "Stripe connected — card payments are live."
+        : stripeParam === "pending"
+          ? "Stripe setup saved — finish any remaining items Stripe still needs."
+          : stripeParam === "refresh"
+            ? "Stripe setup link expired — opening a new one."
+            : stripeParam === "error"
+              ? params.get("reason") || "Stripe connect did not finish."
+              : null;
+    if (message) {
+      window.setTimeout(() => flash(message), 0);
+    }
+    if (stripeParam === "refresh") {
+      const refresh = new URL("/api/integrations/stripe/refresh", window.location.origin);
+      const activeOrg = getWorkspaceState().orgId;
+      if (activeOrg) refresh.searchParams.set("org", activeOrg);
+      window.location.replace(`${refresh.pathname}${refresh.search}`);
+      return;
     }
     refreshStripe();
     params.delete("stripe");
     params.delete("reason");
-    const next = `${window.location.pathname}${params.toString() ? `?${params}` : ""}`;
+    const next = `${window.location.pathname}${params.toString() ? `?${params}` : ""}${window.location.hash}`;
     window.history.replaceState({}, "", next);
     // Intentionally once on mount for return-from-Stripe query params.
     // eslint-disable-next-line react-hooks/exhaustive-deps

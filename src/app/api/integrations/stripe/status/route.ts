@@ -1,8 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { getStripe } from "@/lib/stripe/client";
 import {
+  accountFields,
   connectionMeta,
   localStripeMeta,
   readStripeConnection,
+  upsertStripeConnection,
 } from "@/lib/stripe/connection";
 import { missingStripeEnvKeys } from "@/lib/stripe/env";
 import { scopeErrorJson, scopeForRequest } from "@/lib/stripe/request";
@@ -20,7 +23,25 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const row = await readStripeConnection(resolved.scope);
+    let row = await readStripeConnection(resolved.scope);
+    const stripe = getStripe();
+    // Pull live Account state so return-from-onboarding is current even
+    // before the Connect webhook lands.
+    if (stripe && row?.stripe_account_id && resolved.scope.kind === "org") {
+      try {
+        const account = await stripe.accounts.retrieve(row.stripe_account_id);
+        row = await upsertStripeConnection(
+          resolved.scope,
+          account.id,
+          accountFields(account),
+        );
+      } catch (err) {
+        console.warn(
+          "[stripe status] live account retrieve failed; using stored row",
+          err instanceof Error ? err.message : err,
+        );
+      }
+    }
     return NextResponse.json({
       ok: true,
       ...connectionMeta(row),

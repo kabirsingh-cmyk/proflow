@@ -19,6 +19,11 @@ export function getStripeWebhookSecret(): string | undefined {
   return read("STRIPE_WEBHOOK_SECRET");
 }
 
+/** Connected-account event destination signing secret (event.account set). */
+export function getStripeConnectWebhookSecret(): string | undefined {
+  return read("STRIPE_CONNECT_WEBHOOK_SECRET");
+}
+
 export function isStripeConfigured(): boolean {
   return Boolean(getStripeSecretKey());
 }

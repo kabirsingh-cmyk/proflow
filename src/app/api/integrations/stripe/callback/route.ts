@@ -8,7 +8,7 @@ import {
 } from "@/lib/stripe/connection";
 
 function back(request: NextRequest, stripe: string, extra?: Record<string, string>) {
-  const dest = new URL("/settings", request.url);
+  const dest = new URL("/profile", request.url);
   dest.searchParams.set("stripe", stripe);
   if (extra) {
     for (const [key, value] of Object.entries(extra)) {
