@@ -24,13 +24,9 @@ import {
   subscribeBackofficeProposals,
 } from "@/lib/backoffice";
 import {
-  getServerNavMoreOpen,
   getServerNavPinned,
-  readNavMoreOpen,
   readNavPinned,
-  subscribeNavMoreOpen,
   subscribeNavPinned,
-  writeNavMoreOpen,
   writeNavPinned,
 } from "@/lib/nav-prefs";
 import { needsOnboarding } from "@/lib/onboarding";
@@ -94,11 +90,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     subscribeNavPinned,
     readNavPinned,
     getServerNavPinned,
-  );
-  const moreOpenPref = useSyncExternalStore(
-    subscribeNavMoreOpen,
-    readNavMoreOpen,
-    getServerNavMoreOpen,
   );
   const workspace = useSyncExternalStore(
     subscribeWorkspace,
@@ -480,50 +471,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                                         ? "Insights"
                                         : "Profile & settings";
 
-  const topbarChip = isHome
-    ? can(role, "nav.dispatch")
-      ? "Dispatch pulse"
-      : "Day pulse"
-    : pathname.startsWith("/help")
-      ? "Docs"
-      : pathname.startsWith("/customers")
-        ? "CRM"
-        : pathname.startsWith("/team")
-          ? "Crew"
-          : pathname.startsWith("/schedule")
-            ? dispatchActive
-              ? "Assign"
-              : "Board"
-            : pathname.startsWith("/jobs")
-              ? "Ops"
-              : pathname.startsWith("/sales")
-                ? "Kanban"
-                : pathname.startsWith("/assessments")
-                  ? "Visits"
-                  : pathname.startsWith("/quotes")
-                    ? "Quotes"
-                    : pathname.startsWith("/invoices/batch")
-                      ? "Batch"
-                      : pathname.startsWith("/invoices")
-                        ? "AR"
-                        : pathname.startsWith("/inventory")
-                          ? "Stock"
-                          : pathname.startsWith("/expenses")
-                            ? "OCR"
-                            : pathname.startsWith("/parts-requests")
-                              ? "Shop"
-                              : pathname.startsWith("/checklists")
-                                ? "Forms"
-                                : pathname.startsWith("/price-book")
-                                  ? "Rates"
-                                  : pathname.startsWith("/timesheets")
-                                    ? "Costing"
-                                    : pathname.startsWith("/activity")
-                                      ? "Flow"
-                                      : pathname.startsWith("/insights")
-                                        ? "Metrics"
-                                        : "Settings";
-
   function itemIsActive(item: NavItem): boolean {
     if (item.kind === "action") {
       return item.active(pathname, dispatchActive);
@@ -531,21 +478,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     return item.match
       ? item.match(pathname, dispatchActive)
       : pathname.startsWith(item.href);
-  }
-
-  const overflowActive = moreGroups.some((group) =>
-    group.items.some(itemIsActive),
-  );
-  // Active overflow route keeps More open; otherwise honor saved pref.
-  const moreOpen = overflowActive || moreOpenPref;
-
-  function toggleMoreOpen() {
-    if (overflowActive) {
-      // Stay open while on an overflow page; still persist "prefer open".
-      writeNavMoreOpen(true);
-      return;
-    }
-    writeNavMoreOpen(!moreOpenPref);
   }
 
   function toggleSidebarPinned(
@@ -609,11 +541,23 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const sidebar = (
     <>
       <div className="sidebar-head">
-        <Link href="/" className="brand" onClick={() => setNavOpen(false)}>
+        <Link
+          href="/"
+          className="brand"
+          title={workspace.orgName || workspace.settings.businessName || "Jobsflow"}
+          onClick={() => setNavOpen(false)}
+        >
           <span className="brand-mark" aria-hidden="true">
             ◆
           </span>
-          <span className="brand-word">Jobsflow</span>
+          <span className="brand-copy">
+            <span className="brand-word">Jobsflow</span>
+            {workspace.ready && (workspace.orgName || workspace.settings.businessName) ? (
+              <span className="brand-org">
+                {workspace.orgName || workspace.settings.businessName}
+              </span>
+            ) : null}
+          </span>
         </Link>
         <button
           type="button"
@@ -630,45 +574,26 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         </button>
       </div>
 
+      <button
+        type="button"
+        className="sidebar-search"
+        onClick={() => {
+          window.dispatchEvent(new Event("jobsflow:ask-open"));
+          setNavOpen(false);
+        }}
+      >
+        <NavGlyph name="search" />
+        <span className="sidebar-search-label">Search or jump to ⌘K</span>
+      </button>
+
       <nav className="nav" aria-label="Primary">
         <div className="nav-primary">{primaryItems.map(renderItem)}</div>
 
         {moreItemCount > 0 ? (
-          <div
-            className={`nav-more${moreOpen ? " is-expanded" : " is-collapsed"}${
-              overflowActive ? " has-active" : ""
-            }`}
-          >
-            <button
-              type="button"
-              className="nav-item nav-item-button nav-more-toggle"
-              aria-expanded={moreOpen}
-              aria-controls="nav-more-panel"
-              title="More"
-              onClick={toggleMoreOpen}
-            >
-              <NavGlyph name="more" />
-              <span className="nav-item-label">
-                More
-                <span className="nav-more-count" aria-hidden="true">
-                  {moreItemCount}
-                </span>
-              </span>
-              <NavGlyph name="chevron" className="nav-more-chevron" />
-            </button>
-            <div
-              id="nav-more-panel"
-              className="nav-more-panel"
-              hidden={!moreOpen && sidebarPinned}
-            >
-              {moreGroups.map((group) => (
-                <div key={group.id} className="nav-more-section">
-                  <p className="nav-more-label">{group.label}</p>
-                  <div className="nav-more-items">
-                    {group.items.map(renderItem)}
-                  </div>
-                </div>
-              ))}
+          <div className="nav-more is-expanded">
+            <p className="nav-more-label">Operations</p>
+            <div id="nav-more-panel" className="nav-more-panel">
+              {moreGroups.flatMap((group) => group.items).map(renderItem)}
             </div>
           </div>
         ) : null}
@@ -811,12 +736,22 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               <span className="nav-toggle-bars" aria-hidden="true" />
               Menu
             </button>
-            <div>
-              <p className="topbar-title">{topbarTitle}</p>
-            </div>
+            <nav className="topbar-breadcrumb" aria-label="Breadcrumb">
+              {pathname.startsWith("/schedule/") &&
+              pathname !== "/schedule/new" ? (
+                <>
+                  <Link href="/schedule">Schedule</Link>
+                  <span className="topbar-breadcrumb-sep" aria-hidden="true">
+                    /
+                  </span>
+                  <span aria-current="page">Visit</span>
+                </>
+              ) : (
+                <span aria-current="page">{topbarTitle}</span>
+              )}
+            </nav>
           </div>
           <div className="topbar-trailing">
-            <AskJobsFlow />
             {showExceptionNav ? (
               <Link
                 href="/insights#exception-desk"
@@ -831,17 +766,35 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                     : "Exception desk — no pending exceptions"
                 }
               >
-                Exceptions
-                {pendingExceptions > 0 ? (
-                  <span className="exception-nav-badge">
-                    {pendingExceptions > 99 ? "99+" : pendingExceptions}
-                  </span>
-                ) : null}
+                <svg
+                  className="exception-nav-icon"
+                  viewBox="0 0 16 16"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M8 1.6 14.4 13.2H1.6L8 1.6Z"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M8 6.2v3.2"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                    strokeLinecap="round"
+                  />
+                  <circle cx="8" cy="11.2" r="0.7" fill="currentColor" />
+                </svg>
+                {pendingExceptions > 0
+                  ? `${pendingExceptions > 99 ? "99+" : pendingExceptions} exception${
+                      pendingExceptions === 1 ? "" : "s"
+                    }`
+                  : "Exceptions"}
               </Link>
             ) : null}
-            {topbarChip === "Board" ? null : (
-              <div className="topbar-chip">{topbarChip}</div>
-            )}
+            <AskJobsFlow />
           </div>
         </header>
         <main className="content">

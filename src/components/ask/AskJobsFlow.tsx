@@ -7,8 +7,6 @@ import {
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
-
 type ChatRole = "user" | "assistant";
 
 type ToolTrace = {
@@ -66,8 +64,23 @@ export function AskJobsFlow() {
     inputRef.current?.focus();
   }, [open, thread, busy]);
 
-  // Soft-hide when no remote workspace (local demo without Supabase).
-  if (!isSupabaseConfigured() || !workspace.orgId) return null;
+  useEffect(() => {
+    function openAsk() {
+      setOpen(true);
+    }
+    function onKey(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setOpen(true);
+      }
+    }
+    window.addEventListener("jobsflow:ask-open", openAsk);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("jobsflow:ask-open", openAsk);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, []);
 
   async function send(text: string) {
     const trimmed = text.trim();
