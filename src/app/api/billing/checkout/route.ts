@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           ok: false,
-          error: "This workspace already has a subscription. Use Manage billing to change plans.",
+          error: "This workspace already has a subscription. Change the plan on Plan & billing.",
           code: "already_subscribed",
         },
         { status: 409 },

@@ -138,6 +138,41 @@ export function BillingTab() {
     });
   }
 
+  async function reloadBilling() {
+    const response = await fetch("/api/billing/status", { headers: orgHeaders() });
+    const body = (await response.json()) as BillingStatus & { ok?: boolean };
+    if (!response.ok || body.ok === false) {
+      setError(body.error || "Could not load billing.");
+      return;
+    }
+    setBilling(body);
+    if (body.interval === "annual" || body.interval === "monthly") {
+      setInterval(body.interval);
+    }
+  }
+
+  function changePlan(planId: string) {
+    startTransition(async () => {
+      setError(null);
+      const response = await fetch("/api/billing/change-plan", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...orgHeaders() },
+        body: JSON.stringify({
+          plan: planId,
+          interval,
+          orgId: getWorkspaceState().orgId,
+        }),
+      });
+      const body = (await response.json()) as { ok?: boolean; error?: string };
+      if (!response.ok || body.ok === false) {
+        setError(body.error || "Could not change the plan.");
+        return;
+      }
+      setToast("Plan updated.");
+      await reloadBilling();
+    });
+  }
+
   function manageBilling() {
     startTransition(async () => {
       setError(null);
@@ -218,7 +253,8 @@ export function BillingTab() {
           14-day trial, no card required. Each plan includes 1 user. Extra users are $
           {extraUsd}
           {interval === "annual" ? "/yr" : "/mo"} and use the extra-user price that
-          matches the plan interval.
+          matches the plan interval. Change the plan here. Manage billing opens the
+          Stripe portal for canceling, cards, and invoices.
         </p>
         <div className="integration-actions" style={{ display: "flex", gap: 8, marginBottom: 12 }}>
           <button
@@ -263,7 +299,7 @@ export function BillingTab() {
                     className="btn btn-primary"
                     disabled={pending || current || !priceConfigured}
                     onClick={() =>
-                      hasStripeSubscription ? manageBilling() : subscribe(plan.id)
+                      hasStripeSubscription ? changePlan(plan.id) : subscribe(plan.id)
                     }
                   >
                     {current
