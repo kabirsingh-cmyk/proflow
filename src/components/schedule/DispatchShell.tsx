@@ -52,6 +52,7 @@ import {
   type Crew,
   type TeamMember,
 } from "@/lib/team";
+import { techColorVar } from "@/lib/tech-color";
 import {
   getWorkspaceState,
   subscribeWorkspace,
@@ -104,6 +105,20 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
   );
   const memberById = useMemo(
     () => new Map(team.members.map((m) => [m.id, m])),
+    [team.members],
+  );
+  const crewTechIds = useMemo(
+    () =>
+      team.crews
+        .map((crew) => crew.id)
+        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    [team.crews],
+  );
+  const memberTechIds = useMemo(
+    () =>
+      team.members
+        .map((member) => member.id)
+        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
     [team.members],
   );
 
@@ -337,6 +352,8 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
             customerById={customerById}
             crewById={crewById}
             memberById={memberById}
+            crewTechIds={crewTechIds}
+            memberTechIds={memberTechIds}
             onToggle={toggle}
             onSelectLane={() => selectLane(lane)}
             onAssignJob={(job) => openAssignFor([job.id])}
@@ -415,6 +432,8 @@ function DispatchLaneColumn({
   customerById,
   crewById,
   memberById,
+  crewTechIds,
+  memberTechIds,
   onToggle,
   onSelectLane,
   onAssignJob,
@@ -434,6 +453,8 @@ function DispatchLaneColumn({
   customerById: Map<string, Customer>;
   crewById: Map<string, Crew>;
   memberById: Map<string, TeamMember>;
+  crewTechIds: readonly string[];
+  memberTechIds: readonly string[];
   onToggle: (jobId: string) => void;
   onSelectLane: () => void;
   onAssignJob: (job: Job) => void;
@@ -464,12 +485,12 @@ function DispatchLaneColumn({
   if (lane.kind === "crew") {
     title = lane.crew.name;
     kicker = "Crew";
-    accent = lane.crew.color;
+    accent = techColorVar(lane.crew.id, crewTechIds);
     hours = `${lane.crew.workStart}–${lane.crew.workEnd}`;
   } else if (lane.kind === "solo") {
     title = memberDisplayName(lane.member);
     kicker = "Solo tech";
-    accent = "#7a4a00";
+    accent = techColorVar(lane.member.id, memberTechIds);
     hours = lane.member.title || "Individual";
     avatar = memberInitials(lane.member);
   }
@@ -601,6 +622,7 @@ function DispatchLaneColumn({
                     job={job}
                     compact
                     stopIndex={index + 1}
+                    techIds={crewTechIds}
                     customer={
                       job.customerId
                         ? customerById.get(job.customerId)

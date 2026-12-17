@@ -19,6 +19,7 @@ import {
 } from "@/lib/schedule";
 import { canRescheduleVisit } from "@/lib/week-grid-dnd";
 import type { Crew } from "@/lib/team";
+import { techColorVar } from "@/lib/tech-color";
 
 const VISIBLE_CHIPS = 4;
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
@@ -45,6 +46,10 @@ export function MonthCalendar({
   const month = useMemo(() => monthMatrix(focusDate), [focusDate]);
   const monthPrefix = focusDate.slice(0, 7);
   const today = todayIsoDate();
+  const membershipIds = useMemo(
+    () => [...crewById.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    [crewById],
+  );
   const inMonthJobs = useMemo(
     () => jobs.filter((job) => job.date.startsWith(monthPrefix)),
     [jobs, monthPrefix],
@@ -220,9 +225,10 @@ export function MonthCalendar({
                       onDragEnd={onDragEnd}
                       className={`month-bar${isGhostStatus(job.status) ? " is-ghost" : ""}${job.status === "done" ? " is-done" : ""}${overdue ? " is-overdue" : ""}${isAnytimeJob(job) ? " is-anytime" : ""}${draggingId === job.id ? " is-dragging" : ""}${draggable ? " is-draggable" : ""}`}
                       style={{
-                        ["--month-bar-color" as string]:
-                          crew?.color ||
-                          (job.kind === "assessment" ? "#a67c52" : "#7a8f86"),
+                        ["--month-bar-color" as string]: techColorVar(
+                          crew?.id,
+                          membershipIds,
+                        ),
                       }}
                       title={`${labelFor(job)} · ${STATUS_LABELS[job.status]}`}
                       onClick={(event) => {
@@ -312,7 +318,10 @@ export function MonthCalendar({
                       href={`/schedule/${job.id}`}
                       className={`month-day-sheet-row${isGhostStatus(job.status) ? " is-ghost" : ""}${job.status === "done" ? " is-done" : ""}`}
                       style={{
-                        borderLeftColor: crew?.color || "#7a8f86",
+                        borderLeftColor: techColorVar(
+                          crew?.id,
+                          membershipIds,
+                        ),
                       }}
                     >
                       <span className="month-day-sheet-time">

@@ -212,6 +212,8 @@ export const CREW_COLORS = [
   "#3d6b2f",
 ] as const;
 
+export { techColorVar } from "./tech-color";
+
 export const PERMISSION_GROUP_LABELS: Record<PermissionGroup, string> = {
   jobs: "Jobs & scheduling",
   sales: "Sales pipeline",
