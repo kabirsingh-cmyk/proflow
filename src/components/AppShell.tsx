@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { AccessDenied } from "@/components/auth/AccessDenied";
 import { glyphForNavItem, NavGlyph } from "@/components/nav/NavGlyph";
+import { PastDueBanner } from "@/components/billing/PastDueBanner";
 import { SupportEnterBanner } from "@/components/support/SupportEnterBanner";
 import { DispatchModal } from "@/components/schedule/DispatchModal";
 import { IntentChooser } from "@/components/schedule/IntentChooser";
@@ -120,6 +121,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const isPortalRoute = pathname.startsWith("/portal");
   const isGodRoute = pathname.startsWith("/god");
   const supportHint = searchParams.get("support");
+  const [pastDue, setPastDue] = useState(false);
   const roleEarly = workspace.membershipRole;
   const showExceptionNav = can(roleEarly, "nav.insights");
   const pendingExceptions = showExceptionNav
@@ -137,6 +139,27 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     if (!showExceptionNav) return;
     void ensureBackofficeHydrated();
   }, [showExceptionNav, workspace.orgId]);
+
+  useEffect(() => {
+    if (!workspace.orgId || isAuthRoute || isPortalRoute || isGodRoute) {
+      const clear = window.setTimeout(() => setPastDue(false), 0);
+      return () => window.clearTimeout(clear);
+    }
+    let cancelled = false;
+    void fetch("/api/billing/access", {
+      headers: { "x-jobsflow-org-id": workspace.orgId },
+    })
+      .then(async (response) => {
+        const body = (await response.json()) as { pastDue?: boolean };
+        if (!cancelled) setPastDue(Boolean(response.ok && body.pastDue));
+      })
+      .catch(() => {
+        if (!cancelled) setPastDue(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [workspace.orgId, isAuthRoute, isPortalRoute, isGodRoute, pathname]);
 
   useEffect(() => {
     // Seed parts-loop demo job/quote once workspace is interactive.
@@ -716,6 +739,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           orgName={workspace.orgName}
           orgSlug={workspace.orgSlug}
         />
+      ) : null}
+      {pastDue && !isAuthRoute && !isPortalRoute && !isGodRoute ? (
+        <PastDueBanner />
       ) : null}
 
       <aside className="sidebar sidebar-desktop">{sidebar}</aside>

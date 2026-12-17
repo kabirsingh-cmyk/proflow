@@ -1,5 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import {
+  isBillingGateExempt,
+  userHasBillingAccess,
+} from "@/lib/billing/gate";
 import { getSupabaseAnonKey, getSupabaseUrl } from "@/lib/supabase/env";
 
 const PUBLIC_PREFIXES = [
@@ -80,6 +84,8 @@ export async function updateSession(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
   const user = data?.claims;
   const pathname = request.nextUrl.pathname;
+  const userId =
+    typeof user?.sub === "string" && user.sub.trim() ? user.sub.trim() : null;
 
   function copySessionCookies(to: NextResponse) {
     supabaseResponse.cookies.getAll().forEach((cookie) => {
@@ -145,6 +151,30 @@ export async function updateSession(request: NextRequest) {
     const redirectUrl = new URL(target, request.nextUrl.origin);
     redirectUrl.hash = "";
     return copySessionCookies(NextResponse.redirect(redirectUrl));
+  }
+
+  // Server decides access from stored subscription status, not from the client.
+  if (userId && !isBillingGateExempt(pathname) && !isPublicPath(pathname)) {
+    const allowed = await userHasBillingAccess(supabase, userId);
+    if (!allowed) {
+      if (pathname.startsWith("/api/")) {
+        return copySessionCookies(
+          NextResponse.json(
+            {
+              ok: false,
+              code: "subscription_required",
+              error: "This workspace subscription is not active.",
+            },
+            { status: 402 },
+          ),
+        );
+      }
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = "/profile";
+      redirectUrl.search = "billing=required";
+      redirectUrl.hash = "billing";
+      return copySessionCookies(NextResponse.redirect(redirectUrl));
+    }
   }
 
   return supabaseResponse;
