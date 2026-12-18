@@ -555,6 +555,24 @@ select {
   gap: 0.2rem;
 }
 
+.sidebar-settings-toggle .sidebar-settings-chevron {
+  width: 14px;
+  height: 14px;
+  margin-left: auto;
+  flex-shrink: 0;
+  transition: transform 160ms ease;
+}
+
+.sidebar-settings-toggle[aria-expanded="true"] .sidebar-settings-chevron {
+  transform: rotate(90deg);
+}
+
+.sidebar-settings-menu {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.05rem 0 0.1rem 0.45rem;
+}
+
 .nav-signout {
   border: 1px solid var(--line);
   background: var(--sidebar-bg);
@@ -812,6 +830,7 @@ select {
   .app-shell.sidebar-unpinned .sidebar-desktop .nav-item-label,
   .app-shell.sidebar-unpinned .sidebar-desktop .nav-more-label,
   .app-shell.sidebar-unpinned .sidebar-desktop .nav-more-chevron,
+  .app-shell.sidebar-unpinned .sidebar-desktop .sidebar-settings-chevron,
   .app-shell.sidebar-unpinned .sidebar-desktop .sidebar-note,
   .app-shell.sidebar-unpinned .sidebar-desktop .sidebar-role,
   .app-shell.sidebar-unpinned .sidebar-desktop .sidebar-role-switch {
@@ -866,6 +885,10 @@ select {
   .app-shell.sidebar-unpinned
     .sidebar-desktop:focus-within:not(:has(.sidebar-pin:focus))
     .nav-more-chevron,
+  .app-shell.sidebar-unpinned .sidebar-desktop:hover .sidebar-settings-chevron,
+  .app-shell.sidebar-unpinned
+    .sidebar-desktop:focus-within:not(:has(.sidebar-pin:focus))
+    .sidebar-settings-chevron,
   .app-shell.sidebar-unpinned .sidebar-desktop:hover .sidebar-note,
   .app-shell.sidebar-unpinned
     .sidebar-desktop:focus-within:not(:has(.sidebar-pin:focus))

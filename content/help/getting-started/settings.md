@@ -346,7 +346,7 @@ At the foot of the page, just above **Delete Business**, the **Export your recor
 
 ## My Profile
 
-Your **Business Profile** settings cover the whole company. Your own personal details live on a separate page: open the navigation drawer and tap **My Profile** in the footer at the bottom.
+Your **Business Profile** settings cover the whole company. Your own personal details live on a separate page: open the navigation drawer, tap **Settings** at the bottom, then tap **Profile**.
 
 > [!NOTE]
 >
