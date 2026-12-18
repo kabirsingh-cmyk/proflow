@@ -290,7 +290,11 @@ async function sendInvoice(input: {
           ? "Resend key is set but RESEND_FROM_EMAIL is missing"
           : result.reason === "proflow_messages_off"
             ? "Turn on customer messages in Business settings to send"
-            : result.reason || "Could not send invoice email",
+            : result.reason === "messaging_not_approved" ||
+                result.reason ===
+                  "Customer messages are turned off until your account is approved — contact support."
+              ? "Customer messages are turned off until your account is approved — contact support."
+              : result.reason || "Could not send invoice email",
       invoice: null,
     };
   }

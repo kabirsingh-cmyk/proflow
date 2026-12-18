@@ -39,6 +39,7 @@ import {
   customerContactAllowsEmail,
   type TrustedEmailRequest,
 } from "@/lib/notify/email-notify-request";
+import { readOfficeInviteToken } from "@/lib/notify/email-invite-token";
 import { intuitEmailPayUrl } from "@/lib/notify/email-pay-url";
 import type { NotifyMessage } from "@/lib/notify/types";
 
@@ -536,7 +537,7 @@ async function loadOpenInvite(
 > {
   let query = sb
     .from("organization_invites")
-    .select("id, email, full_name, token, team_member_id, expires_at, accepted_at, revoked_at")
+    .select("id, email, full_name, team_member_id, expires_at, accepted_at, revoked_at")
     .eq("organization_id", orgId)
     .is("accepted_at", null)
     .is("revoked_at", null)
@@ -558,10 +559,24 @@ async function loadOpenInvite(
   const row = Array.isArray(data) ? (data[0] as Row | undefined) : undefined;
   if (!row) return { error: "No open invite for this teammate", status: 404 };
   const email = String(row.email ?? "").trim();
-  const token = String(row.token ?? "").trim();
-  if (!email || !looksLikeEmail(email) || !token) {
+  if (!email || !looksLikeEmail(email)) {
     return { error: "Invite is missing an email or token", status: 400 };
   }
+  const tokenRead = await readOfficeInviteToken(
+    sb,
+    input.inviteId
+      ? { inviteId: input.inviteId }
+      : {
+          memberId:
+            input.memberId ||
+            (typeof row.team_member_id === "string" ? row.team_member_id : undefined),
+          email,
+        },
+  );
+  if ("error" in tokenRead) {
+    return { error: tokenRead.error, status: 400 };
+  }
+  const token = tokenRead.token;
   return {
     id: String(row.id),
     email,
@@ -608,7 +623,7 @@ async function resolveTeamInvite(
   if (uuid) {
     const { data: inviteRow, error } = await sb
       .from("organization_invites")
-      .select("id, organization_id, email, full_name, token, team_member_id, expires_at, accepted_at, revoked_at")
+      .select("id, organization_id, email, full_name, team_member_id, expires_at, accepted_at, revoked_at")
       .eq("id", request.entityId)
       .maybeSingle();
     if (error) return { error: error.message, status: 500 };

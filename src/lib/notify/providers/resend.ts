@@ -96,7 +96,11 @@ export const resendNotifyProvider: NotifyProvider = {
           ok: Boolean(data.ok),
           provider: data.provider ?? "resend",
           skipped: data.skipped,
-          reason: data.reason ?? data.error,
+          reason:
+            data.reason === "messaging_not_approved"
+              ? data.error ||
+                "Customer messages are turned off until your account is approved — contact support."
+              : (data.reason ?? data.error),
           externalId: data.externalId,
         };
       } catch (error) {

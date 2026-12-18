@@ -1,4 +1,10 @@
 import { NextResponse } from "next/server";
+import {
+  emailKindRequiresMessagingApproval,
+  MESSAGING_NOT_APPROVED,
+  MESSAGING_NOT_APPROVED_MESSAGE,
+  orgCanSendCustomerMessages,
+} from "@/lib/notify/customer-message-approval";
 import { parseAndRenderNotifyEmail } from "@/lib/notify/email-fields";
 import {
   holdEmailSend,
@@ -254,6 +260,7 @@ export async function POST(request: Request) {
   let organizationId: string | null = null;
   let shopDisplayName: string | null = null;
   let orgRoles = auth.roles;
+  let enRouteVariant: string | undefined;
 
   if (auth.sb && auth.userId) {
     const trusted = parseTrustedEmailRequest(body);
@@ -283,6 +290,7 @@ export async function POST(request: Request) {
     parsed = resolved.message;
     organizationId = resolved.organizationId;
     shopDisplayName = resolved.shopDisplayName;
+    enRouteVariant = trusted.variant;
     orgRoles = await rolesForOrg(auth.sb, auth.userId, organizationId);
     if (orgRoles.length === 0) {
       return NextResponse.json(
@@ -326,12 +334,43 @@ export async function POST(request: Request) {
     );
   }
 
+  if (
+    auth.sb &&
+    organizationId &&
+    emailKindRequiresMessagingApproval(parsed.kind)
+  ) {
+    const approval = await orgCanSendCustomerMessages(auth.sb, organizationId);
+    if ("error" in approval) {
+      return NextResponse.json(
+        {
+          ok: false,
+          provider: "resend",
+          reason: "guard_error",
+          error: approval.error,
+        },
+        { status: 500 },
+      );
+    }
+    if (!approval.allowed) {
+      return NextResponse.json(
+        {
+          ok: false,
+          provider: "resend",
+          reason: MESSAGING_NOT_APPROVED,
+          error: MESSAGING_NOT_APPROVED_MESSAGE,
+        },
+        { status: 403 },
+      );
+    }
+  }
+
   let hold: EmailSendHold | null = null;
   if (auth.sb && organizationId) {
     const held = await holdEmailSend(auth.sb, {
       orgId: organizationId,
       kind: parsed.kind,
       entityId: parsed.entityId,
+      variant: enRouteVariant,
     });
     if (!held.ok) {
       if (held.reason === "already_sent") {

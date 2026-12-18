@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
+  emailClaimVariant,
+  emailKindUsesDailyClaim,
   emailSendDay,
   holdEmailSend,
   releaseEmailSendHold,
@@ -68,7 +70,58 @@ describe("email send hold", () => {
       p_org: "org-a",
       p_kind: "visit_reminder",
       p_entity_id: "job-1",
+      p_variant: "",
     });
+  });
+
+  it("claims a late en route update separately from the earlier on-my-way email", async () => {
+    const { client, calls } = fakeClient({
+      claim_email_send: () => "claim-late",
+      consume_org_email_rate_limit: () => ({
+        allowed: true,
+        event_id: "rate-late",
+        retry_after_sec: 0,
+      }),
+    });
+    const held = await holdEmailSend(client, {
+      orgId: "org-a",
+      kind: "en_route",
+      entityId: "job-1",
+      variant: "late_update",
+    });
+    assert.equal(held.ok, true);
+    assert.equal(calls[0]?.args?.p_variant, "late_update");
+    assert.equal(emailClaimVariant("en_route", "standard"), "standard");
+  });
+
+  it("keeps the hourly cap and skips the day claim for manual office sends", async () => {
+    assert.equal(emailKindUsesDailyClaim("quote_sent"), false);
+    assert.equal(emailKindUsesDailyClaim("invoice_sent"), false);
+    assert.equal(emailKindUsesDailyClaim("portal_invite"), false);
+    assert.equal(emailKindUsesDailyClaim("team_invite"), false);
+    assert.equal(emailKindUsesDailyClaim("invoice_followup"), false);
+    const { client, calls } = fakeClient({
+      claim_email_send: () => {
+        throw new Error("manual sends should not claim the day");
+      },
+      consume_org_email_rate_limit: () => ({
+        allowed: true,
+        event_id: "rate-quote",
+        retry_after_sec: 0,
+      }),
+    });
+    const held = await holdEmailSend(client, {
+      orgId: "org-a",
+      kind: "quote_sent",
+      entityId: "quo-1",
+    });
+    assert.equal(held.ok, true);
+    if (!held.ok) return;
+    assert.equal(held.hold.claimId, null);
+    assert.deepEqual(
+      calls.map((call) => call.fn),
+      ["consume_org_email_rate_limit"],
+    );
   });
 
   it("skips when the unique claim is already taken", async () => {
@@ -104,8 +157,8 @@ describe("email send hold", () => {
     });
     const held = await holdEmailSend(client, {
       orgId: "org-a",
-      kind: "quote_sent",
-      entityId: "quo-1",
+      kind: "invoice_due",
+      entityId: "inv-2",
     });
     assert.equal(held.ok, false);
     if (held.ok) return;
@@ -164,5 +217,22 @@ describe("email send guard migration", () => {
     assert.match(sql, /pg_advisory_xact_lock\(872315,/);
     assert.match(sql, /recent_count >= 60/);
     assert.doesNotMatch(sql, /sms_send_claims|sms_rate_events|organization_invites/);
+  });
+
+  it("adds the en route variant to the day claim and limits it to automatic mail", () => {
+    const variantSql = readFileSync(
+      new URL(
+        "../../../supabase/migrations/20270104040000_email_send_claim_variant.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    assert.match(
+      variantSql,
+      /unique \(organization_id, kind, entity_id, variant, day\)/,
+    );
+    assert.match(variantSql, /kind in \('visit_reminder', 'en_route', 'invoice_due'\)/);
+    assert.match(variantSql, /late_update/);
+    assert.doesNotMatch(variantSql, /organization_messaging_approvals/);
   });
 });

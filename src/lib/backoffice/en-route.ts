@@ -342,7 +342,12 @@ export async function confirmEnRouteNotifyProposal(
       );
       return {
         ok: false,
-        reason: result.reason || "Could not send ETA update email",
+        reason:
+          result.reason === "messaging_not_approved" ||
+          result.reason ===
+            "Customer messages are turned off until your account is approved — contact support."
+            ? "Customer messages are turned off until your account is approved — contact support."
+            : result.reason || "Could not send ETA update email",
       };
     }
 
