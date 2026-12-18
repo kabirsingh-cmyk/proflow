@@ -244,6 +244,9 @@ function sendFailureReason(result: EmitNotifyResult): string {
   switch (result.reason) {
     case "proflow_messages_off":
       return "Customer messages are off — turn them on in Business settings to send";
+    case "messaging_not_approved":
+    case "Customer messages are turned off until your account is approved — contact support.":
+      return "Customer messages are turned off until your account is approved — contact support.";
     case "missing_from_email":
       return "Resend key is set but RESEND_FROM_EMAIL is missing";
     case "missing_recipient":

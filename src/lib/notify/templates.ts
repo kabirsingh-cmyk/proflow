@@ -16,6 +16,7 @@ import {
   quoteTotalCents,
   type Quote,
 } from "@/lib/quotes";
+import { intuitEmailPayUrl } from "@/lib/notify/email-pay-url";
 import { getSettingsSnapshot } from "@/lib/settings";
 import type { Job } from "@/lib/schedule";
 
@@ -184,7 +185,7 @@ export function renderInvoiceSent(
   const due = formatInvoiceDate(invoice.dueDate);
   const portalUrl = opts?.portalUrl?.trim();
   // QuickBooks' own pay page (card/ACH as the shop set it up in QuickBooks).
-  const payUrl = opts?.payUrl?.trim();
+  const payUrl = intuitEmailPayUrl(opts?.payUrl);
   return {
     subject: `Invoice ${number} from ${who}`,
     body: [

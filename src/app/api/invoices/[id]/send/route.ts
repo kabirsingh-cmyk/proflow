@@ -11,6 +11,7 @@ import {
 import { mockNotifyProvider } from "@/lib/notify/providers/mock";
 import { pushInvoiceToQuickBooks, type QuickBooksPushResult } from "@/lib/quickbooks/push";
 import { renderInvoiceSentSms } from "@/lib/notify/sms-fields";
+import { intuitEmailPayUrl } from "@/lib/notify/email-pay-url";
 import { renderInvoiceSent } from "@/lib/notify/templates";
 import { isOfficeOrAbove, parseMembershipRole } from "@/lib/permissions";
 import { isResendKeyPresent } from "@/lib/resend/env";
@@ -263,7 +264,7 @@ export async function POST(
       invoice: null,
     };
   }
-  const payUrl = pushed?.invoice?.qboInvoiceLink ?? null;
+  const payUrl = intuitEmailPayUrl(pushed?.invoice?.qboInvoiceLink) ?? null;
   const quickbooks =
     pushed && pushed.outcome !== "skipped"
       ? {

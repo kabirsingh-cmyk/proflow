@@ -1,9 +1,11 @@
 /**
- * Allowlisted structured fields for POST /api/notify/email.
+ * Allowlisted structured fields for email templates.
+ * Live POST /api/notify/email builds these from the loaded record.
  * Free-form subject/body are rejected — the server renders fixed templates.
  */
 
 import { formatInvoiceDate } from "@/lib/invoices";
+import { intuitEmailPayUrl } from "@/lib/notify/email-pay-url";
 import type { NotifyEventKind } from "@/lib/notify/types";
 
 /** Prefer US display dates; leave already-formatted strings alone. */
@@ -418,7 +420,7 @@ function renderInvoiceSentEmail(fields: InvoiceSentFields): RenderedEmail {
   const number = fields.invoiceNumber;
   const due = displayDueDate(fields.dueDate);
   const portalUrl = fields.portalUrl?.trim();
-  const payUrl = fields.payUrl?.trim();
+  const payUrl = intuitEmailPayUrl(fields.payUrl);
   const memo = fields.memo?.trim();
   return {
     subject: `Invoice ${number} from ${who}`,
@@ -734,8 +736,9 @@ function parseInvoiceSent(raw: Record<string, unknown>): InvoiceSentFields | { e
   if (isError(base)) return base;
   const portalUrl = asOptionalUrl(raw.portalUrl, "portalUrl");
   if (isError(portalUrl)) return portalUrl;
-  const payUrl = asOptionalUrl(raw.payUrl, "payUrl");
-  if (isError(payUrl)) return payUrl;
+  const payUrl = intuitEmailPayUrl(
+    typeof raw.payUrl === "string" ? raw.payUrl : undefined,
+  );
   const memo = asOptionalString(raw.memo, MAX.memo);
   if (raw.memo !== undefined && raw.memo !== null && raw.memo !== "" && !memo) {
     return { error: "Invalid memo" };

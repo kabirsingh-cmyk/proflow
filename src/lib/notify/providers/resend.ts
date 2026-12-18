@@ -8,6 +8,7 @@ import {
 } from "@/lib/resend/env";
 import { sendResendEmail } from "@/lib/resend/send";
 import { resolveShopDisplayName } from "@/lib/resend/shop-name";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 
 export { isResendConfigured, isResendKeyPresent, getResendConfigStatus };
 
@@ -25,32 +26,61 @@ export const resendNotifyProvider: NotifyProvider = {
   },
 
   async send(message: NotifyMessage): Promise<NotifySendResult> {
-    const fromDisplayName = resolveShopDisplayName(message);
-
     if (typeof window !== "undefined") {
-      if (!message.fields || typeof message.fields !== "object") {
+      if (!message.entityId?.trim()) {
         return {
           ok: false,
           provider: "resend",
-          reason: "missing_template_fields",
+          reason: "missing_entity",
         };
       }
       try {
+        const fields =
+          message.fields && typeof message.fields === "object"
+            ? message.fields
+            : {};
+        const followup =
+          message.kind === "invoice_followup" || message.kind === "quote_followup";
+        const trustedBody = {
+          kind: message.kind,
+          channel: message.channel,
+          entityId: message.entityId,
+          dedupeKey: message.dedupeKey,
+          // Recipient and template copy are loaded on the server.
+          // Follow-up chase copy is the only client text the route accepts.
+          ...(followup &&
+          typeof fields.customSubject === "string" &&
+          typeof fields.customBody === "string"
+            ? {
+                customSubject: fields.customSubject,
+                customBody: fields.customBody,
+              }
+            : {}),
+          ...(message.kind === "en_route" && fields.variant === "late_update"
+            ? { variant: "late_update" }
+            : {}),
+          ...(message.kind === "timesheet_nudge"
+            ? {
+                periodStart: fields.periodStart,
+                periodEnd: fields.periodEnd,
+              }
+            : {}),
+        };
         const response = await fetch("/api/notify/email", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            kind: message.kind,
-            channel: message.channel,
-            to: message.to,
-            // subject/body intentionally omitted — server renders from fields
-            fields: message.fields,
-            entityId: message.entityId,
-            customerId: message.customerId,
-            dedupeKey: message.dedupeKey,
-            meta: message.meta,
-            fromDisplayName,
-          }),
+          body: JSON.stringify(
+            isSupabaseConfigured()
+              ? trustedBody
+              : {
+                  ...trustedBody,
+                  to: message.to,
+                  fields: message.fields,
+                  customerId: message.customerId,
+                  meta: message.meta,
+                  fromDisplayName: resolveShopDisplayName(message),
+                },
+          ),
         });
         const data = (await response.json()) as NotifySendResult & {
           error?: string;
@@ -66,7 +96,11 @@ export const resendNotifyProvider: NotifyProvider = {
           ok: Boolean(data.ok),
           provider: data.provider ?? "resend",
           skipped: data.skipped,
-          reason: data.reason ?? data.error,
+          reason:
+            data.reason === "messaging_not_approved"
+              ? data.error ||
+                "Customer messages are turned off until your account is approved — contact support."
+              : (data.reason ?? data.error),
           externalId: data.externalId,
         };
       } catch (error) {
@@ -84,6 +118,8 @@ export const resendNotifyProvider: NotifyProvider = {
         reason: "provider_not_configured",
       };
     }
+
+    const fromDisplayName = resolveShopDisplayName(message);
 
     const replyTo = await replyToForNotify({
       kind: message.kind,

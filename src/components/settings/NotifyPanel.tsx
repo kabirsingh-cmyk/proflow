@@ -31,6 +31,7 @@ function formatWhen(iso: string): string {
 
 function entryStatus(entry: NotifySentEntry): string {
   if (entry.skipped) return entry.reason || "skipped";
+  if (!entry.ok && entry.reason) return entry.reason;
   return entry.ok ? "sent" : "failed";
 }
 
@@ -55,10 +56,16 @@ export function NotifyPanel({
     startTransition(async () => {
       const summary =
         kind === "visit" ? await scanVisitReminders() : await scanInvoiceDue();
+      const blocked = summary.results.find(
+        (result) =>
+          result.reason ===
+          "Customer messages are turned off until your account is approved — contact support.",
+      );
       flash(
-        kind === "visit"
-          ? `Visit reminders: ${summary.sent} sent · ${summary.skipped} skipped · ${summary.scanned} scanned`
-          : `Invoice due: ${summary.sent} sent · ${summary.skipped} skipped · ${summary.scanned} scanned`,
+        blocked?.reason ||
+          (kind === "visit"
+            ? `Visit reminders: ${summary.sent} sent · ${summary.skipped} skipped · ${summary.scanned} scanned`
+            : `Invoice due: ${summary.sent} sent · ${summary.skipped} skipped · ${summary.scanned} scanned`),
       );
     });
   }

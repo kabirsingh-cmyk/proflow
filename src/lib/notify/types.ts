@@ -35,8 +35,8 @@ export type NotifyMessage = {
   subject: string;
   body: string;
   /**
-   * Structured allowlisted slots for email. Required when the browser posts
-   * to `/api/notify/email` (server re-renders; free-form subject/body rejected).
+   * Structured slots used to render the local notify log. The live email
+   * route loads recipient and template fields from the entity id.
    */
   fields?: Record<string, unknown>;
   /** Job id or invoice id. */
