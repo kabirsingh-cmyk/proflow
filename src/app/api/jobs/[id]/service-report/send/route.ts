@@ -2,9 +2,12 @@ import { NextResponse } from "next/server";
 import { displayName, type Customer } from "@/lib/customers";
 import { mockNotifyProvider } from "@/lib/notify/providers/mock";
 import { renderServiceReportEmail } from "@/lib/notify/email-fields";
+import { renderServiceReportSms } from "@/lib/notify/sms-fields";
 import { parseMembershipRole } from "@/lib/permissions";
 import { isResendKeyPresent } from "@/lib/resend/env";
 import { sendResendEmail } from "@/lib/resend/send";
+import { isTwilioConfigured } from "@/lib/twilio/env";
+import { sendTwilioSms, twilioFailureMessage } from "@/lib/twilio/send";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
@@ -23,7 +26,8 @@ export type ServiceReportSendResponse = {
   reason?: string;
   /** What went out, for the browser's notify log. */
   sent?: {
-    provider: "resend" | "mock";
+    provider: "resend" | "mock" | "twilio";
+    channel?: "email" | "sms";
     externalId?: string;
     to: string;
     subject: string;
@@ -155,7 +159,7 @@ export async function POST(
     String((orgRow as Row | null)?.name ?? "").trim() ||
     "your service team";
 
-  if (channel === "email" && !settings.proflowSendsCustomerMessages) {
+  if (!settings.proflowSendsCustomerMessages) {
     return reply(409, {
       ok: false,
       reason: "proflow_messages_off",
@@ -186,28 +190,61 @@ export async function POST(
       reason: "missing_recipient",
       message:
         channel === "sms"
-          ? "Add a phone on the customer before SMS stub"
+          ? "Add a phone on the customer before sending"
           : "Add an email on the customer before sending",
     });
   }
 
+  const afterPhotoCount = (job.afterPhotos || []).length;
+
   if (channel === "sms") {
+    const portalUrl = portalJobUrl(new URL(request.url).origin, job.id);
+    const rendered = renderServiceReportSms({
+      customerFirstName: customer?.firstName?.trim() || undefined,
+      businessName: shop,
+      service: (job.service || job.title || "your visit").trim(),
+      reportNotes,
+      date: job.date?.trim() || undefined,
+      portalUrl,
+    });
+    if (!isTwilioConfigured()) {
+      return reply(503, {
+        ok: false,
+        deferred: true,
+        reason: "provider_not_configured",
+        message: "Twilio is not configured — cannot send text",
+      });
+    }
+    const result = await sendTwilioSms({ to, body: rendered.body });
+    if (!result.ok) {
+      return reply(
+        result.reason === "missing_from_number" ||
+          result.reason === "provider_not_configured"
+          ? 503
+          : 502,
+        {
+          ok: false,
+          reason: result.reason || "provider_error",
+          message: twilioFailureMessage(result.reason, result.error),
+        },
+      );
+    }
     return reply(200, {
       ok: true,
-      deferred: true,
-      message: `SMS stub → ${to} (Twilio parked)`,
+      deferred: false,
+      message: `Service report texted via Twilio → ${to}`,
       sent: {
-        provider: "mock",
+        provider: "twilio",
+        channel: "sms",
+        externalId: result.id,
         to,
-        subject: "",
-        body: "",
+        subject: rendered.subject,
+        body: rendered.body,
         customerId: job.customerId || null,
-        afterPhotoCount: (job.afterPhotos || []).length,
+        afterPhotoCount,
       },
     });
   }
-
-  const afterPhotoCount = (job.afterPhotos || []).length;
   const portalUrl = portalJobUrl(new URL(request.url).origin, job.id);
   const rendered = renderServiceReportEmail({
     customerFirstName: customer?.firstName?.trim() || undefined,

@@ -2826,7 +2826,7 @@ export function markEnRoute(jobId: string): ScheduleState {
       }),
     );
   }
-  // Fire-and-forget customer on-my-way via notify bus (mock/console until Resend/Twilio).
+  // Fire-and-forget customer on-my-way via notify bus (Resend email or Twilio SMS).
   void import("@/lib/notify")
     .then(({ notifyEnRoute }) => notifyEnRoute(jobId))
     .catch(() => undefined);

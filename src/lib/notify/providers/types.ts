@@ -6,7 +6,7 @@ import type {
 
 export type NotifyProvider = {
   id: NotifyProviderId;
-  /** True when live credentials are present (stubs stay false). */
+  /** True when live credentials are present. */
   configured: boolean;
   send(message: NotifyMessage): Promise<NotifySendResult>;
 };

@@ -1,8 +1,10 @@
-/** Office quote send — live Resend email; SMS stays stub until Twilio. */
+/** Office quote send — live Resend email; live Twilio SMS. */
 
 import { displayName, type Customer } from "@/lib/customers";
 import { emitNotify } from "@/lib/notify/bus";
+import { renderQuoteSentSms } from "@/lib/notify/sms-fields";
 import { renderQuoteSent } from "@/lib/notify/templates";
+import { twilioFailureMessage } from "@/lib/twilio/send";
 import { portalDeepLink } from "@/lib/portal-invite";
 import {
   formatQuoteNumber,
@@ -41,7 +43,7 @@ const sendsInFlight = new Set<string>();
 /**
  * Send quote to the customer.
  * - email → live Resend via notify bus (mock when key absent)
- * - sms → stub only (Twilio parked); still marks quote sent locally
+ * - sms → live Twilio via notify bus; unconfigured Twilio is a failure
  */
 export async function deliverQuoteSend(
   input: Parameters<typeof sendQuote>[0],
@@ -85,16 +87,72 @@ async function sendQuote(input: {
       return {
         ok: false,
         deferred: false,
-        message: "Add a phone on the customer before SMS stub",
+        message: "Add a phone on the customer before sending",
         quote: null,
       };
     }
-    const next = markQuoteSent(quote, "sms", { live: false, to: phone });
+    const shop = businessName();
+    const portalUrl = portalUrlForSend();
+    const rendered = renderQuoteSentSms({
+      customerFirstName: customer?.firstName?.trim() || undefined,
+      businessName: shop,
+      quoteNumber: formatQuoteNumber(quote.number),
+      title: quote.title.trim() || "your project",
+      totalCents: quoteTotalCents(quote, "required"),
+      totalIsFrom: quoteHasTiers(quote),
+      portalUrl: portalUrl || undefined,
+    });
+    const result = await emitNotify({
+      kind: "quote_sent",
+      channel: "sms",
+      to: phone,
+      subject: rendered.subject,
+      body: rendered.body,
+      fields: {
+        customerFirstName: customer?.firstName?.trim() || undefined,
+        businessName: shop,
+        quoteNumber: formatQuoteNumber(quote.number),
+        title: quote.title.trim() || "your project",
+        totalCents: quoteTotalCents(quote, "required"),
+        totalIsFrom: quoteHasTiers(quote),
+        depositCents: quote.depositCents > 0 ? quote.depositCents : undefined,
+        hasOptionals: quoteOptionalServices(quote).length > 0,
+        customerMessage: quote.customerMessage?.trim() || undefined,
+        validUntil: quote.validUntil || undefined,
+        portalUrl: portalUrl || undefined,
+      },
+      entityId: quote.id,
+      customerId: quote.customerId || null,
+      dedupeKey: `quote_sent:${quote.id}:${Date.now().toString(36)}`,
+      force: true,
+      meta: {
+        quoteNumber: formatQuoteNumber(quote.number),
+        portalUrl: portalUrl || undefined,
+        businessName: shop,
+        shopDisplayName: shop,
+        customerName: customer ? displayName(customer) : undefined,
+      },
+    });
+    if (!result.ok) {
+      return {
+        ok: false,
+        deferred: Boolean(
+          result.skipped &&
+            (result.reason === "provider_not_configured" ||
+              result.reason === "missing_from_number"),
+        ),
+        message: twilioFailureMessage(
+          typeof result.reason === "string" ? result.reason : undefined,
+        ),
+        quote: null,
+      };
+    }
+    const next = markQuoteSent(quote, "sms", { live: true, to: phone });
     upsertQuote(next);
     return {
       ok: true,
-      deferred: true,
-      message: `SMS stub → ${phone} (Twilio parked)`,
+      deferred: false,
+      message: `Quote texted via Twilio → ${phone}`,
       quote: next,
     };
   }

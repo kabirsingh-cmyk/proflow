@@ -1,4 +1,4 @@
-/** Office invoice send — live Resend email; SMS stays stub until Twilio. */
+/** Office invoice send — live Resend email; live Twilio SMS. */
 
 import { displayName, type Customer } from "@/lib/customers";
 import {
@@ -13,7 +13,9 @@ import {
 import type { InvoiceSendResponse } from "@/app/api/invoices/[id]/send/route";
 import { emitNotify } from "@/lib/notify/bus";
 import { appendNotifySent, createNotifySentId } from "@/lib/notify/sent-log";
+import { renderInvoiceSentSms } from "@/lib/notify/sms-fields";
 import { renderInvoiceSent } from "@/lib/notify/templates";
+import { twilioFailureMessage } from "@/lib/twilio/send";
 import { portalDeepLink } from "@/lib/portal-invite";
 import { getSettingsSnapshot } from "@/lib/settings";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -44,7 +46,7 @@ const sendsInFlight = new Set<string>();
 /**
  * Send invoice to the customer.
  * - email → live Resend via notify bus (mock when key absent)
- * - sms → stub only (Twilio parked); still marks invoice sent locally
+ * - sms → live Twilio via notify bus; unconfigured Twilio is a failure
  */
 export async function deliverInvoiceSend(
   input: Parameters<typeof sendInvoice>[0],
@@ -102,7 +104,7 @@ async function sendInvoiceOnServer(
       id: createNotifySentId(),
       at: new Date().toISOString(),
       kind: "invoice_sent",
-      channel: "email",
+      channel: channel === "sms" ? "sms" : "email",
       provider: data.sent.provider,
       to: data.sent.to,
       subject: data.sent.subject,
@@ -156,16 +158,70 @@ async function sendInvoice(input: {
       return {
         ok: false,
         deferred: false,
-        message: "Add a phone on the customer before SMS stub",
+        message: "Add a phone on the customer before sending",
         invoice: null,
       };
     }
-    const next = markInvoiceSent(invoice, "sms", { live: false, to: phone });
+    const shop = businessName();
+    const portalUrl = portalUrlForSend();
+    const rendered = renderInvoiceSentSms({
+      customerFirstName: customer?.firstName?.trim() || undefined,
+      businessName: shop,
+      invoiceNumber: formatInvoiceNumber(invoice.number),
+      totalCents: invoiceTotalCents(invoice),
+      balanceCents: invoiceBalanceCents(invoice),
+      dueDate: invoice.dueDate,
+      portalUrl: portalUrl || undefined,
+    });
+    const result = await emitNotify({
+      kind: "invoice_sent",
+      channel: "sms",
+      to: phone,
+      subject: rendered.subject,
+      body: rendered.body,
+      fields: {
+        customerFirstName: customer?.firstName?.trim() || undefined,
+        businessName: shop,
+        invoiceNumber: formatInvoiceNumber(invoice.number),
+        totalCents: invoiceTotalCents(invoice),
+        balanceCents: invoiceBalanceCents(invoice),
+        dueDate: invoice.dueDate,
+        memo: invoice.memo?.trim() || undefined,
+        portalUrl: portalUrl || undefined,
+      },
+      entityId: invoice.id,
+      customerId: invoice.customerId || null,
+      dedupeKey: `invoice_sent:${invoice.id}:${Date.now().toString(36)}`,
+      force: true,
+      meta: {
+        invoiceNumber: formatInvoiceNumber(invoice.number),
+        totalCents: invoiceTotalCents(invoice),
+        portalUrl: portalUrl || undefined,
+        businessName: shop,
+        shopDisplayName: shop,
+        customerName: customer ? displayName(customer) : undefined,
+      },
+    });
+    if (!result.ok) {
+      return {
+        ok: false,
+        deferred: Boolean(
+          result.skipped &&
+            (result.reason === "provider_not_configured" ||
+              result.reason === "missing_from_number"),
+        ),
+        message: twilioFailureMessage(
+          typeof result.reason === "string" ? result.reason : undefined,
+        ),
+        invoice: null,
+      };
+    }
+    const next = markInvoiceSent(invoice, "sms", { live: true, to: phone });
     upsertInvoice(next);
     return {
       ok: true,
-      deferred: true,
-      message: `SMS stub → ${phone} (Twilio parked)`,
+      deferred: false,
+      message: `Invoice texted via Twilio → ${phone}`,
       invoice: next,
     };
   }

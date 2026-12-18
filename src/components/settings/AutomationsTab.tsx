@@ -351,7 +351,7 @@ export function AutomationsTab({
             Becca.
           </li>
           <li>
-            <strong>SMS channel matching</strong> — Twilio parked.
+            <strong>SMS channel matching</strong> — live Twilio when configured.
           </li>
         </ul>
       </SectionCard>

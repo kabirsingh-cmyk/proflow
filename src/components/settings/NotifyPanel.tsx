@@ -68,7 +68,7 @@ export function NotifyPanel({
       <SectionCard
         id="notify-bus"
         title="Transactional notify"
-        description="Visit reminder, en route, and invoice due. Email uses live Resend when configured; otherwise mock/console. Twilio SMS stays stubbed."
+        description="Visit reminder, en route, and invoice due. Email uses live Resend when configured; otherwise mock/console. SMS uses live Twilio when configured; otherwise the send fails."
       >
         <ToggleRow
           label="Visit reminder"
@@ -122,7 +122,7 @@ export function NotifyPanel({
             {providers.resend.keyPresent && !providers.resend.fromPresent
               ? " · key present, from address missing"
               : null}
-            {providers.twilio.configured ? " · Twilio key present" : " · Twilio stub"}
+            {providers.twilio.configured ? " · Twilio live" : " · Twilio not configured"}
           </p>
         </div>
 

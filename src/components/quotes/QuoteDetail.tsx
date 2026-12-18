@@ -395,7 +395,7 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
       return;
     }
     if (channel === "sms" && !customer?.phone?.trim()) {
-      flash("Add a phone on the customer before SMS stub");
+      flash("Add a phone on the customer before sending");
       return;
     }
     startTransition(() => {
@@ -581,10 +581,14 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
                   current.services.length === 0 ||
                   !customer?.phone?.trim()
                 }
-                title="SMS stays stub until Twilio is unparked"
+                title={
+                  notifyStatus.twilio.configured
+                    ? "Send quote by text via Twilio"
+                    : "Twilio is not configured — send will fail"
+                }
                 onClick={() => sendVia("sms")}
               >
-                {status === "draft" ? "SMS (stub)" : "Resend SMS (stub)"}
+                {status === "draft" ? "Send text" : "Resend text"}
               </button>
             </div>
           ) : null}
@@ -1179,8 +1183,8 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
           </dl>
           {sendActivity.length === 0 && quoteNotifyEntries.length === 0 ? (
             <p className="field-hint">
-              No sends yet. Email uses live Resend when configured; SMS is stub
-              until Twilio.
+              No sends yet. Email uses live Resend when configured; text uses
+              Twilio when configured.
             </p>
           ) : (
             <ul className="quote-activity-list quote-send-list">

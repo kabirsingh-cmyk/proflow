@@ -168,7 +168,7 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
         entry.kind === "invoice_due"),
   );
   const sendActivity = currentInvoice.activity.filter((entry) =>
-    /sent by|email stub|sms stub|emailed|SMS stub/i.test(entry.label),
+    /sent by|email stub|sms stub|emailed|SMS stub|SMS not sent/i.test(entry.label),
   );
 
   function flash(message: string) {
@@ -367,10 +367,14 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                 type="button"
                 className={`btn ${preferred === "sms" ? "btn-primary" : "btn-ghost"}`}
                 disabled={isPending || !customer?.phone?.trim()}
-                title="SMS stays stub until Twilio is unparked"
+                title={
+                  notifyStatus.twilio.configured
+                    ? "Send invoice by text via Twilio"
+                    : "Twilio is not configured — send will fail"
+                }
                 onClick={() => sendVia("sms")}
               >
-                {status === "draft" ? "SMS (stub)" : "Resend SMS (stub)"}
+                {status === "draft" ? "Send text" : "Resend text"}
               </button>
             </div>
           ) : null}
@@ -703,8 +707,8 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
             </dl>
             {sendActivity.length === 0 && invoiceNotifyEntries.length === 0 ? (
               <p className="field-hint">
-                No sends yet. Email uses live Resend when configured; SMS is stub
-                until Twilio.
+                No sends yet. Email uses live Resend when configured; text uses
+                Twilio when configured.
               </p>
             ) : (
               <ul className="quote-activity-list quote-send-list">
