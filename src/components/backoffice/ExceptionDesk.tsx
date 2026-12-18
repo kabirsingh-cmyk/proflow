@@ -1009,19 +1009,7 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
       <header className="panel-head exception-desk-head">
         <div>
           <h2 className="panel-title">Exception desk</h2>
-          <p className="field-hint">
-            {pending.length} pending
-            {getBackofficeStoreMode() === "local"
-              ? " · demo (this browser only)"
-              : ""}
-            {getBackofficeStoreMode() === "remote" && aiStatusLabel
-              ? ` · ${aiStatusLabel}`
-              : ""}
-            {" · "}
-            Confirm runs the action (draft, transfer request or email); nothing
-            changes or gets sent until you approve. Hover Confirm to see what it
-            does.
-          </p>
+          <p className="field-hint">{pending.length} pending</p>
         </div>
         <div className="exception-desk-head-actions">
           {getBackofficeStoreMode() === "remote" ? (
