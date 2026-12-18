@@ -5738,6 +5738,51 @@ textarea.field-control {
   gap: 0.4rem;
 }
 
+.quote-job-link {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 0.55rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.quote-job-link:hover {
+  text-decoration: underline;
+}
+
+.quote-approve-methods {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.quote-approve-optional-list {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0.45rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quote-approve-agree {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  margin: 0;
+  font-weight: 600;
+}
+
+.portal-approved-on {
+  margin: 0.35rem 0 0.75rem;
+  color: var(--ink-muted);
+}
+
 .quote-strip-hint {
   margin: 0.35rem 0 0;
   font-size: var(--fs-sm);

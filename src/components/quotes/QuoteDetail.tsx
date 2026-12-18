@@ -15,6 +15,7 @@ import {
   displayName,
   getCustomersSnapshot,
   getServerCustomersSnapshot,
+  personName,
   siteAddress,
   siteLabel,
   siteTitle,
@@ -23,11 +24,16 @@ import {
 import { EntityCustomFieldsPanel } from "@/components/custom-fields/EntityCustomFieldsPanel";
 import { PriceBookPicker } from "@/components/price-book/PriceBookPicker";
 import {
+  QuoteApproveDialog,
+  type QuoteApproveDialogValues,
+} from "@/components/quotes/QuoteApproveDialog";
+import {
   BILLING_TYPE_LABELS,
   type JobBillingType,
 } from "@/lib/price-book";
 import {
   appendActivity,
+  applyOfficeQuoteApproval,
   convertQuoteToJob,
   createServiceId,
   customerFirstName,
@@ -39,13 +45,13 @@ import {
   formatQuoteDate,
   formatQuoteNumber,
   formatTaxRate,
-  markQuoteAccepted,
   markQuoteDeclined,
   markQuoteVoid,
   moneyInputValue,
   parseMoneyInput,
   parseTaxPercentInput,
   quoteBaseTier,
+  quoteCanOfficeApprove,
   quoteHasTiers,
   quoteOptionalServices,
   quoteServicesFromFeePack,
@@ -75,6 +81,18 @@ import {
   subscribeNotifySentLog,
 } from "@/lib/notify/sent-log";
 import { onPartsQuoteAccepted } from "@/lib/parts-requests";
+import { isOfficeOrAbove } from "@/lib/permissions";
+import {
+  formatDayShort,
+  getScheduleSnapshot,
+  getServerScheduleSnapshot,
+  subscribeSchedule,
+} from "@/lib/schedule";
+import {
+  getTeamSnapshot,
+  getServerTeamSnapshot,
+  subscribeTeam,
+} from "@/lib/team";
 import {
   getSettingsSnapshot,
   pricedQuoteFeePackLines,
@@ -141,7 +159,19 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
     getWorkspaceState,
     getWorkspaceState,
   );
+  const schedule = useSyncExternalStore(
+    subscribeSchedule,
+    getScheduleSnapshot,
+    getServerScheduleSnapshot,
+  );
+  const team = useSyncExternalStore(
+    subscribeTeam,
+    getTeamSnapshot,
+    getServerTeamSnapshot,
+  );
   const [gbbPending, setGbbPending] = useState(false);
+  const [approveOpen, setApproveOpen] = useState(false);
+  const [approvePending, setApprovePending] = useState(false);
 
   function moneyField(
     key: string,
@@ -419,27 +449,79 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
     );
   }
 
-  function runStatus(action: "accept" | "decline" | "void") {
+  function runStatus(action: "decline" | "void") {
     startTransition(() => {
-      let next = current;
-      if (action === "accept") {
-        next = markQuoteAccepted(current);
-        upsertQuote(next);
-        onPartsQuoteAccepted(next.id);
-        flash(
-          next.convertedJobId
-            ? "Quote approved — return visit unlocks when parts are ready"
-            : "Quote accepted",
-        );
-        return;
-      } else if (action === "decline") {
-        next = markQuoteDeclined(current);
-        flash("Quote declined");
-      } else {
-        next = markQuoteVoid(current);
-        flash("Quote voided");
-      }
+      const next =
+        action === "decline" ? markQuoteDeclined(current) : markQuoteVoid(current);
+      flash(action === "decline" ? "Quote declined" : "Quote voided");
       upsertQuote(next);
+    });
+  }
+
+  function recorderName(): string {
+    const member = team.members.find(
+      (item) => item.authUserId && item.authUserId === workspace.userId,
+    );
+    return (
+      member?.fullName.trim() ||
+      getSettingsSnapshot().ownerName.trim() ||
+      "Office"
+    );
+  }
+
+  function finishOfficeApproval(next: Quote) {
+    upsertQuote(next);
+    onPartsQuoteAccepted(next.id);
+    setApproveOpen(false);
+    flash(
+      next.convertedJobId
+        ? "Quote approved — return visit unlocks when parts are ready"
+        : "Quote approved",
+    );
+  }
+
+  function approveOnBehalf(values: QuoteApproveDialogValues) {
+    setApprovePending(true);
+    startTransition(() => {
+      void (async () => {
+        try {
+          if (workspace.orgId) {
+            const res = await fetch(
+              `/api/quotes/${encodeURIComponent(current.id)}/approve-on-behalf`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(values),
+              },
+            );
+            const json = (await res.json().catch(() => null)) as {
+              ok?: boolean;
+              message?: string;
+              quote?: Quote;
+            } | null;
+            if (!res.ok || !json?.ok || !json.quote) {
+              flash(json?.message || "Could not approve this quote");
+              return;
+            }
+            finishOfficeApproval(json.quote);
+            return;
+          }
+          const local = applyOfficeQuoteApproval(current, {
+            ...values,
+            approvedByUserId: workspace.userId,
+            recorderName: recorderName(),
+          });
+          if (!local.ok) {
+            flash(local.message);
+            return;
+          }
+          finishOfficeApproval(local.quote);
+        } catch {
+          flash("Could not approve this quote");
+        } finally {
+          setApprovePending(false);
+        }
+      })();
     });
   }
 
@@ -454,6 +536,14 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
     current.services.some((service) => service.tier === tier),
   );
   const needsTier = convertTiers.length > 0 && !convertTier;
+  const canApproveForCustomer =
+    quoteCanOfficeApprove(current) && isOfficeOrAbove(workspace.membershipRole);
+  const linkedJob = current.convertedJobId
+    ? (schedule.jobs.find((job) => job.id === current.convertedJobId) ?? null)
+    : null;
+  const customerApproveName = customer
+    ? personName(customer) || customer.companyName.trim()
+    : "";
 
   function convertToJob() {
     if (needsTier) return;
@@ -512,6 +602,50 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
             {site ? ` · ${siteTitle(site)}` : ""}
             {current.sentVia ? ` · Last send ${current.sentVia.toUpperCase()}` : ""}
           </p>
+          {current.approvedVia === "office" &&
+          isOfficeOrAbove(workspace.membershipRole) ? (
+            <p className="page-summary">
+              {current.approvedMethod === "phone"
+                ? "Approved by phone"
+                : current.approvedMethod === "in_person"
+                  ? "Approved in person"
+                  : current.approvedMethod === "email"
+                    ? "Approved by email"
+                    : "Approved"}
+              {current.approvedByName ? ` for ${current.approvedByName}` : ""}
+              {current.recordedByName
+                ? ` · recorded by ${current.recordedByName}`
+                : ""}
+              {current.approvalNote ? ` · ${current.approvalNote}` : ""}
+            </p>
+          ) : null}
+          {status === "accepted" ? (
+            linkedJob ? (
+              <Link
+                href={`/schedule/${linkedJob.id}`}
+                className="quote-job-link"
+              >
+                Job: {linkedJob.title?.trim() || linkedJob.service || "Job"} ·{" "}
+                {formatDayShort(linkedJob.date)} →
+              </Link>
+            ) : current.convertedJobId ? (
+              <Link
+                href={`/schedule/${current.convertedJobId}`}
+                className="quote-job-link"
+              >
+                Job: Open job →
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className="quote-job-link"
+                disabled={isPending || needsTier}
+                onClick={convertToJob}
+              >
+                Convert to job
+              </button>
+            )
+          ) : null}
         </div>
         <div className="hero-actions quote-hero-actions">
           {!locked ? (
@@ -592,25 +726,25 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
               </button>
             </div>
           ) : null}
+          {canApproveForCustomer ? (
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={isPending || approvePending || current.services.length === 0}
+              onClick={() => setApproveOpen(true)}
+            >
+              Approve for customer
+            </button>
+          ) : null}
           {status === "sent" || status === "expired" ? (
-            <>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={isPending}
-                onClick={() => runStatus("accept")}
-              >
-                Accept
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                disabled={isPending}
-                onClick={() => runStatus("decline")}
-              >
-                Decline
-              </button>
-            </>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={isPending}
+              onClick={() => runStatus("decline")}
+            >
+              Decline
+            </button>
           ) : null}
           {status === "accepted" ? (
             current.convertedJobId ? (
@@ -1248,6 +1382,15 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
         onPick={addFromPriceBook}
         title="Add quote line from price book"
       />
+      {approveOpen ? (
+        <QuoteApproveDialog
+          quote={current}
+          customerName={customerApproveName}
+          pending={approvePending || isPending}
+          onClose={() => setApproveOpen(false)}
+          onApprove={approveOnBehalf}
+        />
+      ) : null}
     </div>
   );
 }

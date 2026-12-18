@@ -39,6 +39,28 @@ import {
   workspaceUpsertQuote,
 } from "@/lib/workspace/store";
 import { createEntityId } from "@/lib/ids";
+import {
+  applyApprovalSelections as applyApprovalSelectionsCore,
+  applyOfficeQuoteApproval as applyOfficeQuoteApprovalCore,
+  parseQuoteApprovalMethod,
+  parseQuoteApprovedVia,
+  quoteApprovalActivityLabel,
+  quoteApprovalTotalCents as quoteApprovalTotalCentsCore,
+  quoteCanOfficeApprove as quoteCanOfficeApproveCore,
+  type OfficeQuoteApprovalInput,
+  type OfficeQuoteApprovalResult,
+  type QuoteApprovalMethod,
+  type QuoteApprovedVia,
+} from "@/lib/quote-approval";
+
+export {
+  parseQuoteApprovalMethod,
+  parseQuoteApprovedVia,
+  quoteApprovalActivityLabel,
+  type OfficeQuoteApprovalInput,
+  type QuoteApprovalMethod,
+  type QuoteApprovedVia,
+};
 
 export type QuoteStatus =
   | "draft"
@@ -49,6 +71,20 @@ export type QuoteStatus =
   | "void";
 
 export type QuoteSendChannel = "sms" | "email";
+
+export const QUOTE_APPROVAL_METHODS: QuoteApprovalMethod[] = [
+  "phone",
+  "in_person",
+  "email",
+  "other",
+];
+
+export const QUOTE_APPROVAL_METHOD_LABELS: Record<QuoteApprovalMethod, string> = {
+  phone: "Phone",
+  in_person: "In person",
+  email: "Email",
+  other: "Other",
+};
 
 /** Good / better / best package on one quote (AI layer #4 / D6). */
 export type QuoteTier = "good" | "better" | "best";
@@ -119,6 +155,17 @@ export type Quote = {
   sentAt: string | null;
   acceptedAt: string | null;
   declinedAt: string | null;
+  /** Null when the quote is not accepted, or acceptance predates this record. */
+  approvedVia: QuoteApprovedVia | null;
+  /** Office user who recorded an on-behalf approval. */
+  approvedByUserId: string | null;
+  approvedMethod: QuoteApprovalMethod | null;
+  /** Person who approved, as recorded by the office. */
+  approvedByName: string | null;
+  /** Office-only note. Never shown in the customer portal. */
+  approvalNote: string | null;
+  /** Office user who recorded the approval. Never shown in the customer portal. */
+  recordedByName?: string | null;
   activity: QuoteActivity[];
   /** Shop-defined custom field values keyed by definition id. */
   customFieldValues?: CustomFieldValues;
@@ -204,6 +251,14 @@ export function parseQuoteTier(raw: unknown): QuoteTier | null {
   return raw === "good" || raw === "better" || raw === "best" ? raw : null;
 }
 
+const EMPTY_APPROVAL = {
+  approvedVia: null,
+  approvedByUserId: null,
+  approvedMethod: null,
+  approvedByName: null,
+  approvalNote: null,
+} as const;
+
 export function quoteHasTiers(quote: Pick<Quote, "services">): boolean {
   return quote.services.some((service) => service.tier != null);
 }
@@ -244,6 +299,36 @@ export function applyTierSelection(
     services,
     updatedAt: new Date().toISOString(),
   };
+}
+
+/**
+ * Package + optional-line choices used by portal approve and office
+ * "Approve for customer". Required lines always stay. Tier lines keep their
+ * optional flag so an unchecked optional on the chosen package can drop.
+ */
+export function applyApprovalSelections(
+  quote: Quote,
+  opts: {
+    selectedTier?: QuoteTier | null;
+    selectedOptionalIds?: ReadonlySet<string>;
+  },
+): Quote {
+  return applyApprovalSelectionsCore(quote, opts);
+}
+
+/** Total the customer (or office) is agreeing to for the current choices. */
+export function quoteApprovalTotalCents(
+  quote: Pick<Quote, "services" | "taxRateBps">,
+  opts: {
+    selectedTier?: QuoteTier | null;
+    selectedOptionalIds: ReadonlySet<string>;
+  },
+): number {
+  return quoteApprovalTotalCentsCore(quote, opts);
+}
+
+export function quoteCanOfficeApprove(quote: Quote): boolean {
+  return quoteCanOfficeApproveCore(quote);
 }
 
 export function todayIsoDate(timeZone = "America/Los_Angeles"): string {
@@ -463,6 +548,7 @@ export const DEFAULT_QUOTES: Quote[] = [
     sentAt: null,
     acceptedAt: null,
     declinedAt: null,
+    ...EMPTY_APPROVAL,
     activity: [activity("Created", seedAt)],
     createdAt: seedAt,
     updatedAt: seedAt,
@@ -504,12 +590,82 @@ export const DEFAULT_QUOTES: Quote[] = [
     sentAt: "2026-12-05T17:00:00.000Z",
     acceptedAt: null,
     declinedAt: null,
+    ...EMPTY_APPROVAL,
     activity: [
       activity("Created", "2026-12-05T16:20:00.000Z"),
       activity("Sent by email (stub)", "2026-12-05T17:00:00.000Z"),
     ],
     createdAt: "2026-12-05T16:20:00.000Z",
     updatedAt: "2026-12-05T17:00:00.000Z",
+  },
+  {
+    id: "quo-chen-tiered",
+    number: 1044,
+    customerId: "cus-chen",
+    siteId: "site-chen-1",
+    status: "sent",
+    title: "Harborview RTU Good / Better / Best",
+    services: [
+      emptyService({
+        id: "svc-chen-tier-shared",
+        name: "Rooftop diagnostic",
+        description: "Confirm charge, amp draw, and economizer before the package work.",
+        quantity: 1,
+        unitCents: 9500,
+      }),
+      emptyService({
+        id: "svc-chen-tier-good",
+        name: "Good: filter and belt service",
+        description: "Replace filters and the glazed RTU-2 belt.",
+        quantity: 1,
+        unitCents: 18500,
+        tier: "good",
+      }),
+      emptyService({
+        id: "svc-chen-tier-better",
+        name: "Better: coil clean and belt package",
+        description: "Good package plus condenser coil clean.",
+        quantity: 1,
+        unitCents: 28500,
+        tier: "better",
+      }),
+      emptyService({
+        id: "svc-chen-tier-better-opt",
+        name: "Coil coat (optional)",
+        description: "Protective coat after the Better coil clean.",
+        quantity: 1,
+        unitCents: 6500,
+        tier: "better",
+        optional: true,
+      }),
+      emptyService({
+        id: "svc-chen-tier-best",
+        name: "Best: coil, belt, and economizer rebuild",
+        description: "Better package plus economizer actuator and linkage.",
+        quantity: 1,
+        unitCents: 42000,
+        tier: "best",
+      }),
+    ],
+    customerMessage:
+      "Pick Good, Better, or Best. Coil coat is optional on Better.",
+    privateNotes: "Office approval demo — phone yes, Better, drop coil coat.",
+    terms: seedTerms,
+    validUntil: "2027-01-20",
+    depositCents: 0,
+    taxRateBps: 0,
+    sentVia: "email",
+    convertedJobId: null,
+    sentAt: "2026-12-08T17:00:00.000Z",
+    acceptedAt: null,
+    declinedAt: null,
+    ...EMPTY_APPROVAL,
+    activity: [
+      activity("Created", "2026-12-08T16:20:00.000Z"),
+      activity("Sent by email (stub)", "2026-12-08T17:00:00.000Z"),
+    ],
+    createdAt: "2026-12-08T16:20:00.000Z",
+    updatedAt: "2026-12-08T17:00:00.000Z",
   },
   {
     id: "quo-nguyen-sent",
@@ -557,6 +713,7 @@ export const DEFAULT_QUOTES: Quote[] = [
     sentAt: "2026-11-28T18:30:00.000Z",
     acceptedAt: null,
     declinedAt: null,
+    ...EMPTY_APPROVAL,
     activity: [
       activity("Created", "2026-11-28T17:00:00.000Z"),
       activity("Sent by email (stub)", "2026-11-28T18:30:00.000Z"),
@@ -592,6 +749,7 @@ export const DEFAULT_QUOTES: Quote[] = [
     sentAt: "2026-11-22T16:00:00.000Z",
     acceptedAt: "2026-11-24T14:10:00.000Z",
     declinedAt: null,
+    ...EMPTY_APPROVAL,
     activity: [
       activity("Created", "2026-11-22T15:00:00.000Z"),
       activity("Sent by SMS (stub)", "2026-11-22T16:00:00.000Z"),
@@ -675,6 +833,15 @@ function migrateQuote(raw: Record<string, unknown>): Quote {
     sentAt: typeof raw.sentAt === "string" ? raw.sentAt : null,
     acceptedAt: typeof raw.acceptedAt === "string" ? raw.acceptedAt : null,
     declinedAt: typeof raw.declinedAt === "string" ? raw.declinedAt : null,
+    approvedVia: parseQuoteApprovedVia(raw.approvedVia),
+    approvedByUserId:
+      typeof raw.approvedByUserId === "string" ? raw.approvedByUserId : null,
+    approvedMethod: parseQuoteApprovalMethod(raw.approvedMethod),
+    approvedByName:
+      typeof raw.approvedByName === "string" ? raw.approvedByName : null,
+    approvalNote: typeof raw.approvalNote === "string" ? raw.approvalNote : null,
+    recordedByName:
+      typeof raw.recordedByName === "string" ? raw.recordedByName : null,
     activity:
       activityRaw.length > 0
         ? activityRaw.map(migrateActivity)
@@ -789,6 +956,7 @@ export function emptyQuote(partial?: Partial<Quote>): Quote {
     sentAt: null,
     acceptedAt: null,
     declinedAt: null,
+    ...EMPTY_APPROVAL,
     activity: [activity("Created", now)],
     customFieldValues: {},
     createdAt: now,
@@ -854,6 +1022,7 @@ export function markQuoteSent(
       sentVia: via,
       declinedAt: null,
       acceptedAt: null,
+      ...EMPTY_APPROVAL,
     },
     label,
   );
@@ -956,7 +1125,17 @@ export function convertQuoteToJob(
   return { quote: next, job };
 }
 
-export function markQuoteAccepted(quote: Quote): Quote {
+export function markQuoteAccepted(
+  quote: Quote,
+  approval?: {
+    approvedVia?: QuoteApprovedVia | null;
+    approvedByUserId?: string | null;
+    approvedMethod?: QuoteApprovalMethod | null;
+    approvedByName?: string | null;
+    approvalNote?: string | null;
+    activityLabel?: string;
+  },
+): Quote {
   const now = new Date().toISOString();
   const next = appendActivity(
     {
@@ -964,13 +1143,36 @@ export function markQuoteAccepted(quote: Quote): Quote {
       status: "accepted",
       acceptedAt: now,
       declinedAt: null,
+      approvedVia: approval?.approvedVia ?? quote.approvedVia ?? null,
+      approvedByUserId:
+        approval?.approvedByUserId ?? quote.approvedByUserId ?? null,
+      approvedMethod: approval?.approvedMethod ?? quote.approvedMethod ?? null,
+      approvedByName: approval?.approvedByName ?? quote.approvedByName ?? null,
+      approvalNote: approval?.approvalNote ?? quote.approvalNote ?? null,
     },
-    "Accepted",
+    approval?.activityLabel ?? "Accepted",
   );
   void import("@/lib/flow").then(({ flowEmitQuoteStatus }) =>
     flowEmitQuoteStatus(next, "quote.accepted"),
   );
   return next;
+}
+
+/**
+ * Apply an office "Approve for customer" decision. Used by the server route
+ * and by local preview when no workspace is signed in.
+ */
+export function applyOfficeQuoteApproval(
+  quote: Quote,
+  input: OfficeQuoteApprovalInput,
+): OfficeQuoteApprovalResult<Quote> {
+  const result = applyOfficeQuoteApprovalCore(quote, input);
+  if (result.ok) {
+    void import("@/lib/flow").then(({ flowEmitQuoteStatus }) =>
+      flowEmitQuoteStatus(result.quote, "quote.accepted"),
+    );
+  }
+  return result;
 }
 
 export function markQuoteDeclined(quote: Quote): Quote {
@@ -981,6 +1183,7 @@ export function markQuoteDeclined(quote: Quote): Quote {
       status: "declined",
       declinedAt: now,
       acceptedAt: null,
+      ...EMPTY_APPROVAL,
     },
     "Declined",
   );
@@ -997,6 +1200,7 @@ export function markQuoteVoid(quote: Quote): Quote {
       status: "void",
       acceptedAt: null,
       declinedAt: null,
+      ...EMPTY_APPROVAL,
     },
     "Voided",
   );

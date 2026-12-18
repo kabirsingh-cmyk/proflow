@@ -110,11 +110,13 @@ export function PortalQuotesList() {
                       {quote.validUntil
                         ? ` · Valid ${formatQuoteDate(quote.validUntil)}`
                         : ""}
-                      {status === "accepted"
-                        ? ` · ${next.title}`
-                        : status === "sent"
-                          ? " · Awaiting your reply"
-                          : ""}
+                      {status === "accepted" && quote.acceptedAt
+                        ? ` · Approved on ${formatQuoteDate(quote.acceptedAt.slice(0, 10))}`
+                        : status === "accepted"
+                          ? ` · ${next.title}`
+                          : status === "sent"
+                            ? " · Awaiting your reply"
+                            : ""}
                     </span>
                   </div>
                   <div className="portal-row-end">

@@ -80,6 +80,11 @@ function asQuote(raw: unknown): Quote | null {
     sentAt: null,
     acceptedAt: null,
     declinedAt: null,
+    approvedVia: null,
+    approvedByUserId: null,
+    approvedMethod: null,
+    approvedByName: null,
+    approvalNote: null,
     activity: [],
     createdAt:
       typeof row.createdAt === "string"
