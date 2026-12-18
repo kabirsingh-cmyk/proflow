@@ -16,7 +16,7 @@ This means you don't have to remember to book the next visit after every job. Th
 
 ### Jobs that start without a date
 
-A recurring job can exist with no start date at all — most often one created by [accepting a quote whose services had no dates on them](/help/customers/managing-quotes#accepting-a-quote-with-no-dates-on-it). There's nothing on the calendar yet, so the job waits in **Needs scheduling** on [Home](/help/getting-started/homebase#needs-scheduling).
+A recurring job can exist with no start date at all — most often one created by [accepting a quote whose services had no dates on them](/help/customers/managing-quotes#accepting-a-quote-with-no-dates-on-it). There's nothing on the calendar yet, so the job waits until you give it a date.
 
 Booking its **first** visit is what starts the clock. Open the job and tap **Schedule a visit**, then pick the day and time.
 

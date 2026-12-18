@@ -10,7 +10,7 @@ The **Month view** gives you the big picture: every appointment for the month la
 
 ## Open the Month view
 
-Click **Schedule** in the sidebar, then tap **Month** in the view picker at the top of the page.
+Click **Home** in the sidebar, then tap **Month** in the view picker at the top of the page.
 
 ![Month selected in the view picker](https://mintcdn.com/lawnstarter/cTLOLVeZW9I6QfSd/images/proflow/calendar-view-picker/01-month-active.png?fit=max&auto=format&n=cTLOLVeZW9I6QfSd&q=85&s=b9fa36173fa7a8b1ee2e771ffca854f6)
 

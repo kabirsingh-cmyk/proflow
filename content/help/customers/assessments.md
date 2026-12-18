@@ -334,18 +334,6 @@ An assessment also opens from inside the customer's record, keeping the **Custom
 
 ![An assessment opened on the customer tree path](https://mintcdn.com/lawnstarter/8V0xSuHEzco6w06c/images/proflow/assessment-page/11-embedded-on-tree-path.png?fit=max&auto=format&n=8V0xSuHEzco6w06c&q=85&s=a933b232289a7c570556f217ec54e0ef)
 
-## Assessments on Home
-
-Home surfaces assessments that need you as one **Assessments** row in its **Action needed** section. The count is the total, and the line underneath splits it by stage — for example *1 new, 1 ready to quote, 1 waiting on photos*:
-
-* **New** — leads waiting on you
-* **Ready to quote** — assessments where it's your turn
-* **Waiting on photos** — you asked three or more days ago and nothing has come back
-
-![Assessment rows in Home's Action needed section](https://mintcdn.com/lawnstarter/XZul7BxUiEgR5VeM/images/proflow/homebase-attention/01-attention-rows.png?fit=max&auto=format&n=XZul7BxUiEgR5VeM&q=85&s=0e3b49b8f7294c85b4b03ecc8fd17e4c)
-
-The row opens the Assessments screen. See [Home](/help/getting-started/homebase).
-
 ## Next steps
 
 * [Managing quotes](/help/customers/managing-quotes) — build, send, and close out the quote an assessment becomes

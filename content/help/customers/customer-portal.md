@@ -277,7 +277,7 @@ Then the card form appears, and a **Pay this invoice** bar with the amount — f
 
 ![An invoice with no online payment, showing Call and Text](https://mintcdn.com/lawnstarter/OKCqevtpxZiwklHC/images/proflow/portal-invoice/04-neither-how-to-pay-430.png?fit=max&auto=format&n=OKCqevtpxZiwklHC&q=85&s=695df0cfca7936061f1c451754718f60)
 
-If you've told Jobsflow you only get paid by hand — **This is how I get paid** on the **Cash, Check, Zelle, or Bank Transfer** card in the **Getting paid** guide (see [Only taking payments by hand?](/help/getting-started/homebase#only-taking-payments-by-hand)) — the line above the buttons reads *Pay \[your business] by cash, check, Zelle or bank transfer.* instead. The **Call** and **Text** buttons and the **Or email** line stay underneath, so the customer can still reach you. Once you switch on Stripe or a payment app, the invoice shows those ways to pay instead.
+If you've told Jobsflow you only get paid by hand — **This is how I get paid** on the **Cash, Check, Zelle, or Bank Transfer** card in the **Getting paid** guide — the line above the buttons reads *Pay \[your business] by cash, check, Zelle or bank transfer.* instead. The **Call** and **Text** buttons and the **Or email** line stay underneath, so the customer can still reach you. Once you switch on Stripe or a payment app, the invoice shows those ways to pay instead.
 
 ![An invoice that says Pay by cash, check, Zelle or bank transfer above Call and Text](https://mintcdn.com/lawnstarter/OKCqevtpxZiwklHC/images/proflow/portal-invoice/04c-cash-or-check-how-to-pay-430.png?fit=max&auto=format&n=OKCqevtpxZiwklHC&q=85&s=779ff1a0b627c7b40c519842e77bbccf)
 

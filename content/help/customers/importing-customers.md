@@ -21,7 +21,6 @@ Once your customers are in, Jobsflow walks you through attaching their services,
 
 * **From the Customers page** — tap **Import customers** in the page header, next to **Add customer**. On a narrow phone screen the two buttons shorten to **Import** and **Add**.
 * **From Account Settings** — open the **Bulk data** card and tap **Import customers**.
-* **From Home** — the **Import the rest of your customers** setup in [Make it yours](/help/getting-started/homebase#make-it-yours), or the **Finish your import** row in [Action needed](/help/getting-started/homebase#finish-your-import) when you have an import in progress.
 
 The Customers page button and the Settings card open **Your imports**, which lists every import you've started. Tap **Start a new import** to begin a fresh one.
 
@@ -321,7 +320,7 @@ Each service you assigned becomes a regular job on the customer, just like one y
 
 **Jobs still waiting for a price.** If Jobsflow couldn't read a customer's price in your file — for example \*"$40-60 depending"* — and the catalog service you matched it to has no starting price, the job is created without a price rather than at $0.00. Its **Price** row, on the job page and on each visit's **Details** tab, shows an amber **No price yet** tag. Open the job and set its price whenever you're ready. Until you do, a visit you complete on that job isn't charged anything.
 
-A customer you gave a service to but didn't schedule gets a job with no date yet. These show up in the **Needs scheduling** row on [Home](/help/getting-started/homebase#needs-scheduling), so you can put them on the calendar when you're ready.
+A customer you gave a service to but didn't schedule gets a job with no date yet, so you can put it on the calendar when you're ready.
 
 ![An unscheduled imported job waiting in Needs scheduling](https://mintcdn.com/lawnstarter/qj32hbn4dhyF8Nd8/images/proflow/customer-import/02-import-made-undated-job-in-needs-scheduling.png?fit=max&auto=format&n=qj32hbn4dhyF8Nd8&q=85&s=adb4f660ba63d7544f685c93a2a37b17)
 

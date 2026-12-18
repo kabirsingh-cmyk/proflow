@@ -129,4 +129,4 @@ After you resolve a job the list updates itself. Once every overdue job is dealt
 
 * [Rescheduling jobs](/help/scheduling/rescheduling-jobs) — How to reschedule an appointment to a new date
 * [Completing jobs](/help/routes/completing-jobs) — Mark appointments as done to clear them from the list
-* [Home](/help/getting-started/homebase) — Your daily command center for field work
+* [Home](/help/getting-started/homebase) — today's day board

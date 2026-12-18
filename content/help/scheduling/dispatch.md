@@ -16,7 +16,7 @@ Dispatch opens in a window over the page you're on. You can open it from three p
 
 * **The menu** — tap **Dispatch** in the navigation menu.
 * **Quick Actions** — tap the **+** button and choose **Dispatch**.
-* **Home** — tap **Open Dispatch** on the **Ready to dispatch?** card.
+* **Home** — open the **Dispatch board** view.
 
 ![Dispatch in the Quick Actions menu](https://mintcdn.com/lawnstarter/lu5O9BfzLsizdwEn/images/proflow/dispatch/01-quick-create-open.png?fit=max&auto=format&n=lu5O9BfzLsizdwEn&q=85&s=f6552d41ab3f2d08d2c952e4056d22b1)
 
@@ -29,16 +29,6 @@ Close it with the **×** at the top. You land back on the page you opened it fro
 ![Dispatch closed back onto the job page](https://mintcdn.com/lawnstarter/rqK3DiCC6Fmd-KtZ/images/proflow/dispatch-int/04-closed-back-on-the-job-page.png?fit=max&auto=format&n=rqK3DiCC6Fmd-KtZ&q=85&s=bdb0b0a87455583f3c5d81be16336f56)
 
 ![Dispatch closed back onto the schedule](https://mintcdn.com/lawnstarter/5DGmZA6Z2C8uF3RL/images/proflow/dispatch-int/05-closed-back-on-the-schedule.png?fit=max&auto=format&n=5DGmZA6Z2C8uF3RL&q=85&s=4afc81b7f63b26b0584c5f56f398f034)
-
-### The Ready to dispatch? card
-
-The **Ready to dispatch?** card shows on Home once one of your services is set to On demand, or once you have an active on-demand job made with a [custom service](/help/scheduling/on-demand-jobs#using-a-custom-service).
-
-![The Ready to dispatch? card on Home](https://mintcdn.com/lawnstarter/rqK3DiCC6Fmd-KtZ/images/proflow/dispatch-entry/01-homebase-ready-to-dispatch-430.png?fit=max&auto=format&n=rqK3DiCC6Fmd-KtZ&q=85&s=6ff94cf257434e14d57f9eb5ee698cde)
-
-Don't need it? Tap **Hide this**. A message offers **Undo** for a few seconds. After that, the card stays hidden for you, but Dispatch is still in the menu and Quick Actions.
-
-![The card hidden, with Undo](https://mintcdn.com/lawnstarter/wfZ8vHIkDw4SgZ4m/images/proflow/dispatch-entry/03-ready-to-dispatch-hidden-undo-430.png?fit=max&auto=format&n=wfZ8vHIkDw4SgZ4m&q=85&s=caa36a64904ef6a0212ff6f6e3c548dd)
 
 ## If you have no on-demand jobs yet
 

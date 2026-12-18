@@ -89,7 +89,7 @@ Notes live in the **Notes** card on the customer's page and on each property pag
 ## Crews
 
 **How do I view crew schedules?**
-Go to **Schedule** to see all appointments across all crews. On the calendar, appointments are organized by crew and you can filter by crew to see their schedule.
+Go to **Home** to see all appointments across all crews. On the calendar, appointments are organized by crew and you can filter by crew to see their schedule.
 
 **Can I move an appointment from one crew to another?**
 Yes. Open the visit and tap the crew row — or use **⋯ More → Move to another crew** — to open the **Assign a crew** sheet, then tap the crew you want. You can also change the crew while rescheduling the appointment.

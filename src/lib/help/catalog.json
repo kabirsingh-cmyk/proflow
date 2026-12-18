@@ -38,7 +38,7 @@
         {
           "slug": "getting-started/homebase",
           "title": "Home",
-          "description": "Your daily command center for field work"
+          "description": "Today's day board, week and month views, and dispatch"
         },
         {
           "slug": "getting-started/navigation",
@@ -576,7 +576,7 @@
       "slug": "getting-started/homebase",
       "section": "getting-started",
       "title": "Home",
-      "description": "Your daily command center for field work",
+      "description": "Today's day board, week and month views, and dispatch",
       "path": "content/help/getting-started/homebase.md"
     },
     {

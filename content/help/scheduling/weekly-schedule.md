@@ -10,7 +10,7 @@ The **Week view** lays out a whole week — Monday through Sunday — on a time 
 
 ## Open the Week view
 
-Click **Schedule** in the sidebar, then tap **Week** in the **Month / Week / Day** view picker at the top of the page.
+Click **Home** in the sidebar, then tap **Week** in the view picker at the top of the page.
 
 ![Week selected in the view picker](https://mintcdn.com/lawnstarter/cTLOLVeZW9I6QfSd/images/proflow/calendar-view-picker/02-week-active.png?fit=max&auto=format&n=cTLOLVeZW9I6QfSd&q=85&s=d9b0bc2ae4f3734107680bf0ee40583a)
 
