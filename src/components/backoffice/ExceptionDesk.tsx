@@ -114,7 +114,7 @@ function transferCopy(p: BackofficeProposal): {
   const truck = payload.truckName ?? "truck";
   return {
     title: `${qty} × ${sku} → ${truck}`,
-    detail: p.reason,
+    detail: p.shortReason ?? p.reason,
   };
 }
 

@@ -71,12 +71,20 @@ export async function syncPartsTransferProposals(
       fingerprint: transferFingerprint(payload),
       payload,
       reason: s.reason,
+      shortReason: s.shortReason,
       confidence: s.truckQty === 0 ? 0.85 : 0.7,
       entityType: "inventory_transfer",
       entityId: null,
     });
     if (!result) continue;
-    const { proposal, created } = result;
+    let { proposal, created } = result;
+    if (!created && proposal.shortReason !== s.shortReason) {
+      const patched = await patchBackofficeProposal(proposal.id, {
+        shortReason: s.shortReason,
+        payload: { ...proposal.payload, shortReason: s.shortReason },
+      });
+      if (patched) proposal = patched;
+    }
     if (created) {
       flowEmitBackofficeProposal({
         kind: "backoffice.proposal.created",

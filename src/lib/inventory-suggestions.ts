@@ -21,6 +21,7 @@ export type TransferSuggestion = {
   toLocationId: string;
   qty: number;
   reason: string;
+  shortReason: string;
   truckName: string;
   sku: string;
   itemName: string;
@@ -156,6 +157,10 @@ export function suggestTransfers(
           truckQty === 0
             ? `${truck.name} has 0 ${item.sku}; warehouse holds ${whQty} ea`
             : `${truck.name} is low on ${item.sku} (${truckQty}/${par}); warehouse holds ${whQty} ea`,
+        shortReason:
+          truckQty === 0
+            ? `has 0 · warehouse holds ${whQty} ea`
+            : `low (${truckQty}/${par}) · warehouse holds ${whQty} ea`,
         truckName: truck.name,
         sku: item.sku,
         itemName: item.name,
