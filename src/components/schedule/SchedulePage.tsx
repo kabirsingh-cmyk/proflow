@@ -4,6 +4,10 @@ import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCan } from "@/components/auth/RoleGate";
+import {
+  isMessagingNotApproved,
+  MESSAGING_NOT_APPROVED_MESSAGE,
+} from "@/lib/notify/messaging-approval";
 import { AddStopSheet } from "@/components/schedule/AddStopSheet";
 import { DayMap, mapEngineHint, pinsFromJobs } from "@/components/schedule/DayMap";
 import { DispatchModal } from "@/components/schedule/DispatchModal";
@@ -126,6 +130,7 @@ export function SchedulePage() {
   const [crewId, setCrewId] = useState<string>("");
   const [assigneeId, setAssigneeId] = useState<string>("");
   const [showCancelled, setShowCancelled] = useState(false);
+  const [notifyMessage, setNotifyMessage] = useState<string | null>(null);
   const [satellite, setSatellite] = useState(false);
   const [reorderOpen, setReorderOpen] = useState(false);
   const [reorderJobs, setReorderJobs] = useState<Job[] | null>(null);
@@ -138,6 +143,15 @@ export function SchedulePage() {
   const [dispatchOpen, setDispatchOpen] = useState(false);
   const [intentOpen, setIntentOpen] = useState(false);
   const [intentDate, setIntentDate] = useState<string | undefined>(undefined);
+
+  function showEnRouteNotify(
+    result: { ok: boolean; reason?: string } | null,
+  ) {
+    if (result && !result.ok && isMessagingNotApproved(result.reason)) {
+      setNotifyMessage(MESSAGING_NOT_APPROVED_MESSAGE);
+      window.setTimeout(() => setNotifyMessage(null), 6000);
+    }
+  }
 
   function syncUrl(nextView: ScheduleView, nextDate: string, nextQuery = query) {
     const params = new URLSearchParams();
@@ -303,6 +317,11 @@ export function SchedulePage() {
 
   return (
     <div className={`profile-page settings-page schedule-page${hydrated ? " is-ready" : ""}`}>
+      {notifyMessage ? (
+        <p className="lane-conflict-banner" role="status">
+          {notifyMessage}
+        </p>
+      ) : null}
       <section className="hero-band schedule-page-header">
         <h1 className="page-title">Schedule</h1>
         <div className="schedule-view-toggle" role="tablist" aria-label="View">
@@ -605,7 +624,7 @@ export function SchedulePage() {
                           doubleBooked={bookedIds.has(job.id)}
                           onEnRoute={
                             canRunLoop
-                              ? () => markEnRoute(job.id)
+                              ? () => markEnRoute(job.id, showEnRouteNotify)
                               : undefined
                           }
                           onStart={

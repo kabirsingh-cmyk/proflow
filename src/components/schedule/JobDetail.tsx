@@ -136,6 +136,10 @@ import {
   deliverServiceReportSend,
   jobSupportsServiceReport,
 } from "@/lib/service-report-send";
+import {
+  isMessagingNotApproved,
+  MESSAGING_NOT_APPROVED_MESSAGE,
+} from "@/lib/notify/messaging-approval";
 import { useNotifyProviderStatus } from "@/lib/notify/status-client";
 import {
   getNotifySentLog,
@@ -344,7 +348,10 @@ export function JobDetail({ jobId }: Props) {
 
   function flash(message: string) {
     setToast(message);
-    window.setTimeout(() => setToast(null), 2200);
+    window.setTimeout(
+      () => setToast(null),
+      message === MESSAGING_NOT_APPROVED_MESSAGE ? 6000 : 2200,
+    );
   }
 
   function setBillingType(billingType: JobBillingType) {
@@ -419,7 +426,11 @@ export function JobDetail({ jobId }: Props) {
 
   function onEnRoute() {
     if (!job) return;
-    markEnRoute(job.id);
+    markEnRoute(job.id, (result) => {
+      if (result && !result.ok && isMessagingNotApproved(result.reason)) {
+        flash(MESSAGING_NOT_APPROVED_MESSAGE);
+      }
+    });
     flash("Marked en route — on-my-way notify queued (mock).");
   }
 

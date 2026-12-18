@@ -3,16 +3,28 @@ import { displayName, type Customer } from "@/lib/customers";
 import {
   formatInvoiceNumber,
   invoiceAsSent,
+  invoiceBalanceCents,
   invoiceTotalCents,
   type Invoice,
   type InvoiceSendChannel,
 } from "@/lib/invoices";
 import { mockNotifyProvider } from "@/lib/notify/providers/mock";
 import { pushInvoiceToQuickBooks, type QuickBooksPushResult } from "@/lib/quickbooks/push";
+import { renderInvoiceSentSms } from "@/lib/notify/sms-fields";
 import { renderInvoiceSent } from "@/lib/notify/templates";
 import { isOfficeOrAbove, parseMembershipRole } from "@/lib/permissions";
 import { isResendKeyPresent } from "@/lib/resend/env";
 import { sendResendEmail } from "@/lib/resend/send";
+import { contactPreferenceAllowsText } from "@/lib/notify/sms-request";
+import { intuitSmsPayUrl } from "@/lib/notify/sms-pay-url";
+import {
+  checkOrgCanSendCustomerMessages,
+  MESSAGING_NOT_APPROVED_MESSAGE,
+  MESSAGING_NOT_APPROVED_REASON,
+} from "@/lib/notify/messaging-approval";
+import { holdSmsSend, releaseSmsSendHold } from "@/lib/twilio/sms-guard";
+import { isTwilioConfigured } from "@/lib/twilio/env";
+import { sendTwilioSms, twilioFailureMessage } from "@/lib/twilio/send";
 import { replyToForNotify } from "@/lib/inbound/reply-to-for-notify";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -29,7 +41,7 @@ type Row = Record<string, unknown>;
 
 export type InvoiceSendResponse = {
   ok: boolean;
-  /** Not sent because no provider is configured (or SMS is still a stub). */
+  /** Not sent because no provider is configured. */
   deferred: boolean;
   message: string;
   reason?: string;
@@ -38,7 +50,7 @@ export type InvoiceSendResponse = {
   quickbooks?: Pick<QuickBooksPushResult, "outcome" | "message"> | null;
   /** What went out, for the browser's notify log. */
   sent?: {
-    provider: "resend" | "mock";
+    provider: "resend" | "mock" | "twilio";
     externalId?: string;
     to: string;
     subject: string;
@@ -166,6 +178,17 @@ export async function POST(
       .maybeSingle();
     if (customerRow) customer = customerFromRows(customerRow as Row, [], []);
   }
+  if (
+    channel === "sms" &&
+    customer &&
+    !contactPreferenceAllowsText(customer.contactPreference)
+  ) {
+    return reply(400, {
+      ok: false,
+      reason: "recipient_blocked",
+      message: "Customer contact preference does not allow text",
+    });
+  }
   const to =
     channel === "sms" ? customer?.phone?.trim() || "" : customer?.email?.trim() || "";
   if (!to) {
@@ -174,15 +197,30 @@ export async function POST(
       reason: "missing_recipient",
       message:
         channel === "sms"
-          ? "Add a phone on the customer before SMS stub"
+          ? "Add a phone on the customer before sending"
           : "Add an email on the customer before sending",
     });
   }
-  if (channel === "email" && !settings.proflowSendsCustomerMessages) {
+  if (!settings.proflowSendsCustomerMessages) {
     return reply(409, {
       ok: false,
       reason: "proflow_messages_off",
       message: "Turn on customer messages in Business settings to send",
+    });
+  }
+  const approval = await checkOrgCanSendCustomerMessages(sb, orgId);
+  if (!approval.allowed) {
+    if (approval.error) {
+      return reply(500, {
+        ok: false,
+        reason: "guard_error",
+        message: approval.error,
+      });
+    }
+    return reply(403, {
+      ok: false,
+      reason: MESSAGING_NOT_APPROVED_REASON,
+      message: MESSAGING_NOT_APPROVED_MESSAGE,
     });
   }
 
@@ -238,11 +276,74 @@ export async function POST(
       : null;
 
   let live = false;
-  let deferred = false;
+  const deferred = false;
   let sent: InvoiceSendResponse["sent"];
   if (channel === "sms") {
-    // Twilio parked: record the send without delivering anything.
-    deferred = true;
+    const portalUrl = `${new URL(request.url).origin}/login?next=${encodeURIComponent("/portal")}`;
+    const rendered = renderInvoiceSentSms({
+      customerFirstName: customer?.firstName?.trim() || undefined,
+      businessName: shop,
+      invoiceNumber: formatInvoiceNumber(invoice.number),
+      totalCents: invoiceTotalCents(invoice),
+      balanceCents: invoiceBalanceCents(invoice),
+      dueDate: invoice.dueDate,
+      portalUrl,
+      payUrl: intuitSmsPayUrl(payUrl),
+    });
+    if (!isTwilioConfigured()) {
+      await releaseClaim();
+      return reply(503, {
+        ok: false,
+        deferred: true,
+        reason: "provider_not_configured",
+        message: "Twilio is not configured — cannot send text",
+      });
+    }
+    const held = await holdSmsSend(sb, {
+      orgId,
+      kind: "invoice_sent",
+      entityId: invoice.id,
+    });
+    if (!held.ok) {
+      await releaseClaim();
+      if (held.reason === "already_sent") {
+        return reply(409, {
+          ok: false,
+          reason: "already_sent",
+          message: held.error,
+        });
+      }
+      if (held.reason === "rate_limited") {
+        return reply(429, {
+          ok: false,
+          reason: "rate_limited",
+          message: held.error,
+        });
+      }
+      return reply(500, {
+        ok: false,
+        reason: "guard_error",
+        message: held.error,
+      });
+    }
+    const result = await sendTwilioSms({ to, body: rendered.body });
+    if (!result.ok) {
+      await releaseSmsSendHold(sb, held.hold);
+      await releaseClaim();
+      return reply(
+        result.reason === "missing_from_number" ||
+          result.reason === "provider_not_configured"
+          ? 503
+          : 502,
+        {
+          ok: false,
+          reason: result.reason || "provider_error",
+          message: twilioFailureMessage(result.reason, result.error),
+        },
+      );
+    }
+    live = true;
+    sent = { provider: "twilio", externalId: result.id, to, ...rendered };
   } else {
     const portalUrl = `${new URL(request.url).origin}/login?next=${encodeURIComponent("/portal")}`;
     const rendered = renderInvoiceSent(invoice, customer, { portalUrl, payUrl, businessName: shop });
@@ -329,14 +430,14 @@ export async function POST(
     if (saved) {
       const via =
         channel === "sms"
-          ? "SMS stub (Twilio parked)"
+          ? "Twilio"
           : live
             ? "Resend"
             : "demo mock (no Resend key)";
       return reply(200, {
         ok: true,
         deferred,
-        message: `Invoice ${channel === "sms" ? "recorded" : "emailed"} via ${via} → ${to}`,
+        message: `Invoice ${channel === "sms" ? "texted" : "emailed"} via ${via} → ${to}`,
         invoice: invoiceFromRow(saved as Row),
         quickbooks,
         sent,

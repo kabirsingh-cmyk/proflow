@@ -82,11 +82,20 @@ See [`workers/README.md`](./workers/README.md).
 Notify bus (visit reminder / en route / invoice due / portal + team invite email)
 uses **live Resend** when `RESEND_API_KEY` + `RESEND_FROM_EMAIL` are set — see
 Profile → Business → Transactional notify. Without a key, email falls back to
-mock/console (local/demo). Twilio SMS stays stubbed (`TWILIO_*`).
+mock/console (local/demo). SMS uses live Twilio when `TWILIO_ACCOUNT_SID`,
+`TWILIO_AUTH_TOKEN`, and a sender (`TWILIO_MESSAGING_SERVICE_SID` preferred,
+otherwise `TWILIO_FROM_NUMBER`) are set. Unconfigured Twilio fails the send.
+`POST /api/notify/sms` takes a kind and entity id; the recipient and template
+fields are loaded from the job, invoice, or quote. Each shop is limited to
+60 texts per hour, counted in the database. Visit reminders, invoice-due
+scans, and en route texts are also limited to one send per job or invoice,
+variant, and day. Manual invoice, quote, and service-report texts use the
+hourly cap only. Customer texts go out only when the shop is paid or
+approved.
 
 **Flow automation bus** (distinct from notify): named job/quote/invoice/assessment
 events with a durable verified-write log — office UI at `/activity`. Postgres table
 `flow_events`. No Resend/Twilio/QBO/Stripe on this path.
 
-Deferred: live Twilio SMS, OpenRouter, Xero/Sage.
+Deferred: OpenRouter, Xero/Sage. Two-way SMS and inbound replies stay out.
 En route ETA: tech browser geolocation → Routes (~45s while visible).

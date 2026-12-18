@@ -79,7 +79,7 @@ export type Invoice = {
   taxCents?: number | null;
   notes: string;
   memo: string;
-  /** Last office send channel (email live Resend; sms stub until Twilio). */
+  /** Last office send channel (email live Resend; SMS live Twilio). */
   sentVia: InvoiceSendChannel | null;
   sentAt: string | null;
   paidAt: string | null;
@@ -1159,8 +1159,8 @@ export function invoiceAsSent(
           ? `Sent by SMS → ${target}`
           : "Sent by SMS"
         : target
-          ? `SMS stub → ${target}`
-          : "Sent by SMS (stub)"
+          ? `SMS not sent → ${target}`
+          : "SMS not sent"
       : live
         ? target
           ? `Sent by email → ${target}`
@@ -1381,7 +1381,7 @@ export type BatchSendOutcome = {
 };
 
 /**
- * Send selected draft invoices (email → live Resend; SMS stub until Twilio).
+ * Send selected draft invoices (email → live Resend; SMS → live Twilio).
  * Skips archived customers and drafts with no contact.
  */
 export async function sendInvoiceBatch(

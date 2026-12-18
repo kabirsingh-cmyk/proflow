@@ -2,9 +2,19 @@ import { NextResponse } from "next/server";
 import { displayName, type Customer } from "@/lib/customers";
 import { mockNotifyProvider } from "@/lib/notify/providers/mock";
 import { renderServiceReportEmail } from "@/lib/notify/email-fields";
+import { renderServiceReportSms } from "@/lib/notify/sms-fields";
 import { parseMembershipRole } from "@/lib/permissions";
 import { isResendKeyPresent } from "@/lib/resend/env";
 import { sendResendEmail } from "@/lib/resend/send";
+import { contactPreferenceAllowsText } from "@/lib/notify/sms-request";
+import {
+  checkOrgCanSendCustomerMessages,
+  MESSAGING_NOT_APPROVED_MESSAGE,
+  MESSAGING_NOT_APPROVED_REASON,
+} from "@/lib/notify/messaging-approval";
+import { holdSmsSend, releaseSmsSendHold } from "@/lib/twilio/sms-guard";
+import { isTwilioConfigured } from "@/lib/twilio/env";
+import { sendTwilioSms, twilioFailureMessage } from "@/lib/twilio/send";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
@@ -23,7 +33,8 @@ export type ServiceReportSendResponse = {
   reason?: string;
   /** What went out, for the browser's notify log. */
   sent?: {
-    provider: "resend" | "mock";
+    provider: "resend" | "mock" | "twilio";
+    channel?: "email" | "sms";
     externalId?: string;
     to: string;
     subject: string;
@@ -155,11 +166,26 @@ export async function POST(
     String((orgRow as Row | null)?.name ?? "").trim() ||
     "your service team";
 
-  if (channel === "email" && !settings.proflowSendsCustomerMessages) {
+  if (!settings.proflowSendsCustomerMessages) {
     return reply(409, {
       ok: false,
       reason: "proflow_messages_off",
       message: "Turn on customer messages in Business settings to send",
+    });
+  }
+  const approval = await checkOrgCanSendCustomerMessages(sb, orgId);
+  if (!approval.allowed) {
+    if (approval.error) {
+      return reply(500, {
+        ok: false,
+        reason: "guard_error",
+        message: approval.error,
+      });
+    }
+    return reply(403, {
+      ok: false,
+      reason: MESSAGING_NOT_APPROVED_REASON,
+      message: MESSAGING_NOT_APPROVED_MESSAGE,
     });
   }
 
@@ -176,6 +202,18 @@ export async function POST(
     }
   }
 
+  if (
+    channel === "sms" &&
+    customer &&
+    !contactPreferenceAllowsText(customer.contactPreference)
+  ) {
+    return reply(400, {
+      ok: false,
+      reason: "recipient_blocked",
+      message: "Customer contact preference does not allow text",
+    });
+  }
+
   const to =
     channel === "sms"
       ? customer?.phone?.trim() || ""
@@ -186,28 +224,88 @@ export async function POST(
       reason: "missing_recipient",
       message:
         channel === "sms"
-          ? "Add a phone on the customer before SMS stub"
+          ? "Add a phone on the customer before sending"
           : "Add an email on the customer before sending",
     });
   }
 
+  const afterPhotoCount = (job.afterPhotos || []).length;
+
   if (channel === "sms") {
+    const portalUrl = portalJobUrl(new URL(request.url).origin, job.id);
+    const rendered = renderServiceReportSms({
+      customerFirstName: customer?.firstName?.trim() || undefined,
+      businessName: shop,
+      service: (job.service || job.title || "your visit").trim(),
+      reportNotes,
+      date: job.date?.trim() || undefined,
+      portalUrl,
+    });
+    if (!isTwilioConfigured()) {
+      return reply(503, {
+        ok: false,
+        deferred: true,
+        reason: "provider_not_configured",
+        message: "Twilio is not configured — cannot send text",
+      });
+    }
+    const held = await holdSmsSend(sb, {
+      orgId,
+      kind: "service_report",
+      entityId: job.id,
+    });
+    if (!held.ok) {
+      if (held.reason === "already_sent") {
+        return reply(409, {
+          ok: false,
+          reason: "already_sent",
+          message: held.error,
+        });
+      }
+      if (held.reason === "rate_limited") {
+        return reply(429, {
+          ok: false,
+          reason: "rate_limited",
+          message: held.error,
+        });
+      }
+      return reply(500, {
+        ok: false,
+        reason: "guard_error",
+        message: held.error,
+      });
+    }
+    const result = await sendTwilioSms({ to, body: rendered.body });
+    if (!result.ok) {
+      await releaseSmsSendHold(sb, held.hold);
+      return reply(
+        result.reason === "missing_from_number" ||
+          result.reason === "provider_not_configured"
+          ? 503
+          : 502,
+        {
+          ok: false,
+          reason: result.reason || "provider_error",
+          message: twilioFailureMessage(result.reason, result.error),
+        },
+      );
+    }
     return reply(200, {
       ok: true,
-      deferred: true,
-      message: `SMS stub → ${to} (Twilio parked)`,
+      deferred: false,
+      message: `Service report texted via Twilio → ${to}`,
       sent: {
-        provider: "mock",
+        provider: "twilio",
+        channel: "sms",
+        externalId: result.id,
         to,
-        subject: "",
-        body: "",
+        subject: rendered.subject,
+        body: rendered.body,
         customerId: job.customerId || null,
-        afterPhotoCount: (job.afterPhotos || []).length,
+        afterPhotoCount,
       },
     });
   }
-
-  const afterPhotoCount = (job.afterPhotos || []).length;
   const portalUrl = portalJobUrl(new URL(request.url).origin, job.id);
   const rendered = renderServiceReportEmail({
     customerFirstName: customer?.firstName?.trim() || undefined,

@@ -96,7 +96,7 @@ function skipResult(
 
 /**
  * Core bus entry — respects workspace + per-event toggles, dedupes, then
- * hands off to the active provider (mock/console by default).
+ * hands off to the active provider (email mock/console or live Resend; SMS Twilio).
  */
 export async function emitNotify(
   input: EmitNotifyInput,

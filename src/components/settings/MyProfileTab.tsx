@@ -136,7 +136,7 @@ export function MyProfileTab({ settings }: { settings: WorkspaceSettings }) {
       >
         <ToggleRow
           label="SMS notifications"
-          description="Preference for transactional and marketing texts. Live SMS delivery stays parked with Twilio; email notify uses Resend when configured."
+          description="Preference for transactional texts. SMS uses Twilio when configured; email notify uses Resend when configured."
           checked={settings.smsNotifications}
           onChange={(smsNotifications) => {
             saveSettings({ smsNotifications });

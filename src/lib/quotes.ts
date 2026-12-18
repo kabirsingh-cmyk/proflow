@@ -837,8 +837,8 @@ export function markQuoteSent(
           ? `Sent by SMS → ${target}`
           : "Sent by SMS"
         : target
-          ? `SMS stub → ${target}`
-          : "Sent by SMS (stub)"
+          ? `SMS not sent → ${target}`
+          : "SMS not sent"
       : live
         ? target
           ? `Sent by email → ${target}`

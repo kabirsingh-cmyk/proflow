@@ -1,10 +1,13 @@
-/** Field close-out — email the customer service report (Resend). SMS stays parked. */
+/** Field close-out — email or text the customer service report. */
 
 import type { ServiceReportSendResponse } from "@/app/api/jobs/[id]/service-report/send/route";
 import { displayName, type Customer } from "@/lib/customers";
 import { emitNotify } from "@/lib/notify/bus";
 import { appendNotifySent, createNotifySentId } from "@/lib/notify/sent-log";
+import { renderServiceReportSms } from "@/lib/notify/sms-fields";
+import { contactPreferenceAllowsText } from "@/lib/notify/sms-request";
 import { renderServiceReport } from "@/lib/notify/templates";
+import { twilioFailureMessage } from "@/lib/twilio/send";
 import { getJob, type Job } from "@/lib/schedule";
 import { getSettingsSnapshot } from "@/lib/settings";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -112,7 +115,7 @@ async function sendServiceReportOnServer(
       id: createNotifySentId(),
       at: new Date().toISOString(),
       kind: "service_report",
-      channel: "email",
+      channel: data.sent.channel === "sms" ? "sms" : "email",
       provider: data.sent.provider,
       to: data.sent.to,
       subject: data.sent.subject,
@@ -160,18 +163,74 @@ async function sendServiceReportLocal(input: {
   }
 
   if (channel === "sms") {
+    if (customer && !contactPreferenceAllowsText(customer.contactPreference)) {
+      return {
+        ok: false,
+        deferred: false,
+        message: "Customer contact preference does not allow text",
+      };
+    }
     const phone = customer?.phone?.trim() || "";
     if (!phone) {
       return {
         ok: false,
         deferred: false,
-        message: "Add a phone on the customer before SMS stub",
+        message: "Add a phone on the customer before sending",
+      };
+    }
+    const shop = businessName();
+    const portalUrl = portalJobUrlForSend(job.id);
+    const rendered = renderServiceReportSms({
+      customerFirstName: customer?.firstName?.trim() || undefined,
+      businessName: shop,
+      service: (job.service || job.title || "your visit").trim(),
+      reportNotes,
+      date: job.date || undefined,
+      portalUrl: portalUrl || undefined,
+    });
+    const result = await emitNotify({
+      kind: "service_report",
+      channel: "sms",
+      to: phone,
+      subject: rendered.subject,
+      body: rendered.body,
+      fields: {
+        customerFirstName: customer?.firstName?.trim() || undefined,
+        businessName: shop,
+        service: (job.service || job.title || "your visit").trim(),
+        reportNotes,
+        date: job.date || undefined,
+        afterPhotoCount: (job.afterPhotos || []).length,
+        portalUrl: portalUrl || undefined,
+      },
+      entityId: job.id,
+      customerId: job.customerId || null,
+      dedupeKey: `service_report:${job.id}:${Date.now().toString(36)}`,
+      force: true,
+      meta: {
+        portalUrl: portalUrl || undefined,
+        businessName: shop,
+        shopDisplayName: shop,
+        customerName: customer ? displayName(customer) : undefined,
+      },
+    });
+    if (!result.ok) {
+      return {
+        ok: false,
+        deferred: Boolean(
+          result.skipped &&
+            (result.reason === "provider_not_configured" ||
+              result.reason === "missing_from_number"),
+        ),
+        message: twilioFailureMessage(
+          typeof result.reason === "string" ? result.reason : undefined,
+        ),
       };
     }
     return {
       ok: true,
-      deferred: true,
-      message: `SMS stub → ${phone} (Twilio parked)`,
+      deferred: false,
+      message: `Service report texted via Twilio → ${phone}`,
     };
   }
 
