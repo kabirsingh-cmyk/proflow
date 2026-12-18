@@ -5,6 +5,7 @@ import { displayName, type Customer } from "@/lib/customers";
 import { emitNotify } from "@/lib/notify/bus";
 import { appendNotifySent, createNotifySentId } from "@/lib/notify/sent-log";
 import { renderServiceReportSms } from "@/lib/notify/sms-fields";
+import { contactPreferenceAllowsText } from "@/lib/notify/sms-request";
 import { renderServiceReport } from "@/lib/notify/templates";
 import { twilioFailureMessage } from "@/lib/twilio/send";
 import { getJob, type Job } from "@/lib/schedule";
@@ -162,6 +163,13 @@ async function sendServiceReportLocal(input: {
   }
 
   if (channel === "sms") {
+    if (customer && !contactPreferenceAllowsText(customer.contactPreference)) {
+      return {
+        ok: false,
+        deferred: false,
+        message: "Customer contact preference does not allow text",
+      };
+    }
     const phone = customer?.phone?.trim() || "";
     if (!phone) {
       return {

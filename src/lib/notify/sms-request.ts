@@ -42,13 +42,13 @@ export function smsEntityTable(
 }
 
 /**
- * Contact preference allows a text unless the customer prefers calls.
- * "text", "none", and an unset preference all allow SMS.
+ * Send a text only when the customer prefers text.
+ * "calls", "none", and an unset preference all block SMS.
  */
 export function contactPreferenceAllowsText(
   preference: string | null | undefined,
 ): boolean {
-  return preference !== "calls";
+  return preference === "text";
 }
 
 /**

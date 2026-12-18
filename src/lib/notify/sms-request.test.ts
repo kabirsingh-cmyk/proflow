@@ -41,10 +41,11 @@ describe("SMS notify request", () => {
     assert.equal(smsEntityTable("quote_sent"), "quotes");
   });
 
-  it("blocks texts when the customer prefers calls", () => {
+  it("sends a text only when the customer prefers text", () => {
     assert.equal(contactPreferenceAllowsText("text"), true);
-    assert.equal(contactPreferenceAllowsText(null), true);
-    assert.equal(contactPreferenceAllowsText("none"), true);
     assert.equal(contactPreferenceAllowsText("calls"), false);
+    assert.equal(contactPreferenceAllowsText("none"), false);
+    assert.equal(contactPreferenceAllowsText(null), false);
+    assert.equal(contactPreferenceAllowsText(undefined), false);
   });
 });
