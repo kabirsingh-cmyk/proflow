@@ -1,6 +1,10 @@
 import type { Assessment } from "@/lib/assessments";
 import { migrateCustomFieldValues } from "@/lib/custom-fields";
 import type { Customer, CustomerNote, Site } from "@/lib/customers";
+import {
+  migrateServiceAgreement,
+  type ServiceAgreement,
+} from "@/lib/service-agreements-core";
 import type { Invoice } from "@/lib/invoices";
 import { parseInvoicePaymentMethod, type InvoicePayment } from "@/lib/payments";
 import type { Quote } from "@/lib/quotes";
@@ -48,6 +52,7 @@ export function customerFromRows(
   row: Row,
   sites: Site[],
   notes: CustomerNote[],
+  agreements: ServiceAgreement[] = [],
 ): Customer {
   return {
     id: str(row.id),
@@ -78,8 +83,36 @@ export function customerFromRows(
     customFieldValues: migrateCustomFieldValues(row.custom_field_values),
     sites,
     notes,
+    agreements,
     createdAt: str(row.created_at, new Date().toISOString()),
     updatedAt: str(row.updated_at, new Date().toISOString()),
+  };
+}
+
+export function agreementFromRow(row: Row): ServiceAgreement | null {
+  return migrateServiceAgreement(row, str(row.customer_id));
+}
+
+export function agreementToRow(
+  agreement: ServiceAgreement,
+  organizationId: string,
+): Row {
+  return {
+    id: agreement.id,
+    organization_id: organizationId,
+    customer_id: agreement.customerId,
+    site_id: agreement.siteId,
+    name: agreement.name,
+    start_date: agreement.startDate,
+    term_start_date: agreement.termStartDate || agreement.startDate,
+    end_date: agreement.endDate,
+    visit_allowance: agreement.visitAllowance,
+    status: agreement.status,
+    series_id: agreement.seriesId,
+    renewed_at: agreement.renewedAt,
+    ended_at: agreement.endedAt,
+    created_at: agreement.createdAt,
+    updated_at: agreement.updatedAt,
   };
 }
 
@@ -463,6 +496,7 @@ export function jobFromRow(row: Row): Job {
       ? (row.after_photos as Job["afterPhotos"])
       : [],
     invoiceId: typeof row.invoice_id === "string" ? row.invoice_id : null,
+    overageInvoicePending: bool(row.overage_invoice_pending),
     completedAt: iso(row.completed_at),
     workOrderPhase:
       row.work_order_phase === "parts_running" ||
@@ -536,6 +570,7 @@ export function jobToRow(job: Job, organizationId: string): Row {
     before_photos: job.beforePhotos,
     after_photos: job.afterPhotos,
     invoice_id: job.invoiceId,
+    overage_invoice_pending: Boolean(job.overageInvoicePending),
     completed_at: job.completedAt,
     work_order_phase: job.workOrderPhase ?? "open",
     current_visit_index: job.currentVisitIndex ?? 1,

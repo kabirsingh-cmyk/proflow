@@ -5,6 +5,13 @@ import { useSearchParams } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import { displayName, siteAddress } from "@/lib/customers";
 import {
+  agreementIsEnded,
+  agreementSiteLabel,
+  visitsUsedForAgreement,
+  visitsUsedLabel,
+} from "@/lib/service-agreements";
+import { todayIsoDate } from "@/lib/schedule";
+import {
   effectiveStatus,
   formatInvoiceDate,
   formatInvoiceNumber,
@@ -37,6 +44,8 @@ export function PortalHome() {
   );
 
   const customer = portal.customer;
+  const agreements = customer?.agreements ?? [];
+  const today = todayIsoDate();
   const attention = portalAttention(portal);
   const openInvoices = portal.invoices.filter((invoice) => {
     const status = effectiveStatus(invoice);
@@ -110,6 +119,43 @@ export function PortalHome() {
             )}
           </li>
         </ul>
+      </section>
+
+      <section className="portal-section portal-section-dense">
+        <div className="portal-section-head">
+          <h3>Service agreements</h3>
+        </div>
+        {agreements.length === 0 ? (
+          <p className="portal-empty">No service agreements on this account.</p>
+        ) : (
+          <ul className="portal-list">
+            {agreements.map((agreement) => {
+              const used = visitsUsedForAgreement(agreement);
+              const ended = agreementIsEnded(agreement, today);
+              return (
+                <li key={agreement.id}>
+                  <div className="portal-row portal-row-dense">
+                    <div>
+                      <strong>{agreement.name}</strong>
+                      <span>
+                        {agreementSiteLabel(customer, agreement.siteId)} ·{" "}
+                        {agreement.startDate} → {agreement.endDate} · Visits{" "}
+                        {visitsUsedLabel(used, agreement.visitAllowance)}
+                      </span>
+                    </div>
+                    <span
+                      className={`portal-badge status-${
+                        ended ? "void" : "sent"
+                      }`}
+                    >
+                      {ended ? "Ended" : "Active"}
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </section>
 
       <section className="portal-section portal-section-dense">

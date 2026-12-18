@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   generateUpcomingVisits,
   isRecurringCadence,
@@ -12,8 +12,17 @@ import {
   type VisitBillingMode,
 } from "@/lib/recurring";
 import {
+  agreementForSeries,
+  agreementIsEnded,
+  generateBlockReasonForSeries,
+  syncExpiredServiceAgreements,
+  visitsUsedForAgreement,
+  visitsUsedLabel,
+} from "@/lib/service-agreements";
+import {
   formatDayShort,
   formatTime,
+  todayIsoDate,
   RECURRENCE_LABELS,
   STATUS_LABELS,
   VISIT_BILLING_MODE_LABELS,
@@ -51,6 +60,9 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
     job.seriesId || (isRecurringCadence(job.recurrence) ? job.id : null);
   // listEpoch is intentional — forces a fresh store read after Save/Generate.
   void listEpoch;
+  const agreement = agreementForSeries(seriesId);
+  const visitsUsed = agreement ? visitsUsedForAgreement(agreement) : 0;
+  const agreementBlock = generateBlockReasonForSeries(seriesId);
   const upcoming = upcomingSeriesJobs(
     job.seriesId ||
       (isRecurringCadence(frequency) ? job.id : null) ||
@@ -60,6 +72,10 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
   const previewCount = isRecurringCadence(frequency)
     ? previewSeriesCount(job.date, frequency, endDate || null)
     : 0;
+
+  useEffect(() => {
+    syncExpiredServiceAgreements();
+  }, [job.id, seriesId]);
 
   function saveSchedule(rebuild: boolean) {
     if (!canEdit) return;
@@ -151,6 +167,15 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
         ) : null}
       </header>
 
+      {agreement ? (
+        <p className="field-hint">
+          Agreement {agreement.name} · Visits{" "}
+          {visitsUsedLabel(visitsUsed, agreement.visitAllowance)} ·{" "}
+          {agreementIsEnded(agreement, todayIsoDate()) ? "Ended" : "Active"}
+        </p>
+      ) : null}
+      {agreementBlock ? <p className="field-hint">{agreementBlock}</p> : null}
+
       <label className="field">
         <span className="field-label">Frequency</span>
         <select
@@ -229,7 +254,7 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
           <button
             type="button"
             className="btn btn-primary btn-tiny"
-            disabled={busy}
+            disabled={busy || Boolean(agreementBlock)}
             onClick={() => saveSchedule(isRecurringCadence(frequency))}
           >
             {busy ? "Saving…" : "Save schedule"}
@@ -239,7 +264,7 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
               <button
                 type="button"
                 className="btn btn-ghost btn-tiny"
-                disabled={busy}
+                disabled={busy || Boolean(agreementBlock)}
                 onClick={generateOnly}
               >
                 Generate upcoming
@@ -247,7 +272,7 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
               <button
                 type="button"
                 className="btn btn-ghost btn-tiny"
-                disabled={busy}
+                disabled={busy || Boolean(agreementBlock)}
                 onClick={rebuildChain}
               >
                 Rebuild chain
