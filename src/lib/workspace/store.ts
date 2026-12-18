@@ -58,6 +58,7 @@ import {
   conflictNote,
   deleteVisitPhotoBlob,
   dropMissingVisitPhotos,
+  dropStaleVisitJobs,
   isLocalVisitPhoto,
   hasVisitOfflineCache,
   jobHasLocalVisitPhotos,
@@ -922,6 +923,7 @@ function activateLocalPreview(error: string | null = null) {
 }
 
 function bootVisitOfflineCache() {
+  dropStaleVisitJobs(todayIsoDate());
   const snapshot = readVisitOfflineWorkspace();
   const cached = listCachedVisitJobs();
   if (!snapshot) return false;

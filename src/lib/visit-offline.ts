@@ -91,7 +91,7 @@ export function bindVisitOfflineScope(input: {
     cacheJobs: input.cacheJobs,
   };
   if (!canUseStorage()) return;
-  localStorage.setItem(SCOPE_KEY, JSON.stringify(memoryScope));
+  writeLocal(SCOPE_KEY, JSON.stringify(memoryScope));
 }
 
 export function readVisitOfflineScope(): VisitOfflineScope | null {
@@ -131,10 +131,20 @@ function readState(): VisitOfflineState {
   }
 }
 
+/** localStorage can throw when the phone is out of quota. A cache miss must not stop a shop save. */
+function writeLocal(key: string, value: string) {
+  if (!canUseStorage()) return;
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Quota or private-mode failures stay on this device cache only.
+  }
+}
+
 function writeState(state: VisitOfflineState) {
   const scope = readVisitOfflineScope();
   if (!canUseStorage() || !scope) return;
-  localStorage.setItem(jobsKey(scope), JSON.stringify(state));
+  writeLocal(jobsKey(scope), JSON.stringify(state));
   window.dispatchEvent(new Event(VISIT_OFFLINE_EVENT));
 }
 
@@ -142,7 +152,7 @@ export function saveVisitOfflineWorkspace(snapshot: VisitOfflineWorkspace) {
   const scope = readVisitOfflineScope();
   if (!canUseStorage() || !scope || !scope.cacheJobs) return;
   if (scope.orgId !== snapshot.orgId || scope.userId !== snapshot.userId) return;
-  localStorage.setItem(workspaceKey(scope), JSON.stringify(snapshot));
+  writeLocal(workspaceKey(scope), JSON.stringify(snapshot));
 }
 
 export function readVisitOfflineWorkspace(): VisitOfflineWorkspace | null {
@@ -333,12 +343,30 @@ export function overlayVisitOfflineJobs(jobs: Job[]): Job[] {
   });
 }
 
+/**
+ * Drop synced visit copies from other days.
+ * Pending work and unresolved conflicts stay, even when the job date is not today.
+ */
+export function dropStaleVisitJobs(today: string) {
+  if (!readVisitOfflineScope()) return;
+  const state = readState();
+  let changed = false;
+  for (const [id, record] of Object.entries(state.jobs)) {
+    if (record.pending || record.conflict) continue;
+    if (record.job.date === today) continue;
+    delete state.jobs[id];
+    changed = true;
+  }
+  if (changed) writeState(state);
+}
+
 export function cacheTodayVisitJobs(
   jobs: Job[],
   today: string,
   assigned?: { memberId: string | null; crewIds: string[] },
 ) {
   if (!visitOfflineCacheEnabled()) return;
+  dropStaleVisitJobs(today);
   const state = readState();
   for (const job of jobs) {
     if (job.date !== today) continue;

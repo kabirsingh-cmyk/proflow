@@ -3,10 +3,13 @@ import { describe, it } from "node:test";
 import type { Job } from "./schedule.ts";
 import {
   bindVisitOfflineScope,
+  cacheTodayVisitJobs,
   conflictNote,
+  dropStaleVisitJobs,
   OFFLINE_CONFLICT_MARK,
   dropMissingVisitPhotos,
   markVisitJobConflict,
+  markVisitJobSynced,
   MISSING_PHOTO_MARK,
   overlayVisitOfflineJobs,
   readVisitOfflineRecord,
@@ -16,11 +19,17 @@ import {
 } from "./visit-offline.ts";
 
 const memory = new Map<string, string>();
+let storageFull = false;
 const localStorageShim = {
   getItem(key: string) {
     return memory.has(key) ? memory.get(key)! : null;
   },
   setItem(key: string, value: string) {
+    if (storageFull) {
+      const error = new Error("QuotaExceededError");
+      error.name = "QuotaExceededError";
+      throw error;
+    }
     memory.set(key, value);
   },
   removeItem(key: string) {
@@ -177,6 +186,79 @@ describe("visit offline overlay", () => {
     const held = readVisitOfflineRecord("job-conflict");
     assert.equal(held?.job.visitNotes, "office copy");
     assert.equal(held?.conflict?.techJob.visitNotes, "tech copy");
+  });
+});
+
+describe("stale visit cache", () => {
+  it("drops synced jobs from other days and keeps pending work and conflicts", () => {
+    storageFull = false;
+    memory.clear();
+    bindVisitOfflineScope({
+      orgId: "org-a",
+      userId: "user-a",
+      cacheJobs: true,
+    });
+    rememberVisitJob(job({ id: "job-old", date: "2026-12-17", visitNotes: "yesterday" }));
+    markVisitJobSynced(job({ id: "job-old", date: "2026-12-17", visitNotes: "yesterday" }));
+    rememberVisitJob(
+      job({ id: "job-pending", date: "2026-12-17", visitNotes: "still waiting" }),
+      { pending: true },
+    );
+    const techCopy = job({ id: "job-conflict", date: "2026-12-16", visitNotes: "tech" });
+    markVisitJobConflict(
+      job({ id: "job-conflict", date: "2026-12-16", visitNotes: "office" }),
+      {
+        officeUpdatedAt: "2026-12-16T18:00:00.000Z",
+        officeVisitNotes: "office",
+        techVisitNotes: "tech",
+        techJob: techCopy,
+      },
+      "2026-12-16T18:01:00.000Z",
+    );
+    rememberVisitJob(job({ id: "job-today", date: "2026-12-18", visitNotes: "today" }));
+    markVisitJobSynced(job({ id: "job-today", date: "2026-12-18", visitNotes: "today" }));
+
+    dropStaleVisitJobs("2026-12-18");
+
+    assert.equal(readVisitOfflineRecord("job-old"), null);
+    assert.equal(readVisitOfflineRecord("job-today")?.job.visitNotes, "today");
+    assert.equal(readVisitOfflineRecord("job-pending")?.pending, true);
+    assert.equal(readVisitOfflineRecord("job-conflict")?.conflict?.techVisitNotes, "tech");
+  });
+
+  it("drops the same stale jobs when caching today's visits", () => {
+    storageFull = false;
+    memory.clear();
+    bindVisitOfflineScope({
+      orgId: "org-a",
+      userId: "user-a",
+      cacheJobs: true,
+    });
+    markVisitJobSynced(job({ id: "job-old", date: "2026-12-10", assigneeId: "tech-1" }));
+    cacheTodayVisitJobs(
+      [job({ id: "job-today", date: "2026-12-18", assigneeId: "tech-1" })],
+      "2026-12-18",
+      { memberId: "tech-1", crewIds: [] },
+    );
+    assert.equal(readVisitOfflineRecord("job-old"), null);
+    assert.equal(readVisitOfflineRecord("job-today")?.job.id, "job-today");
+  });
+});
+
+describe("visit cache quota", () => {
+  it("does not throw when localStorage is full", () => {
+    storageFull = false;
+    memory.clear();
+    bindVisitOfflineScope({
+      orgId: "org-a",
+      userId: "user-a",
+      cacheJobs: true,
+    });
+    storageFull = true;
+    assert.doesNotThrow(() => {
+      rememberVisitJob(job({ id: "job-1", date: "2026-12-18" }), { pending: true });
+    });
+    storageFull = false;
   });
 });
 
