@@ -2815,7 +2815,10 @@ export function cancelThisVisit(jobId: string): ScheduleState {
   return next;
 }
 
-export function markEnRoute(jobId: string): ScheduleState {
+export function markEnRoute(
+  jobId: string,
+  onNotify?: (result: { ok: boolean; reason?: string } | null) => void,
+): ScheduleState {
   const before = getJob(jobId);
   const next = setJobStatus(jobId, "en_route");
   const job = getJob(jobId) || before;
@@ -2826,9 +2829,12 @@ export function markEnRoute(jobId: string): ScheduleState {
       }),
     );
   }
-  // Fire-and-forget customer on-my-way via notify bus (Resend email or Twilio SMS).
+  // Customer on-my-way via notify bus (Resend email or Twilio SMS).
   void import("@/lib/notify")
     .then(({ notifyEnRoute }) => notifyEnRoute(jobId))
+    .then((result) => {
+      onNotify?.(result);
+    })
     .catch(() => undefined);
   return next;
 }

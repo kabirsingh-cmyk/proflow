@@ -173,22 +173,20 @@ export async function POST(
       message: "Turn on customer messages in Business settings to send",
     });
   }
-  if (channel === "sms") {
-    const approval = await checkOrgCanSendCustomerMessages(sb, orgId);
-    if (!approval.allowed) {
-      if (approval.error) {
-        return reply(500, {
-          ok: false,
-          reason: "guard_error",
-          message: approval.error,
-        });
-      }
-      return reply(403, {
+  const approval = await checkOrgCanSendCustomerMessages(sb, orgId);
+  if (!approval.allowed) {
+    if (approval.error) {
+      return reply(500, {
         ok: false,
-        reason: MESSAGING_NOT_APPROVED_REASON,
-        message: MESSAGING_NOT_APPROVED_MESSAGE,
+        reason: "guard_error",
+        message: approval.error,
       });
     }
+    return reply(403, {
+      ok: false,
+      reason: MESSAGING_NOT_APPROVED_REASON,
+      message: MESSAGING_NOT_APPROVED_MESSAGE,
+    });
   }
 
   let customer: Customer | null = null;

@@ -190,7 +190,7 @@ export function InvoicesList() {
     toastTimerRef.current = window.setTimeout(() => {
       setToast(null);
       toastTimerRef.current = null;
-    }, 2600);
+    }, message === "Customer messages are turned off until your account is approved — contact support." ? 6000 : 2600);
   }
 
   function toggleFilter(value: InvoiceStatusFilter) {

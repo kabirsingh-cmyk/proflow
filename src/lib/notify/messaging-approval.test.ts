@@ -2,9 +2,22 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
+  isMessagingNotApproved,
   MESSAGING_NOT_APPROVED_MESSAGE,
   orgCanSendCustomerMessages,
 } from "./messaging-approval.ts";
+
+const invoiceSendRoute = readFileSync(
+  new URL("../../app/api/invoices/[id]/send/route.ts", import.meta.url),
+  "utf8",
+);
+const serviceReportSendRoute = readFileSync(
+  new URL(
+    "../../app/api/jobs/[id]/service-report/send/route.ts",
+    import.meta.url,
+  ),
+  "utf8",
+);
 
 const migration = readFileSync(
   new URL(
@@ -79,6 +92,22 @@ describe("customer messaging approval", () => {
       MESSAGING_NOT_APPROVED_MESSAGE,
       "Customer messages are turned off until your account is approved — contact support.",
     );
+    assert.equal(isMessagingNotApproved("messaging_not_approved"), true);
+    assert.equal(
+      isMessagingNotApproved(MESSAGING_NOT_APPROVED_MESSAGE),
+      true,
+    );
+  });
+
+  it("checks approval on invoice and service-report sends for email and text", () => {
+    for (const route of [invoiceSendRoute, serviceReportSendRoute]) {
+      assert.match(route, /checkOrgCanSendCustomerMessages/);
+      assert.match(route, /MESSAGING_NOT_APPROVED_MESSAGE/);
+      assert.doesNotMatch(
+        route,
+        /if \(channel === "sms"\) \{\s*const approval = await checkOrgCanSendCustomerMessages/,
+      );
+    }
   });
 });
 

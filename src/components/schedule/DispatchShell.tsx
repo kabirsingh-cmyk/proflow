@@ -1,6 +1,10 @@
 "use client";
 
 import { useMemo, useState, useSyncExternalStore } from "react";
+import {
+  isMessagingNotApproved,
+  MESSAGING_NOT_APPROVED_MESSAGE,
+} from "@/lib/notify/messaging-approval";
 import { useRouter } from "next/navigation";
 import { AddStopSheet } from "@/components/schedule/AddStopSheet";
 import { AssignSheet } from "@/components/schedule/AssignSheet";
@@ -88,6 +92,7 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
   );
 
   const [selected, setSelected] = useState<string[]>([]);
+  const [notifyMessage, setNotifyMessage] = useState<string | null>(null);
   const [assignJobIds, setAssignJobIds] = useState<string[] | null>(null);
   const [satellite, setSatellite] = useState(false);
   const [routeSheet, setRouteSheet] = useState<{
@@ -172,6 +177,15 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
   const poolCount =
     lanes.find((lane) => lane.kind === "unassigned")?.jobs.length ?? 0;
 
+  function showEnRouteNotify(
+    result: { ok: boolean; reason?: string } | null,
+  ) {
+    if (result && !result.ok && isMessagingNotApproved(result.reason)) {
+      setNotifyMessage(MESSAGING_NOT_APPROVED_MESSAGE);
+      window.setTimeout(() => setNotifyMessage(null), 6000);
+    }
+  }
+
   function toggle(jobId: string) {
     setSelected((current) =>
       current.includes(jobId)
@@ -217,6 +231,11 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
 
   return (
     <div className="dispatch-shell">
+      {notifyMessage ? (
+        <p className="lane-conflict-banner" role="status">
+          {notifyMessage}
+        </p>
+      ) : null}
       <div className="dispatch-shell-banner panel settings-panel">
         <div>
           <h2 className="panel-title">{formatDayHeading(date)}</h2>
@@ -340,7 +359,7 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
             onToggle={toggle}
             onSelectLane={() => selectLane(lane)}
             onAssignJob={(job) => openAssignFor([job.id])}
-            onEnRoute={(job) => markEnRoute(job.id)}
+            onEnRoute={(job) => markEnRoute(job.id, showEnRouteNotify)}
             onStart={(job) => startVisit(job.id)}
             onPause={(job) => pauseVisit(job.id)}
             onResume={(job) => resumeVisit(job.id)}

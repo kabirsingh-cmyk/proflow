@@ -16,6 +16,15 @@ export type MessagingApprovalInput = {
   stripeSubscriptionId: string | null | undefined;
 };
 
+export function isMessagingNotApproved(
+  reason: string | null | undefined,
+): boolean {
+  return (
+    reason === MESSAGING_NOT_APPROVED_REASON ||
+    reason === MESSAGING_NOT_APPROVED_MESSAGE
+  );
+}
+
 /** Same rule as org_can_send_customer_messages. */
 export function orgCanSendCustomerMessages(
   input: MessagingApprovalInput,

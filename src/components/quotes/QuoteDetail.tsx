@@ -222,7 +222,7 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
     toastTimerRef.current = window.setTimeout(() => {
       setToast(null);
       toastTimerRef.current = null;
-    }, 2400);
+    }, message === "Customer messages are turned off until your account is approved — contact support." ? 6000 : 2400);
   }
 
   function save(next: Quote, message?: string) {
