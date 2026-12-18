@@ -47,6 +47,7 @@ import {
   getServerScheduleSnapshot,
   subscribeSchedule,
   WORK_ORDER_PHASE_LABELS,
+  VISIT_BILLING_MODE_LABELS,
 } from "@/lib/schedule";
 import {
   createLineId,
@@ -1595,6 +1596,7 @@ export function JobDetail({ jobId }: Props) {
               <dd>
                 {BILLING_TYPE_LABELS[job.billingType || "time_and_materials"]}
                 {job.priceCents != null ? ` · ${formatMoney(job.priceCents)}` : ""}
+                {` · ${VISIT_BILLING_MODE_LABELS[job.visitBillingMode || "per_visit"].replace(/^./, (letter) => letter.toLowerCase())}`}
               </dd>
             </div>
           </dl>
