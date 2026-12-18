@@ -5,7 +5,11 @@ import {
   bindVisitOfflineScope,
   conflictNote,
   OFFLINE_CONFLICT_MARK,
+  dropMissingVisitPhotos,
+  markVisitJobConflict,
+  MISSING_PHOTO_MARK,
   overlayVisitOfflineJobs,
+  readVisitOfflineRecord,
   rememberVisitJob,
   visitOfflineConflict,
   visitWorkSignature,
@@ -132,5 +136,75 @@ describe("visit offline overlay", () => {
     const next = overlayVisitOfflineJobs(loaded);
     assert.equal(next.length, 1);
     assert.equal(next[0]?.id, "job-1");
+  });
+
+  it("overlays a pending tech copy and leaves a conflict on the server job", () => {
+    bindVisitOfflineScope({
+      orgId: "org-a",
+      userId: "user-a",
+      cacheJobs: true,
+    });
+    const pending = job({
+      id: "job-pending",
+      visitNotes: "still on the phone",
+    });
+    rememberVisitJob(pending, { pending: true });
+    const techCopy = job({
+      id: "job-conflict",
+      visitNotes: "tech copy",
+    });
+    const officeCopy = job({
+      id: "job-conflict",
+      visitNotes: "office copy",
+    });
+    markVisitJobConflict(
+      officeCopy,
+      {
+        officeUpdatedAt: "2026-12-18T18:30:00.000Z",
+        officeVisitNotes: "office copy",
+        techVisitNotes: "tech copy",
+        techJob: techCopy,
+      },
+      "2026-12-18T18:31:00.000Z",
+    );
+    const loaded = [
+      job({ id: "job-pending", visitNotes: "server pending" }),
+      job({ id: "job-conflict", visitNotes: "office copy" }),
+    ];
+    const next = overlayVisitOfflineJobs(loaded);
+    assert.equal(next[0]?.visitNotes, "still on the phone");
+    assert.equal(next[1]?.visitNotes, "office copy");
+    const held = readVisitOfflineRecord("job-conflict");
+    assert.equal(held?.job.visitNotes, "office copy");
+    assert.equal(held?.conflict?.techJob.visitNotes, "tech copy");
+  });
+});
+
+describe("missing visit photo", () => {
+  it("drops the photo and flags the job", () => {
+    const next = dropMissingVisitPhotos(
+      job({
+        beforePhotos: [
+          {
+            id: "photo-gone",
+            label: "coil.jpg",
+            createdAt: "2026-12-18T18:00:00.000Z",
+            path: "local:photo-gone",
+          },
+        ],
+        afterPhotos: [
+          {
+            id: "photo-kept",
+            label: "after.jpg",
+            createdAt: "2026-12-18T18:05:00.000Z",
+            path: "org/job/after/photo-kept.jpg",
+          },
+        ],
+      }),
+      ["photo-gone"],
+    );
+    assert.equal(next.beforePhotos.length, 0);
+    assert.equal(next.afterPhotos[0]?.id, "photo-kept");
+    assert.match(next.internalNotes, new RegExp(MISSING_PHOTO_MARK));
   });
 });

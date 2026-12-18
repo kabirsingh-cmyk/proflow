@@ -56,6 +56,7 @@ import {
   clearVisitOfflineServiceWorker,
   conflictNote,
   deleteVisitPhotoBlob,
+  dropMissingVisitPhotos,
   isLocalVisitPhoto,
   hasVisitOfflineCache,
   jobHasLocalVisitPhotos,
@@ -1566,7 +1567,7 @@ async function flushVisitOfflineQueue() {
               ? written.updated_at
               : flagged.updatedAt;
           markVisitJobConflict(
-            uploaded,
+            { ...flagged, updatedAt: writtenAt },
             {
               officeUpdatedAt: server.updatedAt,
               officeVisitNotes: server.visitNotes,
@@ -1576,7 +1577,7 @@ async function flushVisitOfflineQueue() {
             writtenAt,
           );
           const jobs = state.jobs.map((job) =>
-            job.id === uploaded.id ? uploaded : job,
+            job.id === uploaded.id ? flagged : job,
           );
           setState({ jobs }, "jobs");
           continue;
@@ -1596,6 +1597,7 @@ async function flushVisitOfflineQueue() {
 }
 
 async function uploadPendingVisitPhotos(job: Job, orgId: string): Promise<Job> {
+  const missing: string[] = [];
   async function uploadList(photos: Job["beforePhotos"], kind: "before" | "after") {
     const next = [];
     for (const photo of photos || []) {
@@ -1605,7 +1607,8 @@ async function uploadPendingVisitPhotos(job: Job, orgId: string): Promise<Job> {
       }
       const blob = await readVisitPhotoBlob(photo.id);
       if (!blob) {
-        throw new Error("Visit photo is still on this phone");
+        missing.push(photo.id);
+        continue;
       }
       const ext = photo.label.split(".").pop() || "jpg";
       const path = `${orgId}/${job.id}/${kind}/${photo.id}.${ext}`;
@@ -1629,11 +1632,12 @@ async function uploadPendingVisitPhotos(job: Job, orgId: string): Promise<Job> {
     return next;
   }
 
-  return {
+  const uploaded = {
     ...job,
     beforePhotos: await uploadList(job.beforePhotos, "before"),
     afterPhotos: await uploadList(job.afterPhotos, "after"),
   };
+  return dropMissingVisitPhotos(uploaded, missing);
 }
 
 async function persistJobRow(job: Job, orgId: string) {

@@ -228,6 +228,26 @@ export function jobHasOfflineConflict(job: Job): boolean {
   return (job.internalNotes || "").includes(OFFLINE_CONFLICT_MARK);
 }
 
+export const MISSING_PHOTO_MARK = "[Photo missing]";
+
+/** Drop local photos whose bytes are gone, and flag the job once. */
+export function dropMissingVisitPhotos(job: Job, missingIds: string[]): Job {
+  if (!missingIds.length) return job;
+  const missing = new Set(missingIds);
+  const keep = (photos: Job["beforePhotos"]) =>
+    (photos || []).filter((photo) => !missing.has(photo.id));
+  const note = `${MISSING_PHOTO_MARK} A photo saved on this phone is gone and was removed from the visit.`;
+  const internalNotes = (job.internalNotes || "").includes(MISSING_PHOTO_MARK)
+    ? job.internalNotes
+    : [job.internalNotes, note].filter((part) => part.trim()).join("\n\n");
+  return {
+    ...job,
+    beforePhotos: keep(job.beforePhotos),
+    afterPhotos: keep(job.afterPhotos),
+    internalNotes,
+  };
+}
+
 export function jobHasLocalVisitPhotos(job: Job): boolean {
   const photos = [...(job.beforePhotos || []), ...(job.afterPhotos || [])];
   return photos.some((photo) => isLocalVisitPhoto(photo));
@@ -284,13 +304,13 @@ export function markVisitJobSynced(job: Job) {
 }
 
 export function markVisitJobConflict(
-  local: Job,
+  officeJob: Job,
   conflict: VisitOfflineConflict,
   baseUpdatedAt: string,
 ) {
   const state = readState();
-  state.jobs[local.id] = {
-    job: local,
+  state.jobs[officeJob.id] = {
+    job: officeJob,
     baseUpdatedAt,
     pending: false,
     conflict,
@@ -308,7 +328,7 @@ export function overlayVisitOfflineJobs(jobs: Job[]): Job[] {
   return jobs.map((job) => {
     const record = cached[job.id];
     if (!record) return job;
-    if (record.pending || record.conflict) return record.job;
+    if (record.pending) return record.job;
     return job;
   });
 }

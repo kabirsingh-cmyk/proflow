@@ -8,6 +8,7 @@ import {
   subscribeWorkspace,
 } from "@/lib/workspace/store";
 import { createEntityId, isDemoSeedOrgSlug, orgScopedSeedId } from "@/lib/ids";
+import { inventoryReplayWritesWholeCatalog } from "@/lib/inventory-replay";
 
 export type LocationType = "warehouse" | "truck" | "online";
 
@@ -1609,7 +1610,7 @@ export function upsertItem(partial: Partial<InventoryItem> & { id?: string }): M
       : [row, ...state.items],
   };
   writeLocal(next);
-  queuePersistRemote(next);
+  queuePersistRemote(next, { items: [row] });
   return { ok: true, state: next };
 }
 
@@ -2417,6 +2418,7 @@ type InventoryPatch = {
   counts?: InventoryCount[];
   suppliers?: InventorySupplier[];
   purchaseOrders?: InventoryPurchaseOrder[];
+  items?: InventoryItem[];
 };
 
 function inventoryScope(): { orgId: string; userId: string } | null {
@@ -2488,7 +2490,8 @@ function enqueueInventoryPatch(patch?: InventoryPatch) {
     Boolean(patch.transfers?.length) ||
     Boolean(patch.counts?.length) ||
     Boolean(patch.suppliers?.length) ||
-    Boolean(patch.purchaseOrders?.length);
+    Boolean(patch.purchaseOrders?.length) ||
+    Boolean(patch.items?.length);
   if (!hasRows) return;
   writeInventoryPatches([...readInventoryPatches(), patch]);
 }
@@ -2512,9 +2515,6 @@ async function replayInventoryPatches(): Promise<void> {
   const patches = readInventoryPatches();
   const ws = getWorkspaceState();
   if (!ws.orgId || !isSupabaseConfigured()) return;
-  if (!isFieldTech(ws.membershipRole)) {
-    await persistRemote(readLocal());
-  }
   for (const patch of patches) {
     await persistRemote(readLocal(), patch);
   }
@@ -2559,13 +2559,7 @@ if (typeof window !== "undefined") {
 
 async function persistRemote(
   state: InventoryState,
-  patch?: {
-    movements?: InventoryMovement[];
-    transfers?: InventoryTransfer[];
-    counts?: InventoryCount[];
-    suppliers?: InventorySupplier[];
-    purchaseOrders?: InventoryPurchaseOrder[];
-  },
+  patch?: InventoryPatch,
 ) {
   const ws = getWorkspaceState();
   if (!ws.orgId || !isSupabaseConfigured()) return;
@@ -2575,7 +2569,7 @@ async function persistRemote(
   // consume movements (and transfer requests into their van).
   const fieldOnly = isFieldTech(ws.membershipRole);
 
-  if (!fieldOnly) {
+  if (!fieldOnly && inventoryReplayWritesWholeCatalog(patch)) {
     const results = await Promise.all([
       sb.from("inventory_suppliers").upsert(
         state.suppliers.map((s) => supplierToRow(s, orgId)),
@@ -2598,6 +2592,71 @@ async function persistRemote(
         { onConflict: "id" },
       ),
     ]);
+    for (const result of results) {
+      if (result.error) throw result.error;
+    }
+  } else if (!fieldOnly && patch) {
+    const writes = [];
+    if (patch.suppliers?.length) {
+      writes.push(
+        sb.from("inventory_suppliers").upsert(
+          patch.suppliers.map((s) => supplierToRow(s, orgId)),
+          { onConflict: "id" },
+        ),
+      );
+    }
+    if (patch.purchaseOrders?.length) {
+      writes.push(
+        sb.from("inventory_purchase_orders").upsert(
+          patch.purchaseOrders.map((p) => purchaseOrderToRow(p, orgId)),
+          { onConflict: "id" },
+        ),
+      );
+    }
+    const itemIds = new Set<string>();
+    for (const item of patch.items ?? []) itemIds.add(item.id);
+    for (const movement of patch.movements ?? []) itemIds.add(movement.itemId);
+    for (const transfer of patch.transfers ?? []) {
+      for (const line of transfer.lines) itemIds.add(line.itemId);
+    }
+    for (const count of patch.counts ?? []) {
+      for (const line of count.lines) itemIds.add(line.itemId);
+    }
+    const queuedItems = new Map((patch.items ?? []).map((item) => [item.id, item]));
+    const items = [...itemIds].map(
+      (id) => queuedItems.get(id) ?? state.items.find((item) => item.id === id),
+    ).filter((item): item is InventoryItem => Boolean(item));
+    if (items.length) {
+      writes.push(
+        sb.from("inventory_items").upsert(
+          items.map((item) => itemToRow(item, orgId)),
+          { onConflict: "id" },
+        ),
+      );
+    }
+    const touchedLocations = new Set<string>();
+    for (const movement of patch.movements ?? []) {
+      if (movement.fromLocationId) touchedLocations.add(movement.fromLocationId);
+      if (movement.toLocationId) touchedLocations.add(movement.toLocationId);
+    }
+    for (const transfer of patch.transfers ?? []) {
+      touchedLocations.add(transfer.toLocationId);
+      if (transfer.fromLocationId) touchedLocations.add(transfer.fromLocationId);
+    }
+    for (const count of patch.counts ?? []) touchedLocations.add(count.locationId);
+    const balances = state.balances.filter(
+      (balance) =>
+        touchedLocations.has(balance.locationId) && itemIds.has(balance.itemId),
+    );
+    if (balances.length) {
+      writes.push(
+        sb.from("inventory_balances").upsert(
+          balances.map((balance) => balanceToRow(balance, orgId)),
+          { onConflict: "location_id,item_id" },
+        ),
+      );
+    }
+    const results = await Promise.all(writes);
     for (const result of results) {
       if (result.error) throw result.error;
     }
