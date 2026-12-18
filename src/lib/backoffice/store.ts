@@ -106,6 +106,10 @@ function rowToProposal(row: ProposalRow): BackofficeProposal {
     fingerprint: row.fingerprint,
     payload: row.payload ?? {},
     reason: row.reason ?? "",
+    shortReason:
+      typeof row.payload?.shortReason === "string"
+        ? row.payload.shortReason
+        : undefined,
     confidence: Number(row.confidence),
     source: (row.source ?? "app") as BackofficeProposalSource,
     sourceFlowEventId: row.source_flow_event_id,
@@ -129,7 +133,9 @@ function proposalToRow(p: BackofficeProposal, orgId: string): ProposalRow {
     type: p.type,
     status: p.status,
     fingerprint: p.fingerprint,
-    payload: p.payload,
+    payload: p.shortReason
+      ? { ...p.payload, shortReason: p.shortReason }
+      : p.payload,
     reason: p.reason,
     confidence: p.confidence,
     source: p.source,
@@ -349,6 +355,7 @@ export type CreateProposalInput = {
   fingerprint: string;
   payload: Record<string, unknown>;
   reason: string;
+  shortReason?: string;
   confidence?: number;
   sourceFlowEventId?: string | null;
   entityType?: string | null;
@@ -408,8 +415,11 @@ export async function ensurePendingProposal(
     type: input.type,
     status: "pending",
     fingerprint: input.fingerprint,
-    payload: input.payload,
+    payload: input.shortReason
+      ? { ...input.payload, shortReason: input.shortReason.trim() }
+      : input.payload,
     reason: input.reason.trim(),
+    shortReason: input.shortReason?.trim() || undefined,
     confidence: input.confidence ?? 0.7,
     source: "app",
     sourceFlowEventId: input.sourceFlowEventId ?? null,
@@ -495,6 +505,7 @@ export async function patchBackofficeProposal(
       | "payload"
       | "confidence"
       | "reason"
+      | "shortReason"
       | "aiRunId"
       | "originalPayload"
     >
@@ -523,6 +534,12 @@ export async function patchBackofficeProposal(
   if (patch.entityType !== undefined) row.entity_type = patch.entityType;
   if (patch.entityId !== undefined) row.entity_id = patch.entityId;
   if (patch.payload !== undefined) row.payload = patch.payload;
+  if (patch.shortReason !== undefined) {
+    row.payload = {
+      ...(row.payload ?? existing?.payload ?? {}),
+      shortReason: patch.shortReason,
+    };
+  }
   if (patch.confidence !== undefined) row.confidence = patch.confidence;
   if (patch.reason !== undefined) row.reason = patch.reason;
   if (patch.aiRunId !== undefined) row.ai_run_id = patch.aiRunId;

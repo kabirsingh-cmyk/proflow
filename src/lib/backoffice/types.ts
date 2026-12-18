@@ -408,6 +408,8 @@ export type BackofficeProposal = {
   fingerprint: string;
   payload: Record<string, unknown>;
   reason: string;
+  /** Desk-only parts-transfer detail. `reason` stays the full sentence. */
+  shortReason?: string;
   confidence: number;
   source: BackofficeProposalSource;
   sourceFlowEventId: string | null;
