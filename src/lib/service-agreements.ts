@@ -22,6 +22,7 @@ import {
   agreementPastEndDate,
   isOverageVisit,
   visitDateInAgreementTerm,
+  visitIsEarlierThan,
   type ServiceAgreement,
   type ServiceAgreementStatus,
 } from "@/lib/service-agreements-core";
@@ -399,8 +400,17 @@ function visitIsOverage(job: Job): boolean {
   const agreement = agreementForSeries(seriesIdForJob(job));
   if (!agreement) return false;
   if (!visitDateInAgreementTerm(job.date, agreement)) return false;
-  const used = visitsUsedForAgreement(agreement);
-  return isOverageVisit(used, agreement.visitAllowance);
+  const seriesId = agreement.seriesId;
+  const earlierDone = getScheduleSnapshot().jobs.filter(
+    (item) =>
+      item.kind === "job" &&
+      item.status === "done" &&
+      item.id !== job.id &&
+      (item.seriesId === seriesId || item.id === seriesId) &&
+      visitDateInAgreementTerm(item.date, agreement) &&
+      visitIsEarlierThan(item, job),
+  ).length;
+  return isOverageVisit(earlierDone + 1, agreement.visitAllowance);
 }
 
 function liveInvoiceExists(job: Job): boolean {

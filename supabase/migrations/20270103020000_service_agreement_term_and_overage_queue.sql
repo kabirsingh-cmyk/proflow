@@ -33,6 +33,12 @@ begin
     return new;
   end if;
 
+  -- A visit that is already done keeps its flag. Later edits must not re-count.
+  if tg_op = 'UPDATE' and old.status is not distinct from 'done' then
+    new.overage_invoice_pending := old.overage_invoice_pending;
+    return new;
+  end if;
+
   if new.kind is distinct from 'job' or new.status is distinct from 'done' then
     return new;
   end if;
@@ -64,13 +70,16 @@ begin
     and (series_id = v_series or id = v_series)
     and date >= v_term_start
     and date <= v_agreement.end_date
-    and id is distinct from new.id;
+    and (
+      date < new.date
+      or (date = new.date and id < new.id)
+    );
 
-  -- Count includes this visit once it is done.
-  v_used := v_used + 1;
-
-  if v_used > v_agreement.visit_allowance then
+  -- This visit is overage only when earlier done visits already used the allowance.
+  if v_used >= v_agreement.visit_allowance then
     new.overage_invoice_pending := true;
+  else
+    new.overage_invoice_pending := false;
   end if;
 
   return new;

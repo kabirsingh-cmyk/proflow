@@ -6,6 +6,7 @@ import {
   isOverageVisit,
   migrateServiceAgreements,
   visitDateInAgreementTerm,
+  visitIsEarlierThan,
   visitsUsedLabel,
 } from "./service-agreements-core.ts";
 
@@ -14,6 +15,25 @@ describe("service agreement helpers", () => {
     assert.equal(isOverageVisit(12, 12), false);
     assert.equal(isOverageVisit(13, 12), true);
     assert.equal(visitsUsedLabel(7, 12), "7 of 12");
+  });
+
+  it("treats only earlier visits as already used", () => {
+    const dec5 = { id: "job-dec-5", date: "2026-12-05" };
+    const dec12 = { id: "job-dec-12", date: "2026-12-12" };
+    assert.equal(visitIsEarlierThan(dec5, dec12), true);
+    assert.equal(visitIsEarlierThan(dec12, dec5), false);
+    assert.equal(
+      visitIsEarlierThan({ id: "job-a", date: "2026-12-05" }, dec5),
+      true,
+    );
+    assert.equal(
+      visitIsEarlierThan({ id: "job-z", date: "2026-12-05" }, dec5),
+      false,
+    );
+    const earlierForDec5 = [dec12].filter((visit) => visitIsEarlierThan(visit, dec5)).length;
+    assert.equal(isOverageVisit(earlierForDec5 + 1, 1), false);
+    const earlierForDec12 = [dec5].filter((visit) => visitIsEarlierThan(visit, dec12)).length;
+    assert.equal(isOverageVisit(earlierForDec12 + 1, 1), true);
   });
 
   it("ends an active agreement only after the end date", () => {

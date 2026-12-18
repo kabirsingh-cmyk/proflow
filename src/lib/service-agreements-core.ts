@@ -150,6 +150,15 @@ export function isOverageVisit(usedAfterComplete: number, allowance: number): bo
   return usedAfterComplete > allowance;
 }
 
+/** Earlier means an earlier visit date, then a lower id on the same date. */
+export function visitIsEarlierThan(
+  visit: { id: string; date: string },
+  current: { id: string; date: string },
+): boolean {
+  if (visit.date !== current.date) return visit.date < current.date;
+  return visit.id < current.id;
+}
+
 export function agreementTermStart(
   agreement: Pick<ServiceAgreement, "startDate" | "termStartDate">,
 ): string {
