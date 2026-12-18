@@ -3800,22 +3800,16 @@ textarea.field-control {
   max-width: 100%;
   padding: 1px 4px;
   gap: 4px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }
 
-.week-block.is-double .week-block-status {
-  min-width: 0;
-  overflow: hidden;
-}
-
-.week-block.is-double .week-block-status-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.week-block-status-label {
   white-space: nowrap;
 }
 
 @container (max-width: 100px) {
-  .week-block.is-double .week-block-status {
+  .week-block-status {
     display: none;
   }
 }
