@@ -50,6 +50,35 @@ import { isDemoSeedOrgSlug } from "@/lib/ids";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
+  bindVisitOfflineScope,
+  browserIsOffline,
+  cacheTodayVisitJobs,
+  clearVisitOfflineCache,
+  clearVisitOfflineServiceWorker,
+  conflictNote,
+  deleteVisitPhotoBlob,
+  dropMissingVisitPhotos,
+  dropStaleVisitJobs,
+  isLocalVisitPhoto,
+  hasVisitOfflineCache,
+  jobHasLocalVisitPhotos,
+  listCachedVisitJobs,
+  listPendingVisitJobs,
+  markVisitJobConflict,
+  markVisitJobSynced,
+  overlayVisitOfflineJobs,
+  readVisitOfflineRecord,
+  readVisitOfflineScope,
+  readVisitOfflineWorkspace,
+  readVisitPhotoBlob,
+  rememberVisitJob,
+  restoreLocalVisitPhotos,
+  saveVisitOfflineWorkspace,
+  saveVisitPhotoBlob,
+  visitOfflineCacheEnabled,
+  visitOfflineConflict,
+} from "@/lib/visit-offline";
+import {
   DEFAULT_CREWS,
   DEFAULT_MEMBERS,
   TEAM_STORAGE_KEY,
@@ -90,6 +119,7 @@ import {
   siteToRow,
 } from "@/lib/workspace/mappers";
 import {
+  isFieldTech,
   parseMembershipRole,
   type MembershipRole,
 } from "@/lib/permissions";
@@ -629,6 +659,8 @@ function attachRealtime(orgId: string) {
         const row = payload.new as Record<string, unknown>;
         if (!row?.id) return;
         const next = jobFromRow(row);
+        const held = readVisitOfflineRecord(next.id);
+        if (held?.pending) return;
         const exists = state.jobs.some((job) => job.id === next.id);
         setState(
           {
@@ -791,6 +823,45 @@ export function setDemoMembershipRole(role: MembershipRole | null) {
   setState({ membershipRole: role ?? (state.orgId ? state.membershipRole : "owner") });
 }
 
+function techCacheAssignment(): { memberId: string | null; crewIds: string[] } {
+  const member = state.members.find(
+    (item) => item.authUserId && item.authUserId === state.userId,
+  );
+  return {
+    memberId: member?.id ?? null,
+    crewIds: member?.crewIds ?? [],
+  };
+}
+
+function rememberTechWorkspace() {
+  if (!state.orgId || !state.userId || !isFieldTech(state.membershipRole)) return;
+  saveVisitOfflineWorkspace({
+    orgId: state.orgId,
+    userId: state.userId,
+    orgName: state.orgName,
+    orgSlug: state.orgSlug,
+    userEmail: state.userEmail,
+    membershipRole: state.membershipRole,
+    customers: state.customers,
+    members: state.members,
+    crews: state.crews,
+    settings: state.settings,
+  });
+}
+
+function cacheTechVisitJobs(jobs: Job[]) {
+  if (!isFieldTech(state.membershipRole)) return;
+  cacheTodayVisitJobs(jobs, todayIsoDate(), techCacheAssignment());
+}
+
+function settleVisitJob(job: Job) {
+  if (jobHasLocalVisitPhotos(job)) {
+    rememberVisitJob(job, { pending: true });
+    return;
+  }
+  markVisitJobSynced(job);
+}
+
 function activateLocalPreview(error: string | null = null) {
   // Preserve in-memory mutations if the dispatcher already touched the board
   // before auth/org finished booting.
@@ -837,12 +908,78 @@ function activateLocalPreview(error: string | null = null) {
         ? saved.settings
         : DEFAULT_SETTINGS,
   });
+  if (isFieldTech(state.membershipRole)) {
+    bindVisitOfflineScope({
+      orgId: "local",
+      userId: "preview",
+      cacheJobs: true,
+    });
+    setState({ jobs: overlayVisitOfflineJobs(state.jobs) });
+    cacheTechVisitJobs(state.jobs);
+  }
+  startVisitOfflineSync();
+  void restoreVisitPhotosIntoState();
   emitWorkspaceReady();
+}
+
+function bootVisitOfflineCache() {
+  dropStaleVisitJobs(todayIsoDate());
+  const snapshot = readVisitOfflineWorkspace();
+  const cached = listCachedVisitJobs();
+  if (!snapshot) return false;
+  setState({
+    ready: true,
+    loading: false,
+    error: null,
+    orgId: snapshot.orgId,
+    orgName: snapshot.orgName,
+    orgSlug: snapshot.orgSlug,
+    userId: snapshot.userId,
+    userEmail: snapshot.userEmail,
+    membershipRole: snapshot.membershipRole,
+    portalOnly: false,
+    supportActive: false,
+    customers: snapshot.customers,
+    members: snapshot.members,
+    crews: snapshot.crews,
+    jobs: overlayVisitOfflineJobs(cached),
+    settings: snapshot.settings,
+  });
+  visitOfflineBootedFromCache = true;
+  startVisitOfflineSync();
+  void restoreVisitPhotosIntoState();
+  emitWorkspaceReady();
+  return true;
+}
+
+async function sessionUserId(): Promise<string | null> {
+  if (!isSupabaseConfigured()) return null;
+  try {
+    const { data } = await client().auth.getSession();
+    return data.session?.user?.id ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function ensureWorkspace(
   options: EnsureWorkspaceOptions = {},
 ): Promise<WorkspaceState> {
+  const cachedScope = readVisitOfflineScope();
+  if (cachedScope) {
+    const userId = (await sessionUserId()) ?? cachedScope.userId;
+    if (userId === cachedScope.userId) {
+      bindVisitOfflineScope(cachedScope);
+    }
+  }
+  if (
+    browserIsOffline() &&
+    hasVisitOfflineCache() &&
+    bootVisitOfflineCache()
+  ) {
+    return state;
+  }
+
   if (!isSupabaseConfigured()) {
     activateLocalPreview("Supabase env vars are missing");
     return state;
@@ -860,6 +997,7 @@ export async function ensureWorkspace(
   if (
     state.ready &&
     state.orgId &&
+    !visitOfflineNeedsReload &&
     !options.requireJoin &&
     !options.preferJoinSlug &&
     !options.preferInviteToken &&
@@ -1059,7 +1197,7 @@ export async function ensureWorkspace(
             customers: domain.customers,
             members: [],
             crews: [],
-            jobs: domain.jobs,
+            jobs: overlayVisitOfflineJobs(domain.jobs),
             quotes: domain.quotes,
             invoices: domain.invoices,
             payments: domain.payments,
@@ -1159,6 +1297,11 @@ export async function ensureWorkspace(
       }
 
       const membershipRole = await membershipRolePromise;
+      bindVisitOfflineScope({
+        orgId: organizationId,
+        userId: user.id,
+        cacheJobs: isFieldTech(membershipRole),
+      });
 
       setState({
         ready: true,
@@ -1175,7 +1318,7 @@ export async function ensureWorkspace(
         customers: domain.customers,
         members: domain.members,
         crews: domain.crews,
-        jobs: domain.jobs,
+        jobs: overlayVisitOfflineJobs(domain.jobs),
         quotes: domain.quotes,
         invoices: domain.invoices,
         payments: domain.payments,
@@ -1183,11 +1326,21 @@ export async function ensureWorkspace(
         settings: domain.settings,
       });
       attachRealtime(organizationId);
+      cacheTechVisitJobs(state.jobs);
+      rememberTechWorkspace();
+      visitOfflineNeedsReload = false;
+      visitOfflineBootedFromCache = false;
+      void restoreVisitPhotosIntoState();
+      startVisitOfflineSync();
+      void flushVisitOfflineQueue();
       emitWorkspaceReady();
       if (deferDayOfDensify) {
         queueDayOfBoardDensify(organizationId, domain.jobs);
       }
     } catch (error) {
+      if (hasVisitOfflineCache() && bootVisitOfflineCache()) {
+        return;
+      }
       const message =
         error instanceof Error ? error.message : "Failed to load workspace";
       setState({ ready: false, loading: false, error: message });
@@ -1205,6 +1358,13 @@ export function resetWorkspace() {
     void client().removeChannel(realtimeChannel);
     realtimeChannel = null;
   }
+  void clearVisitOfflineCache();
+  void clearVisitOfflineServiceWorker();
+  void import("@/lib/inventory").then(({ clearInventoryOfflineQueue }) => {
+    clearInventoryOfflineQueue();
+  });
+  visitOfflineBootedFromCache = false;
+  visitOfflineNeedsReload = false;
   state = { ...EMPTY };
   bootPromise = null;
   emitWorkspaceChange();
@@ -1425,6 +1585,174 @@ export function workspaceDeleteCrew(crewId: string) {
  * Persist a job without relying on INSERT…ON CONFLICT for updates.
  * Tech RLS allows UPDATE on assigned jobs but not INSERT — upsert would fail.
  */
+function mergeVisitPhotos(
+  office: Job["beforePhotos"],
+  tech: Job["beforePhotos"],
+): Job["beforePhotos"] {
+  const seen = new Set((office || []).map((photo) => photo.id));
+  const extra = (tech || []).filter((photo) => !seen.has(photo.id));
+  return [...(office || []), ...extra];
+}
+
+function visitWorkChanged(before: Job, after: Job): boolean {
+  return (
+    before.updatedAt !== after.updatedAt ||
+    before.visitNotes !== after.visitNotes ||
+    before.status !== after.status ||
+    (before.beforePhotos || []).length !== (after.beforePhotos || []).length ||
+    (before.afterPhotos || []).length !== (after.afterPhotos || []).length
+  );
+}
+
+function todayIsoDate(): string {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+let visitOfflineSyncStarted = false;
+let visitOfflineBootedFromCache = false;
+let visitOfflineNeedsReload = false;
+
+async function restoreVisitPhotosIntoState() {
+  const jobs = await restoreLocalVisitPhotos(state.jobs);
+  const changed = jobs.some((job, index) => job !== state.jobs[index]);
+  if (changed) setState({ jobs }, "jobs");
+}
+
+function startVisitOfflineSync() {
+  if (visitOfflineSyncStarted || typeof window === "undefined") return;
+  visitOfflineSyncStarted = true;
+  window.addEventListener("online", () => {
+    void reconnectVisitOffline();
+  });
+}
+
+async function reconnectVisitOffline() {
+  if (visitOfflineBootedFromCache || visitOfflineNeedsReload || !state.orgId) {
+    visitOfflineNeedsReload = true;
+    try {
+      await ensureWorkspace();
+    } catch {
+      // Stay on the cached org and flush what this device still holds.
+    }
+  }
+  await flushVisitOfflineQueue();
+}
+
+async function flushVisitOfflineQueue() {
+  if (!state.orgId || browserIsOffline()) return;
+  const orgId = state.orgId;
+  const pending = listPendingVisitJobs();
+  for (const record of pending) {
+    try {
+      const uploaded = await uploadPendingVisitPhotos(record.job, orgId);
+      const { data, error } = await client()
+        .from("jobs")
+        .select("*")
+        .eq("id", uploaded.id)
+        .eq("organization_id", orgId)
+        .maybeSingle();
+      if (error) throw error;
+      if (data) {
+        const server = jobFromRow(data as Record<string, unknown>);
+        if (visitOfflineConflict(record.baseUpdatedAt, uploaded, server)) {
+          const officeNote = [server.internalNotes, conflictNote(uploaded, server)]
+            .filter((part) => part.trim())
+            .join("\n\n");
+          const flagged = {
+            ...server,
+            beforePhotos: mergeVisitPhotos(server.beforePhotos, uploaded.beforePhotos),
+            afterPhotos: mergeVisitPhotos(server.afterPhotos, uploaded.afterPhotos),
+            internalNotes: officeNote,
+            updatedAt: new Date().toISOString(),
+          };
+          await persistJobRow(flagged, orgId);
+          const { data: written } = await client()
+            .from("jobs")
+            .select("updated_at")
+            .eq("id", flagged.id)
+            .eq("organization_id", orgId)
+            .maybeSingle();
+          const writtenAt =
+            written && typeof written.updated_at === "string"
+              ? written.updated_at
+              : flagged.updatedAt;
+          markVisitJobConflict(
+            { ...flagged, updatedAt: writtenAt },
+            {
+              officeUpdatedAt: server.updatedAt,
+              officeVisitNotes: server.visitNotes,
+              techVisitNotes: uploaded.visitNotes,
+              techJob: uploaded,
+            },
+            writtenAt,
+          );
+          const jobs = state.jobs.map((job) =>
+            job.id === uploaded.id ? flagged : job,
+          );
+          setState({ jobs }, "jobs");
+          continue;
+        }
+      }
+      await persistJobRow(uploaded, orgId);
+      settleVisitJob(uploaded);
+      const jobs = state.jobs.map((job) =>
+        job.id === uploaded.id ? uploaded : job,
+      );
+      setState({ jobs }, "jobs");
+    } catch (error) {
+      rememberVisitJob(record.job, { pending: true });
+      console.error("[proflow workspace] visit offline sync", error);
+    }
+  }
+}
+
+async function uploadPendingVisitPhotos(job: Job, orgId: string): Promise<Job> {
+  const missing: string[] = [];
+  async function uploadList(photos: Job["beforePhotos"], kind: "before" | "after") {
+    const next = [];
+    for (const photo of photos || []) {
+      if (!isLocalVisitPhoto(photo)) {
+        next.push(photo);
+        continue;
+      }
+      const blob = await readVisitPhotoBlob(photo.id);
+      if (!blob) {
+        missing.push(photo.id);
+        continue;
+      }
+      const ext = photo.label.split(".").pop() || "jpg";
+      const path = `${orgId}/${job.id}/${kind}/${photo.id}.${ext}`;
+      const { error } = await client()
+        .storage.from("visit-photos")
+        .upload(path, blob, {
+          upsert: true,
+          contentType: blob.type || "image/jpeg",
+        });
+      if (error) throw error;
+      const { data: signed } = await client()
+        .storage.from("visit-photos")
+        .createSignedUrl(path, 60 * 60 * 24 * 7);
+      await deleteVisitPhotoBlob(photo.id);
+      next.push({
+        ...photo,
+        path,
+        url: signed?.signedUrl ?? photo.url ?? null,
+      });
+    }
+    return next;
+  }
+
+  const uploaded = {
+    ...job,
+    beforePhotos: await uploadList(job.beforePhotos, "before"),
+    afterPhotos: await uploadList(job.afterPhotos, "after"),
+  };
+  return dropMissingVisitPhotos(uploaded, missing);
+}
+
 async function persistJobRow(job: Job, orgId: string) {
   const sb = client();
   const row = jobToRow(job, orgId);
@@ -1450,25 +1778,66 @@ export async function workspacePersistJobNow(job: Job) {
 }
 
 export function workspaceUpsertJob(job: Job) {
+  const previous = state.jobs.find((item) => item.id === job.id);
   const jobs = [...state.jobs];
   const index = jobs.findIndex((item) => item.id === job.id);
   if (index >= 0) jobs[index] = job;
   else jobs.push(job);
   setState({ jobs }, "jobs");
+  rememberVisitJob(job, {
+    pending: true,
+    baseUpdatedAt:
+      readVisitOfflineRecord(job.id)?.baseUpdatedAt ??
+      previous?.updatedAt ??
+      job.updatedAt,
+  });
   if (!state.orgId) return;
+  if (browserIsOffline()) return;
   const orgId = state.orgId;
   queue(async () => {
-    await persistJobRow(job, orgId);
+    try {
+      await persistJobRow(job, orgId);
+      const latest = state.jobs.find((item) => item.id === job.id) ?? job;
+      settleVisitJob(latest);
+    } catch (error) {
+      rememberVisitJob(job, { pending: true });
+      throw error;
+    }
   });
 }
 
 export function workspaceReplaceJobs(jobs: Job[]) {
+  const previousById = new Map(state.jobs.map((job) => [job.id, job]));
   setState({ jobs }, "jobs");
+  const shouldHold = !state.orgId || browserIsOffline();
+  for (const job of jobs) {
+    const previous = previousById.get(job.id);
+    const changed =
+      !previous || visitWorkChanged(previous, job);
+    if (!changed) continue;
+    if (visitOfflineCacheEnabled()) {
+      rememberVisitJob(job, {
+        pending: shouldHold || Boolean(state.orgId),
+        baseUpdatedAt:
+          readVisitOfflineRecord(job.id)?.baseUpdatedAt ??
+          previous?.updatedAt ??
+          job.updatedAt,
+      });
+    }
+  }
   if (!state.orgId) return;
+  if (browserIsOffline()) return;
   const orgId = state.orgId;
   queue(async () => {
     for (const job of jobs) {
-      await persistJobRow(job, orgId);
+      try {
+        await persistJobRow(job, orgId);
+        const latest = state.jobs.find((item) => item.id === job.id) ?? job;
+        settleVisitJob(latest);
+      } catch (error) {
+        rememberVisitJob(job, { pending: true });
+        throw error;
+      }
     }
   });
 }
@@ -1961,24 +2330,44 @@ export async function uploadVisitPhoto(input: {
   kind: "before" | "after";
   file: File;
 }): Promise<{ id: string; label: string; createdAt: string; path: string; url: string | null }> {
-  const orgId = requireOrg();
-  const sb = client();
   const id = `photo-${Math.random().toString(36).slice(2, 10)}`;
+  const label = input.file.name || `${input.kind} photo`;
+  const createdAt = new Date().toISOString();
+
+  async function keepOnDevice() {
+    await saveVisitPhotoBlob(id, input.file);
+    return {
+      id,
+      label,
+      createdAt,
+      path: `local:${id}`,
+      url: URL.createObjectURL(input.file),
+    };
+  }
+
+  if (!state.orgId || browserIsOffline()) return keepOnDevice();
+
+  const orgId = state.orgId;
+  const sb = client();
   const ext = input.file.name.split(".").pop() || "jpg";
   const path = `${orgId}/${input.jobId}/${input.kind}/${id}.${ext}`;
-  const { error } = await sb.storage.from("visit-photos").upload(path, input.file, {
-    upsert: true,
-    contentType: input.file.type || "image/jpeg",
-  });
-  if (error) throw error;
-  const { data: signed } = await sb.storage
-    .from("visit-photos")
-    .createSignedUrl(path, 60 * 60 * 24 * 7);
-  return {
-    id,
-    label: input.file.name || `${input.kind} photo`,
-    createdAt: new Date().toISOString(),
-    path,
-    url: signed?.signedUrl ?? null,
-  };
+  try {
+    const { error } = await sb.storage.from("visit-photos").upload(path, input.file, {
+      upsert: true,
+      contentType: input.file.type || "image/jpeg",
+    });
+    if (error) throw error;
+    const { data: signed } = await sb.storage
+      .from("visit-photos")
+      .createSignedUrl(path, 60 * 60 * 24 * 7);
+    return {
+      id,
+      label,
+      createdAt,
+      path,
+      url: signed?.signedUrl ?? null,
+    };
+  } catch {
+    return keepOnDevice();
+  }
 }

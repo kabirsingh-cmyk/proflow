@@ -1,0 +1,540 @@
+/**
+ * Device cache for tech visit work when the shop write cannot land.
+ * Job snapshots live in localStorage so a reload can restore them before paint.
+ * Photo bytes live in IndexedDB.
+ * Both stores are scoped to one org and one signed-in user.
+ */
+
+import type { Customer } from "@/lib/customers";
+import type { Job, VisitPhotoStub } from "@/lib/schedule";
+import type { Crew, TeamMember } from "@/lib/team";
+import type { MembershipRole } from "@/lib/permissions";
+import type { WorkspaceSettings } from "@/lib/settings";
+
+export const VISIT_OFFLINE_EVENT = "jobsflow-visit-offline-change";
+export const OFFLINE_CONFLICT_MARK = "[Offline conflict]";
+const SCOPE_KEY = "jobsflow.visit-offline.scope.v2";
+const LEGACY_JOBS_KEY = "jobsflow.visit-offline.v1";
+const LEGACY_PHOTO_DB = "jobsflow-visit-photos";
+
+export type VisitOfflineConflict = {
+  officeUpdatedAt: string;
+  officeVisitNotes: string;
+  techVisitNotes: string;
+  /** Full tech visit kept beside the office row. */
+  techJob: Job;
+};
+
+export type VisitOfflineRecord = {
+  job: Job;
+  /** Server updatedAt the tech started from. */
+  baseUpdatedAt: string;
+  pending: boolean;
+  conflict: VisitOfflineConflict | null;
+};
+
+export type VisitOfflineWorkspace = {
+  orgId: string;
+  userId: string;
+  orgName: string | null;
+  orgSlug: string | null;
+  userEmail: string | null;
+  membershipRole: MembershipRole | null;
+  customers: Customer[];
+  members: TeamMember[];
+  crews: Crew[];
+  settings: WorkspaceSettings;
+};
+
+type VisitOfflineState = {
+  jobs: Record<string, VisitOfflineRecord>;
+};
+
+type VisitOfflineScope = {
+  orgId: string;
+  userId: string;
+  cacheJobs: boolean;
+};
+
+const EMPTY: VisitOfflineState = { jobs: {} };
+
+let memoryScope: VisitOfflineScope | null = null;
+
+function canUseStorage(): boolean {
+  return typeof window !== "undefined" && typeof localStorage !== "undefined";
+}
+
+function scopeToken(orgId: string, userId: string): string {
+  return `${orgId}.${userId}`;
+}
+
+function jobsKey(scope: VisitOfflineScope): string {
+  return `jobsflow.visit-offline.v2.${scopeToken(scope.orgId, scope.userId)}`;
+}
+
+function workspaceKey(scope: VisitOfflineScope): string {
+  return `jobsflow.visit-offline.workspace.v2.${scopeToken(scope.orgId, scope.userId)}`;
+}
+
+function photoDbName(scope: VisitOfflineScope): string {
+  return `jobsflow-visit-photos.${scopeToken(scope.orgId, scope.userId)}`;
+}
+
+export function bindVisitOfflineScope(input: {
+  orgId: string;
+  userId: string;
+  cacheJobs: boolean;
+}) {
+  memoryScope = {
+    orgId: input.orgId,
+    userId: input.userId,
+    cacheJobs: input.cacheJobs,
+  };
+  if (!canUseStorage()) return;
+  writeLocal(SCOPE_KEY, JSON.stringify(memoryScope));
+}
+
+export function readVisitOfflineScope(): VisitOfflineScope | null {
+  if (memoryScope) return memoryScope;
+  if (!canUseStorage()) return null;
+  try {
+    const raw = localStorage.getItem(SCOPE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<VisitOfflineScope>;
+    if (!parsed.orgId || !parsed.userId) return null;
+    memoryScope = {
+      orgId: parsed.orgId,
+      userId: parsed.userId,
+      cacheJobs: Boolean(parsed.cacheJobs),
+    };
+    return memoryScope;
+  } catch {
+    return null;
+  }
+}
+
+export function visitOfflineCacheEnabled(): boolean {
+  return Boolean(readVisitOfflineScope()?.cacheJobs);
+}
+
+function readState(): VisitOfflineState {
+  const scope = readVisitOfflineScope();
+  if (!canUseStorage() || !scope) return EMPTY;
+  try {
+    const raw = localStorage.getItem(jobsKey(scope));
+    if (!raw) return EMPTY;
+    const parsed = JSON.parse(raw) as Partial<VisitOfflineState>;
+    if (!parsed.jobs || typeof parsed.jobs !== "object") return EMPTY;
+    return { jobs: parsed.jobs };
+  } catch {
+    return EMPTY;
+  }
+}
+
+/** localStorage can throw when the phone is out of quota. A cache miss must not stop a shop save. */
+function writeLocal(key: string, value: string) {
+  if (!canUseStorage()) return;
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Quota or private-mode failures stay on this device cache only.
+  }
+}
+
+function writeState(state: VisitOfflineState) {
+  const scope = readVisitOfflineScope();
+  if (!canUseStorage() || !scope) return;
+  writeLocal(jobsKey(scope), JSON.stringify(state));
+  window.dispatchEvent(new Event(VISIT_OFFLINE_EVENT));
+}
+
+export function saveVisitOfflineWorkspace(snapshot: VisitOfflineWorkspace) {
+  const scope = readVisitOfflineScope();
+  if (!canUseStorage() || !scope || !scope.cacheJobs) return;
+  if (scope.orgId !== snapshot.orgId || scope.userId !== snapshot.userId) return;
+  writeLocal(workspaceKey(scope), JSON.stringify(snapshot));
+}
+
+export function readVisitOfflineWorkspace(): VisitOfflineWorkspace | null {
+  const scope = readVisitOfflineScope();
+  if (!canUseStorage() || !scope) return null;
+  try {
+    const raw = localStorage.getItem(workspaceKey(scope));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as VisitOfflineWorkspace;
+    if (parsed.orgId !== scope.orgId || parsed.userId !== scope.userId) return null;
+    if (!Array.isArray(parsed.customers)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function visitWorkSignature(job: Job): string {
+  return JSON.stringify({
+    status: job.status,
+    visitNotes: job.visitNotes,
+    customerReportNotes: job.customerReportNotes,
+    checklistItems: job.checklistItems,
+    attachedChecklists: job.attachedChecklists,
+    charges: job.charges,
+    beforePhotos: (job.beforePhotos || []).map((photo) => photo.id),
+    afterPhotos: (job.afterPhotos || []).map((photo) => photo.id),
+    startedAt: job.startedAt,
+    pausedAt: job.pausedAt,
+    onSiteAccumulatedMs: job.onSiteAccumulatedMs,
+    completedAt: job.completedAt,
+  });
+}
+
+/** True when the office row moved after the tech's base and the visit work differs. */
+export function visitOfflineConflict(
+  baseUpdatedAt: string,
+  local: Job,
+  server: Job,
+): boolean {
+  if (!server.updatedAt || server.updatedAt <= baseUpdatedAt) return false;
+  return visitWorkSignature(local) !== visitWorkSignature(server);
+}
+
+function checklistSummary(job: Job): string {
+  const items = job.checklistItems || [];
+  if (!items.length) return "(no checklist)";
+  return items
+    .map((item) => `${item.done ? "done" : "open"}: ${item.label}`)
+    .join("; ");
+}
+
+function chargeSummary(job: Job): string {
+  const charges = job.charges || [];
+  if (!charges.length) return "(no charges)";
+  return charges
+    .map((charge) => `${charge.kind} ${charge.label} ${charge.amountCents}`)
+    .join("; ");
+}
+
+export function conflictNote(tech: Job, office: Job): string {
+  const techNotes = tech.visitNotes.trim() || "(no visit notes)";
+  const officeNotes = office.visitNotes.trim() || "(no visit notes)";
+  return [
+    OFFLINE_CONFLICT_MARK,
+    "The tech saved this visit while offline, and the office changed it too.",
+    "The office row was kept. The tech copy is below.",
+    `Tech status: ${tech.status}`,
+    `Tech started: ${tech.startedAt || "(none)"}`,
+    `Tech paused: ${tech.pausedAt || "(none)"}`,
+    `Tech completed: ${tech.completedAt || "(none)"}`,
+    `Tech on-site ms: ${tech.onSiteAccumulatedMs || 0}`,
+    `Tech visit notes: ${techNotes}`,
+    `Tech customer notes: ${tech.customerReportNotes.trim() || "(none)"}`,
+    `Tech checklist: ${checklistSummary(tech)}`,
+    `Tech charges: ${chargeSummary(tech)}`,
+    `Office status: ${office.status}`,
+    `Office visit notes: ${officeNotes}`,
+  ].join("\n");
+}
+
+export function jobHasOfflineConflict(job: Job): boolean {
+  return (job.internalNotes || "").includes(OFFLINE_CONFLICT_MARK);
+}
+
+export const MISSING_PHOTO_MARK = "[Photo missing]";
+
+/** Drop local photos whose bytes are gone, and flag the job once. */
+export function dropMissingVisitPhotos(job: Job, missingIds: string[]): Job {
+  if (!missingIds.length) return job;
+  const missing = new Set(missingIds);
+  const keep = (photos: Job["beforePhotos"]) =>
+    (photos || []).filter((photo) => !missing.has(photo.id));
+  const note = `${MISSING_PHOTO_MARK} A photo saved on this phone is gone and was removed from the visit.`;
+  const internalNotes = (job.internalNotes || "").includes(MISSING_PHOTO_MARK)
+    ? job.internalNotes
+    : [job.internalNotes, note].filter((part) => part.trim()).join("\n\n");
+  return {
+    ...job,
+    beforePhotos: keep(job.beforePhotos),
+    afterPhotos: keep(job.afterPhotos),
+    internalNotes,
+  };
+}
+
+export function jobHasLocalVisitPhotos(job: Job): boolean {
+  const photos = [...(job.beforePhotos || []), ...(job.afterPhotos || [])];
+  return photos.some((photo) => isLocalVisitPhoto(photo));
+}
+
+export function readVisitOfflineRecord(jobId: string): VisitOfflineRecord | null {
+  return readState().jobs[jobId] ?? null;
+}
+
+export function listPendingVisitJobs(): VisitOfflineRecord[] {
+  return Object.values(readState().jobs).filter((record) => record.pending);
+}
+
+export function listCachedVisitJobs(): Job[] {
+  return Object.values(readState().jobs).map((record) => record.job);
+}
+
+export function hasVisitOfflineCache(): boolean {
+  return Object.keys(readState().jobs).length > 0 || Boolean(readVisitOfflineWorkspace());
+}
+
+export function visitOfflinePending(jobId: string): boolean {
+  const record = readVisitOfflineRecord(jobId);
+  return Boolean(record?.pending);
+}
+
+export function rememberVisitJob(
+  job: Job,
+  opts?: { pending?: boolean; baseUpdatedAt?: string },
+) {
+  if (!visitOfflineCacheEnabled()) return;
+  const state = readState();
+  const prev = state.jobs[job.id];
+  state.jobs[job.id] = {
+    job,
+    baseUpdatedAt: opts?.baseUpdatedAt ?? prev?.baseUpdatedAt ?? job.updatedAt,
+    pending: opts?.pending ?? prev?.pending ?? false,
+    conflict: prev?.conflict ?? null,
+  };
+  writeState(state);
+}
+
+export function markVisitJobSynced(job: Job) {
+  if (!readVisitOfflineScope()) return;
+  const state = readState();
+  if (!state.jobs[job.id] && !visitOfflineCacheEnabled()) return;
+  state.jobs[job.id] = {
+    job,
+    baseUpdatedAt: job.updatedAt,
+    pending: false,
+    conflict: null,
+  };
+  writeState(state);
+}
+
+export function markVisitJobConflict(
+  officeJob: Job,
+  conflict: VisitOfflineConflict,
+  baseUpdatedAt: string,
+) {
+  const state = readState();
+  state.jobs[officeJob.id] = {
+    job: officeJob,
+    baseUpdatedAt,
+    pending: false,
+    conflict,
+  };
+  writeState(state);
+}
+
+/**
+ * Overlay cached visit work onto the jobs just loaded for this device.
+ * Never adds a cached job that is not already in the loaded list.
+ */
+export function overlayVisitOfflineJobs(jobs: Job[]): Job[] {
+  const cached = readState().jobs;
+  if (Object.keys(cached).length === 0) return jobs;
+  return jobs.map((job) => {
+    const record = cached[job.id];
+    if (!record) return job;
+    if (record.pending) return record.job;
+    return job;
+  });
+}
+
+/**
+ * Drop synced visit copies from other days.
+ * Pending work and unresolved conflicts stay, even when the job date is not today.
+ */
+export function dropStaleVisitJobs(today: string) {
+  if (!readVisitOfflineScope()) return;
+  const state = readState();
+  let changed = false;
+  for (const [id, record] of Object.entries(state.jobs)) {
+    if (record.pending || record.conflict) continue;
+    if (record.job.date === today) continue;
+    delete state.jobs[id];
+    changed = true;
+  }
+  if (changed) writeState(state);
+}
+
+export function cacheTodayVisitJobs(
+  jobs: Job[],
+  today: string,
+  assigned?: { memberId: string | null; crewIds: string[] },
+) {
+  if (!visitOfflineCacheEnabled()) return;
+  dropStaleVisitJobs(today);
+  const state = readState();
+  for (const job of jobs) {
+    if (job.date !== today) continue;
+    if (assigned?.memberId) {
+      const assignedToTech =
+        job.assigneeId === assigned.memberId ||
+        Boolean(job.crewId && assigned.crewIds.includes(job.crewId));
+      if (!assignedToTech) continue;
+    }
+    const prev = state.jobs[job.id];
+    if (prev?.pending || prev?.conflict) continue;
+    state.jobs[job.id] = {
+      job,
+      baseUpdatedAt: job.updatedAt,
+      pending: false,
+      conflict: null,
+    };
+  }
+  writeState(state);
+}
+
+function deletePhotoDb(name: string): Promise<void> {
+  if (typeof indexedDB === "undefined") return Promise.resolve();
+  return new Promise((resolve) => {
+    const request = indexedDB.deleteDatabase(name);
+    request.onsuccess = () => resolve();
+    request.onerror = () => resolve();
+    request.onblocked = () => resolve();
+  });
+}
+
+/** Drop this device's visit cache, photos, and the previous unscoped keys. */
+export async function clearVisitOfflineCache(): Promise<void> {
+  const scope = readVisitOfflineScope();
+  if (canUseStorage()) {
+    if (scope) {
+      localStorage.removeItem(jobsKey(scope));
+      localStorage.removeItem(workspaceKey(scope));
+    }
+    localStorage.removeItem(SCOPE_KEY);
+    localStorage.removeItem(LEGACY_JOBS_KEY);
+  }
+  memoryScope = null;
+  if (scope) await deletePhotoDb(photoDbName(scope));
+  await deletePhotoDb(LEGACY_PHOTO_DB);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(VISIT_OFFLINE_EVENT));
+  }
+}
+
+export async function clearVisitOfflineServiceWorker(): Promise<void> {
+  if (typeof window === "undefined") return;
+  if ("caches" in window) {
+    const keys = await caches.keys();
+    await Promise.all(
+      keys
+        .filter((key) => key.startsWith("jobsflow-visit-offline"))
+        .map((key) => caches.delete(key)),
+    );
+  }
+  if (!("serviceWorker" in navigator)) return;
+  const registration = await navigator.serviceWorker.getRegistration(
+    "/visit-offline-sw.js",
+  );
+  registration?.active?.postMessage("jobsflow-visit-offline-clear");
+  registration?.waiting?.postMessage("jobsflow-visit-offline-clear");
+}
+
+function openPhotoDb(): Promise<IDBDatabase> {
+  const scope = readVisitOfflineScope();
+  if (!scope) return Promise.reject(new Error("Visit photo cache is not scoped"));
+  const name = photoDbName(scope);
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(name, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains("photos")) {
+        db.createObjectStore("photos");
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("Photo cache failed"));
+  });
+}
+
+export async function saveVisitPhotoBlob(
+  photoId: string,
+  blob: Blob,
+): Promise<void> {
+  const db = await openPhotoDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction("photos", "readwrite");
+    tx.objectStore("photos").put(blob, photoId);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error("Could not save photo"));
+  });
+  db.close();
+}
+
+export async function readVisitPhotoBlob(photoId: string): Promise<Blob | null> {
+  const db = await openPhotoDb();
+  const blob = await new Promise<Blob | null>((resolve, reject) => {
+    const tx = db.transaction("photos", "readonly");
+    const request = tx.objectStore("photos").get(photoId);
+    request.onsuccess = () => resolve((request.result as Blob | undefined) ?? null);
+    request.onerror = () => reject(request.error ?? new Error("Could not read photo"));
+  });
+  db.close();
+  return blob;
+}
+
+export async function deleteVisitPhotoBlob(photoId: string): Promise<void> {
+  const db = await openPhotoDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction("photos", "readwrite");
+    tx.objectStore("photos").delete(photoId);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error("Could not clear photo"));
+  });
+  db.close();
+}
+
+export function isLocalVisitPhoto(photo: VisitPhotoStub): boolean {
+  return Boolean(photo.path?.startsWith("local:"));
+}
+
+export async function localVisitPhotoUrl(
+  photo: VisitPhotoStub,
+): Promise<string | null> {
+  if (!isLocalVisitPhoto(photo)) return photo.url ?? null;
+  const blob = await readVisitPhotoBlob(photo.id);
+  if (!blob) return photo.url ?? null;
+  return URL.createObjectURL(blob);
+}
+
+/** Rebuild object URLs for photos that were kept on this device. */
+export async function restoreLocalVisitPhotos(jobs: Job[]): Promise<Job[]> {
+  async function restore(photos: VisitPhotoStub[] | undefined) {
+    if (!photos?.length) return photos;
+    const next: VisitPhotoStub[] = [];
+    for (const photo of photos) {
+      if (!isLocalVisitPhoto(photo)) {
+        next.push(photo);
+        continue;
+      }
+      const url = await localVisitPhotoUrl(photo);
+      next.push(url ? { ...photo, url } : photo);
+    }
+    return next;
+  }
+
+  const restored: Job[] = [];
+  for (const job of jobs) {
+    const beforePhotos = await restore(job.beforePhotos);
+    const afterPhotos = await restore(job.afterPhotos);
+    if (beforePhotos === job.beforePhotos && afterPhotos === job.afterPhotos) {
+      restored.push(job);
+      continue;
+    }
+    restored.push({
+      ...job,
+      beforePhotos: beforePhotos ?? job.beforePhotos,
+      afterPhotos: afterPhotos ?? job.afterPhotos,
+    });
+  }
+  return restored;
+}
+
+export function browserIsOffline(): boolean {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
