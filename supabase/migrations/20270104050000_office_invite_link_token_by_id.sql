@@ -1,10 +1,9 @@
 -- Invite-id lookup for office invite tokens.
 --
--- PR #204 adds office_invite_link_token(p_member_id, p_email) and stops
--- ordinary members from selecting organization_invites.token. That function
--- cannot look up a token by invite id. This overload returns the token for
--- one open invite when the caller is office or above. It does not revoke
--- the token column; that restriction stays on PR #204.
+-- Returns the token for one open invite when the caller is office or above.
+-- This overload is office_invite_link_token(p_invite_id uuid), separate from
+-- the member/email function on PR #204. It does not revoke
+-- organization_invites.token; that restriction stays on PR #204.
 
 create or replace function public.office_invite_link_token(p_invite_id uuid)
 returns table (

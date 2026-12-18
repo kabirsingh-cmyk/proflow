@@ -48,7 +48,7 @@ describe("office invite token", () => {
   it("adds only the invite-id lookup and does not copy the approval migration", () => {
     const sql = readFileSync(
       new URL(
-        "../../../supabase/migrations/20270104030000_office_invite_link_token_by_id.sql",
+        "../../../supabase/migrations/20270104050000_office_invite_link_token_by_id.sql",
         import.meta.url,
       ),
       "utf8",
