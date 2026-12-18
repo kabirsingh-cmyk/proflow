@@ -9,6 +9,8 @@ import { toTwilioE164 } from "@/lib/twilio/phone";
 export type TwilioSendInput = {
   to: string;
   body: string;
+  /** Absolute URL Twilio posts delivery status to. Required on every send. */
+  statusCallback: string;
 };
 
 export type TwilioSendResult = {
@@ -25,6 +27,7 @@ export type TwilioSendResult = {
 export function twilioMessageFields(input: {
   to: string;
   body: string;
+  statusCallback: string;
 }): Record<string, string> | { error: string; reason: string } {
   const to = toTwilioE164(input.to);
   if (!to) {
@@ -47,7 +50,19 @@ export function twilioMessageFields(input: {
     };
   }
 
-  const fields: Record<string, string> = { To: to, Body: body };
+  const statusCallback = input.statusCallback.trim();
+  if (!statusCallback) {
+    return {
+      error: "Missing SMS status callback URL",
+      reason: "missing_status_callback",
+    };
+  }
+
+  const fields: Record<string, string> = {
+    To: to,
+    Body: body,
+    StatusCallback: statusCallback,
+  };
   if (sender.kind === "messaging_service") {
     fields.MessagingServiceSid = sender.messagingServiceSid;
   } else {
@@ -81,7 +96,11 @@ export async function sendTwilioSms(
     };
   }
 
-  const fields = twilioMessageFields(input);
+  const fields = twilioMessageFields({
+    to: input.to,
+    body: input.body,
+    statusCallback: input.statusCallback,
+  });
   if ("error" in fields) {
     return { ok: false, reason: fields.reason, error: fields.error };
   }
@@ -146,6 +165,12 @@ export function twilioFailureMessage(
   }
   if (reason === "missing_from_number") {
     return "Twilio is set but no messaging service or from number is configured";
+  }
+  if (
+    reason === "missing_status_callback" ||
+    reason === "delivery_untracked"
+  ) {
+    return "Could not start delivery tracking for this text";
   }
   if (reason === "invalid_recipient") {
     return "Customer phone is not a valid number for SMS";

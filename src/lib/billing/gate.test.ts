@@ -7,6 +7,7 @@ describe("billing gate paths", () => {
     assert.equal(isBillingGateExempt("/profile"), true);
     assert.equal(isBillingGateExempt("/api/billing/checkout"), true);
     assert.equal(isBillingGateExempt("/api/portal/invoices/inv_1/checkout"), true);
+    assert.equal(isBillingGateExempt("/api/integrations/twilio/status"), true);
     assert.equal(isBillingGateExempt("/portal/invoices"), true);
   });
 

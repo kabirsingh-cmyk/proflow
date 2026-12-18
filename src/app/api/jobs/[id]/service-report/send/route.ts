@@ -14,7 +14,9 @@ import {
 } from "@/lib/notify/messaging-approval";
 import { holdSmsSend, releaseSmsSendHold } from "@/lib/twilio/sms-guard";
 import { isTwilioConfigured } from "@/lib/twilio/env";
-import { sendTwilioSms, twilioFailureMessage } from "@/lib/twilio/send";
+import { getRequestOrigin } from "@/lib/supabase/origin";
+import { sendTrackedTwilioSms } from "@/lib/twilio/delivery";
+import { twilioFailureMessage } from "@/lib/twilio/send";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
@@ -275,7 +277,14 @@ export async function POST(
         message: held.error,
       });
     }
-    const result = await sendTwilioSms({ to, body: rendered.body });
+    const result = await sendTrackedTwilioSms({
+      to,
+      body: rendered.body,
+      organizationId: orgId,
+      kind: "service_report",
+      entityId: job.id,
+      callbackOrigin: getRequestOrigin(request),
+    });
     if (!result.ok) {
       await releaseSmsSendHold(sb, held.hold);
       return reply(
