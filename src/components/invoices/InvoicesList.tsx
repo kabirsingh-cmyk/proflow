@@ -283,12 +283,19 @@ export function InvoicesList() {
   }
 
   return (
-    <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
+    <div className={`profile-page settings-page ledger-list${hydrated ? " is-ready" : ""}`}>
       {toast ? <div className="toast">{toast}</div> : null}
 
       <section className="hero-band">
         <div>
           <h1 className="page-title">Invoices</h1>
+          <p className="page-summary">
+            Unpaid <strong>{formatMoney(summary.unpaidCents)}</strong> · overdue{" "}
+            <strong>{formatMoney(summary.overdueCents)}</strong> · paid{" "}
+            <strong>{formatMoney(summary.paidCents)}</strong> ·{" "}
+            <strong>{summary.draftCount}</strong> draft
+            {summary.draftCount === 1 ? "" : "s"}
+          </p>
         </div>
         <div className="hero-actions">
           {readySummary.draftCount > 0 ? (
@@ -327,42 +334,34 @@ export function InvoicesList() {
       ) : null}
 
       {readySummary.draftCount > 0 ? (
-        <Link
-          href="/invoices/batch"
-          className="batch-ready-banner panel settings-panel"
-        >
-          <div>
-            <p className="link-title">Ready to Invoice</p>
-            <p className="link-sub">
-              {formatMoney(readySummary.totalCents)} · {readySummary.draftCount}{" "}
-              draft{readySummary.draftCount === 1 ? "" : "s"} across{" "}
-              {readySummary.customerCount} customer
-              {readySummary.customerCount === 1 ? "" : "s"} — select many, send,
-              or export PDF. Backoffice Agent also proposes unbilled completed
-              jobs on the Exception desk.
-            </p>
-          </div>
-          <span className="btn btn-primary btn-tiny">Review and send</span>
+        <Link href="/invoices/batch" className="batch-ready-banner ledger-callout">
+          <span>
+            Ready to Invoice · {formatMoney(readySummary.totalCents)} ·{" "}
+            {readySummary.draftCount} draft
+            {readySummary.draftCount === 1 ? "" : "s"} across{" "}
+            {readySummary.customerCount} customer
+            {readySummary.customerCount === 1 ? "" : "s"} — select many, send,
+            or export PDF. Backoffice Agent also proposes unbilled completed
+            jobs on the Exception desk.
+          </span>
+          <span className="btn btn-ghost btn-tiny">Review and send</span>
         </Link>
       ) : null}
 
       {summary.overdueCents > 0 ? (
         <button
           type="button"
-          className="batch-ready-banner panel settings-panel"
+          className="batch-ready-banner ledger-callout"
           onClick={() => {
             setFilters(["overdue"]);
             setQuery("");
           }}
         >
-          <div>
-            <p className="link-title">Overdue AR</p>
-            <p className="link-sub">
-              {formatMoney(summary.overdueCents)} past due — filter to overdue
-              and follow up. Agent proposes email reminders on the Exception
-              desk (Confirm → Resend).
-            </p>
-          </div>
+          <span>
+            Overdue AR · {formatMoney(summary.overdueCents)} past due — filter
+            to overdue and follow up. Agent proposes email reminders on the
+            Exception desk (Confirm → Resend).
+          </span>
           <span className="btn btn-ghost btn-tiny">Show overdue</span>
         </button>
       ) : null}
@@ -394,44 +393,17 @@ export function InvoicesList() {
         </div>
       ) : null}
 
-      <section className="summary-grid summary-grid-dense" aria-label="AR summary">
-        <div className="panel settings-panel">
-          <p className="field-label">Unpaid</p>
-          <p className="summary-value">{formatMoney(summary.unpaidCents)}</p>
-        </div>
-        <div className="panel settings-panel">
-          <p className="field-label">Overdue</p>
-          <p className="summary-value">{formatMoney(summary.overdueCents)}</p>
-        </div>
-        <div className="panel settings-panel">
-          <p className="field-label">Paid (seed)</p>
-          <p className="summary-value">{formatMoney(summary.paidCents)}</p>
-        </div>
-        <Link
-          href={summary.draftCount > 0 ? "/invoices/batch" : "/invoices?focus=draft"}
-          className="panel settings-panel summary-link-card"
-        >
-          <p className="field-label">Drafts</p>
-          <p className="summary-value">{summary.draftCount}</p>
-        </Link>
-      </section>
-
-      <section
-        className="summary-grid summary-grid-dense invoice-aging-strip"
-        aria-label="AR aging"
-      >
-        {aging.map((bucket) => (
-          <div key={bucket.id} className="panel settings-panel">
-            <p className="field-label">{bucket.label}</p>
-            <p className="summary-value">{formatMoney(bucket.cents)}</p>
-            <p className="link-sub">
-              {bucket.count} invoice{bucket.count === 1 ? "" : "s"}
-            </p>
-          </div>
+      <p className="ledger-aging" aria-label="AR aging">
+        {aging.map((bucket, index) => (
+          <span key={bucket.id}>
+            {index > 0 ? " · " : ""}
+            {bucket.label} <strong>{formatMoney(bucket.cents)}</strong>{" "}
+            ({bucket.count})
+          </span>
         ))}
-      </section>
+      </p>
 
-      <div className="customers-toolbar panel settings-panel">
+      <div className="ledger-filters">
         <label className="field search-field">
           <span className="field-label">Search</span>
           <input
@@ -455,29 +427,26 @@ export function InvoicesList() {
             ))}
           </select>
         </label>
-        <div className="field">
-          <span className="field-label">Status</span>
-          <div className="chip-row">
-            {FILTER_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                className={`chip${filters.includes(option.value) ? " is-selected" : ""}`}
-                onClick={() => toggleFilter(option.value)}
-              >
-                {option.label}
-              </button>
-            ))}
-            {filters.length > 0 ? (
-              <button
-                type="button"
-                className="text-link"
-                onClick={() => setFilters([])}
-              >
-                Clear
-              </button>
-            ) : null}
-          </div>
+        <div className="chip-row">
+          {FILTER_OPTIONS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              className={`chip${filters.includes(option.value) ? " is-selected" : ""}`}
+              onClick={() => toggleFilter(option.value)}
+            >
+              {option.label}
+            </button>
+          ))}
+          {filters.length > 0 ? (
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => setFilters([])}
+            >
+              Clear
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -496,7 +465,7 @@ export function InvoicesList() {
           </div>
         </section>
       ) : (
-        <section className="panel settings-panel" aria-label="Invoices">
+        <section aria-label="Invoices">
           <div className="batch-list-head">
             <p className="list-count">
               {visible.length} invoice{visible.length === 1 ? "" : "s"}
@@ -515,38 +484,74 @@ export function InvoicesList() {
               ) : null}
             </div>
           </div>
-          <ul className="customer-rows invoice-rows">
-            {visible.map((invoice) => {
-              const status = effectiveStatus(invoice);
-              const customer = customerById.get(invoice.customerId);
-              const site = customer?.sites.find((item) => item.id === invoice.siteId);
-              const delivery = invoiceDeliveryInfo(customer);
-              const checked = selected.has(invoice.id);
-              return (
-                <li key={invoice.id}>
-                  <div
-                    className={`batch-invoice-row invoice-list-row${checked ? " is-checked" : ""}`}
-                  >
-                    <label className="batch-check">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleRow(invoice.id)}
-                        aria-label={`Select ${formatInvoiceNumber(invoice.number)}`}
-                      />
-                    </label>
-                    <Link
-                      href={`/invoices/${invoice.id}`}
-                      className="batch-invoice-main"
+          <div className="ledger-table-wrap">
+            <table className="ledger-table">
+              <thead>
+                <tr>
+                  <th></th>
+                  <th>Invoice</th>
+                  <th>Status</th>
+                  <th>Customer</th>
+                  <th>Site</th>
+                  <th>Item</th>
+                  <th>Send</th>
+                  <th className="num">Total</th>
+                  <th>Issued</th>
+                  <th>Due</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((invoice) => {
+                  const status = effectiveStatus(invoice);
+                  const customer = customerById.get(invoice.customerId);
+                  const site = customer?.sites.find((item) => item.id === invoice.siteId);
+                  const delivery = invoiceDeliveryInfo(customer);
+                  const checked = selected.has(invoice.id);
+                  const showSend =
+                    status === "draft" || status === "sent" || status === "overdue";
+                  return (
+                    <tr
+                      key={invoice.id}
+                      className={`invoice-list-row${checked ? " is-checked" : ""}`}
                     >
-                      <div className="customer-row-top">
-                        <span className="customer-name">
+                      <td>
+                        <label className="batch-check">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleRow(invoice.id)}
+                            aria-label={`Select ${formatInvoiceNumber(invoice.number)}`}
+                          />
+                        </label>
+                      </td>
+                      <td>
+                        <Link
+                          href={`/invoices/${invoice.id}`}
+                          className="ledger-row-link"
+                        >
                           {formatInvoiceNumber(invoice.number)}
-                        </span>
+                        </Link>
+                      </td>
+                      <td>
                         <span className={`status-badge status-invoice-${status}`}>
                           {invoiceStatusText(invoice, status)}
                         </span>
-                        {status === "draft" || status === "sent" || status === "overdue" ? (
+                      </td>
+                      <td>
+                        {customer ? displayName(customer) : "Unknown customer"}
+                      </td>
+                      <td>{site ? siteLabel(site) : "—"}</td>
+                      <td>
+                        {invoice.lineItems[0]?.description
+                          ? `${invoice.lineItems[0].description}${
+                              invoice.lineItems.length > 1
+                                ? ` · +${invoice.lineItems.length - 1} more`
+                                : ""
+                            }`
+                          : "—"}
+                      </td>
+                      <td>
+                        {showSend ? (
                           <span
                             className={`batch-channel-chip${delivery.ready ? "" : " is-blocked"}`}
                           >
@@ -554,37 +559,19 @@ export function InvoicesList() {
                               ? delivery.label
                               : delivery.reason ?? "Not send-ready"}
                           </span>
-                        ) : null}
-                      </div>
-                      <p className="customer-meta">
-                        {customer ? displayName(customer) : "Unknown customer"}
-                        {site ? ` · ${siteLabel(site)}` : ""}
-                      </p>
-                      {invoice.lineItems[0]?.description ? (
-                        <p className="customer-meta customer-tags-preview">
-                          {invoice.lineItems[0].description}
-                          {invoice.lineItems.length > 1
-                            ? ` · +${invoice.lineItems.length - 1} more`
-                            : ""}
-                        </p>
-                      ) : null}
-                    </Link>
-                    <div className="customer-dates invoice-row-amounts">
-                      <span className="invoice-total">
-                        {formatMoney(invoiceTotalCents(invoice))}
-                      </span>
-                      <span>
-                        Issued <strong>{formatInvoiceDate(invoice.issueDate)}</strong>
-                      </span>
-                      <span>
-                        Due <strong>{formatInvoiceDate(invoice.dueDate)}</strong>
-                      </span>
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td className="num">{formatMoney(invoiceTotalCents(invoice))}</td>
+                      <td>{formatInvoiceDate(invoice.issueDate)}</td>
+                      <td>{formatInvoiceDate(invoice.dueDate)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </section>
       )}
 

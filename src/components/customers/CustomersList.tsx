@@ -68,10 +68,14 @@ export function CustomersList() {
   }
 
   return (
-    <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
+    <div className={`profile-page settings-page ledger-list${hydrated ? " is-ready" : ""}`}>
       <section className="hero-band">
         <div>
           <h1 className="page-title">Customers</h1>
+          <p className="page-summary">
+            <strong>{visible.length}</strong> customer
+            {visible.length === 1 ? "" : "s"}
+          </p>
         </div>
         <div className="hero-actions">
           {canManageCustomers ? (
@@ -89,7 +93,7 @@ export function CustomersList() {
         </div>
       </section>
 
-      <div className="customers-toolbar panel settings-panel">
+      <div className="ledger-filters">
         <label className="field search-field">
           <span className="field-label">Search</span>
           <input
@@ -113,29 +117,26 @@ export function CustomersList() {
             ))}
           </select>
         </label>
-        <div className="field">
-          <span className="field-label">Filters</span>
-          <div className="chip-row">
-            {FILTER_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                className={`chip${filters.includes(option.value) ? " is-selected" : ""}`}
-                onClick={() => toggleFilter(option.value)}
-              >
-                {option.label}
-              </button>
-            ))}
-            {filters.length > 0 ? (
-              <button
-                type="button"
-                className="text-link"
-                onClick={() => setFilters([])}
-              >
-                Clear
-              </button>
-            ) : null}
-          </div>
+        <div className="chip-row">
+          {FILTER_OPTIONS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              className={`chip${filters.includes(option.value) ? " is-selected" : ""}`}
+              onClick={() => toggleFilter(option.value)}
+            >
+              {option.label}
+            </button>
+          ))}
+          {filters.length > 0 ? (
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => setFilters([])}
+            >
+              Clear
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -159,24 +160,47 @@ export function CustomersList() {
           ) : null}
         </section>
       ) : (
-        <section className="panel settings-panel customer-list" aria-label="Customers">
-          <p className="list-count">
-            {visible.length} customer{visible.length === 1 ? "" : "s"}
-          </p>
-          <ul className="customer-rows">
-            {visible.map((customer) => {
-              const status = statusOf(customer);
-              const matchedSite = primarySite(customer.sites);
-              const kindPreview = customer.sites
-                .slice(0, 3)
-                .map((site) => siteKindLabel(site.kind))
-                .join(" · ");
-              return (
-                <li key={customer.id}>
-                  <Link href={`/customers/${customer.id}`} className="customer-row">
-                    <div>
-                      <div className="customer-row-top">
-                        <span className="customer-name">{displayName(customer)}</span>
+        <section className="customer-list" aria-label="Customers">
+          <div className="ledger-table-wrap">
+            <table className="ledger-table">
+              <thead>
+                <tr>
+                  <th>Customer</th>
+                  <th>Status</th>
+                  <th>Type</th>
+                  <th>Site</th>
+                  {canSeeMoney ? <th className="num">Unpaid</th> : null}
+                  <th>Last</th>
+                  <th>Next</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((customer) => {
+                  const status = statusOf(customer);
+                  const matchedSite = primarySite(customer.sites);
+                  const kindPreview = customer.sites
+                    .slice(0, 3)
+                    .map((site) => siteKindLabel(site.kind))
+                    .join(" · ");
+                  const siteText = matchedSite
+                    ? `${siteTitle(matchedSite)}${matchedSite.isPrimary ? " · Primary" : ""}${matchedSite.isBilling ? " · Billing" : ""}${customer.sites.length > 1 ? ` · +${customer.sites.length - 1} more` : ""} · ${siteAddress(matchedSite)}${kindPreview ? ` · ${kindPreview}` : ""}`
+                    : "No site yet";
+                  const tags = customer.tags.length
+                    ? ` · ${customer.tags.slice(0, 3).join(" · ")}${customer.tags.length > 3 ? ` · +${customer.tags.length - 3}` : ""}`
+                    : "";
+                  return (
+                    <tr key={customer.id} className="customer-row">
+                      <td>
+                        <Link
+                          href={`/customers/${customer.id}`}
+                          className="ledger-row-link"
+                        >
+                          {displayName(customer)}
+                        </Link>
+                        {customer.fromImport ? " · Import" : ""}
+                        {tags}
+                      </td>
+                      <td>
                         <span
                           className={`status-badge status-${customer.archived ? "archived" : status}`}
                         >
@@ -186,68 +210,31 @@ export function CustomersList() {
                               ? "Active"
                               : "Lead"}
                         </span>
-                        <span
-                          className={`status-badge status-${customer.customerType}`}
-                        >
-                          {customer.customerType === "commercial"
-                            ? "Commercial"
-                            : "Residential"}
-                        </span>
-                        {customer.sites.length > 0 ? (
-                          <span className="status-badge status-sites">
-                            {customer.sites.length} site
-                            {customer.sites.length === 1 ? "" : "s"}
-                          </span>
-                        ) : null}
-                        {customer.fromImport ? (
-                          <span className="status-badge status-import">Import</span>
-                        ) : null}
-                      </div>
-                      {matchedSite ? (
-                        <>
-                          <p className="customer-meta">
-                            {siteTitle(matchedSite)}
-                            {matchedSite.isPrimary ? " · Primary" : ""}
-                            {matchedSite.isBilling ? " · Billing" : ""}
-                            {customer.sites.length > 1
-                              ? ` · +${customer.sites.length - 1} more`
-                              : ""}
-                          </p>
-                          <p className="customer-meta customer-site-address">
-                            {siteAddress(matchedSite)}
-                            {kindPreview ? ` · ${kindPreview}` : ""}
-                          </p>
-                        </>
-                      ) : (
-                        <p className="customer-meta">No site yet</p>
-                      )}
-                      {customer.tags.length > 0 ? (
-                        <p className="customer-meta customer-tags-preview">
-                          {customer.tags.slice(0, 3).join(" · ")}
-                          {customer.tags.length > 3
-                            ? ` · +${customer.tags.length - 3}`
-                            : ""}
-                        </p>
+                      </td>
+                      <td>
+                        {customer.customerType === "commercial"
+                          ? "Commercial"
+                          : "Residential"}
+                        {customer.sites.length > 0
+                          ? ` · ${customer.sites.length} site${customer.sites.length === 1 ? "" : "s"}`
+                          : ""}
+                      </td>
+                      <td>{siteText}</td>
+                      {canSeeMoney ? (
+                        <td className="num">
+                          {customer.unpaidCents > 0
+                            ? formatMoney(customer.unpaidCents)
+                            : "—"}
+                        </td>
                       ) : null}
-                      {canSeeMoney && customer.unpaidCents > 0 ? (
-                        <p className="customer-unpaid">
-                          Unpaid {formatMoney(customer.unpaidCents)}
-                        </p>
-                      ) : null}
-                    </div>
-                    <div className="customer-dates">
-                      <span>
-                        Last <strong>{formatShortDate(customer.lastVisitAt)}</strong>
-                      </span>
-                      <span>
-                        Next <strong>{formatShortDate(customer.nextVisitAt)}</strong>
-                      </span>
-                    </div>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+                      <td>{formatShortDate(customer.lastVisitAt)}</td>
+                      <td>{formatShortDate(customer.nextVisitAt)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </section>
       )}
     </div>
