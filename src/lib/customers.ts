@@ -1,5 +1,9 @@
 import type { CustomFieldValues } from "@/lib/custom-fields";
 import { migrateCustomFieldValues } from "@/lib/custom-fields";
+import {
+  migrateServiceAgreements,
+  type ServiceAgreement,
+} from "@/lib/service-agreements-core";
 import { createEntityId } from "@/lib/ids";
 import {
   getWorkspaceState,
@@ -98,6 +102,8 @@ export type Customer = {
   customFieldValues?: CustomFieldValues;
   sites: Site[];
   notes: CustomerNote[];
+  /** Commercial visit agreements. Recurring series are the calendar rule. */
+  agreements?: ServiceAgreement[];
   createdAt: string;
   updatedAt: string;
 };
@@ -390,6 +396,7 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
         placeId: null,
       },
     ],
+    agreements: [],
     notes: [
       {
         id: "note-chen-1",
@@ -482,6 +489,7 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
         placeId: null,
       },
     ],
+    agreements: [],
     notes: [],
     createdAt: "2026-09-02T15:00:00.000Z",
     updatedAt: seedNow,
@@ -546,6 +554,7 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
         placeId: null,
       },
     ],
+    agreements: [],
     notes: [
       {
         id: "note-nguyen-1",
@@ -644,6 +653,10 @@ function migrateCustomer(raw: Record<string, unknown>): Customer {
     customFieldValues: migrateCustomFieldValues(raw.customFieldValues),
     sites: normalizeSiteRoles(
       sitesRaw.map((site, index) => migrateSite(site, customerType, index)),
+    ),
+    agreements: migrateServiceAgreements(
+      raw.agreements,
+      typeof raw.id === "string" ? raw.id : "",
     ),
     notes: notesRaw.map((note) => ({
       id: typeof note.id === "string" ? note.id : id("note"),
@@ -808,6 +821,7 @@ export function emptyCustomer(industries: string[] = []): Customer {
     customFieldValues: {},
     sites: [],
     notes: [],
+    agreements: [],
     createdAt: now,
     updatedAt: now,
   };

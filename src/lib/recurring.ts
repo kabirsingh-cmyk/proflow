@@ -22,6 +22,7 @@ import {
   type RecurrenceKind,
   type VisitBillingMode,
 } from "@/lib/schedule";
+import { generateBlockReasonForSeries } from "@/lib/service-agreements";
 
 export type { VisitBillingMode };
 export { VISIT_BILLING_MODE_LABELS };
@@ -258,6 +259,16 @@ export function generateUpcomingVisits(
   }
 
   const seriesId = job.seriesId || job.id;
+  const blocked = generateBlockReasonForSeries(seriesId);
+  if (blocked) {
+    return {
+      ok: false,
+      reason: blocked,
+      created: [],
+      skippedDates: [],
+      seriesId,
+    };
+  }
   const anchor =
     seriesAnchorJob(seriesId) ||
     ({
@@ -308,7 +319,9 @@ export function generateUpcomingVisits(
   });
 
   const existing = new Set(
-    jobsInSeries(seriesId).map((item) => item.date),
+    jobsInSeries(seriesId)
+      .filter((item) => item.status !== "cancelled")
+      .map((item) => item.date),
   );
   // Always keep the anchor day occupied.
   existing.add(startDate);
@@ -438,6 +451,18 @@ export function updateSeriesSchedule(
       skippedDates: [],
       seriesId: null,
       reason: "Cleared to one-off / on-demand — no chain generated",
+    };
+  }
+
+  const blockSeriesId = seriesId || job.id;
+  const blocked = generateBlockReasonForSeries(blockSeriesId);
+  if (blocked) {
+    return {
+      ok: false,
+      reason: blocked,
+      created: [],
+      skippedDates: [],
+      seriesId: blockSeriesId,
     };
   }
 
