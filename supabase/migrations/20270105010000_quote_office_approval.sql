@@ -74,8 +74,8 @@ create policy quote_office_approvals_insert on public.quote_office_approvals
     and exists (
       select 1
       from public.quotes q
-      where q.id = quote_id
-        and q.organization_id = organization_id
+      where q.id = quote_office_approvals.quote_id
+        and q.organization_id = quote_office_approvals.organization_id
     )
   );
 
@@ -88,8 +88,8 @@ create policy quote_office_approvals_update on public.quote_office_approvals
     and exists (
       select 1
       from public.quotes q
-      where q.id = quote_id
-        and q.organization_id = organization_id
+      where q.id = quote_office_approvals.quote_id
+        and q.organization_id = quote_office_approvals.organization_id
     )
   );
 
