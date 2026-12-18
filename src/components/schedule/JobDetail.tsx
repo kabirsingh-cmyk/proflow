@@ -37,7 +37,6 @@ import {
   mapsUrlForSite,
   markEnRoute,
   pauseVisit,
-  priorityTone,
   resumeVisit,
   startVisit,
   statusTone,
@@ -48,6 +47,7 @@ import {
   getServerScheduleSnapshot,
   subscribeSchedule,
   WORK_ORDER_PHASE_LABELS,
+  VISIT_BILLING_MODE_LABELS,
 } from "@/lib/schedule";
 import {
   createLineId,
@@ -92,7 +92,6 @@ import {
 import {
   EnRouteEtaSecureContextNote,
   EnRouteEtaTracker,
-  LiveEtaBadge,
 } from "@/components/schedule/EnRouteEtaTracker";
 import { VisitChecklistsPanel } from "@/components/checklists/VisitChecklistsPanel";
 import { EntityCustomFieldsPanel } from "@/components/custom-fields/EntityCustomFieldsPanel";
@@ -117,6 +116,12 @@ import {
 } from "@/lib/price-book";
 import { getDuplicateJobBlockReason } from "@/lib/duplicate-job";
 import { shouldAutoInvoiceOnComplete } from "@/lib/recurring";
+import {
+  formatQuoteNumber,
+  getQuotesSnapshot,
+  getServerQuotesSnapshot,
+  subscribeQuotes,
+} from "@/lib/quotes";
 import { RecurringSchedulePanel } from "@/components/schedule/RecurringSchedulePanel";
 import { VoiceWrapUpControls } from "@/components/schedule/VoiceWrapUpControls";
 import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
@@ -135,11 +140,58 @@ import {
   subscribeNotifySentLog,
 } from "@/lib/notify/sent-log";
 
-type TabId = "visit" | "details" | "notes";
-
 type Props = {
   jobId: string;
 };
+
+
+function visitJobNumber(jobId: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < jobId.length; i += 1) {
+    hash ^= jobId.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `J-${1000 + ((hash >>> 0) % 9000)}`;
+}
+
+function formatActivityTime(iso: string): string {
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return "";
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(new Date(ms));
+}
+
+function visitActivity(job: Job): { at: string; label: string }[] {
+  const rows: { at: string; label: string }[] = [];
+  if (job.createdAt) rows.push({ at: job.createdAt, label: "Job created" });
+  if (job.startedAt) rows.push({ at: job.startedAt, label: "Visit started" });
+  if (job.pausedAt) rows.push({ at: job.pausedAt, label: "Visit paused" });
+  for (const visit of job.visits || []) {
+    if (visit.completedAt) {
+      rows.push({
+        at: visit.completedAt,
+        label: `Visit ${visit.index} completed`,
+      });
+    }
+  }
+  if (job.completedAt) {
+    rows.push({ at: job.completedAt, label: "Visit completed" });
+  }
+  const seen = new Set<string>();
+  return rows
+    .filter((row) => {
+      const key = `${row.at}|${row.label}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+}
 
 export function JobDetail({ jobId }: Props) {
   const router = useRouter();
@@ -163,6 +215,11 @@ export function JobDetail({ jobId }: Props) {
     getInvoicesSnapshot,
     getServerInvoicesSnapshot,
   );
+  const quotes = useSyncExternalStore(
+    subscribeQuotes,
+    getQuotesSnapshot,
+    getServerQuotesSnapshot,
+  );
   const hydrated = useSyncExternalStore(
     () => () => undefined,
     () => true,
@@ -175,7 +232,6 @@ export function JobDetail({ jobId }: Props) {
   );
 
   const [toast, setToast] = useState<string | null>(null);
-  const [tab, setTab] = useState<TabId>("visit");
   const [moreOpen, setMoreOpen] = useState(false);
   const [completeOpen, setCompleteOpen] = useState(false);
   const [bookOpen, setBookOpen] = useState(false);
@@ -341,7 +397,6 @@ export function JobDetail({ jobId }: Props) {
     const blockers = requiredChecklistBlockers(job.attachedChecklists);
     if (blockers.length) {
       flash(`Finish required checklist items first — ${blockers[0]}`);
-      setTab("visit");
       setMoreOpen(false);
       return;
     }
@@ -416,7 +471,6 @@ export function JobDetail({ jobId }: Props) {
           : "Finish required checklist items before completing.",
       );
       setCompleteOpen(false);
-      setTab("visit");
       return;
     }
 
@@ -753,255 +807,107 @@ export function JobDetail({ jobId }: Props) {
 
   const etaLabel = formatLiveEta(job);
   const isEnRoute = job.status === "en_route";
+  const visitTotal = Math.max(job.visits.length, job.currentVisitIndex || 1, 1);
+  const visitIndex = job.currentVisitIndex || 1;
+  const jobNumber = visitJobNumber(job.id);
+  const siteName = site?.name || job.address || "No site";
+  const contact = customer?.phone || customer?.email || "—";
+  const linkedQuote =
+    (job.partsQuoteId
+      ? quotes.quotes.find((item) => item.id === job.partsQuoteId)
+      : undefined) ||
+    quotes.quotes.find((item) => item.convertedJobId === job.id) ||
+    null;
+  const activity = visitActivity(job);
+  const statusDetail =
+    isWorking || isPaused
+      ? formatOnSiteClock(elapsedMs)
+      : isEnRoute
+        ? etaLabel
+        : isDone && elapsedMs
+          ? formatOnSiteClock(elapsedMs)
+          : null;
 
   return (
     <div
-      className={`profile-page settings-page visit-exec${hydrated ? " is-ready" : ""}`}
+      className={`profile-page settings-page visit-page${hydrated ? " is-ready" : ""}`}
     >
       {isEnRoute ? <EnRouteEtaTracker job={job} /> : null}
-      <nav className="visit-breadcrumb" aria-label="Breadcrumb">
-        <Link href="/schedule">Schedule</Link>
-        <span aria-hidden>/</span>
-        <Link href={scheduleHref}>{formatDayHeading(job.date)}</Link>
-        <span aria-hidden>/</span>
-        <span>
-          {job.kind === "assessment" ? "Assessment" : job.title}
-          {customer ? ` · ${customerName}` : ""}
-        </span>
-      </nav>
 
-      <header className="visit-exec-header">
-        <div className="visit-exec-title-block">
-          <h1 className="page-title visit-exec-title">
-            {job.kind === "assessment" ? "Assessment" : job.title}
-          </h1>
-          <div className="visit-exec-badges">
-            <span className={`job-status ${statusTone(job.status)}`}>
+      <div className="visit-layout">
+        <div className="visit-main">
+          <div className="visit-meta">
+            <span>
+              {jobNumber} · Visit {visitIndex} of {visitTotal}
+            </span>
+            <span
+              className={`job-status ${statusTone(job.status)}`}
+              aria-live={isWorking || isPaused || isEnRoute ? "polite" : undefined}
+            >
               {STATUS_LABELS[job.status]}
+              {statusDetail ? ` · ${statusDetail}` : ""}
             </span>
             {job.workOrderPhase && job.workOrderPhase !== "open" ? (
               <span className={`status-badge status-wo-${job.workOrderPhase}`}>
                 {WORK_ORDER_PHASE_LABELS[job.workOrderPhase]}
-                {job.currentVisitIndex
-                  ? ` · V${job.currentVisitIndex}`
-                  : ""}
               </span>
             ) : null}
-            {job.service ? (
-              <span className="visit-trade-pill">{job.service}</span>
-            ) : null}
-            <span className={`job-prio ${priorityTone(job.priority)}`}>
-              {PRIORITY_LABELS[job.priority]}
-            </span>
             {toast ? <span className="saved-pill">{toast}</span> : null}
           </div>
-          <p className="visit-exec-sub">
-            {isWorking || isPaused
-              ? `Started ${formatWallTimeIso(job.startedAt)} · est. ${formatDuration(job.durationMinutes)}`
-              : isDone && job.completedAt
-                ? `Completed ${formatWallTimeIso(job.completedAt)} · ${formatOnSiteClock(elapsedMs)} on site`
-                : isEnRoute && etaLabel
-                  ? `${slotLabel} · ${etaLabel}`
-                  : slotLabel}
+
+          <h1 className="visit-page-title">
+            {job.kind === "assessment" ? "Assessment" : job.title}
+          </h1>
+          <p className="visit-customer-line">
+            {customer ? (
+              <Link href={`/customers/${customer.id}`}>{customerName}</Link>
+            ) : (
+              "No customer"
+            )}
+            {" · "}
+            {siteName}
           </p>
-        </div>
-        <div className="hero-actions visit-exec-nav-actions">
-          <Link href={scheduleHref} className="btn btn-ghost">
-            Day board
-          </Link>
-          <Link href="/jobs" className="btn btn-ghost">
-            All jobs
-          </Link>
-          <Link href={`/schedule/${job.id}/edit`} className="btn btn-ghost">
-            Edit
-          </Link>
-        </div>
-      </header>
 
-      <div className="visit-link-rows" role="list">
-        <Link
-          href={customer ? `/customers/${customer.id}` : "/customers"}
-          className="visit-link-row"
-          role="listitem"
-        >
-          <span className="visit-link-label">Customer</span>
-          <span className="visit-link-value">
-            {customer ? customerName : "No customer"}
-          </span>
-          <span className="visit-link-chevron" aria-hidden>
-            ›
-          </span>
-        </Link>
-        <Link
-          href={
-            customer
-              ? `/customers/${customer.id}`
-              : "/customers"
-          }
-          className="visit-link-row"
-          role="listitem"
-        >
-          <span className="visit-link-label">Site</span>
-          <span className="visit-link-value">{siteText}</span>
-          <span className="visit-link-chevron" aria-hidden>
-            ›
-          </span>
-        </Link>
-        <Link href={scheduleHref} className="visit-link-row" role="listitem">
-          <span className="visit-link-label">Schedule</span>
-          <span className="visit-link-value">{slotLabel}</span>
-          <span className="visit-link-chevron" aria-hidden>
-            ›
-          </span>
-        </Link>
-      </div>
-
-      {job.customerId && job.kind !== "stop" ? (
-        <CustomerMemoryPanel customerId={job.customerId} compact />
-      ) : null}
-
-      {isEnRoute ? (
-        <section className="onsite-hero is-en-route" aria-live="polite">
-          <div className="onsite-hero-label">EN ROUTE</div>
-          <div className="onsite-hero-clock eta-hero-clock">
-            <LiveEtaBadge job={job} />
-          </div>
-          <p className="onsite-hero-meta">
-            Location refreshes about every 45s while this page is open.
-            Arrive when you&apos;re on site to stop tracking.
-          </p>
-          <EnRouteEtaSecureContextNote job={job} />
-          <div className="onsite-hero-pulse" aria-hidden />
-        </section>
-      ) : null}
-
-      {(isWorking || isPaused) && (
-        <section
-          className={`onsite-hero${isPaused ? " is-paused" : " is-live"}`}
-          aria-live="polite"
-        >
-          <div className="onsite-hero-label">
-            {isPaused ? "PAUSED" : "ON SITE"}
-          </div>
-          <div className="onsite-hero-clock">
-            {formatOnSiteClock(elapsedMs)}
-          </div>
-          <p className="onsite-hero-meta">
-            {isPaused
-              ? "This time isn’t counting · resume when you’re back on the work"
-              : `Started at ${formatWallTimeIso(job.startedAt)} · estimated ${formatDuration(job.durationMinutes)}`}
-          </p>
-          <div className="onsite-hero-pulse" aria-hidden />
-        </section>
-      )}
-
-      <div className="visit-primary-actions">
-        {isScheduled ? (
-          <>
-            <div className="visit-secondary-row">
-              {mapsUrl ? (
-                <a
-                  href={mapsUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn btn-ghost"
-                >
-                  Directions
-                </a>
-              ) : null}
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={onEnRoute}
-              >
-                Text on my way
+          <div className="visit-action-row">
+            {job.status === "scheduled" ? (
+              <>
+                <button type="button" className="btn btn-primary" onClick={onEnRoute}>
+                  On my way
+                </button>
+                <button type="button" className="btn btn-ghost" onClick={onStart}>
+                  Start
+                </button>
+              </>
+            ) : null}
+            {isEnRoute ? (
+              <button type="button" className="btn btn-primary" onClick={onStart}>
+                Start
               </button>
-            </div>
-            <div className="visit-cta-row">
+            ) : null}
+            {isWorking || isPaused ? (
               <button
                 type="button"
-                className="btn btn-primary visit-cta-main"
-                onClick={onStart}
-              >
-                {isEnRoute ? "Arrive" : "Start visit"}
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost visit-more-btn"
-                aria-expanded={moreOpen}
-                onClick={() => setMoreOpen((v) => !v)}
-              >
-                ···
-              </button>
-            </div>
-          </>
-        ) : null}
-
-        {isWorking ? (
-          <>
-            <div className="visit-cta-row">
-              <button
-                type="button"
-                className="btn btn-primary visit-cta-main"
+                className="btn btn-primary"
                 onClick={openComplete}
               >
                 Complete visit
               </button>
-              <button
-                type="button"
-                className="btn btn-ghost visit-more-btn"
-                aria-expanded={moreOpen}
-                onClick={() => setMoreOpen((v) => !v)}
-              >
-                ···
+            ) : null}
+            {isWorking ? (
+              <button type="button" className="btn btn-ghost" onClick={onPause}>
+                Pause
               </button>
-            </div>
-            <button
-              type="button"
-              className="visit-pause-link"
-              onClick={onPause}
-            >
-              Pause
-            </button>
-          </>
-        ) : null}
-
-        {isPaused ? (
-          <>
-            <div className="visit-cta-row">
-              <button
-                type="button"
-                className="btn btn-primary visit-cta-main"
-                onClick={openComplete}
-              >
-                Complete visit
+            ) : null}
+            {isPaused ? (
+              <button type="button" className="btn btn-ghost" onClick={onResume}>
+                Resume
               </button>
-              <button
-                type="button"
-                className="btn btn-ghost visit-more-btn"
-                aria-expanded={moreOpen}
-                onClick={() => setMoreOpen((v) => !v)}
-              >
-                ···
-              </button>
-            </div>
-            <button
-              type="button"
-              className="btn btn-ghost visit-resume-btn"
-              onClick={onResume}
-            >
-              Resume
-            </button>
-          </>
-        ) : null}
-
-        {isDone ? (
-          <>
-            <div className="visit-cta-row">
-              {supportsServiceReport && !canInvoice ? (
+            ) : null}
+            {isDone ? (
+              supportsServiceReport && !canInvoice ? (
                 <button
                   type="button"
-                  className="btn btn-primary visit-cta-main"
+                  className="btn btn-primary"
                   disabled={isSendingReport || !customerEmail}
                   onClick={() => sendServiceReportNow()}
                 >
@@ -1018,7 +924,7 @@ export function JobDetail({ jobId }: Props) {
               ) : canInvoice ? (
                 <button
                   type="button"
-                  className="btn btn-primary visit-cta-main"
+                  className="btn btn-primary"
                   onClick={openLinkedInvoice}
                 >
                   {linkedInvoice
@@ -1026,26 +932,30 @@ export function JobDetail({ jobId }: Props) {
                     : "Create invoice"}
                 </button>
               ) : (
-                <Link
-                  href={scheduleHref}
-                  className="btn btn-primary visit-cta-main"
-                >
+                <Link href={scheduleHref} className="btn btn-primary">
                   Back to day board
                 </Link>
-              )}
-              <button
-                type="button"
-                className="btn btn-ghost visit-more-btn"
-                aria-expanded={moreOpen}
-                onClick={() => setMoreOpen((v) => !v)}
+              )
+            ) : null}
+            {job.status === "cancelled" || job.status === "rescheduled" ? (
+              <Link href={scheduleHref} className="btn btn-primary">
+                Day board
+              </Link>
+            ) : null}
+            {(isScheduled || isEnRoute) && mapsUrl ? (
+              <a
+                href={mapsUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-ghost"
               >
-                ···
-              </button>
-            </div>
-            {supportsServiceReport && canInvoice ? (
+                Directions
+              </a>
+            ) : null}
+            {isDone && supportsServiceReport && canInvoice ? (
               <button
                 type="button"
-                className="btn btn-ghost visit-resume-btn"
+                className="btn btn-ghost"
                 disabled={isSendingReport || !customerEmail}
                 onClick={() => sendServiceReportNow()}
               >
@@ -1056,23 +966,26 @@ export function JobDetail({ jobId }: Props) {
                     : "Send service report"}
               </button>
             ) : null}
-            {supportsServiceReport && !customerEmail ? (
-              <p className="field-hint">
-                Add a customer email to send the service report.
-              </p>
-            ) : null}
-          </>
-        ) : null}
-
-        {job.status === "cancelled" || job.status === "rescheduled" ? (
-          <div className="visit-cta-row">
-            <Link href={scheduleHref} className="btn btn-primary visit-cta-main">
-              Day board
+            <Link href={`/schedule/${job.id}/edit`} className="btn btn-ghost">
+              Edit
             </Link>
+            <button
+              type="button"
+              className="btn btn-ghost visit-more-btn"
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen((v) => !v)}
+            >
+              ···
+            </button>
           </div>
-        ) : null}
+          {isDone && supportsServiceReport && !customerEmail ? (
+            <p className="field-hint">
+              Add a customer email to send the service report.
+            </p>
+          ) : null}
+          {isEnRoute ? <EnRouteEtaSecureContextNote job={job} /> : null}
 
-            {moreOpen ? (
+          {moreOpen ? (
           <div className="visit-more-menu panel">
             {!isDone && job.status !== "cancelled" ? (
               <button type="button" onClick={openComplete}>
@@ -1137,415 +1050,14 @@ export function JobDetail({ jobId }: Props) {
             </button>
           </div>
         ) : null}
-      </div>
 
-      <div className="visit-tabs" role="tablist" aria-label="Visit sections">
-        {(
-          [
-            ["visit", "Visit"],
-            ["details", "Details"],
-            ["notes", "Notes"],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            className={`visit-tab${tab === id ? " is-active" : ""}`}
-            onClick={() => setTab(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {tab === "visit" ? (
-        <div className="visit-tab-panel">
-          <section className="panel settings-panel visit-dense-panel">
-            <header className="panel-head panel-head-spread">
+          <section className="visit-section">
+            <h2 className="visit-section-title">Work order</h2>
+            <dl className="visit-work-dl">
               <div>
-                <h2 className="panel-title">Before / after</h2>
+                <dt>Phase</dt>
+                <dd>{WORK_ORDER_PHASE_LABELS[job.workOrderPhase || "open"]}</dd>
               </div>
-            </header>
-            <div className="visit-photo-blocks">
-              <button
-                type="button"
-                className="visit-expander"
-                onClick={() =>
-                  setPhotosOpen((cur) => (cur === "before" ? null : "before"))
-                }
-              >
-                <span>
-                  Before photos
-                  <small>
-                    {(job.beforePhotos || []).length} stub
-                    {(job.beforePhotos || []).length === 1 ? "" : "s"}
-                  </small>
-                </span>
-                <span aria-hidden>{photosOpen === "before" ? "▾" : "▸"}</span>
-              </button>
-              {photosOpen === "before" ? (
-                <div className="visit-expander-body">
-                  {(job.beforePhotos || []).length === 0 ? (
-                    <p className="field-hint">No before photos yet.</p>
-                  ) : (
-                    <ul className="visit-photo-list">
-                      {(job.beforePhotos || []).map((photo) => (
-                        <li key={photo.id}>
-                          {photo.url ? (
-                            <a href={photo.url} target="_blank" rel="noreferrer">
-                              {photo.label}
-                            </a>
-                          ) : (
-                            photo.label
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <label className="text-link visit-photo-upload">
-                    + Upload before photo
-                    <input
-                      type="file"
-                      accept="image/*"
-                      hidden
-                      onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        void addPhotoStub("before", file);
-                        event.target.value = "";
-                      }}
-                    />
-                  </label>
-                </div>
-              ) : null}
-
-              <button
-                type="button"
-                className="visit-expander"
-                onClick={() =>
-                  setPhotosOpen((cur) => (cur === "after" ? null : "after"))
-                }
-              >
-                <span>
-                  After photos
-                  <small>Shared with the customer</small>
-                </span>
-                <span aria-hidden>{photosOpen === "after" ? "▾" : "▸"}</span>
-              </button>
-              {photosOpen === "after" ? (
-                <div className="visit-expander-body">
-                  {(job.afterPhotos || []).length === 0 ? (
-                    <p className="field-hint">No after photos yet.</p>
-                  ) : (
-                    <ul className="visit-photo-list visit-photo-list-thumbs">
-                      {(job.afterPhotos || []).map((photo) => (
-                        <li key={photo.id}>
-                          {photo.url ? (
-                            <a href={photo.url} target="_blank" rel="noreferrer">
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img src={photo.url} alt="" />
-                              <span>{photo.label}</span>
-                            </a>
-                          ) : (
-                            photo.label
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <label className="text-link visit-photo-upload">
-                    + Upload after photo
-                    <input
-                      type="file"
-                      accept="image/*"
-                      hidden
-                      onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        void addPhotoStub("after", file);
-                        event.target.value = "";
-                      }}
-                    />
-                  </label>
-                </div>
-              ) : null}
-            </div>
-          </section>
-
-          <VisitChecklistsPanel
-            jobId={job.id}
-            attachments={job.attachedChecklists || []}
-            readOnly={isDone}
-            onFlash={flash}
-          />
-
-          <EntityCustomFieldsPanel
-            appliesTo="job"
-            values={job.customFieldValues}
-            readOnly={isDone}
-            dense
-            onChange={(customFieldValues) => {
-              updateVisitFields(job.id, { customFieldValues });
-            }}
-          />
-
-          {job.kind === "job" ? (
-            <JobEquipmentPanel
-              jobId={job.id}
-              customerId={job.customerId}
-              siteId={job.siteId}
-              compact
-            />
-          ) : null}
-
-          <section className="panel settings-panel visit-dense-panel">
-            <header className="panel-head panel-head-spread">
-              <div>
-                <h2 className="panel-title">
-                  {formatMoney(chargeTotal)} this visit
-                </h2>
-              </div>
-              <div className="panel-actions">
-                <button
-                  type="button"
-                  className="text-link"
-                  onClick={() => addCharge("charge")}
-                >
-                  + Add a charge
-                </button>
-                <button
-                  type="button"
-                  className="text-link"
-                  onClick={() => addCharge("discount")}
-                >
-                  + Add discount
-                </button>
-              </div>
-            </header>
-            {(job.charges || []).length === 0 ? (
-              <p className="field-hint">No charges yet — add lines before complete.</p>
-            ) : (
-              <ul className="visit-charge-list">
-                {(job.charges || []).map((charge) => (
-                  <li key={charge.id}>
-                    <span>
-                      {charge.kind === "discount" ? "− " : ""}
-                      {charge.label}
-                    </span>
-                    <strong>
-                      {charge.kind === "discount" ? "−" : ""}
-                      {formatMoney(charge.amountCents)}
-                    </strong>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {!isDone ? (
-              <p className="field-hint" style={{ marginTop: "0.65rem" }}>
-                {job.billingType === "flat_rate"
-                  ? "Flat rate: invoice uses price book lines (not visit labor hours)."
-                  : "T&M: Completing drafts an invoice with on-site labor + these charges."}
-              </p>
-            ) : null}
-          </section>
-
-          {job.kind === "job" ? (
-            <RecurringSchedulePanel
-              key={job.id}
-              job={job}
-              canEdit={canEditSchedule && !isDone}
-              onFlash={flash}
-            />
-          ) : null}
-
-          {job.kind === "job" ? (
-            <section className="panel settings-panel visit-dense-panel">
-              <header className="panel-head panel-head-spread">
-                <div>
-                  <h2 className="panel-title">
-                    {formatPriceBookMoney(
-                      priceBookLinesTotalCents(job.priceBookLines || []),
-                    )}{" "}
-                    book
-                  </h2>
-                </div>
-                {canEditPriceBook && !isDone ? (
-                  <button
-                    type="button"
-                    className="text-link"
-                    onClick={() => setBookOpen(true)}
-                  >
-                    + From book
-                  </button>
-                ) : null}
-              </header>
-              <div
-                className="settings-tabs inventory-tabs checklists-tabs price-book-billing-tabs"
-                role="tablist"
-                aria-label="Job billing mode"
-              >
-                {(
-                  ["flat_rate", "time_and_materials"] as JobBillingType[]
-                ).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    role="tab"
-                    className={`settings-tab${
-                      (job.billingType || "time_and_materials") === mode
-                        ? " is-active"
-                        : ""
-                    }`}
-                    aria-selected={
-                      (job.billingType || "time_and_materials") === mode
-                    }
-                    disabled={isDone || !canEditPriceBook}
-                    onClick={() => {
-                      if (canEditPriceBook) setBillingType(mode);
-                    }}
-                  >
-                    {BILLING_TYPE_LABELS[mode]}
-                  </button>
-                ))}
-              </div>
-              <p className="field-hint" style={{ marginTop: "0.65rem" }}>
-                {canEditPriceBook
-                  ? `Invoice drafts ${billingInvoiceHint(
-                      job.billingType || "time_and_materials",
-                    )}.`
-                  : `Field view · ${
-                      BILLING_TYPE_LABELS[
-                        job.billingType || "time_and_materials"
-                      ]
-                    } — office sets mode & book lines.`}
-              </p>
-              {(job.priceBookLines || []).length === 0 ? (
-                <p className="field-hint" style={{ marginTop: "0.5rem" }}>
-                  {canEditPriceBook
-                    ? "Attach catalog lines for flat packages — or keep T&M and add materials as you go."
-                    : "No price book lines on this job yet."}
-                </p>
-              ) : (
-                <ul className="visit-charge-list price-book-job-lines">
-                  {(job.priceBookLines || []).map((line) => (
-                    <li key={line.id}>
-                      <span>
-                        {line.name}
-                        <span className="field-hint">
-                          {" "}
-                          · {ITEM_TYPE_LABELS[line.itemType]} · qty{" "}
-                          {line.quantity}
-                        </span>
-                      </span>
-                      <strong>
-                        {formatPriceBookMoney(priceBookLineSubtotalCents(line))}
-                        {canEditPriceBook && !isDone ? (
-                          <button
-                            type="button"
-                            className="quote-line-x"
-                            aria-label={`Remove ${line.name}`}
-                            onClick={() => removeBookLine(line.id)}
-                          >
-                            ×
-                          </button>
-                        ) : null}
-                      </strong>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          ) : null}
-
-          {job.kind === "job" ? (
-            <PartsRequestPanel
-              job={job}
-              actorName={assignee?.fullName || "Office"}
-              actorRole={assignee ? "tech" : "office"}
-              onFlash={flash}
-              onInvoice={
-                canInvoiceMoney
-                  ? (invoiceId) => router.push(`/invoices/${invoiceId}`)
-                  : () =>
-                      flash(
-                        "Invoices are office-only — ask dispatch to bill parts.",
-                      )
-              }
-            />
-          ) : null}
-
-          {canInvoice ? (
-            <section className="panel settings-panel visit-dense-panel visit-invoice-panel">
-              <header className="panel-head panel-head-spread">
-                <div>
-                  <h2 className="panel-title">
-                    {linkedInvoice
-                      ? formatInvoiceNumber(linkedInvoice.number)
-                      : "Not linked yet"}
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-tiny"
-                  onClick={openLinkedInvoice}
-                >
-                  {linkedInvoice ? "Open" : "Create"}
-                </button>
-              </header>
-              {linkedInvoice ? (
-                <dl className="detail-dl visit-detail-dl">
-                  <div>
-                    <dt>Status</dt>
-                    <dd>
-                      <span
-                        className={`status-badge status-invoice-${effectiveStatus(linkedInvoice)}`}
-                      >
-                        {invoiceStatusLabel(effectiveStatus(linkedInvoice))}
-                      </span>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Total</dt>
-                    <dd>{formatInvoiceMoney(invoiceTotalCents(linkedInvoice))}</dd>
-                  </div>
-                  <div>
-                    <dt>Customer / site</dt>
-                    <dd>
-                      {customer ? displayName(customer) : "—"}
-                      {site ? ` · ${siteLabel(site)}` : ""}
-                    </dd>
-                  </div>
-                </dl>
-              ) : (
-                <p className="field-hint">
-                  Complete the visit (or create now) to draft AR from{" "}
-                  {billingInvoiceHint(
-                    job.billingType || "time_and_materials",
-                  )}
-                  .
-                </p>
-              )}
-            </section>
-          ) : null}
-
-          {job.kind === "job" ? (
-            <>
-              <JobExpensesPanel jobId={job.id} compact />
-              <JobCostPanel jobId={job.id} compact />
-            </>
-          ) : null}
-        </div>
-      ) : null}
-
-      {tab === "details" ? (
-        <div className="visit-tab-panel">
-          <section className="panel settings-panel visit-dense-panel">
-            <header className="panel-head">
-              <div>
-                <h2 className="panel-title">Plan</h2>
-              </div>
-            </header>
-            <dl className="detail-dl visit-detail-dl">
               <div>
                 <dt>Duration</dt>
                 <dd>{formatDuration(job.durationMinutes)}</dd>
@@ -1561,62 +1073,8 @@ export function JobDetail({ jobId }: Props) {
                 </dd>
               </div>
               <div>
-                <dt>Visit billing</dt>
-                <dd>
-                  {(job.visitBillingMode || "per_visit") === "manual"
-                    ? "Office invoices manually"
-                    : "Invoice after each visit"}
-                </dd>
-              </div>
-              <div>
-                <dt>Billing</dt>
-                <dd>
-                  {BILLING_TYPE_LABELS[
-                    job.billingType || "time_and_materials"
-                  ]}
-                </dd>
-              </div>
-              <div>
-                <dt>Price</dt>
-                <dd>
-                  {job.priceCents != null ? formatMoney(job.priceCents) : "—"}
-                  {(job.priceBookLines || []).length
-                    ? ` · ${job.priceBookLines.length} book line${
-                        job.priceBookLines.length === 1 ? "" : "s"
-                      }`
-                    : ""}
-                </dd>
-              </div>
-              <div>
-                <dt>Crew</dt>
-                <dd>
-                  {crew ? (
-                    <Link href="/team#crews" className="inline-link">
-                      {crew.name}
-                    </Link>
-                  ) : (
-                    "Unassigned"
-                  )}
-                </dd>
-              </div>
-              <div>
-                <dt>Tech</dt>
-                <dd>
-                  {assignee ? (
-                    <Link
-                      href={`/team/members/${assignee.id}`}
-                      className="inline-link"
-                    >
-                      {assignee.fullName}
-                    </Link>
-                  ) : (
-                    "Unassigned"
-                  )}
-                </dd>
-              </div>
-              <div>
-                <dt>Access</dt>
-                <dd>{job.accessNotes || site?.accessNotes || "—"}</dd>
+                <dt>Priority</dt>
+                <dd>{PRIORITY_LABELS[job.priority]}</dd>
               </div>
               <div>
                 <dt>Drive</dt>
@@ -1626,45 +1084,538 @@ export function JobDetail({ jobId }: Props) {
                     : "—"}
                 </dd>
               </div>
+              {crew ? (
+                <div>
+                  <dt>Crew</dt>
+                  <dd>
+                    <Link href="/team#crews" className="inline-link">
+                      {crew.name}
+                    </Link>
+                  </dd>
+                </div>
+              ) : null}
             </dl>
-          </section>
-        </div>
-      ) : null}
-
-      {tab === "notes" ? (
-        <div className="visit-tab-panel">
-          <section className="panel settings-panel visit-dense-panel">
-            <header className="panel-head">
-              <div>
-                <h2 className="panel-title">Crew notes</h2>
-              </div>
-            </header>
-            <p className="field-hint">Saves as you type — crew only.</p>
-            <textarea
-              className="field-control visit-notes-pad"
-              rows={6}
-              value={privateNotes}
-              onChange={(event) => persistVisitNotes(event.target.value)}
-              placeholder="Notes for this visit…"
-            />
-          </section>
-          <section className="panel settings-panel visit-dense-panel">
-            <header className="panel-head">
-              <div>
-                <h2 className="panel-title">Standing notes</h2>
-              </div>
-            </header>
-            <p className="pre-wrap visit-standing-notes">
-              {job.notes || site?.accessNotes || "No property notes yet."}
-            </p>
-            {job.internalNotes ? (
-              <p className="pre-wrap visit-standing-notes is-muted">
-                Internal: {job.internalNotes}
-              </p>
+            {job.customerId && job.kind !== "stop" ? (
+              <CustomerMemoryPanel customerId={job.customerId} compact />
             ) : null}
           </section>
-        </div>
+
+          {job.kind === "job" ? (
+            <section className="visit-section">
+              <h2 className="visit-section-title">Equipment</h2>
+      {job.kind === "job" ? (
+        <JobEquipmentPanel
+          jobId={job.id}
+          customerId={job.customerId}
+          siteId={job.siteId}
+          compact
+        />
       ) : null}
+
+            </section>
+          ) : null}
+
+          <section className="visit-section">
+            <h2 className="visit-section-title">Parts and labor</h2>
+      <section className="panel settings-panel visit-dense-panel">
+        <header className="panel-head panel-head-spread">
+          <div>
+            <h2 className="panel-title">
+              {formatMoney(chargeTotal)} this visit
+            </h2>
+          </div>
+          <div className="panel-actions">
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => addCharge("charge")}
+            >
+              + Add a charge
+            </button>
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => addCharge("discount")}
+            >
+              + Add discount
+            </button>
+          </div>
+        </header>
+        {(job.charges || []).length === 0 ? (
+          <p className="field-hint">No charges yet — add lines before complete.</p>
+        ) : (
+          <ul className="visit-charge-list">
+            {(job.charges || []).map((charge) => (
+              <li key={charge.id}>
+                <span>
+                  {charge.kind === "discount" ? "− " : ""}
+                  {charge.label}
+                </span>
+                <strong>
+                  {charge.kind === "discount" ? "−" : ""}
+                  {formatMoney(charge.amountCents)}
+                </strong>
+              </li>
+            ))}
+          </ul>
+        )}
+        {!isDone ? (
+          <p className="field-hint" style={{ marginTop: "0.65rem" }}>
+            {job.billingType === "flat_rate"
+              ? "Flat rate: invoice uses price book lines (not visit labor hours)."
+              : "T&M: Completing drafts an invoice with on-site labor + these charges."}
+          </p>
+        ) : null}
+      </section>
+
+      {job.kind === "job" ? (
+        <section className="panel settings-panel visit-dense-panel">
+          <header className="panel-head panel-head-spread">
+            <div>
+              <h2 className="panel-title">
+                {formatPriceBookMoney(
+                  priceBookLinesTotalCents(job.priceBookLines || []),
+                )}{" "}
+                book
+              </h2>
+            </div>
+            {canEditPriceBook && !isDone ? (
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => setBookOpen(true)}
+              >
+                + From book
+              </button>
+            ) : null}
+          </header>
+          <div
+            className="settings-tabs inventory-tabs checklists-tabs price-book-billing-tabs"
+            role="tablist"
+            aria-label="Job billing mode"
+          >
+            {(
+              ["flat_rate", "time_and_materials"] as JobBillingType[]
+            ).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                role="tab"
+                className={`settings-tab${
+                  (job.billingType || "time_and_materials") === mode
+                    ? " is-active"
+                    : ""
+                }`}
+                aria-selected={
+                  (job.billingType || "time_and_materials") === mode
+                }
+                disabled={isDone || !canEditPriceBook}
+                onClick={() => {
+                  if (canEditPriceBook) setBillingType(mode);
+                }}
+              >
+                {BILLING_TYPE_LABELS[mode]}
+              </button>
+            ))}
+          </div>
+          <p className="field-hint" style={{ marginTop: "0.65rem" }}>
+            {canEditPriceBook
+              ? `Invoice drafts ${billingInvoiceHint(
+                  job.billingType || "time_and_materials",
+                )}.`
+              : `Field view · ${
+                  BILLING_TYPE_LABELS[
+                    job.billingType || "time_and_materials"
+                  ]
+                } — office sets mode & book lines.`}
+          </p>
+          {(job.priceBookLines || []).length === 0 ? (
+            <p className="field-hint" style={{ marginTop: "0.5rem" }}>
+              {canEditPriceBook
+                ? "Attach catalog lines for flat packages — or keep T&M and add materials as you go."
+                : "No price book lines on this job yet."}
+            </p>
+          ) : (
+            <ul className="visit-charge-list price-book-job-lines">
+              {(job.priceBookLines || []).map((line) => (
+                <li key={line.id}>
+                  <span>
+                    {line.name}
+                    <span className="field-hint">
+                      {" "}
+                      · {ITEM_TYPE_LABELS[line.itemType]} · qty{" "}
+                      {line.quantity}
+                    </span>
+                  </span>
+                  <strong>
+                    {formatPriceBookMoney(priceBookLineSubtotalCents(line))}
+                    {canEditPriceBook && !isDone ? (
+                      <button
+                        type="button"
+                        className="quote-line-x"
+                        aria-label={`Remove ${line.name}`}
+                        onClick={() => removeBookLine(line.id)}
+                      >
+                        ×
+                      </button>
+                    ) : null}
+                  </strong>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
+
+      {job.kind === "job" ? (
+        <PartsRequestPanel
+          job={job}
+          actorName={assignee?.fullName || "Office"}
+          actorRole={assignee ? "tech" : "office"}
+          onFlash={flash}
+          onInvoice={
+            canInvoiceMoney
+              ? (invoiceId) => router.push(`/invoices/${invoiceId}`)
+              : () =>
+                  flash(
+                    "Invoices are office-only — ask dispatch to bill parts.",
+                  )
+          }
+        />
+      ) : null}
+
+      {job.kind === "job" ? (
+        <>
+          <JobExpensesPanel jobId={job.id} compact />
+          <JobCostPanel jobId={job.id} compact />
+        </>
+      ) : null}
+          </section>
+
+          <section className="visit-section">
+            <h2 className="visit-section-title">Checklist</h2>
+      <VisitChecklistsPanel
+        jobId={job.id}
+        attachments={job.attachedChecklists || []}
+        readOnly={isDone}
+        onFlash={flash}
+      />
+
+          </section>
+
+          <section className="visit-section">
+            <h2 className="visit-section-title">Photos</h2>
+      <section className="panel settings-panel visit-dense-panel">
+        <div className="visit-photo-blocks">
+          <button
+            type="button"
+            className="visit-expander"
+            onClick={() =>
+              setPhotosOpen((cur) => (cur === "before" ? null : "before"))
+            }
+          >
+            <span>
+              Before photos
+              <small>
+                {(job.beforePhotos || []).length} stub
+                {(job.beforePhotos || []).length === 1 ? "" : "s"}
+              </small>
+            </span>
+            <span aria-hidden>{photosOpen === "before" ? "▾" : "▸"}</span>
+          </button>
+          {photosOpen === "before" ? (
+            <div className="visit-expander-body">
+              {(job.beforePhotos || []).length === 0 ? (
+                <p className="field-hint">No before photos yet.</p>
+              ) : (
+                <ul className="visit-photo-list">
+                  {(job.beforePhotos || []).map((photo) => (
+                    <li key={photo.id}>
+                      {photo.url ? (
+                        <a href={photo.url} target="_blank" rel="noreferrer">
+                          {photo.label}
+                        </a>
+                      ) : (
+                        photo.label
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <label className="text-link visit-photo-upload">
+                + Upload before photo
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    void addPhotoStub("before", file);
+                    event.target.value = "";
+                  }}
+                />
+              </label>
+            </div>
+          ) : null}
+
+          <button
+            type="button"
+            className="visit-expander"
+            onClick={() =>
+              setPhotosOpen((cur) => (cur === "after" ? null : "after"))
+            }
+          >
+            <span>
+              After photos
+              <small>Shared with the customer</small>
+            </span>
+            <span aria-hidden>{photosOpen === "after" ? "▾" : "▸"}</span>
+          </button>
+          {photosOpen === "after" ? (
+            <div className="visit-expander-body">
+              {(job.afterPhotos || []).length === 0 ? (
+                <p className="field-hint">No after photos yet.</p>
+              ) : (
+                <ul className="visit-photo-list visit-photo-list-thumbs">
+                  {(job.afterPhotos || []).map((photo) => (
+                    <li key={photo.id}>
+                      {photo.url ? (
+                        <a href={photo.url} target="_blank" rel="noreferrer">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={photo.url} alt="" />
+                          <span>{photo.label}</span>
+                        </a>
+                      ) : (
+                        photo.label
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <label className="text-link visit-photo-upload">
+                + Upload after photo
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    void addPhotoStub("after", file);
+                    event.target.value = "";
+                  }}
+                />
+              </label>
+            </div>
+          ) : null}
+        </div>
+      </section>
+          </section>
+
+          {canInvoice ? (
+            <section className="visit-section">
+              <h2 className="visit-section-title">Invoice</h2>
+              <section className="panel settings-panel visit-dense-panel visit-invoice-panel">
+                <header className="panel-head panel-head-spread">
+                  <div>
+                    <h2 className="panel-title">
+                      {linkedInvoice
+                        ? formatInvoiceNumber(linkedInvoice.number)
+                        : "Not linked yet"}
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-tiny"
+                    onClick={openLinkedInvoice}
+                  >
+                    {linkedInvoice ? "Open" : "Create"}
+                  </button>
+                </header>
+                {linkedInvoice ? (
+                  <dl className="detail-dl visit-detail-dl">
+                    <div>
+                      <dt>Status</dt>
+                      <dd>
+                        <span
+                          className={`status-badge status-invoice-${effectiveStatus(linkedInvoice)}`}
+                        >
+                          {invoiceStatusLabel(effectiveStatus(linkedInvoice))}
+                        </span>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Total</dt>
+                      <dd>{formatInvoiceMoney(invoiceTotalCents(linkedInvoice))}</dd>
+                    </div>
+                    <div>
+                      <dt>Customer / site</dt>
+                      <dd>
+                        {customer ? displayName(customer) : "—"}
+                        {site ? ` · ${siteLabel(site)}` : ""}
+                      </dd>
+                    </div>
+                  </dl>
+                ) : (
+                  <p className="field-hint">
+                    Complete the visit (or create now) to draft AR from{" "}
+                    {billingInvoiceHint(
+                      job.billingType || "time_and_materials",
+                    )}
+                    .
+                  </p>
+                )}
+              </section>
+            </section>
+          ) : null}
+
+          <section className="visit-section">
+            <h2 className="visit-section-title">Notes</h2>
+      <section className="panel settings-panel visit-dense-panel">
+        <header className="panel-head">
+          <div>
+            <h2 className="panel-title">Crew notes</h2>
+          </div>
+        </header>
+        <p className="field-hint">Saves as you type — crew only.</p>
+        <textarea
+          className="field-control visit-notes-pad"
+          rows={6}
+          value={privateNotes}
+          onChange={(event) => persistVisitNotes(event.target.value)}
+          placeholder="Notes for this visit…"
+        />
+      </section>
+      <section className="panel settings-panel visit-dense-panel">
+        <header className="panel-head">
+          <div>
+            <h2 className="panel-title">Standing notes</h2>
+          </div>
+        </header>
+        <p className="pre-wrap visit-standing-notes">
+          {job.notes || site?.accessNotes || "No property notes yet."}
+        </p>
+        {job.internalNotes ? (
+          <p className="pre-wrap visit-standing-notes is-muted">
+            Internal: {job.internalNotes}
+          </p>
+        ) : null}
+      </section>
+          </section>
+
+          {job.kind === "job" ? (
+            <section className="visit-section">
+              <RecurringSchedulePanel
+                key={job.id}
+                job={job}
+                canEdit={canEditSchedule && !isDone}
+                onFlash={flash}
+              />
+            </section>
+          ) : null}
+
+          <section className="visit-section">
+            <EntityCustomFieldsPanel
+              appliesTo="job"
+              values={job.customFieldValues}
+              readOnly={isDone}
+              dense
+              onChange={(customFieldValues) => {
+                updateVisitFields(job.id, { customFieldValues });
+              }}
+            />
+          </section>
+        </div>
+
+        <aside className="visit-side">
+          <h2 className="visit-side-title">Details</h2>
+          <dl className="visit-props">
+            <div>
+              <dt>Customer</dt>
+              <dd>
+                {customer ? (
+                  <Link href={`/customers/${customer.id}`} className="inline-link">
+                    {customerName}
+                  </Link>
+                ) : (
+                  "—"
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>Contact</dt>
+              <dd>{contact}</dd>
+            </div>
+            <div>
+              <dt>Site</dt>
+              <dd>{siteText}</dd>
+            </div>
+            <div>
+              <dt>Access</dt>
+              <dd>{job.accessNotes || site?.accessNotes || "—"}</dd>
+            </div>
+            <div>
+              <dt>When</dt>
+              <dd>
+                <Link href={scheduleHref} className="inline-link">
+                  {slotLabel}
+                </Link>
+              </dd>
+            </div>
+            <div>
+              <dt>Tech</dt>
+              <dd>
+                {assignee ? (
+                  <Link
+                    href={`/team/members/${assignee.id}`}
+                    className="inline-link"
+                  >
+                    {assignee.fullName}
+                  </Link>
+                ) : (
+                  "Unassigned"
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>Quote</dt>
+              <dd>
+                {linkedQuote ? (
+                  <Link
+                    href={`/quotes/${linkedQuote.id}`}
+                    className="inline-link"
+                  >
+                    {formatQuoteNumber(linkedQuote.number)}
+                  </Link>
+                ) : (
+                  "—"
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>Billing</dt>
+              <dd>
+                {BILLING_TYPE_LABELS[job.billingType || "time_and_materials"]}
+                {job.priceCents != null ? ` · ${formatMoney(job.priceCents)}` : ""}
+                {` · ${VISIT_BILLING_MODE_LABELS[job.visitBillingMode || "per_visit"].replace(/^./, (letter) => letter.toLowerCase())}`}
+              </dd>
+            </div>
+          </dl>
+
+          <h2 className="visit-side-title">Activity</h2>
+          {activity.length === 0 ? (
+            <p className="field-hint">No activity yet.</p>
+          ) : (
+            <ol className="visit-activity-list">
+              {activity.map((item) => (
+                <li key={`${item.at}-${item.label}`}>
+                  <span>{item.label}</span>
+                  <time dateTime={item.at}>{formatActivityTime(item.at)}</time>
+                </li>
+              ))}
+            </ol>
+          )}
+        </aside>
+      </div>
 
       {completeOpen ? (
         <div
