@@ -72,7 +72,6 @@ If you turn the switch on but leave the handle blank, Jobsflow asks you to enter
 
 > [!NOTE]
 >
-> Switching on any of the three apps also checks off the **Choose how customers pay you** setup in [Make it yours](/help/getting-started/homebase#choose-how-customers-pay-you) on Home — you don't need Stripe as well for that setup to complete.
 
 > [!WARNING]
 >

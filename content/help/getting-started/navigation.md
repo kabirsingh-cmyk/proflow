@@ -217,6 +217,6 @@ Sheets that slide up from the bottom — the **⋯ More** sheet on a visit, the 
 
 ## Next steps
 
-* [Home](/help/getting-started/homebase) — your daily command center
+* [Home](/help/getting-started/homebase) — today's day board
 * [Quick Actions](/help/getting-started/quick-actions) — the floating **+** button
 * [Settings](/help/getting-started/settings) — set up your business profile

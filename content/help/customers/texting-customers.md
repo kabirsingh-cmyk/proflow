@@ -13,7 +13,7 @@ How the text actually leaves depends on your account:
 * **Jobsflow sends it for you.** The sheet shows a solid **Send text** button. Tap it and Jobsflow sends the message from its own number — your phone isn't involved.
 * **Your phone sends it.** The sheet shows **Send SMS** instead, which opens your phone's messaging app with the number and message filled in. You press send there.
 
-Which one you get is your team's choice: a team member whose role lets them change billing settings turns it on or off with the **Jobsflow sends texts on my behalf** switch on the [Customer messages](/help/getting-started/settings#customer-messages) card in Business settings. While both Jobsflow texts and Jobsflow emails are off, Home shows a [banner](/help/getting-started/homebase#let-proflow-handle-your-customer-updates) inviting you to turn them on. The same card has a separate switch for emails — see [Customer messages](/help/getting-started/settings#customer-messages).
+Which one you get is your team's choice: a team member whose role lets them change billing settings turns it on or off with the **Jobsflow sends texts on my behalf** switch on the [Customer messages](/help/getting-started/settings#customer-messages) card in Business settings. The same card has a separate switch for emails — see [Customer messages](/help/getting-started/settings#customer-messages).
 
 > [!NOTE]
 >

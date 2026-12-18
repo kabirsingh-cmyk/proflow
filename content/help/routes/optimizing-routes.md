@@ -171,7 +171,7 @@ Route optimization needs:
 
 An **ending address** is optional: leave it blank and the day simply finishes at the last job.
 
-A crew with no starting address can't be routed at all. Its card in the Crews list carries an amber line — *"No start address — Jobsflow can't build routes for this crew."* with an **Add a start address** link that opens **Edit crew** right on **Start location** — its page offers **Add start address**, and Home lists a starting-point setup for it under [Make it yours](/help/getting-started/homebase#where-your-routes-start). The Optimize route, Rebalance and Assign & optimize previews also name any crew they couldn't route for this reason, with an **Open Crews** link.
+A crew with no starting address can't be routed at all. Its card in the Crews list carries an amber line — *"No start address — Jobsflow can't build routes for this crew."* with an **Add a start address** link that opens **Edit crew** right on **Start location** — its page offers **Add start address**. The Optimize route, Rebalance and Assign & optimize previews also name any crew they couldn't route for this reason, with an **Open Crews** link.
 
 ![A crew card with the amber line and its Add a start address link](https://mintcdn.com/lawnstarter/-J2db63K1NAxc0qM/images/proflow/crews/38-card-amber-line-add-a-start-address.png?fit=max&auto=format&n=-J2db63K1NAxc0qM&q=85&s=3eb2dbd3b45cc8827151ef12c7379c20)
 

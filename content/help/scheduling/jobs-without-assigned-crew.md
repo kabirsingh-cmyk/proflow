@@ -164,4 +164,4 @@ The same **Assign a crew** sheet is reachable from a few other places when you'd
 * [Plan your day](/help/scheduling/plan-your-day) — where Home surfaces this and the rest of the morning's work
 * [Adding your crews](/help/getting-started/adding-crews) — Set up multiple crews so appointments can be routed to the right one
 * [Overdue jobs](/help/scheduling/overdue-jobs) — Resolve appointments that slipped past their scheduled date
-* [Home](/help/getting-started/homebase) — Your daily command center for field work
+* [Home](/help/getting-started/homebase) — today's day board

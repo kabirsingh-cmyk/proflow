@@ -192,7 +192,6 @@ If your business address is saved in [settings](/help/getting-started/settings),
 
 Next time you open **Edit crew** the normal way, it starts back at the top.
 
-And Home lists a starting-point setup for it in [Make it yours](/help/getting-started/homebase#where-your-routes-start) — **Set where your routes start** if you run one crew, or **Starting point for Bravo Crew** (one per crew) if you run more.
 
 ![The starting point setup on Home](https://mintcdn.com/lawnstarter/eVB6zG4v-2y2W6H_/images/proflow/make-it-yours/starting-point-row-430.png?fit=max&auto=format&n=eVB6zG4v-2y2W6H_&q=85&s=dd75fe7fb809a1374e13ba8f502d3b46)
 

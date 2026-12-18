@@ -61,7 +61,7 @@ You don't have to go looking for any of this. Each morning **Home** puts jobs wi
 
 To plan a route for a crew you need:
 
-* A **starting address** on the crew — it's where the drive is measured from. A crew without one can't be routed at all; its card carries an amber warning and Home lists a starting-point setup under [Make it yours](/help/getting-started/homebase#where-your-routes-start). See [Start and end locations](/help/getting-started/adding-crews#start-and-end-locations).
+* A **starting address** on the crew — it's where the drive is measured from. A crew without one can't be routed at all; its card carries an amber warning. See [Start and end locations](/help/getting-started/adding-crews#start-and-end-locations).
 * Property addresses Jobsflow can find on the map.
 * At least two stops for that crew on the date.
 

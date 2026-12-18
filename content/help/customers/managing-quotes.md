@@ -8,7 +8,7 @@ Every quote you start lives on the **Quotes** screen from the moment it's create
 
 ## The Quotes screen
 
-Open **Quotes** from the navigation drawer, or tap the **Draft quotes** row on [Home](/help/getting-started/homebase). The header shows how many quotes are open, and an **Add** button starts a new one.
+Open **Quotes** from the navigation drawer. The header shows how many quotes are open, and an **Add** button starts a new one.
 
 Open quotes are grouped by where they've got to:
 
@@ -214,7 +214,7 @@ Confirm and the job is still created with all its pricing and cadence — it jus
 
 ![The accepted quote and the Needs scheduling confirmation](https://mintcdn.com/lawnstarter/-jPh00VxIjDO8tvQ/images/proflow/quote-mark-accepted-dateless/04-accepted-outcome.png?fit=max&auto=format&n=-jPh00VxIjDO8tvQ&q=85&s=d62ce87a2577c36548cd16be9a2e5b00)
 
-Pick the work up from the **Needs scheduling** row on [Home](/help/getting-started/homebase#needs-scheduling) whenever you're ready to put it on the calendar.
+Put the work on the calendar whenever you're ready.
 
 > [!WARNING]
 >

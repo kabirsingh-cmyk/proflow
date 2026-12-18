@@ -237,7 +237,7 @@ Nothing on this step is required. **Skip for now** is always at the bottom. Once
 
 > [!NOTE]
 >
-> Only take cash, checks, Zelle or bank transfers? You don't need to do anything here — tap **Skip for now**. To clear the payment setup from your Home, use **This is how I get paid** in the full payment guide later — see [Only taking payments by hand?](/help/getting-started/homebase#only-taking-payments-by-hand).
+> Only take cash, checks, Zelle or bank transfers? You don't need to do anything here — tap **Skip for now**.
 
 ### You're all set
 
@@ -360,8 +360,8 @@ Once you complete the onboarding wizard:
 1. Your account is fully activated
 2. You're taken to the dashboard
 3. Starter service templates for each trade you picked are automatically created in your service catalog — lawn care pros get mowing, trimming, cleanup, and fertilization starters; pool cleaning pros get pool cleaning, filter service, repairs, and related work; cleaners, handymen, roofers and the rest get starters for their own trade
-4. The business address you entered sets your timezone and appears on your invoices (routes start from each crew's [starting address](/help/getting-started/homebase#where-your-routes-start) instead)
-5. Any payment method you set up on the Getting paid step (Stripe, Venmo, Cash App or PayPal) stays set up — and if you skipped it, the full payment guide is waiting on **Payments** (under **Business** in the sidebar) and in Home's **Choose how customers pay you** setup, under [Make it yours](/help/getting-started/homebase#choose-how-customers-pay-you)
+4. The business address you entered sets your timezone and appears on your invoices (routes start from each crew's [starting address](/help/getting-started/adding-crews#start-and-end-locations) instead)
+5. Any payment method you set up on the Getting paid step (Stripe, Venmo, Cash App or PayPal) stays set up — and if you skipped it, the full payment guide is waiting on **Payments** (under **Business** in the sidebar)
 6. You can start adding customers, creating jobs, and scheduling work
 
 ![Pool service offerings created after onboarding](https://mintcdn.com/lawnstarter/TRymZNiEwAH4c4Qh/images/proflow/onboarding-flow/pool-service-offerings.png?fit=max&auto=format&n=TRymZNiEwAH4c4Qh&q=85&s=b2e7efe13a80aaeb632411482d53626d)

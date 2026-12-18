@@ -15,7 +15,7 @@ At the end of a week or month you may have a pile of drafts and charges waiting 
 Either:
 
 * On **Money**, tap the **Ready to Invoice** row on the Money card (*\$X · N customers*)
-* On **Home**, tap **Review and send** on the **Ready to Invoice** row (see [Home](/help/getting-started/homebase))
+* On **Home**, tap **Review and send** on the **Ready to Invoice** panel (see [Home](/help/getting-started/homebase#ready-to-invoice))
 
 The page is titled **Ready to Invoice** — the same name as the Home row that opens it. Opened from Money, the top of the page reads **Money / Ready to Invoice**; opened from Home, the back arrow takes you back to Home. The bottom navigation stays on screen, and the send button sits just above it.
 
