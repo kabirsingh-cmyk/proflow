@@ -89,16 +89,14 @@ export function InventorySuggestionsPanel({
   }
 
   return (
-    <section className="panel inventory-suggest-band" aria-label="Transfer suggestions">
-      <header className="panel-head inventory-suggest-head">
-        <div>
-          <h2 className="panel-title">Transfer proposals</h2>
-          <p className="field-hint">
-            Heuristic restock ideas become pending proposals. Confirm creates a
-            transfer request only — nothing moves until someone fulfills. Same
-            queue as Exception desk on Insights.
-          </p>
-        </div>
+    <section className="inventory-suggest-band" aria-label="Transfer suggestions">
+      <header className="inventory-suggest-head">
+        <h2 className="panel-title">Transfer proposals</h2>
+        <p className="field-hint">
+          Heuristic restock ideas become pending proposals. Confirm creates a
+          transfer request only — nothing moves until someone fulfills. Same
+          queue as Exception desk on Insights.
+        </p>
       </header>
       <ul className="inventory-suggest-list">
         {visible.map((p) => {

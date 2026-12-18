@@ -146,10 +146,17 @@ export function InventoryPage() {
   }
 
   return (
-    <div className={`profile-page settings-page inventory-page${hydrated ? " is-ready" : ""}`}>
+    <div className={`profile-page settings-page inventory-page ledger-list${hydrated ? " is-ready" : ""}`}>
       <section className="hero-band">
         <div>
           <h1 className="page-title">Inventory</h1>
+          <p className="page-summary">
+            <strong>{state.items.filter((i) => i.active).length}</strong> SKUs ·{" "}
+            <strong>{openPos.length}</strong> open POs ·{" "}
+            <strong>{openTransfers.length}</strong> transfers ·{" "}
+            <strong>{draftCounts.length}</strong> draft counts ·{" "}
+            <strong>{low.length}</strong> low stock
+          </p>
         </div>
         <div className="hero-actions">
           {canWarehouse ? (
@@ -223,34 +230,6 @@ export function InventoryPage() {
         onOpenTransfers={() => setTab("transfers")}
       />
 
-      <section
-        className="summary-grid summary-grid-dense inventory-summary"
-        aria-label="Inventory summary"
-      >
-        <div className="panel settings-panel">
-          <p className="field-label">SKUs</p>
-          <p className="summary-value">
-            {state.items.filter((i) => i.active).length}
-          </p>
-        </div>
-        <div className="panel settings-panel">
-          <p className="field-label">Open POs</p>
-          <p className="summary-value">{openPos.length}</p>
-        </div>
-        <div className="panel settings-panel">
-          <p className="field-label">Open transfers</p>
-          <p className="summary-value">{openTransfers.length}</p>
-        </div>
-        <div className="panel settings-panel">
-          <p className="field-label">Draft counts</p>
-          <p className="summary-value">{draftCounts.length}</p>
-        </div>
-        <div className={`panel settings-panel${low.length ? " inventory-warn-panel" : ""}`}>
-          <p className="field-label">Low stock</p>
-          <p className="summary-value">{low.length}</p>
-        </div>
-      </section>
-
       {low.length ? (
         <section className="panel inventory-low-band" aria-label="Low stock">
           <p className="section-kicker">Reorder signal</p>
@@ -299,7 +278,7 @@ export function InventoryPage() {
       </div>
 
       {(tab === "catalog" || tab === "ledger") && (
-        <div className="inventory-toolbar">
+        <div className="inventory-toolbar ledger-filters">
           <SkuScanField
             className="inventory-search"
             label="Search SKU, barcode, or name"
@@ -355,11 +334,11 @@ export function InventoryPage() {
                   <th>Barcode</th>
                   <th>Supplier</th>
                   <th>Supp. SKU</th>
-                  <th>On hand</th>
-                  <th>Reorder</th>
-                  <th>Sell</th>
-                  <th>Last cost</th>
-                  <th>Margin</th>
+                  <th className="num">On hand</th>
+                  <th className="num">Reorder</th>
+                  <th className="num">Sell</th>
+                  <th className="num">Last cost</th>
+                  <th className="num">Margin</th>
                 </tr>
               </thead>
               <tbody>
@@ -378,35 +357,30 @@ export function InventoryPage() {
                       </td>
                       <td>
                         <Link href={`/inventory/${row.id}`}>{row.name}</Link>
-                        {row.category ? (
-                          <p className="field-hint">{row.category}</p>
-                        ) : null}
+                        {row.category ? ` · ${row.category}` : ""}
                       </td>
                       <td className="inventory-mono">{row.barcode || "—"}</td>
                       <td>{supplier?.name ?? "—"}</td>
                       <td className="inventory-mono">
                         {row.supplierSku || "—"}
                       </td>
-                      <td>
+                      <td className="num">
                         <strong>{onHand}</strong> ea
                       </td>
-                      <td>{row.reorderAt || "—"}</td>
-                      <td>{formatMoney(row.priceCents)}</td>
-                      <td>
+                      <td className="num">{row.reorderAt || "—"}</td>
+                      <td className="num">{formatMoney(row.priceCents)}</td>
+                      <td className="num">
                         <span className="inventory-mono">
                           {formatMoney(lastCost)}
                         </span>
-                        {row.lastReceivedAt ? (
-                          <p className="field-hint">
-                            recv{" "}
-                            {new Date(row.lastReceivedAt).toLocaleDateString(
+                        {row.lastReceivedAt
+                          ? ` · recv ${new Date(row.lastReceivedAt).toLocaleDateString(
                               "en-US",
                               { month: "short", day: "numeric" },
-                            )}
-                          </p>
-                        ) : null}
+                            )}`
+                          : ""}
                       </td>
-                      <td>
+                      <td className="num">
                         {margin == null ? "—" : `${margin}%`}
                       </td>
                     </tr>

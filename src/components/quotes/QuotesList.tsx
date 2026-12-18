@@ -97,10 +97,17 @@ export function QuotesList() {
   }
 
   return (
-    <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
+    <div className={`profile-page settings-page ledger-list${hydrated ? " is-ready" : ""}`}>
       <section className="hero-band">
         <div>
           <h1 className="page-title">Quotes</h1>
+          <p className="page-summary">
+            Open <strong>{formatMoney(summary.openCents)}</strong> ·{" "}
+            <strong>{summary.draftCount}</strong> draft
+            {summary.draftCount === 1 ? "" : "s"} ·{" "}
+            <strong>{summary.sentCount}</strong> sent · accepted{" "}
+            <strong>{formatMoney(summary.acceptedCents)}</strong>
+          </p>
         </div>
         <div className="hero-actions">
           <Link href="/sales?board=quotes" className="btn btn-ghost">
@@ -112,31 +119,7 @@ export function QuotesList() {
         </div>
       </section>
 
-      <section
-        className="summary-grid summary-grid-dense"
-        aria-label="Quote pipeline"
-      >
-        <div className="panel settings-panel">
-          <p className="field-label">Open value</p>
-          <p className="summary-value">{formatMoney(summary.openCents)}</p>
-        </div>
-        <div className="panel settings-panel">
-          <p className="field-label">Drafts</p>
-          <p className="summary-value">{summary.draftCount}</p>
-        </div>
-        <div className="panel settings-panel">
-          <p className="field-label">Sent</p>
-          <p className="summary-value">{summary.sentCount}</p>
-        </div>
-        <div className="panel settings-panel">
-          <p className="field-label">Accepted $</p>
-          <p className="summary-value">
-            {formatMoney(summary.acceptedCents)}
-          </p>
-        </div>
-      </section>
-
-      <div className="customers-toolbar panel settings-panel">
+      <div className="ledger-filters">
         <label className="field search-field">
           <span className="field-label">Search</span>
           <input
@@ -162,33 +145,30 @@ export function QuotesList() {
             ))}
           </select>
         </label>
-        <div className="field">
-          <span className="field-label">Status</span>
-          <div className="chip-row">
-            {FILTER_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                className={`chip${filters.includes(option.value) ? " is-selected" : ""}`}
-                onClick={() => toggleFilter(option.value)}
-              >
-                {option.label}
-              </button>
-            ))}
-            {filters.length > 0 ? (
-              <button
-                type="button"
-                className="text-link"
-                onClick={() => setFilters([])}
-              >
-                Clear
-              </button>
-            ) : null}
-          </div>
+        <div className="chip-row">
+          {FILTER_OPTIONS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              className={`chip${filters.includes(option.value) ? " is-selected" : ""}`}
+              onClick={() => toggleFilter(option.value)}
+            >
+              {option.label}
+            </button>
+          ))}
+          {filters.length > 0 ? (
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => setFilters([])}
+            >
+              Clear
+            </button>
+          ) : null}
         </div>
       </div>
 
-      <section className="panel settings-panel">
+      <section aria-label="Quotes">
         {visible.length === 0 ? (
           <div className="empty-inline">
             <p className="body-copy">
@@ -200,61 +180,70 @@ export function QuotesList() {
             </Link>
           </div>
         ) : (
-          <ul className="quote-card-list">
-            {visible.map((quote) => {
-              const customer = customerById.get(quote.customerId);
-              const site = customer?.sites.find(
-                (item) => item.id === quote.siteId,
-              );
-              const status = effectiveStatus(quote);
-              return (
-                <li key={quote.id}>
-                  <Link
-                    href={`/quotes/${quote.id}`}
-                    className="quote-card"
-                  >
-                    <div className="quote-card-main">
-                      <div className="quote-card-top">
-                        <strong>
-                          {quote.title || formatQuoteNumber(quote.number)}
-                        </strong>
-                        <span
-                          className={`status-badge status-quote-${status}`}
+          <div className="ledger-table-wrap">
+            <table className="ledger-table">
+              <thead>
+                <tr>
+                  <th>Quote</th>
+                  <th>Title</th>
+                  <th>Customer</th>
+                  <th>Site</th>
+                  <th>Status</th>
+                  <th>Lines</th>
+                  <th>Valid</th>
+                  <th className="num">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((quote) => {
+                  const customer = customerById.get(quote.customerId);
+                  const site = customer?.sites.find(
+                    (item) => item.id === quote.siteId,
+                  );
+                  const status = effectiveStatus(quote);
+                  const extras = [
+                    quote.depositCents > 0
+                      ? `Dep ${formatMoney(quote.depositCents)}`
+                      : null,
+                    quote.sentVia ? quote.sentVia.toUpperCase() : null,
+                    quote.convertedJobId ? "Job linked" : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
+                  return (
+                    <tr key={quote.id} className="quote-card">
+                      <td>
+                        <Link
+                          href={`/quotes/${quote.id}`}
+                          className="ledger-row-link"
                         >
+                          {formatQuoteNumber(quote.number)}
+                        </Link>
+                      </td>
+                      <td>{quote.title || formatQuoteNumber(quote.number)}</td>
+                      <td>{customer ? displayName(customer) : "—"}</td>
+                      <td>{site ? siteTitle(site) : "—"}</td>
+                      <td>
+                        <span className={`status-badge status-quote-${status}`}>
                           {statusLabel(status)}
                         </span>
-                      </div>
-                      <p className="quote-card-meta">
-                        {formatQuoteNumber(quote.number)}
-                        {customer ? ` · ${displayName(customer)}` : ""}
-                        {site ? ` · ${siteTitle(site)}` : ""}
-                      </p>
-                      <p className="quote-card-meta">
-                        {quote.services.length} line
-                        {quote.services.length === 1 ? "" : "s"}
-                        {quote.depositCents > 0
-                          ? ` · Dep ${formatMoney(quote.depositCents)}`
-                          : ""}
+                      </td>
+                      <td>
+                        {quote.services.length}
+                        {extras ? ` · ${extras}` : ""}
+                      </td>
+                      <td>
                         {quote.validUntil
-                          ? ` · Valid ${formatQuoteDate(quote.validUntil)}`
-                          : ""}
-                        {quote.sentVia
-                          ? ` · ${quote.sentVia.toUpperCase()}`
-                          : ""}
-                        {quote.convertedJobId ? " · Job linked" : ""}
-                      </p>
-                    </div>
-                    <div className="quote-card-amount">
-                      <span>{formatMoney(quoteTotalCents(quote))}</span>
-                      <span className="quote-card-chevron" aria-hidden>
-                        ›
-                      </span>
-                    </div>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+                          ? formatQuoteDate(quote.validUntil)
+                          : "—"}
+                      </td>
+                      <td className="num">{formatMoney(quoteTotalCents(quote))}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
     </div>

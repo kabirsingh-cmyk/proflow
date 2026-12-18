@@ -9196,14 +9196,8 @@ a.auth-link-btn {
 }
 
 .inventory-suggest-band {
-  margin-bottom: 1rem;
-  background:
-    radial-gradient(
-      120% 80% at 0% 0%,
-      color-mix(in srgb, var(--teal) 12%, transparent),
-      transparent 55%
-    ),
-    var(--panel);
+  margin-bottom: 0.75rem;
+  background: transparent;
 }
 
 .inventory-suggest-head {
@@ -15078,5 +15072,372 @@ summary:focus-visible,
 
   .visit-work-dl {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Step 6: list pages */
+.ledger-list {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ledger-list .ledger-filters,
+.ledger-list .inventory-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  margin: 0 0 0.65rem;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.ledger-list .ledger-filters .field-label,
+.ledger-list .inventory-toolbar .field-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.ledger-list .ledger-filters .field,
+.ledger-list .inventory-toolbar .field {
+  position: relative;
+  margin: 0;
+  min-width: 0;
+}
+
+.ledger-list .ledger-filters .search-field,
+.ledger-list .inventory-toolbar .inventory-search {
+  flex: 1 1 12rem;
+  min-width: min(12rem, 100%);
+}
+
+.ledger-list .ledger-filters .field:not(.search-field) {
+  flex: 0 1 9.5rem;
+}
+
+.ledger-list .ledger-filters .chip-row,
+.ledger-list .parts-shop-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0;
+}
+
+.ledger-list .ledger-filters .field-control,
+.ledger-list .inventory-toolbar .field-control {
+  min-height: var(--control-h);
+  height: var(--control-h);
+  padding: 0 8px;
+  line-height: var(--control-h);
+}
+
+.ledger-list .ledger-filters select.field-control {
+  min-width: 8.75rem;
+  width: auto;
+}
+
+.ledger-list .ledger-aging,
+.ledger-list .ledger-callout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.35rem 0.75rem;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-muted);
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+
+.ledger-list .ledger-callout {
+  width: 100%;
+  justify-content: space-between;
+  cursor: pointer;
+}
+
+.ledger-list .ledger-callout strong,
+.ledger-list .ledger-aging strong {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-table-wrap,
+.ledger-list .inventory-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ledger-table,
+.ledger-list .inventory-table {
+  width: 100%;
+  min-width: 40rem;
+  border-collapse: collapse;
+  font-size: var(--fs-base);
+  background: transparent;
+}
+
+.ledger-table th,
+.ledger-list .inventory-table th {
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-faint);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.ledger-table td,
+.ledger-list .inventory-table td {
+  height: var(--row-h);
+  max-width: 12rem;
+  padding: 0 8px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+
+.ledger-table th.num,
+.ledger-table td.num,
+.ledger-list .inventory-table th.num,
+.ledger-list .inventory-table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-table tbody tr:hover td,
+.ledger-list .inventory-table tbody tr:hover td {
+  background: var(--surface-sunk);
+}
+
+.ledger-table tr.jobs-index-row,
+.ledger-table tr.customer-row,
+.ledger-table tr.quote-card,
+.ledger-table tr.invoice-list-row {
+  display: table-row;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.ledger-table tr.invoice-list-row.is-checked td {
+  background: var(--surface-sunk);
+}
+
+.ledger-row-link {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ledger-row-link:hover {
+  color: var(--link);
+}
+
+.ledger-table td:has(.ledger-actions) {
+  max-width: none;
+  overflow: visible;
+}
+
+.ledger-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.ledger-list .batch-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+  margin: 0 0 0.35rem;
+}
+
+.ledger-list .list-count {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: var(--fs-sm);
+}
+
+.ledger-list .inventory-table-panel,
+.ledger-list .inventory-low-band,
+.ledger-list .inventory-location-card,
+.ledger-list .parts-shop-detail,
+.ledger-list .empty-state {
+  padding: 0;
+  margin: 0 0 0.75rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.ledger-list .panel-head {
+  margin: 0 0 0.35rem;
+  padding: 0;
+}
+
+.ledger-list .panel-title {
+  font-size: var(--fs-base);
+  font-weight: 600;
+}
+
+.ledger-list .inventory-suggest-list {
+  gap: 0;
+}
+
+.ledger-list .inventory-suggest-row {
+  min-height: var(--row-h);
+  padding: 0.35rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  align-items: center;
+}
+
+.ledger-list .inventory-suggest-copy,
+.ledger-list .inventory-suggest-reason,
+.ledger-list .inventory-suggest-copy .field-hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ledger-list .inventory-suggest-row:hover {
+  background: var(--surface-sunk);
+}
+
+.ledger-list .parts-shop-list {
+  gap: 0;
+}
+
+.ledger-list .parts-shop-card {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: var(--row-h);
+  height: var(--row-h);
+  padding: 0 8px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.ledger-list .parts-shop-card .field-hint {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-muted);
+}
+
+.ledger-list .parts-shop-card.is-active,
+.ledger-list .parts-shop-card:hover {
+  background: var(--surface-sunk);
+  border-color: var(--line);
+  box-shadow: none;
+}
+
+.ledger-list .parts-shop-layout {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr);
+  gap: 1.25rem;
+  max-width: 100%;
+}
+
+.ledger-list .parts-shop-layout > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ledger-list .parts-shop-list,
+.ledger-list .parts-shop-list li,
+.ledger-list .parts-shop-card {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.ledger-list .parts-shop-detail,
+.ledger-list .parts-fulfill-line,
+.ledger-list .parts-problem-notes {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.ledger-list .parts-problem-notes {
+  white-space: pre-wrap;
+}
+
+.ledger-list .qb-invoice-banner {
+  background: transparent;
+  animation: none;
+  margin-bottom: 0.5rem;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+.ledger-list .batch-sticky-bar {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+
+.ledger-list .inventory-transfer-list {
+  gap: 0;
+}
+
+.ledger-list .inventory-transfer-card {
+  padding: 0.45rem 0;
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+@media (max-width: 900px) {
+  .ledger-list .hero-band {
+    align-items: flex-start;
+  }
+
+  .ledger-list .page-summary {
+    white-space: normal;
+  }
+
+  .ledger-table,
+  .ledger-list .inventory-table {
+    min-width: 36rem;
+  }
+
+  .ledger-list .parts-shop-layout {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

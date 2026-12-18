@@ -182,15 +182,15 @@ export function PartsShopQueue() {
   ];
 
   return (
-    <div className="profile-page settings-page inventory-page parts-shop-page">
-      <header className="profile-hero inventory-hero">
+    <div className="profile-page settings-page inventory-page parts-shop-page ledger-list">
+      <section className="hero-band">
         <div>
-          <p className="eyebrow">Ops · Parts</p>
-          <h1 className="profile-title">Shop parts queue</h1>
-          <p className="profile-lede">
-            Fulfill open requests — pull warehouse stock or mark
-            order-from-partner. Parts-ready flags the WO when warehouse{" "}
-            <em>or</em> tech truck can cover every line.
+          <h1 className="page-title">Shop parts queue</h1>
+          <p className="page-summary">
+            <strong>{filtered.length}</strong> showing ·{" "}
+            <strong>{counts.submitted}</strong> submitted ·{" "}
+            <strong>{counts.in_shop}</strong> in shop ·{" "}
+            <strong>{counts.ready}</strong> ready
           </p>
         </div>
         <div className="hero-actions">
@@ -204,7 +204,7 @@ export function PartsShopQueue() {
             Demo WO
           </Link>
         </div>
-      </header>
+      </section>
 
       {syncError ? (
         <p className="module-sync-error" role="status">
@@ -214,7 +214,7 @@ export function PartsShopQueue() {
 
       {toast ? <p className="toast-banner">{toast}</p> : null}
 
-      <div className="parts-shop-tabs" role="tablist" aria-label="Queue status">
+      <div className="parts-shop-tabs ledger-filters" role="tablist" aria-label="Queue status">
         {tabs.map((item) => (
           <button
             key={item.id}
@@ -233,12 +233,7 @@ export function PartsShopQueue() {
       </div>
 
       <div className="parts-shop-layout">
-        <section className="panel settings-panel">
-          <header className="panel-head">
-            <div>
-              <h2 className="panel-title">{filtered.length} showing</h2>
-            </div>
-          </header>
+        <section>
           {!filtered.length ? (
             <p className="field-hint">
               No requests in this tab.{" "}
@@ -265,22 +260,20 @@ export function PartsShopQueue() {
                       className={`parts-shop-card${active ? " is-active" : ""}`}
                       onClick={() => setSelectedId(req.id)}
                     >
-                      <div className="parts-shop-card-top">
-                        <strong>{j?.title || req.jobId}</strong>
-                        <span
-                          className={`status-badge status-parts-${req.status}`}
-                        >
-                          {PARTS_REQUEST_STATUS_LABELS[req.status]}
-                        </span>
-                      </div>
-                      <p className="field-hint">
+                      <strong>{j?.title || req.jobId}</strong>
+                      <span
+                        className={`status-badge status-parts-${req.status}`}
+                      >
+                        {PARTS_REQUEST_STATUS_LABELS[req.status]}
+                      </span>
+                      <span className="field-hint">
                         {req.requestedByName} · {reqLines.length} lines
                         {age ? ` · ${age}` : ""}
                         {shortCount > 0 ? ` · ${shortCount} short` : " · covered"}
                         {j?.workOrderPhase
                           ? ` · WO ${j.workOrderPhase.replace(/_/g, " ")}`
                           : ""}
-                      </p>
+                      </span>
                     </button>
                   </li>
                 );

@@ -204,10 +204,15 @@ export function JobsList() {
   }
 
   return (
-    <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
+    <div className={`profile-page settings-page ledger-list${hydrated ? " is-ready" : ""}`}>
       <section className="hero-band">
         <div>
           <h1 className="page-title">Jobs</h1>
+          <p className="page-summary">
+            <strong>{summary.total}</strong> jobs · <strong>{summary.today}</strong> today ·{" "}
+            <strong>{summary.working}</strong> working · <strong>{summary.paused}</strong> paused ·{" "}
+            <strong>{summary.scheduled}</strong> queued · <strong>{summary.done}</strong> done
+          </p>
         </div>
         <div className="hero-actions">
           <Link href="/schedule?view=day" className="btn btn-ghost">
@@ -247,147 +252,131 @@ export function JobsList() {
         </div>
       ) : null}
 
-      <div className="status-row schedule-summary">
-        <span>
-          <strong>{summary.total}</strong> jobs
-        </span>
-        <span className="saved-pill">{summary.today} today</span>
-        <span>
-          <strong>{summary.working}</strong> working
-        </span>
-        <span>
-          <strong>{summary.paused}</strong> paused
-        </span>
-        <span>
-          <strong>{summary.scheduled}</strong> queued
-        </span>
-        <span>
-          <strong>{summary.done}</strong> done
-        </span>
-      </div>
-
-      <div className="panel settings-panel schedule-toolbar">
-        <div className="schedule-filters-row">
-          <label className="field search-field">
-            <span className="field-label">Search</span>
-            <input
-              className="field-control"
-              value={query}
-              placeholder="Customer, service, site…"
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
-          <label className="field">
-            <span className="field-label">Crew</span>
-            <select
-              className="field-control"
-              value={crewId}
-              onChange={(event) => setCrewId(event.target.value)}
-            >
-              <option value="">All crews</option>
-              {team.crews.map((crew) => (
-                <option key={crew.id} value={crew.id}>
-                  {crew.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span className="field-label">From</span>
-            <input
-              type="date"
-              className="field-control"
-              value={dateFrom}
-              onChange={(event) => setDateFrom(event.target.value)}
-            />
-          </label>
-          <label className="field">
-            <span className="field-label">To</span>
-            <input
-              type="date"
-              className="field-control"
-              value={dateTo}
-              onChange={(event) => setDateTo(event.target.value)}
-            />
-          </label>
-        </div>
-
-        <div className="field">
-          <span className="field-label">Status &amp; flags</span>
-          <div className="chip-row">
-            {STATUS_FILTERS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                className={`chip${filters.includes(option.value) ? " is-selected" : ""}`}
-                onClick={() => toggleFilter(option.value)}
-              >
-                {option.label}
-              </button>
+      <div className="ledger-filters">
+        <label className="field search-field">
+          <span className="field-label">Search</span>
+          <input
+            className="field-control"
+            value={query}
+            placeholder="Customer, service, site…"
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+        <label className="field">
+          <span className="field-label">Crew</span>
+          <select
+            className="field-control"
+            value={crewId}
+            onChange={(event) => setCrewId(event.target.value)}
+          >
+            <option value="">All crews</option>
+            {team.crews.map((crew) => (
+              <option key={crew.id} value={crew.id}>
+                {crew.name}
+              </option>
             ))}
+          </select>
+        </label>
+        <label className="field">
+          <span className="field-label">From</span>
+          <input
+            type="date"
+            className="field-control"
+            value={dateFrom}
+            onChange={(event) => setDateFrom(event.target.value)}
+          />
+        </label>
+        <label className="field">
+          <span className="field-label">To</span>
+          <input
+            type="date"
+            className="field-control"
+            value={dateTo}
+            onChange={(event) => setDateTo(event.target.value)}
+          />
+        </label>
+        <div className="chip-row">
+          {STATUS_FILTERS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              className={`chip${filters.includes(option.value) ? " is-selected" : ""}`}
+              onClick={() => toggleFilter(option.value)}
+            >
+              {option.label}
+            </button>
+          ))}
+          <button
+            type="button"
+            className={`chip${showGhosts ? " is-selected" : ""}`}
+            onClick={() => setShowGhosts((v) => !v)}
+          >
+            Show cancelled
+          </button>
+          {filters.length > 0 ? (
             <button
               type="button"
-              className={`chip${showGhosts ? " is-selected" : ""}`}
-              onClick={() => setShowGhosts((v) => !v)}
+              className="text-link"
+              onClick={() => setFilters([])}
             >
-              Show cancelled
+              Clear
             </button>
-            {filters.length > 0 ? (
-              <button
-                type="button"
-                className="text-link"
-                onClick={() => setFilters([])}
-              >
-                Clear
-              </button>
-            ) : null}
-          </div>
+          ) : null}
         </div>
       </div>
 
-      <section className="panel settings-panel jobs-index-panel">
-        <header className="panel-head panel-head-spread">
-          <div>
-            <h2 className="panel-title">
-              {rows.length} visit{rows.length === 1 ? "" : "s"}
-            </h2>
-          </div>
-        </header>
-
+      <section className="jobs-index-panel" aria-label="Jobs">
         {rows.length === 0 ? (
           <p className="empty-column">
             No jobs match. Adjust filters or schedule from the day board.
           </p>
         ) : (
-          <ul className="jobs-index-list">
-            {rows.map((job) => (
-              <JobIndexRow
-                key={job.id}
-                job={job}
-                customerName={
-                  job.customerId
-                    ? customerById.get(job.customerId)
-                      ? displayName(customerById.get(job.customerId)!)
-                      : "—"
-                    : "—"
-                }
-                siteText={
-                  job.customerId
-                    ? (() => {
-                        const customer = customerById.get(job.customerId);
-                        const site = customer?.sites.find(
-                          (item) => item.id === job.siteId,
-                        );
-                        return site ? siteLabel(site) : job.address || "—";
-                      })()
-                    : job.address || "—"
-                }
-                crewName={
-                  job.crewId ? crewById.get(job.crewId)?.name || "—" : "Unassigned"
-                }
-              />
-            ))}
-          </ul>
+          <div className="ledger-table-wrap">
+            <table className="ledger-table">
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Job</th>
+                  <th>Customer</th>
+                  <th>Site</th>
+                  <th>Crew</th>
+                  <th>Type</th>
+                  <th className="num">Price</th>
+                  <th>Status</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((job) => (
+                  <JobIndexRow
+                    key={job.id}
+                    job={job}
+                    customerName={
+                      job.customerId
+                        ? customerById.get(job.customerId)
+                          ? displayName(customerById.get(job.customerId)!)
+                          : "—"
+                        : "—"
+                    }
+                    siteText={
+                      job.customerId
+                        ? (() => {
+                            const customer = customerById.get(job.customerId);
+                            const site = customer?.sites.find(
+                              (item) => item.id === job.siteId,
+                            );
+                            return site ? siteLabel(site) : job.address || "—";
+                          })()
+                        : job.address || "—"
+                    }
+                    crewName={
+                      job.crewId ? crewById.get(job.crewId)?.name || "—" : "Unassigned"
+                    }
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
     </div>
@@ -405,82 +394,67 @@ function JobIndexRow({
   siteText: string;
   crewName: string;
 }) {
+  const billingType = (job.billingType ||
+    "time_and_materials") as JobBillingType;
   return (
-    <li className={`jobs-index-row ${statusTone(job.status)}`}>
-      <Link href={`/schedule/${job.id}`} className="jobs-index-main">
-        <div className="jobs-index-when">
-          <strong>{formatDayShort(job.date)}</strong>
-          <span>
-            {formatTime(job.startTime)} · {formatDuration(job.durationMinutes)}
+    <tr className={`jobs-index-row ${statusTone(job.status)}`}>
+      <td>
+        {formatDayShort(job.date)} · {formatTime(job.startTime)} ·{" "}
+        {formatDuration(job.durationMinutes)}
+      </td>
+      <td>
+        <Link href={`/schedule/${job.id}`} className="ledger-row-link">
+          {job.kind === "assessment" ? "Assessment" : job.title}
+        </Link>
+      </td>
+      <td>{customerName}</td>
+      <td>{siteText}</td>
+      <td>
+        {job.service || "Service"} · {crewName}
+      </td>
+      <td>
+        {job.kind === "job" ? (
+          <span
+            className={`job-billing-chip billing-${billingType}`}
+            title={BILLING_TYPE_LABELS[billingType]}
+          >
+            {BILLING_TYPE_SHORT_LABELS[billingType]}
           </span>
-        </div>
-        <div className="jobs-index-body">
-          <p className="jobs-index-title">
-            {job.kind === "assessment" ? "Assessment" : job.title}
-          </p>
-          <p className="jobs-index-meta">
-            {customerName} · {siteText}
-          </p>
-          <p className="jobs-index-meta">
-            {job.service || "Service"} · {crewName}
-            {job.kind === "job" ? (
-              <>
-                {" · "}
-                <span
-                  className={`job-billing-chip billing-${
-                    (job.billingType ||
-                      "time_and_materials") as JobBillingType
-                  }`}
-                  title={
-                    BILLING_TYPE_LABELS[
-                      (job.billingType ||
-                        "time_and_materials") as JobBillingType
-                    ]
-                  }
-                >
-                  {
-                    BILLING_TYPE_SHORT_LABELS[
-                      (job.billingType ||
-                        "time_and_materials") as JobBillingType
-                    ]
-                  }
-                </span>
-              </>
-            ) : null}
-            {job.priceCents != null ? ` · ${formatMoney(job.priceCents)}` : ""}
-          </p>
-        </div>
+        ) : (
+          "—"
+        )}
+      </td>
+      <td className="num">
+        {job.priceCents != null ? formatMoney(job.priceCents) : "—"}
+      </td>
+      <td>
         <span className={`job-status ${statusTone(job.status)}`}>
           {STATUS_LABELS[job.status]}
         </span>
-      </Link>
-      <div className="jobs-index-actions">
-        <Link
-          href={`/schedule?view=day&date=${encodeURIComponent(job.date)}`}
-          className="btn btn-ghost btn-tiny"
-        >
-          Day
-        </Link>
-        {job.customerId ? (
+      </td>
+      <td>
+        <span className="ledger-actions">
           <Link
-            href={`/customers/${job.customerId}`}
-            className="btn btn-ghost btn-tiny"
+            href={`/schedule?view=day&date=${encodeURIComponent(job.date)}`}
+            className="text-link"
           >
-            Customer
+            Day
           </Link>
-        ) : null}
-        {job.invoiceId ? (
-          <Link
-            href={`/invoices/${job.invoiceId}`}
-            className="btn btn-ghost btn-tiny"
-          >
-            Invoice
+          {job.customerId ? (
+            <Link href={`/customers/${job.customerId}`} className="text-link">
+              Customer
+            </Link>
+          ) : null}
+          {job.invoiceId ? (
+            <Link href={`/invoices/${job.invoiceId}`} className="text-link">
+              Invoice
+            </Link>
+          ) : null}
+          <Link href={`/schedule/${job.id}`} className="text-link">
+            Open visit
           </Link>
-        ) : null}
-        <Link href={`/schedule/${job.id}`} className="btn btn-primary btn-tiny">
-          Open visit
-        </Link>
-      </div>
-    </li>
+        </span>
+      </td>
+    </tr>
   );
 }
