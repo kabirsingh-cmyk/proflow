@@ -37,7 +37,9 @@ import {
 import { holdSmsSend, releaseSmsSendHold } from "@/lib/twilio/sms-guard";
 import { isTwilioConfigured } from "@/lib/twilio/env";
 import { toTwilioE164 } from "@/lib/twilio/phone";
-import { sendTwilioSms, twilioFailureMessage } from "@/lib/twilio/send";
+import { getRequestOrigin } from "@/lib/supabase/origin";
+import { sendTrackedTwilioSms } from "@/lib/twilio/delivery";
+import { twilioFailureMessage } from "@/lib/twilio/send";
 import {
   customerFromRows,
   invoiceFromRow,
@@ -455,9 +457,13 @@ export async function POST(request: Request) {
     return fail(500, "guard_error", held.error);
   }
 
-  const result = await sendTwilioSms({
+  const result = await sendTrackedTwilioSms({
     to: built.to,
     body: built.rendered.body,
+    organizationId: built.orgId,
+    kind: parsed.kind,
+    entityId: parsed.entityId,
+    callbackOrigin: getRequestOrigin(request),
   });
   if (!result.ok) {
     await releaseSmsSendHold(sb, held.hold);

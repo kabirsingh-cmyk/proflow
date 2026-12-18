@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { InvoiceLetterhead } from "@/components/invoices/InvoiceLetterhead";
+import { SmsDeliveryFailures } from "@/components/sms/SmsDeliveryFailures";
 import {
   canRecordPayment,
   InvoicePaymentsPanel,
@@ -635,6 +636,11 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
               </p>
             )}
           </section>
+
+          <SmsDeliveryFailures
+            entityType="invoice"
+            entityId={currentInvoice.id}
+          />
 
           <section className="panel settings-panel quote-send-history">
             <h2 className="panel-title">Send history</h2>

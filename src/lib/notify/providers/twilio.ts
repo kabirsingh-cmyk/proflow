@@ -1,7 +1,8 @@
 import type { NotifyMessage, NotifySendResult } from "@/lib/notify/types";
 import type { NotifyProvider } from "@/lib/notify/providers/types";
 import { isTwilioConfigured } from "@/lib/twilio/env";
-import { sendTwilioSms, twilioFailureMessage } from "@/lib/twilio/send";
+import { twilioFailureMessage } from "@/lib/twilio/send";
+import { getWorkspaceState } from "@/lib/workspace/store";
 
 export { isTwilioConfigured };
 
@@ -73,9 +74,25 @@ export const twilioNotifyProvider: NotifyProvider = {
       };
     }
 
-    const result = await sendTwilioSms({
+    const organizationId = getWorkspaceState().orgId;
+    if (!organizationId) {
+      return {
+        ok: false,
+        provider: "twilio",
+        reason: "missing_organization",
+      };
+    }
+
+    const { sendTrackedTwilioSms, twilioCallbackOrigin } = await import(
+      "@/lib/twilio/delivery"
+    );
+    const result = await sendTrackedTwilioSms({
       to: message.to,
       body: message.body,
+      organizationId,
+      kind: message.kind,
+      entityId: message.entityId,
+      callbackOrigin: twilioCallbackOrigin(),
     });
 
     if (!result.ok) {

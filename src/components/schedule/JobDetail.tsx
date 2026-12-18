@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { VisitOfflineBanner } from "@/components/schedule/VisitOfflineBanner";
+import { SmsDeliveryFailures } from "@/components/sms/SmsDeliveryFailures";
 import { rememberVisitJob, restoreLocalVisitPhotos } from "@/lib/visit-offline";
 import {
   displayName,
@@ -1643,6 +1644,8 @@ export function JobDetail({ jobId }: Props) {
               </dd>
             </div>
           </dl>
+
+          <SmsDeliveryFailures entityType="job" entityId={job.id} />
 
           <h2 className="visit-side-title">Activity</h2>
           {activity.length === 0 ? (

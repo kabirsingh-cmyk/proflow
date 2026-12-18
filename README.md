@@ -91,7 +91,12 @@ fields are loaded from the job, invoice, or quote. Each shop is limited to
 scans, and en route texts are also limited to one send per job or invoice,
 variant, and day. Manual invoice, quote, and service-report texts use the
 hourly cap only. Customer texts go out only when the shop is paid or
-approved.
+approved. Every Twilio send includes a StatusCallback to
+`/api/integrations/twilio/status`, which checks `X-Twilio-Signature` and
+records delivered or failed plus the Twilio error code. Failed texts show
+to the office on the job and the invoice. Apply
+`supabase/migrations/20270104050000_sms_delivery_status.sql` before those
+callbacks can be stored. Message bodies are not stored.
 
 **Flow automation bus** (distinct from notify): named job/quote/invoice/assessment
 events with a durable verified-write log — office UI at `/activity`. Postgres table

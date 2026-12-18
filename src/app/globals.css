@@ -15037,6 +15037,18 @@ summary:focus-visible,
   top: var(--sp-3);
 }
 
+.sms-delivery-failures {
+  margin: 0 0 1rem;
+}
+
+.visit-side .sms-delivery-failures {
+  margin: 0 0 var(--sp-5);
+}
+
+.sms-delivery-failures .quote-activity-list strong {
+  min-width: 0;
+}
+
 .visit-props {
   margin: 0 0 var(--sp-5);
 }

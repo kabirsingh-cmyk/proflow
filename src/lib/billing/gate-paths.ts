@@ -20,6 +20,7 @@ const EXEMPT_PREFIXES = [
   "/api/integrations/quickbooks/callback",
   "/api/integrations/quickbooks/cron",
   "/api/integrations/resend/inbound",
+  "/api/integrations/twilio/status",
   "/api/backoffice/cron",
 ];
 

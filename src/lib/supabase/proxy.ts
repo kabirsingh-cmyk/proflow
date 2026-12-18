@@ -25,6 +25,8 @@ const PUBLIC_PREFIXES = [
   "/api/integrations/resend/inbound",
   // Stripe-called; checks Stripe-Signature (no user session).
   "/api/integrations/stripe/webhook",
+  // Twilio-called; checks X-Twilio-Signature (no user session).
+  "/api/integrations/twilio/status",
   // Service worker script; the browser must fetch it without a session.
   "/visit-offline-sw.js",
 ];
