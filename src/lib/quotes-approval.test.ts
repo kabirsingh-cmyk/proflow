@@ -123,7 +123,14 @@ describe("office quote approval", () => {
     );
     assert.equal(
       result.quote.activity.at(-1)?.label,
-      "Approved by phone for Maya Chen — recorded by Greg Edwards",
+      "Approved by phone for Maya Chen",
+    );
+    assert.equal(result.quote.recordedByName, "Greg Edwards");
+    assert.equal(
+      result.quote.activity.some((entry) =>
+        entry.label.includes("Greg Edwards"),
+      ),
+      false,
     );
     assert.equal(
       result.quote.services.some((service) => service.tier != null),

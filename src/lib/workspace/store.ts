@@ -112,6 +112,7 @@ import {
   noteFromRow,
   paymentFromRow,
   noteToRow,
+  applyOfficeApprovalRow,
   quoteFromRow,
   quoteToRow,
   settingsFromJson,
@@ -294,6 +295,7 @@ async function loadDomain(orgId: string) {
     crewsRes,
     jobsRes,
     quotesRes,
+    officeApprovalsRes,
     invoicesRes,
     paymentsRes,
     assessmentsRes,
@@ -307,6 +309,7 @@ async function loadDomain(orgId: string) {
     sb.from("crews").select("*").eq("organization_id", orgId),
     sb.from("jobs").select("*").eq("organization_id", orgId),
     sb.from("quotes").select("*").eq("organization_id", orgId),
+    sb.from("quote_office_approvals").select("*").eq("organization_id", orgId),
     sb.from("invoices").select("*").eq("organization_id", orgId),
     sb.from("payments").select("*").eq("organization_id", orgId),
     sb.from("assessments").select("*").eq("organization_id", orgId),
@@ -328,6 +331,7 @@ async function loadDomain(orgId: string) {
     crewsRes.error ||
     jobsRes.error ||
     quotesRes.error ||
+    officeApprovalsRes.error ||
     invoicesRes.error ||
     paymentsRes.error ||
     assessmentsRes.error ||
@@ -388,9 +392,19 @@ async function loadDomain(orgId: string) {
     jobs: (jobsRes.data ?? []).map((row) =>
       jobFromRow(row as Record<string, unknown>),
     ),
-    quotes: (quotesRes.data ?? []).map((row) =>
-      quoteFromRow(row as Record<string, unknown>),
-    ),
+    quotes: (() => {
+      const approvals = new Map<string, Record<string, unknown>>();
+      for (const row of officeApprovalsRes.data ?? []) {
+        const record = row as Record<string, unknown>;
+        if (typeof record.quote_id === "string") {
+          approvals.set(record.quote_id, record);
+        }
+      }
+      return (quotesRes.data ?? []).map((row) => {
+        const quote = quoteFromRow(row as Record<string, unknown>);
+        return applyOfficeApprovalRow(quote, approvals.get(quote.id) ?? null);
+      });
+    })(),
     invoices: (invoicesRes.data ?? []).map((row) =>
       invoiceFromRow(row as Record<string, unknown>),
     ),

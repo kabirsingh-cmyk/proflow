@@ -33,6 +33,8 @@ export type ApprovalQuote = {
   approvedMethod: QuoteApprovalMethod | null;
   approvedByName: string | null;
   approvalNote: string | null;
+  /** Office user who recorded the approval. Stored off the quotes row. */
+  recordedByName?: string | null;
   activity: { id: string; at: string; label: string }[];
   updatedAt: string;
 };
@@ -174,10 +176,10 @@ export function quoteApprovalTotalCents(
   return quoteTotalCents(scoped, opts.selectedOptionalIds);
 }
 
+/** Customer-safe. quotes.activity is readable by portal customers. */
 export function quoteApprovalActivityLabel(
   method: QuoteApprovalMethod,
   approvedByName: string,
-  recorderName: string,
 ): string {
   const how =
     method === "phone"
@@ -187,7 +189,7 @@ export function quoteApprovalActivityLabel(
         : method === "email"
           ? "by email"
           : "by other";
-  return `Approved ${how} for ${approvedByName} — recorded by ${recorderName}`;
+  return `Approved ${how} for ${approvedByName}`;
 }
 
 export type OfficeQuoteApprovalInput = {
@@ -312,12 +314,13 @@ export function applyOfficeQuoteApproval<T extends ApprovalQuote>(
     approvedMethod: method,
     approvedByName,
     approvalNote: note,
+    recordedByName: recorderName,
     activity: [
       ...withSelections.activity,
       {
         id: `act_${now}`,
         at: now,
-        label: quoteApprovalActivityLabel(method, approvedByName, recorderName),
+        label: quoteApprovalActivityLabel(method, approvedByName),
       },
     ],
     updatedAt: now,

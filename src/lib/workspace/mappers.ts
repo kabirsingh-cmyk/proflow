@@ -632,15 +632,13 @@ export function quoteFromRow(row: Row): Quote {
     acceptedAt: iso(row.accepted_at),
     declinedAt: iso(row.declined_at),
     approvedVia: parseQuoteApprovedVia(row.approved_via),
-    approvedByUserId:
-      typeof row.approved_by_user_id === "string"
-        ? row.approved_by_user_id
-        : null,
-    approvedMethod: parseQuoteApprovalMethod(row.approved_method),
-    approvedByName:
-      typeof row.approved_by_name === "string" ? row.approved_by_name : null,
-    approvalNote:
-      typeof row.approval_note === "string" ? row.approval_note : null,
+    // Office-only fields are not columns on quotes. Portal SELECT returns the
+    // whole quotes row, so these stay null unless an office approval row is merged.
+    approvedByUserId: null,
+    approvedMethod: null,
+    approvedByName: null,
+    approvalNote: null,
+    recordedByName: null,
     activity: Array.isArray(row.activity) ? (row.activity as Quote["activity"]) : [],
     customFieldValues: migrateCustomFieldValues(row.custom_field_values),
     createdAt: str(row.created_at, new Date().toISOString()),
@@ -670,14 +668,28 @@ export function quoteToRow(quote: Quote, organizationId: string): Row {
     accepted_at: quote.acceptedAt,
     declined_at: quote.declinedAt,
     approved_via: quote.approvedVia,
-    approved_by_user_id: quote.approvedByUserId,
-    approved_method: quote.approvedMethod,
-    approved_by_name: quote.approvedByName,
-    approval_note: quote.approvalNote,
     activity: quote.activity,
     custom_field_values: quote.customFieldValues ?? {},
     created_at: quote.createdAt,
     updated_at: quote.updatedAt,
+  };
+}
+
+export function applyOfficeApprovalRow(quote: Quote, row: Row | null): Quote {
+  if (!row) return quote;
+  return {
+    ...quote,
+    approvedByUserId:
+      typeof row.approved_by_user_id === "string"
+        ? row.approved_by_user_id
+        : null,
+    approvedMethod: parseQuoteApprovalMethod(row.approved_method),
+    approvedByName:
+      typeof row.approved_by_name === "string" ? row.approved_by_name : null,
+    approvalNote:
+      typeof row.approval_note === "string" ? row.approval_note : null,
+    recordedByName:
+      typeof row.recorded_by_name === "string" ? row.recorded_by_name : null,
   };
 }
 

@@ -164,6 +164,8 @@ export type Quote = {
   approvedByName: string | null;
   /** Office-only note. Never shown in the customer portal. */
   approvalNote: string | null;
+  /** Office user who recorded the approval. Never shown in the customer portal. */
+  recordedByName?: string | null;
   activity: QuoteActivity[];
   /** Shop-defined custom field values keyed by definition id. */
   customFieldValues?: CustomFieldValues;
@@ -838,6 +840,8 @@ function migrateQuote(raw: Record<string, unknown>): Quote {
     approvedByName:
       typeof raw.approvedByName === "string" ? raw.approvedByName : null,
     approvalNote: typeof raw.approvalNote === "string" ? raw.approvalNote : null,
+    recordedByName:
+      typeof raw.recordedByName === "string" ? raw.recordedByName : null,
     activity:
       activityRaw.length > 0
         ? activityRaw.map(migrateActivity)

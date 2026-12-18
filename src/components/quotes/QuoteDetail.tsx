@@ -602,6 +602,23 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
             {site ? ` · ${siteTitle(site)}` : ""}
             {current.sentVia ? ` · Last send ${current.sentVia.toUpperCase()}` : ""}
           </p>
+          {current.approvedVia === "office" &&
+          isOfficeOrAbove(workspace.membershipRole) ? (
+            <p className="page-summary">
+              {current.approvedMethod === "phone"
+                ? "Approved by phone"
+                : current.approvedMethod === "in_person"
+                  ? "Approved in person"
+                  : current.approvedMethod === "email"
+                    ? "Approved by email"
+                    : "Approved"}
+              {current.approvedByName ? ` for ${current.approvedByName}` : ""}
+              {current.recordedByName
+                ? ` · recorded by ${current.recordedByName}`
+                : ""}
+              {current.approvalNote ? ` · ${current.approvalNote}` : ""}
+            </p>
+          ) : null}
           {status === "accepted" ? (
             linkedJob ? (
               <Link

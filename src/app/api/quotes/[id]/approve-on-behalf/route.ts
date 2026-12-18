@@ -5,7 +5,12 @@ import { applyOfficeQuoteApproval } from "@/lib/quote-approval";
 import { parseQuoteTier, type Quote } from "@/lib/quotes";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { customerFromRows, quoteFromRow, quoteToRow } from "@/lib/workspace/mappers";
+import {
+  applyOfficeApprovalRow,
+  customerFromRows,
+  quoteFromRow,
+  quoteToRow,
+} from "@/lib/workspace/mappers";
 
 type Row = Record<string, unknown>;
 
@@ -194,10 +199,6 @@ export async function POST(
       accepted_at: row.accepted_at,
       declined_at: row.declined_at,
       approved_via: row.approved_via,
-      approved_by_user_id: row.approved_by_user_id,
-      approved_method: row.approved_method,
-      approved_by_name: row.approved_by_name,
-      approval_note: row.approval_note,
       activity: row.activity,
       updated_at: row.updated_at,
     })
@@ -224,9 +225,36 @@ export async function POST(
     });
   }
 
+  const approvalRow = {
+    quote_id: quote.id,
+    organization_id: orgId,
+    approved_by_user_id: user.id,
+    approved_method: result.quote.approvedMethod,
+    approved_by_name: result.quote.approvedByName,
+    approval_note: result.quote.approvalNote,
+    recorded_by_name: result.quote.recordedByName || recorderName,
+    updated_at: result.quote.updatedAt,
+  };
+  const { data: savedApproval, error: approvalError } = await sb
+    .from("quote_office_approvals")
+    .upsert(approvalRow, { onConflict: "quote_id" })
+    .select("*")
+    .maybeSingle();
+  if (approvalError || !savedApproval) {
+    return reply(500, {
+      ok: false,
+      reason: "db_error",
+      message: approvalError?.message || "Could not save the office approval",
+      quote: null,
+    });
+  }
+
   return reply(200, {
     ok: true,
     message: "Quote approved",
-    quote: quoteFromRow(updated as Row),
+    quote: applyOfficeApprovalRow(
+      quoteFromRow(updated as Row),
+      savedApproval as Row,
+    ),
   });
 }
