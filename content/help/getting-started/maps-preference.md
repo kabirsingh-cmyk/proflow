@@ -12,7 +12,7 @@ This is a personal preference tied to your own login, so each person on your tea
 
 **1. Open My Profile**
 
-Open the navigation drawer and tap **My Profile** in the footer at the bottom.
+Open the navigation drawer, tap **Settings** at the bottom, then tap **Profile**.
 
 **2. Find the Maps section**
 

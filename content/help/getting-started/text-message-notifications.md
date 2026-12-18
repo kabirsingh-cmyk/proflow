@@ -90,7 +90,7 @@ Whichever way you signed up, you can change your mind at any time.
 
 **1. Open your profile**
 
-Open the navigation drawer and select **My Profile** in the footer at the bottom.
+Open the navigation drawer, tap **Settings** at the bottom, then select **Profile**.
 
 **2. Find Notification Preferences**
 

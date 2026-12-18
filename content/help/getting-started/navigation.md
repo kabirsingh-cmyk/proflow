@@ -32,7 +32,7 @@ The left rail keeps day-to-day work objects **always on**, and parks the rest un
 * **Pipeline** — Sales board, Assessments
 * **Ops** — Inventory, Expenses, Parts queue, Checklists, Price book, Timesheets, Activity
 * **People** — Team
-* **Support** — Customer portal, Help (this in-app guide at `/help`)
+* **Support** — Customer portal
 
 On a computer you can **unpin** the rail to icons only; hover expands labels again. Whichever screen you're on stays highlighted so you always know where you are.
 
@@ -66,7 +66,7 @@ If you own or help manage the business, a single **Business** item sits below **
 
 ## Help
 
-Under **Support**, **Help** opens the full in-app guide at `/help` — search, section jump links, Start here topics, and every article in this tree. On a phone, open the menu and tap **Help** the same way; it is a normal page, not a floating sheet.
+Open **Settings** at the bottom of the drawer, then tap **Help**. That opens the full in-app guide at `/help` — search, section jump links, Start here topics, and every article in this tree. On a phone, open the menu and use the same path; Help is a normal page, not a floating sheet.
 
 From an article you can:
 
@@ -81,9 +81,7 @@ Need a person? See [Contact support](/help/support/contact-support). To try a sa
 
 A footer is pinned to the bottom of the drawer, below a divider. It stays put while the list of screens above it scrolls, so these are always in reach:
 
-* **Updates** — opens the Updates drawer, with a gold pill on the right carrying your unread count ([learn more](/help/getting-started/updates)). This is the computer version of the bell that sits in the phone app bar.
-* **My Profile** — update your name, email, password, and personal settings such as your [maps app preference](/help/getting-started/maps-preference)
-* **Log Out** — sign out of Jobsflow
+* **Settings** — opens **Profile**, **Help**, and **Log out**. Profile updates your name, email, password, and personal settings such as your [maps app preference](/help/getting-started/maps-preference). Help opens this guide. Log out signs you out of Jobsflow.
 
 The **Jobsflow** wordmark sits below them — in white with a gold **O** — so you always know which app you're in.
 
@@ -93,7 +91,7 @@ The **Jobsflow** wordmark sits below them — in white with a gold **O** — so 
 
 On a short screen — a small phone, a laptop with a browser toolbar, or a window you've made shorter — the list of screens can be more than fits.
 
-Only the middle of the drawer scrolls. Your name and business stay pinned at the top, **My Profile**, **Log Out**, and the wordmark stay pinned at the bottom, and the list of screens between them slides under your finger until you reach whatever you were after. **Help**, right at the end of the list, is always reachable.
+Only the middle of the drawer scrolls. Your name and business stay pinned at the top, **Settings** stays pinned at the bottom, and the list of screens between them slides under your finger until you reach whatever you were after. Profile, Help, and Log out stay inside Settings.
 
 ![The drawer on a short screen: the list of screens scrolls while the header and footer stay put](https://mintcdn.com/lawnstarter/lu5O9BfzLsizdwEn/images/proflow/flyout-nav/02-short-viewport-nav-scrolls.png?fit=max&auto=format&n=lu5O9BfzLsizdwEn&q=85&s=d745f8af81392fc58e0e48a4074f7ae5)
 

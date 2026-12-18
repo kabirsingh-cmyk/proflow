@@ -157,6 +157,13 @@ export function NavGlyph({ name, className = "nav-glyph" }: Props) {
           <path d="M9.8 9.4a2.4 2.4 0 1 1 3.4 2.2c-.7.4-1.2.9-1.2 1.9M12 16.8h.01" />
         </svg>
       );
+    case "settings":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="3" />
+          <path d="M12 3.5v2.2M12 18.3v2.2M4.8 7.2l1.9 1.1M17.3 15.7l1.9 1.1M4.8 16.8l1.9-1.1M17.3 8.3l1.9-1.1" />
+        </svg>
+      );
     case "profile":
       return (
         <svg {...common}>

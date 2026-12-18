@@ -133,7 +133,7 @@ Yes. All data is automatically backed up and stored securely in the cloud.
 ## Account management
 
 **How do I change my password?**
-Open the navigation drawer, tap **My Profile** in the footer at the bottom, then use the **Update Password** section.
+Open the navigation drawer, tap **Settings** at the bottom, tap **Profile**, then use the **Update Password** section.
 
 **How do I update my business information?**
 Go to **Business** in the sidebar, then **Settings**. From there you can update your business name, address, email, and website in the **Business Profile** section. You can also change your timezone and route optimization preferences in the **Scheduling** section. See [Business Profile](/help/getting-started/settings) for details.

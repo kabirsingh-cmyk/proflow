@@ -89,6 +89,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const searchParams = useSearchParams();
   const [dispatchOpen, setDispatchOpen] = useState(false);
   const [intentOpen, setIntentOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const routeKey = `${pathname}?${searchParams.toString()}`;
   const [navMenu, setNavMenu] = useState({ routeKey, open: false });
   if (navMenu.routeKey !== routeKey) {
@@ -190,13 +191,18 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!navOpen) return;
+    if (!navOpen && !settingsOpen) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setNavOpen(false);
+      if (event.key !== "Escape") return;
+      if (settingsOpen) {
+        setSettingsOpen(false);
+        return;
+      }
+      setNavOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [navOpen]);
+  }, [navOpen, settingsOpen]);
 
   useEffect(() => {
     if (workspace.ready && workspace.portalOnly && !isPortalRoute && !isAuthRoute && !isGodRoute && !isOnboardingRoute) {
@@ -412,13 +418,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           capability: "nav.customers",
           match: (path) =>
             path.startsWith("/support/portal") || path.startsWith("/portal"),
-        },
-        {
-          kind: "link",
-          href: "/help",
-          label: "Help",
-          capability: "nav.help",
-          match: (path) => path.startsWith("/help"),
         },
       ],
     },
@@ -661,25 +660,64 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           </label>
         ) : null}
         <div className="sidebar-account" aria-label="Account">
-          <Link
-            href="/profile"
-            className={`nav-item${pathname.startsWith("/profile") ? " is-active" : ""}`}
-            aria-current={pathname.startsWith("/profile") ? "page" : undefined}
-            title="Profile"
-            onClick={() => setNavOpen(false)}
-          >
-            <NavGlyph name="profile" />
-            <span className="nav-item-label">Profile</span>
-          </Link>
           <button
             type="button"
-            className="nav-item nav-item-button nav-signout"
-            title="Log out"
-            onClick={() => void signOut()}
+            className={`nav-item nav-item-button sidebar-settings-toggle${
+              pathname.startsWith("/profile") || pathname.startsWith("/help")
+                ? " is-active"
+                : ""
+            }`}
+            aria-expanded={settingsOpen}
+            title="Settings"
+            onClick={() => setSettingsOpen((open) => !open)}
           >
-            <NavGlyph name="logout" />
-            <span className="nav-item-label">Log out</span>
+            <NavGlyph name="settings" />
+            <span className="nav-item-label">Settings</span>
+            <NavGlyph name="chevron" className="nav-glyph sidebar-settings-chevron" />
           </button>
+          {settingsOpen ? (
+            <div className="sidebar-settings-menu" role="group" aria-label="Settings">
+              {can(role, "nav.profile") ? (
+                <Link
+                  href="/profile"
+                  className={`nav-item${pathname.startsWith("/profile") ? " is-active" : ""}`}
+                  aria-current={pathname.startsWith("/profile") ? "page" : undefined}
+                  title="Profile"
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    setNavOpen(false);
+                  }}
+                >
+                  <NavGlyph name="profile" />
+                  <span className="nav-item-label">Profile</span>
+                </Link>
+              ) : null}
+              {can(role, "nav.help") ? (
+                <Link
+                  href="/help"
+                  className={`nav-item${pathname.startsWith("/help") ? " is-active" : ""}`}
+                  aria-current={pathname.startsWith("/help") ? "page" : undefined}
+                  title="Help"
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    setNavOpen(false);
+                  }}
+                >
+                  <NavGlyph name="help" />
+                  <span className="nav-item-label">Help</span>
+                </Link>
+              ) : null}
+              <button
+                type="button"
+                className="nav-item nav-item-button nav-signout"
+                title="Log out"
+                onClick={() => void signOut()}
+              >
+                <NavGlyph name="logout" />
+                <span className="nav-item-label">Log out</span>
+              </button>
+            </div>
+          ) : null}
         </div>
       </div>
     </>
