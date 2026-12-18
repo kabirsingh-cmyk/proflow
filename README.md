@@ -85,6 +85,9 @@ Profile → Business → Transactional notify. Without a key, email falls back t
 mock/console (local/demo). SMS uses live Twilio when `TWILIO_ACCOUNT_SID`,
 `TWILIO_AUTH_TOKEN`, and a sender (`TWILIO_MESSAGING_SERVICE_SID` preferred,
 otherwise `TWILIO_FROM_NUMBER`) are set. Unconfigured Twilio fails the send.
+`POST /api/notify/sms` takes a kind and entity id; the recipient and template
+fields are loaded from the job, invoice, or quote. Each shop is limited to
+60 texts per hour.
 
 **Flow automation bus** (distinct from notify): named job/quote/invoice/assessment
 events with a durable verified-write log — office UI at `/activity`. Postgres table

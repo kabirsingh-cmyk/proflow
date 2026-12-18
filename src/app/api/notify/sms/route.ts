@@ -1,53 +1,48 @@
 import { NextResponse } from "next/server";
-import { parseAndRenderNotifySms } from "@/lib/notify/sms-fields";
-import type {
-  NotifyChannel,
-  NotifyEventKind,
-  NotifyMessage,
-  NotifySendResult,
-} from "@/lib/notify/types";
+import type { Customer } from "@/lib/customers";
+import {
+  formatInvoiceNumber,
+  invoiceBalanceCents,
+  invoiceTotalCents,
+} from "@/lib/invoices";
+import {
+  parseAndRenderNotifySms,
+  type RenderedSms,
+} from "@/lib/notify/sms-fields";
+import {
+  contactPreferenceAllowsText,
+  parseSmsNotifyRequest,
+  smsEntityTable,
+  type SmsNotifyKind,
+} from "@/lib/notify/sms-request";
+import type { NotifySendResult } from "@/lib/notify/types";
 import {
   isOfficeOrAbove,
   parseMembershipRole,
-  type MembershipRole,
 } from "@/lib/permissions";
+import {
+  formatQuoteNumber,
+  quoteHasTiers,
+  quoteTotalCents,
+} from "@/lib/quotes";
+import type { Job } from "@/lib/schedule";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import {
-  customerFromRows,
-  jobFromRow,
-  settingsFromJson,
-} from "@/lib/workspace/mappers";
+import { consumeSmsRateLimit } from "@/lib/twilio/rate-limit";
 import { isTwilioConfigured } from "@/lib/twilio/env";
 import { toTwilioE164 } from "@/lib/twilio/phone";
 import { sendTwilioSms, twilioFailureMessage } from "@/lib/twilio/send";
+import {
+  customerFromRows,
+  invoiceFromRow,
+  jobFromRow,
+  quoteFromRow,
+  settingsFromJson,
+} from "@/lib/workspace/mappers";
 
-type SmsBody = {
-  kind?: unknown;
-  channel?: unknown;
-  to?: unknown;
-  subject?: unknown;
-  body?: unknown;
-  fields?: unknown;
-  entityId?: unknown;
-  customerId?: unknown;
-  dedupeKey?: unknown;
-  meta?: unknown;
-};
+type Row = Record<string, unknown>;
 
-const KINDS = new Set<NotifyEventKind>([
-  "visit_reminder",
-  "en_route",
-  "invoice_due",
-  "invoice_sent",
-  "quote_sent",
-  "service_report",
-]);
-
-const KIND_TIER: Record<
-  "visit_reminder" | "en_route" | "invoice_due" | "invoice_sent" | "quote_sent" | "service_report",
-  "member" | "office"
-> = {
+const KIND_TIER: Record<SmsNotifyKind, "member" | "office"> = {
   en_route: "member",
   service_report: "member",
   visit_reminder: "office",
@@ -56,329 +51,400 @@ const KIND_TIER: Record<
   quote_sent: "office",
 };
 
-type AuthResult =
-  | { ok: true; roles: MembershipRole[] }
-  | { ok: false; status: number; reason: string; error: string };
+function fail(
+  status: number,
+  reason: string,
+  error: string,
+  extra?: Partial<NotifySendResult>,
+) {
+  return NextResponse.json(
+    {
+      ok: false,
+      provider: "twilio",
+      reason,
+      error,
+      ...extra,
+    },
+    { status },
+  );
+}
 
-async function authorizeSender(): Promise<AuthResult> {
-  if (!isSupabaseConfigured()) {
-    if (isTwilioConfigured()) {
+function shopName(org: Row | null, settingsName: string | undefined): string {
+  return (
+    settingsName?.trim() ||
+    String(org?.name ?? "").trim() ||
+    "your service team"
+  );
+}
+
+function portalLoginUrl(origin: string, nextPath: string): string {
+  return `${origin.replace(/\/$/, "")}/login?next=${encodeURIComponent(nextPath)}`;
+}
+
+function clip(value: string | null | undefined, max: number): string | undefined {
+  const trimmed = value?.trim() ?? "";
+  if (!trimmed) return undefined;
+  return trimmed.slice(0, max);
+}
+
+/** Drop a stored pay link that the SMS template would reject. */
+function allowedPayUrl(raw: string | null | undefined): string | undefined {
+  const value = raw?.trim();
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:") return value;
+    if (
+      url.protocol === "http:" &&
+      (url.hostname === "localhost" || url.hostname === "127.0.0.1")
+    ) {
+      return value;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+async function loadCustomer(
+  sb: Awaited<ReturnType<typeof createClient>>,
+  orgId: string,
+  customerId: string | null,
+): Promise<Customer | null> {
+  if (!customerId) return null;
+  const { data } = await sb
+    .from("customers")
+    .select("*")
+    .eq("id", customerId)
+    .eq("organization_id", orgId)
+    .maybeSingle();
+  return data ? customerFromRows(data as Row, [], []) : null;
+}
+
+function recipientOrError(customer: Customer | null): string | { error: string } {
+  if (!customer) return { error: "Customer not found" };
+  if (!contactPreferenceAllowsText(customer.contactPreference)) {
+    return { error: "Customer contact preference does not allow text" };
+  }
+  const phone = customer.phone.trim();
+  if (!phone || !toTwilioE164(phone)) {
+    return { error: "Add a phone on the customer before sending" };
+  }
+  return phone;
+}
+
+async function buildTrustedSms(input: {
+  sb: Awaited<ReturnType<typeof createClient>>;
+  kind: SmsNotifyKind;
+  entityId: string;
+  origin: string;
+}): Promise<
+  | { orgId: string; to: string; rendered: RenderedSms }
+  | { status: number; reason: string; error: string }
+> {
+  const table = smsEntityTable(input.kind);
+  const { data: entityRow, error: entityError } = await input.sb
+    .from(table)
+    .select("*")
+    .eq("id", input.entityId)
+    .maybeSingle();
+  if (entityError) {
+    return { status: 500, reason: "db_error", error: entityError.message };
+  }
+  if (!entityRow) {
+    return { status: 404, reason: "not_found", error: "Record not found" };
+  }
+
+  const orgId = String((entityRow as Row).organization_id);
+  const { data: orgRow } = await input.sb
+    .from("organizations")
+    .select("name,settings")
+    .eq("id", orgId)
+    .maybeSingle();
+  const settings = settingsFromJson((orgRow as Row | null)?.settings);
+  if (!settings.proflowSendsCustomerMessages) {
+    return {
+      status: 409,
+      reason: "proflow_messages_off",
+      error: "Turn on customer messages in Business settings to send",
+    };
+  }
+  const shop = shopName(
+    orgRow as Row | null,
+    settings.businessName,
+  );
+
+  let customerId: string | null = null;
+  let fields: Record<string, unknown> = {};
+
+  if (table === "jobs") {
+    const job: Job = jobFromRow(entityRow as Row);
+    if (job.kind !== "job") {
       return {
-        ok: false,
-        status: 503,
-        reason: "auth_not_configured",
-        error: "SMS sending requires Supabase auth when Twilio is configured",
+        status: 400,
+        reason: "unsupported_kind",
+        error: "Assessments and stops don't get this text",
       };
     }
-    return {
-      ok: false,
-      status: 503,
-      reason: "provider_not_configured",
-      error: "Twilio is not configured — cannot send text",
+    customerId = job.customerId;
+    const customer = await loadCustomer(input.sb, orgId, customerId);
+    const to = recipientOrError(customer);
+    if (typeof to !== "string") {
+      return { status: 400, reason: "recipient_blocked", error: to.error };
+    }
+    const first = clip(customer?.firstName, 120);
+    const service =
+      clip(job.service || job.title, 200) || "your visit";
+    const shopField = clip(shop, 160);
+    if (input.kind === "visit_reminder") {
+      if (job.status !== "scheduled" && job.status !== "en_route") {
+        return {
+          status: 409,
+          reason: "bad_status",
+          error: "Visit reminders are only for scheduled visits",
+        };
+      }
+      fields = {
+        customerFirstName: first,
+        businessName: shopField,
+        service,
+        date: clip(job.date, 32) || job.date,
+        startTime: clip(job.startTime, 32),
+        address: clip(job.address, 300),
+      };
+    } else if (input.kind === "en_route") {
+      const eta =
+        typeof job.liveEtaMinutes === "number" &&
+        Number.isFinite(job.liveEtaMinutes)
+          ? Math.min(24 * 60, Math.max(0, Math.round(job.liveEtaMinutes)))
+          : null;
+      fields = {
+        variant: "standard",
+        customerFirstName: first,
+        businessName: shopField,
+        service,
+        address: clip(job.address, 300),
+        etaMinutes: eta,
+      };
+    } else {
+      const reportNotes = clip(job.customerReportNotes, 2000);
+      if (!reportNotes) {
+        return {
+          status: 400,
+          reason: "missing_notes",
+          error: "Add customer notes before sending the service report",
+        };
+      }
+      fields = {
+        customerFirstName: first,
+        businessName: shopField,
+        service,
+        reportNotes,
+        date: clip(job.date, 32),
+        portalUrl: portalLoginUrl(
+          input.origin,
+          `/portal/jobs/${encodeURIComponent(job.id)}`,
+        ),
+      };
+    }
+    const rendered = parseAndRenderNotifySms({ kind: input.kind, fields });
+    if ("error" in rendered) {
+      return { status: 400, reason: "invalid_template", error: rendered.error };
+    }
+    return { orgId, to, rendered };
+  }
+
+  if (table === "quotes") {
+    const quote = quoteFromRow(entityRow as Row);
+    if (quote.status === "void") {
+      return {
+        status: 409,
+        reason: "void",
+        error: "Voided quotes can't be sent",
+      };
+    }
+    customerId = quote.customerId || null;
+    const customer = await loadCustomer(input.sb, orgId, customerId);
+    const to = recipientOrError(customer);
+    if (typeof to !== "string") {
+      return { status: 400, reason: "recipient_blocked", error: to.error };
+    }
+    fields = {
+      customerFirstName: clip(customer?.firstName, 120),
+      businessName: clip(shop, 160),
+      quoteNumber: formatQuoteNumber(quote.number),
+      title: clip(quote.title, 200) || "your project",
+      totalCents: quoteTotalCents(quote, "required"),
+      totalIsFrom: quoteHasTiers(quote),
+      portalUrl: portalLoginUrl(input.origin, "/portal"),
     };
+    const rendered = parseAndRenderNotifySms({ kind: input.kind, fields });
+    if ("error" in rendered) {
+      return { status: 400, reason: "invalid_template", error: rendered.error };
+    }
+    return { orgId, to, rendered };
+  }
+
+  const invoice = invoiceFromRow(entityRow as Row);
+  if (invoice.status === "void" || invoice.status === "paid") {
+    return {
+      status: 409,
+      reason: invoice.status,
+      error:
+        invoice.status === "void"
+          ? "Voided invoices can't be sent"
+          : "This invoice is already paid",
+    };
+  }
+  if (
+    input.kind === "invoice_due" &&
+    invoice.status !== "sent" &&
+    invoice.status !== "overdue"
+  ) {
+    return {
+      status: 409,
+      reason: "bad_status",
+      error: "Due reminders are only for sent invoices",
+    };
+  }
+  customerId = invoice.customerId || null;
+  const customer = await loadCustomer(input.sb, orgId, customerId);
+  const to = recipientOrError(customer);
+  if (typeof to !== "string") {
+    return { status: 400, reason: "recipient_blocked", error: to.error };
+  }
+  const money = {
+    customerFirstName: clip(customer?.firstName, 120),
+    businessName: clip(shop, 160),
+    invoiceNumber: formatInvoiceNumber(invoice.number),
+    totalCents: invoiceTotalCents(invoice),
+    balanceCents: invoiceBalanceCents(invoice),
+    dueDate: clip(invoice.dueDate, 32) || invoice.dueDate,
+  };
+  fields =
+    input.kind === "invoice_sent"
+      ? {
+          ...money,
+          portalUrl: portalLoginUrl(input.origin, "/portal"),
+          payUrl: allowedPayUrl(invoice.qboInvoiceLink),
+        }
+      : money;
+  const rendered = parseAndRenderNotifySms({ kind: input.kind, fields });
+  if ("error" in rendered) {
+    return { status: 400, reason: "invalid_template", error: rendered.error };
+  }
+  return { orgId, to, rendered };
+}
+
+/**
+ * Server SMS send. The browser names a kind and entity id only.
+ * Recipient, shop name, and template fields come from RLS-loaded rows.
+ * Unconfigured Twilio is a failure. Limit: 60 texts per org per hour.
+ */
+export async function POST(request: Request) {
+  if (!isSupabaseConfigured()) {
+    if (isTwilioConfigured()) {
+      return fail(
+        503,
+        "auth_not_configured",
+        "SMS sending requires Supabase auth when Twilio is configured",
+      );
+    }
+    return fail(
+      503,
+      "provider_not_configured",
+      "Twilio is not configured — cannot send text",
+      { skipped: true },
+    );
   }
 
   const sb = await createClient();
   const { data: userData } = await sb.auth.getUser();
   const user = userData?.user;
   if (!user) {
-    return {
-      ok: false,
-      status: 401,
-      reason: "not_signed_in",
-      error: "Sign in to send text",
-    };
+    return fail(401, "not_signed_in", "Sign in to send text");
   }
 
-  const { data, error } = await sb
+  let raw: Record<string, unknown> = {};
+  try {
+    raw = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return fail(400, "invalid_json", "Invalid JSON");
+  }
+
+  const parsed = parseSmsNotifyRequest(raw);
+  if ("error" in parsed) {
+    return fail(400, "invalid_request", parsed.error);
+  }
+
+  const built = await buildTrustedSms({
+    sb,
+    kind: parsed.kind,
+    entityId: parsed.entityId,
+    origin: new URL(request.url).origin,
+  });
+  if ("error" in built) {
+    return fail(built.status, built.reason, built.error);
+  }
+
+  const { data: memberRows } = await sb
     .from("organization_members")
     .select("role")
-    .eq("user_id", user.id);
-  const roles = (error ? [] : (data ?? []))
-    .map((row) => parseMembershipRole(row.role))
-    .filter((role): role is MembershipRole => role !== null);
+    .eq("user_id", user.id)
+    .eq("organization_id", built.orgId);
+  const roles = (memberRows ?? [])
+    .map((row) => parseMembershipRole((row as Row).role))
+    .filter((role): role is NonNullable<typeof role> => role !== null);
   if (roles.length === 0) {
-    return {
-      ok: false,
-      status: 401,
-      reason: "no_org",
-      error: "No workspace membership for this user",
-    };
+    return fail(403, "forbidden", "No workspace membership for this record");
   }
-  return { ok: true, roles };
-}
-
-function asString(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
-
-type Row = Record<string, unknown>;
-
-async function resolveTrustedServiceReport(input: {
-  entityId: string;
-  origin: string;
-  dedupeKey?: string;
-  meta?: Record<string, unknown>;
-}): Promise<NotifyMessage | { error: string }> {
-  const entityId = input.entityId.trim();
-  if (!entityId) return { error: "Missing job id for service report" };
-
-  const sb = await createClient();
-  const { data: jobRow, error: jobError } = await sb
-    .from("jobs")
-    .select("*")
-    .eq("id", entityId)
-    .maybeSingle();
-  if (jobError) return { error: jobError.message };
-  if (!jobRow) return { error: "Job not found" };
-
-  const job = jobFromRow(jobRow as Row);
-  if (job.kind !== "job") {
-    return { error: "Assessments and stops don't get a service report" };
-  }
-  const reportNotes = (job.customerReportNotes || "").trim();
-  if (!reportNotes) {
-    return { error: "Add customer notes before sending the service report" };
-  }
-
-  const orgId = String((jobRow as Row).organization_id);
-  const { data: orgRow } = await sb
-    .from("organizations")
-    .select("name,settings")
-    .eq("id", orgId)
-    .maybeSingle();
-  const settings = settingsFromJson((orgRow as Row | null)?.settings);
-  const shop =
-    settings.businessName?.trim() ||
-    String((orgRow as Row | null)?.name ?? "").trim() ||
-    "your service team";
-
-  let customerFirstName: string | undefined;
-  let customerId: string | null = job.customerId || null;
-  let to = "";
-  if (job.customerId) {
-    const { data: customerRow } = await sb
-      .from("customers")
-      .select("*")
-      .eq("id", job.customerId)
-      .eq("organization_id", orgId)
-      .maybeSingle();
-    if (customerRow) {
-      const customer = customerFromRows(customerRow as Row, [], []);
-      to = customer.phone.trim();
-      customerFirstName = customer.firstName?.trim() || undefined;
-      customerId = customer.id;
-    }
-  }
-  if (!to || !toTwilioE164(to)) {
-    return { error: "Add a phone on the customer before sending" };
-  }
-
-  const portalUrl = `${input.origin.replace(/\/$/, "")}/login?next=${encodeURIComponent(`/portal/jobs/${encodeURIComponent(job.id)}`)}`;
-  const fields = {
-    customerFirstName,
-    businessName: shop,
-    service: (job.service || job.title || "your visit").trim(),
-    reportNotes,
-    date: job.date?.trim() || undefined,
-    portalUrl,
-  };
-  const rendered = parseAndRenderNotifySms({
-    kind: "service_report",
-    fields,
-  });
-  if ("error" in rendered) return { error: rendered.error };
-  return {
-    kind: "service_report",
-    channel: "sms",
-    to,
-    subject: rendered.subject,
-    body: rendered.body,
-    entityId: job.id,
-    customerId,
-    dedupeKey:
-      input.dedupeKey?.trim() ||
-      `service_report:${job.id}:${Date.now().toString(36)}`,
-    fields,
-    meta: {
-      ...(input.meta || {}),
-      businessName: shop,
-      shopDisplayName: shop,
-    },
-  };
-}
-
-async function parseMessage(
-  body: SmsBody,
-  origin: string,
-): Promise<NotifyMessage | { error: string }> {
-  if (body.subject !== undefined || body.body !== undefined) {
-    return {
-      error:
-        "Free-form subject/body are not accepted; use allowlisted template fields",
-    };
-  }
-
-  const kind = asString(body.kind) as NotifyEventKind;
-  if (!KINDS.has(kind)) {
-    return { error: "Invalid notify kind" };
-  }
-  const channel = (asString(body.channel) || "sms") as NotifyChannel;
-  if (channel !== "sms") {
-    return { error: "This endpoint only sends SMS" };
-  }
-
-  if (kind === "service_report" && isSupabaseConfigured()) {
-    return resolveTrustedServiceReport({
-      entityId: asString(body.entityId),
-      origin,
-      dedupeKey: asString(body.dedupeKey) || undefined,
-      meta:
-        body.meta && typeof body.meta === "object"
-          ? (body.meta as Record<string, unknown>)
-          : undefined,
-    });
-  }
-
-  const to = asString(body.to).trim();
-  if (!to) return { error: "Missing recipient" };
-  if (!toTwilioE164(to)) return { error: "Invalid recipient phone" };
-
-  const rendered = parseAndRenderNotifySms({
-    kind,
-    fields: body.fields,
-  });
-  if ("error" in rendered) {
-    return { error: rendered.error };
-  }
-
-  return {
-    kind,
-    channel: "sms",
-    to,
-    subject: rendered.subject,
-    body: rendered.body,
-    entityId: asString(body.entityId) || `sms-${Date.now().toString(36)}`,
-    customerId:
-      typeof body.customerId === "string" && body.customerId.trim()
-        ? body.customerId.trim()
-        : null,
-    dedupeKey:
-      asString(body.dedupeKey) ||
-      `${kind}:${to}:${rendered.subject}:${Date.now().toString(36)}`,
-    fields:
-      body.fields && typeof body.fields === "object"
-        ? (body.fields as NotifyMessage["fields"])
-        : undefined,
-    meta:
-      body.meta && typeof body.meta === "object"
-        ? (body.meta as Record<string, unknown>)
-        : undefined,
-  };
-}
-
-/**
- * Server SMS send for the notify bus.
- * Requires a signed-in org member; customer kinds require office+ except
- * en route and service report. Body is rendered from allowlisted fields.
- * Unconfigured Twilio is a failure — never a mock success.
- */
-export async function POST(request: Request) {
-  const auth = await authorizeSender();
-  if (!auth.ok) {
-    return NextResponse.json(
-      {
-        ok: false,
-        provider: "twilio",
-        reason: auth.reason,
-        error: auth.error,
-      },
-      { status: auth.status },
-    );
-  }
-
-  let body: SmsBody = {};
-  try {
-    body = (await request.json()) as SmsBody;
-  } catch {
-    return NextResponse.json(
-      {
-        ok: false,
-        provider: "twilio",
-        error: "Invalid JSON",
-      } satisfies Partial<NotifySendResult> & { error: string },
-      { status: 400 },
-    );
-  }
-
-  const origin = new URL(request.url).origin;
-  const parsed = await parseMessage(body, origin);
-  if ("error" in parsed) {
-    return NextResponse.json(
-      {
-        ok: false,
-        provider: "twilio",
-        reason: "invalid_template",
-        error: parsed.error,
-      },
-      { status: 400 },
-    );
-  }
-
-  const tier =
-    parsed.kind === "en_route" ||
-    parsed.kind === "service_report" ||
-    parsed.kind === "visit_reminder" ||
-    parsed.kind === "invoice_due" ||
-    parsed.kind === "invoice_sent" ||
-    parsed.kind === "quote_sent"
-      ? KIND_TIER[parsed.kind]
-      : "office";
-  if (tier === "office" && !auth.roles.some((role) => isOfficeOrAbove(role))) {
-    return NextResponse.json(
-      {
-        ok: false,
-        provider: "twilio",
-        reason: "forbidden",
-        error: "Only owners, admins, or office can send this text",
-      },
-      { status: 403 },
-    );
+  if (
+    KIND_TIER[parsed.kind] === "office" &&
+    !roles.some((role) => isOfficeOrAbove(role))
+  ) {
+    return fail(403, "forbidden", "Only owners, admins, or office can send this text");
   }
 
   if (!isTwilioConfigured()) {
+    return fail(
+      503,
+      "provider_not_configured",
+      "Twilio is not configured — cannot send text",
+      { skipped: true },
+    );
+  }
+
+  const limited = consumeSmsRateLimit(built.orgId);
+  if (!limited.ok) {
     return NextResponse.json(
       {
         ok: false,
-        provider: "twilio" as const,
-        skipped: true,
-        reason: "provider_not_configured",
-        error: "Twilio is not configured — cannot send text",
+        provider: "twilio",
+        reason: "rate_limited",
+        error: "This shop has reached the text limit of 60 per hour",
       },
-      { status: 503 },
+      {
+        status: 429,
+        headers: { "Retry-After": String(limited.retryAfterSec) },
+      },
     );
   }
 
   const result = await sendTwilioSms({
-    to: parsed.to,
-    body: parsed.body,
+    to: built.to,
+    body: built.rendered.body,
   });
-
   if (!result.ok) {
     const status =
       result.reason === "missing_from_number" ||
       result.reason === "provider_not_configured"
         ? 503
         : 502;
-    return NextResponse.json(
-      {
-        ok: false,
-        provider: "twilio" as const,
-        skipped: result.reason === "provider_not_configured",
-        reason: result.reason || "provider_error",
-        error: twilioFailureMessage(result.reason, result.error),
-      },
-      { status },
+    return fail(
+      status,
+      result.reason || "provider_error",
+      twilioFailureMessage(result.reason, result.error),
+      { skipped: result.reason === "provider_not_configured" },
     );
   }
 

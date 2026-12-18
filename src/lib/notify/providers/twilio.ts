@@ -18,11 +18,11 @@ export const twilioNotifyProvider: NotifyProvider = {
 
   async send(message: NotifyMessage): Promise<NotifySendResult> {
     if (typeof window !== "undefined") {
-      if (!message.fields || typeof message.fields !== "object") {
+      if (!message.entityId?.trim()) {
         return {
           ok: false,
           provider: "twilio",
-          reason: "missing_template_fields",
+          reason: "missing_entity",
         };
       }
       try {
@@ -31,13 +31,8 @@ export const twilioNotifyProvider: NotifyProvider = {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             kind: message.kind,
-            channel: message.channel,
-            to: message.to,
-            fields: message.fields,
+            channel: "sms",
             entityId: message.entityId,
-            customerId: message.customerId,
-            dedupeKey: message.dedupeKey,
-            meta: message.meta,
           }),
         });
         const data = (await response.json()) as NotifySendResult & {
@@ -54,7 +49,7 @@ export const twilioNotifyProvider: NotifyProvider = {
           ok: Boolean(data.ok),
           provider: data.provider ?? "twilio",
           skipped: data.skipped,
-          reason: data.reason ?? data.error,
+          reason: data.error ?? data.reason,
           externalId: data.externalId,
         };
       } catch (error) {

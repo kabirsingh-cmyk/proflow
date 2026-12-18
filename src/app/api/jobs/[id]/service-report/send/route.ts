@@ -6,6 +6,8 @@ import { renderServiceReportSms } from "@/lib/notify/sms-fields";
 import { parseMembershipRole } from "@/lib/permissions";
 import { isResendKeyPresent } from "@/lib/resend/env";
 import { sendResendEmail } from "@/lib/resend/send";
+import { contactPreferenceAllowsText } from "@/lib/notify/sms-request";
+import { consumeSmsRateLimit } from "@/lib/twilio/rate-limit";
 import { isTwilioConfigured } from "@/lib/twilio/env";
 import { sendTwilioSms, twilioFailureMessage } from "@/lib/twilio/send";
 import { createClient } from "@/lib/supabase/server";
@@ -180,6 +182,18 @@ export async function POST(
     }
   }
 
+  if (
+    channel === "sms" &&
+    customer &&
+    !contactPreferenceAllowsText(customer.contactPreference)
+  ) {
+    return reply(400, {
+      ok: false,
+      reason: "recipient_blocked",
+      message: "Customer contact preference does not allow text",
+    });
+  }
+
   const to =
     channel === "sms"
       ? customer?.phone?.trim() || ""
@@ -213,6 +227,14 @@ export async function POST(
         deferred: true,
         reason: "provider_not_configured",
         message: "Twilio is not configured — cannot send text",
+      });
+    }
+    const limited = consumeSmsRateLimit(orgId);
+    if (!limited.ok) {
+      return reply(429, {
+        ok: false,
+        reason: "rate_limited",
+        message: "This shop has reached the text limit of 60 per hour",
       });
     }
     const result = await sendTwilioSms({ to, body: rendered.body });
