@@ -594,12 +594,22 @@ select {
 }
 
 .nav-toggle-bars {
+  position: relative;
   width: 1rem;
   height: 0.75rem;
-  background:
-    linear-gradient(var(--ink), var(--ink)) 0 0 / 100% 2px no-repeat,
-    linear-gradient(var(--ink), var(--ink)) 0 50% / 100% 2px no-repeat,
-    linear-gradient(var(--ink), var(--ink)) 0 100% / 70% 2px no-repeat;
+  border-top: 2px solid var(--ink);
+  border-bottom: 2px solid var(--ink);
+  background: transparent;
+}
+
+.nav-toggle-bars::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: calc(50% - 1px);
+  width: 70%;
+  height: 2px;
+  background: var(--ink);
 }
 
 .nav-close {
@@ -1165,11 +1175,7 @@ select {
 .automation-card {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  background: linear-gradient(
-    165deg,
-    var(--surface),
-    color-mix(in srgb, var(--bg) 55%, transparent)
-  );
+  background: var(--surface);
   padding: 0.95rem 1rem;
   transition:
     border-color 160ms ease,
@@ -1894,12 +1900,7 @@ select {
   justify-content: space-between;
   padding-top: 0.55rem;
   margin-top: 0.15rem;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--bg) 0%, transparent),
-    color-mix(in srgb, var(--bg) 95%, transparent) 28%,
-    var(--bg) 55%
-  );
+  background: var(--surface);
 }
 
 .site-editor-sub {
@@ -2205,13 +2206,13 @@ select {
 }
 
 .avatar-person {
-  background: linear-gradient(145deg, var(--primary-hover), var(--link));
-  color: var(--success-bg);
+  background: var(--info-bg);
+  color: var(--ink);
 }
 
 .avatar-logo {
-  background: linear-gradient(145deg, var(--accent), var(--live-lime));
-  color: var(--accent-ink);
+  background: var(--surface-sunk);
+  color: var(--ink);
   border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
 }
 
@@ -2487,7 +2488,7 @@ select {
   height: 0.9rem;
   margin-top: 0.15rem;
   border-radius: var(--radius-pill);
-  background: linear-gradient(90deg, var(--teal) 55%, var(--surface-sunk) 55%);
+  background: var(--link);
   flex-shrink: 0;
   box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -2509,7 +2510,7 @@ select {
   padding: 1.25rem 1.3rem 1.4rem;
   border-radius: var(--radius-lg);
   border: 1px solid var(--line);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--white) 96%, transparent), var(--bg));
+  background: var(--surface);
   box-shadow: var(--shadow-soft);
 }
 
@@ -2620,7 +2621,7 @@ textarea.field-control {
   width: 4.25rem;
   height: 4.25rem;
   border-radius: var(--radius-lg);
-  background: linear-gradient(145deg, var(--ink), var(--link));
+  background: var(--surface-sunk);
   color: var(--accent);
   font-family: var(--font-display);
   font-weight: 700;
@@ -4671,10 +4672,8 @@ textarea.field-control {
   font-weight: 700;
   letter-spacing: -0.03em;
   font-size: var(--fs-md);
-  color: var(--accent-ink);
-  background:
-    radial-gradient(120% 120% at 20% 10%, var(--wash-lime) 0%, transparent 55%),
-    linear-gradient(145deg, var(--accent), var(--live-lime));
+  color: var(--ink);
+  background: var(--surface-sunk);
 }
 
 .invoice-letterhead.is-compact .invoice-logo-fallback {
@@ -4995,9 +4994,7 @@ textarea.field-control {
   padding: 1.1rem 1.15rem;
   border-radius: var(--radius-lg);
   border: 1px solid var(--line);
-  background:
-    radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--chip-amber-bg) 35%, transparent), transparent 55%),
-    color-mix(in srgb, var(--white) 62%, transparent);
+  background: var(--surface);
   color: inherit;
   cursor: pointer;
   font: inherit;
@@ -5011,9 +5008,7 @@ textarea.field-control {
 }
 
 .method-card.method-onsite {
-  background:
-    radial-gradient(120% 80% at 100% 0%, color-mix(in srgb, var(--teal-soft) 45%, transparent), transparent 55%),
-    color-mix(in srgb, var(--white) 62%, transparent);
+  background: var(--surface);
 }
 
 .method-kicker {
@@ -5546,8 +5541,7 @@ textarea.field-control {
   padding: 1.1rem 1.15rem;
   border-radius: var(--radius-lg);
   border: 1px solid var(--line);
-  background:
-    linear-gradient(160deg, color-mix(in srgb, var(--warn-bg) 55%, transparent), color-mix(in srgb, var(--white) 70%, transparent));
+  background: var(--surface);
 }
 
 .customer-upload-preview h3,
@@ -5576,10 +5570,7 @@ textarea.field-control {
   display: grid;
   place-items: center;
   padding: 2rem 1rem;
-  background:
-    radial-gradient(60% 50% at 20% 10%, color-mix(in srgb, var(--chip-amber-bg) 45%, transparent), transparent),
-    radial-gradient(50% 40% at 90% 80%, color-mix(in srgb, var(--teal-soft) 35%, transparent), transparent),
-    var(--neutral-bg);
+  background: var(--bg);
 }
 
 .customer-upload-card {
@@ -7095,24 +7086,13 @@ textarea.field-control {
   padding: 1.65rem 1.7rem 1.55rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  background:
-    radial-gradient(90% 80% at 0% 0%, color-mix(in srgb, var(--primary-ink) 28%, transparent), transparent 55%),
-    radial-gradient(70% 70% at 100% 20%, color-mix(in srgb, var(--teal-soft) 55%, transparent), transparent 50%),
-    linear-gradient(155deg, color-mix(in srgb, var(--white) 78%, transparent), color-mix(in srgb, var(--success-bg) 88%, transparent));
-  box-shadow: var(--shadow-soft);
+  background: var(--surface);
+  box-shadow: none;
 }
 
 .home-hero::after {
-  content: "";
-  position: absolute;
-  right: -8%;
-  bottom: -28%;
-  width: 18rem;
-  height: 18rem;
-  border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--link) 18%, transparent), transparent 68%);
-  pointer-events: none;
-  animation: home-glow 4.8s ease-in-out infinite;
+  content: none;
+  display: none;
 }
 
 .home-hero-copy {
@@ -7156,8 +7136,7 @@ textarea.field-control {
   padding: 1rem 1.05rem;
   border-radius: var(--radius-lg);
   border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
-  background:
-    linear-gradient(165deg, color-mix(in srgb, var(--ink) 92%, transparent), var(--primary-hover) 55%, var(--link));
+  background: var(--ink);
   color: var(--on-dark-ink);
   box-shadow: 0 22px 48px var(--line-strong);
 }
@@ -7391,10 +7370,7 @@ textarea.field-control {
   display: grid;
   place-items: center;
   padding: 2rem 1.25rem;
-  background:
-    radial-gradient(1200px 600px at 10% -10%, color-mix(in srgb, var(--teal-soft) 55%, transparent), transparent 60%),
-    radial-gradient(900px 500px at 100% 0%, color-mix(in srgb, var(--primary-ink) 28%, transparent), transparent 55%),
-    linear-gradient(165deg, var(--bg) 0%, var(--surface-sunk) 48%, var(--surface-sunk) 100%);
+  background: var(--bg);
 }
 
 .auth-card {
@@ -7769,25 +7745,15 @@ a.auth-link-btn {
   padding: 1.35rem 1.4rem 1.45rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  background:
-    radial-gradient(520px 220px at 8% 0%, color-mix(in srgb, var(--primary-ink) 28%, transparent), transparent 60%),
-    radial-gradient(480px 240px at 100% 20%, color-mix(in srgb, var(--teal-soft) 55%, transparent), transparent 55%),
-    var(--surface);
+  background: var(--surface);
   box-shadow: var(--shadow-soft);
   overflow: hidden;
   animation: help-rise 520ms ease both;
 }
 
 .help-hero::after {
-  content: "";
-  position: absolute;
-  inset: auto -10% -40% auto;
-  width: 220px;
-  height: 220px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--link) 12%, transparent);
-  filter: blur(8px);
-  pointer-events: none;
+  content: none;
+  display: none;
 }
 
 .help-kicker {
@@ -7866,9 +7832,7 @@ a.auth-link-btn {
   padding: 1.05rem 1.15rem 1.15rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--primary-ink) 16%, transparent), transparent 48%),
-    color-mix(in srgb, var(--white) 70%, transparent);
+  background: var(--surface);
   animation: help-rise 520ms ease both;
 }
 
@@ -8432,16 +8396,7 @@ a.auth-link-btn {
 }
 
 .qb-orb {
-  width: 7.5rem;
-  height: 7.5rem;
-  border-radius: var(--radius-pill);
-  background:
-    radial-gradient(circle at 30% 30%, color-mix(in srgb, var(--primary-ink) 95%, transparent), transparent 55%),
-    radial-gradient(circle at 70% 65%, color-mix(in srgb, var(--link) 55%, transparent), transparent 60%),
-    linear-gradient(145deg, color-mix(in srgb, var(--teal-soft) 90%, transparent), color-mix(in srgb, var(--ink) 8%, transparent));
-  box-shadow: var(--shadow-soft);
-  animation: qb-orb 7s ease-in-out infinite;
-  flex: 0 0 auto;
+  display: none;
 }
 
 .qb-sync-stats {
@@ -8455,8 +8410,7 @@ a.auth-link-btn {
   padding: 0.75rem 0.85rem;
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
-  background:
-    linear-gradient(165deg, var(--surface), color-mix(in srgb, var(--teal-soft) 28%, transparent));
+  background: var(--surface);
 }
 
 .qb-stat-value {
@@ -8473,8 +8427,7 @@ a.auth-link-btn {
   justify-content: space-between;
   gap: 0.75rem 1rem;
   margin-bottom: 1rem;
-  background:
-    linear-gradient(120deg, color-mix(in srgb, var(--primary-ink) 18%, transparent), color-mix(in srgb, var(--teal-soft) 40%, transparent));
+  background: var(--surface);
   animation: qb-rise 420ms ease;
 }
 
@@ -9119,13 +9072,10 @@ a.auth-link-btn {
 
 .exception-desk {
   margin-bottom: 1.1rem;
-  background:
-    radial-gradient(
-      110% 90% at 100% 0%,
-      color-mix(in srgb, var(--teal) 10%, transparent),
-      transparent 50%
-    ),
-    var(--panel);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: none;
 }
 
 .exception-desk-head {
@@ -9144,6 +9094,10 @@ a.auth-link-btn {
   justify-content: flex-end;
 }
 
+.exception-desk-head-actions .text-link {
+  white-space: nowrap;
+}
+
 .exception-desk-list {
   list-style: none;
   margin: 0;
@@ -9156,11 +9110,12 @@ a.auth-link-btn {
   display: flex;
   justify-content: space-between;
   gap: 0.85rem;
-  align-items: flex-start;
+  align-items: center;
   padding: 0.65rem 0.75rem;
-  border-radius: var(--radius-md);
-  border: 1px solid color-mix(in srgb, var(--teal) 22%, var(--line));
-  background: color-mix(in srgb, var(--panel-strong) 88%, var(--mist-deep));
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: none;
 }
 
 .exception-desk-copy {
@@ -9170,9 +9125,21 @@ a.auth-link-btn {
 }
 
 .exception-desk-type {
+  justify-self: start;
   font-size: var(--fs-sm);
-  color: var(--teal);
-  font-weight: 650;
+  font-weight: 600;
+  background: var(--neutral-bg);
+  color: var(--neutral-ink);
+  white-space: nowrap;
+}
+
+.exception-desk-summary {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+  font-size: var(--fs-base);
 }
 
 .exception-desk-reason {
@@ -9186,6 +9153,21 @@ a.auth-link-btn {
   flex-wrap: wrap;
   gap: 0.35rem;
   flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+  .exception-desk-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .exception-desk-copy {
+    flex: 1 1 100%;
+  }
+
+  .exception-desk-summary {
+    white-space: normal;
+  }
 }
 
 .insights-desk-toast {
@@ -9903,9 +9885,7 @@ a.auth-link-btn {
   padding: 1rem 1.05rem;
   border-radius: var(--radius-md);
   border: 1px solid var(--line);
-  background:
-    linear-gradient(135deg, var(--sidebar-bg), color-mix(in srgb, var(--teal-soft) 22%, transparent)),
-    var(--panel-strong);
+  background: var(--surface);
   box-shadow: 0 10px 28px color-mix(in srgb, var(--ink) 4%, transparent);
   transition: transform 160ms ease, box-shadow 160ms ease;
 }
@@ -10217,9 +10197,7 @@ a.auth-link-btn {
   padding: 1rem 1.1rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--link) 8%, transparent), transparent 55%),
-    var(--surface);
+  background: var(--surface);
 }
 
 .cold-start-price-book-intro {
@@ -10481,10 +10459,7 @@ a.auth-link-btn {
   padding: 1.1rem 1.15rem 1.25rem;
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   border: 1px solid var(--line);
-  background:
-    linear-gradient(145deg, color-mix(in srgb, var(--primary-ink) 16%, transparent), transparent 40%),
-    linear-gradient(320deg, color-mix(in srgb, var(--teal-soft) 35%, transparent), transparent 55%),
-    var(--panel-strong);
+  background: var(--surface);
   box-shadow: var(--shadow-soft);
   animation: price-book-rise 220ms ease;
 }
@@ -10582,10 +10557,7 @@ a.auth-link-btn {
 
 .timesheets-summary-panel {
   margin-bottom: 1rem;
-  background:
-    linear-gradient(125deg, color-mix(in srgb, var(--primary-ink) 18%, transparent), transparent 42%),
-    linear-gradient(320deg, color-mix(in srgb, var(--link) 12%, transparent), transparent 50%),
-    var(--panel-strong);
+  background: var(--surface);
   animation: timesheets-wash 8s ease-in-out infinite alternate;
 }
 
@@ -10742,9 +10714,7 @@ a.auth-link-btn {
   gap: 0.75rem;
   padding: 0.85rem 1rem;
   border-radius: var(--radius-md);
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--primary-ink) 14%, transparent), transparent 55%),
-    var(--sidebar-bg);
+  background: var(--surface);
   border: 1px solid color-mix(in srgb, var(--ink) 6%, transparent);
 }
 
@@ -10839,9 +10809,7 @@ a.auth-link-btn {
   padding: 1rem 1.05rem;
   border-radius: var(--radius-md);
   border: 1px solid var(--line);
-  background:
-    linear-gradient(135deg, var(--sidebar-bg), color-mix(in srgb, var(--teal-soft) 18%, transparent)),
-    var(--panel-strong);
+  background: var(--surface);
   box-shadow: 0 10px 28px color-mix(in srgb, var(--ink) 4%, transparent);
   transition: transform 160ms ease, box-shadow 160ms ease;
 }
@@ -10981,7 +10949,7 @@ a.auth-link-btn {
 .job-cost-bar-cost {
   position: absolute;
   inset: 0 auto 0 0;
-  background: linear-gradient(90deg, var(--link), var(--primary-ink));
+  background: var(--link);
   border-radius: var(--radius-pill);
   transition: width 280ms ease;
 }
@@ -11098,9 +11066,7 @@ a.auth-link-btn {
   padding: 1rem 1.15rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--primary-ink) 28%, transparent), transparent 55%),
-    var(--panel-strong);
+  background: var(--surface);
 }
 
 .home-ready-total {
@@ -11272,9 +11238,7 @@ a.auth-link-btn {
   padding: 0.9rem 1.05rem;
   border: 1px solid color-mix(in srgb, var(--link) 28%, transparent);
   border-radius: var(--radius-md);
-  background:
-    linear-gradient(120deg, color-mix(in srgb, var(--primary-ink) 42%, transparent), color-mix(in srgb, var(--white) 88%, transparent) 48%),
-    var(--panel-strong);
+  background: var(--surface);
   box-shadow: 0 16px 40px color-mix(in srgb, var(--ink) 14%, transparent);
   animation: batch-bar-rise 320ms ease;
 }
@@ -11453,9 +11417,7 @@ a.auth-link-btn {
   max-height: min(72vh, 44rem);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--white) 78%, transparent), color-mix(in srgb, var(--white) 52%, transparent)),
-    color-mix(in srgb, var(--white) 45%, transparent);
+  background: var(--surface);
   box-shadow: var(--shadow-soft);
   scroll-snap-align: start;
   transition:
@@ -11466,39 +11428,27 @@ a.auth-link-btn {
 }
 
 .sales-kanban-column.tone-mint {
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--teal-soft) 35%, transparent), var(--sidebar-bg)),
-    color-mix(in srgb, var(--white) 50%, transparent);
+  background: var(--surface);
 }
 
 .sales-kanban-column.tone-sand {
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--wash-lime) 32%, transparent), var(--sidebar-bg)),
-    color-mix(in srgb, var(--white) 50%, transparent);
+  background: var(--surface);
 }
 
 .sales-kanban-column.tone-lime {
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--primary-ink) 22%, transparent), color-mix(in srgb, var(--white) 58%, transparent)),
-    color-mix(in srgb, var(--white) 50%, transparent);
+  background: var(--surface);
 }
 
 .sales-kanban-column.tone-teal {
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--teal-soft) 45%, transparent), var(--sidebar-bg)),
-    color-mix(in srgb, var(--white) 50%, transparent);
+  background: var(--surface);
 }
 
 .sales-kanban-column.tone-ink {
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--ink) 8%, transparent), color-mix(in srgb, var(--white) 62%, transparent)),
-    var(--sidebar-bg);
+  background: var(--surface);
 }
 
 .sales-kanban-column.tone-muted {
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--surface-sunk) 55%, transparent), color-mix(in srgb, var(--white) 50%, transparent)),
-    color-mix(in srgb, var(--white) 45%, transparent);
+  background: var(--surface);
 }
 
 .sales-kanban.is-dnd-active .sales-kanban-column {
@@ -11729,9 +11679,7 @@ a.auth-link-btn {
   min-width: 5.5rem;
   padding: 0.75rem 0.9rem;
   border-radius: var(--radius-md);
-  background:
-    linear-gradient(140deg, color-mix(in srgb, var(--primary-ink) 22%, transparent), transparent 55%),
-    var(--panel-strong);
+  background: var(--surface);
   border: 1px solid var(--line);
   box-shadow: var(--shadow-soft);
 }
@@ -11767,10 +11715,7 @@ a.auth-link-btn {
 
 .activity-summary-panel {
   margin-bottom: 1rem;
-  background:
-    linear-gradient(125deg, color-mix(in srgb, var(--link) 14%, transparent), transparent 48%),
-    linear-gradient(300deg, color-mix(in srgb, var(--primary-ink) 12%, transparent), transparent 42%),
-    var(--panel-strong);
+  background: var(--surface);
   animation: activity-wash 9s ease-in-out infinite alternate;
 }
 
@@ -12329,7 +12274,8 @@ a.portal-chip.is-link {
   justify-content: space-between;
   padding: 0.9rem 1rem;
   border-radius: var(--radius-lg);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--primary-ink) 55%, transparent), color-mix(in srgb, var(--teal-soft) 65%, transparent));
+  background: var(--surface);
+  border: 1px solid var(--line);
   font-family: var(--font-display);
   font-size: var(--fs-md);
   letter-spacing: -0.02em;
@@ -12629,15 +12575,11 @@ a.portal-chip.is-link {
 
 .portal-next-step.kind-pay_invoice,
 .portal-next-step.kind-open_invoices {
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--primary-ink) 28%, transparent), color-mix(in srgb, var(--teal-soft) 40%, transparent)),
-    var(--panel);
+  background: var(--surface);
 }
 
 .portal-next-step.kind-waiting_invoice {
-  background:
-    linear-gradient(160deg, color-mix(in srgb, var(--wash-lime) 45%, transparent), color-mix(in srgb, var(--white) 35%, transparent)),
-    var(--panel);
+  background: var(--surface);
 }
 
 .portal-next-cta {
@@ -13249,7 +13191,7 @@ a.god-stat:hover {
   justify-content: space-between;
   gap: 1rem;
   padding: 0.7rem 1rem;
-  background: linear-gradient(90deg, var(--warn), var(--warn));
+  background: var(--warn);
   color: var(--white);
 }
 
@@ -13424,9 +13366,7 @@ a.god-stat:hover {
   padding: 1.35rem 0 1.15rem;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
-  background:
-    linear-gradient(118deg, color-mix(in srgb, var(--link) 10%, transparent), transparent 42%),
-    linear-gradient(300deg, color-mix(in srgb, var(--primary-ink) 10%, transparent), transparent 38%);
+  background: var(--surface);
   animation: insights-wash 10s ease-in-out infinite alternate;
 }
 
@@ -13652,9 +13592,7 @@ a.god-stat:hover {
   padding: 1rem 1.1rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  background:
-    linear-gradient(120deg, color-mix(in srgb, var(--teal-soft) 35%, transparent), transparent 55%),
-    color-mix(in srgb, var(--white) 65%, transparent);
+  background: var(--surface);
 }
 
 .insights-quiet-title {
@@ -13713,9 +13651,7 @@ a.god-stat:hover {
   padding: 0.9rem 1.05rem;
   border: 1px solid color-mix(in srgb, var(--link) 22%, transparent);
   border-radius: var(--radius-lg);
-  background:
-    linear-gradient(115deg, color-mix(in srgb, var(--primary-ink) 18%, transparent), transparent 48%),
-    color-mix(in srgb, var(--teal-soft) 28%, transparent);
+  background: var(--surface);
 }
 
 .insights-filter-kicker {
@@ -13756,11 +13692,11 @@ a.god-stat:hover {
 }
 
 .insights-board-fill-done {
-  background: linear-gradient(90deg, var(--teal), var(--link));
+  background: var(--link);
 }
 
 .insights-board-fill-live {
-  background: linear-gradient(90deg, var(--warn), var(--tone-enroute));
+  background: var(--warn);
 }
 
 .insights-board-fill-scheduled {
@@ -14332,10 +14268,7 @@ a.god-stat:hover {
   width: min(420px, 100vw);
   display: flex;
   flex-direction: column;
-  background:
-    radial-gradient(120% 80% at 100% 0%, color-mix(in srgb, var(--accent) 28%, transparent), transparent 55%),
-    radial-gradient(90% 60% at 0% 100%, color-mix(in srgb, var(--teal) 18%, transparent), transparent 50%),
-    linear-gradient(165deg, var(--bg) 0%, var(--mist) 48%, var(--bg) 100%);
+  background: var(--bg);
   border-left: 1px solid color-mix(in srgb, var(--teal) 22%, var(--line));
   box-shadow: -18px 0 48px color-mix(in srgb, var(--ink) 16%, transparent);
   animation: ask-jobsflow-slide 220ms cubic-bezier(0.22, 1, 0.36, 1);

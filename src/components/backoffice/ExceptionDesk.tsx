@@ -1063,11 +1063,13 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
           return (
             <li key={p.id} className="exception-desk-row">
               <div className="exception-desk-copy">
-                <span className="exception-desk-type">
+                <span className="status-badge exception-desk-type">
                   {BACKOFFICE_PROPOSAL_TYPE_LABELS[p.type]}
                 </span>
-                <strong>{copy.title}</strong>
-                <p className="exception-desk-reason">{copy.detail}</p>
+                <p className="exception-desk-summary">
+                  {copy.title}
+                  {copy.detail ? ` · ${copy.detail}` : ""}
+                </p>
                 {flagOnly ? (
                   <p className="field-hint">
                     {p.type === "expense.job_cost_gap_flag"
@@ -1540,7 +1542,7 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
                   disabled={busyId === p.id}
                   onClick={() => reject(p)}
                 >
-                  {p.type === "parts.transfer_propose" ? "Reject" : "Dismiss"}
+                  Dismiss
                 </button>
               </div>
             </li>
