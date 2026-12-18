@@ -69,6 +69,8 @@ import {
   assessmentToRow,
   crewFromRow,
   crewToRow,
+  agreementFromRow,
+  agreementToRow,
   customerFromRows,
   customerToRow,
   invoiceFromRow,
@@ -156,9 +158,53 @@ let realtimeChannel: RealtimeChannel | null = null;
 let supabaseRef: SupabaseClient | null = null;
 
 const MIGRATE_FLAG = "proflow.supabase.migrated.v1";
+const LOCAL_PREVIEW_KEY = "proflow.localPreview.session.v1";
+
+type LocalPreviewSnapshot = {
+  customers: Customer[];
+  jobs: Job[];
+  invoices: Invoice[];
+  quotes: Quote[];
+  settings?: WorkspaceSettings;
+};
+
+function readLocalPreviewSnapshot(): LocalPreviewSnapshot | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(LOCAL_PREVIEW_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<LocalPreviewSnapshot>;
+    if (!Array.isArray(parsed.customers) || !Array.isArray(parsed.jobs)) {
+      return null;
+    }
+    return {
+      customers: parsed.customers,
+      jobs: parsed.jobs,
+      invoices: Array.isArray(parsed.invoices) ? parsed.invoices : [],
+      quotes: Array.isArray(parsed.quotes) ? parsed.quotes : [],
+      settings: parsed.settings,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalPreviewSnapshot() {
+  if (typeof window === "undefined") return;
+  if (!state.ready || state.orgId) return;
+  const payload: LocalPreviewSnapshot = {
+    customers: state.customers,
+    jobs: state.jobs,
+    invoices: state.invoices,
+    quotes: state.quotes,
+    settings: state.settings,
+  };
+  window.sessionStorage.setItem(LOCAL_PREVIEW_KEY, JSON.stringify(payload));
+}
 
 function setState(patch: Partial<WorkspaceState>, detail = "all") {
   state = { ...state, ...patch, updatedAt: new Date().toISOString() };
+  writeLocalPreviewSnapshot();
   emitWorkspaceChange(detail);
 }
 
@@ -212,6 +258,7 @@ async function loadDomain(orgId: string) {
     customersRes,
     sitesRes,
     notesRes,
+    agreementsRes,
     membersRes,
     crewsRes,
     jobsRes,
@@ -224,6 +271,7 @@ async function loadDomain(orgId: string) {
     sb.from("customers").select("*").eq("organization_id", orgId),
     sb.from("sites").select("*").eq("organization_id", orgId).order("sort_index"),
     sb.from("customer_notes").select("*").eq("organization_id", orgId),
+    sb.from("service_agreements").select("*").eq("organization_id", orgId),
     sb.from("team_members").select("*").eq("organization_id", orgId),
     sb.from("crews").select("*").eq("organization_id", orgId),
     sb.from("jobs").select("*").eq("organization_id", orgId),
@@ -234,10 +282,17 @@ async function loadDomain(orgId: string) {
     sb.from("organizations").select("id,name,slug,settings,seeded_at").eq("id", orgId).maybeSingle(),
   ]);
 
+  const agreementsMissing =
+    Boolean(agreementsRes.error) &&
+    /service_agreements|schema cache|does not exist/i.test(
+      agreementsRes.error?.message || "",
+    );
+
   const firstError =
     customersRes.error ||
     sitesRes.error ||
     notesRes.error ||
+    (agreementsMissing ? null : agreementsRes.error) ||
     membersRes.error ||
     crewsRes.error ||
     jobsRes.error ||
@@ -266,12 +321,28 @@ async function loadDomain(orgId: string) {
     notesByCustomer.set(customerId, list);
   }
 
+  const agreementsByCustomer = new Map<
+    string,
+    NonNullable<ReturnType<typeof agreementFromRow>>[]
+  >();
+  if (!agreementsMissing) {
+    for (const row of agreementsRes.data ?? []) {
+      const agreement = agreementFromRow(row as Record<string, unknown>);
+      if (!agreement) continue;
+      const customerId = String((row as { customer_id: string }).customer_id);
+      const list = agreementsByCustomer.get(customerId) ?? [];
+      list.push(agreement);
+      agreementsByCustomer.set(customerId, list);
+    }
+  }
+
   const customers = (customersRes.data ?? []).map((row) => {
     const id = String((row as { id: string }).id);
     return customerFromRows(
       row as Record<string, unknown>,
       sitesByCustomer.get(id) ?? [],
       notesByCustomer.get(id) ?? [],
+      agreementsByCustomer.get(id) ?? [],
     );
   });
 
@@ -426,6 +497,9 @@ async function persistSeed(
   const noteRows = seed.customers.flatMap((c) =>
     c.notes.map((note) => noteToRow(note, c.id, orgId)),
   );
+  const agreementRows = seed.customers.flatMap((c) =>
+    (c.agreements ?? []).map((agreement) => agreementToRow(agreement, orgId)),
+  );
 
   const writes = [
     customerRows.length
@@ -436,6 +510,9 @@ async function persistSeed(
       : null,
     noteRows.length
       ? sb.from("customer_notes").upsert(noteRows, { onConflict: "id" })
+      : null,
+    agreementRows.length
+      ? sb.from("service_agreements").upsert(agreementRows, { onConflict: "id" })
       : null,
     seed.members.length
       ? sb
@@ -718,6 +795,7 @@ function activateLocalPreview(error: string | null = null) {
   // before auth/org finished booting.
   const keep = Boolean(state.updatedAt);
   const demoRole = readDemoMembershipRole();
+  const saved = keep ? null : readLocalPreviewSnapshot();
 
   setState({
     ready: true,
@@ -732,15 +810,31 @@ function activateLocalPreview(error: string | null = null) {
     membershipRole: demoRole ?? "owner",
     portalOnly: false,
     supportActive: false,
-    customers: keep ? state.customers : DEFAULT_CUSTOMERS,
+    customers: keep
+      ? state.customers
+      : saved?.customers?.length
+        ? saved.customers
+        : DEFAULT_CUSTOMERS,
     members: keep ? state.members : DEFAULT_MEMBERS,
     crews: keep ? state.crews : DEFAULT_CREWS,
-    jobs: keep ? state.jobs : DEFAULT_JOBS,
-    quotes: keep ? state.quotes : DEFAULT_QUOTES,
-    invoices: keep ? state.invoices : DEFAULT_INVOICES,
+    jobs: keep ? state.jobs : saved?.jobs?.length ? saved.jobs : DEFAULT_JOBS,
+    quotes: keep
+      ? state.quotes
+      : saved?.quotes?.length
+        ? saved.quotes
+        : DEFAULT_QUOTES,
+    invoices: keep
+      ? state.invoices
+      : saved?.invoices?.length
+        ? saved.invoices
+        : DEFAULT_INVOICES,
     payments: keep ? state.payments : [],
     assessments: keep ? state.assessments : DEFAULT_ASSESSMENTS,
-    settings: keep ? state.settings : DEFAULT_SETTINGS,
+    settings: keep
+      ? state.settings
+      : saved?.settings
+        ? saved.settings
+        : DEFAULT_SETTINGS,
   });
   emitWorkspaceReady();
 }
@@ -1148,6 +1242,28 @@ async function persistCustomer(customer: Customer) {
   if (customer.notes.length) {
     const { error } = await sb.from("customer_notes").upsert(
       customer.notes.map((note) => noteToRow(note, customer.id, orgId)),
+      { onConflict: "id" },
+    );
+    if (error) throw error;
+  }
+
+  const agreements = customer.agreements ?? [];
+  const { error: delAgreements } = await sb
+    .from("service_agreements")
+    .delete()
+    .eq("customer_id", customer.id)
+    .eq("organization_id", orgId);
+  if (delAgreements) {
+    if (
+      !/service_agreements|schema cache|does not exist/i.test(
+        delAgreements.message || "",
+      )
+    ) {
+      throw delAgreements;
+    }
+  } else if (agreements.length) {
+    const { error } = await sb.from("service_agreements").upsert(
+      agreements.map((agreement) => agreementToRow(agreement, orgId)),
       { onConflict: "id" },
     );
     if (error) throw error;

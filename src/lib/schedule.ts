@@ -2786,6 +2786,11 @@ export function completeVisit(
       syncTimesheetFromCompletedJob(jobId),
     )
     .catch(() => undefined);
+  void import("@/lib/service-agreements")
+    .then(({ maybeDraftOverageInvoiceForVisit }) =>
+      maybeDraftOverageInvoiceForVisit(jobId),
+    )
+    .catch(() => undefined);
   return next;
 }
 
