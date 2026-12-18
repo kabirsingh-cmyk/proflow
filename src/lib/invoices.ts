@@ -54,6 +54,10 @@ export type InvoiceLineItem = {
   unitCents: number;
   /** When snapped from the price book. */
   priceBookItemId?: string | null;
+  /** Set when this line came from an approved change order. */
+  changeOrderId?: string | null;
+  /** Sub-heading such as "Change order CO-1". Not billed. */
+  heading?: boolean;
 };
 
 export type Invoice = {
@@ -63,6 +67,8 @@ export type Invoice = {
   siteId: string | null;
   /** Linked visit/job when created from Complete visit. */
   jobId: string | null;
+  /** Set when this invoice bills one change order after the job invoice was sent. */
+  changeOrderId?: string | null;
   status: InvoiceStatus;
   /** ISO date YYYY-MM-DD */
   issueDate: string;
@@ -174,6 +180,7 @@ export function formatInvoiceNumber(number: number): string {
 }
 
 export function lineSubtotalCents(line: InvoiceLineItem): number {
+  if (line.heading) return 0;
   const qty = Number.isFinite(line.quantity) ? line.quantity : 0;
   const unit = Number.isFinite(line.unitCents) ? line.unitCents : 0;
   return Math.round(qty * unit);
@@ -604,6 +611,9 @@ function migrateLine(raw: Record<string, unknown>): InvoiceLineItem {
     unitCents: typeof raw.unitCents === "number" ? raw.unitCents : 0,
     priceBookItemId:
       typeof raw.priceBookItemId === "string" ? raw.priceBookItemId : null,
+    changeOrderId:
+      typeof raw.changeOrderId === "string" ? raw.changeOrderId : null,
+    heading: raw.heading === true,
   };
 }
 
@@ -636,6 +646,8 @@ function migrateInvoice(raw: Record<string, unknown>): Invoice {
     customerId: typeof raw.customerId === "string" ? raw.customerId : "",
     siteId: typeof raw.siteId === "string" ? raw.siteId : null,
     jobId: typeof raw.jobId === "string" ? raw.jobId : null,
+    changeOrderId:
+      typeof raw.changeOrderId === "string" ? raw.changeOrderId : null,
     status,
     issueDate: typeof raw.issueDate === "string" ? raw.issueDate : todayIsoDate(),
     dueDate: typeof raw.dueDate === "string" ? raw.dueDate : todayIsoDate(),
@@ -781,6 +793,7 @@ export function emptyInvoice(partial?: Partial<Invoice>): Invoice {
     customerId: "",
     siteId: null,
     jobId: null,
+    changeOrderId: null,
     status: "draft",
     issueDate,
     dueDate: dueDateFromTerms(issueDate, terms, customDueDays),
@@ -825,6 +838,49 @@ export function billableLaborHours(job: Job): number {
   return laborHoursFromMs(job.onSiteAccumulatedMs || 0);
 }
 
+function invoiceLineFromBookLine(
+  line: NonNullable<Job["priceBookLines"]>[number],
+): InvoiceLineItem {
+  return {
+    id: createLineId(),
+    description: line.description
+      ? `${line.name} — ${line.description}`
+      : line.name,
+    quantity: line.quantity,
+    unitCents: line.unitCents,
+    priceBookItemId: line.priceBookItemId || null,
+    changeOrderId: line.changeOrderId ?? null,
+  };
+}
+
+function appendBookLines(
+  lines: InvoiceLineItem[],
+  bookLines: NonNullable<Job["priceBookLines"]>,
+) {
+  const original = bookLines.filter((line) => !line.changeOrderId);
+  for (const line of original) lines.push(invoiceLineFromBookLine(line));
+
+  const groups = new Map<string, typeof bookLines>();
+  for (const line of bookLines) {
+    if (!line.changeOrderId) continue;
+    const list = groups.get(line.changeOrderId) ?? [];
+    list.push(line);
+    groups.set(line.changeOrderId, list);
+  }
+  for (const [changeOrderId, group] of groups) {
+    const label = group[0]?.name.match(/^(CO-\d+)/)?.[1] ?? "change order";
+    lines.push({
+      id: createLineId(),
+      description: `Change order ${label}`,
+      quantity: 0,
+      unitCents: 0,
+      changeOrderId,
+      heading: true,
+    });
+    for (const line of group) lines.push(invoiceLineFromBookLine(line));
+  }
+}
+
 export function buildInvoiceLinesFromJob(
   job: Job,
   laborRateCents: number,
@@ -834,17 +890,7 @@ export function buildInvoiceLinesFromJob(
   const isFlat = job.billingType === "flat_rate";
 
   if (isFlat) {
-    for (const line of bookLines) {
-      lines.push({
-        id: createLineId(),
-        description: line.description
-          ? `${line.name} — ${line.description}`
-          : line.name,
-        quantity: line.quantity,
-        unitCents: line.unitCents,
-        priceBookItemId: line.priceBookItemId || null,
-      });
-    }
+    appendBookLines(lines, bookLines);
     if (lines.length === 0 && job.priceCents && job.priceCents > 0) {
       lines.push({
         id: createLineId(),
@@ -866,17 +912,7 @@ export function buildInvoiceLinesFromJob(
       });
     }
 
-    for (const line of bookLines) {
-      lines.push({
-        id: createLineId(),
-        description: line.description
-          ? `${line.name} — ${line.description}`
-          : line.name,
-        quantity: line.quantity,
-        unitCents: line.unitCents,
-        priceBookItemId: line.priceBookItemId || null,
-      });
-    }
+    appendBookLines(lines, bookLines);
   }
 
   for (const charge of job.charges || []) {
@@ -1107,7 +1143,9 @@ export function findInvoiceForJob(jobId: string): Invoice | null {
     const linked = invoices.find((item) => item.id === job.invoiceId);
     if (linked) return linked;
   }
-  return invoices.find((item) => item.jobId === jobId) ?? null;
+  return (
+    invoices.find((item) => item.jobId === jobId && !item.changeOrderId) ?? null
+  );
 }
 
 /**

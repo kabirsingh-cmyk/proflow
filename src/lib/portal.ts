@@ -16,6 +16,7 @@ import {
   applyApprovalSelections,
   effectiveStatus as quoteEffectiveStatus,
   getQuotesSnapshot,
+  isChangeOrder,
   markQuoteAccepted,
   markQuoteDeclined,
   quoteHasTiers,
@@ -283,10 +284,30 @@ export async function portalRespondToQuote(
     isSupabaseConfigured()
   ) {
     try {
-      const supabase = createClient();
       const selectedIds = accept
         ? withSelections.services.map((service) => service.id)
         : null;
+      if (isChangeOrder(quote)) {
+        const res = await fetch(
+          `/api/quotes/${encodeURIComponent(quote.id)}/portal-respond`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              accept,
+              selectedServiceIds: selectedIds,
+            }),
+          },
+        );
+        const json = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          quote?: Quote;
+        } | null;
+        if (json?.quote) upsertQuote(json.quote);
+        if (res.ok && json?.ok && json.quote) return json.quote;
+        return json?.quote ?? quote;
+      }
+      const supabase = createClient();
       const { error } = await supabase.rpc("portal_respond_to_quote", {
         p_quote_id: quote.id,
         p_accept: accept,
@@ -300,14 +321,20 @@ export async function portalRespondToQuote(
         return next;
       }
     } catch {
-      // Fall through.
+      // A signed-in portal reply for a change order stays on the server path.
+      if (isChangeOrder(quote)) return quote;
     }
+    if (isChangeOrder(quote)) return quote;
   }
 
   const next = accept
     ? markQuoteAccepted(withSelections, { approvedVia: "customer_portal" })
     : markQuoteDeclined(quote);
   upsertQuote(next);
+  if (accept && isChangeOrder(next)) {
+    const { applyChangeOrderLocally } = await import("@/lib/change-order-local");
+    applyChangeOrderLocally(next);
+  }
   return next;
 }
 

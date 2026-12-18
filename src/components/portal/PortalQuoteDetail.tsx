@@ -19,6 +19,11 @@ import {
   portalRespondToQuote,
   subscribePortal,
 } from "@/lib/portal";
+import { getJob } from "@/lib/schedule";
+import {
+  changeOrderTotalCents,
+  isChangeOrder,
+} from "@/lib/change-orders";
 import {
   effectiveStatus,
   formatQuoteDate,
@@ -112,10 +117,14 @@ export function PortalQuoteDetail() {
       }).then(() => {
         setToast(
           accept
-            ? currentQuote.depositCents > 0
-              ? `Quote approved — deposit ${formatMoney(currentQuote.depositCents)} due next`
-              : "Quote approved — see next steps below"
-            : "Quote declined",
+            ? isChangeOrder(currentQuote)
+              ? "Change order approved"
+              : currentQuote.depositCents > 0
+                ? `Quote approved — deposit ${formatMoney(currentQuote.depositCents)} due next`
+                : "Quote approved — see next steps below"
+            : isChangeOrder(currentQuote)
+              ? "Change order declined"
+              : "Quote declined",
         );
         window.setTimeout(() => setToast(null), 2800);
       });
@@ -141,7 +150,15 @@ export function PortalQuoteDetail() {
       <section className="portal-panel portal-panel-dense portal-doc">
         <p className="section-kicker">{portal.businessName}</p>
         <div className="portal-detail-head">
-          <h2>{formatQuoteNumber(currentQuote.number)}</h2>
+          <h2>
+            {isChangeOrder(currentQuote)
+              ? `Change order #${currentQuote.changeOrderNumber ?? ""} for ${
+                  (currentQuote.jobId && getJob(currentQuote.jobId)?.title?.trim()) ||
+                  (currentQuote.jobId && getJob(currentQuote.jobId)?.service) ||
+                  "job"
+                }`
+              : formatQuoteNumber(currentQuote.number)}
+          </h2>
           <span className={`portal-badge status-${status}`}>
             {statusLabel(status)}
           </span>
@@ -296,6 +313,19 @@ export function PortalQuoteDetail() {
             <dt>Total</dt>
             <dd>{formatMoney(total)}</dd>
           </div>
+          {isChangeOrder(currentQuote) && currentQuote.jobId ? (
+            <div className="is-strong">
+              <dt>New job total</dt>
+              <dd>
+                {formatMoney(
+                  (getJob(currentQuote.jobId)?.priceCents ?? 0) +
+                    (status === "accepted"
+                      ? 0
+                      : changeOrderTotalCents(currentQuote)),
+                )}
+              </dd>
+            </div>
+          ) : null}
         </dl>
 
         {currentQuote.terms ? (

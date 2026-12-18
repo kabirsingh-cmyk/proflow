@@ -40,6 +40,12 @@ import {
 } from "@/lib/workspace/store";
 import { createEntityId } from "@/lib/ids";
 import {
+  formatChangeOrderLabel,
+  isChangeOrder,
+  parseQuoteKind,
+  type QuoteKind,
+} from "@/lib/change-orders";
+import {
   applyApprovalSelections as applyApprovalSelectionsCore,
   applyOfficeQuoteApproval as applyOfficeQuoteApprovalCore,
   parseQuoteApprovalMethod,
@@ -131,6 +137,14 @@ export type QuoteActivity = {
 export type Quote = {
   id: string;
   number: number;
+  /** Ordinary quote, or a change order on a job. Missing means quote. */
+  kind?: QuoteKind;
+  /** Job this change order belongs to. */
+  jobId?: string | null;
+  /** Original accepted quote. Null when the job never had a quote. */
+  parentQuoteId?: string | null;
+  /** Per-job sequence. 1 is CO-1. */
+  changeOrderNumber?: number | null;
   customerId: string;
   siteId: string;
   status: QuoteStatus;
@@ -251,6 +265,17 @@ export function parseQuoteTier(raw: unknown): QuoteTier | null {
   return raw === "good" || raw === "better" || raw === "best" ? raw : null;
 }
 
+/** Signed dollars, so a change-order credit can be typed as -120. */
+export function parseSignedMoneyInput(raw: string): number {
+  const negative = /^\s*[-−]/.test(raw);
+  const cleaned = raw.replace(/[^0-9.]/g, "");
+  if (!cleaned) return 0;
+  const value = Number.parseFloat(cleaned);
+  if (!Number.isFinite(value)) return 0;
+  const cents = Math.round(value * 100);
+  return negative ? -cents : cents;
+}
+
 const EMPTY_APPROVAL = {
   approvedVia: null,
   approvedByUserId: null,
@@ -354,6 +379,17 @@ export function addDaysIso(isoDate: string, days: number): string {
 export function formatQuoteNumber(number: number): string {
   return `Q-${String(number).padStart(4, "0")}`;
 }
+
+export function formatQuoteLabel(
+  quote: Pick<Quote, "kind" | "number" | "changeOrderNumber" | "parentQuoteId">,
+  parentNumber: number | null = null,
+): string {
+  if (!isChangeOrder(quote)) return formatQuoteNumber(quote.number);
+  return formatChangeOrderLabel(quote, parentNumber);
+}
+
+export { isChangeOrder, parseQuoteKind };
+export type { QuoteKind };
 
 export function formatQuoteDate(isoDate: string): string {
   if (!isoDate) return "—";
@@ -828,6 +864,12 @@ function migrateQuote(raw: Record<string, unknown>): Quote {
     taxRateBps: typeof raw.taxRateBps === "number" ? raw.taxRateBps : 875,
     sentVia:
       raw.sentVia === "sms" || raw.sentVia === "email" ? raw.sentVia : null,
+    kind: parseQuoteKind(raw.kind),
+    jobId: typeof raw.jobId === "string" ? raw.jobId : null,
+    parentQuoteId:
+      typeof raw.parentQuoteId === "string" ? raw.parentQuoteId : null,
+    changeOrderNumber:
+      typeof raw.changeOrderNumber === "number" ? raw.changeOrderNumber : null,
     convertedJobId:
       typeof raw.convertedJobId === "string" ? raw.convertedJobId : null,
     sentAt: typeof raw.sentAt === "string" ? raw.sentAt : null,
@@ -940,6 +982,10 @@ export function emptyQuote(partial?: Partial<Quote>): Quote {
   return {
     id: createQuoteId(),
     number: nextQuoteNumber(),
+    kind: "quote",
+    jobId: null,
+    parentQuoteId: null,
+    changeOrderNumber: null,
     customerId: "",
     siteId: "",
     status: "draft",
@@ -1251,8 +1297,10 @@ export function filterQuotes(
     const customer = customerById.get(quote.customerId);
     const site = customer?.sites.find((item) => item.id === quote.siteId);
     const haystack = [
+      formatQuoteLabel(quote),
       formatQuoteNumber(quote.number),
       String(quote.number),
+      quote.changeOrderNumber ? `CO-${quote.changeOrderNumber}` : "",
       quote.title,
       customer ? displayName(customer) : "",
       customer?.companyName ?? "",
@@ -1295,6 +1343,7 @@ export function quotePipelineSummary(quotes: Quote[], today = todayIsoDate()) {
   let acceptedCents = 0;
 
   for (const quote of quotes) {
+    if (isChangeOrder(quote)) continue;
     const status = effectiveStatus(quote, today);
     const total = quoteTotalCents(quote);
     if (status === "draft") {

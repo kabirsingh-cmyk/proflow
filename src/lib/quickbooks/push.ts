@@ -299,6 +299,7 @@ export function buildQbInvoiceBody(
   let discountCents = 0;
   const discountNames: string[] = [];
   for (const line of invoice.lineItems) {
+    if (line.heading) continue;
     const amount = lineSubtotalCents(line);
     if (amount < 0) {
       discountCents += -amount;

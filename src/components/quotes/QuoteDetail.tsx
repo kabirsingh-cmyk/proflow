@@ -43,7 +43,9 @@ import {
   formatActivityAt,
   formatMoney,
   formatQuoteDate,
-  formatQuoteNumber,
+  formatQuoteLabel,
+  isChangeOrder,
+  parseSignedMoneyInput,
   formatTaxRate,
   markQuoteDeclined,
   markQuoteVoid,
@@ -81,6 +83,7 @@ import {
   subscribeNotifySentLog,
 } from "@/lib/notify/sent-log";
 import { onPartsQuoteAccepted } from "@/lib/parts-requests";
+import { applyChangeOrderLocally } from "@/lib/change-order-local";
 import { isOfficeOrAbove } from "@/lib/permissions";
 import {
   formatDayShort,
@@ -191,7 +194,11 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
         setMoneyDrafts((drafts) => ({ ...drafts, [key]: value }));
       },
       onBlur: (event: FocusEvent<HTMLInputElement>) => {
-        commit(parseMoneyInput(event.target.value));
+        commit(
+          isChangeOrder(quote ?? { kind: "quote" })
+            ? parseSignedMoneyInput(event.target.value)
+            : parseMoneyInput(event.target.value),
+        );
         setMoneyDrafts((drafts) => {
           const next = { ...drafts };
           delete next[key];
@@ -227,7 +234,10 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
   // Tiered: totals are the base package ("from"), not every package summed.
   const baseTier = quoteBaseTier(current);
   const optionalLines = quoteOptionalServices(current);
-  const locked = status === "accepted" || status === "void";
+  const locked =
+    status === "accepted" ||
+    status === "void" ||
+    workspace.membershipRole === "tech";
   const preferred: QuoteSendChannel =
     customer?.deliveryPreference === "email" ? "email" : "sms";
   const quoteNotifyEntries = sentLog.filter(
@@ -472,11 +482,14 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
   function finishOfficeApproval(next: Quote) {
     upsertQuote(next);
     onPartsQuoteAccepted(next.id);
+    if (!workspace.orgId && isChangeOrder(next)) applyChangeOrderLocally(next);
     setApproveOpen(false);
     flash(
-      next.convertedJobId
-        ? "Quote approved — return visit unlocks when parts are ready"
-        : "Quote approved",
+      isChangeOrder(next)
+        ? "Change order approved"
+        : next.convertedJobId
+          ? "Quote approved — return visit unlocks when parts are ready"
+          : "Quote approved",
     );
   }
 
@@ -566,10 +579,43 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
       <section className="hero-band">
         <div>
           <p className="section-kicker">
-            <Link href="/quotes" className="text-link">
-              Quotes
-            </Link>
+            {isChangeOrder(current) && current.jobId ? (
+              <Link href={`/schedule/${current.jobId}`} className="text-link">
+                Job
+              </Link>
+            ) : (
+              <Link href="/quotes" className="text-link">
+                Quotes
+              </Link>
+            )}
           </p>
+          {isChangeOrder(current) ? (
+            <p className="page-summary">
+              Change order for{" "}
+              {schedule.jobs.find((job) => job.id === current.jobId)?.title?.trim() ||
+                schedule.jobs.find((job) => job.id === current.jobId)?.service ||
+                "job"}
+              {current.jobId ? (
+                <>
+                  {" · "}
+                  <Link href={`/schedule/${current.jobId}`} className="text-link">
+                    Back to job
+                  </Link>
+                </>
+              ) : null}
+              {current.parentQuoteId ? (
+                <>
+                  {" · "}
+                  <Link
+                    href={`/quotes/${current.parentQuoteId}`}
+                    className="text-link"
+                  >
+                    Original quote
+                  </Link>
+                </>
+              ) : null}
+            </p>
+          ) : null}
           <div className="quote-title-row">
             {locked ? (
               <h1 className="page-title customer-title">
@@ -588,7 +634,13 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
             </span>
           </div>
           <p className="page-summary">
-            {formatQuoteNumber(current.number)}
+            {formatQuoteLabel(
+              current,
+              current.parentQuoteId
+                ? (quoteState.quotes.find((item) => item.id === current.parentQuoteId)
+                    ?.number ?? null)
+                : null,
+            )}
             {customer ? (
               <>
                 {" · "}
@@ -619,7 +671,7 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
               {current.approvalNote ? ` · ${current.approvalNote}` : ""}
             </p>
           ) : null}
-          {status === "accepted" ? (
+          {status === "accepted" && !isChangeOrder(current) ? (
             linkedJob ? (
               <Link
                 href={`/schedule/${linkedJob.id}`}
@@ -648,7 +700,7 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
           ) : null}
         </div>
         <div className="hero-actions quote-hero-actions">
-          {!locked ? (
+          {!locked && !isChangeOrder(current) ? (
             <button
               type="button"
               className="btn btn-ghost"
@@ -746,7 +798,14 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
               Decline
             </button>
           ) : null}
-          {status === "accepted" ? (
+          {status === "accepted" && isChangeOrder(current) && current.jobId ? (
+            <Link
+              href={`/schedule/${current.jobId}`}
+              className="btn btn-primary"
+            >
+              Open job
+            </Link>
+          ) : status === "accepted" ? (
             current.convertedJobId ? (
               <Link
                 href={`/schedule/${current.convertedJobId}`}

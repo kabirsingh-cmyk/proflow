@@ -243,6 +243,8 @@ export type Job = {
   partsQuoteId: string | null;
   /** Tech diagnose notes captured with parts request. */
   diagnoseNotes: string;
+  /** Job activity, including approved change orders. */
+  activity?: { id: string; at: string; label: string }[];
   createdAt: string;
   updatedAt: string;
 };
@@ -521,6 +523,7 @@ export function emptyJob(partial?: Partial<Job>): Job {
     partsRequestId: null,
     partsQuoteId: null,
     diagnoseNotes: "",
+    activity: [],
     createdAt: now,
     updatedAt: now,
     ...partial,
@@ -2171,6 +2174,9 @@ function migrateJob(raw: Record<string, unknown>): Job | null {
       typeof raw.partsQuoteId === "string" ? raw.partsQuoteId : null,
     diagnoseNotes:
       typeof raw.diagnoseNotes === "string" ? raw.diagnoseNotes : "",
+    activity: Array.isArray(raw.activity)
+      ? (raw.activity as Job["activity"])
+      : [],
     createdAt: typeof raw.createdAt === "string" ? raw.createdAt : seedAt,
     updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : seedAt,
   };

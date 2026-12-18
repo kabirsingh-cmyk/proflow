@@ -33,6 +33,7 @@ import {
   type InvoiceLineItem,
 } from "@/lib/invoices";
 import type { PriceBookItem } from "@/lib/price-book";
+import { parseSignedMoneyInput } from "@/lib/quotes";
 import {
   getServerSettingsSnapshot,
   getSettingsSnapshot,
@@ -175,13 +176,26 @@ export function InvoiceForm({
       const next: Invoice = {
         ...draft,
         lineItems: draft.lineItems
-          .filter((line) => line.description.trim() || line.unitCents > 0)
-          .map((line) => ({
-            ...line,
-            id: line.id || createLineId(),
-            description: line.description.trim(),
-            quantity: line.quantity > 0 ? line.quantity : 1,
-          })),
+          .filter(
+            (line) =>
+              line.heading || line.description.trim() || line.unitCents !== 0,
+          )
+          .map((line) =>
+            line.heading
+              ? {
+                  ...line,
+                  id: line.id || createLineId(),
+                  description: line.description.trim(),
+                  quantity: 0,
+                  unitCents: 0,
+                }
+              : {
+                  ...line,
+                  id: line.id || createLineId(),
+                  description: line.description.trim(),
+                  quantity: line.quantity > 0 ? line.quantity : 1,
+                },
+          ),
         notes: draft.notes.trim(),
         memo: draft.memo.trim(),
         updatedAt: now,
@@ -322,7 +336,12 @@ export function InvoiceForm({
         </div>
 
         <div className="invoice-line-editor">
-          {draft.lineItems.map((line, index) => (
+          {draft.lineItems.map((line, index) =>
+            line.heading ? (
+              <p key={line.id} className="field-hint">
+                {line.description}
+              </p>
+            ) : (
             <div key={line.id} className="invoice-line-row">
               <label className="field invoice-line-desc">
                 <span className="field-label">
@@ -363,7 +382,7 @@ export function InvoiceForm({
                   value={moneyInputValue(line.unitCents)}
                   onChange={(event) =>
                     updateLine(line.id, {
-                      unitCents: parseMoneyInput(event.target.value),
+                      unitCents: parseSignedMoneyInput(event.target.value),
                     })
                   }
                 />
@@ -388,7 +407,8 @@ export function InvoiceForm({
                 </button>
               </div>
             </div>
-          ))}
+            )
+          )}
         </div>
 
         <div className="invoice-tax-totals">

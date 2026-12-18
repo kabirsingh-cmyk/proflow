@@ -35,6 +35,22 @@ describe("invoice reuse for a job", () => {
     assert.equal(found?.id, "inv-sent");
   });
 
+  it("ignores a change-order invoice so the job invoice stays the live one", () => {
+    const found = liveInvoiceForJob(
+      [
+        {
+          id: "inv-co",
+          jobId: "job-13",
+          status: "draft",
+          changeOrderId: "co-3",
+        },
+        sent,
+      ],
+      { id: "job-13", invoiceId: "inv-sent" },
+    );
+    assert.equal(found?.id, "inv-sent");
+  });
+
   it("ignores a void invoice so the job can be billed again", () => {
     const found = liveInvoiceForJob([voided], {
       id: "job-13",
