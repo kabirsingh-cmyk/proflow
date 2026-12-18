@@ -25,6 +25,8 @@ const PUBLIC_PREFIXES = [
   "/api/integrations/resend/inbound",
   // Stripe-called; checks Stripe-Signature (no user session).
   "/api/integrations/stripe/webhook",
+  // Service worker script; the browser must fetch it without a session.
+  "/visit-offline-sw.js",
 ];
 
 /**
