@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import {
-  parseAndRenderNotifyEmail,
-  renderServiceReportEmail,
-} from "@/lib/notify/email-fields";
+import { parseAndRenderNotifyEmail } from "@/lib/notify/email-fields";
+import { parseTrustedEmailRequest } from "@/lib/notify/email-notify-request";
+import { consumeEmailNotifyRateLimit } from "@/lib/notify/email-rate-limit";
+import { resolveTrustedEmail } from "@/lib/notify/email-trusted";
 import { mockNotifyProvider } from "@/lib/notify/providers/mock";
 import type {
   NotifyChannel,
@@ -20,27 +20,25 @@ import { isResendKeyPresent } from "@/lib/resend/env";
 import { sendResendEmail } from "@/lib/resend/send";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import {
-  customerFromRows,
-  jobFromRow,
-  settingsFromJson,
-} from "@/lib/workspace/mappers";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 type EmailBody = {
   kind?: unknown;
   channel?: unknown;
   to?: unknown;
-  /** Rejected — templates are rendered server-side from `fields`. */
   subject?: unknown;
-  /** Rejected — templates are rendered server-side from `fields`. */
   body?: unknown;
   fields?: unknown;
   entityId?: unknown;
   customerId?: unknown;
   dedupeKey?: unknown;
   meta?: unknown;
-  /** Shop / company display name for Resend From branding. */
   fromDisplayName?: unknown;
+  variant?: unknown;
+  periodStart?: unknown;
+  periodEnd?: unknown;
+  customSubject?: unknown;
+  customBody?: unknown;
 };
 
 const KINDS = new Set<NotifyEventKind>([
@@ -64,7 +62,6 @@ const KINDS = new Set<NotifyEventKind>([
  */
 const KIND_TIER: Record<NotifyEventKind, "member" | "office"> = {
   en_route: "member",
-  // Field close-out — crew can email the customer report after complete.
   service_report: "member",
   visit_reminder: "office",
   invoice_due: "office",
@@ -74,12 +71,16 @@ const KIND_TIER: Record<NotifyEventKind, "member" | "office"> = {
   invoice_followup: "office",
   quote_followup: "office",
   quote_sent: "office",
-  // Internal tech email, but sent only from Backoffice confirm (office+).
   timesheet_nudge: "office",
 };
 
 type AuthResult =
-  | { ok: true; roles: MembershipRole[] }
+  | {
+      ok: true;
+      roles: MembershipRole[];
+      userId: string | null;
+      sb: SupabaseClient | null;
+    }
   | { ok: false; status: number; reason: string; error: string };
 
 /**
@@ -97,7 +98,7 @@ async function authorizeSender(): Promise<AuthResult> {
         error: "Email sending requires Supabase auth when Resend is configured",
       };
     }
-    return { ok: true, roles: ["owner"] };
+    return { ok: true, roles: ["owner"], userId: null, sb: null };
   }
 
   const sb = await createClient();
@@ -127,7 +128,7 @@ async function authorizeSender(): Promise<AuthResult> {
       error: "No workspace membership for this user",
     };
   }
-  return { ok: true, roles };
+  return { ok: true, roles, userId: user.id, sb };
 }
 
 function asString(value: unknown): string {
@@ -135,114 +136,13 @@ function asString(value: unknown): string {
 }
 
 function looksLikeEmail(to: string): boolean {
-  // Practical gate — Resend will still validate delivery.
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) && to.length <= 320;
 }
 
-type Row = Record<string, unknown>;
-
-/**
- * service_report must not trust the browser: load job + customer + shop from
- * the caller's Supabase session (RLS) and ignore request to / notes / link.
- */
-async function resolveTrustedServiceReport(input: {
-  entityId: string;
-  origin: string;
-  dedupeKey?: string;
-  meta?: Record<string, unknown>;
-}): Promise<NotifyMessage | { error: string }> {
-  const entityId = input.entityId.trim();
-  if (!entityId) return { error: "Missing job id for service report" };
-
-  const sb = await createClient();
-  const { data: jobRow, error: jobError } = await sb
-    .from("jobs")
-    .select("*")
-    .eq("id", entityId)
-    .maybeSingle();
-  if (jobError) return { error: jobError.message };
-  if (!jobRow) return { error: "Job not found" };
-
-  const job = jobFromRow(jobRow as Row);
-  if (job.kind !== "job") {
-    return { error: "Assessments and stops don't get a service report" };
-  }
-  const reportNotes = (job.customerReportNotes || "").trim();
-  if (!reportNotes) {
-    return { error: "Add customer notes before sending the service report" };
-  }
-
-  const orgId = String((jobRow as Row).organization_id);
-  const { data: orgRow } = await sb
-    .from("organizations")
-    .select("name,settings")
-    .eq("id", orgId)
-    .maybeSingle();
-  const settings = settingsFromJson((orgRow as Row | null)?.settings);
-  const shop =
-    settings.businessName?.trim() ||
-    String((orgRow as Row | null)?.name ?? "").trim() ||
-    "your service team";
-
-  let customerFirstName: string | undefined;
-  let customerId: string | null = job.customerId || null;
-  let to = "";
-  if (job.customerId) {
-    const { data: customerRow } = await sb
-      .from("customers")
-      .select("*")
-      .eq("id", job.customerId)
-      .eq("organization_id", orgId)
-      .maybeSingle();
-    if (customerRow) {
-      const customer = customerFromRows(customerRow as Row, [], []);
-      to = customer.email.trim();
-      customerFirstName = customer.firstName?.trim() || undefined;
-      customerId = customer.id;
-    }
-  }
-  if (!to || !looksLikeEmail(to)) {
-    return { error: "Add an email on the customer before sending" };
-  }
-
-  const afterPhotoCount = (job.afterPhotos || []).length;
-  const portalUrl = `${input.origin.replace(/\/$/, "")}/login?next=${encodeURIComponent(`/portal/jobs/${encodeURIComponent(job.id)}`)}`;
-  const fields = {
-    customerFirstName,
-    businessName: shop,
-    service: (job.service || job.title || "your visit").trim(),
-    reportNotes,
-    date: job.date?.trim() || undefined,
-    afterPhotoCount,
-    portalUrl,
-  };
-  const rendered = renderServiceReportEmail(fields);
-  return {
-    kind: "service_report",
-    channel: "email",
-    to,
-    subject: rendered.subject,
-    body: rendered.body,
-    entityId: job.id,
-    customerId,
-    dedupeKey:
-      input.dedupeKey?.trim() ||
-      `service_report:${job.id}:${Date.now().toString(36)}`,
-    fields,
-    meta: {
-      ...(input.meta || {}),
-      businessName: shop,
-      shopDisplayName: shop,
-      afterPhotoCount,
-    },
-  };
-}
-
-async function parseMessage(
+/** Local demo only — no database to load. Live sends never use this path. */
+async function parseDemoMessage(
   body: EmailBody,
-  origin: string,
 ): Promise<NotifyMessage | { error: string }> {
-  // Free-form abuse: office must not supply arbitrary subject/body copy.
   if (body.subject !== undefined || body.body !== undefined) {
     return {
       error:
@@ -257,20 +157,6 @@ async function parseMessage(
   const channel = (asString(body.channel) || "email") as NotifyChannel;
   if (channel !== "email") {
     return { error: "This endpoint only sends email" };
-  }
-
-  // Prefer POST /api/jobs/[id]/service-report/send. If this kind still hits
-  // the bus with Supabase up, rebuild from the DB and ignore client to/fields.
-  if (kind === "service_report" && isSupabaseConfigured()) {
-    return resolveTrustedServiceReport({
-      entityId: asString(body.entityId),
-      origin,
-      dedupeKey: asString(body.dedupeKey) || undefined,
-      meta:
-        body.meta && typeof body.meta === "object"
-          ? (body.meta as Record<string, unknown>)
-          : undefined,
-    });
   }
 
   const to = asString(body.to).trim();
@@ -304,17 +190,30 @@ async function parseMessage(
       body.fields && typeof body.fields === "object"
         ? (body.fields as NotifyMessage["fields"])
         : undefined,
-    meta:
-      body.meta && typeof body.meta === "object"
-        ? (body.meta as Record<string, unknown>)
-        : undefined,
   };
+}
+
+async function rolesForOrg(
+  sb: SupabaseClient,
+  userId: string,
+  organizationId: string,
+): Promise<MembershipRole[]> {
+  const { data } = await sb
+    .from("organization_members")
+    .select("role")
+    .eq("user_id", userId)
+    .eq("organization_id", organizationId);
+  return (data ?? [])
+    .map((row) => parseMembershipRole(row.role))
+    .filter((role): role is MembershipRole => role !== null);
 }
 
 /**
  * Server email send for the notify bus + portal/team invite buttons.
  * Requires a signed-in org member; customer/invite kinds require office+.
- * Subject/body are rendered from allowlisted `fields` only (no free-form).
+ * With Supabase, recipient and template fields are loaded from the named row.
+ * Client `to` and template fields are rejected. Follow-up emails may still
+ * carry office-edited customSubject/customBody.
  * - Resend key present → live Resend (clear error if from missing / API fails)
  * - No key → mock/console (local/demo); never pretends Resend succeeded
  */
@@ -345,27 +244,70 @@ export async function POST(request: Request) {
   }
 
   const origin = new URL(request.url).origin;
-  const parsed = await parseMessage(body, origin);
-  if ("error" in parsed) {
-    return NextResponse.json(
-      {
-        ok: false,
-        provider: "resend",
-        reason: "invalid_template",
-        error: parsed.error,
-      },
-      { status: 400 },
-    );
-  }
+  let parsed: NotifyMessage;
+  let organizationId: string | null = null;
+  let shopDisplayName: string | null = null;
+  let orgRoles = auth.roles;
 
-  // Trusted service_report stamps shop From from the org row, not the browser.
-  if (parsed.kind === "service_report" && parsed.meta?.shopDisplayName) {
-    body.fromDisplayName = parsed.meta.shopDisplayName;
+  if (auth.sb && auth.userId) {
+    const trusted = parseTrustedEmailRequest(body);
+    if ("error" in trusted) {
+      return NextResponse.json(
+        {
+          ok: false,
+          provider: "resend",
+          reason: "invalid_template",
+          error: trusted.error,
+        },
+        { status: 400 },
+      );
+    }
+    const resolved = await resolveTrustedEmail(auth.sb, trusted, origin);
+    if ("error" in resolved) {
+      return NextResponse.json(
+        {
+          ok: false,
+          provider: "resend",
+          reason: "invalid_template",
+          error: resolved.error,
+        },
+        { status: resolved.status ?? 400 },
+      );
+    }
+    parsed = resolved.message;
+    organizationId = resolved.organizationId;
+    shopDisplayName = resolved.shopDisplayName;
+    orgRoles = await rolesForOrg(auth.sb, auth.userId, organizationId);
+    if (orgRoles.length === 0) {
+      return NextResponse.json(
+        {
+          ok: false,
+          provider: "resend",
+          reason: "forbidden",
+          error: "No workspace membership for this record",
+        },
+        { status: 403 },
+      );
+    }
+  } else {
+    const demo = await parseDemoMessage(body);
+    if ("error" in demo) {
+      return NextResponse.json(
+        {
+          ok: false,
+          provider: "resend",
+          reason: "invalid_template",
+          error: demo.error,
+        },
+        { status: 400 },
+      );
+    }
+    parsed = demo;
   }
 
   if (
     KIND_TIER[parsed.kind] === "office" &&
-    !auth.roles.some((role) => isOfficeOrAbove(role))
+    !orgRoles.some((role) => isOfficeOrAbove(role))
   ) {
     return NextResponse.json(
       {
@@ -378,6 +320,24 @@ export async function POST(request: Request) {
     );
   }
 
+  if (organizationId) {
+    const limited = consumeEmailNotifyRateLimit(organizationId);
+    if (!limited.ok) {
+      return NextResponse.json(
+        {
+          ok: false,
+          provider: "resend",
+          reason: "rate_limited",
+          error: "Email limit reached for this shop — try again later",
+        },
+        {
+          status: 429,
+          headers: { "Retry-After": String(limited.retryAfterSec) },
+        },
+      );
+    }
+  }
+
   if (!isResendKeyPresent()) {
     const mockResult = await mockNotifyProvider.send(parsed);
     return NextResponse.json({
@@ -388,23 +348,17 @@ export async function POST(request: Request) {
   }
 
   const fromDisplayName =
-    typeof body.fromDisplayName === "string" && body.fromDisplayName.trim()
-      ? body.fromDisplayName.trim()
-      : typeof parsed.meta?.shopDisplayName === "string" &&
-          parsed.meta.shopDisplayName.trim()
-        ? parsed.meta.shopDisplayName.trim()
-        : typeof parsed.meta?.businessName === "string" &&
-            parsed.meta.businessName.trim()
-          ? parsed.meta.businessName.trim()
-          : typeof parsed.meta?.orgName === "string" &&
-              parsed.meta.orgName.trim()
-            ? parsed.meta.orgName.trim()
-            : null;
+    shopDisplayName ||
+    (typeof parsed.meta?.shopDisplayName === "string" &&
+    parsed.meta.shopDisplayName.trim()
+      ? parsed.meta.shopDisplayName.trim()
+      : null);
 
   const replyTo = await replyToForNotify({
     kind: parsed.kind,
     entityId: parsed.entityId,
     customerId: parsed.customerId,
+    organizationId,
   });
 
   const result = await sendResendEmail({

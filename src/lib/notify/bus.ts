@@ -25,8 +25,8 @@ export type EmitNotifyInput = {
   subject: string;
   body: string;
   /**
-   * Allowlisted template slots for live email via `/api/notify/email`.
-   * Required for channel=email (server rejects free-form subject/body).
+   * Template slots for the local notify log. Live email loads the record
+   * named by entityId and ignores client recipient and field copy.
    */
   fields?: Record<string, unknown>;
   entityId: string;

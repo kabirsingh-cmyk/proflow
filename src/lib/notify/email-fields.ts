@@ -1,5 +1,6 @@
 /**
- * Allowlisted structured fields for POST /api/notify/email.
+ * Allowlisted structured fields for email templates.
+ * Live POST /api/notify/email builds these from the loaded record.
  * Free-form subject/body are rejected — the server renders fixed templates.
  */
 
