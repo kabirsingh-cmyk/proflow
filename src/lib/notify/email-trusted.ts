@@ -39,6 +39,7 @@ import {
   customerContactAllowsEmail,
   type TrustedEmailRequest,
 } from "@/lib/notify/email-notify-request";
+import { intuitEmailPayUrl } from "@/lib/notify/email-pay-url";
 import type { NotifyMessage } from "@/lib/notify/types";
 
 type Row = Record<string, unknown>;
@@ -351,12 +352,12 @@ async function resolveInvoiceEmail(
 
   let fields: Record<string, unknown>;
   if (request.kind === "invoice_sent") {
-    const payUrl = invoice.qboInvoiceLink?.trim();
+    const payUrl = intuitEmailPayUrl(invoice.qboInvoiceLink);
     fields = {
       ...base,
       memo: invoice.memo?.trim() || undefined,
       portalUrl: portalLoginUrl(origin),
-      ...(payUrl && /^https:\/\//i.test(payUrl) ? { payUrl } : {}),
+      ...(payUrl ? { payUrl } : {}),
     };
   } else if (request.kind === "invoice_followup") {
     if (invoice.dueDate >= today) {

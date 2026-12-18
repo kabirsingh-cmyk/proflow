@@ -4,11 +4,6 @@ import {
   customerContactAllowsEmail,
   parseTrustedEmailRequest,
 } from "./email-notify-request.ts";
-import {
-  consumeEmailNotifyRateLimit,
-  EMAIL_NOTIFY_RATE_LIMIT,
-  resetEmailNotifyRateLimit,
-} from "./email-rate-limit.ts";
 
 describe("email notify request", () => {
   it("accepts a kind and entity id", () => {
@@ -120,23 +115,5 @@ describe("customer email preference", () => {
     assert.equal(customerContactAllowsEmail(null), true);
     assert.equal(customerContactAllowsEmail("text"), true);
     assert.equal(customerContactAllowsEmail("calls"), true);
-  });
-});
-
-describe("email notify rate limit", () => {
-  it("allows 60 sends an hour and then refuses", () => {
-    resetEmailNotifyRateLimit();
-    const now = Date.parse("2026-12-18T20:00:00.000Z");
-    for (let i = 0; i < EMAIL_NOTIFY_RATE_LIMIT; i += 1) {
-      assert.equal(consumeEmailNotifyRateLimit("org-a", now + i).ok, true);
-    }
-    const blocked = consumeEmailNotifyRateLimit("org-a", now + 100);
-    assert.equal(blocked.ok, false);
-    assert.equal(consumeEmailNotifyRateLimit("org-b", now + 100).ok, true);
-    const later = consumeEmailNotifyRateLimit(
-      "org-a",
-      now + 60 * 60 * 1000 + 200,
-    );
-    assert.equal(later.ok, true);
   });
 });

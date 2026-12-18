@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { parseAndRenderNotifyEmail } from "@/lib/notify/email-fields";
+import {
+  holdEmailSend,
+  releaseEmailSendHold,
+  type EmailSendHold,
+} from "@/lib/notify/email-guard";
 import { parseTrustedEmailRequest } from "@/lib/notify/email-notify-request";
-import { consumeEmailNotifyRateLimit } from "@/lib/notify/email-rate-limit";
 import { resolveTrustedEmail } from "@/lib/notify/email-trusted";
 import { mockNotifyProvider } from "@/lib/notify/providers/mock";
 import type {
@@ -213,7 +217,9 @@ async function rolesForOrg(
  * Requires a signed-in org member; customer/invite kinds require office+.
  * With Supabase, recipient and template fields are loaded from the named row.
  * Client `to` and template fields are rejected. Follow-up emails may still
- * carry office-edited customSubject/customBody.
+ * carry office-edited customSubject/customBody. A database claim records one
+ * send per shop, kind, entity, and America/Los_Angeles day, and the hourly
+ * cap is counted in Postgres.
  * - Resend key present → live Resend (clear error if from missing / API fails)
  * - No key → mock/console (local/demo); never pretends Resend succeeded
  */
@@ -320,31 +326,67 @@ export async function POST(request: Request) {
     );
   }
 
-  if (organizationId) {
-    const limited = consumeEmailNotifyRateLimit(organizationId);
-    if (!limited.ok) {
+  let hold: EmailSendHold | null = null;
+  if (auth.sb && organizationId) {
+    const held = await holdEmailSend(auth.sb, {
+      orgId: organizationId,
+      kind: parsed.kind,
+      entityId: parsed.entityId,
+    });
+    if (!held.ok) {
+      if (held.reason === "already_sent") {
+        return NextResponse.json({
+          ok: false,
+          skipped: true,
+          provider: "resend",
+          reason: "already_sent",
+          error: held.error,
+        });
+      }
+      if (held.reason === "rate_limited") {
+        return NextResponse.json(
+          {
+            ok: false,
+            provider: "resend",
+            reason: "rate_limited",
+            error: held.error,
+          },
+          {
+            status: 429,
+            headers: { "Retry-After": String(held.retryAfterSec ?? 60) },
+          },
+        );
+      }
       return NextResponse.json(
         {
           ok: false,
           provider: "resend",
-          reason: "rate_limited",
-          error: "Email limit reached for this shop — try again later",
+          reason: "guard_error",
+          error: held.error,
         },
-        {
-          status: 429,
-          headers: { "Retry-After": String(limited.retryAfterSec) },
-        },
+        { status: 500 },
       );
     }
+    hold = held.hold;
   }
 
   if (!isResendKeyPresent()) {
-    const mockResult = await mockNotifyProvider.send(parsed);
-    return NextResponse.json({
-      ...mockResult,
-      demo: true,
-      message: "Resend not configured — logged via mock provider",
-    });
+    try {
+      const mockResult = await mockNotifyProvider.send(parsed);
+      if (!mockResult.ok && hold && auth.sb) {
+        await releaseEmailSendHold(auth.sb, hold);
+      }
+      return NextResponse.json({
+        ...mockResult,
+        demo: true,
+        message: "Resend not configured — logged via mock provider",
+      });
+    } catch (err) {
+      if (hold && auth.sb) {
+        await releaseEmailSendHold(auth.sb, hold);
+      }
+      throw err;
+    }
   }
 
   const fromDisplayName =
@@ -354,26 +396,37 @@ export async function POST(request: Request) {
       ? parsed.meta.shopDisplayName.trim()
       : null);
 
-  const replyTo = await replyToForNotify({
-    kind: parsed.kind,
-    entityId: parsed.entityId,
-    customerId: parsed.customerId,
-    organizationId,
-  });
+  let result: Awaited<ReturnType<typeof sendResendEmail>>;
+  try {
+    const replyTo = await replyToForNotify({
+      kind: parsed.kind,
+      entityId: parsed.entityId,
+      customerId: parsed.customerId,
+      organizationId,
+    });
 
-  const result = await sendResendEmail({
-    to: parsed.to,
-    subject: parsed.subject,
-    text: parsed.body,
-    fromDisplayName,
-    replyTo: replyTo ?? undefined,
-    tags: [
-      { name: "kind", value: parsed.kind },
-      { name: "channel", value: "email" },
-    ],
-  });
+    result = await sendResendEmail({
+      to: parsed.to,
+      subject: parsed.subject,
+      text: parsed.body,
+      fromDisplayName,
+      replyTo: replyTo ?? undefined,
+      tags: [
+        { name: "kind", value: parsed.kind },
+        { name: "channel", value: "email" },
+      ],
+    });
+  } catch (err) {
+    if (hold && auth.sb) {
+      await releaseEmailSendHold(auth.sb, hold);
+    }
+    throw err;
+  }
 
   if (!result.ok) {
+    if (hold && auth.sb) {
+      await releaseEmailSendHold(auth.sb, hold);
+    }
     const status =
       result.reason === "missing_from_email" ||
       result.reason === "provider_not_configured"
