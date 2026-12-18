@@ -461,6 +461,11 @@ export function movePipelineCard(input: {
         status: "draft",
         acceptedAt: null,
         declinedAt: null,
+        approvedVia: null,
+        approvedByUserId: null,
+        approvedMethod: null,
+        approvedByName: null,
+        approvalNote: null,
       },
       "Moved back to draft on sales board",
     );

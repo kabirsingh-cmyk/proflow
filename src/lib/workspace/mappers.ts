@@ -7,7 +7,11 @@ import {
 } from "@/lib/service-agreements-core";
 import type { Invoice } from "@/lib/invoices";
 import { parseInvoicePaymentMethod, type InvoicePayment } from "@/lib/payments";
-import type { Quote } from "@/lib/quotes";
+import {
+  parseQuoteApprovalMethod,
+  parseQuoteApprovedVia,
+} from "@/lib/quote-approval";
+import { parseQuoteTier, type Quote } from "@/lib/quotes";
 import { ensureJobVisits, type Job } from "@/lib/schedule";
 import {
   normalizeFollowUpAutomations,
@@ -612,6 +616,7 @@ export function quoteFromRow(row: Row): Quote {
             typeof service?.priceBookItemId === "string"
               ? service.priceBookItemId
               : null,
+          tier: parseQuoteTier(service?.tier),
         }))
       : [],
     customerMessage: str(row.customer_message),
@@ -626,6 +631,16 @@ export function quoteFromRow(row: Row): Quote {
     sentAt: iso(row.sent_at),
     acceptedAt: iso(row.accepted_at),
     declinedAt: iso(row.declined_at),
+    approvedVia: parseQuoteApprovedVia(row.approved_via),
+    approvedByUserId:
+      typeof row.approved_by_user_id === "string"
+        ? row.approved_by_user_id
+        : null,
+    approvedMethod: parseQuoteApprovalMethod(row.approved_method),
+    approvedByName:
+      typeof row.approved_by_name === "string" ? row.approved_by_name : null,
+    approvalNote:
+      typeof row.approval_note === "string" ? row.approval_note : null,
     activity: Array.isArray(row.activity) ? (row.activity as Quote["activity"]) : [],
     customFieldValues: migrateCustomFieldValues(row.custom_field_values),
     createdAt: str(row.created_at, new Date().toISOString()),
@@ -654,6 +669,11 @@ export function quoteToRow(quote: Quote, organizationId: string): Row {
     sent_at: quote.sentAt,
     accepted_at: quote.acceptedAt,
     declined_at: quote.declinedAt,
+    approved_via: quote.approvedVia,
+    approved_by_user_id: quote.approvedByUserId,
+    approved_method: quote.approvedMethod,
+    approved_by_name: quote.approvedByName,
+    approval_note: quote.approvalNote,
     activity: quote.activity,
     custom_field_values: quote.customFieldValues ?? {},
     created_at: quote.createdAt,

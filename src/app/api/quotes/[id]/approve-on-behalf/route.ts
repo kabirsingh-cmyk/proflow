@@ -1,0 +1,232 @@
+import { NextResponse } from "next/server";
+import { personName, type Customer } from "@/lib/customers";
+import { parseMembershipRole } from "@/lib/permissions";
+import { applyOfficeQuoteApproval } from "@/lib/quote-approval";
+import { parseQuoteTier, type Quote } from "@/lib/quotes";
+import { createClient } from "@/lib/supabase/server";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { customerFromRows, quoteFromRow, quoteToRow } from "@/lib/workspace/mappers";
+
+type Row = Record<string, unknown>;
+
+export type QuoteApproveOnBehalfResponse = {
+  ok: boolean;
+  message: string;
+  reason?: string;
+  quote: Quote | null;
+};
+
+function reply(status: number, body: QuoteApproveOnBehalfResponse) {
+  return NextResponse.json(body, { status });
+}
+
+function isOfficeRole(role: ReturnType<typeof parseMembershipRole>): boolean {
+  return role === "owner" || role === "admin" || role === "office";
+}
+
+/**
+ * Record a customer approval the office took by phone, in person, email, or
+ * otherwise. Office+ only. The quote is loaded by id under the caller's org.
+ */
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  if (!isSupabaseConfigured()) {
+    return reply(503, {
+      ok: false,
+      reason: "supabase_not_configured",
+      message: "Sign in to a workspace to approve quotes",
+      quote: null,
+    });
+  }
+
+  const { id } = await context.params;
+  const sb = await createClient();
+  const { data: userData } = await sb.auth.getUser();
+  const user = userData?.user;
+  if (!user) {
+    return reply(401, {
+      ok: false,
+      reason: "not_signed_in",
+      message: "Sign in to approve quotes",
+      quote: null,
+    });
+  }
+
+  // RLS limits this to quotes in the user's own orgs. Another org → not found.
+  const { data: quoteRow, error: quoteError } = await sb
+    .from("quotes")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+  if (quoteError) {
+    return reply(500, {
+      ok: false,
+      reason: "db_error",
+      message: quoteError.message,
+      quote: null,
+    });
+  }
+  if (!quoteRow) {
+    return reply(404, {
+      ok: false,
+      reason: "not_found",
+      message: "Quote not found",
+      quote: null,
+    });
+  }
+
+  const orgId = String((quoteRow as Row).organization_id);
+  const { data: memberRows, error: memberError } = await sb
+    .from("organization_members")
+    .select("role")
+    .eq("user_id", user.id)
+    .eq("organization_id", orgId);
+  if (memberError) {
+    return reply(500, {
+      ok: false,
+      reason: "db_error",
+      message: memberError.message,
+      quote: null,
+    });
+  }
+  const roles = (memberRows ?? [])
+    .map((row) => parseMembershipRole((row as Row).role))
+    .filter((role): role is NonNullable<typeof role> => role !== null);
+  if (roles.length === 0) {
+    return reply(404, {
+      ok: false,
+      reason: "not_found",
+      message: "Quote not found",
+      quote: null,
+    });
+  }
+  if (!roles.some((role) => isOfficeRole(role))) {
+    return reply(403, {
+      ok: false,
+      reason: "forbidden",
+      message: "Only owners, admins, or office can approve a quote for a customer",
+      quote: null,
+    });
+  }
+
+  let body: Record<string, unknown> = {};
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return reply(400, {
+      ok: false,
+      reason: "invalid_json",
+      message: "Invalid JSON",
+      quote: null,
+    });
+  }
+
+  const quote = quoteFromRow(quoteRow as Row);
+  const selectedOptionalIds = Array.isArray(body.selectedOptionalIds)
+    ? body.selectedOptionalIds.filter((id): id is string => typeof id === "string")
+    : [];
+  const agreedTotalCents =
+    typeof body.agreedTotalCents === "number" ? body.agreedTotalCents : Number.NaN;
+
+  const [{ data: teamRow }, { data: customerRow }] = await Promise.all([
+    sb
+      .from("team_members")
+      .select("full_name")
+      .eq("organization_id", orgId)
+      .eq("auth_user_id", user.id)
+      .maybeSingle(),
+    quote.customerId
+      ? sb
+          .from("customers")
+          .select("*")
+          .eq("id", quote.customerId)
+          .eq("organization_id", orgId)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+
+  const recorderName =
+    (typeof (teamRow as Row | null)?.full_name === "string" &&
+      String((teamRow as Row).full_name).trim()) ||
+    (typeof user.user_metadata?.full_name === "string" &&
+      user.user_metadata.full_name.trim()) ||
+    user.email ||
+    "Office";
+
+  let fallbackName = "";
+  if (customerRow) {
+    const customer = customerFromRows(customerRow as Row, [], []) as Customer;
+    fallbackName = personName(customer) || customer.companyName.trim();
+  }
+
+  const approvedByName =
+    typeof body.approvedByName === "string" && body.approvedByName.trim()
+      ? body.approvedByName.trim()
+      : fallbackName;
+
+  const result = applyOfficeQuoteApproval(quote, {
+    method: typeof body.method === "string" ? body.method : "",
+    approvedByName,
+    note: typeof body.note === "string" ? body.note : null,
+    selectedTier: parseQuoteTier(body.selectedTier),
+    selectedOptionalIds,
+    agreedTotalCents,
+    approvedByUserId: user.id,
+    recorderName,
+  });
+  if (!result.ok) {
+    return reply(result.status, {
+      ok: false,
+      reason: result.reason,
+      message: result.message,
+      quote: null,
+    });
+  }
+
+  const row = quoteToRow(result.quote, orgId);
+  const { data: updated, error: updateError } = await sb
+    .from("quotes")
+    .update({
+      status: row.status,
+      services: row.services,
+      accepted_at: row.accepted_at,
+      declined_at: row.declined_at,
+      approved_via: row.approved_via,
+      approved_by_user_id: row.approved_by_user_id,
+      approved_method: row.approved_method,
+      approved_by_name: row.approved_by_name,
+      approval_note: row.approval_note,
+      activity: row.activity,
+      updated_at: row.updated_at,
+    })
+    .eq("id", quote.id)
+    .eq("organization_id", orgId)
+    .in("status", ["draft", "sent", "expired"])
+    .select("*")
+    .maybeSingle();
+
+  if (updateError) {
+    return reply(500, {
+      ok: false,
+      reason: "db_error",
+      message: updateError.message,
+      quote: null,
+    });
+  }
+  if (!updated) {
+    return reply(409, {
+      ok: false,
+      reason: "already_closed",
+      message: "This quote is already accepted",
+      quote: null,
+    });
+  }
+
+  return reply(200, {
+    ok: true,
+    message: "Quote approved",
+    quote: quoteFromRow(updated as Row),
+  });
+}

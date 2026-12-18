@@ -13,8 +13,7 @@ import {
   type PaymentMethod,
 } from "@/lib/invoices";
 import {
-  applyOptionalSelections,
-  applyTierSelection,
+  applyApprovalSelections,
   effectiveStatus as quoteEffectiveStatus,
   getQuotesSnapshot,
   markQuoteAccepted,
@@ -266,18 +265,15 @@ export async function portalRespondToQuote(
     selectedTier?: QuoteTier;
   },
 ): Promise<Quote> {
-  let working = quote;
-  if (accept && opts?.selectedTier && quoteHasTiers(quote)) {
-    working = applyTierSelection(quote, opts.selectedTier);
-  }
-  const selected =
-    opts?.selectedOptionalIds ??
-    new Set(
-      working.services.filter((s) => s.optional).map((s) => s.id),
-    );
   const withSelections = accept
-    ? applyOptionalSelections(working, selected)
-    : working;
+    ? applyApprovalSelections(quote, {
+        selectedTier:
+          opts?.selectedTier && quoteHasTiers(quote)
+            ? opts.selectedTier
+            : undefined,
+        selectedOptionalIds: opts?.selectedOptionalIds,
+      })
+    : quote;
 
   const workspace = getWorkspaceState();
   if (
@@ -298,7 +294,7 @@ export async function portalRespondToQuote(
       });
       if (!error) {
         const next = accept
-          ? markQuoteAccepted(withSelections)
+          ? markQuoteAccepted(withSelections, { approvedVia: "customer_portal" })
           : markQuoteDeclined(quote);
         upsertQuote(next);
         return next;
@@ -309,7 +305,7 @@ export async function portalRespondToQuote(
   }
 
   const next = accept
-    ? markQuoteAccepted(withSelections)
+    ? markQuoteAccepted(withSelections, { approvedVia: "customer_portal" })
     : markQuoteDeclined(quote);
   upsertQuote(next);
   return next;

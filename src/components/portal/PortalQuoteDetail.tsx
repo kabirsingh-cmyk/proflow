@@ -170,6 +170,12 @@ export function PortalQuoteDetail() {
           </div>
         </dl>
 
+        {status === "accepted" && currentQuote.acceptedAt ? (
+          <p className="portal-approved-on">
+            Approved on {formatQuoteDate(currentQuote.acceptedAt.slice(0, 10))}
+          </p>
+        ) : null}
+
         {currentQuote.depositCents > 0 ? (
           <div className="portal-deposit-callout">
             <strong>Deposit {formatMoney(currentQuote.depositCents)}</strong>
