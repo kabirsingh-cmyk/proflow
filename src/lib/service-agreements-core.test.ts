@@ -5,6 +5,7 @@ import {
   agreementPastEndDate,
   isOverageVisit,
   migrateServiceAgreements,
+  laterOverageVisitToFlag,
   visitDateInAgreementTerm,
   visitIsEarlierThan,
   visitsUsedLabel,
@@ -15,6 +16,40 @@ describe("service agreement helpers", () => {
     assert.equal(isOverageVisit(12, 12), false);
     assert.equal(isOverageVisit(13, 12), true);
     assert.equal(visitsUsedLabel(7, 12), "7 of 12");
+  });
+
+  it("flags the later visit when the earlier date is completed second", () => {
+    const allowance = 1;
+    const dec5 = {
+      id: "job-dec-5",
+      date: "2026-12-05",
+      status: "scheduled",
+      hasInvoice: false,
+    };
+    const dec12 = {
+      id: "job-dec-12",
+      date: "2026-12-12",
+      status: "scheduled",
+      hasInvoice: false,
+    };
+    const visits = [dec5, dec12];
+
+    dec12.status = "done";
+    const earlierWhenLaterDone = visits.filter(
+      (visit) => visit.status === "done" && visitIsEarlierThan(visit, dec12),
+    ).length;
+    assert.equal(isOverageVisit(earlierWhenLaterDone + 1, allowance), false);
+    assert.equal(laterOverageVisitToFlag(visits, dec12, allowance), null);
+
+    dec5.status = "done";
+    const earlierWhenEarlierDone = visits.filter(
+      (visit) => visit.status === "done" && visitIsEarlierThan(visit, dec5),
+    ).length;
+    assert.equal(isOverageVisit(earlierWhenEarlierDone + 1, allowance), false);
+    assert.equal(laterOverageVisitToFlag(visits, dec5, allowance)?.id, "job-dec-12");
+
+    dec12.hasInvoice = true;
+    assert.equal(laterOverageVisitToFlag(visits, dec5, allowance), null);
   });
 
   it("treats only earlier visits as already used", () => {
