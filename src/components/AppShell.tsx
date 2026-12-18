@@ -71,6 +71,7 @@ type NavGroup = {
 /** List screens that already show a create button in the page header. */
 function pageHasCreateButton(pathname: string): boolean {
   return (
+    pathname === "/" ||
     pathname === "/schedule" ||
     pathname === "/schedule/new" ||
     pathname === "/jobs" ||
@@ -118,8 +119,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     getServerBackofficeProposals,
   );
   const dispatchActive =
-    pathname.startsWith("/schedule") && searchParams.get("view") === "dispatch";
-  const isHome = pathname === "/";
+    (pathname === "/" || pathname.startsWith("/schedule")) &&
+    searchParams.get("view") === "dispatch";
+  const isHome = pathname === "/" || pathname === "/schedule";
   const isAuthRoute =
     pathname.startsWith("/login") ||
     pathname.startsWith("/signup") ||
@@ -271,15 +273,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       href: "/",
       label: "Home",
       capability: "nav.home",
-      match: (path) => path === "/",
-    },
-    {
-      kind: "link",
-      href: "/schedule",
-      label: "Schedule",
-      capability: "nav.schedule",
-      // Schedule owns Month/Week/Day + Dispatch board; no separate rail item.
-      match: (path) => path.startsWith("/schedule"),
+      // Combined Home + Schedule: day view, week/month, and dispatch board.
+      match: (path) => path === "/" || path.startsWith("/schedule"),
     },
     {
       kind: "link",
@@ -453,7 +448,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         ? "Customers"
         : pathname.startsWith("/team")
           ? "Team"
-          : pathname.startsWith("/schedule")
+          : pathname.startsWith("/schedule/")
             ? "Schedule"
             : pathname.startsWith("/jobs")
               ? "Jobs"

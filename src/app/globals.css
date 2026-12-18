@@ -11107,6 +11107,7 @@ a.auth-link-btn {
   font-size: var(--fs-base);
   font-weight: 500;
   letter-spacing: 0;
+  white-space: nowrap;
 }
 
 .summary-link-card {
@@ -14661,6 +14662,22 @@ summary:focus-visible,
 
 .schedule-page-header {
   gap: 0.65rem;
+  align-items: center;
+  flex-wrap: wrap;
+  max-height: none;
+  overflow: visible;
+}
+
+.schedule-page .hero-band.schedule-page-header > .schedule-page-heading {
+  display: grid;
+  align-content: center;
+  gap: 0.12rem;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.schedule-page-header .page-summary {
+  white-space: normal;
 }
 
 .schedule-page-header .schedule-view-toggle {
@@ -14670,6 +14687,50 @@ summary:focus-visible,
 .schedule-page-header .settings-tab {
   padding: 0 10px;
   font-size: var(--fs-base);
+}
+
+.schedule-page .schedule-day-pulse {
+  margin-bottom: 0.75rem;
+  padding: 0.85rem 1rem;
+}
+
+.schedule-page .home-ready-invoice {
+  margin-bottom: 0.75rem;
+}
+
+.schedule-page .schedule-filter-toggle {
+  flex: 0 0 auto;
+}
+
+.schedule-page .schedule-filter-chips {
+  flex-basis: 100%;
+}
+
+@media (max-width: 960px) {
+  .schedule-page .schedule-page-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.55rem;
+  }
+
+  .schedule-page .hero-band.schedule-page-header > .schedule-page-heading {
+    width: 100%;
+  }
+
+  .schedule-page .schedule-page-header .schedule-view-toggle {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .schedule-page .schedule-page-header .hero-actions {
+    margin-left: 0;
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .schedule-page .home-ready-invoice {
+    flex-wrap: wrap;
+  }
 }
 
 .schedule-page .schedule-toolbar {
