@@ -300,7 +300,7 @@ export function InvoicesList() {
         <div className="hero-actions">
           {readySummary.draftCount > 0 ? (
             <Link href="/invoices/batch" className="btn btn-ghost">
-              Ready to Invoice ({readySummary.draftCount})
+              Review and send ({readySummary.draftCount})
             </Link>
           ) : null}
           <Link href="/invoices/new" className="btn btn-primary">
@@ -331,39 +331,6 @@ export function InvoicesList() {
             </button>
           </div>
         </div>
-      ) : null}
-
-      {readySummary.draftCount > 0 ? (
-        <Link href="/invoices/batch" className="batch-ready-banner ledger-callout">
-          <span>
-            Ready to Invoice · {formatMoney(readySummary.totalCents)} ·{" "}
-            {readySummary.draftCount} draft
-            {readySummary.draftCount === 1 ? "" : "s"} across{" "}
-            {readySummary.customerCount} customer
-            {readySummary.customerCount === 1 ? "" : "s"} — select many, send,
-            or export PDF. Backoffice Agent also proposes unbilled completed
-            jobs on the Exception desk.
-          </span>
-          <span className="btn btn-ghost btn-tiny">Review and send</span>
-        </Link>
-      ) : null}
-
-      {summary.overdueCents > 0 ? (
-        <button
-          type="button"
-          className="batch-ready-banner ledger-callout"
-          onClick={() => {
-            setFilters(["overdue"]);
-            setQuery("");
-          }}
-        >
-          <span>
-            Overdue AR · {formatMoney(summary.overdueCents)} past due — filter
-            to overdue and follow up. Agent proposes email reminders on the
-            Exception desk (Confirm → Resend).
-          </span>
-          <span className="btn btn-ghost btn-tiny">Show overdue</span>
-        </button>
       ) : null}
 
       {qbMeta.connected ? (
