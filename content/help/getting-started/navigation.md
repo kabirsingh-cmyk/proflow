@@ -18,8 +18,7 @@ The left rail keeps day-to-day work objects **always on**, and parks the rest un
 
 **Always on** (office roles; field roles see a thinner set):
 
-* **Home** — your daily dashboard ([learn more](/help/getting-started/homebase))
-* **Schedule** — the calendar and weekly schedule ([learn more](/help/scheduling/weekly-schedule))
+* **Home** — today’s day board, week and month views, and dispatch ([learn more](/help/scheduling/weekly-schedule))
 * **Dispatch** — assign work on the day board (office)
 * **Jobs** — the global visit list across days and crews
 * **Customers** — your customer list ([learn more](/help/customers/adding-customers))

@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCan } from "@/components/auth/RoleGate";
 import {
   isMessagingNotApproved,
   MESSAGING_NOT_APPROVED_MESSAGE,
 } from "@/lib/notify/messaging-approval";
 import { AddStopSheet } from "@/components/schedule/AddStopSheet";
+import { AssignSheet } from "@/components/schedule/AssignSheet";
 import { DayMap, mapEngineHint, pinsFromJobs } from "@/components/schedule/DayMap";
 import { DispatchModal } from "@/components/schedule/DispatchModal";
 import { DispatchShell } from "@/components/schedule/DispatchShell";
@@ -28,7 +29,14 @@ import {
   attachedChecklistsReady,
   requiredChecklistBlockers,
 } from "@/lib/checklists";
-import { createOrOpenInvoiceForJob } from "@/lib/invoices";
+import {
+  createOrOpenInvoiceForJob,
+  formatMoney,
+  getInvoicesSnapshot,
+  getServerInvoicesSnapshot,
+  readyToInvoiceSummary,
+  subscribeInvoices,
+} from "@/lib/invoices";
 import { shouldAutoInvoiceOnComplete } from "@/lib/recurring";
 import {
   STATUS_LABELS,
@@ -63,6 +71,7 @@ import {
 import {
   getServerTeamSnapshot,
   getTeamSnapshot,
+  soloFieldTechs,
   subscribeTeam,
 } from "@/lib/team";
 import {
@@ -75,6 +84,23 @@ function parseView(raw: string | null): ScheduleView {
     return raw;
   }
   return "day";
+}
+
+function pulseHeadline(counts: {
+  total: number;
+  live: number;
+  done: number;
+  unassigned: number;
+}): string {
+  if (counts.total === 0) return "Clear board today.";
+  if (counts.live > 0) {
+    return `${counts.live} live · ${counts.total - counts.done} still open.`;
+  }
+  if (counts.unassigned > 0) {
+    return `${counts.unassigned} need a crew.`;
+  }
+  if (counts.done === counts.total) return "Every stop is done.";
+  return `${counts.total - counts.done} left on the board.`;
 }
 
 const FILTER_OPTIONS: { value: ScheduleFilter; label: string }[] = [
@@ -95,7 +121,9 @@ const FILTER_OPTIONS: { value: ScheduleFilter; label: string }[] = [
 
 export function SchedulePage() {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
+  const boardPath = pathname === "/" ? "/" : "/schedule";
   const schedule = useSyncExternalStore(
     subscribeSchedule,
     getScheduleSnapshot,
@@ -118,6 +146,13 @@ export function SchedulePage() {
   );
   const canCreateJobs = useCan("action.createJobs");
   const canCompleteInvoice = useCan("action.completeVisitInvoice");
+  const canDispatch = useCan("nav.dispatch");
+  const canInvoice = useCan("nav.invoices");
+  const invoices = useSyncExternalStore(
+    subscribeInvoices,
+    getInvoicesSnapshot,
+    getServerInvoicesSnapshot,
+  );
 
   const urlDate = searchParams.get("date");
   const urlView = parseView(searchParams.get("view"));
@@ -143,6 +178,8 @@ export function SchedulePage() {
   const [dispatchOpen, setDispatchOpen] = useState(false);
   const [intentOpen, setIntentOpen] = useState(false);
   const [intentDate, setIntentDate] = useState<string | undefined>(undefined);
+  const [assignJobId, setAssignJobId] = useState<string | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   function showEnRouteNotify(
     result: { ok: boolean; reason?: string } | null,
@@ -158,7 +195,7 @@ export function SchedulePage() {
     params.set("view", nextView);
     params.set("date", nextDate);
     if (nextQuery.trim()) params.set("search", nextQuery.trim());
-    router.replace(`/schedule?${params.toString()}`, { scroll: false });
+    router.replace(`${boardPath}?${params.toString()}`, { scroll: false });
   }
 
   function setView(next: ScheduleView) {
@@ -252,6 +289,38 @@ export function SchedulePage() {
   );
 
   const summary = useMemo(() => daySummary(dayJobs), [dayJobs]);
+  const pulse = useMemo(() => {
+    const live = summary.live + summary.enRoute;
+    return {
+      total: summary.total,
+      live,
+      done: summary.done,
+      unassigned: summary.unassigned,
+    };
+  }, [summary]);
+  const headline = pulseHeadline(pulse);
+  const readyInvoice = useMemo(
+    () => readyToInvoiceSummary(invoices.invoices, customers.customers),
+    [invoices.invoices, customers.customers],
+  );
+  const assignDayJobs = useMemo(
+    () =>
+      filterJobs(schedule.jobs, {
+        date: focusDate,
+        customers: customers.customers,
+        showCancelledRescheduled: false,
+      }),
+    [schedule.jobs, focusDate, customers.customers],
+  );
+  const assignJob = assignJobId
+    ? assignDayJobs.find((job) => job.id === assignJobId) ||
+      dayJobs.find((job) => job.id === assignJobId) ||
+      null
+    : null;
+  const solos = useMemo(
+    () => soloFieldTechs(team.members, team.crews),
+    [team.members, team.crews],
+  );
   const plannedFinish = useMemo(
     () => plannedFinishTime(dayJobs.filter((job) => !isGhostStatus(job.status))),
     [dayJobs],
@@ -323,7 +392,10 @@ export function SchedulePage() {
         </p>
       ) : null}
       <section className="hero-band schedule-page-header">
-        <h1 className="page-title">Schedule</h1>
+        <div className="schedule-page-heading">
+          <h1 className="page-title">Home</h1>
+          <p className="page-summary">{headline}</p>
+        </div>
         <div className="schedule-view-toggle" role="tablist" aria-label="View">
           {(["month", "week", "day", "dispatch"] as ScheduleView[]).map((id) => (
             <button
@@ -342,13 +414,6 @@ export function SchedulePage() {
             </button>
           ))}
         </div>
-        <p className="page-summary">
-          <strong>{summary.total}</strong> on board ·{" "}
-          <strong>{summary.unassigned}</strong> unassigned
-          {summary.live > 0
-            ? ` · ${summary.inProgress} working · ${summary.paused} paused`
-            : ""}
-        </p>
         <div className="hero-actions">
           {canCreateJobs ? (
             <button
@@ -363,6 +428,45 @@ export function SchedulePage() {
           )}
         </div>
       </section>
+
+      <div className="home-pulse schedule-day-pulse" aria-label="Today's dispatch pulse">
+        <div className="home-pulse-meters">
+          <div className="home-meter">
+            <span className="home-meter-value">{pulse.total}</span>
+            <span className="home-meter-label">Today</span>
+          </div>
+          <div className="home-meter is-live">
+            <span className="home-meter-value">{pulse.live}</span>
+            <span className="home-meter-label">Live</span>
+          </div>
+          <div className="home-meter">
+            <span className="home-meter-value">{pulse.done}</span>
+            <span className="home-meter-label">Done</span>
+          </div>
+          <div className="home-meter is-warn">
+            <span className="home-meter-value">{pulse.unassigned}</span>
+            <span className="home-meter-label">Unassigned</span>
+          </div>
+        </div>
+      </div>
+
+      {canInvoice && readyInvoice.draftCount > 0 ? (
+        <Link href="/invoices/batch" className="home-ready-invoice panel">
+          <div>
+            <p className="section-kicker">Ready to Invoice</p>
+            <p className="home-ready-total">
+              {formatMoney(readyInvoice.totalCents)}
+              <span>
+                · {readyInvoice.draftCount} draft
+                {readyInvoice.draftCount === 1 ? "" : "s"} ·{" "}
+                {readyInvoice.customerCount} customer
+                {readyInvoice.customerCount === 1 ? "" : "s"}
+              </span>
+            </p>
+          </div>
+          <span className="btn btn-primary btn-tiny">Review and send</span>
+        </Link>
+      ) : null}
 
       <div className="panel settings-panel schedule-toolbar">
         <div className="schedule-date-nav">
@@ -441,30 +545,42 @@ export function SchedulePage() {
           </label>
         </div>
 
-        <div className="field">
-          <span className="field-label">Filters</span>
-          <div className="chip-row">
-            {FILTER_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                className={`chip${filters.includes(option.value) ? " is-selected" : ""}`}
-                onClick={() => toggleFilter(option.value)}
-              >
-                {option.label}
-              </button>
-            ))}
-            {filters.length > 0 ? (
-              <button
-                type="button"
-                className="text-link"
-                onClick={() => setFilters([])}
-              >
-                Clear
-              </button>
-            ) : null}
-          </div>
+        <div className="schedule-filter-toggle">
+          <button
+            type="button"
+            className={`btn btn-ghost btn-tiny${filtersOpen || filters.length > 0 ? " is-selected" : ""}`}
+            aria-expanded={filtersOpen || filters.length > 0}
+            onClick={() => setFiltersOpen((open) => !open)}
+          >
+            Filters{filters.length > 0 ? ` · ${filters.length}` : ""}
+          </button>
         </div>
+        {filtersOpen || filters.length > 0 ? (
+          <div className="field schedule-filter-chips">
+            <span className="field-label">Filters</span>
+            <div className="chip-row">
+              {FILTER_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className={`chip${filters.includes(option.value) ? " is-selected" : ""}`}
+                  onClick={() => toggleFilter(option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
+              {filters.length > 0 ? (
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={() => setFilters([])}
+                >
+                  Clear
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {view === "dispatch" ? (
@@ -496,26 +612,17 @@ export function SchedulePage() {
                 Reorder / Optimize
               </button>
               {canCreateJobs ? (
-                <>
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    onClick={() => {
-                      setAddStopCrewId(crewId || null);
-                      setAddStopAssigneeId(assigneeId || null);
-                      setAddStopOpen(true);
-                    }}
-                  >
-                    + Add stop
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    onClick={() => openIntent(focusDate)}
-                  >
-                    New job
-                  </button>
-                </>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => {
+                    setAddStopCrewId(crewId || null);
+                    setAddStopAssigneeId(assigneeId || null);
+                    setAddStopOpen(true);
+                  }}
+                >
+                  + Add stop
+                </button>
               ) : null}
             </div>
             <div className="day-progress-block">
@@ -526,8 +633,7 @@ export function SchedulePage() {
                 </p>
               ) : null}
               <p className="field-hint">
-                Per-crew itinerary: reorder, optimize, add/remove stops. Map pins
-                follow stop order.
+                Assign, mark en route, and reorder each crew from the day board.
               </p>
             </div>
           </div>
@@ -622,6 +728,13 @@ export function SchedulePage() {
                           }
                           techColor={techColorValue(job.assigneeId, memberIds)}
                           doubleBooked={bookedIds.has(job.id)}
+                          onAssign={
+                            canDispatch &&
+                            !isGhostStatus(job.status) &&
+                            job.status !== "done"
+                              ? () => setAssignJobId(job.id)
+                              : undefined
+                          }
                           onEnRoute={
                             canRunLoop
                               ? () => markEnRoute(job.id, showEnRouteNotify)
@@ -784,6 +897,18 @@ export function SchedulePage() {
             setReorderJobs(null);
             setReorderCrewId(null);
           }}
+        />
+      ) : null}
+      {assignJob ? (
+        <AssignSheet
+          date={focusDate}
+          jobs={[assignJob]}
+          dayJobs={assignDayJobs}
+          crews={team.crews}
+          soloTechs={solos}
+          crewMembers={activeMembers}
+          onClose={() => setAssignJobId(null)}
+          onAssigned={() => setAssignJobId(null)}
         />
       ) : null}
       {addStopOpen ? (
