@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { personName, type Customer } from "@/lib/customers";
 import { parseMembershipRole } from "@/lib/permissions";
-import { applyApprovedChangeOrder } from "@/lib/change-order-apply";
+import {
+  applyApprovedChangeOrder,
+  changeOrderCreditBlock,
+} from "@/lib/change-order-apply";
 import { applyOfficeQuoteApproval } from "@/lib/quote-approval";
 import { parseQuoteTier, type Quote } from "@/lib/quotes";
 import { createClient } from "@/lib/supabase/server";
@@ -208,6 +211,18 @@ export async function POST(
       message: result.message,
       quote: null,
     });
+  }
+
+  if (quote.kind === "change_order") {
+    const blocked = await changeOrderCreditBlock(sb, quote, orgId);
+    if (blocked && !blocked.ok) {
+      return reply(blocked.status, {
+        ok: false,
+        reason: blocked.reason,
+        message: blocked.message,
+        quote: null,
+      });
+    }
   }
 
   const row = quoteToRow(result.quote, orgId);

@@ -229,4 +229,47 @@ describe("applying a change order", () => {
     );
     assert.equal(plan.action, "create_separate");
   });
+
+  it("blocks a credit when the job invoice is already sent or paid", () => {
+    const quote = co({
+      id: "co-credit",
+      changeOrderNumber: 4,
+      services: [line("Removed part", -12000)],
+    });
+    const sent: ChangeOrderInvoice = {
+      id: "inv-sent",
+      number: 11,
+      customerId: "cus-1",
+      siteId: null,
+      jobId: "job-1",
+      status: "sent",
+      lineItems: [],
+      taxRateBps: 0,
+      notes: "",
+      memo: "",
+      activity: [],
+      version: 4,
+      updatedAt: "2026-12-18T00:00:00.000Z",
+      qboSyncToken: "7",
+    };
+    const plan = planInvoiceForApprovedChangeOrder(
+      [sent],
+      { id: "job-1", invoiceId: "inv-sent" },
+      quote,
+    );
+    assert.equal(plan.action, "blocked");
+    if (plan.action === "blocked") {
+      assert.equal(
+        plan.message,
+        "This job's invoice is already sent. Issue a credit or refund instead.",
+      );
+    }
+
+    const paid = planInvoiceForApprovedChangeOrder(
+      [{ ...sent, id: "inv-paid", status: "paid" }],
+      { id: "job-1", invoiceId: "inv-paid" },
+      quote,
+    );
+    assert.equal(paid.action, "blocked");
+  });
 });

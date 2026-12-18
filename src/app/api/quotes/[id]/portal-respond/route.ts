@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { applyApprovedChangeOrder } from "@/lib/change-order-apply";
+import {
+  applyApprovedChangeOrder,
+  changeOrderCreditBlock,
+} from "@/lib/change-order-apply";
 import type { Quote } from "@/lib/quotes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -90,9 +93,46 @@ export async function POST(
     });
   }
 
+  const orgId = String((quoteRow as Row).organization_id);
+  const { data: portalCustomer, error: customerError } = await sb
+    .from("customers")
+    .select("id")
+    .eq("id", quote.customerId)
+    .eq("organization_id", orgId)
+    .eq("auth_user_id", user.id)
+    .maybeSingle();
+  if (customerError) {
+    return reply(500, {
+      ok: false,
+      reason: "db_error",
+      message: customerError.message,
+      quote: null,
+    });
+  }
+  if (!portalCustomer) {
+    return reply(403, {
+      ok: false,
+      reason: "forbidden",
+      message: "Only this customer can reply to the change order",
+      quote: null,
+    });
+  }
+
   const selectedIds = Array.isArray(body.selectedServiceIds)
     ? body.selectedServiceIds.filter((value): value is string => typeof value === "string")
     : null;
+
+  if (accept && quote.status !== "accepted") {
+    const blocked = await changeOrderCreditBlock(sb, quote, orgId);
+    if (blocked && !blocked.ok) {
+      return reply(blocked.status, {
+        ok: false,
+        reason: blocked.reason,
+        message: blocked.message,
+        quote: null,
+      });
+    }
+  }
 
   let saved = quote;
   // A retry after the change order was already accepted still applies the
@@ -131,7 +171,6 @@ export async function POST(
         quote: saved,
       });
     }
-    const orgId = String((quoteRow as Row).organization_id);
     const applied = await applyApprovedChangeOrder(admin, saved.id, orgId);
     if (!applied.ok) {
       return reply(applied.status, {

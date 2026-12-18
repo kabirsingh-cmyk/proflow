@@ -54,6 +54,63 @@ function asQuote(row: Row): ChangeOrderQuote {
   };
 }
 
+/**
+ * Refuse a credit before the change order is accepted when the job's primary
+ * invoice is no longer a draft. Otherwise the quote would be accepted with
+ * no invoice to put the credit on.
+ */
+export async function changeOrderCreditBlock(
+  sb: SupabaseClient,
+  quote: ChangeOrderQuote,
+  orgId: string,
+): Promise<ApplyChangeOrderResult | null> {
+  if (quote.kind !== "change_order" || !quote.jobId) return null;
+  if (changeOrderTotalCents(quote) >= 0) return null;
+
+  const { data: jobRow, error: jobError } = await sb
+    .from("jobs")
+    .select("id, invoice_id")
+    .eq("id", quote.jobId)
+    .eq("organization_id", orgId)
+    .maybeSingle();
+  if (jobError) {
+    return { ok: false, status: 500, reason: "db_error", message: jobError.message };
+  }
+  if (!jobRow) {
+    return { ok: false, status: 404, reason: "job_not_found", message: "Job not found" };
+  }
+
+  const { data: invoiceRows, error: invoiceError } = await sb
+    .from("invoices")
+    .select("*")
+    .eq("organization_id", orgId)
+    .eq("job_id", quote.jobId);
+  if (invoiceError) {
+    return { ok: false, status: 500, reason: "db_error", message: invoiceError.message };
+  }
+  const invoices = (invoiceRows ?? []).map((row) =>
+    invoiceFromRow(row as Row),
+  ) as unknown as ChangeOrderInvoice[];
+  const plan = planInvoiceForApprovedChangeOrder(
+    invoices,
+    {
+      id: String((jobRow as Row).id),
+      invoiceId:
+        typeof (jobRow as Row).invoice_id === "string"
+          ? String((jobRow as Row).invoice_id)
+          : null,
+    },
+    quote,
+  );
+  if (plan.action !== "blocked") return null;
+  return {
+    ok: false,
+    status: 409,
+    reason: "credits_unsupported",
+    message: plan.message,
+  };
+}
+
 export async function applyApprovedChangeOrder(
   sb: SupabaseClient,
   quoteId: string,
@@ -231,48 +288,25 @@ export async function applyApprovedChangeOrder(
       ],
     });
     const invoiceRow = invoiceToRow(draft, orgId);
-    let created: unknown = null;
+    // Office approvals call create_invoice as the signed-in user. Portal
+    // approvals use the service role, which has no office auth.uid(), so
+    // numbering stays in create_change_order_invoice.
     const rpc = await sb.rpc("create_invoice", { p_invoice: invoiceRow });
     const officeOnly =
       rpc.error?.code === "42501" ||
       /only office/i.test(rpc.error?.message || "");
-    if (rpc.error && !officeOnly) {
+    const createdRpc = officeOnly
+      ? await sb.rpc("create_change_order_invoice", { p_invoice: invoiceRow })
+      : rpc;
+    if (createdRpc.error) {
       return {
         ok: false,
         status: 500,
         reason: "db_error",
-        message: rpc.error.message,
+        message: createdRpc.error.message,
       };
     }
-    if (rpc.error) {
-      // Portal approval writes with a privileged client, which has no office
-      // auth.uid(), so create_invoice refuses. Insert the separate invoice directly.
-      const { data: highest } = await sb
-        .from("invoices")
-        .select("number")
-        .eq("organization_id", orgId)
-        .order("number", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      const nextNumber = (typeof highest?.number === "number" ? highest.number : 0) + 1;
-      const { data: inserted, error: insertError } = await sb
-        .from("invoices")
-        .insert({ ...invoiceRow, number: nextNumber })
-        .select("*")
-        .maybeSingle();
-      if (insertError || !inserted) {
-        return {
-          ok: false,
-          status: 500,
-          reason: "db_error",
-          message: insertError?.message || rpc.error.message,
-        };
-      }
-      created = { invoice: inserted, created: true };
-    } else {
-      created = rpc.data;
-    }
-    const payload = created as { created?: boolean } | null;
+    const payload = createdRpc.data as { created?: boolean } | null;
     return {
       ok: true,
       applied: appliedJob.applied || Boolean(payload?.created),

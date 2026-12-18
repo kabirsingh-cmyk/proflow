@@ -344,10 +344,8 @@ export function appendChangeOrderToDraftInvoice(
   };
 }
 
-/** Negative invoice lines are credits today (discounts already use them). */
-export function invoiceCreditsSupported(): boolean {
-  return true;
-}
+export const CREDIT_ON_SENT_INVOICE_MESSAGE =
+  "This job's invoice is already sent. Issue a credit or refund instead.";
 
 export type ChangeOrderInvoicePlan =
   | { action: "none" }
@@ -388,10 +386,10 @@ export function planInvoiceForApprovedChangeOrder(
     if (invoiceHasChangeOrder(primary, quote.id)) return { action: "none" };
     return { action: "update_draft", invoiceId: primary.id };
   }
-  // sent, paid, overdue: leave the sent invoice alone.
-  const total = changeOrderTotalCents(quote);
-  if (total < 0 && !invoiceCreditsSupported()) {
-    return { action: "blocked", message: "Edit the sent invoice instead" };
+  // sent, paid, overdue: leave that invoice alone. A credit cannot become
+  // its own negative invoice until credits are supported.
+  if (changeOrderTotalCents(quote) < 0) {
+    return { action: "blocked", message: CREDIT_ON_SENT_INVOICE_MESSAGE };
   }
   return { action: "create_separate" };
 }
