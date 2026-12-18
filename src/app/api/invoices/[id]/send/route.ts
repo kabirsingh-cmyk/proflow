@@ -17,6 +17,11 @@ import { isResendKeyPresent } from "@/lib/resend/env";
 import { sendResendEmail } from "@/lib/resend/send";
 import { contactPreferenceAllowsText } from "@/lib/notify/sms-request";
 import { intuitSmsPayUrl } from "@/lib/notify/sms-pay-url";
+import {
+  checkOrgCanSendCustomerMessages,
+  MESSAGING_NOT_APPROVED_MESSAGE,
+  MESSAGING_NOT_APPROVED_REASON,
+} from "@/lib/notify/messaging-approval";
 import { holdSmsSend, releaseSmsSendHold } from "@/lib/twilio/sms-guard";
 import { isTwilioConfigured } from "@/lib/twilio/env";
 import { sendTwilioSms, twilioFailureMessage } from "@/lib/twilio/send";
@@ -202,6 +207,23 @@ export async function POST(
       reason: "proflow_messages_off",
       message: "Turn on customer messages in Business settings to send",
     });
+  }
+  if (channel === "sms") {
+    const approval = await checkOrgCanSendCustomerMessages(sb, orgId);
+    if (!approval.allowed) {
+      if (approval.error) {
+        return reply(500, {
+          ok: false,
+          reason: "guard_error",
+          message: approval.error,
+        });
+      }
+      return reply(403, {
+        ok: false,
+        reason: MESSAGING_NOT_APPROVED_REASON,
+        message: MESSAGING_NOT_APPROVED_MESSAGE,
+      });
+    }
   }
 
   // Claim: only one send per invoice at a time.

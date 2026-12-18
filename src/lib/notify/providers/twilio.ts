@@ -33,6 +33,11 @@ export const twilioNotifyProvider: NotifyProvider = {
             kind: message.kind,
             channel: "sms",
             entityId: message.entityId,
+            ...(message.kind === "en_route" &&
+            (message.fields?.variant === "standard" ||
+              message.fields?.variant === "late_update")
+              ? { variant: message.fields.variant }
+              : {}),
           }),
         });
         const data = (await response.json()) as NotifySendResult & {

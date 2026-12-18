@@ -243,7 +243,17 @@ export function InvoicesList() {
             draftOnly: true,
           });
           if (result.ok) sent += 1;
-          else skipped += 1;
+          else {
+            skipped += 1;
+            if (
+              result.message ===
+              "Customer messages are turned off until your account is approved — contact support."
+            ) {
+              clearSelection();
+              flash(result.message);
+              return;
+            }
+          }
         }
         clearSelection();
         flash(

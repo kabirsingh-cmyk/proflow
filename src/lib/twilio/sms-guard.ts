@@ -2,9 +2,25 @@
  * Database-backed SMS send claim and per-org hourly cap.
  * The unique claim and the rate-limit insert run in Postgres so two
  * Vercel instances cannot both win.
+ * Daily claims apply only to visit reminders, invoice-due scans, and en route.
+ * Manual office sends still take a slot in the hourly cap.
  */
 
 export const SMS_RATE_LIMIT = 60;
+
+export const SMS_DAILY_CLAIM_KINDS = [
+  "visit_reminder",
+  "invoice_due",
+  "en_route",
+] as const;
+
+export type SmsDailyClaimKind = (typeof SMS_DAILY_CLAIM_KINDS)[number];
+
+const DAILY_CLAIM_KIND_SET = new Set<string>(SMS_DAILY_CLAIM_KINDS);
+
+export function smsKindUsesDailyClaim(kind: string): boolean {
+  return DAILY_CLAIM_KIND_SET.has(kind);
+}
 
 type RpcError = { message: string } | null;
 
@@ -16,7 +32,7 @@ export type SmsGuardClient = {
 };
 
 export type SmsSendHold = {
-  claimId: string;
+  claimId: string | null;
   rateEventId: string;
 };
 
@@ -27,12 +43,13 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 
 export async function claimSmsSend(
   sb: SmsGuardClient,
-  input: { orgId: string; kind: string; entityId: string },
+  input: { orgId: string; kind: string; entityId: string; variant?: string },
 ): Promise<{ claimId: string } | { duplicate: true } | { error: string }> {
   const { data, error } = await sb.rpc("claim_sms_send", {
     p_org: input.orgId,
     p_kind: input.kind,
     p_entity_id: input.entityId,
+    p_variant: input.variant ?? "",
   });
   if (error) return { error: error.message };
   if (typeof data !== "string" || !data) return { duplicate: true };
@@ -77,33 +94,41 @@ export async function releaseOrgSmsRateEvent(
   await sb.rpc("release_org_sms_rate_event", { p_event_id: eventId });
 }
 
-/** Claim the day slot, then reserve one slot in the hourly cap. */
+/**
+ * Reserve one slot in the hourly cap.
+ * Automatic scans and en route also claim one send per org, kind, entity,
+ * variant, and America/Los_Angeles day.
+ */
 export async function holdSmsSend(
   sb: SmsGuardClient,
-  input: { orgId: string; kind: string; entityId: string },
+  input: { orgId: string; kind: string; entityId: string; variant?: string },
 ): Promise<
   | { ok: true; hold: SmsSendHold }
   | { ok: false; reason: "already_sent" | "rate_limited" | "guard_error"; error: string; retryAfterSec?: number }
 > {
-  const claimed = await claimSmsSend(sb, input);
-  if ("error" in claimed) {
-    return { ok: false, reason: "guard_error", error: claimed.error };
-  }
-  if ("duplicate" in claimed) {
-    return {
-      ok: false,
-      reason: "already_sent",
-      error: "This text was already sent today",
-    };
+  let claimId: string | null = null;
+  if (smsKindUsesDailyClaim(input.kind)) {
+    const claimed = await claimSmsSend(sb, input);
+    if ("error" in claimed) {
+      return { ok: false, reason: "guard_error", error: claimed.error };
+    }
+    if ("duplicate" in claimed) {
+      return {
+        ok: false,
+        reason: "already_sent",
+        error: "This text was already sent today",
+      };
+    }
+    claimId = claimed.claimId;
   }
 
   const limited = await consumeOrgSmsRateLimit(sb, input.orgId);
   if ("error" in limited) {
-    await releaseSmsSendClaim(sb, claimed.claimId);
+    if (claimId) await releaseSmsSendClaim(sb, claimId);
     return { ok: false, reason: "guard_error", error: limited.error };
   }
   if (!limited.ok) {
-    await releaseSmsSendClaim(sb, claimed.claimId);
+    if (claimId) await releaseSmsSendClaim(sb, claimId);
     return {
       ok: false,
       reason: "rate_limited",
@@ -114,7 +139,7 @@ export async function holdSmsSend(
 
   return {
     ok: true,
-    hold: { claimId: claimed.claimId, rateEventId: limited.eventId },
+    hold: { claimId, rateEventId: limited.eventId },
   };
 }
 
@@ -123,6 +148,6 @@ export async function releaseSmsSendHold(
   sb: SmsGuardClient,
   hold: SmsSendHold,
 ): Promise<void> {
-  await releaseSmsSendClaim(sb, hold.claimId);
+  if (hold.claimId) await releaseSmsSendClaim(sb, hold.claimId);
   await releaseOrgSmsRateEvent(sb, hold.rateEventId);
 }

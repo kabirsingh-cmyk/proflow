@@ -20,6 +20,8 @@ const KIND_SET = new Set<string>(SMS_NOTIFY_KINDS);
 export type SmsNotifyRequest = {
   kind: SmsNotifyKind;
   entityId: string;
+  /** en_route only. Distinguishes the first on-my-way text from a later late update. */
+  variant?: "standard" | "late_update";
 };
 
 export function isSmsNotifyKind(kind: string): kind is SmsNotifyKind {
@@ -85,5 +87,17 @@ export function parseSmsNotifyRequest(
     return { error: "Missing entity id" };
   }
 
-  return { kind, entityId };
+  if (body.variant !== undefined && body.variant !== null && body.variant !== "") {
+    if (kind !== "en_route") {
+      return { error: "Variant is only accepted for en route texts" };
+    }
+    if (body.variant !== "standard" && body.variant !== "late_update") {
+      return { error: "Invalid en_route variant" };
+    }
+    return { kind, entityId, variant: body.variant };
+  }
+
+  return kind === "en_route"
+    ? { kind, entityId, variant: "standard" }
+    : { kind, entityId };
 }

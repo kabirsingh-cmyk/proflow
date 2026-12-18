@@ -29,6 +29,11 @@ import type { Job } from "@/lib/schedule";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { intuitSmsPayUrl } from "@/lib/notify/sms-pay-url";
+import {
+  checkOrgCanSendCustomerMessages,
+  MESSAGING_NOT_APPROVED_MESSAGE,
+  MESSAGING_NOT_APPROVED_REASON,
+} from "@/lib/notify/messaging-approval";
 import { holdSmsSend, releaseSmsSendHold } from "@/lib/twilio/sms-guard";
 import { isTwilioConfigured } from "@/lib/twilio/env";
 import { toTwilioE164 } from "@/lib/twilio/phone";
@@ -121,8 +126,9 @@ async function buildTrustedSms(input: {
   kind: SmsNotifyKind;
   entityId: string;
   origin: string;
+  variant?: "standard" | "late_update";
 }): Promise<
-  | { orgId: string; to: string; rendered: RenderedSms }
+  | { orgId: string; to: string; rendered: RenderedSms; variant: string }
   | { status: number; reason: string; error: string }
 > {
   const table = smsEntityTable(input.kind);
@@ -202,7 +208,7 @@ async function buildTrustedSms(input: {
           ? Math.min(24 * 60, Math.max(0, Math.round(job.liveEtaMinutes)))
           : null;
       fields = {
-        variant: "standard",
+        variant: input.variant === "late_update" ? "late_update" : "standard",
         customerFirstName: first,
         businessName: shopField,
         service,
@@ -234,7 +240,17 @@ async function buildTrustedSms(input: {
     if ("error" in rendered) {
       return { status: 400, reason: "invalid_template", error: rendered.error };
     }
-    return { orgId, to, rendered };
+    return {
+      orgId,
+      to,
+      rendered,
+      variant:
+        input.kind === "en_route"
+          ? input.variant === "late_update"
+            ? "late_update"
+            : "standard"
+          : "",
+    };
   }
 
   if (table === "quotes") {
@@ -265,7 +281,7 @@ async function buildTrustedSms(input: {
     if ("error" in rendered) {
       return { status: 400, reason: "invalid_template", error: rendered.error };
     }
-    return { orgId, to, rendered };
+    return { orgId, to, rendered, variant: "" };
   }
 
   const invoice = invoiceFromRow(entityRow as Row);
@@ -316,7 +332,7 @@ async function buildTrustedSms(input: {
   if ("error" in rendered) {
     return { status: 400, reason: "invalid_template", error: rendered.error };
   }
-  return { orgId, to, rendered };
+  return { orgId, to, rendered, variant: "" };
 }
 
 /**
@@ -365,6 +381,7 @@ export async function POST(request: Request) {
     kind: parsed.kind,
     entityId: parsed.entityId,
     origin: new URL(request.url).origin,
+    variant: parsed.variant,
   });
   if ("error" in built) {
     return fail(built.status, built.reason, built.error);
@@ -388,6 +405,14 @@ export async function POST(request: Request) {
     return fail(403, "forbidden", "Only owners, admins, or office can send this text");
   }
 
+  const approval = await checkOrgCanSendCustomerMessages(sb, built.orgId);
+  if (!approval.allowed) {
+    if (approval.error) {
+      return fail(500, "guard_error", approval.error);
+    }
+    return fail(403, MESSAGING_NOT_APPROVED_REASON, MESSAGING_NOT_APPROVED_MESSAGE);
+  }
+
   if (!isTwilioConfigured()) {
     return fail(
       503,
@@ -401,6 +426,7 @@ export async function POST(request: Request) {
     orgId: built.orgId,
     kind: parsed.kind,
     entityId: parsed.entityId,
+    variant: built.variant,
   });
   if (!held.ok) {
     if (held.reason === "already_sent") {

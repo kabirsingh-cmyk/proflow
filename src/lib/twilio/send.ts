@@ -153,5 +153,8 @@ export function twilioFailureMessage(
   if (reason === "proflow_messages_off") {
     return "Turn on customer messages in Business settings to send";
   }
+  if (reason === "messaging_not_approved") {
+    return "Customer messages are turned off until your account is approved — contact support.";
+  }
   return error || reason || "Could not send text";
 }

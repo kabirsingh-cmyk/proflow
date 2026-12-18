@@ -14,7 +14,7 @@ describe("SMS notify request", () => {
         channel: "sms",
         entityId: "job-1",
       }),
-      { kind: "en_route", entityId: "job-1" },
+      { kind: "en_route", entityId: "job-1", variant: "standard" },
     );
   });
 

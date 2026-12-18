@@ -66,6 +66,51 @@ describe("SMS send hold", () => {
     if (!held.ok) assert.equal(held.reason, "already_sent");
   });
 
+  it("does not take a daily claim for a manual invoice send", async () => {
+    const calls: string[] = [];
+    const sb = fakeClient({
+      claim_sms_send: () => {
+        calls.push("claim");
+        return "claim-1";
+      },
+      consume_org_sms_rate_limit: () => {
+        calls.push("rate");
+        return { allowed: true, event_id: "rate-1", retry_after_sec: 0 };
+      },
+    });
+    const held = await holdSmsSend(sb, {
+      orgId: "org-1",
+      kind: "invoice_sent",
+      entityId: "inv-1",
+    });
+    assert.equal(held.ok, true);
+    if (held.ok) assert.equal(held.hold.claimId, null);
+    assert.deepEqual(calls, ["rate"]);
+  });
+
+  it("claims en_route with its variant", async () => {
+    let variant = "";
+    const sb = fakeClient({
+      claim_sms_send: (args) => {
+        variant = String(args?.p_variant ?? "");
+        return "claim-late";
+      },
+      consume_org_sms_rate_limit: () => ({
+        allowed: true,
+        event_id: "rate-1",
+        retry_after_sec: 0,
+      }),
+    });
+    const held = await holdSmsSend(sb, {
+      orgId: "org-1",
+      kind: "en_route",
+      entityId: "job-1",
+      variant: "late_update",
+    });
+    assert.equal(held.ok, true);
+    assert.equal(variant, "late_update");
+  });
+
   it("releases the claim when the hourly cap is full", async () => {
     const released: string[] = [];
     const sb = fakeClient({
