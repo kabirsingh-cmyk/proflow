@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import {
   ensureWorkspace,
+  getServerWorkspaceState,
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
@@ -16,7 +17,7 @@ export function WorkspaceBootStatus({
   const workspace = useSyncExternalStore(
     subscribeWorkspace,
     getWorkspaceState,
-    getWorkspaceState,
+    getServerWorkspaceState,
   );
 
   if (workspace.ready) return null;

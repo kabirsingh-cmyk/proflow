@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Bricolage_Grotesque, Inter } from "next/font/google";
 import { Suspense } from "react";
 import { AppShell } from "@/components/AppShell";
+import { VisitOfflineRegister } from "@/components/schedule/VisitOfflineRegister";
 import { WorkspaceProvider } from "@/components/workspace/WorkspaceProvider";
 import "./globals.css";
 
@@ -34,6 +35,7 @@ export default function RootLayout({
     >
       <body className="min-h-full">
         <Suspense fallback={<div className="app-shell min-h-full" />}>
+          <VisitOfflineRegister />
           <WorkspaceProvider>
             <AppShell>{children}</AppShell>
           </WorkspaceProvider>

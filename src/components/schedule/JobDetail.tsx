@@ -9,6 +9,8 @@ import {
   useTransition,
 } from "react";
 import { useRouter } from "next/navigation";
+import { VisitOfflineBanner } from "@/components/schedule/VisitOfflineBanner";
+import { rememberVisitJob, restoreLocalVisitPhotos } from "@/lib/visit-offline";
 import {
   displayName,
   getCustomersSnapshot,
@@ -126,6 +128,7 @@ import { RecurringSchedulePanel } from "@/components/schedule/RecurringScheduleP
 import { VoiceWrapUpControls } from "@/components/schedule/VoiceWrapUpControls";
 import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
 import {
+  getServerWorkspaceState,
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
@@ -228,7 +231,7 @@ export function JobDetail({ jobId }: Props) {
   const workspace = useSyncExternalStore(
     subscribeWorkspace,
     getWorkspaceState,
-    getWorkspaceState,
+    getServerWorkspaceState,
   );
 
   const [toast, setToast] = useState<string | null>(null);
@@ -302,6 +305,34 @@ export function JobDetail({ jobId }: Props) {
     setPrivateNotes(job.visitNotes || job.internalNotes || "");
     setReportNotes(job.customerReportNotes || "");
   }, [job?.id, job?.visitNotes, job?.internalNotes, job?.customerReportNotes]);
+
+  useEffect(() => {
+    if (!job) return;
+    rememberVisitJob(job);
+  }, [job]);
+
+  useEffect(() => {
+    if (!job) return;
+    const local = [...(job.beforePhotos || []), ...(job.afterPhotos || [])].some(
+      (photo) => photo.path?.startsWith("local:"),
+    );
+    if (!local) return;
+    let cancelled = false;
+    void restoreLocalVisitPhotos([job]).then(([restored]) => {
+      if (cancelled || !restored) return;
+      const same =
+        JSON.stringify(restored.beforePhotos) === JSON.stringify(job.beforePhotos) &&
+        JSON.stringify(restored.afterPhotos) === JSON.stringify(job.afterPhotos);
+      if (same) return;
+      updateVisitFields(job.id, {
+        beforePhotos: restored.beforePhotos,
+        afterPhotos: restored.afterPhotos,
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [job?.id]);
 
   useEffect(() => {
     void ensureInventoryHydrated();
@@ -740,7 +771,7 @@ export function JobDetail({ jobId }: Props) {
   }
 
   // Wait for workspace boot so deep links don't flash "not found".
-  if (!workspace.ready) {
+  if (!hydrated || !workspace.ready) {
     return (
       <div className="profile-page settings-page">
         <section className="panel settings-panel">
@@ -832,6 +863,7 @@ export function JobDetail({ jobId }: Props) {
     <div
       className={`profile-page settings-page visit-page${hydrated ? " is-ready" : ""}`}
     >
+      <VisitOfflineBanner job={job} />
       {isEnRoute ? <EnRouteEtaTracker job={job} /> : null}
 
       <div className="visit-layout">

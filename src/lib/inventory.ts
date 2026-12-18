@@ -2411,6 +2411,25 @@ async function seedRemote(orgId: string, orgSlug: string | null): Promise<Invent
   return seed;
 }
 
+const INVENTORY_DIRTY_KEY = "jobsflow.inventory-dirty.v1";
+
+function markInventoryDirty() {
+  if (typeof localStorage === "undefined") return;
+  localStorage.setItem(INVENTORY_DIRTY_KEY, "1");
+}
+
+function inventoryIsDirty(): boolean {
+  return (
+    typeof localStorage !== "undefined" &&
+    localStorage.getItem(INVENTORY_DIRTY_KEY) === "1"
+  );
+}
+
+function clearInventoryDirty() {
+  if (typeof localStorage === "undefined") return;
+  localStorage.removeItem(INVENTORY_DIRTY_KEY);
+}
+
 function queuePersistRemote(
   state: InventoryState,
   patch?: {
@@ -2421,12 +2440,29 @@ function queuePersistRemote(
     purchaseOrders?: InventoryPurchaseOrder[];
   },
 ) {
-  void persistRemote(state, patch).catch((err) => {
-    lastSyncError =
-      err instanceof Error ? err.message : "Inventory sync failed";
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event(INVENTORY_CHANGE_EVENT));
-    }
+  const offline =
+    typeof navigator !== "undefined" && navigator.onLine === false;
+  if (offline) markInventoryDirty();
+  void persistRemote(state, patch)
+    .then(() => {
+      if (!offline) clearInventoryDirty();
+    })
+    .catch((err) => {
+      markInventoryDirty();
+      lastSyncError =
+        err instanceof Error ? err.message : "Inventory sync failed";
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event(INVENTORY_CHANGE_EVENT));
+      }
+    });
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("online", () => {
+    if (!inventoryIsDirty()) return;
+    void persistRemote(readLocal())
+      .then(() => clearInventoryDirty())
+      .catch(() => undefined);
   });
 }
 
@@ -2554,6 +2590,14 @@ export async function ensureInventoryHydrated(): Promise<void> {
   hydratePromise = (async () => {
     try {
       const remote = await loadRemote(orgId);
+      if (inventoryIsDirty()) {
+        hydratedFromRemote = true;
+        hydratedOrgId = orgId;
+        void persistRemote(readLocal())
+          .then(() => clearInventoryDirty())
+          .catch(() => undefined);
+        return;
+      }
       if (remote) {
         writeLocal(remote);
         hydratedFromRemote = true;

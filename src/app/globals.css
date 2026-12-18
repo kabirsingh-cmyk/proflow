@@ -14227,6 +14227,17 @@ a.god-stat:hover {
   color: var(--warn);
 }
 
+.visit-offline-banner {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  outline: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+}
+
+.visit-offline-banner p {
+  margin: 0;
+  color: var(--warn);
+}
+
 /* Ask JobsFlow (#15+#17) — chat panel in app shell */
 .ask-jobsflow-trigger {
   display: inline-flex;
