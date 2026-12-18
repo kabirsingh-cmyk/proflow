@@ -1,7 +1,7 @@
 /**
  * Office invite token reads. After PR #204, organization_invites.token is
- * not selectable. Member lookups use office_invite_link_token(member, email).
- * Invite-id lookups use the invite-id overload.
+ * not selectable. Lookups call office_invite_link_token(member, email, invite id).
+ * An invite-id lookup passes a null member id and email.
  */
 
 export type InviteTokenClient = {
@@ -25,7 +25,11 @@ export async function readOfficeInviteToken(
   input: { inviteId?: string; memberId?: string; email?: string },
 ): Promise<{ token: string } | { error: string }> {
   const args = input.inviteId
-    ? { p_invite_id: input.inviteId }
+    ? {
+        p_member_id: null,
+        p_email: null,
+        p_invite_id: input.inviteId,
+      }
     : {
         p_member_id: input.memberId ?? null,
         p_email: input.email ?? null,

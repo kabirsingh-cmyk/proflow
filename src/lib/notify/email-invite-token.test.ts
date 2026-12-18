@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   inviteTokenFromRpc,
@@ -29,7 +29,7 @@ describe("office invite token", () => {
     ]);
   });
 
-  it("reads an invite id through the invite-id overload", async () => {
+  it("reads an invite id with a null member id and email", async () => {
     const calls: Array<{ fn: string; args?: Record<string, unknown> }> = [];
     const client: InviteTokenClient = {
       async rpc(fn, args) {
@@ -41,21 +41,34 @@ describe("office invite token", () => {
       inviteId: "11111111-1111-4111-8111-111111111111",
     });
     assert.deepEqual(result, { token: "tok-invite" });
-    assert.equal(calls[0]?.args?.p_invite_id, "11111111-1111-4111-8111-111111111111");
+    assert.deepEqual(calls, [
+      {
+        fn: "office_invite_link_token",
+        args: {
+          p_member_id: null,
+          p_email: null,
+          p_invite_id: "11111111-1111-4111-8111-111111111111",
+        },
+      },
+    ]);
     assert.equal(inviteTokenFromRpc([]), null);
   });
 
-  it("adds only the invite-id lookup and does not copy the approval migration", () => {
-    const sql = readFileSync(
-      new URL(
-        "../../../supabase/migrations/20270104050000_office_invite_link_token_by_id.sql",
-        import.meta.url,
-      ),
-      "utf8",
+  it("does not add an invite-id overload migration", () => {
+    const migrations = new URL("../../../supabase/migrations/", import.meta.url);
+    const names = readdirSync(migrations);
+    assert.equal(
+      names.some((name) => name.includes("office_invite_link_token")),
+      false,
     );
-    assert.match(sql, /office_invite_link_token\(p_invite_id uuid\)/);
-    assert.doesNotMatch(sql, /organization_messaging_approvals/);
-    assert.doesNotMatch(sql, /org_can_send_customer_messages/);
-    assert.doesNotMatch(sql, /revoke select on table public\.organization_invites/);
+    assert.equal(
+      existsSync(
+        new URL(
+          "20270104050000_office_invite_link_token_by_id.sql",
+          migrations,
+        ),
+      ),
+      false,
+    );
   });
 });
