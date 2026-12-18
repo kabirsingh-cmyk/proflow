@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { displayName, siteAddress } from "@/lib/customers";
 import {
+  agreementIsEnded,
   agreementSiteLabel,
-  syncExpiredServiceAgreements,
   visitsUsedForAgreement,
   visitsUsedLabel,
 } from "@/lib/service-agreements";
+import { todayIsoDate } from "@/lib/schedule";
 import {
   effectiveStatus,
   formatInvoiceDate,
@@ -44,9 +45,7 @@ export function PortalHome() {
 
   const customer = portal.customer;
   const agreements = customer?.agreements ?? [];
-  useEffect(() => {
-    syncExpiredServiceAgreements();
-  }, [customer?.id]);
+  const today = todayIsoDate();
   const attention = portalAttention(portal);
   const openInvoices = portal.invoices.filter((invoice) => {
     const status = effectiveStatus(invoice);
@@ -132,6 +131,7 @@ export function PortalHome() {
           <ul className="portal-list">
             {agreements.map((agreement) => {
               const used = visitsUsedForAgreement(agreement);
+              const ended = agreementIsEnded(agreement, today);
               return (
                 <li key={agreement.id}>
                   <div className="portal-row portal-row-dense">
@@ -145,10 +145,10 @@ export function PortalHome() {
                     </div>
                     <span
                       className={`portal-badge status-${
-                        agreement.status === "active" ? "sent" : "void"
+                        ended ? "void" : "sent"
                       }`}
                     >
-                      {agreement.status === "active" ? "Active" : "Ended"}
+                      {ended ? "Ended" : "Active"}
                     </span>
                   </div>
                 </li>

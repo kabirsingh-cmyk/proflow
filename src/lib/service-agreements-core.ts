@@ -8,6 +8,8 @@ export type ServiceAgreement = {
   name: string;
   siteId: string | null;
   startDate: string;
+  /** First day of the current term. Create uses startDate; renew sets today. */
+  termStartDate: string;
   endDate: string;
   visitAllowance: number;
   status: ServiceAgreementStatus;
@@ -46,6 +48,11 @@ export function migrateServiceAgreement(
       ? raw.end_date
       : "";
   if (!startDate || !endDate) return null;
+  const termStartDate = isIsoDate(raw.termStartDate)
+    ? raw.termStartDate
+    : isIsoDate(raw.term_start_date)
+      ? raw.term_start_date
+      : startDate;
   const allowanceRaw = raw.visitAllowance ?? raw.visit_allowance;
   const visitAllowance =
     typeof allowanceRaw === "number" && Number.isFinite(allowanceRaw)
@@ -67,6 +74,7 @@ export function migrateServiceAgreement(
           ? raw.site_id
           : null,
     startDate,
+    termStartDate,
     endDate,
     visitAllowance,
     status: normalizeAgreementStatus(raw.status),
@@ -140,4 +148,27 @@ export function visitsUsedLabel(used: number, allowance: number): string {
 
 export function isOverageVisit(usedAfterComplete: number, allowance: number): boolean {
   return usedAfterComplete > allowance;
+}
+
+export function agreementTermStart(
+  agreement: Pick<ServiceAgreement, "startDate" | "termStartDate">,
+): string {
+  return agreement.termStartDate || agreement.startDate;
+}
+
+/** Done visits count only when the visit date falls in the current term, inclusive. */
+export function visitDateInAgreementTerm(
+  jobDate: string,
+  agreement: Pick<ServiceAgreement, "startDate" | "termStartDate" | "endDate">,
+): boolean {
+  const termStart = agreementTermStart(agreement);
+  return jobDate >= termStart && jobDate <= agreement.endDate;
+}
+
+/** Ended in the record, or today is after the inclusive end date. Does not write. */
+export function agreementIsEnded(
+  agreement: Pick<ServiceAgreement, "endDate" | "status">,
+  today: string,
+): boolean {
+  return agreement.status === "ended" || today > agreement.endDate;
 }

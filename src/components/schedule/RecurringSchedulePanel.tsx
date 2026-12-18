@@ -13,14 +13,16 @@ import {
 } from "@/lib/recurring";
 import {
   agreementForSeries,
-  completedVisitsInSeries,
+  agreementIsEnded,
   generateBlockReasonForSeries,
   syncExpiredServiceAgreements,
+  visitsUsedForAgreement,
   visitsUsedLabel,
 } from "@/lib/service-agreements";
 import {
   formatDayShort,
   formatTime,
+  todayIsoDate,
   RECURRENCE_LABELS,
   STATUS_LABELS,
   VISIT_BILLING_MODE_LABELS,
@@ -59,7 +61,7 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
   // listEpoch is intentional — forces a fresh store read after Save/Generate.
   void listEpoch;
   const agreement = agreementForSeries(seriesId);
-  const visitsUsed = completedVisitsInSeries(seriesId);
+  const visitsUsed = agreement ? visitsUsedForAgreement(agreement) : 0;
   const agreementBlock = generateBlockReasonForSeries(seriesId);
   const upcoming = upcomingSeriesJobs(
     job.seriesId ||
@@ -169,7 +171,7 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
         <p className="field-hint">
           Agreement {agreement.name} · Visits{" "}
           {visitsUsedLabel(visitsUsed, agreement.visitAllowance)} ·{" "}
-          {agreement.status === "active" ? "Active" : "Ended"}
+          {agreementIsEnded(agreement, todayIsoDate()) ? "Ended" : "Active"}
         </p>
       ) : null}
       {agreementBlock ? <p className="field-hint">{agreementBlock}</p> : null}

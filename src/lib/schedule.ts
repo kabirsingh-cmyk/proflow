@@ -225,6 +225,11 @@ export type Job = {
   afterPhotos: VisitPhotoStub[];
   /** Linked invoice when Completing a visit created/opened AR. */
   invoiceId: string | null;
+  /**
+   * Set when a tech completes an overage visit. Office drafts the invoice
+   * later; techs cannot insert invoices.
+   */
+  overageInvoicePending?: boolean;
   completedAt: string | null;
   /** WO phase across multi-visit parts loop (not day-of visit status). */
   workOrderPhase: WorkOrderPhase;
@@ -508,6 +513,7 @@ export function emptyJob(partial?: Partial<Job>): Job {
     beforePhotos: [],
     afterPhotos: [],
     invoiceId: null,
+    overageInvoicePending: false,
     completedAt: null,
     workOrderPhase: "open",
     currentVisitIndex: 1,
@@ -2151,6 +2157,7 @@ function migrateJob(raw: Record<string, unknown>): Job | null {
     beforePhotos: migratePhotos(raw.beforePhotos),
     afterPhotos: migratePhotos(raw.afterPhotos),
     invoiceId: typeof raw.invoiceId === "string" ? raw.invoiceId : null,
+    overageInvoicePending: raw.overageInvoicePending === true,
     completedAt: typeof raw.completedAt === "string" ? raw.completedAt : null,
     workOrderPhase: migrateWorkOrderPhase(raw.workOrderPhase),
     currentVisitIndex:

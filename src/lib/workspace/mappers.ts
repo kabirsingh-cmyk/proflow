@@ -104,6 +104,7 @@ export function agreementToRow(
     site_id: agreement.siteId,
     name: agreement.name,
     start_date: agreement.startDate,
+    term_start_date: agreement.termStartDate || agreement.startDate,
     end_date: agreement.endDate,
     visit_allowance: agreement.visitAllowance,
     status: agreement.status,
@@ -495,6 +496,7 @@ export function jobFromRow(row: Row): Job {
       ? (row.after_photos as Job["afterPhotos"])
       : [],
     invoiceId: typeof row.invoice_id === "string" ? row.invoice_id : null,
+    overageInvoicePending: bool(row.overage_invoice_pending),
     completedAt: iso(row.completed_at),
     workOrderPhase:
       row.work_order_phase === "parts_running" ||
@@ -568,6 +570,7 @@ export function jobToRow(job: Job, organizationId: string): Row {
     before_photos: job.beforePhotos,
     after_photos: job.afterPhotos,
     invoice_id: job.invoiceId,
+    overage_invoice_pending: Boolean(job.overageInvoicePending),
     completed_at: job.completedAt,
     work_order_phase: job.workOrderPhase ?? "open",
     current_visit_index: job.currentVisitIndex ?? 1,

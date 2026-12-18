@@ -10,6 +10,7 @@ create table if not exists public.service_agreements (
   site_id text,
   name text not null default '',
   start_date date not null,
+  term_start_date date,
   end_date date not null,
   visit_allowance integer not null default 0
     check (visit_allowance >= 0),
@@ -82,3 +83,5 @@ comment on column public.service_agreements.series_id is
   'Linked recurring series. At most one agreement per series per org.';
 comment on column public.service_agreements.visit_allowance is
   'Completed visits included in the agreement. Scheduled visits do not count.';
+comment on column public.service_agreements.term_start_date is
+  'First day of the current term. Create uses start_date. Renew sets the renewal day so earlier visits stop counting.';

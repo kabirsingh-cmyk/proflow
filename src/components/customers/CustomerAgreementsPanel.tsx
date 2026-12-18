@@ -163,8 +163,11 @@ export function CustomerAgreementsPanel({ customer, canEdit, onToast }: Props) {
                   </p>
                   <p className="link-sub">
                     {agreementSiteLabel(customer, agreement.siteId)} ·{" "}
-                    {agreement.startDate} → {agreement.endDate} · Visits{" "}
-                    {visitsUsedLabel(used, agreement.visitAllowance)}
+                    {agreement.termStartDate &&
+                    agreement.termStartDate !== agreement.startDate
+                      ? `Term ${agreement.termStartDate} → ${agreement.endDate}`
+                      : `${agreement.startDate} → ${agreement.endDate}`}{" "}
+                    · Visits {visitsUsedLabel(used, agreement.visitAllowance)}
                     {series
                       ? ` · ${series.title} (${RECURRENCE_LABELS[series.recurrence]})`
                       : agreement.seriesId

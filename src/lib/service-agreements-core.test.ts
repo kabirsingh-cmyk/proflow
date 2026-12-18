@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  agreementIsEnded,
   agreementPastEndDate,
   isOverageVisit,
   migrateServiceAgreements,
+  visitDateInAgreementTerm,
   visitsUsedLabel,
 } from "./service-agreements-core.ts";
 
@@ -54,5 +56,29 @@ describe("service agreement helpers", () => {
     assert.equal(rows.length, 1);
     assert.equal(rows[0]?.id, "agr-1");
     assert.equal(rows[0]?.customerId, "cus-chen");
+    assert.equal(rows[0]?.termStartDate, "2026-01-01");
+  });
+
+  it("counts a visit only inside the current term", () => {
+    const agreement = {
+      startDate: "2026-01-01",
+      termStartDate: "2026-06-01",
+      endDate: "2026-12-31",
+    };
+    assert.equal(visitDateInAgreementTerm("2026-05-31", agreement), false);
+    assert.equal(visitDateInAgreementTerm("2026-06-01", agreement), true);
+    assert.equal(visitDateInAgreementTerm("2026-12-31", agreement), true);
+    assert.equal(visitDateInAgreementTerm("2027-01-01", agreement), false);
+  });
+
+  it("treats a past end date as ended without changing the stored status", () => {
+    assert.equal(
+      agreementIsEnded({ status: "active", endDate: "2026-12-18" }, "2026-12-19"),
+      true,
+    );
+    assert.equal(
+      agreementIsEnded({ status: "active", endDate: "2026-12-18" }, "2026-12-18"),
+      false,
+    );
   });
 });

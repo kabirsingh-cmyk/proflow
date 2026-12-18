@@ -16,6 +16,7 @@ import {
   type PaymentTerms,
 } from "@/lib/settings";
 
+import { liveInvoiceForJob } from "@/lib/invoice-job-reuse";
 import {
   getWorkspaceState,
   subscribeWorkspace,
@@ -943,10 +944,13 @@ function withPartLines(
   };
 }
 
+export { liveInvoiceForJob } from "@/lib/invoice-job-reuse";
+
 /**
  * After visit Complete (or reopen): find the linked invoice or draft one from
  * job billing mode (flat book/fixed vs T&M labor) + visit charges, linked to
  * job + customer/site. Optional partLines (from inventory consume) are appended.
+ * A job that already has a live invoice gets that invoice back.
  */
 export async function createOrOpenInvoiceForJob(
   jobId: string,
@@ -989,31 +993,17 @@ export async function createOrOpenInvoiceForJob(
   const { invoices } = getInvoicesSnapshot();
   const partLines = opts?.partLines;
 
-  if (job.invoiceId) {
-    const linked = invoices.find((item) => item.id === job.invoiceId);
-    if (linked && linked.status !== "void") {
-      if (partLines?.length) {
-        const updated = withPartLines(linked, partLines);
-        upsertInvoice(updated);
-        return { invoice: updated, created: false, ok: true };
-      }
-      return { invoice: linked, created: false, ok: true };
-    }
-  }
-
-  const byJob = invoices.find(
-    (item) => item.jobId === jobId && item.status !== "void",
-  );
-  if (byJob) {
-    if (job.invoiceId !== byJob.id) {
-      upsertJob({ ...job, invoiceId: byJob.id });
+  const existing = liveInvoiceForJob(invoices, job);
+  if (existing) {
+    if (job.invoiceId !== existing.id) {
+      upsertJob({ ...job, invoiceId: existing.id });
     }
     if (partLines?.length) {
-      const updated = withPartLines(byJob, partLines);
+      const updated = withPartLines(existing, partLines);
       upsertInvoice(updated);
       return { invoice: updated, created: false, ok: true };
     }
-    return { invoice: byJob, created: false, ok: true };
+    return { invoice: existing, created: false, ok: true };
   }
 
   const billingNote =
@@ -1328,6 +1318,7 @@ export function invoiceDeliveryInfo(
 }
 
 /** Draft invoices for active (non-archived) customers — Ready to Invoice queue. */
+/** Draft invoices only. Batch send does not create a new invoice from a job. */
 export function readyToInvoiceList(
   invoices: Invoice[],
   customers: Customer[],

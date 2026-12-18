@@ -17,6 +17,7 @@ import {
   type Invoice,
 } from "@/lib/invoices";
 import { DEFAULT_QUOTES, QUOTES_STORAGE_KEY, type Quote } from "@/lib/quotes";
+import type { ServiceAgreement } from "@/lib/service-agreements-core";
 import {
   DEFAULT_JOBS,
   dayOfBoardSeedJobs,
@@ -1246,28 +1247,22 @@ async function persistCustomer(customer: Customer) {
     );
     if (error) throw error;
   }
+}
 
-  const agreements = customer.agreements ?? [];
-  const { error: delAgreements } = await sb
-    .from("service_agreements")
-    .delete()
-    .eq("customer_id", customer.id)
-    .eq("organization_id", orgId);
-  if (delAgreements) {
-    if (
-      !/service_agreements|schema cache|does not exist/i.test(
-        delAgreements.message || "",
-      )
-    ) {
-      throw delAgreements;
-    }
-  } else if (agreements.length) {
-    const { error } = await sb.from("service_agreements").upsert(
-      agreements.map((agreement) => agreementToRow(agreement, orgId)),
-      { onConflict: "id" },
-    );
-    if (error) throw error;
-  }
+function missingServiceAgreementsTable(message: string | undefined): boolean {
+  return /service_agreements|schema cache|does not exist/i.test(message || "");
+}
+
+/** Save one agreement. Customer saves do not rewrite the agreement list. */
+export function workspaceUpsertServiceAgreement(agreement: ServiceAgreement) {
+  if (!state.orgId) return;
+  const orgId = state.orgId;
+  queue(async () => {
+    const { error } = await client()
+      .from("service_agreements")
+      .upsert(agreementToRow(agreement, orgId), { onConflict: "id" });
+    if (error && !missingServiceAgreementsTable(error.message)) throw error;
+  });
 }
 
 async function joinWorkspaceOnServer(input: {
