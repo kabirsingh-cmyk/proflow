@@ -1534,9 +1534,9 @@ select {
 }
 
 .choice-pill.is-selected {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--accent);
+  background: var(--primary-bg);
+  border-color: var(--primary-bg);
+  color: var(--primary-ink);
 }
 
 .chip {
@@ -1544,9 +1544,9 @@ select {
 }
 
 .chip.is-selected {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--accent);
+  background: var(--primary-bg);
+  border-color: var(--primary-bg);
+  color: var(--primary-ink);
 }
 
 .customers-toolbar {
@@ -14616,6 +14616,24 @@ summary:focus-visible,
 .page-hero .section-kicker {
   margin: 0;
   white-space: nowrap;
+}
+
+/* Record headers stack a back link, title, and summary. The compact list header clips them. */
+.hero-band:has(.customer-title) {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  max-height: none;
+  overflow: visible;
+  margin-bottom: 1rem;
+}
+
+.hero-band:has(.customer-title) > div:first-child {
+  display: block;
+}
+
+.member-hero > .member-hero-identity {
+  display: flex;
+  align-items: flex-start;
 }
 
 .schedule-page-header {
