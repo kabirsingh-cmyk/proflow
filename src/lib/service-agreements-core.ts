@@ -159,6 +159,39 @@ export function visitIsEarlierThan(
   return visit.id < current.id;
 }
 
+export type OverageVisitRef = {
+  id: string;
+  date: string;
+  status: string;
+  hasInvoice: boolean;
+};
+
+/**
+ * After `completed` turns done, the first later done visit that is past the
+ * allowance. Later means a later date, or the same date and a higher id.
+ * Returns null when that visit already has an invoice, so it is not flagged.
+ */
+export function laterOverageVisitToFlag(
+  visits: OverageVisitRef[],
+  completed: { id: string; date: string },
+  allowance: number,
+): OverageVisitRef | null {
+  const done = visits.filter((visit) => visit.status === "done");
+  const later = done
+    .filter((visit) => visitIsEarlierThan(completed, visit))
+    .sort((a, b) =>
+      a.date === b.date ? a.id.localeCompare(b.id) : a.date.localeCompare(b.date),
+    );
+  for (const visit of later) {
+    const earlierDone = done.filter(
+      (other) => other.id !== visit.id && visitIsEarlierThan(other, visit),
+    ).length;
+    if (!isOverageVisit(earlierDone + 1, allowance)) continue;
+    return visit.hasInvoice ? null : visit;
+  }
+  return null;
+}
+
 export function agreementTermStart(
   agreement: Pick<ServiceAgreement, "startDate" | "termStartDate">,
 ): string {

@@ -21,6 +21,7 @@ import {
   agreementIsEnded,
   agreementPastEndDate,
   isOverageVisit,
+  laterOverageVisitToFlag,
   visitDateInAgreementTerm,
   visitIsEarlierThan,
   type ServiceAgreement,
@@ -444,13 +445,9 @@ async function draftOverageInvoice(job: Job): Promise<{
   };
 }
 
-export async function maybeDraftOverageInvoiceForVisit(
-  jobId: string,
+async function queueOrDraftOverageVisit(
+  job: Job,
 ): Promise<{ drafted: boolean; invoiceId: string | null; reason?: string; queued?: boolean }> {
-  const job = getScheduleSnapshot().jobs.find((item) => item.id === jobId);
-  if (!job || job.kind !== "job" || job.status !== "done") {
-    return { drafted: false, invoiceId: null };
-  }
   if (!visitIsOverage(job)) {
     return { drafted: false, invoiceId: null };
   }
@@ -468,6 +465,47 @@ export async function maybeDraftOverageInvoiceForVisit(
     return { drafted: false, invoiceId: null, queued: true };
   }
   return draftOverageInvoice(job);
+}
+
+/** Flag the first later done visit that is now past the allowance, if it has no invoice. */
+async function recheckLaterOverageVisits(job: Job): Promise<void> {
+  const agreement = agreementForSeries(seriesIdForJob(job));
+  if (!agreement?.seriesId) return;
+  if (!visitDateInAgreementTerm(job.date, agreement)) return;
+  const seriesId = agreement.seriesId;
+  const seriesDone = getScheduleSnapshot().jobs.filter(
+    (item) =>
+      item.kind === "job" &&
+      item.status === "done" &&
+      (item.seriesId === seriesId || item.id === seriesId) &&
+      visitDateInAgreementTerm(item.date, agreement),
+  );
+  const later = laterOverageVisitToFlag(
+    seriesDone.map((item) => ({
+      id: item.id,
+      date: item.date,
+      status: item.status,
+      hasInvoice: liveInvoiceExists(item),
+    })),
+    job,
+    agreement.visitAllowance,
+  );
+  if (!later) return;
+  const laterJob = getScheduleSnapshot().jobs.find((item) => item.id === later.id);
+  if (!laterJob) return;
+  await queueOrDraftOverageVisit(laterJob);
+}
+
+export async function maybeDraftOverageInvoiceForVisit(
+  jobId: string,
+): Promise<{ drafted: boolean; invoiceId: string | null; reason?: string; queued?: boolean }> {
+  const job = getScheduleSnapshot().jobs.find((item) => item.id === jobId);
+  if (!job || job.kind !== "job" || job.status !== "done") {
+    return { drafted: false, invoiceId: null };
+  }
+  const result = await queueOrDraftOverageVisit(job);
+  await recheckLaterOverageVisits(job);
+  return result;
 }
 
 let drainingOverage = false;
