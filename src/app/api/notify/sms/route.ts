@@ -28,7 +28,8 @@ import {
 import type { Job } from "@/lib/schedule";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { consumeSmsRateLimit } from "@/lib/twilio/rate-limit";
+import { intuitSmsPayUrl } from "@/lib/notify/sms-pay-url";
+import { holdSmsSend, releaseSmsSendHold } from "@/lib/twilio/sms-guard";
 import { isTwilioConfigured } from "@/lib/twilio/env";
 import { toTwilioE164 } from "@/lib/twilio/phone";
 import { sendTwilioSms, twilioFailureMessage } from "@/lib/twilio/send";
@@ -87,24 +88,6 @@ function clip(value: string | null | undefined, max: number): string | undefined
   return trimmed.slice(0, max);
 }
 
-/** Drop a stored pay link that the SMS template would reject. */
-function allowedPayUrl(raw: string | null | undefined): string | undefined {
-  const value = raw?.trim();
-  if (!value) return undefined;
-  try {
-    const url = new URL(value);
-    if (url.protocol === "https:") return value;
-    if (
-      url.protocol === "http:" &&
-      (url.hostname === "localhost" || url.hostname === "127.0.0.1")
-    ) {
-      return value;
-    }
-  } catch {
-    return undefined;
-  }
-  return undefined;
-}
 
 async function loadCustomer(
   sb: Awaited<ReturnType<typeof createClient>>,
@@ -326,7 +309,7 @@ async function buildTrustedSms(input: {
       ? {
           ...money,
           portalUrl: portalLoginUrl(input.origin, "/portal"),
-          payUrl: allowedPayUrl(invoice.qboInvoiceLink),
+          payUrl: intuitSmsPayUrl(invoice.qboInvoiceLink),
         }
       : money;
   const rendered = parseAndRenderNotifySms({ kind: input.kind, fields });
@@ -414,20 +397,36 @@ export async function POST(request: Request) {
     );
   }
 
-  const limited = consumeSmsRateLimit(built.orgId);
-  if (!limited.ok) {
-    return NextResponse.json(
-      {
+  const held = await holdSmsSend(sb, {
+    orgId: built.orgId,
+    kind: parsed.kind,
+    entityId: parsed.entityId,
+  });
+  if (!held.ok) {
+    if (held.reason === "already_sent") {
+      return NextResponse.json({
         ok: false,
         provider: "twilio",
-        reason: "rate_limited",
-        error: "This shop has reached the text limit of 60 per hour",
-      },
-      {
-        status: 429,
-        headers: { "Retry-After": String(limited.retryAfterSec) },
-      },
-    );
+        skipped: true,
+        reason: "already_sent",
+        error: held.error,
+      });
+    }
+    if (held.reason === "rate_limited") {
+      return NextResponse.json(
+        {
+          ok: false,
+          provider: "twilio",
+          reason: "rate_limited",
+          error: held.error,
+        },
+        {
+          status: 429,
+          headers: { "Retry-After": String(held.retryAfterSec ?? 60) },
+        },
+      );
+    }
+    return fail(500, "guard_error", held.error);
   }
 
   const result = await sendTwilioSms({
@@ -435,6 +434,7 @@ export async function POST(request: Request) {
     body: built.rendered.body,
   });
   if (!result.ok) {
+    await releaseSmsSendHold(sb, held.hold);
     const status =
       result.reason === "missing_from_number" ||
       result.reason === "provider_not_configured"

@@ -1868,17 +1868,12 @@ export async function peekInviteLink(
   try {
     const sb = createClient();
     const email = member.email.trim().toLowerCase();
-    const { data, error } = await sb
-      .from("organization_invites")
-      .select("token, membership_role, expires_at, team_member_id, email")
-      .is("accepted_at", null)
-      .is("revoked_at", null)
-      .gt("expires_at", new Date().toISOString())
-      .or(`team_member_id.eq.${memberId},email.eq.${email}`)
-      .order("created_at", { ascending: false })
-      .limit(1);
+    const { data, error } = await sb.rpc("office_invite_link_token", {
+      p_member_id: memberId,
+      p_email: email,
+    });
     if (error) throw error;
-    const row = Array.isArray(data) ? data[0] : null;
+    const row = Array.isArray(data) ? data[0] : data;
     const token = row && typeof row.token === "string" ? row.token : null;
     const membershipRole =
       row && typeof row.membership_role === "string"

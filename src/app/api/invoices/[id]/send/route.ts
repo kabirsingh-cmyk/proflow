@@ -16,7 +16,8 @@ import { isOfficeOrAbove, parseMembershipRole } from "@/lib/permissions";
 import { isResendKeyPresent } from "@/lib/resend/env";
 import { sendResendEmail } from "@/lib/resend/send";
 import { contactPreferenceAllowsText } from "@/lib/notify/sms-request";
-import { consumeSmsRateLimit } from "@/lib/twilio/rate-limit";
+import { intuitSmsPayUrl } from "@/lib/notify/sms-pay-url";
+import { holdSmsSend, releaseSmsSendHold } from "@/lib/twilio/sms-guard";
 import { isTwilioConfigured } from "@/lib/twilio/env";
 import { sendTwilioSms, twilioFailureMessage } from "@/lib/twilio/send";
 import { replyToForNotify } from "@/lib/inbound/reply-to-for-notify";
@@ -267,7 +268,7 @@ export async function POST(
       balanceCents: invoiceBalanceCents(invoice),
       dueDate: invoice.dueDate,
       portalUrl,
-      payUrl: payUrl ?? undefined,
+      payUrl: intuitSmsPayUrl(payUrl),
     });
     if (!isTwilioConfigured()) {
       await releaseClaim();
@@ -278,17 +279,36 @@ export async function POST(
         message: "Twilio is not configured — cannot send text",
       });
     }
-    const limited = consumeSmsRateLimit(orgId);
-    if (!limited.ok) {
+    const held = await holdSmsSend(sb, {
+      orgId,
+      kind: "invoice_sent",
+      entityId: invoice.id,
+    });
+    if (!held.ok) {
       await releaseClaim();
-      return reply(429, {
+      if (held.reason === "already_sent") {
+        return reply(409, {
+          ok: false,
+          reason: "already_sent",
+          message: held.error,
+        });
+      }
+      if (held.reason === "rate_limited") {
+        return reply(429, {
+          ok: false,
+          reason: "rate_limited",
+          message: held.error,
+        });
+      }
+      return reply(500, {
         ok: false,
-        reason: "rate_limited",
-        message: "This shop has reached the text limit of 60 per hour",
+        reason: "guard_error",
+        message: held.error,
       });
     }
     const result = await sendTwilioSms({ to, body: rendered.body });
     if (!result.ok) {
+      await releaseSmsSendHold(sb, held.hold);
       await releaseClaim();
       return reply(
         result.reason === "missing_from_number" ||

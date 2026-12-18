@@ -87,7 +87,8 @@ mock/console (local/demo). SMS uses live Twilio when `TWILIO_ACCOUNT_SID`,
 otherwise `TWILIO_FROM_NUMBER`) are set. Unconfigured Twilio fails the send.
 `POST /api/notify/sms` takes a kind and entity id; the recipient and template
 fields are loaded from the job, invoice, or quote. Each shop is limited to
-60 texts per hour.
+60 texts per hour, counted in the database. A second send of the same kind
+for the same job, invoice, or quote on the same day is skipped.
 
 **Flow automation bus** (distinct from notify): named job/quote/invoice/assessment
 events with a durable verified-write log — office UI at `/activity`. Postgres table

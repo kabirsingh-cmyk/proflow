@@ -7,7 +7,7 @@ import { parseMembershipRole } from "@/lib/permissions";
 import { isResendKeyPresent } from "@/lib/resend/env";
 import { sendResendEmail } from "@/lib/resend/send";
 import { contactPreferenceAllowsText } from "@/lib/notify/sms-request";
-import { consumeSmsRateLimit } from "@/lib/twilio/rate-limit";
+import { holdSmsSend, releaseSmsSendHold } from "@/lib/twilio/sms-guard";
 import { isTwilioConfigured } from "@/lib/twilio/env";
 import { sendTwilioSms, twilioFailureMessage } from "@/lib/twilio/send";
 import { createClient } from "@/lib/supabase/server";
@@ -229,16 +229,35 @@ export async function POST(
         message: "Twilio is not configured — cannot send text",
       });
     }
-    const limited = consumeSmsRateLimit(orgId);
-    if (!limited.ok) {
-      return reply(429, {
+    const held = await holdSmsSend(sb, {
+      orgId,
+      kind: "service_report",
+      entityId: job.id,
+    });
+    if (!held.ok) {
+      if (held.reason === "already_sent") {
+        return reply(409, {
+          ok: false,
+          reason: "already_sent",
+          message: held.error,
+        });
+      }
+      if (held.reason === "rate_limited") {
+        return reply(429, {
+          ok: false,
+          reason: "rate_limited",
+          message: held.error,
+        });
+      }
+      return reply(500, {
         ok: false,
-        reason: "rate_limited",
-        message: "This shop has reached the text limit of 60 per hour",
+        reason: "guard_error",
+        message: held.error,
       });
     }
     const result = await sendTwilioSms({ to, body: rendered.body });
     if (!result.ok) {
+      await releaseSmsSendHold(sb, held.hold);
       return reply(
         result.reason === "missing_from_number" ||
           result.reason === "provider_not_configured"
