@@ -49,22 +49,30 @@ import { isDemoSeedOrgSlug } from "@/lib/ids";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
+  bindVisitOfflineScope,
   browserIsOffline,
   cacheTodayVisitJobs,
+  clearVisitOfflineCache,
+  clearVisitOfflineServiceWorker,
   conflictNote,
   deleteVisitPhotoBlob,
   isLocalVisitPhoto,
   hasVisitOfflineCache,
+  jobHasLocalVisitPhotos,
   listCachedVisitJobs,
   listPendingVisitJobs,
   markVisitJobConflict,
   markVisitJobSynced,
   overlayVisitOfflineJobs,
   readVisitOfflineRecord,
+  readVisitOfflineScope,
+  readVisitOfflineWorkspace,
   readVisitPhotoBlob,
   rememberVisitJob,
   restoreLocalVisitPhotos,
+  saveVisitOfflineWorkspace,
   saveVisitPhotoBlob,
+  visitOfflineCacheEnabled,
   visitOfflineConflict,
 } from "@/lib/visit-offline";
 import {
@@ -106,6 +114,7 @@ import {
   siteToRow,
 } from "@/lib/workspace/mappers";
 import {
+  isFieldTech,
   parseMembershipRole,
   type MembershipRole,
 } from "@/lib/permissions";
@@ -571,7 +580,7 @@ function attachRealtime(orgId: string) {
         if (!row?.id) return;
         const next = jobFromRow(row);
         const held = readVisitOfflineRecord(next.id);
-        if (held?.pending || held?.conflict) return;
+        if (held?.pending) return;
         const exists = state.jobs.some((job) => job.id === next.id);
         setState(
           {
@@ -734,6 +743,45 @@ export function setDemoMembershipRole(role: MembershipRole | null) {
   setState({ membershipRole: role ?? (state.orgId ? state.membershipRole : "owner") });
 }
 
+function techCacheAssignment(): { memberId: string | null; crewIds: string[] } {
+  const member = state.members.find(
+    (item) => item.authUserId && item.authUserId === state.userId,
+  );
+  return {
+    memberId: member?.id ?? null,
+    crewIds: member?.crewIds ?? [],
+  };
+}
+
+function rememberTechWorkspace() {
+  if (!state.orgId || !state.userId || !isFieldTech(state.membershipRole)) return;
+  saveVisitOfflineWorkspace({
+    orgId: state.orgId,
+    userId: state.userId,
+    orgName: state.orgName,
+    orgSlug: state.orgSlug,
+    userEmail: state.userEmail,
+    membershipRole: state.membershipRole,
+    customers: state.customers,
+    members: state.members,
+    crews: state.crews,
+    settings: state.settings,
+  });
+}
+
+function cacheTechVisitJobs(jobs: Job[]) {
+  if (!isFieldTech(state.membershipRole)) return;
+  cacheTodayVisitJobs(jobs, todayIsoDate(), techCacheAssignment());
+}
+
+function settleVisitJob(job: Job) {
+  if (jobHasLocalVisitPhotos(job)) {
+    rememberVisitJob(job, { pending: true });
+    return;
+  }
+  markVisitJobSynced(job);
+}
+
 function activateLocalPreview(error: string | null = null) {
   // Preserve in-memory mutations if the dispatcher already touched the board
   // before auth/org finished booting.
@@ -756,42 +804,81 @@ function activateLocalPreview(error: string | null = null) {
     customers: keep ? state.customers : DEFAULT_CUSTOMERS,
     members: keep ? state.members : DEFAULT_MEMBERS,
     crews: keep ? state.crews : DEFAULT_CREWS,
-    jobs: overlayVisitOfflineJobs(keep ? state.jobs : DEFAULT_JOBS),
+    jobs: keep ? state.jobs : DEFAULT_JOBS,
     quotes: keep ? state.quotes : DEFAULT_QUOTES,
     invoices: keep ? state.invoices : DEFAULT_INVOICES,
     payments: keep ? state.payments : [],
     assessments: keep ? state.assessments : DEFAULT_ASSESSMENTS,
     settings: keep ? state.settings : DEFAULT_SETTINGS,
   });
-  cacheTodayVisitJobs(state.jobs, todayIsoDate());
+  if (isFieldTech(state.membershipRole)) {
+    bindVisitOfflineScope({
+      orgId: "local",
+      userId: "preview",
+      cacheJobs: true,
+    });
+    setState({ jobs: overlayVisitOfflineJobs(state.jobs) });
+    cacheTechVisitJobs(state.jobs);
+  }
   startVisitOfflineSync();
   void restoreVisitPhotosIntoState();
   emitWorkspaceReady();
 }
 
 function bootVisitOfflineCache() {
+  const snapshot = readVisitOfflineWorkspace();
   const cached = listCachedVisitJobs();
-  const base = cached.length ? cached : DEFAULT_JOBS;
+  if (!snapshot) return false;
   setState({
     ready: true,
     loading: false,
     error: null,
-    jobs: overlayVisitOfflineJobs(base),
-    customers: state.customers.length ? state.customers : DEFAULT_CUSTOMERS,
-    members: state.members.length ? state.members : DEFAULT_MEMBERS,
-    crews: state.crews.length ? state.crews : DEFAULT_CREWS,
-    settings: state.settings ?? DEFAULT_SETTINGS,
+    orgId: snapshot.orgId,
+    orgName: snapshot.orgName,
+    orgSlug: snapshot.orgSlug,
+    userId: snapshot.userId,
+    userEmail: snapshot.userEmail,
+    membershipRole: snapshot.membershipRole,
+    portalOnly: false,
+    supportActive: false,
+    customers: snapshot.customers,
+    members: snapshot.members,
+    crews: snapshot.crews,
+    jobs: overlayVisitOfflineJobs(cached),
+    settings: snapshot.settings,
   });
+  visitOfflineBootedFromCache = true;
   startVisitOfflineSync();
   void restoreVisitPhotosIntoState();
   emitWorkspaceReady();
+  return true;
+}
+
+async function sessionUserId(): Promise<string | null> {
+  if (!isSupabaseConfigured()) return null;
+  try {
+    const { data } = await client().auth.getSession();
+    return data.session?.user?.id ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function ensureWorkspace(
   options: EnsureWorkspaceOptions = {},
 ): Promise<WorkspaceState> {
-  if (browserIsOffline() && hasVisitOfflineCache()) {
-    bootVisitOfflineCache();
+  const cachedScope = readVisitOfflineScope();
+  if (cachedScope) {
+    const userId = (await sessionUserId()) ?? cachedScope.userId;
+    if (userId === cachedScope.userId) {
+      bindVisitOfflineScope(cachedScope);
+    }
+  }
+  if (
+    browserIsOffline() &&
+    hasVisitOfflineCache() &&
+    bootVisitOfflineCache()
+  ) {
     return state;
   }
 
@@ -812,6 +899,7 @@ export async function ensureWorkspace(
   if (
     state.ready &&
     state.orgId &&
+    !visitOfflineNeedsReload &&
     !options.requireJoin &&
     !options.preferJoinSlug &&
     !options.preferInviteToken &&
@@ -1111,6 +1199,11 @@ export async function ensureWorkspace(
       }
 
       const membershipRole = await membershipRolePromise;
+      bindVisitOfflineScope({
+        orgId: organizationId,
+        userId: user.id,
+        cacheJobs: isFieldTech(membershipRole),
+      });
 
       setState({
         ready: true,
@@ -1135,7 +1228,10 @@ export async function ensureWorkspace(
         settings: domain.settings,
       });
       attachRealtime(organizationId);
-      cacheTodayVisitJobs(state.jobs, todayIsoDate());
+      cacheTechVisitJobs(state.jobs);
+      rememberTechWorkspace();
+      visitOfflineNeedsReload = false;
+      visitOfflineBootedFromCache = false;
       void restoreVisitPhotosIntoState();
       startVisitOfflineSync();
       void flushVisitOfflineQueue();
@@ -1144,8 +1240,7 @@ export async function ensureWorkspace(
         queueDayOfBoardDensify(organizationId, domain.jobs);
       }
     } catch (error) {
-      if (hasVisitOfflineCache()) {
-        bootVisitOfflineCache();
+      if (hasVisitOfflineCache() && bootVisitOfflineCache()) {
         return;
       }
       const message =
@@ -1165,6 +1260,13 @@ export function resetWorkspace() {
     void client().removeChannel(realtimeChannel);
     realtimeChannel = null;
   }
+  void clearVisitOfflineCache();
+  void clearVisitOfflineServiceWorker();
+  void import("@/lib/inventory").then(({ clearInventoryOfflineQueue }) => {
+    clearInventoryOfflineQueue();
+  });
+  visitOfflineBootedFromCache = false;
+  visitOfflineNeedsReload = false;
   state = { ...EMPTY };
   bootPromise = null;
   emitWorkspaceChange();
@@ -1396,6 +1498,8 @@ function todayIsoDate(): string {
 }
 
 let visitOfflineSyncStarted = false;
+let visitOfflineBootedFromCache = false;
+let visitOfflineNeedsReload = false;
 
 async function restoreVisitPhotosIntoState() {
   const jobs = await restoreLocalVisitPhotos(state.jobs);
@@ -1407,8 +1511,20 @@ function startVisitOfflineSync() {
   if (visitOfflineSyncStarted || typeof window === "undefined") return;
   visitOfflineSyncStarted = true;
   window.addEventListener("online", () => {
-    void flushVisitOfflineQueue();
+    void reconnectVisitOffline();
   });
+}
+
+async function reconnectVisitOffline() {
+  if (visitOfflineBootedFromCache || visitOfflineNeedsReload || !state.orgId) {
+    visitOfflineNeedsReload = true;
+    try {
+      await ensureWorkspace();
+    } catch {
+      // Stay on the cached org and flush what this device still holds.
+    }
+  }
+  await flushVisitOfflineQueue();
 }
 
 async function flushVisitOfflineQueue() {
@@ -1439,11 +1555,26 @@ async function flushVisitOfflineQueue() {
             updatedAt: new Date().toISOString(),
           };
           await persistJobRow(flagged, orgId);
-          markVisitJobConflict(uploaded, {
-            officeUpdatedAt: server.updatedAt,
-            officeVisitNotes: server.visitNotes,
-            techVisitNotes: uploaded.visitNotes,
-          });
+          const { data: written } = await client()
+            .from("jobs")
+            .select("updated_at")
+            .eq("id", flagged.id)
+            .eq("organization_id", orgId)
+            .maybeSingle();
+          const writtenAt =
+            written && typeof written.updated_at === "string"
+              ? written.updated_at
+              : flagged.updatedAt;
+          markVisitJobConflict(
+            uploaded,
+            {
+              officeUpdatedAt: server.updatedAt,
+              officeVisitNotes: server.visitNotes,
+              techVisitNotes: uploaded.visitNotes,
+              techJob: uploaded,
+            },
+            writtenAt,
+          );
           const jobs = state.jobs.map((job) =>
             job.id === uploaded.id ? uploaded : job,
           );
@@ -1452,7 +1583,7 @@ async function flushVisitOfflineQueue() {
         }
       }
       await persistJobRow(uploaded, orgId);
-      markVisitJobSynced(uploaded);
+      settleVisitJob(uploaded);
       const jobs = state.jobs.map((job) =>
         job.id === uploaded.id ? uploaded : job,
       );
@@ -1474,8 +1605,7 @@ async function uploadPendingVisitPhotos(job: Job, orgId: string): Promise<Job> {
       }
       const blob = await readVisitPhotoBlob(photo.id);
       if (!blob) {
-        next.push(photo);
-        continue;
+        throw new Error("Visit photo is still on this phone");
       }
       const ext = photo.label.split(".").pop() || "jpg";
       const path = `${orgId}/${job.id}/${kind}/${photo.id}.${ext}`;
@@ -1550,7 +1680,8 @@ export function workspaceUpsertJob(job: Job) {
   queue(async () => {
     try {
       await persistJobRow(job, orgId);
-      markVisitJobSynced(job);
+      const latest = state.jobs.find((item) => item.id === job.id) ?? job;
+      settleVisitJob(latest);
     } catch (error) {
       rememberVisitJob(job, { pending: true });
       throw error;
@@ -1567,13 +1698,15 @@ export function workspaceReplaceJobs(jobs: Job[]) {
     const changed =
       !previous || visitWorkChanged(previous, job);
     if (!changed) continue;
-    rememberVisitJob(job, {
-      pending: shouldHold || Boolean(state.orgId),
-      baseUpdatedAt:
-        readVisitOfflineRecord(job.id)?.baseUpdatedAt ??
-        previous?.updatedAt ??
-        job.updatedAt,
-    });
+    if (visitOfflineCacheEnabled()) {
+      rememberVisitJob(job, {
+        pending: shouldHold || Boolean(state.orgId),
+        baseUpdatedAt:
+          readVisitOfflineRecord(job.id)?.baseUpdatedAt ??
+          previous?.updatedAt ??
+          job.updatedAt,
+      });
+    }
   }
   if (!state.orgId) return;
   if (browserIsOffline()) return;
@@ -1582,7 +1715,8 @@ export function workspaceReplaceJobs(jobs: Job[]) {
     for (const job of jobs) {
       try {
         await persistJobRow(job, orgId);
-        markVisitJobSynced(job);
+        const latest = state.jobs.find((item) => item.id === job.id) ?? job;
+        settleVisitJob(latest);
       } catch (error) {
         rememberVisitJob(job, { pending: true });
         throw error;

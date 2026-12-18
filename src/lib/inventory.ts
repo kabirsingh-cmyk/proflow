@@ -2411,58 +2411,149 @@ async function seedRemote(orgId: string, orgSlug: string | null): Promise<Invent
   return seed;
 }
 
-const INVENTORY_DIRTY_KEY = "jobsflow.inventory-dirty.v1";
+type InventoryPatch = {
+  movements?: InventoryMovement[];
+  transfers?: InventoryTransfer[];
+  counts?: InventoryCount[];
+  suppliers?: InventorySupplier[];
+  purchaseOrders?: InventoryPurchaseOrder[];
+};
+
+function inventoryScope(): { orgId: string; userId: string } | null {
+  const ws = getWorkspaceState();
+  if (!ws.orgId || !ws.userId) return null;
+  return { orgId: ws.orgId, userId: ws.userId };
+}
+
+function inventoryDirtyKey(): string | null {
+  const scope = inventoryScope();
+  if (!scope) return null;
+  return `jobsflow.inventory-dirty.v2.${scope.orgId}.${scope.userId}`;
+}
+
+function inventoryPatchKey(): string | null {
+  const scope = inventoryScope();
+  if (!scope) return null;
+  return `jobsflow.inventory-pending-patches.v2.${scope.orgId}.${scope.userId}`;
+}
 
 function markInventoryDirty() {
-  if (typeof localStorage === "undefined") return;
-  localStorage.setItem(INVENTORY_DIRTY_KEY, "1");
+  const key = inventoryDirtyKey();
+  if (!key || typeof localStorage === "undefined") return;
+  localStorage.setItem(key, "1");
 }
 
 function inventoryIsDirty(): boolean {
-  return (
-    typeof localStorage !== "undefined" &&
-    localStorage.getItem(INVENTORY_DIRTY_KEY) === "1"
+  const key = inventoryDirtyKey();
+  return Boolean(
+    key &&
+      typeof localStorage !== "undefined" &&
+      localStorage.getItem(key) === "1",
   );
 }
 
 function clearInventoryDirty() {
-  if (typeof localStorage === "undefined") return;
-  localStorage.removeItem(INVENTORY_DIRTY_KEY);
+  const key = inventoryDirtyKey();
+  if (!key || typeof localStorage === "undefined") return;
+  localStorage.removeItem(key);
 }
 
-function queuePersistRemote(
-  state: InventoryState,
-  patch?: {
-    movements?: InventoryMovement[];
-    transfers?: InventoryTransfer[];
-    counts?: InventoryCount[];
-    suppliers?: InventorySupplier[];
-    purchaseOrders?: InventoryPurchaseOrder[];
-  },
-) {
+function readInventoryPatches(): InventoryPatch[] {
+  const key = inventoryPatchKey();
+  if (!key || typeof localStorage === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as InventoryPatch[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeInventoryPatches(patches: InventoryPatch[]) {
+  const key = inventoryPatchKey();
+  if (!key || typeof localStorage === "undefined") return;
+  if (!patches.length) {
+    localStorage.removeItem(key);
+    return;
+  }
+  localStorage.setItem(key, JSON.stringify(patches));
+}
+
+function enqueueInventoryPatch(patch?: InventoryPatch) {
+  if (!patch) return;
+  const hasRows =
+    Boolean(patch.movements?.length) ||
+    Boolean(patch.transfers?.length) ||
+    Boolean(patch.counts?.length) ||
+    Boolean(patch.suppliers?.length) ||
+    Boolean(patch.purchaseOrders?.length);
+  if (!hasRows) return;
+  writeInventoryPatches([...readInventoryPatches(), patch]);
+}
+
+/** Clear this org and user's queued inventory writes. Used on sign-out. */
+export function clearInventoryOfflineQueue() {
+  if (typeof localStorage === "undefined") return;
+  const dirty = inventoryDirtyKey();
+  const patches = inventoryPatchKey();
+  if (dirty) localStorage.removeItem(dirty);
+  if (patches) localStorage.removeItem(patches);
+  localStorage.removeItem("jobsflow.inventory-dirty.v1");
+}
+
+function isDuplicateWrite(error: { message?: string; code?: string } | null) {
+  if (!error) return false;
+  return error.code === "23505" || /duplicate|already exists/i.test(error.message || "");
+}
+
+async function replayInventoryPatches(): Promise<void> {
+  const patches = readInventoryPatches();
+  const ws = getWorkspaceState();
+  if (!ws.orgId || !isSupabaseConfigured()) return;
+  if (!isFieldTech(ws.membershipRole)) {
+    await persistRemote(readLocal());
+  }
+  for (const patch of patches) {
+    await persistRemote(readLocal(), patch);
+  }
+  writeInventoryPatches([]);
+  clearInventoryDirty();
+}
+
+function queuePersistRemote(state: InventoryState, patch?: InventoryPatch) {
   const offline =
     typeof navigator !== "undefined" && navigator.onLine === false;
-  if (offline) markInventoryDirty();
+  if (offline) {
+    enqueueInventoryPatch(patch);
+    markInventoryDirty();
+    return;
+  }
   void persistRemote(state, patch)
     .then(() => {
-      if (!offline) clearInventoryDirty();
+      if (readInventoryPatches().length === 0) clearInventoryDirty();
     })
     .catch((err) => {
+      enqueueInventoryPatch(patch);
       markInventoryDirty();
       lastSyncError =
         err instanceof Error ? err.message : "Inventory sync failed";
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event(INVENTORY_CHANGE_EVENT));
+        if (navigator.onLine) {
+          window.setTimeout(() => {
+            void replayInventoryPatches().catch(() => undefined);
+          }, 1500);
+        }
       }
     });
 }
 
 if (typeof window !== "undefined") {
   window.addEventListener("online", () => {
-    if (!inventoryIsDirty()) return;
-    void persistRemote(readLocal())
-      .then(() => clearInventoryDirty())
-      .catch(() => undefined);
+    if (!inventoryIsDirty() && readInventoryPatches().length === 0) return;
+    void replayInventoryPatches().catch(() => undefined);
   });
 }
 
@@ -2539,14 +2630,14 @@ async function persistRemote(
     const { error } = await sb
       .from("inventory_movements")
       .insert(patch.movements.map((m) => movementToRow(m, orgId)));
-    if (error) throw error;
+    if (error && !isDuplicateWrite(error)) throw error;
   }
   if (patch?.transfers?.length) {
     if (fieldOnly) {
       const { error } = await sb
         .from("inventory_transfers")
         .insert(patch.transfers.map((t) => transferToRow(t, orgId)));
-      if (error) throw error;
+      if (error && !isDuplicateWrite(error)) throw error;
     } else {
       const { error } = await sb.from("inventory_transfers").upsert(
         patch.transfers.map((t) => transferToRow(t, orgId)),
@@ -2590,12 +2681,10 @@ export async function ensureInventoryHydrated(): Promise<void> {
   hydratePromise = (async () => {
     try {
       const remote = await loadRemote(orgId);
-      if (inventoryIsDirty()) {
+      if (inventoryIsDirty() || readInventoryPatches().length > 0) {
         hydratedFromRemote = true;
         hydratedOrgId = orgId;
-        void persistRemote(readLocal())
-          .then(() => clearInventoryDirty())
-          .catch(() => undefined);
+        void replayInventoryPatches().catch(() => undefined);
         return;
       }
       if (remote) {

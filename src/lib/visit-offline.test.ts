@@ -2,11 +2,36 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Job } from "./schedule.ts";
 import {
+  bindVisitOfflineScope,
   conflictNote,
   OFFLINE_CONFLICT_MARK,
+  overlayVisitOfflineJobs,
+  rememberVisitJob,
   visitOfflineConflict,
   visitWorkSignature,
 } from "./visit-offline.ts";
+
+const memory = new Map<string, string>();
+const localStorageShim = {
+  getItem(key: string) {
+    return memory.has(key) ? memory.get(key)! : null;
+  },
+  setItem(key: string, value: string) {
+    memory.set(key, value);
+  },
+  removeItem(key: string) {
+    memory.delete(key);
+  },
+};
+Object.defineProperty(globalThis, "localStorage", { value: localStorageShim });
+Object.defineProperty(globalThis, "window", {
+  value: {
+    localStorage: localStorageShim,
+    dispatchEvent() {
+      return true;
+    },
+  },
+});
 
 function job(patch: Partial<Job>): Job {
   return {
@@ -65,5 +90,47 @@ describe("visit offline conflict", () => {
       visitOfflineConflict("2026-12-18T17:00:00.000Z", local, server),
       false,
     );
+  });
+
+  it("keeps the tech checklist, charges, status, and time in the conflict note", () => {
+    const local = job({
+      status: "paused",
+      visitNotes: "coil iced",
+      startedAt: "2026-12-18T18:00:00.000Z",
+      checklistItems: [{ id: "c1", label: "Check capacitor", done: true }],
+      charges: [
+        {
+          id: "chg-1",
+          label: "Capacitor",
+          amountCents: 4500,
+          kind: "charge",
+          priceBookItemId: null,
+        },
+      ],
+    });
+    const server = job({ visitNotes: "waiting on parts" });
+    const note = conflictNote(local, server);
+    assert.match(note, /Tech status: paused/);
+    assert.match(note, /Check capacitor/);
+    assert.match(note, /Capacitor/);
+    assert.match(note, /2026-12-18T18:00:00.000Z/);
+  });
+});
+
+describe("visit offline overlay", () => {
+  it("does not add a cached job that is missing from the loaded org list", () => {
+    bindVisitOfflineScope({
+      orgId: "org-a",
+      userId: "user-a",
+      cacheJobs: true,
+    });
+    rememberVisitJob(
+      job({ id: "job-other", date: "2026-12-18", visitNotes: "cached" }),
+      { pending: true },
+    );
+    const loaded = [job({ id: "job-1", date: "2026-12-18" })];
+    const next = overlayVisitOfflineJobs(loaded);
+    assert.equal(next.length, 1);
+    assert.equal(next[0]?.id, "job-1");
   });
 });
