@@ -18,7 +18,12 @@ import {
   type Job,
 } from "@/lib/schedule";
 import { canRescheduleVisit } from "@/lib/week-grid-dnd";
-import type { Crew } from "@/lib/team";
+import {
+  doubleBookedIds,
+  isUnassignedVisit,
+  scheduleStatusLabel,
+  techColorValue,
+} from "@/lib/schedule-blocks";
 
 const VISIBLE_CHIPS = 4;
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
@@ -26,7 +31,7 @@ const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 type Props = {
   focusDate: string;
   jobs: Job[];
-  crewById: Map<string, Crew>;
+  memberIds: readonly string[];
   labelFor: (job: Job) => string;
   canEdit: boolean;
   onOpenDay: (date: string) => void;
@@ -36,7 +41,7 @@ type Props = {
 export function MonthCalendar({
   focusDate,
   jobs,
-  crewById,
+  memberIds,
   labelFor,
   canEdit,
   onOpenDay,
@@ -50,6 +55,8 @@ export function MonthCalendar({
     [jobs, monthPrefix],
   );
   const summary = useMemo(() => monthSummary(inMonthJobs), [inMonthJobs]);
+
+  const booked = useMemo(() => doubleBookedIds(jobs), [jobs]);
 
   const jobsByDate = useMemo(() => {
     const map = new Map<string, Job[]>();
@@ -205,12 +212,12 @@ export function MonthCalendar({
 
               <div className="month-bars">
                 {visible.map((job) => {
-                  const crew = job.crewId
-                    ? crewById.get(job.crewId)
-                    : undefined;
                   const overdue = isOverdue(job, today);
                   const draggable =
                     canEdit && canRescheduleVisit(job);
+                  const doubleBooked = booked.has(job.id);
+                  const unassigned = isUnassignedVisit(job);
+                  const status = scheduleStatusLabel(job, doubleBooked);
                   return (
                     <Link
                       key={job.id}
@@ -218,11 +225,9 @@ export function MonthCalendar({
                       draggable={draggable}
                       onDragStart={(event) => onDragStart(event, job)}
                       onDragEnd={onDragEnd}
-                      className={`month-bar${isGhostStatus(job.status) ? " is-ghost" : ""}${job.status === "done" ? " is-done" : ""}${overdue ? " is-overdue" : ""}${isAnytimeJob(job) ? " is-anytime" : ""}${draggingId === job.id ? " is-dragging" : ""}${draggable ? " is-draggable" : ""}`}
+                      className={`month-bar${isGhostStatus(job.status) ? " is-ghost" : ""}${job.status === "done" ? " is-done" : ""}${unassigned ? " is-unassigned" : ""}${doubleBooked ? " is-double" : ""}${overdue ? " is-overdue" : ""}${isAnytimeJob(job) ? " is-anytime" : ""}${draggingId === job.id ? " is-dragging" : ""}${draggable ? " is-draggable" : ""}`}
                       style={{
-                        ["--month-bar-color" as string]:
-                          crew?.color ||
-                          (job.kind === "assessment" ? "#a67c52" : "#7a8f86"),
+                        ["--tech" as string]: techColorValue(job.assigneeId, memberIds),
                       }}
                       title={`${labelFor(job)} · ${STATUS_LABELS[job.status]}`}
                       onClick={(event) => {
@@ -235,7 +240,9 @@ export function MonthCalendar({
                           ✓
                         </span>
                       ) : null}
+                      <span className="week-tech-dot" aria-hidden />
                       <span className="month-bar-text">{monthChipLabel(job)}</span>
+                      {status ? <span className="month-bar-status">{status}</span> : null}
                     </Link>
                   );
                 })}
@@ -308,14 +315,13 @@ export function MonthCalendar({
 
             <ul className="month-day-sheet-list">
               {sheetJobs.map((job) => {
-                const crew = job.crewId ? crewById.get(job.crewId) : undefined;
                 return (
                   <li key={job.id}>
                     <Link
                       href={`/schedule/${job.id}`}
-                      className={`month-day-sheet-row${isGhostStatus(job.status) ? " is-ghost" : ""}${job.status === "done" ? " is-done" : ""}`}
+                      className={`month-day-sheet-row${isGhostStatus(job.status) ? " is-ghost" : ""}${job.status === "done" ? " is-done" : ""}${!job.assigneeId ? " is-unassigned" : ""}${booked.has(job.id) ? " is-double" : ""}`}
                       style={{
-                        borderLeftColor: crew?.color || "#7a8f86",
+                        ["--tech" as string]: techColorValue(job.assigneeId, memberIds),
                       }}
                     >
                       <span className="month-day-sheet-time">
@@ -327,8 +333,7 @@ export function MonthCalendar({
                         <strong>{labelFor(job)}</strong>
                         <span>
                           {STATUS_LABELS[job.status]}
-                          {crew ? ` · ${crew.name}` : ""}
-                          {!job.crewId && !job.assigneeId ? " · Unassigned" : ""}
+                          {!job.assigneeId ? " · Unassigned" : ""}
                         </span>
                       </span>
                     </Link>

@@ -61,6 +61,10 @@ import {
   getTeamSnapshot,
   subscribeTeam,
 } from "@/lib/team";
+import {
+  doubleBookedIds,
+  techColorValue,
+} from "@/lib/schedule-blocks";
 
 function parseView(raw: string | null): ScheduleView {
   if (raw === "week" || raw === "month" || raw === "day" || raw === "dispatch") {
@@ -189,6 +193,10 @@ export function SchedulePage() {
     () => new Map(team.crews.map((c) => [c.id, c])),
     [team.crews],
   );
+  const memberIds = useMemo(
+    () => team.members.map((member) => member.id),
+    [team.members],
+  );
   const memberById = useMemo(
     () => new Map(team.members.map((m) => [m.id, m])),
     [team.members],
@@ -211,6 +219,7 @@ export function SchedulePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [schedule.jobs, focusDate, query, filters, crewId, assigneeId, customers.customers, showCancelled],
   );
+  const bookedIds = useMemo(() => doubleBookedIds(dayJobs), [dayJobs]);
 
   const weekJobs = useMemo(
     () => filterJobs(schedule.jobs, { ...filterOpts, dates: week }),
@@ -592,6 +601,8 @@ export function SchedulePage() {
                               ? memberById.get(job.assigneeId)
                               : undefined
                           }
+                          techColor={techColorValue(job.assigneeId, memberIds)}
+                          doubleBooked={bookedIds.has(job.id)}
                           onEnRoute={
                             canRunLoop
                               ? () => markEnRoute(job.id)
@@ -680,6 +691,8 @@ export function SchedulePage() {
                         ? memberById.get(job.assigneeId)
                         : undefined
                     }
+                    techColor={techColorValue(job.assigneeId, memberIds)}
+                    doubleBooked={bookedIds.has(job.id)}
                   />
                 ))}
               </div>
@@ -692,7 +705,15 @@ export function SchedulePage() {
         <WeekCalendar
           week={week}
           jobs={weekJobs}
-          crewById={crewById}
+          memberById={memberById}
+          memberIds={memberIds}
+          siteFor={(job) => {
+            const customer = job.customerId
+              ? customerById.get(job.customerId)
+              : undefined;
+            const site = customer?.sites.find((item) => item.id === job.siteId);
+            return site?.name || job.address || "No site";
+          }}
           labelFor={labelFor}
           canEdit={canCreateJobs}
           onOpenDay={(date) => {
@@ -707,7 +728,7 @@ export function SchedulePage() {
         <MonthCalendar
           focusDate={focusDate}
           jobs={monthJobs}
-          crewById={crewById}
+          memberIds={memberIds}
           labelFor={labelFor}
           canEdit={canCreateJobs}
           onOpenDay={(date) => {
