@@ -491,14 +491,22 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                 </tr>
               </thead>
               <tbody>
-                {invoice.lineItems.map((line) => (
-                  <tr key={line.id}>
-                    <td>{line.description || "—"}</td>
-                    <td>{line.quantity}</td>
-                    <td>{formatMoney(line.unitCents)}</td>
-                    <td>{formatMoney(lineSubtotalCents(line))}</td>
-                  </tr>
-                ))}
+                {invoice.lineItems.map((line) =>
+                  line.heading ? (
+                    <tr key={line.id}>
+                      <td colSpan={4}>
+                        <strong>{line.description}</strong>
+                      </td>
+                    </tr>
+                  ) : (
+                    <tr key={line.id}>
+                      <td>{line.description || "—"}</td>
+                      <td>{line.quantity}</td>
+                      <td>{formatMoney(line.unitCents)}</td>
+                      <td>{formatMoney(lineSubtotalCents(line))}</td>
+                    </tr>
+                  ),
+                )}
               </tbody>
             </table>
           </div>

@@ -11,6 +11,7 @@ import {
   parseQuoteApprovalMethod,
   parseQuoteApprovedVia,
 } from "@/lib/quote-approval";
+import { parseQuoteKind } from "@/lib/change-orders";
 import { parseQuoteTier, type Quote } from "@/lib/quotes";
 import { ensureJobVisits, type Job } from "@/lib/schedule";
 import {
@@ -27,6 +28,7 @@ import { normalizePartsMarkupTiers } from "@/lib/parts-markup";
 import { normalizeQuoteFeePackLines } from "@/lib/quote-fee-pack";
 
 import type { Crew, TeamMember } from "@/lib/team";
+import { migrateJobPriceBookLines } from "@/lib/price-book";
 
 type Row = Record<string, unknown>;
 
@@ -472,8 +474,9 @@ export function jobFromRow(row: Row): Job {
     priceCents: typeof row.price_cents === "number" ? row.price_cents : null,
     billingType:
       row.billing_type === "flat_rate" ? "flat_rate" : "time_and_materials",
-    priceBookLines: Array.isArray(row.price_book_lines)
-      ? (row.price_book_lines as Job["priceBookLines"])
+    priceBookLines: migrateJobPriceBookLines(row.price_book_lines),
+    activity: Array.isArray(row.activity)
+      ? (row.activity as Job["activity"])
       : [],
     onDemand: bool(row.on_demand),
     rescheduledFrom: dateStr(row.rescheduled_from),
@@ -557,6 +560,7 @@ export function jobToRow(job: Job, organizationId: string): Row {
     price_cents: job.priceCents,
     billing_type: job.billingType ?? "time_and_materials",
     price_book_lines: job.priceBookLines ?? [],
+    activity: job.activity ?? [],
     on_demand: job.onDemand,
     rescheduled_from: job.rescheduledFrom,
     notes: job.notes,
@@ -626,6 +630,14 @@ export function quoteFromRow(row: Row): Quote {
     depositCents: num(row.deposit_cents),
     taxRateBps: num(row.tax_rate_bps, 875),
     sentVia: row.sent_via === "sms" || row.sent_via === "email" ? row.sent_via : null,
+    kind: parseQuoteKind(row.kind),
+    jobId: typeof row.job_id === "string" ? row.job_id : null,
+    parentQuoteId:
+      typeof row.parent_quote_id === "string" ? row.parent_quote_id : null,
+    changeOrderNumber:
+      typeof row.change_order_number === "number"
+        ? row.change_order_number
+        : null,
     convertedJobId:
       typeof row.converted_job_id === "string" ? row.converted_job_id : null,
     sentAt: iso(row.sent_at),
@@ -663,6 +675,12 @@ export function quoteToRow(quote: Quote, organizationId: string): Row {
     deposit_cents: quote.depositCents,
     tax_rate_bps: quote.taxRateBps,
     sent_via: quote.sentVia,
+    kind: quote.kind === "change_order" ? "change_order" : "quote",
+    job_id: quote.kind === "change_order" ? quote.jobId ?? null : null,
+    parent_quote_id:
+      quote.kind === "change_order" ? quote.parentQuoteId ?? null : null,
+    change_order_number:
+      quote.kind === "change_order" ? quote.changeOrderNumber ?? null : null,
     converted_job_id: quote.convertedJobId,
     sent_at: quote.sentAt,
     accepted_at: quote.acceptedAt,
@@ -704,6 +722,8 @@ export function invoiceFromRow(row: Row): Invoice {
     customerId: str(row.customer_id),
     siteId: typeof row.site_id === "string" ? row.site_id : null,
     jobId: typeof row.job_id === "string" ? row.job_id : null,
+    changeOrderId:
+      typeof row.change_order_id === "string" ? row.change_order_id : null,
     status:
       row.status === "sent" ||
       row.status === "paid" ||
@@ -792,6 +812,7 @@ export function invoiceToRow(invoice: Invoice, organizationId: string): Row {
     customer_id: invoice.customerId,
     site_id: invoice.siteId,
     job_id: invoice.jobId,
+    change_order_id: invoice.changeOrderId ?? null,
     status: invoice.status,
     issue_date: invoice.issueDate,
     due_date: invoice.dueDate,

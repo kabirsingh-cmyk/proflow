@@ -14,6 +14,7 @@ import {
   filterQuotes,
   formatMoney,
   formatQuoteDate,
+  formatQuoteLabel,
   formatQuoteNumber,
   getQuotesSnapshot,
   getServerQuotesSnapshot,
@@ -217,7 +218,14 @@ export function QuotesList() {
                           href={`/quotes/${quote.id}`}
                           className="ledger-row-link"
                         >
-                          {formatQuoteNumber(quote.number)}
+                          {formatQuoteLabel(
+                            quote,
+                            quote.parentQuoteId
+                              ? (quoteState.quotes.find(
+                                  (item) => item.id === quote.parentQuoteId,
+                                )?.number ?? null)
+                              : null,
+                          )}
                         </Link>
                       </td>
                       <td>{quote.title || formatQuoteNumber(quote.number)}</td>

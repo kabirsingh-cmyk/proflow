@@ -45,6 +45,8 @@ export type JobPriceBookLine = {
   quantity: number;
   unitCents: number;
   itemType: PriceBookItemType;
+  /** Set when this line was copied from an approved change order. */
+  changeOrderId?: string | null;
 };
 
 export type JobBillingType = "flat_rate" | "time_and_materials";
@@ -288,6 +290,12 @@ export function normalizeJobPriceBookLine(raw: unknown): JobPriceBookLine | null
     quantity,
     unitCents: Number.isFinite(unitCents) ? unitCents : 0,
     itemType: normalizeItemType(row.itemType ?? row.item_type),
+    changeOrderId:
+      typeof row.changeOrderId === "string"
+        ? row.changeOrderId
+        : typeof row.change_order_id === "string"
+          ? row.change_order_id
+          : null,
   };
 }
 

@@ -123,8 +123,19 @@ import {
   formatQuoteNumber,
   getQuotesSnapshot,
   getServerQuotesSnapshot,
+  statusLabel as quoteStatusLabel,
   subscribeQuotes,
+  upsertQuote,
+  type Quote,
 } from "@/lib/quotes";
+import {
+  changeOrderTotalCents,
+  changeOrdersForJob,
+  formatChangeOrderLabel,
+  formatSignedMoney,
+  jobChangeOrderTotals,
+} from "@/lib/change-orders";
+import { effectiveStatus as quoteEffectiveStatus } from "@/lib/quotes";
 import { RecurringSchedulePanel } from "@/components/schedule/RecurringSchedulePanel";
 import { VoiceWrapUpControls } from "@/components/schedule/VoiceWrapUpControls";
 import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
@@ -190,6 +201,9 @@ function visitActivity(job: Job): { at: string; label: string }[] {
   if (job.completedAt) {
     rows.push({ at: job.completedAt, label: "Visit completed" });
   }
+  for (const entry of job.activity || []) {
+    if (entry?.label) rows.push({ at: entry.at, label: entry.label });
+  }
   const seen = new Set<string>();
   return rows
     .filter((row) => {
@@ -199,6 +213,136 @@ function visitActivity(job: Job): { at: string; label: string }[] {
       return true;
     })
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+}
+
+function JobChangeOrders({
+  jobId,
+  priceCents,
+  quotes,
+  canManage,
+  onFlash,
+  onOpen,
+}: {
+  jobId: string;
+  priceCents: number | null;
+  quotes: Quote[];
+  canManage: boolean;
+  onFlash: (message: string) => void;
+  onOpen: (quoteId: string) => void;
+}) {
+  const [creating, setCreating] = useState(false);
+  const rows = changeOrdersForJob(quotes, jobId);
+  const parent =
+    quotes.find(
+      (quote) =>
+        quote.kind !== "change_order" &&
+        quote.convertedJobId === jobId &&
+        quote.status === "accepted",
+    ) ?? null;
+  const totals = jobChangeOrderTotals(
+    { id: jobId, priceCents },
+    quotes,
+    parent,
+  );
+  const visible = canManage
+    ? rows
+    : rows.filter((quote) => quote.status === "accepted");
+
+  async function createChangeOrder() {
+    setCreating(true);
+    try {
+      const workspace = getWorkspaceState();
+      if (workspace.orgId) {
+        const res = await fetch(
+          `/api/jobs/${encodeURIComponent(jobId)}/change-orders`,
+          { method: "POST" },
+        );
+        const json = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          message?: string;
+          quote?: Quote;
+        } | null;
+        if (!res.ok || !json?.ok || !json.quote) {
+          onFlash(json?.message || "Could not create a change order");
+          return;
+        }
+        upsertQuote(json.quote);
+        onOpen(json.quote.id);
+        return;
+      }
+      onFlash("Sign in to a workspace to create a change order");
+    } catch {
+      onFlash("Could not create a change order");
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  return (
+    <section className="panel settings-panel visit-dense-panel">
+      <header className="panel-head panel-head-spread">
+        <div>
+          <h2 className="panel-title">Change orders</h2>
+          <p className="field-hint">
+            Original {formatInvoiceMoney(totals.originalCents)} · Approved changes{" "}
+            {formatSignedMoney(totals.approvedChangesCents)} · Job total{" "}
+            {formatInvoiceMoney(totals.jobTotalCents)}
+          </p>
+        </div>
+        {canManage ? (
+          <button
+            type="button"
+            className="text-link"
+            disabled={creating}
+            onClick={() => void createChangeOrder()}
+          >
+            + Change order
+          </button>
+        ) : null}
+      </header>
+      {visible.length === 0 ? (
+        <p className="field-hint">
+          {canManage
+            ? "No change orders yet. Add one when the scope changes mid-job."
+            : "No approved change orders on this visit."}
+        </p>
+      ) : (
+        <ul className="visit-charge-list">
+          {visible.map((quote) => {
+            const parentNumber = quote.parentQuoteId
+              ? (quotes.find((item) => item.id === quote.parentQuoteId)?.number ??
+                parent?.number ??
+                null)
+              : null;
+            const label = formatChangeOrderLabel(quote, parentNumber);
+            const net = changeOrderTotalCents(quote);
+            return (
+              <li key={quote.id}>
+                <span>
+                  {canManage ? (
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => onOpen(quote.id)}
+                    >
+                      {label}
+                    </button>
+                  ) : (
+                    label
+                  )}
+                  <span className="field-hint">
+                    {" "}
+                    · {quoteStatusLabel(quoteEffectiveStatus(quote))}
+                  </span>
+                </span>
+                <strong>{formatSignedMoney(net)}</strong>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 export function JobDetail({ jobId }: Props) {
@@ -262,6 +406,16 @@ export function JobDetail({ jobId }: Props) {
   const canCompleteInvoice = useCan("action.completeVisitInvoice");
   const canEditPriceBook = useCan("action.editPriceBook");
   const canEditSchedule = useCan("action.createJobs");
+  const workspaceRole = useSyncExternalStore(
+    subscribeWorkspace,
+    () => getWorkspaceState().membershipRole,
+    () => getServerWorkspaceState().membershipRole,
+  );
+  const canManageChangeOrders =
+    workspaceRole === "owner" ||
+    workspaceRole === "admin" ||
+    workspaceRole === "office" ||
+    !workspaceRole;
 
   const job = useMemo(
     () => schedule.jobs.find((item) => item.id === jobId),
@@ -840,9 +994,13 @@ export function JobDetail({ jobId }: Props) {
   const scheduleHref = `/?view=day&date=${encodeURIComponent(job.date)}`;
   const linkedInvoice =
     (job.invoiceId
-      ? invoices.invoices.find((item) => item.id === job.invoiceId)
+      ? invoices.invoices.find(
+          (item) => item.id === job.invoiceId && !item.changeOrderId,
+        )
       : undefined) ||
-    invoices.invoices.find((item) => item.jobId === job.id) ||
+    invoices.invoices.find(
+      (item) => item.jobId === job.id && !item.changeOrderId,
+    ) ||
     null;
   const canInvoice =
     canInvoiceMoney && job.kind === "job" && Boolean(job.customerId);
@@ -1211,6 +1369,17 @@ export function JobDetail({ jobId }: Props) {
           </p>
         ) : null}
       </section>
+
+      {job.kind === "job" ? (
+        <JobChangeOrders
+          jobId={job.id}
+          priceCents={job.priceCents}
+          quotes={quotes.quotes}
+          canManage={canManageChangeOrders}
+          onFlash={flash}
+          onOpen={(quoteId) => router.push(`/quotes/${quoteId}`)}
+        />
+      ) : null}
 
       {job.kind === "job" ? (
         <section className="panel settings-panel visit-dense-panel">

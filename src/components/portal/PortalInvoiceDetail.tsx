@@ -192,15 +192,21 @@ export function PortalInvoiceDetail() {
         )}
 
         <ul className="portal-lines portal-lines-dense">
-          {currentInvoice.lineItems.map((line) => (
-            <li key={line.id}>
-              <span>
-                {line.description}
-                {line.quantity !== 1 ? ` · qty ${line.quantity}` : ""}
-              </span>
-              <strong>{formatMoney(lineSubtotalCents(line))}</strong>
-            </li>
-          ))}
+          {currentInvoice.lineItems.map((line) =>
+            line.heading ? (
+              <li key={line.id}>
+                <strong>{line.description}</strong>
+              </li>
+            ) : (
+              <li key={line.id}>
+                <span>
+                  {line.description}
+                  {line.quantity !== 1 ? ` · qty ${line.quantity}` : ""}
+                </span>
+                <strong>{formatMoney(lineSubtotalCents(line))}</strong>
+              </li>
+            ),
+          )}
         </ul>
 
         <dl className="portal-totals">

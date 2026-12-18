@@ -697,7 +697,7 @@ function parseMoneyPair(
   raw: Record<string, unknown>,
 ): { totalCents: number; balanceCents?: number } | { error: string } {
   const totalCents = asFiniteNumber(raw.totalCents, "totalCents", {
-    min: 0,
+    min: -1_000_000_000,
     max: 1_000_000_000,
     integer: true,
   });
@@ -705,7 +705,7 @@ function parseMoneyPair(
   let balanceCents: number | undefined;
   if (raw.balanceCents !== undefined && raw.balanceCents !== null) {
     const b = asFiniteNumber(raw.balanceCents, "balanceCents", {
-      min: 0,
+      min: -1_000_000_000,
       max: 1_000_000_000,
       integer: true,
     });
@@ -781,7 +781,7 @@ function parseQuoteSent(raw: Record<string, unknown>): QuoteSentFields | { error
   const title = asRequiredString(raw.title, MAX.title, "title");
   if (isError(title)) return title;
   const totalCents = asFiniteNumber(raw.totalCents, "totalCents", {
-    min: 0,
+    min: -1_000_000_000,
     max: 1_000_000_000,
     integer: true,
   });
@@ -836,7 +836,7 @@ function parseQuoteFollowup(
   const title = asRequiredString(raw.title, MAX.title, "title");
   if (isError(title)) return title;
   const totalCents = asFiniteNumber(raw.totalCents, "totalCents", {
-    min: 0,
+    min: -1_000_000_000,
     max: 1_000_000_000,
     integer: true,
   });

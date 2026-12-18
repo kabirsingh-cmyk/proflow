@@ -104,7 +104,11 @@ export function PortalQuotesList() {
                   className="portal-row portal-row-dense"
                 >
                   <div>
-                    <strong>{formatQuoteNumber(quote.number)}</strong>
+                    <strong>
+                      {quote.kind === "change_order"
+                        ? `Change order #${quote.changeOrderNumber ?? ""}`
+                        : formatQuoteNumber(quote.number)}
+                    </strong>
                     <span>
                       {quote.services[0]?.name || "Quote"}
                       {quote.validUntil

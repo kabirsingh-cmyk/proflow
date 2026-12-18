@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { personName, type Customer } from "@/lib/customers";
 import { parseMembershipRole } from "@/lib/permissions";
+import {
+  applyApprovedChangeOrder,
+  changeOrderCreditBlock,
+} from "@/lib/change-order-apply";
 import { applyOfficeQuoteApproval } from "@/lib/quote-approval";
 import { parseQuoteTier, type Quote } from "@/lib/quotes";
 import { createClient } from "@/lib/supabase/server";
@@ -129,6 +133,25 @@ export async function POST(
   }
 
   const quote = quoteFromRow(quoteRow as Row);
+
+  // A retry after the change order was already accepted still applies the
+  // job lines once. Ordinary quotes keep the existing already-accepted reply.
+  if (quote.kind === "change_order" && quote.status === "accepted") {
+    const applied = await applyApprovedChangeOrder(sb, quote.id, orgId);
+    if (!applied.ok) {
+      return reply(applied.status, {
+        ok: false,
+        reason: applied.reason,
+        message: applied.message,
+        quote: null,
+      });
+    }
+    return reply(200, {
+      ok: true,
+      message: applied.message,
+      quote,
+    });
+  }
   const selectedOptionalIds = Array.isArray(body.selectedOptionalIds)
     ? body.selectedOptionalIds.filter((id): id is string => typeof id === "string")
     : [];
@@ -190,6 +213,18 @@ export async function POST(
     });
   }
 
+  if (quote.kind === "change_order") {
+    const blocked = await changeOrderCreditBlock(sb, quote, orgId);
+    if (blocked && !blocked.ok) {
+      return reply(blocked.status, {
+        ok: false,
+        reason: blocked.reason,
+        message: blocked.message,
+        quote: null,
+      });
+    }
+  }
+
   const row = quoteToRow(result.quote, orgId);
   const { data: updated, error: updateError } = await sb
     .from("quotes")
@@ -249,12 +284,31 @@ export async function POST(
     });
   }
 
+  const approved = applyOfficeApprovalRow(
+    quoteFromRow(updated as Row),
+    savedApproval as Row,
+  );
+
+  if (approved.kind === "change_order") {
+    const applied = await applyApprovedChangeOrder(sb, approved.id, orgId);
+    if (!applied.ok) {
+      return reply(applied.status, {
+        ok: false,
+        reason: applied.reason,
+        message: applied.message,
+        quote: approved,
+      });
+    }
+    return reply(200, {
+      ok: true,
+      message: applied.message || "Change order approved",
+      quote: approved,
+    });
+  }
+
   return reply(200, {
     ok: true,
     message: "Quote approved",
-    quote: applyOfficeApprovalRow(
-      quoteFromRow(updated as Row),
-      savedApproval as Row,
-    ),
+    quote: approved,
   });
 }
