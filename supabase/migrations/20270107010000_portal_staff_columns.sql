@@ -178,6 +178,299 @@ update public.jobs
 set visits = public.job_visits_without_notes(visits)
 where visits is distinct from public.job_visits_without_notes(visits);
 
+-- A new parent row always gets its staff row, including when a tech cannot
+-- insert staff. Saves then UPDATE the staff row. Upsert is not used: Postgres
+-- checks the INSERT policy on ON CONFLICT DO UPDATE even when the row exists.
+create or replace function public.ensure_customer_staff_row()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.customer_staff (customer_id, organization_id)
+  values (new.id, new.organization_id)
+  on conflict (customer_id) do nothing;
+  return new;
+end;
+$$;
+
+create or replace function public.ensure_site_staff_row()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.site_staff (site_id, organization_id)
+  values (new.id, new.organization_id)
+  on conflict (site_id) do nothing;
+  return new;
+end;
+$$;
+
+create or replace function public.ensure_quote_staff_row()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.quote_staff (quote_id, organization_id)
+  values (new.id, new.organization_id)
+  on conflict (quote_id) do nothing;
+  return new;
+end;
+$$;
+
+create or replace function public.ensure_job_staff_row()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.job_staff (job_id, organization_id)
+  values (new.id, new.organization_id)
+  on conflict (job_id) do nothing;
+  return new;
+end;
+$$;
+
+create or replace function public.ensure_invoice_staff_row()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.invoice_staff (invoice_id, organization_id)
+  values (new.id, new.organization_id)
+  on conflict (invoice_id) do nothing;
+  return new;
+end;
+$$;
+
+revoke all on function public.ensure_customer_staff_row() from public, anon, authenticated;
+revoke all on function public.ensure_site_staff_row() from public, anon, authenticated;
+revoke all on function public.ensure_quote_staff_row() from public, anon, authenticated;
+revoke all on function public.ensure_job_staff_row() from public, anon, authenticated;
+revoke all on function public.ensure_invoice_staff_row() from public, anon, authenticated;
+
+drop trigger if exists customers_ensure_staff_row on public.customers;
+create trigger customers_ensure_staff_row
+  after insert on public.customers
+  for each row execute function public.ensure_customer_staff_row();
+
+drop trigger if exists sites_ensure_staff_row on public.sites;
+create trigger sites_ensure_staff_row
+  after insert on public.sites
+  for each row execute function public.ensure_site_staff_row();
+
+drop trigger if exists quotes_ensure_staff_row on public.quotes;
+create trigger quotes_ensure_staff_row
+  after insert on public.quotes
+  for each row execute function public.ensure_quote_staff_row();
+
+drop trigger if exists jobs_ensure_staff_row on public.jobs;
+create trigger jobs_ensure_staff_row
+  after insert on public.jobs
+  for each row execute function public.ensure_job_staff_row();
+
+drop trigger if exists invoices_ensure_staff_row on public.invoices;
+create trigger invoices_ensure_staff_row
+  after insert on public.invoices
+  for each row execute function public.ensure_invoice_staff_row();
+
+-- Invoice notes moved to invoice_staff. The push still sends them as
+-- PrivateNote, so a notes change marks a linked invoice pending. Same
+-- conditions as the invoice trigger: qbo_push_state is set, and this
+-- transaction is not already changing qbo_push_state.
+create or replace function public.invoices_qbo_mark_pending()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if new.qbo_push_state is distinct from old.qbo_push_state then
+    perform set_config('app.qbo_push_state_invoice', new.id, true);
+    return new;
+  end if;
+  if old.qbo_push_state is null then
+    return new;
+  end if;
+  if new.customer_id is distinct from old.customer_id
+    or new.number is distinct from old.number
+    or new.issue_date is distinct from old.issue_date
+    or new.due_date is distinct from old.due_date
+    or new.line_items is distinct from old.line_items
+    or new.tax_rate_bps is distinct from old.tax_rate_bps
+    or new.memo is distinct from old.memo
+    or (new.status = 'void') is distinct from (old.status = 'void')
+  then
+    new.qbo_push_state := 'pending';
+  end if;
+  return new;
+end;
+$$;
+
+-- The flag lasts only for the invoice statement that changed qbo_push_state.
+create or replace function public.invoices_qbo_clear_state_write()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  perform set_config('app.qbo_push_state_invoice', '', true);
+  return null;
+end;
+$$;
+
+drop trigger if exists invoices_qbo_clear_state_write on public.invoices;
+create trigger invoices_qbo_clear_state_write
+  after update on public.invoices
+  for each row execute function public.invoices_qbo_clear_state_write();
+
+create or replace function public.invoice_staff_qbo_mark_pending()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if tg_op = 'UPDATE' and new.notes is not distinct from old.notes then
+    return new;
+  end if;
+  if tg_op = 'INSERT' and coalesce(new.notes, '') = '' then
+    return new;
+  end if;
+  if current_setting('app.qbo_push_state_invoice', true) = new.invoice_id then
+    return new;
+  end if;
+  update public.invoices
+  set qbo_push_state = 'pending'
+  where id = new.invoice_id
+    and organization_id = new.organization_id
+    and qbo_push_state is not null
+    and qbo_push_state is distinct from 'pending';
+  return new;
+end;
+$$;
+
+revoke all on function public.invoice_staff_qbo_mark_pending() from public, anon, authenticated;
+
+drop trigger if exists invoice_staff_qbo_mark_pending on public.invoice_staff;
+create trigger invoice_staff_qbo_mark_pending
+  after insert or update of notes on public.invoice_staff
+  for each row execute function public.invoice_staff_qbo_mark_pending();
+
+-- Hosted already has this function. Recreate it so p_internal_notes writes
+-- job_staff after jobs.internal_notes is dropped. Same signature and return type.
+create or replace function public.agent_patch_job(
+  p_key text,
+  p_job_id text,
+  p_crew_id text default null,
+  p_assignee_id text default null,
+  p_clear_crew boolean default false,
+  p_clear_assignee boolean default false,
+  p_date date default null,
+  p_status text default null,
+  p_started_at timestamptz default null,
+  p_paused_at timestamptz default null,
+  p_on_site_accumulated_ms integer default null,
+  p_completed_at timestamptz default null,
+  p_sort_order integer default null,
+  p_on_demand boolean default null,
+  p_internal_notes text default null
+)
+returns public.jobs
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_org uuid;
+  v_job public.jobs;
+begin
+  v_org := public.agent_auth_org(p_key);
+  if v_org is null then
+    raise exception 'unauthorized' using errcode = '42501';
+  end if;
+
+  select * into v_job
+  from public.jobs
+  where id = p_job_id
+    and organization_id = v_org
+  for update;
+
+  if not found then
+    raise exception 'job_not_found' using errcode = 'P0002';
+  end if;
+
+  if p_status is not null and p_status not in (
+    'scheduled', 'en_route', 'in_progress', 'paused', 'done', 'cancelled', 'rescheduled'
+  ) then
+    raise exception 'invalid_status' using errcode = '22023';
+  end if;
+
+  update public.jobs
+  set
+    crew_id = case
+      when p_clear_crew then null
+      when p_crew_id is not null then p_crew_id
+      else crew_id
+    end,
+    assignee_id = case
+      when p_clear_assignee then null
+      when p_assignee_id is not null then p_assignee_id
+      else assignee_id
+    end,
+    date = coalesce(p_date, date),
+    status = coalesce(p_status, status),
+    started_at = case
+      when p_started_at is not null then p_started_at
+      else started_at
+    end,
+    paused_at = case
+      when p_status = 'in_progress' then null
+      when p_paused_at is not null then p_paused_at
+      else paused_at
+    end,
+    on_site_accumulated_ms = coalesce(p_on_site_accumulated_ms, on_site_accumulated_ms),
+    completed_at = case
+      when p_status in ('scheduled', 'en_route', 'in_progress', 'paused') then null
+      when p_completed_at is not null then p_completed_at
+      else completed_at
+    end,
+    sort_order = coalesce(p_sort_order, sort_order),
+    on_demand = coalesce(p_on_demand, on_demand),
+    updated_at = now()
+  where id = p_job_id
+    and organization_id = v_org
+  returning * into v_job;
+
+  if p_internal_notes is not null then
+    insert into public.job_staff (job_id, organization_id, internal_notes)
+    values (p_job_id, v_org, p_internal_notes)
+    on conflict (job_id) do update
+    set
+      internal_notes = excluded.internal_notes,
+      updated_at = now();
+  end if;
+
+  return v_job;
+end;
+$$;
+
+revoke all on function public.agent_patch_job(
+  text, text, text, text, boolean, boolean, date, text,
+  timestamptz, timestamptz, integer, timestamptz, integer, boolean, text
+) from public, anon, authenticated;
+grant execute on function public.agent_patch_job(
+  text, text, text, text, boolean, boolean, date, text,
+  timestamptz, timestamptz, integer, timestamptz, integer, boolean, text
+) to service_role;
+
 -- Drop the customer-readable copies. jobs.notes and jobs.customer_report_notes stay.
 alter table public.customers drop column if exists tags;
 alter table public.customers drop column if exists custom_field_values;
@@ -939,7 +1232,13 @@ begin
     coalesce(p_invoice->>'notes', ''),
     coalesce(p_invoice->'activity', '[]'::jsonb),
     nullif(p_invoice->>'reminders_paused_reason', '')
-  );
+  )
+  on conflict (invoice_id) do update
+  set
+    notes = excluded.notes,
+    activity = excluded.activity,
+    reminders_paused_reason = excluded.reminders_paused_reason,
+    updated_at = now();
 
   if v_job is not null and v_change_order is null then
     update public.jobs
@@ -1055,6 +1354,11 @@ begin
     coalesce(p_invoice->>'notes', ''),
     coalesce(p_invoice->'activity', '[]'::jsonb)
   )
+  on conflict (invoice_id) do update
+  set
+    notes = excluded.notes,
+    activity = excluded.activity,
+    updated_at = now()
   returning * into v_staff;
 
   return jsonb_build_object(

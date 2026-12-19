@@ -176,10 +176,25 @@ export async function POST(
     });
   }
 
-  const { error: staffError } = await sb
+  const staffRow = quoteStaffToRow(quote, orgId);
+  const staffPatch = { ...staffRow };
+  delete staffPatch.quote_id;
+  delete staffPatch.organization_id;
+  const { data: staffSaved, error: staffError } = await sb
     .from("quote_staff")
-    .upsert(quoteStaffToRow(quote, orgId), { onConflict: "quote_id" });
-  if (staffError) {
+    .update(staffPatch)
+    .eq("quote_id", quote.id)
+    .eq("organization_id", orgId)
+    .select("quote_id");
+  if (staffError || !staffSaved?.length) {
+    if (!staffError) {
+      return reply(500, {
+        ok: false,
+        reason: "db_error",
+        message: "Could not save change order staff fields",
+        quote: null,
+      });
+    }
     return reply(500, {
       ok: false,
       reason: "db_error",

@@ -133,11 +133,12 @@ import {
 import {
   loadOneStaff,
   loadStaffMaps,
-  upsertCustomerStaff,
-  upsertInvoiceStaff,
-  upsertJobStaff,
-  upsertQuoteStaff,
-  upsertSiteStaff,
+  updateCustomerStaff,
+  updateInvoiceStaff,
+  updateJobStaff,
+  updateQuoteStaff,
+  updateSiteStaff,
+  updateStaffRows,
 } from "@/lib/workspace/staff-rows";
 import {
   isFieldTech,
@@ -672,40 +673,50 @@ async function persistSeed(
   }
 
   if (seed.customers.length) {
-    const { error } = await sb.from("customer_staff").upsert(
+    await updateStaffRows(
+      sb,
+      "customer_staff",
+      "customer_id",
+      orgId,
       seed.customers.map((customer) => customerStaffToRow(customer, orgId)),
-      { onConflict: "customer_id" },
     );
-    if (error) throw error;
     const sites = seed.customers.flatMap((customer) => customer.sites);
     if (sites.length) {
-      const { error: siteError } = await sb.from("site_staff").upsert(
+      await updateStaffRows(
+        sb,
+        "site_staff",
+        "site_id",
+        orgId,
         sites.map((site) => siteStaffToRow(site, orgId)),
-        { onConflict: "site_id" },
       );
-      if (siteError) throw siteError;
     }
   }
   if (seed.jobs.length) {
-    const { error } = await sb.from("job_staff").upsert(
+    await updateStaffRows(
+      sb,
+      "job_staff",
+      "job_id",
+      orgId,
       seed.jobs.map((job) => jobStaffToRow(job, orgId)),
-      { onConflict: "job_id" },
     );
-    if (error) throw error;
   }
   if (seed.quotes.length) {
-    const { error } = await sb.from("quote_staff").upsert(
+    await updateStaffRows(
+      sb,
+      "quote_staff",
+      "quote_id",
+      orgId,
       seed.quotes.map((quote) => quoteStaffToRow(quote, orgId)),
-      { onConflict: "quote_id" },
     );
-    if (error) throw error;
   }
   if (seed.invoices.length) {
-    const { error } = await sb.from("invoice_staff").upsert(
+    await updateStaffRows(
+      sb,
+      "invoice_staff",
+      "invoice_id",
+      orgId,
       seed.invoices.map((invoice) => invoiceStaffToRow(invoice, orgId)),
-      { onConflict: "invoice_id" },
     );
-    if (error) throw error;
   }
 
   if (typeof window !== "undefined") {
@@ -902,11 +913,17 @@ async function ensureDayOfBoardJobs(
       toInsert.map((job) => jobToRow(job, orgId)),
     );
   if (error) return [];
-  const { error: staffError } = await sb.from("job_staff").upsert(
-    toInsert.map((job) => jobStaffToRow(job, orgId)),
-    { onConflict: "job_id" },
-  );
-  if (staffError) return [];
+  try {
+    await updateStaffRows(
+      sb,
+      "job_staff",
+      "job_id",
+      orgId,
+      toInsert.map((job) => jobStaffToRow(job, orgId)),
+    );
+  } catch {
+    return [];
+  }
   return toInsert;
 }
 
@@ -1503,7 +1520,7 @@ async function persistCustomer(customer: Customer) {
     .from("customers")
     .upsert(customerToRow(customer, orgId), { onConflict: "id" });
   if (cErr) throw cErr;
-  await upsertCustomerStaff(sb, customer, orgId);
+  await updateCustomerStaff(sb, customer, orgId);
 
   const { error: delSites } = await sb
     .from("sites")
@@ -1519,7 +1536,7 @@ async function persistCustomer(customer: Customer) {
       { onConflict: "id" },
     );
     if (error) throw error;
-    await upsertSiteStaff(sb, customer.sites, orgId);
+    await updateSiteStaff(sb, customer.sites, orgId);
   }
 
   const { error: delNotes } = await sb
@@ -1903,7 +1920,7 @@ async function persistJobRow(job: Job, orgId: string) {
     const { error: insertError } = await sb.from("jobs").insert(row);
     if (insertError) throw insertError;
   }
-  await upsertJobStaff(sb, job, orgId);
+  await updateJobStaff(sb, job, orgId);
 }
 
 /**
@@ -2007,7 +2024,7 @@ export function workspaceUpsertQuote(quote: Quote) {
       .from("quotes")
       .upsert(quoteToRow(quote, orgId), { onConflict: "id" });
     if (error) throw error;
-    await upsertQuoteStaff(client(), quote, orgId);
+    await updateQuoteStaff(client(), quote, orgId);
   });
 }
 
@@ -2080,7 +2097,7 @@ export function workspaceUpsertInvoice(invoice: Invoice) {
         .from("invoices")
         .upsert(invoiceTableRow(invoice, orgId), { onConflict: "id" });
       if (error) throw error;
-      await upsertInvoiceStaff(client(), invoice, orgId);
+      await updateInvoiceStaff(client(), invoice, orgId);
     });
     return;
   }
@@ -2126,7 +2143,7 @@ async function saveInvoiceIfUnchanged(
   if (error) throw error;
 
   if (data) {
-    await upsertInvoiceStaff(client(), invoice, orgId);
+    await updateInvoiceStaff(client(), invoice, orgId);
     let saved = invoiceFromRow(
       mergeInvoiceStaff(data as Record<string, unknown>, {
         notes: invoice.notes,

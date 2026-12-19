@@ -26,7 +26,7 @@ import {
   mergeJobStaff,
   quoteFromRow,
 } from "@/lib/workspace/mappers";
-import { loadOneStaff, patchInvoiceStaff, upsertJobStaff } from "@/lib/workspace/staff-rows";
+import { loadOneStaff, patchInvoiceStaff, updateJobStaff } from "@/lib/workspace/staff-rows";
 
 type Row = Record<string, unknown>;
 
@@ -238,7 +238,7 @@ export async function applyApprovedChangeOrder(
       };
     }
     try {
-      await upsertJobStaff(sb, nextJob, orgId);
+      await updateJobStaff(sb, nextJob, orgId);
     } catch (error) {
       return {
         ok: false,

@@ -73,57 +73,117 @@ export async function loadOneStaff(
   return (data as Row | null) ?? null;
 }
 
-export async function upsertCustomerStaff(
+// Parent inserts create the staff row (AFTER INSERT triggers). Saves update
+// that row. An upsert checks the INSERT policy even when the row exists, and
+// staff INSERT is office-or-above, so a tech save would fail.
+async function updateStaffRow(
+  sb: SupabaseClient,
+  table: "customer_staff" | "site_staff" | "quote_staff" | "job_staff" | "invoice_staff",
+  key: string,
+  id: string,
+  orgId: string,
+  row: Row,
+) {
+  const patch = { ...row };
+  delete patch[key];
+  delete patch.organization_id;
+  const { data, error } = await sb
+    .from(table)
+    .update(patch)
+    .eq(key, id)
+    .eq("organization_id", orgId)
+    .select(key);
+  if (error) throw error;
+  if (!data?.length) {
+    throw new Error(`${table} row missing for ${id}`);
+  }
+}
+
+export async function updateCustomerStaff(
   sb: SupabaseClient,
   customer: Customer,
   orgId: string,
 ) {
-  const { error } = await sb
-    .from("customer_staff")
-    .upsert(customerStaffToRow(customer, orgId), { onConflict: "customer_id" });
-  if (error) throw error;
+  await updateStaffRow(
+    sb,
+    "customer_staff",
+    "customer_id",
+    customer.id,
+    orgId,
+    customerStaffToRow(customer, orgId),
+  );
 }
 
-export async function upsertSiteStaff(
+export async function updateSiteStaff(
   sb: SupabaseClient,
   sites: Site[],
   orgId: string,
 ) {
-  if (!sites.length) return;
-  const { error } = await sb.from("site_staff").upsert(
-    sites.map((site) => siteStaffToRow(site, orgId)),
-    { onConflict: "site_id" },
+  for (const site of sites) {
+    await updateStaffRow(
+      sb,
+      "site_staff",
+      "site_id",
+      site.id,
+      orgId,
+      siteStaffToRow(site, orgId),
+    );
+  }
+}
+
+export async function updateJobStaff(sb: SupabaseClient, job: Job, orgId: string) {
+  await updateStaffRow(
+    sb,
+    "job_staff",
+    "job_id",
+    job.id,
+    orgId,
+    jobStaffToRow(job, orgId),
   );
-  if (error) throw error;
 }
 
-export async function upsertJobStaff(sb: SupabaseClient, job: Job, orgId: string) {
-  const { error } = await sb
-    .from("job_staff")
-    .upsert(jobStaffToRow(job, orgId), { onConflict: "job_id" });
-  if (error) throw error;
-}
-
-export async function upsertQuoteStaff(
+export async function updateQuoteStaff(
   sb: SupabaseClient,
   quote: Quote,
   orgId: string,
 ) {
-  const { error } = await sb
-    .from("quote_staff")
-    .upsert(quoteStaffToRow(quote, orgId), { onConflict: "quote_id" });
-  if (error) throw error;
+  await updateStaffRow(
+    sb,
+    "quote_staff",
+    "quote_id",
+    quote.id,
+    orgId,
+    quoteStaffToRow(quote, orgId),
+  );
 }
 
-export async function upsertInvoiceStaff(
+export async function updateInvoiceStaff(
   sb: SupabaseClient,
   invoice: Invoice,
   orgId: string,
 ) {
-  const { error } = await sb
-    .from("invoice_staff")
-    .upsert(invoiceStaffToRow(invoice, orgId), { onConflict: "invoice_id" });
-  if (error) throw error;
+  await updateStaffRow(
+    sb,
+    "invoice_staff",
+    "invoice_id",
+    invoice.id,
+    orgId,
+    invoiceStaffToRow(invoice, orgId),
+  );
+}
+
+export async function updateStaffRows(
+  sb: SupabaseClient,
+  table: "customer_staff" | "site_staff" | "quote_staff" | "job_staff" | "invoice_staff",
+  key: string,
+  orgId: string,
+  rows: Row[],
+) {
+  for (const row of rows) {
+    const id = row[key];
+    if (typeof id !== "string") throw new Error(`${table} row is missing ${key}`);
+    await updateStaffRow(sb, table, key, id, orgId, row);
+  }
 }
 
 export async function patchInvoiceStaff(
@@ -132,29 +192,16 @@ export async function patchInvoiceStaff(
   orgId: string,
   patch: Row,
 ) {
-  const { data: existing, error: readError } = await sb
-    .from("invoice_staff")
-    .select("invoice_id")
-    .eq("invoice_id", invoiceId)
-    .eq("organization_id", orgId)
-    .maybeSingle();
-  if (readError) throw readError;
-  if (!existing) {
-    const { error } = await sb.from("invoice_staff").insert({
-      invoice_id: invoiceId,
-      organization_id: orgId,
-      ...patch,
-      updated_at: new Date().toISOString(),
-    });
-    if (error) throw error;
-    return;
-  }
-  const { error } = await sb
+  const { data, error } = await sb
     .from("invoice_staff")
     .update({ ...patch, updated_at: new Date().toISOString() })
     .eq("invoice_id", invoiceId)
-    .eq("organization_id", orgId);
+    .eq("organization_id", orgId)
+    .select("invoice_id");
   if (error) throw error;
+  if (!data?.length) {
+    throw new Error(`invoice_staff row missing for ${invoiceId}`);
+  }
 }
 
 export {

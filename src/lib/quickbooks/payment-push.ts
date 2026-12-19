@@ -355,19 +355,11 @@ async function pushPaymentDelete(
         label,
       },
     ];
-    if (invoice) {
-      await sb
-        .from("invoice_staff")
-        .update({ activity: nextActivity, updated_at: new Date().toISOString() })
-        .eq("invoice_id", String(row.invoice_id))
-        .eq("organization_id", orgId);
-    } else {
-      await sb.from("invoice_staff").insert({
-        invoice_id: String(row.invoice_id),
-        organization_id: orgId,
-        activity: nextActivity,
-      });
-    }
+    await sb
+      .from("invoice_staff")
+      .update({ activity: nextActivity, updated_at: new Date().toISOString() })
+      .eq("invoice_id", String(row.invoice_id))
+      .eq("organization_id", orgId);
     await sb
       .from("invoices")
       .update({ updated_at: new Date().toISOString() })
