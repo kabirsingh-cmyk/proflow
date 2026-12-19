@@ -56,6 +56,16 @@ export type Assessment = {
   notes: string;
   /** Draft quote created via Backoffice quote.from_assessment_propose. */
   quoteId: string | null;
+  /** Photos the customer sent through the photo link. */
+  customerPhotos: {
+    id: string;
+    label: string;
+    createdAt: string;
+    path: string;
+    url?: string | null;
+  }[];
+  /** Note the customer sent with those photos. */
+  customerReply: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -109,6 +119,8 @@ export function emptyAssessment(
     visitDurationMinutes: null,
     notes: "",
     quoteId: null,
+    customerPhotos: [],
+    customerReply: "",
     createdAt: now,
     updatedAt: now,
     ...partial,
