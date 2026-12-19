@@ -118,7 +118,28 @@ import {
   settingsFromJson,
   siteFromRow,
   siteToRow,
+  invoiceTableRow,
+  mergeCustomerStaff,
+  mergeInvoiceStaff,
+  mergeJobStaff,
+  mergeQuoteStaff,
+  mergeSiteStaff,
+  customerStaffToRow,
+  siteStaffToRow,
+  jobStaffToRow,
+  quoteStaffToRow,
+  invoiceStaffToRow,
 } from "@/lib/workspace/mappers";
+import {
+  loadOneStaff,
+  loadStaffMaps,
+  updateCustomerStaff,
+  updateInvoiceStaff,
+  updateJobStaff,
+  updateQuoteStaff,
+  updateSiteStaff,
+  updateStaffRows,
+} from "@/lib/workspace/staff-rows";
 import {
   isFieldTech,
   parseMembershipRole,
@@ -315,6 +336,7 @@ async function loadDomain(orgId: string) {
     sb.from("assessments").select("*").eq("organization_id", orgId),
     sb.from("organizations").select("id,name,slug,settings,seeded_at").eq("id", orgId).maybeSingle(),
   ]);
+  const staff = await loadStaffMaps(sb, orgId);
 
   const agreementsMissing =
     Boolean(agreementsRes.error) &&
@@ -338,9 +360,29 @@ async function loadDomain(orgId: string) {
     orgRes.error;
   if (firstError) throw firstError;
 
+  // Members read the organization row. Portal customers cannot: the portal
+  // policy is gone, and get_portal_organization returns only the keys the
+  // portal shows.
+  let orgRow = orgRes.data as {
+    name?: string;
+    slug?: string;
+    settings?: unknown;
+    seeded_at?: string | null;
+  } | null;
+  if (!orgRow) {
+    const portalOrg = await sb.rpc("get_portal_organization", { p_org_id: orgId });
+    if (portalOrg.error) throw portalOrg.error;
+    if (portalOrg.data && typeof portalOrg.data === "object") {
+      orgRow = portalOrg.data as typeof orgRow;
+    }
+  }
+
   const sitesByCustomer = new Map<string, ReturnType<typeof siteFromRow>[]>();
   for (const row of sitesRes.data ?? []) {
-    const site = siteFromRow(row as Record<string, unknown>);
+    const siteRow = row as Record<string, unknown>;
+    const site = siteFromRow(
+      mergeSiteStaff(siteRow, staff.sites.get(String(siteRow.id))),
+    );
     const customerId = String((row as { customer_id: string }).customer_id);
     const list = sitesByCustomer.get(customerId) ?? [];
     list.push(site);
@@ -374,7 +416,10 @@ async function loadDomain(orgId: string) {
   const customers = (customersRes.data ?? []).map((row) => {
     const id = String((row as { id: string }).id);
     return customerFromRows(
-      row as Record<string, unknown>,
+      mergeCustomerStaff(
+        row as Record<string, unknown>,
+        staff.customers.get(id),
+      ),
       sitesByCustomer.get(id) ?? [],
       notesByCustomer.get(id) ?? [],
       agreementsByCustomer.get(id) ?? [],
@@ -389,9 +434,10 @@ async function loadDomain(orgId: string) {
     crews: (crewsRes.data ?? []).map((row) =>
       crewFromRow(row as Record<string, unknown>),
     ),
-    jobs: (jobsRes.data ?? []).map((row) =>
-      jobFromRow(row as Record<string, unknown>),
-    ),
+    jobs: (jobsRes.data ?? []).map((row) => {
+      const jobRow = row as Record<string, unknown>;
+      return jobFromRow(mergeJobStaff(jobRow, staff.jobs.get(String(jobRow.id))));
+    }),
     quotes: (() => {
       const approvals = new Map<string, Record<string, unknown>>();
       for (const row of officeApprovalsRes.data ?? []) {
@@ -401,25 +447,29 @@ async function loadDomain(orgId: string) {
         }
       }
       return (quotesRes.data ?? []).map((row) => {
-        const quote = quoteFromRow(row as Record<string, unknown>);
+        const quoteRow = row as Record<string, unknown>;
+        const quote = quoteFromRow(
+          mergeQuoteStaff(quoteRow, staff.quotes.get(String(quoteRow.id))),
+        );
         return applyOfficeApprovalRow(quote, approvals.get(quote.id) ?? null);
       });
     })(),
-    invoices: (invoicesRes.data ?? []).map((row) =>
-      invoiceFromRow(row as Record<string, unknown>),
-    ),
+    invoices: (invoicesRes.data ?? []).map((row) => {
+      const invoiceRow = row as Record<string, unknown>;
+      return invoiceFromRow(
+        mergeInvoiceStaff(invoiceRow, staff.invoices.get(String(invoiceRow.id))),
+      );
+    }),
     payments: (paymentsRes.data ?? []).map((row) =>
       paymentFromRow(row as Record<string, unknown>),
     ),
     assessments: (assessmentsRes.data ?? []).map((row) =>
       assessmentFromRow(row as Record<string, unknown>),
     ),
-    orgName: (orgRes.data as { name?: string } | null)?.name ?? "Jobsflow",
-    orgSlug: (orgRes.data as { slug?: string } | null)?.slug ?? null,
-    settings: settingsFromJson(
-      (orgRes.data as { settings?: unknown } | null)?.settings,
-    ),
-    seededAt: (orgRes.data as { seeded_at?: string | null } | null)?.seeded_at ?? null,
+    orgName: orgRow?.name ?? "Jobsflow",
+    orgSlug: orgRow?.slug ?? null,
+    settings: settingsFromJson(orgRow?.settings),
+    seededAt: orgRow?.seeded_at ?? null,
   };
 }
 
@@ -595,7 +645,7 @@ async function persistSeed(
       ? sb
           .from("invoices")
           .upsert(
-            seed.invoices.map((i) => invoiceToRow(i, orgId)),
+            seed.invoices.map((i) => invoiceTableRow(i, orgId)),
             { onConflict: "id" },
           )
       : null,
@@ -620,6 +670,53 @@ async function persistSeed(
   const results = await Promise.all(writes.filter(Boolean));
   for (const result of results) {
     if (result && "error" in result && result.error) throw result.error;
+  }
+
+  if (seed.customers.length) {
+    await updateStaffRows(
+      sb,
+      "customer_staff",
+      "customer_id",
+      orgId,
+      seed.customers.map((customer) => customerStaffToRow(customer, orgId)),
+    );
+    const sites = seed.customers.flatMap((customer) => customer.sites);
+    if (sites.length) {
+      await updateStaffRows(
+        sb,
+        "site_staff",
+        "site_id",
+        orgId,
+        sites.map((site) => siteStaffToRow(site, orgId)),
+      );
+    }
+  }
+  if (seed.jobs.length) {
+    await updateStaffRows(
+      sb,
+      "job_staff",
+      "job_id",
+      orgId,
+      seed.jobs.map((job) => jobStaffToRow(job, orgId)),
+    );
+  }
+  if (seed.quotes.length) {
+    await updateStaffRows(
+      sb,
+      "quote_staff",
+      "quote_id",
+      orgId,
+      seed.quotes.map((quote) => quoteStaffToRow(quote, orgId)),
+    );
+  }
+  if (seed.invoices.length) {
+    await updateStaffRows(
+      sb,
+      "invoice_staff",
+      "invoice_id",
+      orgId,
+      seed.invoices.map((invoice) => invoiceStaffToRow(invoice, orgId)),
+    );
   }
 
   if (typeof window !== "undefined") {
@@ -672,7 +769,23 @@ function attachRealtime(orgId: string) {
         }
         const row = payload.new as Record<string, unknown>;
         if (!row?.id) return;
+        const current = state.jobs.find((job) => job.id === row.id);
         const next = jobFromRow(row);
+        // Realtime payloads are the jobs row only. Staff notes stay on job_staff.
+        if (current) {
+          next.internalNotes = current.internalNotes;
+          next.visitNotes = current.visitNotes;
+          next.diagnoseNotes = current.diagnoseNotes;
+          next.accessNotes = current.accessNotes;
+          next.activity = current.activity;
+          next.customFieldValues = current.customFieldValues;
+          next.visits = (next.visits ?? []).map((visit) => ({
+            ...visit,
+            notes:
+              current.visits?.find((item) => item.index === visit.index)?.notes ??
+              "",
+          }));
+        }
         const held = readVisitOfflineRecord(next.id);
         if (held?.pending) return;
         const exists = state.jobs.some((job) => job.id === next.id);
@@ -706,8 +819,14 @@ function attachRealtime(orgId: string) {
         }
         const row = payload.new as Record<string, unknown>;
         if (!row?.id) return;
+        const current = state.invoices.find((item) => item.id === row.id);
         const next = invoiceFromRow(row);
-        const current = state.invoices.find((item) => item.id === next.id);
+        if (current) {
+          next.notes = current.notes;
+          next.activity = current.activity;
+          next.qboPushError = current.qboPushError;
+          next.remindersPausedReason = current.remindersPausedReason;
+        }
         // Only move forward: ignore echoes and anything older than we hold.
         if (current && (next.version ?? 0) <= (current.version ?? 0)) return;
         putInvoiceInState(next);
@@ -792,9 +911,19 @@ async function ensureDayOfBoardJobs(
     .from("jobs")
     .upsert(
       toInsert.map((job) => jobToRow(job, orgId)),
-      { onConflict: "id" },
     );
   if (error) return [];
+  try {
+    await updateStaffRows(
+      sb,
+      "job_staff",
+      "job_id",
+      orgId,
+      toInsert.map((job) => jobStaffToRow(job, orgId)),
+    );
+  } catch {
+    return [];
+  }
   return toInsert;
 }
 
@@ -1391,6 +1520,7 @@ async function persistCustomer(customer: Customer) {
     .from("customers")
     .upsert(customerToRow(customer, orgId), { onConflict: "id" });
   if (cErr) throw cErr;
+  await updateCustomerStaff(sb, customer, orgId);
 
   const { error: delSites } = await sb
     .from("sites")
@@ -1406,6 +1536,7 @@ async function persistCustomer(customer: Customer) {
       { onConflict: "id" },
     );
     if (error) throw error;
+    await updateSiteStaff(sb, customer.sites, orgId);
   }
 
   const { error: delNotes } = await sb
@@ -1670,7 +1801,15 @@ async function flushVisitOfflineQueue() {
         .maybeSingle();
       if (error) throw error;
       if (data) {
-        const server = jobFromRow(data as Record<string, unknown>);
+        const serverRow = data as Record<string, unknown>;
+        const serverStaff = await loadOneStaff(
+          client(),
+          "job_staff",
+          "job_id",
+          uploaded.id,
+          orgId,
+        );
+        const server = jobFromRow(mergeJobStaff(serverRow, serverStaff));
         if (visitOfflineConflict(record.baseUpdatedAt, uploaded, server)) {
           const officeNote = [server.internalNotes, conflictNote(uploaded, server)]
             .filter((part) => part.trim())
@@ -1777,9 +1916,11 @@ async function persistJobRow(job: Job, orgId: string) {
     .eq("organization_id", orgId)
     .select("id");
   if (updateError) throw updateError;
-  if (data && data.length > 0) return;
-  const { error: insertError } = await sb.from("jobs").insert(row);
-  if (insertError) throw insertError;
+  if (!data || data.length === 0) {
+    const { error: insertError } = await sb.from("jobs").insert(row);
+    if (insertError) throw insertError;
+  }
+  await updateJobStaff(sb, job, orgId);
 }
 
 /**
@@ -1883,6 +2024,7 @@ export function workspaceUpsertQuote(quote: Quote) {
       .from("quotes")
       .upsert(quoteToRow(quote, orgId), { onConflict: "id" });
     if (error) throw error;
+    await updateQuoteStaff(client(), quote, orgId);
   });
 }
 
@@ -1953,8 +2095,9 @@ export function workspaceUpsertInvoice(invoice: Invoice) {
     queue(async () => {
       const { error } = await client()
         .from("invoices")
-        .upsert(invoiceToRow(invoice, orgId), { onConflict: "id" });
+        .upsert(invoiceTableRow(invoice, orgId), { onConflict: "id" });
       if (error) throw error;
+      await updateInvoiceStaff(client(), invoice, orgId);
     });
     return;
   }
@@ -1985,7 +2128,7 @@ async function saveInvoiceIfUnchanged(
   const steps = ownInvoiceVersionSteps.get(invoice.id);
   while (steps?.has(expected)) expected = steps.get(expected)!;
 
-  const row = invoiceToRow(invoice, orgId);
+  const row = invoiceTableRow(invoice, orgId);
   delete row.id;
   delete row.organization_id;
   delete row.created_at;
@@ -2000,7 +2143,15 @@ async function saveInvoiceIfUnchanged(
   if (error) throw error;
 
   if (data) {
-    let saved = invoiceFromRow(data as Record<string, unknown>);
+    await updateInvoiceStaff(client(), invoice, orgId);
+    let saved = invoiceFromRow(
+      mergeInvoiceStaff(data as Record<string, unknown>, {
+        notes: invoice.notes,
+        activity: invoice.activity,
+        qbo_push_error: invoice.qboPushError ?? null,
+        reminders_paused_reason: invoice.remindersPausedReason ?? null,
+      }),
+    );
     const map = steps ?? new Map<number, number>();
     map.set(expected, saved.version ?? expected + 1);
     ownInvoiceVersionSteps.set(invoice.id, map);
@@ -2036,7 +2187,16 @@ async function saveInvoiceIfUnchanged(
     });
     return;
   }
-  const theirs = invoiceFromRow(fresh as Record<string, unknown>);
+  const theirStaff = await loadOneStaff(
+    client(),
+    "invoice_staff",
+    "invoice_id",
+    invoice.id,
+    orgId,
+  );
+  const theirs = invoiceFromRow(
+    mergeInvoiceStaff(fresh as Record<string, unknown>, theirStaff),
+  );
   putInvoiceInState(theirs);
   setState({
     saveNotice:

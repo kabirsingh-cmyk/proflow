@@ -163,6 +163,29 @@ export function noteFromRow(row: Row): CustomerNote {
   };
 }
 
+/** Staff-only customer fields. Portal SELECT on customers does not include these. */
+export function customerStaffToRow(
+  customer: Customer,
+  organizationId: string,
+): Row {
+  return {
+    customer_id: customer.id,
+    organization_id: organizationId,
+    tags: customer.tags,
+    custom_field_values: customer.customFieldValues ?? {},
+    updated_at: new Date().toISOString(),
+  };
+}
+
+export function mergeCustomerStaff(row: Row, staff: Row | null | undefined): Row {
+  if (!staff) return row;
+  return {
+    ...row,
+    tags: staff.tags,
+    custom_field_values: staff.custom_field_values,
+  };
+}
+
 export function customerToRow(customer: Customer, organizationId: string): Row {
   return {
     id: customer.id,
@@ -175,7 +198,6 @@ export function customerToRow(customer: Customer, organizationId: string): Row {
     email: customer.email,
     contact_preference: customer.contactPreference,
     delivery_preference: customer.deliveryPreference,
-    tags: customer.tags,
     archived: customer.archived,
     from_import: customer.fromImport,
     has_job: customer.hasJob,
@@ -184,7 +206,6 @@ export function customerToRow(customer: Customer, organizationId: string): Row {
     unpaid_cents: customer.unpaidCents,
     auth_user_id: customer.authUserId,
     labor_rate_cents: customer.laborRateCents ?? null,
-    custom_field_values: customer.customFieldValues ?? {},
     created_at: customer.createdAt,
     updated_at: customer.updatedAt,
   };
@@ -212,13 +233,33 @@ export function siteToRow(
     is_billing: site.isBilling,
     locked_gate: site.lockedGate,
     dog_on_site: site.dogOnSite,
-    access_notes: site.accessNotes,
-    note: site.note,
     lat: site.lat,
     lng: site.lng,
     place_id: site.placeId,
     sort_index: sortIndex,
     updated_at: new Date().toISOString(),
+  };
+}
+
+export function siteStaffToRow(
+  site: Site,
+  organizationId: string,
+): Row {
+  return {
+    site_id: site.id,
+    organization_id: organizationId,
+    access_notes: site.accessNotes,
+    note: site.note,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+export function mergeSiteStaff(row: Row, staff: Row | null | undefined): Row {
+  if (!staff) return row;
+  return {
+    ...row,
+    access_notes: staff.access_notes,
+    note: staff.note,
   };
 }
 
@@ -560,20 +601,15 @@ export function jobToRow(job: Job, organizationId: string): Row {
     price_cents: job.priceCents,
     billing_type: job.billingType ?? "time_and_materials",
     price_book_lines: job.priceBookLines ?? [],
-    activity: job.activity ?? [],
     on_demand: job.onDemand,
     rescheduled_from: job.rescheduledFrom,
     notes: job.notes,
-    internal_notes: job.internalNotes,
-    access_notes: job.accessNotes,
     started_at: job.startedAt,
     paused_at: job.pausedAt,
     on_site_accumulated_ms: job.onSiteAccumulatedMs,
-    visit_notes: job.visitNotes,
     customer_report_notes: job.customerReportNotes,
     checklist_items: job.checklistItems,
     attached_checklists: job.attachedChecklists ?? [],
-    custom_field_values: job.customFieldValues ?? {},
     charges: job.charges,
     before_photos: job.beforePhotos,
     after_photos: job.afterPhotos,
@@ -582,12 +618,70 @@ export function jobToRow(job: Job, organizationId: string): Row {
     completed_at: job.completedAt,
     work_order_phase: job.workOrderPhase ?? "open",
     current_visit_index: job.currentVisitIndex ?? 1,
-    visits: job.visits ?? [],
+    visits: (job.visits ?? []).map((visit) => ({
+      index: visit.index,
+      kind: visit.kind,
+      status: visit.status,
+      date: visit.date,
+      startTime: visit.startTime,
+      durationMinutes: visit.durationMinutes,
+      completedAt: visit.completedAt,
+      outcome: visit.outcome,
+      invoiceId: visit.invoiceId,
+    })),
     parts_request_id: job.partsRequestId,
     parts_quote_id: job.partsQuoteId,
-    diagnose_notes: job.diagnoseNotes ?? "",
     created_at: job.createdAt,
     updated_at: job.updatedAt,
+  };
+}
+
+export function jobStaffToRow(job: Job, organizationId: string): Row {
+  const visitSlotNotes: Record<string, string> = {};
+  for (const visit of job.visits ?? []) {
+    visitSlotNotes[String(visit.index)] = visit.notes ?? "";
+  }
+  return {
+    job_id: job.id,
+    organization_id: organizationId,
+    internal_notes: job.internalNotes,
+    visit_notes: job.visitNotes,
+    diagnose_notes: job.diagnoseNotes ?? "",
+    access_notes: job.accessNotes,
+    activity: job.activity ?? [],
+    custom_field_values: job.customFieldValues ?? {},
+    visit_slot_notes: visitSlotNotes,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+export function mergeJobStaff(row: Row, staff: Row | null | undefined): Row {
+  if (!staff) return row;
+  const slotNotes =
+    staff.visit_slot_notes && typeof staff.visit_slot_notes === "object"
+      ? (staff.visit_slot_notes as Record<string, unknown>)
+      : {};
+  const visits = Array.isArray(row.visits)
+    ? row.visits.map((visit) => {
+        if (!visit || typeof visit !== "object") return visit;
+        const record = visit as Record<string, unknown>;
+        const key = String(record.index ?? "");
+        const notes = slotNotes[key];
+        return {
+          ...record,
+          notes: typeof notes === "string" ? notes : "",
+        };
+      })
+    : row.visits;
+  return {
+    ...row,
+    internal_notes: staff.internal_notes,
+    visit_notes: staff.visit_notes,
+    diagnose_notes: staff.diagnose_notes,
+    access_notes: staff.access_notes,
+    activity: staff.activity,
+    custom_field_values: staff.custom_field_values,
+    visits,
   };
 }
 
@@ -669,7 +763,6 @@ export function quoteToRow(quote: Quote, organizationId: string): Row {
     title: quote.title,
     services: quote.services,
     customer_message: quote.customerMessage,
-    private_notes: quote.privateNotes,
     terms: quote.terms,
     valid_until: quote.validUntil,
     deposit_cents: quote.depositCents,
@@ -686,10 +779,29 @@ export function quoteToRow(quote: Quote, organizationId: string): Row {
     accepted_at: quote.acceptedAt,
     declined_at: quote.declinedAt,
     approved_via: quote.approvedVia,
-    activity: quote.activity,
-    custom_field_values: quote.customFieldValues ?? {},
     created_at: quote.createdAt,
     updated_at: quote.updatedAt,
+  };
+}
+
+export function quoteStaffToRow(quote: Quote, organizationId: string): Row {
+  return {
+    quote_id: quote.id,
+    organization_id: organizationId,
+    private_notes: quote.privateNotes,
+    activity: quote.activity,
+    custom_field_values: quote.customFieldValues ?? {},
+    updated_at: new Date().toISOString(),
+  };
+}
+
+export function mergeQuoteStaff(row: Row, staff: Row | null | undefined): Row {
+  if (!staff) return row;
+  return {
+    ...row,
+    private_notes: staff.private_notes,
+    activity: staff.activity,
+    custom_field_values: staff.custom_field_values,
   };
 }
 
@@ -819,18 +931,54 @@ export function invoiceToRow(invoice: Invoice, organizationId: string): Row {
     line_items: invoice.lineItems,
     tax_rate_bps: invoice.taxRateBps,
     tax_cents: invoice.taxCents ?? null,
-    notes: invoice.notes,
     memo: invoice.memo,
     sent_via: invoice.sentVia,
     sent_at: invoice.sentAt,
     paid_at: invoice.paidAt,
     payment_method: invoice.paymentMethod,
     payment_intent_id: invoice.paymentIntentId,
-    activity: invoice.activity,
     created_at: invoice.createdAt,
     updated_at: invoice.updatedAt,
     reminders_paused_at: invoice.remindersPausedAt ?? null,
+    // create_invoice reads these from the RPC payload and stores them on invoice_staff.
+    notes: invoice.notes,
+    activity: invoice.activity,
     reminders_paused_reason: invoice.remindersPausedReason ?? null,
+  };
+}
+
+/** Columns that stay on public.invoices. Staff fields go to invoice_staff. */
+export function invoiceTableRow(invoice: Invoice, organizationId: string): Row {
+  const row = invoiceToRow(invoice, organizationId);
+  delete row.notes;
+  delete row.activity;
+  delete row.reminders_paused_reason;
+  return row;
+}
+
+export function invoiceStaffToRow(
+  invoice: Invoice,
+  organizationId: string,
+): Row {
+  return {
+    invoice_id: invoice.id,
+    organization_id: organizationId,
+    notes: invoice.notes,
+    activity: invoice.activity,
+    qbo_push_error: invoice.qboPushError ?? null,
+    reminders_paused_reason: invoice.remindersPausedReason ?? null,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+export function mergeInvoiceStaff(row: Row, staff: Row | null | undefined): Row {
+  if (!staff) return row;
+  return {
+    ...row,
+    notes: staff.notes,
+    activity: staff.activity,
+    qbo_push_error: staff.qbo_push_error,
+    reminders_paused_reason: staff.reminders_paused_reason,
   };
 }
 

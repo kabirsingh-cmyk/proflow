@@ -24,8 +24,10 @@ import type { QuickBooksTokenBundle } from "@/lib/quickbooks/types";
 import {
   customerFromRows,
   invoiceFromRow,
+  mergeInvoiceStaff,
   siteFromRow,
 } from "@/lib/workspace/mappers";
+import { loadOneStaff, patchInvoiceStaff } from "@/lib/workspace/staff-rows";
 
 /**
  * Push one JobsFlow invoice to QuickBooks Online: create it the first time,
@@ -413,6 +415,24 @@ function pushErrorMessage(err: unknown): string {
   return err instanceof Error ? err.message : "Push to QuickBooks failed";
 }
 
+async function invoiceFromDb(
+  sb: SupabaseClient,
+  orgId: string,
+  row: Row,
+): Promise<Invoice> {
+  const staff = await loadOneStaff(sb, "invoice_staff", "invoice_id", String(row.id), orgId);
+  return invoiceFromRow(mergeInvoiceStaff(row, staff));
+}
+
+async function savePushError(
+  sb: SupabaseClient,
+  orgId: string,
+  invoiceId: string,
+  error: string | null,
+) {
+  await patchInvoiceStaff(sb, invoiceId, orgId, { qbo_push_error: error });
+}
+
 async function loadCustomer(
   sb: SupabaseClient,
   orgId: string,
@@ -464,7 +484,7 @@ export async function pushInvoiceToQuickBooks(
     .maybeSingle();
   if (readError) throw new Error(`Invoice read failed: ${readError.message}`);
   if (!current) return { outcome: "skipped", message: "Invoice not found", invoice: null };
-  const before = invoiceFromRow(current as Row);
+  const before = await invoiceFromDb(sb, orgId, current as Row);
   if (
     !before.qboInvoiceId &&
     (before.status === "void" || (before.status === "draft" && !options.sending))
@@ -502,7 +522,7 @@ export async function pushInvoiceToQuickBooks(
     let overwrite = options.overwrite === true;
 
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      const invoice = invoiceFromRow(row);
+      const invoice = await invoiceFromDb(sb, orgId, row);
       const loaded = await loadCustomer(sb, orgId, invoice.customerId);
       if (!loaded) throw new Error("The invoice's customer wasn't found");
 
@@ -514,16 +534,17 @@ export async function pushInvoiceToQuickBooks(
           // Never reached QuickBooks: nothing to void there.
           const { data } = await sb
             .from("invoices")
-            .update({ qbo_push_state: null, qbo_push_error: null, qbo_push_started_at: null })
+            .update({ qbo_push_state: null, qbo_push_started_at: null })
             .eq("id", invoiceId)
             .eq("organization_id", orgId)
             .eq("qbo_push_state", "pushing")
             .select("*")
             .maybeSingle();
+          if (data) await savePushError(sb, orgId, invoiceId, null);
           return {
             outcome: "skipped",
             message: "Voided before it reached QuickBooks",
-            invoice: data ? invoiceFromRow(data as Row) : null,
+            invoice: data ? await invoiceFromDb(sb, orgId, data as Row) : null,
           };
         }
         const live = await readQbInvoice(bundle, qbId);
@@ -625,7 +646,6 @@ export async function pushInvoiceToQuickBooks(
         .update({
           ...link,
           qbo_push_state: matches ? "synced" : "mismatch",
-          qbo_push_error: matches ? null : message,
         })
         .eq("id", invoiceId)
         .eq("organization_id", orgId)
@@ -634,7 +654,8 @@ export async function pushInvoiceToQuickBooks(
         .maybeSingle();
       if (doneError) throw new Error(`Couldn't save the QuickBooks link: ${doneError.message}`);
       if (done) {
-        return { outcome: matches ? "synced" : "mismatch", message, invoice: invoiceFromRow(done as Row) };
+        await savePushError(sb, orgId, invoiceId, matches ? null : message);
+        return { outcome: matches ? "synced" : "mismatch", message, invoice: await invoiceFromDb(sb, orgId, done as Row) };
       }
 
       const { data: again, error: againError } = await sb
@@ -661,19 +682,20 @@ export async function pushInvoiceToQuickBooks(
     return {
       outcome: "pending",
       message: "Edited while sending to QuickBooks — will send again",
-      invoice: latest ? invoiceFromRow(latest as Row) : null,
+      invoice: latest ? await invoiceFromDb(sb, orgId, latest as Row) : null,
     };
   } catch (err) {
     const message = pushErrorMessage(err);
     const { data } = await sb
       .from("invoices")
-      .update({ qbo_push_state: "failed", qbo_push_error: message, qbo_push_started_at: null })
+      .update({ qbo_push_state: "failed", qbo_push_started_at: null })
       .eq("id", invoiceId)
       .eq("organization_id", orgId)
       .eq("qbo_push_state", "pushing")
       .select("*")
       .maybeSingle();
-    return { outcome: "failed", message, invoice: data ? invoiceFromRow(data as Row) : null };
+    if (data) await savePushError(sb, orgId, invoiceId, message);
+    return { outcome: "failed", message, invoice: data ? await invoiceFromDb(sb, orgId, data as Row) : null };
   }
 }
 

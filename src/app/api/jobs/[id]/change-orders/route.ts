@@ -4,7 +4,7 @@ import { parseMembershipRole } from "@/lib/permissions";
 import { emptyQuote, type Quote } from "@/lib/quotes";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { jobFromRow, quoteFromRow, quoteToRow } from "@/lib/workspace/mappers";
+import { jobFromRow, quoteFromRow, quoteStaffToRow, quoteToRow } from "@/lib/workspace/mappers";
 
 type Row = Record<string, unknown>;
 
@@ -172,6 +172,33 @@ export async function POST(
       ok: false,
       reason: "db_error",
       message: insertError?.message || "Could not create the change order",
+      quote: null,
+    });
+  }
+
+  const staffRow = quoteStaffToRow(quote, orgId);
+  const staffPatch = { ...staffRow };
+  delete staffPatch.quote_id;
+  delete staffPatch.organization_id;
+  const { data: staffSaved, error: staffError } = await sb
+    .from("quote_staff")
+    .update(staffPatch)
+    .eq("quote_id", quote.id)
+    .eq("organization_id", orgId)
+    .select("quote_id");
+  if (staffError || !staffSaved?.length) {
+    if (!staffError) {
+      return reply(500, {
+        ok: false,
+        reason: "db_error",
+        message: "Could not save change order staff fields",
+        quote: null,
+      });
+    }
+    return reply(500, {
+      ok: false,
+      reason: "db_error",
+      message: staffError.message,
       quote: null,
     });
   }

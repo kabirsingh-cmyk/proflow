@@ -72,6 +72,28 @@ export type LoadAiCandidatesResult = {
   incompleteTypes: ReadonlySet<BackofficeProposalType>;
 };
 
+async function jobStaffNotes(
+  sb: SupabaseClient,
+  orgId: string,
+  jobIds: string[],
+): Promise<Map<string, { internal_notes: string | null; diagnose_notes: string | null }>> {
+  const notes = new Map<string, { internal_notes: string | null; diagnose_notes: string | null }>();
+  if (!jobIds.length) return notes;
+  const { data, error } = await sb
+    .from("job_staff")
+    .select("job_id, internal_notes, diagnose_notes")
+    .eq("organization_id", orgId)
+    .in("job_id", jobIds);
+  if (error) throw error;
+  for (const row of data ?? []) {
+    notes.set(row.job_id as string, {
+      internal_notes: (row.internal_notes as string | null) ?? null,
+      diagnose_notes: (row.diagnose_notes as string | null) ?? null,
+    });
+  }
+  return notes;
+}
+
 function wantsType(
   types: BackofficeProposalType[] | undefined,
   type: BackofficeProposalType,
@@ -1072,7 +1094,7 @@ export async function loadAiCandidates(
     const { data: jobs, error } = await sb
       .from("jobs")
       .select(
-        "id, title, service, notes, internal_notes, diagnose_notes, customer_id, date, status, kind",
+        "id, title, service, notes, customer_id, date, status, kind",
       )
       .eq("organization_id", orgId)
       .eq("kind", "job")
@@ -1083,6 +1105,11 @@ export async function loadAiCandidates(
       .limit(limM);
     if (error) throw error;
     noteCap("parts.job_pick_propose", (jobs ?? []).length, limM);
+    const jobStaff = await jobStaffNotes(
+      sb,
+      orgId,
+      (jobs ?? []).map((job) => job.id as string),
+    );
 
     if (jobs?.length) {
       const { data: catalog, error: cErr } = await sb
@@ -1126,12 +1153,13 @@ export async function loadAiCandidates(
       );
 
       for (const job of jobs) {
+        const staff = jobStaff.get(job.id as string);
         const hay = [
           job.title,
           job.service,
           job.notes,
-          job.internal_notes,
-          job.diagnose_notes,
+          staff?.internal_notes,
+          staff?.diagnose_notes,
         ]
           .filter(Boolean)
           .join(" ");
@@ -1166,8 +1194,8 @@ export async function loadAiCandidates(
           job.title || "",
           job.service || "",
           job.notes || "",
-          job.internal_notes || "",
-          job.diagnose_notes || "",
+          staff?.internal_notes || "",
+          staff?.diagnose_notes || "",
           ...itemIds,
         ].join("|");
         let hash = 0;
@@ -1199,7 +1227,7 @@ export async function loadAiCandidates(
             contentRevision,
             lines,
             problemNotes:
-              ((job.diagnose_notes as string) ||
+              ((staff?.diagnose_notes as string) ||
                 (job.notes as string) ||
                 "").trim() || `Suggested from job text for ${jobTitle}`,
           },
@@ -1840,7 +1868,7 @@ export async function loadAiCandidates(
     const { data: jobs, error: jobErr } = await sb
       .from("jobs")
       .select(
-        "id, title, service, notes, internal_notes, status, customer_id, date, kind",
+        "id, title, service, notes, status, customer_id, date, kind",
       )
       .eq("organization_id", orgId)
       .eq("kind", "job")
@@ -1849,6 +1877,11 @@ export async function loadAiCandidates(
       .limit(jobLim);
     if (jobErr) throw jobErr;
     noteCap("expense.categorize_propose", (jobs ?? []).length, jobLim);
+    const expenseJobStaff = await jobStaffNotes(
+      sb,
+      orgId,
+      (jobs ?? []).map((job) => job.id as string),
+    );
 
     const names = await customerNames(
       sb,
@@ -1860,7 +1893,7 @@ export async function loadAiCandidates(
       title: String(j.title || j.service || "Visit"),
       service: (j.service as string | null) ?? null,
       notes: (j.notes as string | null) ?? null,
-      internalNotes: (j.internal_notes as string | null) ?? null,
+      internalNotes: expenseJobStaff.get(j.id as string)?.internal_notes ?? null,
       status: String(j.status || ""),
       customerId: (j.customer_id as string | null) ?? null,
       customerName: names.get(j.customer_id as string) ?? null,

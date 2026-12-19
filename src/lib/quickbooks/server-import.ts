@@ -6,11 +6,16 @@ import {
   type QuickBooksImportedPayment,
 } from "@/lib/quickbooks/map";
 import {
+  customerStaffToRow,
   customerToRow,
+  invoiceStaffToRow,
+  invoiceTableRow,
   invoiceToRow,
   noteToRow,
+  siteStaffToRow,
   siteToRow,
 } from "@/lib/workspace/mappers";
+import { updateStaffRows } from "@/lib/workspace/staff-rows";
 
 /**
  * Write one QuickBooks pull into an org's tables, from the server — used by
@@ -241,10 +246,25 @@ export async function importQuickBooksForOrg(
   );
   const newCustomers = pull.customers.filter((c) => !existingCustomers.has(c.id));
   await insertRows(sb, "customers", newCustomers.map((c) => customerToRow(c, orgId)));
+  await updateStaffRows(
+    sb,
+    "customer_staff",
+    "customer_id",
+    orgId,
+    newCustomers.map((c) => customerStaffToRow(c, orgId)),
+  );
+  const newSites = newCustomers.flatMap((c) =>
+    c.sites.map((site, i) => ({ site, row: siteToRow(site, c.id, orgId, i) })),
+  );
   await insertRows(
     sb,
     "sites",
-    newCustomers.flatMap((c) => c.sites.map((site, i) => siteToRow(site, c.id, orgId, i))),
+    newSites.map((item) => item.row),
+  );
+  await insertRows(
+    sb,
+    "site_staff",
+    newSites.map((item) => siteStaffToRow(item.site, orgId)),
   );
   await insertRows(
     sb,
@@ -280,6 +300,9 @@ export async function importQuickBooksForOrg(
       const next = siteToRow(site, customer.id, orgId, index);
       if (!current) {
         await insertRows(sb, "sites", [next]);
+        await updateStaffRows(sb, "site_staff", "site_id", orgId, [
+          siteStaffToRow(site, orgId),
+        ]);
         continue;
       }
       const sitePatch = changes(SITE_ADDRESS_FIELDS, current, next);
@@ -315,7 +338,14 @@ export async function importQuickBooksForOrg(
     invoices.map((inv) => inv.id),
   );
   const newInvoices = invoices.filter((inv) => !existingInvoices.has(inv.id));
-  await insertRows(sb, "invoices", newInvoices.map((inv) => invoiceToRow(inv, orgId)));
+  await insertRows(sb, "invoices", newInvoices.map((inv) => invoiceTableRow(inv, orgId)));
+  await updateStaffRows(
+    sb,
+    "invoice_staff",
+    "invoice_id",
+    orgId,
+    newInvoices.map((inv) => invoiceStaffToRow(inv, orgId)),
+  );
   result.invoicesAdded = newInvoices.length;
 
   await inChunks(

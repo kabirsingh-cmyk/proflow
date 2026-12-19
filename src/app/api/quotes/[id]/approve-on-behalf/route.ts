@@ -12,9 +12,11 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
   applyOfficeApprovalRow,
   customerFromRows,
+  mergeQuoteStaff,
   quoteFromRow,
-  quoteToRow,
+  quoteStaffToRow,
 } from "@/lib/workspace/mappers";
+import { loadOneStaff } from "@/lib/workspace/staff-rows";
 
 type Row = Record<string, unknown>;
 
@@ -132,7 +134,14 @@ export async function POST(
     });
   }
 
-  const quote = quoteFromRow(quoteRow as Row);
+  const quoteStaff = await loadOneStaff(
+    sb,
+    "quote_staff",
+    "quote_id",
+    id,
+    String((quoteRow as Row).organization_id),
+  );
+  const quote = quoteFromRow(mergeQuoteStaff(quoteRow as Row, quoteStaff));
 
   // A retry after the change order was already accepted still applies the
   // job lines once. Ordinary quotes keep the existing already-accepted reply.
@@ -225,17 +234,16 @@ export async function POST(
     }
   }
 
-  const row = quoteToRow(result.quote, orgId);
+  const staffRow = quoteStaffToRow(result.quote, orgId);
   const { data: updated, error: updateError } = await sb
     .from("quotes")
     .update({
-      status: row.status,
-      services: row.services,
-      accepted_at: row.accepted_at,
-      declined_at: row.declined_at,
-      approved_via: row.approved_via,
-      activity: row.activity,
-      updated_at: row.updated_at,
+      status: result.quote.status,
+      services: result.quote.services,
+      accepted_at: result.quote.acceptedAt,
+      declined_at: result.quote.declinedAt,
+      approved_via: result.quote.approvedVia,
+      updated_at: result.quote.updatedAt,
     })
     .eq("id", quote.id)
     .eq("organization_id", orgId)
@@ -284,8 +292,34 @@ export async function POST(
     });
   }
 
+  const staffPatch = { ...staffRow };
+  delete staffPatch.quote_id;
+  delete staffPatch.organization_id;
+  const { data: staffSaved, error: staffError } = await sb
+    .from("quote_staff")
+    .update(staffPatch)
+    .eq("quote_id", quote.id)
+    .eq("organization_id", orgId)
+    .select("quote_id");
+  if (staffError || !staffSaved?.length) {
+    if (!staffError) {
+      return reply(500, {
+        ok: false,
+        reason: "db_error",
+        message: "Could not save quote staff fields",
+        quote: null,
+      });
+    }
+    return reply(500, {
+      ok: false,
+      reason: "db_error",
+      message: staffError.message,
+      quote: null,
+    });
+  }
+
   const approved = applyOfficeApprovalRow(
-    quoteFromRow(updated as Row),
+    quoteFromRow(mergeQuoteStaff(updated as Row, staffRow)),
     savedApproval as Row,
   );
 

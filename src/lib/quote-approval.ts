@@ -176,7 +176,7 @@ export function quoteApprovalTotalCents(
   return quoteTotalCents(scoped, opts.selectedOptionalIds);
 }
 
-/** Customer-safe. quotes.activity is readable by portal customers. */
+/** Customer-safe label. Quote activity itself is staff-only. */
 export function quoteApprovalActivityLabel(
   method: QuoteApprovalMethod,
   approvedByName: string,

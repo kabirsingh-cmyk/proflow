@@ -339,29 +339,32 @@ async function pushPaymentDelete(
     // QuickBooks won't delete it: say so on the invoice and stop trying.
     const label = `Couldn't delete payment from QuickBooks (${String(row.summary ?? "")}) — ${errorMessage(err)}. Delete it in QuickBooks.`;
     const { data: invoice } = await sb
-      .from("invoices")
+      .from("invoice_staff")
       .select("activity")
-      .eq("id", String(row.invoice_id))
+      .eq("invoice_id", String(row.invoice_id))
       .eq("organization_id", orgId)
       .maybeSingle();
-    if (invoice) {
-      const activity = Array.isArray((invoice as Row).activity) ? ((invoice as Row).activity as unknown[]) : [];
-      await sb
-        .from("invoices")
-        .update({
-          activity: [
-            ...activity,
-            {
-              id: `iact_${createHash("sha256").update(`${paymentId}:${Date.now()}`).digest("hex").slice(0, 12)}`,
-              at: new Date().toISOString(),
-              label,
-            },
-          ],
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", String(row.invoice_id))
-        .eq("organization_id", orgId);
-    }
+    const activity = Array.isArray((invoice as Row | null)?.activity)
+      ? (((invoice as Row).activity as unknown[]) ?? [])
+      : [];
+    const nextActivity = [
+      ...activity,
+      {
+        id: `iact_${createHash("sha256").update(`${paymentId}:${Date.now()}`).digest("hex").slice(0, 12)}`,
+        at: new Date().toISOString(),
+        label,
+      },
+    ];
+    await sb
+      .from("invoice_staff")
+      .update({ activity: nextActivity, updated_at: new Date().toISOString() })
+      .eq("invoice_id", String(row.invoice_id))
+      .eq("organization_id", orgId);
+    await sb
+      .from("invoices")
+      .update({ updated_at: new Date().toISOString() })
+      .eq("id", String(row.invoice_id))
+      .eq("organization_id", orgId);
     await sb
       .from("quickbooks_payment_deletes")
       .delete()

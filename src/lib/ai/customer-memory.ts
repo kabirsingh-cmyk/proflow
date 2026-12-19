@@ -203,12 +203,18 @@ export async function loadCustomerMemoryContext(
   const { data: customer, error: cusErr } = await sb
     .from("customers")
     .select(
-      "id, company_name, first_name, last_name, customer_type, tags, unpaid_cents, last_visit_at",
+      "id, company_name, first_name, last_name, customer_type, unpaid_cents, last_visit_at",
     )
     .eq("organization_id", orgId)
     .eq("id", cusId)
     .maybeSingle();
   if (cusErr || !customer) return null;
+  const { data: customerStaff } = await sb
+    .from("customer_staff")
+    .select("tags")
+    .eq("organization_id", orgId)
+    .eq("customer_id", cusId)
+    .maybeSingle();
 
   const company = str(customer.company_name);
   const first = str(customer.first_name);
@@ -220,7 +226,7 @@ export async function loadCustomerMemoryContext(
     sb
       .from("sites")
       .select(
-        "id, name, line1, city, locked_gate, dog_on_site, access_notes",
+        "id, name, line1, city, locked_gate, dog_on_site",
       )
       .eq("organization_id", orgId)
       .eq("customer_id", cusId)
@@ -245,7 +251,7 @@ export async function loadCustomerMemoryContext(
     sb
       .from("jobs")
       .select(
-        "date, service, title, visit_notes, customer_report_notes, status, completed_at",
+        "id, date, service, title, customer_report_notes, status, completed_at",
       )
       .eq("organization_id", orgId)
       .eq("customer_id", cusId)
@@ -265,14 +271,40 @@ export async function loadCustomerMemoryContext(
     (row) => !bool(row.archived),
   );
   const jobRows = (jobsRes.data ?? []) as Record<string, unknown>[];
+  const siteIds = siteRows.map((row) => str(row.id)).filter(Boolean);
+  const jobIds = jobRows.map((row) => str(row.id)).filter(Boolean);
+  const [{ data: siteStaffRows }, { data: jobStaffRows }] = await Promise.all([
+    siteIds.length
+      ? sb
+          .from("site_staff")
+          .select("site_id, access_notes")
+          .eq("organization_id", orgId)
+          .in("site_id", siteIds)
+      : Promise.resolve({ data: [] }),
+    jobIds.length
+      ? sb
+          .from("job_staff")
+          .select("job_id, visit_notes")
+          .eq("organization_id", orgId)
+          .in("job_id", jobIds)
+      : Promise.resolve({ data: [] }),
+  ]);
+  const accessBySite = new Map<string, string>();
+  for (const row of (siteStaffRows ?? []) as Record<string, unknown>[]) {
+    accessBySite.set(str(row.site_id), str(row.access_notes));
+  }
+  const visitNotesByJob = new Map<string, string>();
+  for (const row of (jobStaffRows ?? []) as Record<string, unknown>[]) {
+    visitNotesByJob.set(str(row.job_id), str(row.visit_notes));
+  }
 
   // Prefer completed visits for history; fill with recent if short.
   const done = jobRows.filter((j) => str(j.status) === "done");
   const others = jobRows.filter((j) => str(j.status) !== "done");
   const picked = [...done, ...others].slice(0, MAX_RECENT_VISITS);
 
-  const tags = Array.isArray(customer.tags)
-    ? (customer.tags as unknown[]).filter(
+  const tags = Array.isArray(customerStaff?.tags)
+    ? (customerStaff.tags as unknown[]).filter(
         (t): t is string => typeof t === "string" && t.trim().length > 0,
       )
     : [];
@@ -293,7 +325,7 @@ export async function loadCustomerMemoryContext(
       label: siteLabel(row),
       lockedGate: bool(row.locked_gate),
       dogOnSite: bool(row.dog_on_site),
-      accessNotes: str(row.access_notes),
+      accessNotes: accessBySite.get(str(row.id)) ?? "",
     })),
     notes: noteRows
       .map((row) => ({
@@ -313,7 +345,7 @@ export async function loadCustomerMemoryContext(
       date: str(row.date),
       service: str(row.service),
       title: str(row.title),
-      visitNotes: str(row.visit_notes),
+      visitNotes: visitNotesByJob.get(str(row.id)) ?? "",
       customerReportNotes: str(row.customer_report_notes),
       status: str(row.status),
     })),
