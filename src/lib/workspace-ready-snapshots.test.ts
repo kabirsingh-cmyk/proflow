@@ -5,6 +5,7 @@ import {
   EXPENSES_STORAGE_KEY,
   getExpensesSnapshot,
 } from "./expenses.ts";
+import { needsOnboarding } from "./onboarding.ts";
 import { ensurePartsDemoSeeds } from "./parts-requests.ts";
 import { getQuotesSnapshot } from "./quotes.ts";
 import { getScheduleSnapshot } from "./schedule.ts";
@@ -14,9 +15,11 @@ import {
   getSettingsSnapshot,
 } from "./settings.ts";
 import {
+  getWorkspaceState,
   resetWorkspace,
   setWorkspaceStateForTests,
 } from "./workspace/store.ts";
+import { settingsFromJson } from "./workspace/mappers.ts";
 
 function memoryStorage() {
   const data = new Map<string, string>();
@@ -96,6 +99,48 @@ describe("settings snapshots before the workspace is ready", () => {
     assert.equal(snapshot.businessName, "Credit Memo Shop");
     assert.equal(snapshot.ownerName, "Office");
     assert.notEqual(snapshot.businessName, DEFAULT_SETTINGS.businessName);
+  });
+});
+
+describe("stored org settings that omit onboardingComplete", () => {
+  beforeEach(() => {
+    installBrowserWindow();
+    resetWorkspace();
+  });
+
+  afterEach(() => {
+    resetWorkspace();
+  });
+
+  it("does not treat an omitted onboarding flag as unfinished", () => {
+    const settings = settingsFromJson({ laborRateCents: 12500 });
+    assert.notEqual(settings.onboardingComplete, false);
+    assert.notEqual(settings.businessName, DEFAULT_SETTINGS.businessName);
+    assert.equal(settings.businessName, "");
+    assert.equal(settings.laborRateCents, 12500);
+
+    setWorkspaceStateForTests({
+      ready: true,
+      orgId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      orgSlug: "credit-memo-shop",
+      membershipRole: "owner",
+      portalOnly: false,
+      supportActive: false,
+      settings,
+    });
+    assert.equal(needsOnboarding(getWorkspaceState()), false);
+  });
+
+  it("still treats an explicit false as unfinished for an owner", () => {
+    const settings = settingsFromJson({ onboardingComplete: false });
+    assert.equal(settings.onboardingComplete, false);
+    setWorkspaceStateForTests({
+      ready: true,
+      orgId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+      membershipRole: "owner",
+      settings,
+    });
+    assert.equal(needsOnboarding(getWorkspaceState()), true);
   });
 });
 

@@ -1042,11 +1042,20 @@ export function assessmentToRow(
 
 export function settingsFromJson(raw: unknown): WorkspaceSettings {
   const empty = blankWorkspaceSettings({ updatedAt: null });
-  if (!raw || typeof raw !== "object") return empty;
+  // Existing orgs often omit this flag. needsOnboarding() treats only an
+  // explicit false as unfinished, which is how brand-new owner bootstrap writes it.
+  const loadedOnboardingComplete = (partial: Partial<WorkspaceSettings>) =>
+    typeof partial.onboardingComplete === "boolean"
+      ? partial.onboardingComplete
+      : true;
+  if (!raw || typeof raw !== "object") {
+    return { ...empty, onboardingComplete: true };
+  }
   const partial = raw as Partial<WorkspaceSettings>;
   return {
     ...empty,
     ...partial,
+    onboardingComplete: loadedOnboardingComplete(partial),
     industries: partial.industries ?? empty.industries,
     licenses: partial.licenses ?? empty.licenses,
     laborRateCents: parseLaborRateCents(partial.laborRateCents),
