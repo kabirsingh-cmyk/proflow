@@ -251,6 +251,15 @@ async function loadRemote(orgId: string): Promise<void> {
  */
 export function ensureBackofficeHydrated(): Promise<void> {
   if (typeof window === "undefined") return Promise.resolve();
+  if (!getWorkspaceState().ready) {
+    if (loadedFor !== null || memoryState.proposals.length > 0) {
+      detachRealtime();
+      loadedFor = null;
+      memoryState = EMPTY;
+      emitChange();
+    }
+    return Promise.resolve();
+  }
 
   if (getBackofficeStoreMode() === "local") {
     if (loadedFor !== "local") {
@@ -287,6 +296,9 @@ export function ensureBackofficeHydrated(): Promise<void> {
 // --- reads -------------------------------------------------------------------
 
 export function getBackofficeProposals(): BackofficeProposal[] {
+  if (typeof window !== "undefined" && !getWorkspaceState().ready) {
+    return SERVER_SNAPSHOT;
+  }
   return memoryState.proposals;
 }
 
@@ -319,7 +331,7 @@ export function subscribeBackofficeProposals(onChange: () => void): () => void {
 export function getBackofficeProposalById(
   id: string,
 ): BackofficeProposal | null {
-  return memoryState.proposals.find((p) => p.id === id) ?? null;
+  return getBackofficeProposals().find((p) => p.id === id) ?? null;
 }
 
 function belongsToCurrentSource(p: BackofficeProposal): boolean {
@@ -332,7 +344,7 @@ function belongsToCurrentSource(p: BackofficeProposal): boolean {
 export function listPendingProposals(
   opts?: { skill?: BackofficeSkill; type?: BackofficeProposalType },
 ): BackofficeProposal[] {
-  return memoryState.proposals
+  return getBackofficeProposals()
     .filter((p) => {
       if (p.status !== "pending") return false;
       if (!belongsToCurrentSource(p)) return false;

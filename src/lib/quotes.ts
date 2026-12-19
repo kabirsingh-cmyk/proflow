@@ -37,7 +37,7 @@ import {
   workspaceDeleteQuote,
   workspaceUpsertQuote,
 } from "@/lib/workspace/store";
-import { createEntityId } from "@/lib/ids";
+import { createEntityId, isDemoSeedOrgSlug } from "@/lib/ids";
 import {
   formatChangeOrderLabel,
   isChangeOrder,
@@ -814,7 +814,14 @@ export function getQuotesSnapshot(): QuotesState {
     }
     cachedQuotesUpdatedAt = ws.updatedAt;
     cachedQuotesRef = ws.quotes;
-    cachedQuotesSnapshot = { quotes: ws.quotes, updatedAt: ws.updatedAt };
+    const hidePartsDemo =
+      Boolean(ws.orgId) && !isDemoSeedOrgSlug(ws.orgSlug);
+    const visibleQuotes = hidePartsDemo
+      ? ws.quotes.filter((quote) => quote.id !== "quo-parts-demo-capacitor")
+      : ws.quotes;
+    const quotes =
+      visibleQuotes.length === ws.quotes.length ? ws.quotes : visibleQuotes;
+    cachedQuotesSnapshot = { quotes, updatedAt: ws.updatedAt };
     return cachedQuotesSnapshot;
   }
   return SERVER_SNAPSHOT;

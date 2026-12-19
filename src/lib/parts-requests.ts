@@ -1489,6 +1489,7 @@ export async function ensurePartsRequestsHydrated(): Promise<void> {
 export function ensurePartsDemoSeeds(): void {
   if (typeof window === "undefined") return;
   const ws = getWorkspaceState();
+  if (!ws.ready) return;
   if (ws.orgId && !isDemoSeedOrgSlug(ws.orgSlug)) return;
   const schedule = getScheduleSnapshot();
   if (!schedule.jobs.some((j) => j.id === "job-parts-demo-capacitor")) {

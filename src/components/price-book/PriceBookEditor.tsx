@@ -14,6 +14,7 @@ import {
   ensurePriceBookHydrated,
   getPriceBookItem,
   getPriceBookSnapshot,
+  getPriceBookSyncError,
   getServerPriceBookSnapshot,
   isPriceBookHydratedForOrg,
   ITEM_TYPE_LABELS,
@@ -23,7 +24,9 @@ import {
   type PriceBookItemType,
 } from "@/lib/price-book";
 import { moneyInputValue, parseMoneyInput } from "@/lib/invoices";
+import { CatalogLoadStatus } from "@/components/workspace/CatalogLoadStatus";
 import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
   getServerWorkspaceState,
   getWorkspaceState,
@@ -53,25 +56,22 @@ export function PriceBookEditor({ itemId }: Props) {
     getInventorySnapshot,
     getServerInventorySnapshot,
   );
-  const hydrated = useSyncExternalStore(
-    () => () => undefined,
-    () => true,
-    () => false,
-  );
   const isNew = !itemId || itemId === "new";
 
-  const existing = useMemo(
-    () =>
-      !isNew && hydrated && workspace.ready
-        ? getPriceBookItem(state, itemId)
-        : undefined,
-    [isNew, hydrated, workspace.ready, state, itemId],
-  );
+  const needsOrgCatalog = Boolean(workspace.orgId) && isSupabaseConfigured();
   const catalogReady =
     workspace.ready &&
-    (!workspace.orgId ||
-      isPriceBookHydratedForOrg(workspace.orgId) ||
-      Boolean(existing));
+    (!needsOrgCatalog ||
+      (workspace.orgId != null && isPriceBookHydratedForOrg(workspace.orgId)));
+  const catalogSyncError =
+    workspace.ready && needsOrgCatalog && !catalogReady
+      ? getPriceBookSyncError()
+      : null;
+  const existing = useMemo(
+    () =>
+      !isNew && catalogReady ? getPriceBookItem(state, itemId) : undefined,
+    [isNew, catalogReady, state, itemId],
+  );
 
   const inventoryOptions = useMemo(
     () =>
@@ -103,7 +103,7 @@ export function PriceBookEditor({ itemId }: Props) {
   useEffect(() => {
     void ensurePriceBookHydrated();
     void ensureInventoryHydrated();
-  }, []);
+  }, [workspace.ready, workspace.orgId]);
 
   function flash(message: string) {
     setToast(message);
@@ -125,7 +125,7 @@ export function PriceBookEditor({ itemId }: Props) {
     }
   }
 
-  if (!isNew && !catalogReady) {
+  if (!isNew && !workspace.ready) {
     return (
       <div className="profile-page settings-page">
         <WorkspaceBootStatus loadingLabel="Loading item…" />
@@ -133,7 +133,18 @@ export function PriceBookEditor({ itemId }: Props) {
     );
   }
 
-  if (!isNew && hydrated && !existing) {
+  if (!isNew && !catalogReady) {
+    return (
+      <div className="profile-page settings-page">
+        <CatalogLoadStatus
+          loadingLabel="Loading item…"
+          error={catalogSyncError}
+        />
+      </div>
+    );
+  }
+
+  if (!isNew && !existing) {
     return (
       <div className="profile-page settings-page">
         <p className="field-hint">Item not found.</p>
@@ -142,10 +153,6 @@ export function PriceBookEditor({ itemId }: Props) {
         </Link>
       </div>
     );
-  }
-
-  if (!isNew && !existing) {
-    return <div className="profile-page settings-page" />;
   }
 
   return (

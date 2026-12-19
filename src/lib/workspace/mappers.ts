@@ -21,7 +21,7 @@ import {
 } from "@/lib/automations";
 import type { WorkspaceSettings } from "@/lib/settings";
 import {
-  DEFAULT_SETTINGS,
+  blankWorkspaceSettings,
   parseLaborRateCents,
   parseTargetMarginBps,
 } from "@/lib/settings";
@@ -1041,18 +1041,19 @@ export function assessmentToRow(
 }
 
 export function settingsFromJson(raw: unknown): WorkspaceSettings {
-  if (!raw || typeof raw !== "object") return { ...DEFAULT_SETTINGS };
+  const empty = blankWorkspaceSettings({ updatedAt: null });
+  if (!raw || typeof raw !== "object") return empty;
   const partial = raw as Partial<WorkspaceSettings>;
   return {
-    ...DEFAULT_SETTINGS,
+    ...empty,
     ...partial,
-    industries: partial.industries ?? DEFAULT_SETTINGS.industries,
-    licenses: partial.licenses ?? DEFAULT_SETTINGS.licenses,
+    industries: partial.industries ?? empty.industries,
+    licenses: partial.licenses ?? empty.licenses,
     laborRateCents: parseLaborRateCents(partial.laborRateCents),
     partsMarkupEnabled:
       typeof partial.partsMarkupEnabled === "boolean"
         ? partial.partsMarkupEnabled
-        : DEFAULT_SETTINGS.partsMarkupEnabled,
+        : empty.partsMarkupEnabled,
     partsMarkupTiers: normalizePartsMarkupTiers(partial.partsMarkupTiers),
     targetMarginBps: parseTargetMarginBps(partial.targetMarginBps),
     quoteFeePackLines: normalizeQuoteFeePackLines(partial.quoteFeePackLines),

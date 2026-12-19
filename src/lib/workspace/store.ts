@@ -31,6 +31,7 @@ import {
 import {
   blankWorkspaceSettings,
   DEFAULT_SETTINGS,
+  UNREADY_SETTINGS,
   SETTINGS_STORAGE_KEY,
   type WorkspaceSettings,
 } from "@/lib/settings";
@@ -208,7 +209,7 @@ const EMPTY: WorkspaceState = {
   quickBooksConnected: false,
   payments: [],
   assessments: [],
-  settings: DEFAULT_SETTINGS,
+  settings: UNREADY_SETTINGS,
   updatedAt: null,
   saveNotice: null,
 };

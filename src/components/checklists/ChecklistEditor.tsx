@@ -9,6 +9,7 @@ import {
   emptyTemplateItem,
   ensureChecklistsHydrated,
   getChecklistsSnapshot,
+  getChecklistsSyncError,
   getServerChecklistsSnapshot,
   getTemplate,
   isChecklistsHydratedForOrg,
@@ -19,7 +20,9 @@ import {
   type ChecklistTemplate,
   type ChecklistTemplateItem,
 } from "@/lib/checklists";
+import { CatalogLoadStatus } from "@/components/workspace/CatalogLoadStatus";
 import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
   getServerWorkspaceState,
   getWorkspaceState,
@@ -50,10 +53,18 @@ export function ChecklistEditor({ templateId }: Props) {
     () => false,
   );
   const isNew = !templateId || templateId === "new";
-  const existing = !isNew ? getTemplate(state, templateId) : undefined;
-  const catalogReady =
+  const needsOrgCatalog = Boolean(workspace.orgId) && isSupabaseConfigured();
+  const catalogRead =
     workspace.ready &&
-    (!workspace.orgId || isChecklistsHydratedForOrg(workspace.orgId) || Boolean(existing));
+    (!needsOrgCatalog ||
+      (workspace.orgId != null && isChecklistsHydratedForOrg(workspace.orgId)));
+  const catalogSyncError =
+    workspace.ready && needsOrgCatalog && !catalogRead
+      ? getChecklistsSyncError()
+      : null;
+  const existing =
+    !isNew && catalogRead ? getTemplate(state, templateId) : undefined;
+  const catalogReady = catalogRead;
 
   const [draft, setDraft] = useState<ChecklistTemplate>(() =>
     isNew ? emptyTemplate() : emptyTemplate(),
@@ -63,7 +74,7 @@ export function ChecklistEditor({ templateId }: Props) {
 
   useEffect(() => {
     void ensureChecklistsHydrated();
-  }, []);
+  }, [workspace.ready, workspace.orgId]);
 
   useEffect(() => {
     if (isNew) {
@@ -136,11 +147,24 @@ export function ChecklistEditor({ templateId }: Props) {
     router.push(`/checklists/${result.template.id}`);
   }
 
-  if (!isNew && (!catalogReady || (Boolean(existing) && !loaded))) {
+  if (!isNew && !workspace.ready) {
     return (
       <div className="profile-page settings-page checklists-page">
         <section className="panel settings-panel">
           <WorkspaceBootStatus loadingLabel="Loading template…" />
+        </section>
+      </div>
+    );
+  }
+
+  if (!isNew && (!catalogReady || (Boolean(existing) && !loaded))) {
+    return (
+      <div className="profile-page settings-page checklists-page">
+        <section className="panel settings-panel">
+          <CatalogLoadStatus
+            loadingLabel="Loading template…"
+            error={catalogSyncError}
+          />
         </section>
       </div>
     );

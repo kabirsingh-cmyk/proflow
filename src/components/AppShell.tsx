@@ -185,12 +185,13 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   }, [workspace.orgId, isAuthRoute, isPortalRoute, isGodRoute, pathname]);
 
   useEffect(() => {
-    // Seed parts-loop demo job/quote once workspace is interactive.
+    // Seed parts-loop demo job/quote only after the workspace is ready.
+    if (!workspace.ready) return;
     void import("@/lib/parts-requests").then((mod) => {
       mod.ensurePartsDemoSeeds();
       void mod.ensurePartsRequestsHydrated();
     });
-  }, []);
+  }, [workspace.ready, workspace.orgId, workspace.orgSlug]);
 
   useEffect(() => {
     if (!navOpen && !settingsOpen) return;

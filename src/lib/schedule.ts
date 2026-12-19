@@ -29,7 +29,7 @@ import {
   workspaceReplaceJobs,
   workspaceUpsertJob,
 } from "@/lib/workspace/store";
-import { createEntityId } from "@/lib/ids";
+import { createEntityId, isDemoSeedOrgSlug } from "@/lib/ids";
 import {
   buildDuplicatedJob,
   getDuplicateJobBlockReason,
@@ -1979,9 +1979,16 @@ function readStorage(): ScheduleState {
   ) {
     return cachedScheduleSnapshot;
   }
+  const hidePartsDemo =
+    Boolean(ws.orgId) && !isDemoSeedOrgSlug(ws.orgSlug);
+  const visibleJobs = hidePartsDemo
+    ? useJobs.filter((job) => job.id !== "job-parts-demo-capacitor")
+    : useJobs;
+  const jobs =
+    visibleJobs.length === useJobs.length ? useJobs : visibleJobs;
   cachedScheduleUpdatedAt = ws.updatedAt;
   cachedJobsRef = useJobs;
-  cachedScheduleSnapshot = { jobs: useJobs, updatedAt: ws.updatedAt };
+  cachedScheduleSnapshot = { jobs, updatedAt: ws.updatedAt };
   return cachedScheduleSnapshot;
 }
 
