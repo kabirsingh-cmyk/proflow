@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ASSESSMENT_STATUS_LABELS,
@@ -33,6 +33,8 @@ import {
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 
 type Props = {
   assessmentId: string;
@@ -67,6 +69,9 @@ export function AssessmentDetail({ assessmentId }: Props) {
   const [confirmOpen, setConfirmOpen] = useState(
     searchParams.get("booked") === "1",
   );
+  const [customerPhotoUrls, setCustomerPhotoUrls] = useState<
+    Record<string, string>
+  >({});
 
   const assessment = useMemo(
     () =>
@@ -86,6 +91,35 @@ export function AssessmentDetail({ assessmentId }: Props) {
     () => customer?.sites.find((s) => s.id === assessment?.siteId),
     [customer, assessment?.siteId],
   );
+
+  useEffect(() => {
+    const photos = assessment?.customerPhotos ?? [];
+    if (!isSupabaseConfigured() || photos.length === 0) {
+      setCustomerPhotoUrls({});
+      return;
+    }
+    let cancelled = false;
+    const sb = createClient();
+    void Promise.all(
+      photos.map(async (photo) => {
+        if (photo.url) return [photo.id, photo.url] as const;
+        const { data } = await sb.storage
+          .from("visit-photos")
+          .createSignedUrl(photo.path, 60 * 60);
+        return [photo.id, data?.signedUrl ?? ""] as const;
+      }),
+    ).then((entries) => {
+      if (cancelled) return;
+      const next: Record<string, string> = {};
+      for (const [id, url] of entries) {
+        if (url) next[id] = url;
+      }
+      setCustomerPhotoUrls(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [assessment?.customerPhotos]);
 
   function flash(message: string) {
     setToast(message);
@@ -223,6 +257,31 @@ export function AssessmentDetail({ assessmentId }: Props) {
           ) : (
             <p className="field-hint">No link minted yet.</p>
           )}
+          {assessment.customerReply ? (
+            <p className="body-copy">From the customer: {assessment.customerReply}</p>
+          ) : null}
+          {assessment.customerPhotos.length > 0 ? (
+            <ul className="customer-upload-thumbs">
+              {assessment.customerPhotos.map((photo) => {
+                const url = customerPhotoUrls[photo.id] || photo.url;
+                return (
+                  <li key={photo.id}>
+                    {url ? (
+                      <a href={url} target="_blank" rel="noreferrer">
+                        {/* Signed customer photo. */}
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={url} alt={photo.label} />
+                      </a>
+                    ) : (
+                      <span>{photo.label}</span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : assessment.method === "photos" ? (
+            <p className="field-hint">No customer photos yet.</p>
+          ) : null}
           <div className="panel-actions form-actions">
             <Link
               href={`/assessments/${assessment.id}/ask-for-photos`}
