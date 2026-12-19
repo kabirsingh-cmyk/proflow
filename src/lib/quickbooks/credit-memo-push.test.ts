@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { buildQbCreditMemoBody, type CreditMemoBodyInput } from "./credit-memo-body.ts";
+import {
+  buildQbCreditMemoBody,
+  qbCreditMemoDeleteRequest,
+  type CreditMemoBodyInput,
+} from "./credit-memo-body.ts";
 
 function memo(taxRateBps: number): CreditMemoBodyInput {
   return {
@@ -45,5 +49,14 @@ describe("QuickBooks credit memo body", () => {
     const lines = body.Line as Array<{ SalesItemLineDetail?: { TaxCodeRef?: unknown } }>;
     assert.equal(lines[0]?.SalesItemLineDetail?.TaxCodeRef, undefined);
     assert.equal(body.ApplyTaxAfterDiscount, true);
+  });
+});
+
+describe("QuickBooks credit memo void", () => {
+  it("deletes the credit memo, since QuickBooks has no void for CreditMemo", () => {
+    const request = qbCreditMemoDeleteRequest("154", "3");
+    assert.deepEqual(request.params, { operation: "delete" });
+    assert.notEqual(request.params.operation, "void");
+    assert.deepEqual(request.body, { Id: "154", SyncToken: "3" });
   });
 });

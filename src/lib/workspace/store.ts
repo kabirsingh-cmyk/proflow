@@ -2451,6 +2451,18 @@ export async function workspaceReloadAfterQuickBooksSync(): Promise<void> {
   );
 }
 
+/** Put a credit memo a route returned into the store, so the screen updates before any reload. */
+export function workspaceApplyCreditMemo(memo: CreditMemo): void {
+  const exists = state.creditMemos.some((row) => row.id === memo.id);
+  const creditMemos = exists
+    ? state.creditMemos.map((row) => (row.id === memo.id ? memo : row))
+    : [...state.creditMemos, memo];
+  setState({
+    creditMemos,
+    invoices: invoicesWithAppliedCredits(state.invoices, creditMemos, state.quickBooksConnected),
+  });
+}
+
 function paymentArgs(input: InvoicePaymentInput) {
   return {
     p_method: input.method,

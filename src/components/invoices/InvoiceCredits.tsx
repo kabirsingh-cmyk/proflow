@@ -20,6 +20,7 @@ import { isOfficeOrAbove } from "@/lib/permissions";
 import {
   getWorkspaceState,
   subscribeWorkspace,
+  workspaceApplyCreditMemo,
   workspaceReloadAfterQuickBooksSync,
 } from "@/lib/workspace/store";
 
@@ -58,7 +59,13 @@ export function InvoiceCredits({
   const [pending, start] = useTransition();
 
   const mine = useMemo(
-    () => memos.filter((memo) => memo.invoiceId === invoice.id && memo.status !== "void"),
+    () =>
+      memos.filter(
+        (memo) =>
+          memo.invoiceId === invoice.id &&
+          // A void memo stays listed while its QuickBooks removal failed, so it can be retried.
+          (memo.status !== "void" || memo.qboPushState === "failed"),
+      ),
     [memos, invoice.id],
   );
   const issued = issuedCreditsForInvoice(memos, invoice.id);
@@ -118,8 +125,14 @@ export function InvoiceCredits({
     start(() => {
       void fetch(path, { method: "POST" })
         .then(async (res) => {
-          const json = (await res.json()) as { ok?: boolean; message?: string };
+          const json = (await res.json()) as {
+            ok?: boolean;
+            message?: string;
+            creditMemo?: CreditMemo | null;
+          };
           setMessage(json.message || done);
+          // The route can change the memo even when it reports a QuickBooks failure.
+          if (json.creditMemo) workspaceApplyCreditMemo(json.creditMemo);
           if (res.ok && json.ok) await reloadSoon();
         })
         .catch(() => setMessage("Something went wrong. Try again."));
@@ -132,9 +145,11 @@ export function InvoiceCredits({
         <div>
           <h2>Credits</h2>
           <p>
-            {issuedCents > 0
-              ? `${formatMoney(issuedCents)} credited. Balance after credits ${formatMoney(invoiceBalanceCents(invoice))}.`
-              : "No credits issued on this invoice yet."}
+            {issuedCents <= 0
+              ? "No credits issued on this invoice yet."
+              : connected
+                ? `${formatMoney(issuedCents)} issued. Apply it to this invoice in QuickBooks to lower the balance.`
+                : `${formatMoney(issuedCents)} credited. Balance after credits ${formatMoney(invoiceBalanceCents(invoice))}.`}
           </p>
         </div>
         {office && canCredit ? (
@@ -150,7 +165,7 @@ export function InvoiceCredits({
             : "This invoice is paid. The credit is recorded here, and the balance stays at $0.00."}
         </p>
       ) : null}
-      {connected ? (
+      {connected && issuedCents <= 0 ? (
         <p className="field-hint">Apply an issued credit to this invoice in QuickBooks.</p>
       ) : null}
       {open ? (
@@ -197,6 +212,9 @@ export function InvoiceCredits({
                 {formatCreditMemoNumber(memo.number)} · {memo.status} · {formatMoney(creditMemoTotalCents(memo))}
               </strong>
               {memo.notes ? <span>{memo.notes}</span> : null}
+              {office && memo.qboPushState === "failed" && memo.qboPushError ? (
+                <span>{memo.qboPushError}</span>
+              ) : null}
               <span>
               {office && memo.status === "draft" ? (
                 <button
@@ -206,6 +224,18 @@ export function InvoiceCredits({
                   onClick={() => act(`/api/credit-memos/${encodeURIComponent(memo.id)}/issue`, "Issued")}
                 >
                   Issue
+                </button>
+              ) : null}
+              {office && memo.qboPushState === "failed" ? (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-tiny"
+                  disabled={pending}
+                  onClick={() =>
+                    act(`/api/credit-memos/${encodeURIComponent(memo.id)}/retry-quickbooks`, "Retried")
+                  }
+                >
+                  Retry QuickBooks
                 </button>
               ) : null}
               {office && memo.status === "issued" ? (

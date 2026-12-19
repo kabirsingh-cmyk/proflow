@@ -21,6 +21,7 @@ import { loadCreditMemo } from "@/lib/credit-memo-server";
 import {
   buildQbCreditMemoBody as buildBody,
   creditMemoMarker,
+  qbCreditMemoDeleteRequest,
 } from "@/lib/quickbooks/credit-memo-body";
 
 /**
@@ -323,27 +324,34 @@ export async function pushCreditMemoToQuickBooks(
           creditMemo: await loadCreditMemo(sb, orgId, memoId),
         };
       }
-      if (await creditMemoAppliedInQuickBooks(sb, orgId, memo)) {
-        throw new Error(
-          "QuickBooks already applied this credit memo to a payment. Void it in QuickBooks after you unapply it.",
+      try {
+        if (await creditMemoAppliedInQuickBooks(sb, orgId, memo)) {
+          throw new Error(
+            "QuickBooks already applied this credit memo to a payment. Unapply it in QuickBooks, then retry.",
+          );
+        }
+        const live = await readQbCreditMemo(bundle, memo.qboId);
+        await qbRequest(
+          bundle,
+          "POST",
+          "creditmemo",
+          qbCreditMemoDeleteRequest(memo.qboId, live.SyncToken),
         );
+      } catch (err) {
+        // 610: already deleted in QuickBooks.
+        if (!(err instanceof QuickBooksApiError && err.qbCode === "610")) throw err;
       }
-      const live = await readQbCreditMemo(bundle, memo.qboId);
-      const json = await qbRequest<{ CreditMemo?: QbCreditMemo }>(bundle, "POST", "creditmemo", {
-        params: { operation: "void" },
-        body: { Id: memo.qboId, SyncToken: live.SyncToken },
-      });
-      const voided = json.CreditMemo ?? live;
+      // QuickBooks no longer has it, so drop the link.
       await saveStaff(sb, orgId, memoId, {
-        qbo_id: voided.Id ?? memo.qboId,
-        qbo_sync_token: voided.SyncToken ?? null,
+        qbo_id: null,
+        qbo_sync_token: null,
         qbo_push_state: "synced",
         qbo_push_error: null,
         qbo_push_started_at: null,
       });
       return {
         outcome: "synced",
-        message: "Voided in QuickBooks",
+        message: "Removed from QuickBooks",
         creditMemo: await loadCreditMemo(sb, orgId, memoId),
       };
     }
