@@ -1,4 +1,5 @@
--- Apply this migration BEFORE merge and before deploying the app.
+-- Apply 20270107005000_capture_agent_functions.sql first, then this migration,
+-- BEFORE merge and before deploying the app.
 -- The app stops writing staff-only columns on quotes, jobs, invoices,
 -- customers, and sites, and reads them from the staff tables below.
 -- Deploying first breaks those saves. Portal customers can SELECT the
@@ -364,7 +365,8 @@ create trigger invoice_staff_qbo_mark_pending
   after insert or update of notes on public.invoice_staff
   for each row execute function public.invoice_staff_qbo_mark_pending();
 
--- Hosted already has this function. Recreate it so p_internal_notes writes
+-- 20270107005000 captured the production agent_patch_job, which writes
+-- jobs.internal_notes. Recreate that function so p_internal_notes writes
 -- job_staff after jobs.internal_notes is dropped. Same signature and return type.
 create or replace function public.agent_patch_job(
   p_key text,
