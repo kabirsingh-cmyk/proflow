@@ -258,7 +258,9 @@ export function AssessmentDetail({ assessmentId }: Props) {
             <p className="field-hint">No link minted yet.</p>
           )}
           {assessment.customerReply ? (
-            <p className="body-copy">From the customer: {assessment.customerReply}</p>
+            <p className="body-copy" style={{ whiteSpace: "pre-wrap" }}>
+              From the customer: {assessment.customerReply}
+            </p>
           ) : null}
           {assessment.customerPhotos.length > 0 ? (
             <ul className="customer-upload-thumbs">
