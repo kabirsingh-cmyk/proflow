@@ -608,8 +608,9 @@ export const DEFAULT_INVOICES: Invoice[] = [
   },
 ];
 
+/** Empty until the workspace is ready. Demo rows stay on DEFAULT_INVOICES for deliberate seed paths. */
 const SERVER_SNAPSHOT: InvoicesState = {
-  invoices: DEFAULT_INVOICES,
+  invoices: [],
   updatedAt: null,
 };
 

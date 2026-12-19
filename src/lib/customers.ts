@@ -564,8 +564,9 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
   },
 ];
 
+/** Empty until the workspace is ready. Sites live on customers; demo rows stay on DEFAULT_CUSTOMERS. */
 const SERVER_CUSTOMERS_SNAPSHOT: CustomersState = {
-  customers: DEFAULT_CUSTOMERS,
+  customers: [],
   updatedAt: null,
 };
 

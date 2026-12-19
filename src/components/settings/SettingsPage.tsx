@@ -9,6 +9,7 @@ import { IntegrationsTab } from "@/components/settings/IntegrationsTab";
 import { MyProfileTab } from "@/components/settings/MyProfileTab";
 import { BillingTab } from "@/components/settings/BillingTab";
 import { PaymentsTab } from "@/components/settings/PaymentsTab";
+import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
 import { can, type Capability } from "@/lib/permissions";
 import {
   formatSavedAt,
@@ -16,6 +17,11 @@ import {
   getSettingsSnapshot,
   subscribeSettings,
 } from "@/lib/settings";
+import {
+  getServerWorkspaceState,
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 const TABS = [
   { id: "me", label: "My Profile", capability: "nav.profile" as Capability },
@@ -95,6 +101,11 @@ function useHashTab(): [TabId, (id: TabId) => void] {
 }
 
 export function SettingsPage() {
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getServerWorkspaceState,
+  );
   const settings = useSyncExternalStore(
     subscribeSettings,
     getSettingsSnapshot,
@@ -152,6 +163,19 @@ export function SettingsPage() {
       document.getElementById(hash)?.scrollIntoView({ block: "start" });
     });
   }, [activeTab]);
+
+  if (!workspace.ready) {
+    return (
+      <div className="profile-page settings-page">
+        <section className="hero-band">
+          <div>
+            <h1 className="page-title">Profile &amp; settings</h1>
+          </div>
+        </section>
+        <WorkspaceBootStatus loadingLabel="Loading settings…" />
+      </div>
+    );
+  }
 
   return (
     <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>

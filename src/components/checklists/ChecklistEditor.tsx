@@ -9,8 +9,10 @@ import {
   emptyTemplateItem,
   ensureChecklistsHydrated,
   getChecklistsSnapshot,
+  getChecklistsSyncError,
   getServerChecklistsSnapshot,
   getTemplate,
+  isChecklistsHydratedForOrg,
   ITEM_TYPE_LABELS,
   subscribeChecklists,
   upsertTemplate,
@@ -18,6 +20,14 @@ import {
   type ChecklistTemplate,
   type ChecklistTemplateItem,
 } from "@/lib/checklists";
+import { CatalogLoadStatus } from "@/components/workspace/CatalogLoadStatus";
+import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import {
+  getServerWorkspaceState,
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 type Props = {
   templateId?: string;
@@ -27,6 +37,11 @@ const TYPES: ChecklistItemType[] = ["checkbox", "number", "short_text"];
 
 export function ChecklistEditor({ templateId }: Props) {
   const router = useRouter();
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getServerWorkspaceState,
+  );
   const state = useSyncExternalStore(
     subscribeChecklists,
     getChecklistsSnapshot,
@@ -38,7 +53,18 @@ export function ChecklistEditor({ templateId }: Props) {
     () => false,
   );
   const isNew = !templateId || templateId === "new";
-  const existing = !isNew ? getTemplate(state, templateId) : undefined;
+  const needsOrgCatalog = Boolean(workspace.orgId) && isSupabaseConfigured();
+  const catalogRead =
+    workspace.ready &&
+    (!needsOrgCatalog ||
+      (workspace.orgId != null && isChecklistsHydratedForOrg(workspace.orgId)));
+  const catalogSyncError =
+    workspace.ready && needsOrgCatalog && !catalogRead
+      ? getChecklistsSyncError()
+      : null;
+  const existing =
+    !isNew && catalogRead ? getTemplate(state, templateId) : undefined;
+  const catalogReady = catalogRead;
 
   const [draft, setDraft] = useState<ChecklistTemplate>(() =>
     isNew ? emptyTemplate() : emptyTemplate(),
@@ -48,7 +74,7 @@ export function ChecklistEditor({ templateId }: Props) {
 
   useEffect(() => {
     void ensureChecklistsHydrated();
-  }, []);
+  }, [workspace.ready, workspace.orgId]);
 
   useEffect(() => {
     if (isNew) {
@@ -56,7 +82,7 @@ export function ChecklistEditor({ templateId }: Props) {
       setLoaded(true);
       return;
     }
-    if (!hydrated) return;
+    if (!hydrated || !catalogReady || loaded) return;
     const found = getTemplate(state, templateId);
     if (found) {
       setDraft({
@@ -65,7 +91,7 @@ export function ChecklistEditor({ templateId }: Props) {
       });
       setLoaded(true);
     }
-  }, [isNew, templateId, hydrated, state.templates, state]);
+  }, [isNew, templateId, hydrated, catalogReady, loaded, state]);
 
   function flash(message: string) {
     setToast(message);
@@ -121,7 +147,30 @@ export function ChecklistEditor({ templateId }: Props) {
     router.push(`/checklists/${result.template.id}`);
   }
 
-  if (!isNew && hydrated && loaded && !existing) {
+  if (!isNew && !workspace.ready) {
+    return (
+      <div className="profile-page settings-page checklists-page">
+        <section className="panel settings-panel">
+          <WorkspaceBootStatus loadingLabel="Loading template…" />
+        </section>
+      </div>
+    );
+  }
+
+  if (!isNew && (!catalogReady || (Boolean(existing) && !loaded))) {
+    return (
+      <div className="profile-page settings-page checklists-page">
+        <section className="panel settings-panel">
+          <CatalogLoadStatus
+            loadingLabel="Loading template…"
+            error={catalogSyncError}
+          />
+        </section>
+      </div>
+    );
+  }
+
+  if (!isNew && catalogReady && !existing) {
     return (
       <div className="profile-page settings-page checklists-page">
         <header className="page-hero">

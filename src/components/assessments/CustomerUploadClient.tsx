@@ -14,12 +14,22 @@ import {
   getServerCustomersSnapshot,
   subscribeCustomers,
 } from "@/lib/customers";
+import {
+  getServerWorkspaceState,
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 /** Local stub of the customer-facing upload page behind the photo link. */
 export function CustomerUploadClient() {
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
   const token = searchParams.get("t");
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getServerWorkspaceState,
+  );
   const assessmentsState = useSyncExternalStore(
     subscribeAssessments,
     getAssessmentsSnapshot,
@@ -43,6 +53,17 @@ export function CustomerUploadClient() {
         : undefined,
     [assessment, customersState.customers],
   );
+
+  if (!workspace.ready) {
+    return (
+      <div className="customer-upload-page">
+        <div className="customer-upload-card">
+          <p className="section-kicker">Jobsflow</p>
+          <h1>Loading photos…</h1>
+        </div>
+      </div>
+    );
+  }
 
   const valid =
     assessment &&

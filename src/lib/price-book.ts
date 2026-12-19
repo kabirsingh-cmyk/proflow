@@ -351,7 +351,7 @@ function parseState(raw: string | null): PriceBookState {
 let memoryState: PriceBookState = cloneDefault();
 let cachedRaw: string | null = null;
 let cachedStorageKey: string | null = null;
-const SERVER_SNAPSHOT = cloneDefault();
+const SERVER_SNAPSHOT = emptyPriceBook();
 let hydratedFromRemote = false;
 let hydratedOrgId: string | null = null;
 let hydratePromise: Promise<void> | null = null;
@@ -400,7 +400,13 @@ function writeLocal(next: PriceBookState, opts?: { skipRemote?: boolean }) {
 
 export function getPriceBookSnapshot(): PriceBookState {
   if (typeof window === "undefined") return SERVER_SNAPSHOT;
+  if (!getWorkspaceState().ready) return SERVER_SNAPSHOT;
   return readLocal();
+}
+
+/** True once this org's price book has been read from Postgres. */
+export function isPriceBookHydratedForOrg(orgId: string): boolean {
+  return hydratedFromRemote && hydratedOrgId === orgId;
 }
 
 export function getServerPriceBookSnapshot(): PriceBookState {

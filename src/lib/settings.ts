@@ -353,15 +353,20 @@ export function parseTargetMarginBps(value: unknown): number | null {
   return n;
 }
 
+/** Stable non-demo settings used before the workspace is ready. */
+export const UNREADY_SETTINGS: WorkspaceSettings = blankWorkspaceSettings({
+  updatedAt: null,
+});
+
 export function getSettingsSnapshot(): WorkspaceSettings {
-  if (typeof window === "undefined") return DEFAULT_SETTINGS;
+  if (typeof window === "undefined") return UNREADY_SETTINGS;
   const ws = getWorkspaceState();
   if (ws.ready) return ws.settings;
-  return DEFAULT_SETTINGS;
+  return UNREADY_SETTINGS;
 }
 
 export function getServerSettingsSnapshot(): WorkspaceSettings {
-  return DEFAULT_SETTINGS;
+  return UNREADY_SETTINGS;
 }
 
 export function subscribeSettings(onStoreChange: () => void): () => void {

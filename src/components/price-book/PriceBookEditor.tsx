@@ -14,7 +14,9 @@ import {
   ensurePriceBookHydrated,
   getPriceBookItem,
   getPriceBookSnapshot,
+  getPriceBookSyncError,
   getServerPriceBookSnapshot,
+  isPriceBookHydratedForOrg,
   ITEM_TYPE_LABELS,
   subscribePriceBook,
   upsertPriceBookItem,
@@ -22,6 +24,14 @@ import {
   type PriceBookItemType,
 } from "@/lib/price-book";
 import { moneyInputValue, parseMoneyInput } from "@/lib/invoices";
+import { CatalogLoadStatus } from "@/components/workspace/CatalogLoadStatus";
+import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import {
+  getServerWorkspaceState,
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 type Props = {
   itemId?: string;
@@ -31,6 +41,11 @@ const TYPES: PriceBookItemType[] = ["labor", "material", "other"];
 
 export function PriceBookEditor({ itemId }: Props) {
   const router = useRouter();
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getServerWorkspaceState,
+  );
   const state = useSyncExternalStore(
     subscribePriceBook,
     getPriceBookSnapshot,
@@ -41,16 +56,21 @@ export function PriceBookEditor({ itemId }: Props) {
     getInventorySnapshot,
     getServerInventorySnapshot,
   );
-  const hydrated = useSyncExternalStore(
-    () => () => undefined,
-    () => true,
-    () => false,
-  );
   const isNew = !itemId || itemId === "new";
 
+  const needsOrgCatalog = Boolean(workspace.orgId) && isSupabaseConfigured();
+  const catalogReady =
+    workspace.ready &&
+    (!needsOrgCatalog ||
+      (workspace.orgId != null && isPriceBookHydratedForOrg(workspace.orgId)));
+  const catalogSyncError =
+    workspace.ready && needsOrgCatalog && !catalogReady
+      ? getPriceBookSyncError()
+      : null;
   const existing = useMemo(
-    () => (!isNew && hydrated ? getPriceBookItem(state, itemId) : undefined),
-    [isNew, hydrated, state, itemId],
+    () =>
+      !isNew && catalogReady ? getPriceBookItem(state, itemId) : undefined,
+    [isNew, catalogReady, state, itemId],
   );
 
   const inventoryOptions = useMemo(
@@ -83,7 +103,7 @@ export function PriceBookEditor({ itemId }: Props) {
   useEffect(() => {
     void ensurePriceBookHydrated();
     void ensureInventoryHydrated();
-  }, []);
+  }, [workspace.ready, workspace.orgId]);
 
   function flash(message: string) {
     setToast(message);
@@ -105,7 +125,26 @@ export function PriceBookEditor({ itemId }: Props) {
     }
   }
 
-  if (!isNew && hydrated && !existing) {
+  if (!isNew && !workspace.ready) {
+    return (
+      <div className="profile-page settings-page">
+        <WorkspaceBootStatus loadingLabel="Loading item…" />
+      </div>
+    );
+  }
+
+  if (!isNew && !catalogReady) {
+    return (
+      <div className="profile-page settings-page">
+        <CatalogLoadStatus
+          loadingLabel="Loading item…"
+          error={catalogSyncError}
+        />
+      </div>
+    );
+  }
+
+  if (!isNew && !existing) {
     return (
       <div className="profile-page settings-page">
         <p className="field-hint">Item not found.</p>
@@ -114,10 +153,6 @@ export function PriceBookEditor({ itemId }: Props) {
         </Link>
       </div>
     );
-  }
-
-  if (!isNew && !existing) {
-    return <div className="profile-page settings-page" />;
   }
 
   return (

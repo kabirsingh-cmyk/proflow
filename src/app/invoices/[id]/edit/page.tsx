@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { use, useMemo, useSyncExternalStore } from "react";
 import { InvoiceForm } from "@/components/invoices/InvoiceForm";
+import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
 import {
   formatInvoiceNumber,
   getInvoicesSnapshot,
@@ -10,6 +11,11 @@ import {
   invoicePaidCents,
   subscribeInvoices,
 } from "@/lib/invoices";
+import {
+  getServerWorkspaceState,
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 export default function EditInvoicePage({
   params,
@@ -17,6 +23,11 @@ export default function EditInvoicePage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getServerWorkspaceState,
+  );
   const state = useSyncExternalStore(
     subscribeInvoices,
     getInvoicesSnapshot,
@@ -26,6 +37,19 @@ export default function EditInvoicePage({
     () => state.invoices.find((item) => item.id === id) ?? null,
     [state.invoices, id],
   );
+
+  // Mount the form only after the real row is loaded. InvoiceForm copies
+  // `initial` into state once, so a seed row would stick and Save would
+  // overwrite the database invoice.
+  if (!workspace.ready) {
+    return (
+      <div className="profile-page settings-page">
+        <section className="panel settings-panel">
+          <WorkspaceBootStatus loadingLabel="Loading invoice…" />
+        </section>
+      </div>
+    );
+  }
 
   if (!invoice) {
     return (

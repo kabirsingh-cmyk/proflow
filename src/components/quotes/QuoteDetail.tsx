@@ -105,6 +105,7 @@ import {
   subscribeWorkspace,
 } from "@/lib/workspace/store";
 import { InboundRepliesPanel } from "@/components/inbound/InboundRepliesPanel";
+import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
 
 export function QuoteDetail({ quoteId }: { quoteId: string }) {
   const router = useRouter();
@@ -206,6 +207,16 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
         });
       },
     };
+  }
+
+  if (!workspace.ready) {
+    return (
+      <div className="profile-page settings-page">
+        <section className="panel settings-panel">
+          <WorkspaceBootStatus loadingLabel="Loading quote…" />
+        </section>
+      </div>
+    );
   }
 
   if (!quote) {

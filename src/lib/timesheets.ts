@@ -499,6 +499,8 @@ function writeLocal(next: TimesheetsState, opts?: { skipRemote?: boolean }) {
 }
 
 export function getTimesheetsSnapshot(): TimesheetsState {
+  if (typeof window === "undefined") return SERVER_SNAPSHOT;
+  if (!getWorkspaceState().ready) return SERVER_SNAPSHOT;
   return readLocal();
 }
 

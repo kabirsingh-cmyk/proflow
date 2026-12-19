@@ -11,16 +11,34 @@ import {
   portalJobTitle,
   subscribePortal,
 } from "@/lib/portal";
+import {
+  getServerWorkspaceState,
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 export function PortalJobDetail() {
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getServerWorkspaceState,
+  );
   const portal = useSyncExternalStore(
     subscribePortal,
     () => getPortalContext(searchParams.get("as")),
     getServerPortalContext,
   );
   const job = findPortalJob(params.id);
+
+  if (!workspace.ready) {
+    return (
+      <section className="portal-panel">
+        <p>Loading job…</p>
+      </section>
+    );
+  }
 
   if (!job || job.customerId !== portal.customer?.id) {
     return (

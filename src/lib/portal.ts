@@ -30,7 +30,7 @@ import {
   type Job,
 } from "@/lib/schedule";
 import {
-  DEFAULT_SETTINGS,
+  UNREADY_SETTINGS,
   getSettingsSnapshot,
   type WorkspaceSettings,
 } from "@/lib/settings";
@@ -224,7 +224,7 @@ const SERVER_PORTAL_CONTEXT: PortalContext = {
   jobs: [],
   quotes: [],
   invoices: [],
-  settings: DEFAULT_SETTINGS,
+  settings: UNREADY_SETTINGS,
   businessName: "Jobsflow",
   canPickCustomer: false,
   portalOnly: false,

@@ -212,11 +212,7 @@ function cloneDefault(): PartsRequestsState {
 }
 
 const DEFAULT_PARTS_REQUESTS = cloneDefault();
-const SERVER_SNAPSHOT: PartsRequestsState = {
-  requests: DEFAULT_PARTS_REQUESTS.requests.map((r) => ({ ...r })),
-  lines: DEFAULT_PARTS_REQUESTS.lines.map((l) => ({ ...l })),
-  updatedAt: DEFAULT_PARTS_REQUESTS.updatedAt,
-};
+const SERVER_SNAPSHOT: PartsRequestsState = emptyPartsRequests();
 
 let memoryState: PartsRequestsState = {
   requests: DEFAULT_PARTS_REQUESTS.requests.map((r) => ({ ...r })),
@@ -298,6 +294,7 @@ function writeLocal(state: PartsRequestsState): PartsRequestsState {
 
 export function getPartsRequestsSnapshot(): PartsRequestsState {
   if (typeof window === "undefined") return SERVER_SNAPSHOT;
+  if (!getWorkspaceState().ready) return SERVER_SNAPSHOT;
   return readLocal();
 }
 
@@ -1492,6 +1489,7 @@ export async function ensurePartsRequestsHydrated(): Promise<void> {
 export function ensurePartsDemoSeeds(): void {
   if (typeof window === "undefined") return;
   const ws = getWorkspaceState();
+  if (!ws.ready) return;
   if (ws.orgId && !isDemoSeedOrgSlug(ws.orgSlug)) return;
   const schedule = getScheduleSnapshot();
   if (!schedule.jobs.some((j) => j.id === "job-parts-demo-capacitor")) {

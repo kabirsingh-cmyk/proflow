@@ -1262,9 +1262,10 @@ export function emptyCrew(existing: Crew[] = []): Crew {
   };
 }
 
+/** Empty until the workspace is ready. Demo rows stay on DEFAULT_MEMBERS / DEFAULT_CREWS. */
 const SERVER_SNAPSHOT: TeamState = {
-  members: DEFAULT_MEMBERS,
-  crews: DEFAULT_CREWS,
+  members: [],
+  crews: [],
   updatedAt: null,
 };
 

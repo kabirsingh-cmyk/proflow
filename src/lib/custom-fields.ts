@@ -186,7 +186,7 @@ function parseState(raw: string | null): CustomFieldsState {
 let memoryState: CustomFieldsState = cloneDefault();
 let cachedRaw: string | null = null;
 let cachedStorageKey: string | null = null;
-const SERVER_SNAPSHOT = cloneDefault();
+const SERVER_SNAPSHOT = emptyCustomFields();
 let hydratedFromRemote = false;
 let hydratedOrgId: string | null = null;
 let hydratePromise: Promise<void> | null = null;
@@ -238,6 +238,7 @@ export function getCustomFieldsSyncError(): string | null {
 
 export function getCustomFieldsSnapshot(): CustomFieldsState {
   if (typeof window === "undefined") return SERVER_SNAPSHOT;
+  if (!getWorkspaceState().ready) return SERVER_SNAPSHOT;
   return readLocal();
 }
 

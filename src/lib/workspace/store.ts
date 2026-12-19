@@ -31,6 +31,7 @@ import {
 import {
   blankWorkspaceSettings,
   DEFAULT_SETTINGS,
+  UNREADY_SETTINGS,
   SETTINGS_STORAGE_KEY,
   type WorkspaceSettings,
 } from "@/lib/settings";
@@ -208,7 +209,7 @@ const EMPTY: WorkspaceState = {
   quickBooksConnected: false,
   payments: [],
   assessments: [],
-  settings: DEFAULT_SETTINGS,
+  settings: UNREADY_SETTINGS,
   updatedAt: null,
   saveNotice: null,
 };
@@ -1534,6 +1535,19 @@ export async function ensureWorkspace(
 
   await bootPromise;
   return state;
+}
+
+/**
+ * Test hook: replace in-memory workspace rows and mark the store ready.
+ * Does not boot Supabase or load demo seeds.
+ */
+export function setWorkspaceStateForTests(patch: Partial<WorkspaceState>) {
+  state = {
+    ...state,
+    ...patch,
+    updatedAt: patch.updatedAt ?? new Date().toISOString(),
+  };
+  emitWorkspaceChange();
 }
 
 export function resetWorkspace() {

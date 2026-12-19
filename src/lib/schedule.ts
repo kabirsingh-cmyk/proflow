@@ -29,7 +29,7 @@ import {
   workspaceReplaceJobs,
   workspaceUpsertJob,
 } from "@/lib/workspace/store";
-import { createEntityId } from "@/lib/ids";
+import { createEntityId, isDemoSeedOrgSlug } from "@/lib/ids";
 import {
   buildDuplicatedJob,
   getDuplicateJobBlockReason,
@@ -1946,8 +1946,9 @@ export const DEFAULT_JOBS: Job[] = [
   }),
 ];
 
+/** Empty until the workspace is ready. Demo rows stay on DEFAULT_JOBS for deliberate seed paths. */
 const SERVER_SNAPSHOT: ScheduleState = {
-  jobs: DEFAULT_JOBS,
+  jobs: [],
   updatedAt: null,
 };
 
@@ -1966,13 +1967,11 @@ function readStorage(): ScheduleState {
   }
   const ws = getWorkspaceState();
   // Ready org/local-preview, or optimistic writes before boot finishes.
+  // Never substitute the demo seed for a workspace that is not ready.
   if (!ws.ready && !ws.updatedAt) {
     return SERVER_SNAPSHOT;
   }
-  // Honor empty arrays after a real write; only fall back to seeds when the
-  // workspace is ready but still holding the initial empty boot array.
-  const useJobs =
-    ws.updatedAt || ws.jobs.length > 0 ? ws.jobs : DEFAULT_JOBS;
+  const useJobs = ws.jobs;
   if (
     cachedScheduleSnapshot &&
     cachedScheduleUpdatedAt === ws.updatedAt &&
@@ -1980,9 +1979,16 @@ function readStorage(): ScheduleState {
   ) {
     return cachedScheduleSnapshot;
   }
+  const hidePartsDemo =
+    Boolean(ws.orgId) && !isDemoSeedOrgSlug(ws.orgSlug);
+  const visibleJobs = hidePartsDemo
+    ? useJobs.filter((job) => job.id !== "job-parts-demo-capacitor")
+    : useJobs;
+  const jobs =
+    visibleJobs.length === useJobs.length ? useJobs : visibleJobs;
   cachedScheduleUpdatedAt = ws.updatedAt;
   cachedJobsRef = useJobs;
-  cachedScheduleSnapshot = { jobs: useJobs, updatedAt: ws.updatedAt };
+  cachedScheduleSnapshot = { jobs, updatedAt: ws.updatedAt };
   return cachedScheduleSnapshot;
 }
 

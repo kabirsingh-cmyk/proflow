@@ -63,6 +63,12 @@ import {
   subscribeSettings,
 } from "@/lib/settings";
 import { InboundRepliesPanel } from "@/components/inbound/InboundRepliesPanel";
+import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
+import {
+  getServerWorkspaceState,
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 function formatActivityAt(iso: string): string {
   try {
@@ -77,6 +83,11 @@ function formatActivityAt(iso: string): string {
 }
 
 export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getServerWorkspaceState,
+  );
   const invoiceState = useSyncExternalStore(
     subscribeInvoices,
     getInvoicesSnapshot,
@@ -136,6 +147,16 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
     getNotifySentLog,
     getServerNotifySentLog,
   );
+
+  if (!workspace.ready) {
+    return (
+      <div className="profile-page settings-page">
+        <section className="panel settings-panel">
+          <WorkspaceBootStatus loadingLabel="Loading invoice…" />
+        </section>
+      </div>
+    );
+  }
 
   if (!invoice) {
     return (

@@ -8,7 +8,9 @@ import {
   ensureInventoryHydrated,
   formatMoney,
   getInventorySnapshot,
+  getInventorySyncError,
   getServerInventorySnapshot,
+  isInventoryHydratedForOrg,
   marginPercent,
   movementLabel,
   qtyAt,
@@ -26,6 +28,14 @@ import {
   sellFromPartsMarkup,
   subscribeSettings,
 } from "@/lib/settings";
+import { CatalogLoadStatus } from "@/components/workspace/CatalogLoadStatus";
+import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import {
+  getServerWorkspaceState,
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 type Props = { itemId: string };
 
@@ -42,6 +52,11 @@ function centsToInput(cents: number): string {
 }
 
 export function InventoryItemDetail({ itemId }: Props) {
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getServerWorkspaceState,
+  );
   const state = useSyncExternalStore(
     subscribeInventory,
     getInventorySnapshot,
@@ -66,9 +81,20 @@ export function InventoryItemDetail({ itemId }: Props) {
 
   useEffect(() => {
     void ensureInventoryHydrated();
-  }, []);
+  }, [workspace.ready, workspace.orgId]);
 
-  const item = state.items.find((i) => i.id === itemId);
+  const needsOrgCatalog = Boolean(workspace.orgId) && isSupabaseConfigured();
+  const catalogReady =
+    workspace.ready &&
+    (!needsOrgCatalog ||
+      (workspace.orgId != null && isInventoryHydratedForOrg(workspace.orgId)));
+  const catalogSyncError =
+    workspace.ready && needsOrgCatalog && !catalogReady
+      ? getInventorySyncError()
+      : null;
+  const item = catalogReady
+    ? state.items.find((i) => i.id === itemId)
+    : undefined;
   const [costInput, setCostInput] = useState("");
   const [priceInput, setPriceInput] = useState("");
   const [supplierId, setSupplierId] = useState("");
@@ -76,14 +102,14 @@ export function InventoryItemDetail({ itemId }: Props) {
   const [barcode, setBarcode] = useState("");
 
   useEffect(() => {
-    if (!item) return;
+    if (!catalogReady || !item) return;
     setCostInput(centsToInput(item.lastCostCents || item.costCents));
     setPriceInput(centsToInput(item.priceCents));
     setSupplierId(item.supplierId ?? "");
     setSupplierSku(item.supplierSku);
     setBarcode(item.barcode);
     setPriceManual(false);
-  }, [item]);
+  }, [catalogReady, item]);
 
   const rateCardSuggestion = useMemo(() => {
     const costCents = moneyToCents(costInput);
@@ -148,6 +174,25 @@ export function InventoryItemDetail({ itemId }: Props) {
   function locName(id: string | null) {
     if (!id) return "—";
     return state.locations.find((l) => l.id === id)?.name ?? id;
+  }
+
+  if (!workspace.ready) {
+    return (
+      <div className="profile-page">
+        <WorkspaceBootStatus loadingLabel="Loading part…" />
+      </div>
+    );
+  }
+
+  if (!catalogReady) {
+    return (
+      <div className="profile-page">
+        <CatalogLoadStatus
+          loadingLabel="Loading part…"
+          error={catalogSyncError}
+        />
+      </div>
+    );
   }
 
   if (!item) {

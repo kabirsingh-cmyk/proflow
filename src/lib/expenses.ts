@@ -311,8 +311,38 @@ function writeLocal(next: ExpensesState, opts?: { skipRemote?: boolean }) {
   }
 }
 
+const DEMO_EXPENSE_IDS = new Set([
+  "exp-johnstone-filters",
+  "exp-ferguson-valve",
+  "exp-uncategorized-johnstone",
+]);
+
+function isRealOrgWorkspace(): boolean {
+  const ws = getWorkspaceState();
+  return Boolean(ws.orgId && !isDemoSeedOrgSlug(ws.orgSlug));
+}
+
+function withoutDemoExpenses(state: ExpensesState): ExpensesState {
+  const expenses = state.expenses.filter(
+    (expense) => !DEMO_EXPENSE_IDS.has(expense.id),
+  );
+  if (expenses.length === state.expenses.length) return state;
+  return { ...state, expenses };
+}
+
+function demoExpensesAllowed(): boolean {
+  const ws = getWorkspaceState();
+  if (!ws.ready) return false;
+  if (!ws.orgId) return true;
+  return isDemoSeedOrgSlug(ws.orgSlug);
+}
+
 export function getExpensesSnapshot(): ExpensesState {
-  return readLocal();
+  if (typeof window === "undefined") return SERVER_SNAPSHOT;
+  if (!getWorkspaceState().ready) return SERVER_SNAPSHOT;
+  const local = readLocal();
+  if (isRealOrgWorkspace()) return withoutDemoExpenses(local);
+  return local;
 }
 
 export function getServerExpensesSnapshot(): ExpensesState {
@@ -323,7 +353,11 @@ export function subscribeExpenses(onStoreChange: () => void): () => void {
   if (typeof window === "undefined") return () => undefined;
   const onEvent = () => onStoreChange();
   window.addEventListener(EXPENSES_CHANGE_EVENT, onEvent);
-  const unsubWs = subscribeWorkspace(() => onStoreChange());
+  const unsubWs = subscribeWorkspace(() => {
+    void ensureExpensesHydrated();
+    onStoreChange();
+  });
+  void ensureExpensesHydrated();
   return () => {
     window.removeEventListener(EXPENSES_CHANGE_EVENT, onEvent);
     unsubWs();
@@ -331,17 +365,14 @@ export function subscribeExpenses(onStoreChange: () => void): () => void {
 }
 
 function ensureDemoSeed(): void {
-  const ws = getWorkspaceState();
+  if (!demoExpensesAllowed()) return;
   const state = readLocal();
   if (state.expenses.length > 0) return;
-  if (ws.orgSlug && !isDemoSeedOrgSlug(ws.orgSlug) && ws.orgId) return;
-  // Local preview (no org) or Edwards HVAC demo slug.
-  if (!ws.orgId || isDemoSeedOrgSlug(ws.orgSlug)) {
-    writeLocal(
-      { expenses: demoSeedExpenses(), updatedAt: nowIso() },
-      { skipRemote: true },
-    );
-  }
+  // Local preview (no org) or a named demo seed org, and only after ready.
+  writeLocal(
+    { expenses: demoSeedExpenses(), updatedAt: nowIso() },
+    { skipRemote: true },
+  );
 }
 
 export type CreateExpenseInput = {
@@ -616,10 +647,11 @@ async function persistRemote(state: ExpensesState): Promise<void> {
 
 export async function ensureExpensesHydrated(): Promise<void> {
   if (typeof window === "undefined") return;
+  const ws = getWorkspaceState();
+  if (!ws.ready) return;
   ensureDemoSeed();
 
-  const ws = getWorkspaceState();
-  if (!ws.ready || !ws.orgId || !isSupabaseConfigured()) return;
+  if (!ws.orgId || !isSupabaseConfigured()) return;
   if (hydratedFromRemote) return;
   if (hydratePromise) return hydratePromise;
 
@@ -632,12 +664,20 @@ export async function ensureExpensesHydrated(): Promise<void> {
         lastSyncError = null;
         return;
       }
-      ensureDemoSeed();
-      const local = readLocal();
-      if (local.expenses.length) {
-        await persistRemote(local);
+      if (isDemoSeedOrgSlug(ws.orgSlug)) {
+        ensureDemoSeed();
+        const local = readLocal();
+        if (local.expenses.length) {
+          await persistRemote(local);
+        }
+        writeLocal(local, { skipRemote: true });
+      } else {
+        const local = withoutDemoExpenses(readLocal());
+        if (local.expenses.length) {
+          await persistRemote(local);
+        }
+        writeLocal(local, { skipRemote: true });
       }
-      writeLocal(local, { skipRemote: true });
       hydratedFromRemote = true;
       lastSyncError = null;
     } catch (err) {
