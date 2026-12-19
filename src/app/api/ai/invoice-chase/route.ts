@@ -16,6 +16,7 @@ import {
   parseMembershipRole,
   type MembershipRole,
 } from "@/lib/permissions";
+import { invoiceWithCredits } from "@/lib/credit-memo-server";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 
@@ -159,7 +160,8 @@ export async function POST(request: Request) {
     typeof body.priorReminders === "number" && Number.isFinite(body.priorReminders)
       ? Math.max(0, Math.round(body.priorReminders))
       : 0;
-  const balanceCents = invoiceBalanceCents(invoice);
+  const credited = await invoiceWithCredits(sb, pick.organization_id, invoice);
+  const balanceCents = invoiceBalanceCents(credited);
   const totalCents = invoiceTotalCents(invoice);
   const priority = chasePriorityScore({
     daysOverdue,

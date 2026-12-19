@@ -26,6 +26,7 @@ import {
   quoteTotalCents,
 } from "@/lib/quotes";
 import type { Job } from "@/lib/schedule";
+import { invoiceWithCredits } from "@/lib/credit-memo-server";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { intuitSmsPayUrl } from "@/lib/notify/sms-pay-url";
@@ -286,7 +287,11 @@ async function buildTrustedSms(input: {
     return { orgId, to, rendered, variant: "" };
   }
 
-  const invoice = invoiceFromRow(entityRow as Row);
+  const invoice = await invoiceWithCredits(
+    input.sb,
+    orgId,
+    invoiceFromRow(entityRow as Row),
+  );
   if (invoice.status === "void" || invoice.status === "paid") {
     return {
       status: 409,

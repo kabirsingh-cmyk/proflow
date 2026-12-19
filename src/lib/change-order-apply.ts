@@ -8,15 +8,19 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   appendChangeOrderToDraftInvoice,
   applyChangeOrderToJob,
+  changeOrderCreditMemoLines,
+  changeOrderCreditMemoTaxRateBps,
   changeOrderInvoiceLines,
   changeOrderTotalCents,
   formatChangeOrderNumber,
   planInvoiceForApprovedChangeOrder,
-  type ChangeOrderInvoice,
   type ChangeOrderJob,
   type ChangeOrderQuote,
 } from "@/lib/change-orders";
-import { emptyInvoice } from "@/lib/invoices";
+import { creditMemoTotalCents } from "@/lib/credit-memo-math";
+import { creditFitsInvoice } from "@/lib/credit-memos";
+import { issuedCreditCents } from "@/lib/credit-memo-server";
+import { emptyInvoice, type Invoice } from "@/lib/invoices";
 import {
   invoiceFromRow,
   invoiceToRow,
@@ -43,7 +47,7 @@ async function invoicesWithStaff(
   sb: SupabaseClient,
   orgId: string,
   rows: Row[],
-): Promise<ChangeOrderInvoice[]> {
+): Promise<Invoice[]> {
   if (!rows.length) return [];
   const ids = rows.map((row) => String(row.id));
   const { data, error } = await sb
@@ -58,7 +62,8 @@ async function invoicesWithStaff(
   }
   return rows.map((row) =>
     invoiceFromRow(mergeInvoiceStaff(row, staffById.get(String(row.id)))),
-  ) as unknown as ChangeOrderInvoice[];
+  );
+
 }
 
 function asQuote(row: Row): ChangeOrderQuote {
@@ -80,9 +85,9 @@ function asQuote(row: Row): ChangeOrderQuote {
 }
 
 /**
- * Refuse a credit before the change order is accepted when the job's primary
- * invoice is no longer a draft. Otherwise the quote would be accepted with
- * no invoice to put the credit on.
+ * Before a credit change order is accepted, the job must have a customer.
+ * A sent, paid, or overdue invoice no longer blocks the credit: approval
+ * creates a draft credit memo for the office to review.
  */
 export async function changeOrderCreditBlock(
   sb: SupabaseClient,
@@ -94,7 +99,7 @@ export async function changeOrderCreditBlock(
 
   const { data: jobRow, error: jobError } = await sb
     .from("jobs")
-    .select("id, invoice_id")
+    .select("id, invoice_id, customer_id")
     .eq("id", quote.jobId)
     .eq("organization_id", orgId)
     .maybeSingle();
@@ -103,6 +108,17 @@ export async function changeOrderCreditBlock(
   }
   if (!jobRow) {
     return { ok: false, status: 404, reason: "job_not_found", message: "Job not found" };
+  }
+  const jobCustomer =
+    (typeof (jobRow as Row).customer_id === "string" && String((jobRow as Row).customer_id).trim()) ||
+    quote.customerId.trim();
+  if (!jobCustomer) {
+    return {
+      ok: false,
+      status: 409,
+      reason: "customer_required",
+      message: "Add a customer to this job before approving a credit",
+    };
   }
 
   const { data: invoiceRows, error: invoiceError } = await sb
@@ -113,7 +129,7 @@ export async function changeOrderCreditBlock(
   if (invoiceError) {
     return { ok: false, status: 500, reason: "db_error", message: invoiceError.message };
   }
-  let invoices: ChangeOrderInvoice[];
+  let invoices: Invoice[];
   try {
     invoices = await invoicesWithStaff(sb, orgId, (invoiceRows ?? []) as Row[]);
   } catch (error) {
@@ -135,13 +151,40 @@ export async function changeOrderCreditBlock(
     },
     quote,
   );
-  if (plan.action !== "blocked") return null;
-  return {
-    ok: false,
-    status: 409,
-    reason: "credits_unsupported",
-    message: plan.message,
-  };
+  if (plan.action === "create_credit_memo") {
+    const invoice = invoices.find((item) => item.id === plan.invoiceId);
+    if (!invoice?.customerId?.trim()) {
+      return {
+        ok: false,
+        status: 409,
+        reason: "customer_required",
+        message: "Add a customer to this job before approving a credit",
+      };
+    }
+    const lines = changeOrderCreditMemoLines(quote);
+    const taxRateBps = changeOrderCreditMemoTaxRateBps(quote);
+    const creditTotal = creditMemoTotalCents({ lineItems: lines, taxRateBps });
+    let already = 0;
+    try {
+      already = await issuedCreditCents(sb, plan.invoiceId);
+    } catch (error) {
+      return {
+        ok: false,
+        status: 500,
+        reason: "db_error",
+        message: error instanceof Error ? error.message : "Could not load issued credits",
+      };
+    }
+    if (!creditFitsInvoice(invoice, creditTotal, already)) {
+      return {
+        ok: false,
+        status: 409,
+        reason: "exceeds_invoice",
+        message: "This credit is more than the invoice can still take",
+      };
+    }
+  }
+  return null;
 }
 
 export async function applyApprovedChangeOrder(
@@ -262,7 +305,7 @@ export async function applyApprovedChangeOrder(
       message: invoiceError.message,
     };
   }
-  let invoices: ChangeOrderInvoice[];
+  let invoices: Invoice[];
   try {
     invoices = await invoicesWithStaff(sb, orgId, (invoiceRows ?? []) as Row[]);
   } catch (error) {
@@ -281,6 +324,64 @@ export async function applyApprovedChangeOrder(
       status: 409,
       reason: "credits_unsupported",
       message: plan.message,
+    };
+  }
+
+  if (plan.action === "create_credit_memo") {
+    const customerId = (quote.customerId || job.customerId || "").trim();
+    if (!customerId) {
+      return {
+        ok: false,
+        status: 409,
+        reason: "customer_required",
+        message: "Add a customer to this job before approving a credit",
+      };
+    }
+    const label = formatChangeOrderNumber(quote.changeOrderNumber ?? 0);
+    const lines = changeOrderCreditMemoLines(quote);
+    if (!lines.length) {
+      return {
+        ok: false,
+        status: 409,
+        reason: "no_credit_lines",
+        message: "This credit change order has no lines to credit",
+      };
+    }
+    const { data: created, error: memoError } = await sb.rpc("create_credit_memo", {
+      p_memo: {
+        id: `cm_${quote.id}`,
+        organization_id: orgId,
+        customer_id: customerId,
+        invoice_id: plan.invoiceId,
+        job_id: job.id,
+        change_order_id: quote.id,
+        line_items: lines,
+        tax_rate_bps: changeOrderCreditMemoTaxRateBps(quote),
+        memo: `Credit for change order ${label}`,
+        notes: `Draft credit from change order ${label}. Review before issuing.`,
+        activity: [
+          {
+            id: `cmact_${quote.id}`,
+            at: new Date().toISOString(),
+            label: `Draft credit memo from change order ${label}`,
+          },
+        ],
+      },
+    });
+    if (memoError) {
+      return {
+        ok: false,
+        status: 500,
+        reason: "db_error",
+        message: memoError.message,
+      };
+    }
+    const payload = created as { created?: boolean } | null;
+    return {
+      ok: true,
+      applied: appliedJob.applied || Boolean(payload?.created),
+      invoiceAction: "create_credit_memo",
+      message: `Draft credit memo for change order ${label} created`,
     };
   }
 
@@ -347,10 +448,7 @@ export async function applyApprovedChangeOrder(
       lineItems: changeOrderInvoiceLines(quote),
       taxRateBps: quote.taxRateBps,
       memo: `Invoice for change order ${label}`,
-      notes:
-        total < 0
-          ? `Credit for change order ${label}. Review before sending.`
-          : "",
+      notes: "",
       activity: [
         {
           id: `iact_${quote.id}`,

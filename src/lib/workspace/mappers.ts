@@ -6,6 +6,7 @@ import {
   type ServiceAgreement,
 } from "@/lib/service-agreements-core";
 import type { Invoice } from "@/lib/invoices";
+import type { CreditMemo, CreditMemoLine, CreditMemoStatus } from "@/lib/credit-memos";
 import { parseInvoicePaymentMethod, type InvoicePayment } from "@/lib/payments";
 import {
   parseQuoteApprovalMethod,
@@ -1066,5 +1067,47 @@ export function settingsFromJson(raw: unknown): WorkspaceSettings {
     visitReminderDaysBefore: normalizeVisitReminderDaysBefore(
       partial.visitReminderDaysBefore,
     ),
+  };
+}
+
+function creditMemoStatus(raw: unknown): CreditMemoStatus {
+  return raw === "issued" || raw === "void" ? raw : "draft";
+}
+
+/** Customer-safe row, plus staff fields when the caller could read them. */
+export function creditMemoFromRow(row: Row, staff?: Row | null): CreditMemo {
+  const lines = Array.isArray(row.line_items) ? (row.line_items as CreditMemoLine[]) : [];
+  const activityRaw = staff && Array.isArray(staff.activity) ? staff.activity : row.activity;
+  return {
+    id: str(row.id),
+    number: num(row.number, 1),
+    customerId: str(row.customer_id),
+    invoiceId: typeof row.invoice_id === "string" ? row.invoice_id : null,
+    jobId: typeof row.job_id === "string" ? row.job_id : null,
+    changeOrderId: typeof row.change_order_id === "string" ? row.change_order_id : null,
+    status: creditMemoStatus(row.status),
+    lineItems: lines,
+    taxRateBps: num(row.tax_rate_bps, 0),
+    memo: str(row.memo),
+    notes: staff ? str(staff.notes) : "",
+    issuedAt: iso(row.issued_at),
+    voidedAt: iso(row.voided_at),
+    activity: Array.isArray(activityRaw) ? (activityRaw as CreditMemo["activity"]) : [],
+    version: num(row.version, 1),
+    qboId: staff && typeof staff.qbo_id === "string" ? staff.qbo_id : null,
+    qboSyncToken:
+      staff && typeof staff.qbo_sync_token === "string" ? staff.qbo_sync_token : null,
+    qboPushState:
+      staff?.qbo_push_state === "pushing" ||
+      staff?.qbo_push_state === "pending" ||
+      staff?.qbo_push_state === "synced" ||
+      staff?.qbo_push_state === "mismatch" ||
+      staff?.qbo_push_state === "failed"
+        ? staff.qbo_push_state
+        : null,
+    qboPushError:
+      staff && typeof staff.qbo_push_error === "string" ? staff.qbo_push_error : null,
+    createdAt: str(row.created_at, new Date().toISOString()),
+    updatedAt: str(row.updated_at, new Date().toISOString()),
   };
 }

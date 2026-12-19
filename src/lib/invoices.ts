@@ -16,6 +16,7 @@ import {
   type PaymentTerms,
 } from "@/lib/settings";
 
+import { balanceAfterCredits } from "@/lib/credit-memo-math";
 import { liveInvoiceForJob } from "@/lib/invoice-job-reuse";
 import {
   getWorkspaceState,
@@ -101,6 +102,12 @@ export type Invoice = {
    * database from the payments table — the app never writes it.
    */
   amountPaidCents?: number;
+  /**
+   * Issued credit memos that reduce this invoice in JobsFlow (cents).
+   * Zero when QuickBooks is connected — applying the credit happens there,
+   * and the payment pull records it. The app never writes this field.
+   */
+  creditAppliedCents?: number;
   /**
    * Database row version (bumped on every update). Saves only apply if the
    * row is still at this version. Absent on invoices built in the browser.
@@ -216,8 +223,12 @@ export function invoicePaidCents(invoice: Pick<Invoice, "amountPaidCents">): num
  * without payment rows (QuickBooks imports, older mock pays) — and so do void.
  */
 export function invoiceBalanceCents(invoice: Invoice): number {
-  if (invoice.status === "paid" || invoice.status === "void") return 0;
-  return Math.max(0, invoiceTotalCents(invoice) - invoicePaidCents(invoice));
+  return balanceAfterCredits({
+    status: invoice.status,
+    totalCents: invoiceTotalCents(invoice),
+    paidCents: invoicePaidCents(invoice),
+    creditAppliedCents: invoice.creditAppliedCents ?? 0,
+  });
 }
 
 /** Some, but not all, of the invoice has been paid. */

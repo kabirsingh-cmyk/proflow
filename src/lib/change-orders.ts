@@ -351,6 +351,7 @@ export type ChangeOrderInvoicePlan =
   | { action: "none" }
   | { action: "update_draft"; invoiceId: string }
   | { action: "create_separate" }
+  | { action: "create_credit_memo"; invoiceId: string }
   | { action: "blocked"; message: string };
 
 export function planInvoiceForApprovedChangeOrder(
@@ -386,12 +387,70 @@ export function planInvoiceForApprovedChangeOrder(
     if (invoiceHasChangeOrder(primary, quote.id)) return { action: "none" };
     return { action: "update_draft", invoiceId: primary.id };
   }
-  // sent, paid, overdue: leave that invoice alone. A credit cannot become
-  // its own negative invoice until credits are supported.
+  // sent, paid, overdue: leave that invoice alone. A credit becomes a draft
+  // credit memo for the office to review. Never a negative invoice.
   if (changeOrderTotalCents(quote) < 0) {
-    return { action: "blocked", message: CREDIT_ON_SENT_INVOICE_MESSAGE };
+    return { action: "create_credit_memo", invoiceId: primary.id };
   }
   return { action: "create_separate" };
+}
+
+export type ChangeOrderCreditMemoLine = {
+  id: string;
+  description: string;
+  quantity: number;
+  unitCents: number;
+  priceBookItemId: string | null;
+};
+
+function taxedCreditTotal(subtotalCents: number, taxRateBps: number): number {
+  return subtotalCents + Math.round((subtotalCents * taxRateBps) / 10000);
+}
+
+/**
+ * One credit line for the change order's net credit.
+ * Added lines are netted against removed lines, so +$200 and -$500 credits $300
+ * before tax, not $700. The memo total, with the tax rate from
+ * `changeOrderCreditMemoTaxRateBps`, equals `|changeOrderTotalCents(quote)|`.
+ */
+export function changeOrderCreditMemoLines(
+  quote: ChangeOrderQuote,
+): ChangeOrderCreditMemoLine[] {
+  const total = changeOrderTotalCents(quote);
+  if (total >= 0) return [];
+  const creditTotal = -total;
+  const taxRateBps = changeOrderCreditMemoTaxRateBps(quote);
+  const unitCents =
+    taxRateBps > 0 ? Math.abs(changeOrderSubtotalCents(quote)) : creditTotal;
+  if (unitCents <= 0) return [];
+  const n = quote.changeOrderNumber ?? 0;
+  return [
+    {
+      id: `cml-co-${quote.id}-net`,
+      description: `Credit for change order ${formatChangeOrderNumber(n)}`,
+      quantity: 1,
+      unitCents,
+      priceBookItemId: null,
+    },
+  ];
+}
+
+/**
+ * Tax rate stored on the credit memo. Uses the change order's rate when that
+ * rate on the net subtotal reproduces the change order's net credit. Negative
+ * half-cent tax rounds the other way, so those memos store the tax-inclusive
+ * credit with a zero rate and still match the net credit exactly.
+ */
+export function changeOrderCreditMemoTaxRateBps(
+  quote: Pick<ChangeOrderQuote, "services" | "taxRateBps">,
+): number {
+  const total = changeOrderTotalCents(quote);
+  if (total >= 0) return 0;
+  const bps = Number.isFinite(quote.taxRateBps) ? quote.taxRateBps : 0;
+  if (bps <= 0) return 0;
+  const subtotal = Math.abs(changeOrderSubtotalCents(quote));
+  if (subtotal > 0 && taxedCreditTotal(subtotal, bps) === -total) return bps;
+  return 0;
 }
 
 export function primaryInvoiceForJob<

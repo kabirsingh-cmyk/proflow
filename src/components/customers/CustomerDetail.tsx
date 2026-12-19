@@ -5,6 +5,7 @@ import { FormEvent, useMemo, useState, useSyncExternalStore, useTransition } fro
 import { useCan } from "@/components/auth/RoleGate";
 import { EntityCustomFieldsPanel } from "@/components/custom-fields/EntityCustomFieldsPanel";
 import { SiteEditorDialog } from "@/components/customers/SiteEditorDialog";
+import { CustomerCreditMemos } from "@/components/customers/CustomerCreditMemos";
 import { CustomerAgreementsPanel } from "@/components/customers/CustomerAgreementsPanel";
 import { CustomerEquipmentPanel } from "@/components/customers/CustomerEquipmentPanel";
 import { CustomerMemoryPanel } from "@/components/customers/CustomerMemoryPanel";
@@ -433,6 +434,8 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
         sites={customer.sites}
         onToast={flash}
       />
+
+      <CustomerCreditMemos customerId={customer.id} />
 
       <CustomerAgreementsPanel
         customer={customer}

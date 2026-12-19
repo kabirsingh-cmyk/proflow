@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { InvoiceCredits } from "@/components/invoices/InvoiceCredits";
 import { InvoiceLetterhead } from "@/components/invoices/InvoiceLetterhead";
 import { SmsDeliveryFailures } from "@/components/sms/SmsDeliveryFailures";
 import {
@@ -814,6 +815,8 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
           />
         </div>
       </div>
+
+      <InvoiceCredits invoice={currentInvoice} />
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
+import { InvoiceCredits } from "@/components/invoices/InvoiceCredits";
 import { siteAddress } from "@/lib/customers";
 import {
   effectiveStatus,
@@ -244,6 +245,8 @@ export function PortalInvoiceDetail() {
           <p className="portal-terms">{currentInvoice.memo}</p>
         ) : null}
       </section>
+
+      <InvoiceCredits invoice={currentInvoice} portal />
 
       {payable ? (
         <section className="portal-panel portal-panel-dense portal-pay no-print">
