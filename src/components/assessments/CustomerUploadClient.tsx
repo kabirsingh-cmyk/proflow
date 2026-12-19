@@ -63,7 +63,6 @@ export function CustomerUploadClient() {
         if (cancelled) return;
         if (response.ok && body.ok && body.request) {
           setState({ status: "ready", request: body.request });
-          setNote(body.request.reply || "");
           return;
         }
         if (response.status === 404 || body.reason === "unavailable") {
@@ -139,7 +138,7 @@ export function CustomerUploadClient() {
       }
       setState({ status: "ready", request: body.request });
       setFiles([]);
-      setNote(body.request.reply || "");
+      setNote("");
       setSent(true);
     } catch {
       setSubmitError("A photo didn't upload. Try again.");

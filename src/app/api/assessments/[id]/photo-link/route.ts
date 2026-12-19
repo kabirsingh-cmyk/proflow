@@ -343,24 +343,64 @@ export async function POST(
     });
   }
 
-  const nextPhotos = [...existing, ...uploaded];
-  const nextReply = note || (typeof loaded.row.customer_reply === "string"
-    ? loaded.row.customer_reply
-    : "");
-  const { error: saveError } = await loaded.admin
-    .from("assessments")
-    .update({
-      customer_photos: nextPhotos,
-      customer_reply: nextReply,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", loaded.row.id)
-    .eq("organization_id", loaded.row.organization_id)
-    .eq("photo_link_token", token)
-    .eq("status", "waiting_on_customer");
+  const dropUploaded = async () => {
+    if (uploaded.length === 0) return;
+    await loaded.admin.storage
+      .from("visit-photos")
+      .remove(uploaded.map((photo) => photo.path));
+  };
 
-  if (saveError) {
+  const { data: saved, error: saveError } = await loaded.admin.rpc(
+    "append_assessment_photo_link",
+    {
+      p_id: loaded.row.id,
+      p_token: token,
+      p_items: uploaded.map((photo) => ({
+        id: photo.id,
+        label: photo.label,
+        createdAt: photo.createdAt,
+        path: photo.path,
+      })),
+      p_note: note,
+    },
+  );
+
+  if (saveError || !saved || typeof saved !== "object") {
+    await dropUploaded();
+    const missingFn = /append_assessment_photo_link|schema cache|does not exist/i.test(
+      saveError?.message || "",
+    );
     return json(503, {
+      ok: false,
+      reason: missingFn ? "photos_not_ready" : "save_failed",
+      error: "This photo link cannot accept photos right now.",
+    });
+  }
+
+  const result = saved as {
+    ok?: unknown;
+    reason?: unknown;
+    photos?: unknown;
+    reply?: unknown;
+  };
+  if (result.ok !== true) {
+    await dropUploaded();
+    if (result.reason === "cap") {
+      return json(400, {
+        ok: false,
+        reason: "cap",
+        error: "This assessment can no longer accept more photos.",
+      });
+    }
+    if (result.reason === "note_too_long") {
+      return json(400, {
+        ok: false,
+        reason: "note_too_long",
+        error: "Notes can be 2000 characters or fewer.",
+      });
+    }
+    if (result.reason === "unavailable") return unavailable();
+    return json(400, {
       ok: false,
       reason: "save_failed",
       error: "This photo link cannot accept photos right now.",
@@ -369,8 +409,8 @@ export async function POST(
 
   const view = await publicView(loaded.admin, {
     ...loaded.row,
-    customer_photos: nextPhotos,
-    customer_reply: nextReply,
+    customer_photos: result.photos,
+    customer_reply: result.reply,
   });
   return json(200, { ok: true, request: view });
 }
