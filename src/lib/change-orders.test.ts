@@ -230,7 +230,7 @@ describe("applying a change order", () => {
     assert.equal(plan.action, "create_separate");
   });
 
-  it("blocks a credit when the job invoice is already sent or paid", () => {
+  it("plans a draft credit memo when a credit hits a sent or paid invoice", () => {
     const quote = co({
       id: "co-credit",
       changeOrderNumber: 4,
@@ -257,12 +257,9 @@ describe("applying a change order", () => {
       { id: "job-1", invoiceId: "inv-sent" },
       quote,
     );
-    assert.equal(plan.action, "blocked");
-    if (plan.action === "blocked") {
-      assert.equal(
-        plan.message,
-        "This job's invoice is already sent. Issue a credit or refund instead.",
-      );
+    assert.equal(plan.action, "create_credit_memo");
+    if (plan.action === "create_credit_memo") {
+      assert.equal(plan.invoiceId, "inv-sent");
     }
 
     const paid = planInvoiceForApprovedChangeOrder(
@@ -270,6 +267,6 @@ describe("applying a change order", () => {
       { id: "job-1", invoiceId: "inv-paid" },
       quote,
     );
-    assert.equal(paid.action, "blocked");
+    assert.equal(paid.action, "create_credit_memo");
   });
 });

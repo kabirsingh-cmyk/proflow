@@ -2,6 +2,7 @@
 
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import { DEFAULT_ASSESSMENTS, type Assessment } from "@/lib/assessments";
+import { invoicesWithAppliedCredits, type CreditMemo } from "@/lib/credit-memos";
 import {
   ASSESSMENTS_STORAGE_KEY,
   ASSESSMENTS_STORAGE_KEY_LEGACY,
@@ -103,6 +104,7 @@ import {
   agreementToRow,
   customerFromRows,
   customerToRow,
+  creditMemoFromRow,
   invoiceFromRow,
   invoiceToRow,
   jobFromRow,
@@ -171,6 +173,10 @@ export type WorkspaceState = {
   jobs: Job[];
   quotes: Quote[];
   invoices: Invoice[];
+  /** Credit memos. Office sees drafts; portal sees issued memos only. */
+  creditMemos: import("@/lib/credit-memos").CreditMemo[];
+  /** When true, issued credits do not reduce JobsFlow balances. */
+  quickBooksConnected: boolean;
   /** Payments received against invoices (office members only; RLS). */
   payments: InvoicePayment[];
   assessments: Assessment[];
@@ -198,6 +204,8 @@ const EMPTY: WorkspaceState = {
   jobs: [],
   quotes: [],
   invoices: [],
+  creditMemos: [],
+  quickBooksConnected: false,
   payments: [],
   assessments: [],
   settings: DEFAULT_SETTINGS,
@@ -318,6 +326,9 @@ async function loadDomain(orgId: string) {
     quotesRes,
     officeApprovalsRes,
     invoicesRes,
+    creditMemosRes,
+    creditMemoStaffRes,
+    quickBooksRes,
     paymentsRes,
     assessmentsRes,
     orgRes,
@@ -332,6 +343,9 @@ async function loadDomain(orgId: string) {
     sb.from("quotes").select("*").eq("organization_id", orgId),
     sb.from("quote_office_approvals").select("*").eq("organization_id", orgId),
     sb.from("invoices").select("*").eq("organization_id", orgId),
+    sb.from("credit_memos").select("*").eq("organization_id", orgId),
+    sb.from("credit_memo_staff").select("*").eq("organization_id", orgId),
+    sb.rpc("org_quickbooks_connected", { p_org: orgId }),
     sb.from("payments").select("*").eq("organization_id", orgId),
     sb.from("assessments").select("*").eq("organization_id", orgId),
     sb.from("organizations").select("id,name,slug,settings,seeded_at").eq("id", orgId).maybeSingle(),
@@ -355,6 +369,7 @@ async function loadDomain(orgId: string) {
     quotesRes.error ||
     officeApprovalsRes.error ||
     invoicesRes.error ||
+    creditMemosRes.error ||
     paymentsRes.error ||
     assessmentsRes.error ||
     orgRes.error;
@@ -454,12 +469,33 @@ async function loadDomain(orgId: string) {
         return applyOfficeApprovalRow(quote, approvals.get(quote.id) ?? null);
       });
     })(),
-    invoices: (invoicesRes.data ?? []).map((row) => {
-      const invoiceRow = row as Record<string, unknown>;
-      return invoiceFromRow(
-        mergeInvoiceStaff(invoiceRow, staff.invoices.get(String(invoiceRow.id))),
-      );
-    }),
+    ...(() => {
+      const staffByMemo = new Map<string, Record<string, unknown>>();
+      if (!creditMemoStaffRes.error) {
+        for (const staffRow of creditMemoStaffRes.data ?? []) {
+          const record = staffRow as Record<string, unknown>;
+          if (typeof record.credit_memo_id === "string") {
+            staffByMemo.set(record.credit_memo_id, record);
+          }
+        }
+      }
+      const creditMemos: CreditMemo[] = (creditMemosRes.data ?? []).map((row) => {
+        const memoRow = row as Record<string, unknown>;
+        return creditMemoFromRow(memoRow, staffByMemo.get(String(memoRow.id)) ?? null);
+      });
+      const quickBooksConnected = quickBooksRes.data === true;
+      const invoices = (invoicesRes.data ?? []).map((row) => {
+        const invoiceRow = row as Record<string, unknown>;
+        return invoiceFromRow(
+          mergeInvoiceStaff(invoiceRow, staff.invoices.get(String(invoiceRow.id))),
+        );
+      });
+      return {
+        creditMemos,
+        quickBooksConnected,
+        invoices: invoicesWithAppliedCredits(invoices, creditMemos, quickBooksConnected),
+      };
+    })(),
     payments: (paymentsRes.data ?? []).map((row) =>
       paymentFromRow(row as Record<string, unknown>),
     ),
@@ -1343,6 +1379,8 @@ export async function ensureWorkspace(
             jobs: overlayVisitOfflineJobs(domain.jobs),
             quotes: domain.quotes,
             invoices: domain.invoices,
+            creditMemos: domain.creditMemos,
+            quickBooksConnected: domain.quickBooksConnected,
             payments: domain.payments,
             assessments: domain.assessments,
             settings: domain.settings,
@@ -1464,6 +1502,8 @@ export async function ensureWorkspace(
         jobs: overlayVisitOfflineJobs(domain.jobs),
         quotes: domain.quotes,
         invoices: domain.invoices,
+        creditMemos: domain.creditMemos,
+        quickBooksConnected: domain.quickBooksConnected,
         payments: domain.payments,
         assessments: domain.assessments,
         settings: domain.settings,
@@ -2390,6 +2430,8 @@ export async function workspaceReloadAfterQuickBooksSync(): Promise<void> {
     {
       customers: domain.customers,
       invoices: domain.invoices,
+      creditMemos: domain.creditMemos,
+      quickBooksConnected: domain.quickBooksConnected,
       payments: domain.payments,
     },
   );

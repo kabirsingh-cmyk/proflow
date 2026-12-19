@@ -38,6 +38,7 @@ import {
   settingsFromJson,
 } from "@/lib/workspace/mappers";
 import { loadOneStaff, patchInvoiceStaff } from "@/lib/workspace/staff-rows";
+import { invoiceWithCredits } from "@/lib/credit-memo-server";
 
 /** A claim older than this is treated as a crashed send and can be retaken. */
 const CLAIM_TTL_MS = 2 * 60 * 1000;
@@ -161,7 +162,11 @@ export async function POST(
       message: error instanceof Error ? error.message : "Could not load invoice notes",
     });
   }
-  const invoice = invoiceFromRow(mergeInvoiceStaff(invoiceRow as Row, invoiceStaff));
+  const invoice = await invoiceWithCredits(
+    sb,
+    orgId,
+    invoiceFromRow(mergeInvoiceStaff(invoiceRow as Row, invoiceStaff)),
+  );
   const settings = settingsFromJson((orgRes.data as Row | null)?.settings);
   const shop =
     settings.businessName?.trim() ||

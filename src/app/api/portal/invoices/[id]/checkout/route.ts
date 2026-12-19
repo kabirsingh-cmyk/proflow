@@ -1,9 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { creditMemoTotalCents } from "@/lib/credit-memos";
 import {
   invoiceBalanceCents,
   type Invoice,
   type InvoiceLineItem,
 } from "@/lib/invoices";
+import { creditMemoFromRow } from "@/lib/workspace/mappers";
 import { getStripe } from "@/lib/stripe/client";
 import { jobPaymentMetadata } from "@/lib/stripe/job-payment";
 import { isStripeConfigured } from "@/lib/stripe/env";
@@ -297,10 +299,23 @@ async function resolvePortalInvoice(invoiceId: string): Promise<
     taxCents:
       typeof invoice.tax_cents === "number" ? invoice.tax_cents : null,
     amountPaidCents: Number(invoice.amount_paid_cents) || 0,
+    creditAppliedCents: 0,
   } as Pick<
     Invoice,
-    "status" | "lineItems" | "taxRateBps" | "taxCents" | "amountPaidCents"
+    "status" | "lineItems" | "taxRateBps" | "taxCents" | "amountPaidCents" | "creditAppliedCents"
   >;
+  const { data: qbConnected } = await sb.rpc("org_quickbooks_connected", { p_org: orgId });
+  if (qbConnected !== true) {
+    const { data: creditRows } = await sb
+      .from("credit_memos")
+      .select("line_items, tax_rate_bps, status, invoice_id")
+      .eq("invoice_id", invoiceId)
+      .eq("status", "issued");
+    stub.creditAppliedCents = ((creditRows ?? []) as Record<string, unknown>[]).reduce(
+      (sum, row) => sum + creditMemoTotalCents(creditMemoFromRow(row)),
+      0,
+    );
+  }
   const balanceCents = invoiceBalanceCents(stub as Invoice);
 
   const { data: orgRaw } = await sb.rpc("get_portal_organization", { p_org_id: orgId });

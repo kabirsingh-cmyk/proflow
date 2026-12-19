@@ -33,6 +33,7 @@ import {
   quoteFromRow,
   settingsFromJson,
 } from "@/lib/workspace/mappers";
+import { invoiceWithCredits } from "@/lib/credit-memo-server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseAndRenderNotifyEmail } from "@/lib/notify/email-fields";
 import {
@@ -315,8 +316,12 @@ async function resolveInvoiceEmail(
   if (error) return { error: error.message, status: 500 };
   if (!invoiceRow) return { error: "Invoice not found", status: 404 };
 
-  const invoice: Invoice = invoiceFromRow(invoiceRow as Row);
   const orgId = String((invoiceRow as Row).organization_id);
+  const invoice: Invoice = await invoiceWithCredits(
+    sb,
+    orgId,
+    invoiceFromRow(invoiceRow as Row),
+  );
   const org = await loadOrg(sb, orgId);
   if ("error" in org) return { error: org.error, status: 500 };
 

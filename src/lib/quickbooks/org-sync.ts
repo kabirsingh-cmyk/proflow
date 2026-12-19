@@ -3,6 +3,7 @@ import { QuickBooksAuthError } from "@/lib/quickbooks/api";
 import { orgIdKey } from "@/lib/quickbooks/connection";
 import { pushPendingPayments } from "@/lib/quickbooks/payment-push";
 import { pushPendingInvoices } from "@/lib/quickbooks/push";
+import { pushPendingCreditMemos } from "@/lib/quickbooks/credit-memo-push";
 import { runQuickBooksSync } from "@/lib/quickbooks/run-sync";
 
 /**
@@ -62,6 +63,9 @@ export async function syncOrgQuickBooks(sb: SupabaseClient, orgId: string): Prom
       const pushes = await pushPendingInvoices(sb, orgId);
       pushed += pushes.pushed;
       failed += pushes.failed;
+      const creditPushes = await pushPendingCreditMemos(sb, orgId);
+      pushed += creditPushes.pushed;
+      failed += creditPushes.failed;
       // Then payments recorded or changed in JobsFlow, once their invoice is
       // there. Inside the lock and before the pull, so the pull never sees a
       // payment half-pushed (and imports it a second time).
