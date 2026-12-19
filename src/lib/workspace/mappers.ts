@@ -1010,6 +1010,25 @@ export function assessmentFromRow(row: Row): Assessment {
         : null,
     notes: str(row.notes),
     quoteId: typeof row.quote_id === "string" ? row.quote_id : null,
+    customerPhotos: Array.isArray(row.customer_photos)
+      ? row.customer_photos.flatMap((item) => {
+          if (!item || typeof item !== "object") return [];
+          const photo = item as Record<string, unknown>;
+          if (typeof photo.id !== "string" || typeof photo.path !== "string") {
+            return [];
+          }
+          return [
+            {
+              id: photo.id,
+              label: str(photo.label, "Photo"),
+              createdAt: str(photo.createdAt, str(photo.created_at)),
+              path: photo.path,
+              url: typeof photo.url === "string" ? photo.url : null,
+            },
+          ];
+        })
+      : [],
+    customerReply: str(row.customer_reply),
     createdAt: str(row.created_at, new Date().toISOString()),
     updatedAt: str(row.updated_at, new Date().toISOString()),
   };

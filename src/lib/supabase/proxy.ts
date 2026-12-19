@@ -55,6 +55,12 @@ function isPublicPath(pathname: string): boolean {
   ) {
     return true;
   }
+  if (
+    pathname.startsWith("/api/assessments/") &&
+    pathname.endsWith("/photo-link")
+  ) {
+    return true;
+  }
   return PUBLIC_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
