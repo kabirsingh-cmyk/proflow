@@ -151,6 +151,8 @@ grant execute on function public.org_quickbooks_connected(uuid) to authenticated
 
 -- Issued credits on an invoice. The app subtracts these only when the org
 -- has no QuickBooks connection; with QuickBooks the payment pull does it.
+-- SECURITY DEFINER, so the caller must belong to the invoice's org, be that
+-- invoice's portal customer, or be the service role. Anyone else gets 0.
 create or replace function public.invoice_issued_credit_cents(p_invoice_id text)
 returns integer
 language sql
@@ -158,10 +160,25 @@ stable
 security definer
 set search_path = public
 as $$
-  select coalesce(sum(public.credit_memo_total_cents(m.line_items, m.tax_rate_bps)), 0)::integer
-  from public.credit_memos m
-  where m.invoice_id = p_invoice_id
-    and m.status = 'issued';
+  select case
+    when coalesce(auth.role(), '') = 'service_role'
+      or exists (
+        select 1
+        from public.invoices i
+        where i.id = p_invoice_id
+          and (
+            i.organization_id in (select public.current_user_org_ids())
+            or i.customer_id in (select public.current_user_portal_customer_ids())
+          )
+      )
+    then (
+      select coalesce(sum(public.credit_memo_total_cents(m.line_items, m.tax_rate_bps)), 0)::integer
+      from public.credit_memos m
+      where m.invoice_id = p_invoice_id
+        and m.status = 'issued'
+    )
+    else 0
+  end;
 $$;
 
 revoke all on function public.invoice_issued_credit_cents(text) from public, anon;
@@ -218,10 +235,13 @@ begin
     raise exception 'A credit memo needs an invoice' using errcode = '22023';
   end if;
 
+  -- Lock the invoice before summing issued credits so two issues cannot
+  -- both pass the cap.
   select * into v_invoice
   from public.invoices
   where id = new.invoice_id
-    and organization_id = new.organization_id;
+    and organization_id = new.organization_id
+  for update;
   if not found then
     raise exception 'Invoice not found' using errcode = '22023';
   end if;
@@ -276,6 +296,25 @@ $$;
 create trigger credit_memos_guard
   before insert or update on public.credit_memos
   for each row execute function public.credit_memos_guard();
+
+-- Issued and void credit memos stay. Only a draft may be deleted.
+create or replace function public.credit_memos_delete_guard()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if old.status <> 'draft' then
+    raise exception 'Only a draft credit memo can be deleted'
+      using errcode = '22023';
+  end if;
+  return old;
+end;
+$$;
+
+create trigger credit_memos_delete_guard
+  before delete on public.credit_memos
+  for each row execute function public.credit_memos_delete_guard();
 
 create or replace function public.credit_memos_create_staff()
 returns trigger
@@ -465,7 +504,8 @@ create policy credit_memos_office_update on public.credit_memos
 create policy credit_memos_office_delete on public.credit_memos
   for delete to authenticated
   using (
-    organization_id in (select public.current_user_org_ids())
+    status = 'draft'
+    and organization_id in (select public.current_user_org_ids())
     and public.current_user_is_office_or_above(organization_id)
   );
 

@@ -9,7 +9,12 @@ import {
   portalCreditMemoLine,
   type CreditMemoMathLine,
 } from "./credit-memo-math.ts";
-import { changeOrderCreditMemoLines, type ChangeOrderQuote } from "./change-orders.ts";
+import {
+  changeOrderCreditMemoLines,
+  changeOrderCreditMemoTaxRateBps,
+  changeOrderTotalCents,
+  type ChangeOrderQuote,
+} from "./change-orders.ts";
 
 function line(unitCents: number, quantity = 1): CreditMemoMathLine {
   return { description: "Credit", quantity, unitCents };
@@ -123,5 +128,84 @@ describe("change order credit lines", () => {
     assert.equal(lines.length, 1);
     assert.equal(lines[0]?.unitCents, 12000);
     assert.equal(lines[0]?.quantity, 1);
+  });
+
+  it("credits a mixed change order for the net amount, including tax", () => {
+    const quote = {
+      id: "co-mix",
+      kind: "change_order",
+      changeOrderNumber: 7,
+      taxRateBps: 875,
+      services: [
+        {
+          id: "add",
+          name: "Added part",
+          description: "",
+          quantity: 1,
+          unitCents: 20000,
+          priceBookItemId: null,
+          itemType: "material",
+        },
+        {
+          id: "remove",
+          name: "Removed part",
+          description: "",
+          quantity: 1,
+          unitCents: -50000,
+          priceBookItemId: null,
+          itemType: "material",
+        },
+      ],
+    } as ChangeOrderQuote;
+    // Net subtotal -$300.00. Tax round(-30000 * 875 / 10000) = -$26.25.
+    // Net credit is $326.25, not the $700 of the absolute line amounts.
+    assert.equal(changeOrderTotalCents(quote), -32625);
+    const lines = changeOrderCreditMemoLines(quote);
+    const taxRateBps = changeOrderCreditMemoTaxRateBps(quote);
+    assert.equal(lines.length, 1);
+    assert.equal(lines[0]?.description, "Credit for change order CO-7");
+    assert.equal(
+      creditMemoTotalCents({ lineItems: lines, taxRateBps }),
+      Math.abs(changeOrderTotalCents(quote)),
+    );
+    assert.equal(creditMemoTotalCents({ lineItems: lines, taxRateBps }), 32625);
+  });
+
+  it("keeps a mixed credit equal to the net when negative tax rounds the other way", () => {
+    const quote = {
+      id: "co-half",
+      kind: "change_order",
+      changeOrderNumber: 8,
+      taxRateBps: 875,
+      services: [
+        {
+          id: "add",
+          name: "Added part",
+          description: "",
+          quantity: 1,
+          unitCents: 1000,
+          priceBookItemId: null,
+          itemType: "material",
+        },
+        {
+          id: "remove",
+          name: "Removed part",
+          description: "",
+          quantity: 1,
+          unitCents: -2000,
+          priceBookItemId: null,
+          itemType: "material",
+        },
+      ],
+    } as ChangeOrderQuote;
+    // Net subtotal -$10.00. round(-87.5) = -87, so the net credit is $10.87.
+    // Taxing $10.00 at 8.75% would round to $10.88.
+    assert.equal(changeOrderTotalCents(quote), -1087);
+    const lines = changeOrderCreditMemoLines(quote);
+    const taxRateBps = changeOrderCreditMemoTaxRateBps(quote);
+    assert.equal(
+      creditMemoTotalCents({ lineItems: lines, taxRateBps }),
+      Math.abs(changeOrderTotalCents(quote)),
+    );
   });
 });

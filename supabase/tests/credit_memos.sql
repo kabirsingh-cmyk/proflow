@@ -26,6 +26,8 @@ declare
   v_notes text;
   v_status text;
   v_result jsonb;
+  v_credits integer;
+  v_deleted integer;
 begin
   insert into auth.users (
     id, instance_id, aud, role, email, encrypted_password,
@@ -43,8 +45,8 @@ begin
 
   insert into public.organizations (id, name, slug, settings)
   values
-    (v_org, 'Credit Shop', 'credit-shop', jsonb_build_object('nextCreditMemoNumber', 40)),
-    (v_other_org, 'Other Shop', 'other-credit-shop', '{}'::jsonb);
+    (v_org, 'Credit Shop', 'credit-shop-' || v_org::text, jsonb_build_object('nextCreditMemoNumber', 40)),
+    (v_other_org, 'Other Shop', 'other-credit-shop-' || v_other_org::text, '{}'::jsonb);
 
   insert into public.organization_members (organization_id, user_id, role)
   values
@@ -153,6 +155,36 @@ begin
   end if;
   raise notice 'PASS issuing twice updates nothing (route returns 409)';
 
+  -- Only a draft may be deleted. An issued memo stays, and can only be voided.
+  v_result := public.create_credit_memo(jsonb_build_object(
+    'id', 'cm-draft-delete',
+    'organization_id', v_org,
+    'invoice_id', v_invoice,
+    'line_items', '[{"id":"c4","description":"Draft to delete","quantity":1,"unitCents":500}]'::jsonb,
+    'tax_rate_bps', 0
+  ));
+  delete from public.credit_memos where id = 'cm-draft-delete';
+  get diagnostics v_deleted = row_count;
+  if v_deleted <> 1 then
+    raise exception 'FAIL: office could not delete a draft credit memo';
+  end if;
+  delete from public.credit_memos where id = 'cm-floor';
+  get diagnostics v_deleted = row_count;
+  if v_deleted <> 0 then
+    raise exception 'FAIL: office deleted an issued credit memo';
+  end if;
+  select count(*) into v_count from public.credit_memos where id = 'cm-floor' and status = 'issued';
+  if v_count <> 1 then
+    raise exception 'FAIL: issued credit memo is gone after delete';
+  end if;
+  raise notice 'PASS only a draft credit memo can be deleted';
+
+  v_credits := public.invoice_issued_credit_cents(v_invoice);
+  if v_credits <> 2500 then
+    raise exception 'FAIL: office issued credit total expected 2500, got %', v_credits;
+  end if;
+  raise notice 'PASS office can read the invoice issued credit total';
+
   -- Portal: issued memo is readable, staff notes are not.
   execute 'reset role';
   perform set_config('request.jwt.claim.sub', v_portal::text, true);
@@ -183,6 +215,12 @@ begin
     raise exception 'FAIL: portal read staff-only credit memo fields';
   end if;
   raise notice 'PASS portal cannot read staff-only credit memo fields';
+
+  v_credits := public.invoice_issued_credit_cents(v_invoice);
+  if v_credits <> 2500 then
+    raise exception 'FAIL: portal issued credit total expected 2500, got %', v_credits;
+  end if;
+  raise notice 'PASS portal customer can read the invoice issued credit total';
 
   -- Tech: no credit memo rows.
   execute 'reset role';
@@ -221,6 +259,33 @@ begin
     raise exception 'FAIL: another org read credit memo staff rows';
   end if;
   raise notice 'PASS another org gets nothing';
+
+  v_credits := public.invoice_issued_credit_cents(v_invoice);
+  if v_credits = 2500 then
+    raise exception 'FAIL: another org read the invoice issued credit total';
+  end if;
+  if v_credits <> 0 then
+    raise exception 'FAIL: another org issued credit total expected 0, got %', v_credits;
+  end if;
+  raise notice 'PASS another org cannot read the invoice issued credit total';
+
+  -- Backstop: even the table owner cannot delete an issued memo.
+  execute 'reset role';
+  begin
+    delete from public.credit_memos where id = 'cm-floor';
+    raise exception 'FAIL: issued credit memo was deleted';
+  exception
+    when others then
+      if sqlerrm like 'FAIL:%' then raise; end if;
+      if sqlerrm not like '%Only a draft credit memo can be deleted%' then
+        raise exception 'FAIL: wrong delete guard error: %', sqlerrm;
+      end if;
+  end;
+  select count(*) into v_count from public.credit_memos where id = 'cm-floor' and status = 'issued';
+  if v_count <> 1 then
+    raise exception 'FAIL: issued credit memo was removed by the table owner';
+  end if;
+  raise notice 'PASS delete trigger blocks a non-draft credit memo';
 end;
 $$;
 

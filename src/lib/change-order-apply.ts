@@ -9,15 +9,18 @@ import {
   appendChangeOrderToDraftInvoice,
   applyChangeOrderToJob,
   changeOrderCreditMemoLines,
+  changeOrderCreditMemoTaxRateBps,
   changeOrderInvoiceLines,
   changeOrderTotalCents,
   formatChangeOrderNumber,
   planInvoiceForApprovedChangeOrder,
-  type ChangeOrderInvoice,
   type ChangeOrderJob,
   type ChangeOrderQuote,
 } from "@/lib/change-orders";
-import { emptyInvoice } from "@/lib/invoices";
+import { creditMemoTotalCents } from "@/lib/credit-memo-math";
+import { creditFitsInvoice } from "@/lib/credit-memos";
+import { issuedCreditCents } from "@/lib/credit-memo-server";
+import { emptyInvoice, type Invoice } from "@/lib/invoices";
 import {
   invoiceFromRow,
   invoiceToRow,
@@ -44,7 +47,7 @@ async function invoicesWithStaff(
   sb: SupabaseClient,
   orgId: string,
   rows: Row[],
-): Promise<ChangeOrderInvoice[]> {
+): Promise<Invoice[]> {
   if (!rows.length) return [];
   const ids = rows.map((row) => String(row.id));
   const { data, error } = await sb
@@ -59,7 +62,8 @@ async function invoicesWithStaff(
   }
   return rows.map((row) =>
     invoiceFromRow(mergeInvoiceStaff(row, staffById.get(String(row.id)))),
-  ) as unknown as ChangeOrderInvoice[];
+  );
+
 }
 
 function asQuote(row: Row): ChangeOrderQuote {
@@ -125,7 +129,7 @@ export async function changeOrderCreditBlock(
   if (invoiceError) {
     return { ok: false, status: 500, reason: "db_error", message: invoiceError.message };
   }
-  let invoices: ChangeOrderInvoice[];
+  let invoices: Invoice[];
   try {
     invoices = await invoicesWithStaff(sb, orgId, (invoiceRows ?? []) as Row[]);
   } catch (error) {
@@ -155,6 +159,28 @@ export async function changeOrderCreditBlock(
         status: 409,
         reason: "customer_required",
         message: "Add a customer to this job before approving a credit",
+      };
+    }
+    const lines = changeOrderCreditMemoLines(quote);
+    const taxRateBps = changeOrderCreditMemoTaxRateBps(quote);
+    const creditTotal = creditMemoTotalCents({ lineItems: lines, taxRateBps });
+    let already = 0;
+    try {
+      already = await issuedCreditCents(sb, plan.invoiceId);
+    } catch (error) {
+      return {
+        ok: false,
+        status: 500,
+        reason: "db_error",
+        message: error instanceof Error ? error.message : "Could not load issued credits",
+      };
+    }
+    if (!creditFitsInvoice(invoice, creditTotal, already)) {
+      return {
+        ok: false,
+        status: 409,
+        reason: "exceeds_invoice",
+        message: "This credit is more than the invoice can still take",
       };
     }
   }
@@ -279,7 +305,7 @@ export async function applyApprovedChangeOrder(
       message: invoiceError.message,
     };
   }
-  let invoices: ChangeOrderInvoice[];
+  let invoices: Invoice[];
   try {
     invoices = await invoicesWithStaff(sb, orgId, (invoiceRows ?? []) as Row[]);
   } catch (error) {
@@ -330,7 +356,7 @@ export async function applyApprovedChangeOrder(
         job_id: job.id,
         change_order_id: quote.id,
         line_items: lines,
-        tax_rate_bps: quote.taxRateBps,
+        tax_rate_bps: changeOrderCreditMemoTaxRateBps(quote),
         memo: `Credit for change order ${label}`,
         notes: `Draft credit from change order ${label}. Review before issuing.`,
         activity: [
