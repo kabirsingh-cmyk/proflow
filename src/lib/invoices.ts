@@ -142,7 +142,6 @@ export function laborRateCentsFor(
 }
 
 export const INVOICES_STORAGE_KEY = "proflow.invoices.v1";
-export const INVOICES_CHANGE_EVENT = "proflow-invoices-change";
 
 export type InvoicesState = {
   invoices: Invoice[];
@@ -603,92 +602,6 @@ const SERVER_SNAPSHOT: InvoicesState = {
   updatedAt: null,
 };
 
-function migrateLine(raw: Record<string, unknown>): InvoiceLineItem {
-  return {
-    id: typeof raw.id === "string" ? raw.id : createLineId(),
-    description: typeof raw.description === "string" ? raw.description : "",
-    quantity: typeof raw.quantity === "number" ? raw.quantity : 1,
-    unitCents: typeof raw.unitCents === "number" ? raw.unitCents : 0,
-    priceBookItemId:
-      typeof raw.priceBookItemId === "string" ? raw.priceBookItemId : null,
-    changeOrderId:
-      typeof raw.changeOrderId === "string" ? raw.changeOrderId : null,
-    heading: raw.heading === true,
-  };
-}
-
-function migrateActivity(raw: Record<string, unknown>): InvoiceActivity {
-  return {
-    id: typeof raw.id === "string" ? raw.id : id("iact"),
-    at: typeof raw.at === "string" ? raw.at : new Date().toISOString(),
-    label: typeof raw.label === "string" ? raw.label : "Updated",
-  };
-}
-
-function migrateInvoice(raw: Record<string, unknown>): Invoice {
-  const linesRaw = (raw.lineItems ?? []) as Record<string, unknown>[];
-  const activityRaw = (raw.activity ?? []) as Record<string, unknown>[];
-  const statusRaw = raw.status;
-  const status: InvoiceStatus =
-    statusRaw === "draft" ||
-    statusRaw === "sent" ||
-    statusRaw === "paid" ||
-    statusRaw === "overdue" ||
-    statusRaw === "void"
-      ? statusRaw
-      : "draft";
-  const createdAt =
-    typeof raw.createdAt === "string" ? raw.createdAt : new Date().toISOString();
-
-  return {
-    id: typeof raw.id === "string" ? raw.id : createInvoiceId(),
-    number: typeof raw.number === "number" ? raw.number : 1,
-    customerId: typeof raw.customerId === "string" ? raw.customerId : "",
-    siteId: typeof raw.siteId === "string" ? raw.siteId : null,
-    jobId: typeof raw.jobId === "string" ? raw.jobId : null,
-    changeOrderId:
-      typeof raw.changeOrderId === "string" ? raw.changeOrderId : null,
-    status,
-    issueDate: typeof raw.issueDate === "string" ? raw.issueDate : todayIsoDate(),
-    dueDate: typeof raw.dueDate === "string" ? raw.dueDate : todayIsoDate(),
-    lineItems: linesRaw.length > 0 ? linesRaw.map(migrateLine) : [emptyLineItem()],
-    taxRateBps: typeof raw.taxRateBps === "number" ? raw.taxRateBps : 875,
-    notes: typeof raw.notes === "string" ? raw.notes : "",
-    memo: typeof raw.memo === "string" ? raw.memo : "",
-    sentVia:
-      raw.sentVia === "sms" || raw.sentVia === "email" ? raw.sentVia : null,
-    sentAt: typeof raw.sentAt === "string" ? raw.sentAt : null,
-    paidAt: typeof raw.paidAt === "string" ? raw.paidAt : null,
-    paymentMethod: parsePaymentMethod(raw.paymentMethod),
-    paymentIntentId:
-      typeof raw.paymentIntentId === "string" ? raw.paymentIntentId : null,
-    activity:
-      activityRaw.length > 0
-        ? activityRaw.map(migrateActivity)
-        : [activityEntry("Created", createdAt)],
-    createdAt,
-    updatedAt:
-      typeof raw.updatedAt === "string" ? raw.updatedAt : new Date().toISOString(),
-  };
-}
-
-function parseState(raw: string | null): InvoicesState {
-  if (!raw) {
-    return { invoices: DEFAULT_INVOICES, updatedAt: null };
-  }
-  try {
-    const parsed = JSON.parse(raw) as Partial<InvoicesState> & {
-      invoices?: Record<string, unknown>[];
-    };
-    return {
-      invoices: parsed.invoices?.map(migrateInvoice) ?? DEFAULT_INVOICES,
-      updatedAt: parsed.updatedAt ?? null,
-    };
-  } catch {
-    return { invoices: DEFAULT_INVOICES, updatedAt: null };
-  }
-}
-
 let cachedInvoicesSnapshot: InvoicesState | null = null;
 let cachedInvoicesUpdatedAt: string | null = null;
 let cachedInvoicesRef: Invoice[] | null = null;
@@ -750,16 +663,6 @@ function syncCustomerUnpaid(invoices: Invoice[]) {
       });
     }
   }
-}
-
-function writeState(invoices: Invoice[]): InvoicesState {
-  for (const invoice of invoices) {
-    workspaceUpsertInvoice(invoice);
-  }
-  if (typeof window !== "undefined") {
-    syncCustomerUnpaid(invoices);
-  }
-  return getInvoicesSnapshot();
 }
 
 export function upsertInvoice(invoice: Invoice): InvoicesState {
@@ -1217,49 +1120,6 @@ export function invoiceAsSent(
     },
     label,
   );
-}
-
-function parsePaymentMethod(raw: unknown): PaymentMethod | null {
-  switch (raw) {
-    case "stripe":
-    case "venmo":
-    case "cashapp":
-    case "paypal":
-    case "zelle":
-    case "cash":
-    case "check":
-    case "manual":
-      return raw;
-    default:
-      return null;
-  }
-}
-
-export function markInvoicePaid(
-  invoice: Invoice,
-  options?: { method?: PaymentMethod | null; intentId?: string | null },
-): Invoice {
-  const now = new Date().toISOString();
-  const method = options?.method ?? invoice.paymentMethod ?? "manual";
-  const intentId =
-    options?.intentId ??
-    invoice.paymentIntentId ??
-    `mock_${method}_${Date.now().toString(36)}`;
-  const next = appendInvoiceActivity(
-    {
-      ...invoice,
-      status: "paid",
-      paidAt: now,
-      paymentMethod: method,
-      paymentIntentId: intentId,
-      updatedAt: now,
-    },
-    `Marked paid · ${method}`,
-  );
-  void import("@/lib/flow").then(({ flowEmitInvoiceStatus }) =>
-    flowEmitInvoiceStatus(next, "invoice.paid"),
-  );
-  return next;
 }
 
 export function markInvoiceVoid(invoice: Invoice): Invoice {

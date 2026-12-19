@@ -11,7 +11,6 @@ import {
   openAssessments,
   subscribeAssessments,
   type Assessment,
-  type AssessmentStatus,
 } from "@/lib/assessments";
 import {
   displayName,
@@ -226,8 +225,4 @@ export function AssessmentsList() {
       </section>
     </div>
   );
-}
-
-export function statusToneClass(status: AssessmentStatus): string {
-  return `status-${status}`;
 }

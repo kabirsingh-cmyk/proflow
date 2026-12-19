@@ -5,11 +5,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
   getWorkspaceState,
   subscribeWorkspace,
-  workspaceDeleteCrew,
-  workspaceDeleteMember,
   workspaceReplaceTeam,
-  workspaceUpsertCrew,
-  workspaceUpsertMember,
 } from "@/lib/workspace/store";
 
 /** Team roster, crews, and role stubs — ProBase-parity surface for 5–30 tech crews. */
@@ -152,7 +148,6 @@ export const TEAM_STORAGE_KEY = "proflow.team.v4";
 export const TEAM_STORAGE_KEY_LEGACY = "proflow.team.v3";
 export const TEAM_STORAGE_KEY_LEGACY_V1 = "proflow.team.v2";
 export const TEAM_STORAGE_KEY_LEGACY_V0 = "proflow.team.v1";
-export const TEAM_CHANGE_EVENT = "proflow-team-change";
 
 export const SKILL_SUGGESTIONS = [
   "HVAC",
@@ -1267,201 +1262,6 @@ export function emptyCrew(existing: Crew[] = []): Crew {
   };
 }
 
-function migrateHomeAddress(raw: unknown): MemberHomeAddress {
-  if (!raw || typeof raw !== "object") return emptyHomeAddress();
-  const address = raw as Record<string, unknown>;
-  return {
-    line1: typeof address.line1 === "string" ? address.line1 : "",
-    city: typeof address.city === "string" ? address.city : "",
-    state: typeof address.state === "string" ? address.state : "",
-    zip: typeof address.zip === "string" ? address.zip : "",
-  };
-}
-
-function migrateCredentials(raw: unknown): MemberCredential[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.map((item) => {
-    const cred = (item ?? {}) as Record<string, unknown>;
-    return {
-      id: typeof cred.id === "string" ? cred.id : id("cred"),
-      name: typeof cred.name === "string" ? cred.name : "",
-      number: typeof cred.number === "string" ? cred.number : "",
-      expires: typeof cred.expires === "string" ? cred.expires : "",
-      details: typeof cred.details === "string" ? cred.details : "",
-    };
-  });
-}
-
-function migrateActivity(raw: unknown): MemberActivity[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.map((item) => {
-    const act = (item ?? {}) as Record<string, unknown>;
-    const kind = (
-      typeof act.kind === "string" ? act.kind : "other"
-    ) as ActivityKind;
-    return {
-      id: typeof act.id === "string" ? act.id : id("act"),
-      at:
-        typeof act.at === "string" ? act.at : new Date().toISOString(),
-      kind,
-      summary: typeof act.summary === "string" ? act.summary : "",
-    };
-  });
-}
-
-function migrateWorkDays(raw: unknown, fallback: WorkDay[]): WorkDay[] {
-  if (!Array.isArray(raw)) return fallback;
-  const days = raw
-    .map((day) => Number(day))
-    .filter((day): day is WorkDay => day >= 0 && day <= 6);
-  return days.length ? days : fallback;
-}
-
-function migrateMember(raw: Record<string, unknown>): TeamMember {
-  const roleId = (
-    typeof raw.roleId === "string" && raw.roleId in ROLE_BY_ID
-      ? raw.roleId
-      : "crew_standard"
-  ) as BuiltInRoleId;
-  const status: MemberStatus =
-    raw.status === "pending" || raw.status === "deactivated"
-      ? raw.status
-      : "active";
-  const preferredContact: PreferredContact =
-    raw.preferredContact === "call" ||
-    raw.preferredContact === "text" ||
-    raw.preferredContact === "email"
-      ? raw.preferredContact
-      : "text";
-  const employmentType: EmploymentType =
-    raw.employmentType === "w2" ||
-    raw.employmentType === "1099" ||
-    raw.employmentType === "owner" ||
-    raw.employmentType === "other"
-      ? raw.employmentType
-      : "w2";
-  const employmentStatus: EmploymentStatus =
-    raw.employmentStatus === "full_time" ||
-    raw.employmentStatus === "part_time" ||
-    raw.employmentStatus === "seasonal" ||
-    raw.employmentStatus === "on_call"
-      ? raw.employmentStatus
-      : "full_time";
-  const preferredShift: PreferredShift =
-    raw.preferredShift === "morning" ||
-    raw.preferredShift === "day" ||
-    raw.preferredShift === "evening" ||
-    raw.preferredShift === "flexible"
-      ? raw.preferredShift
-      : "day";
-  const payType: PayType =
-    raw.payType === "hourly" ||
-    raw.payType === "salary" ||
-    raw.payType === "piece" ||
-    raw.payType === "none"
-      ? raw.payType
-      : "none";
-  return {
-    id: typeof raw.id === "string" ? raw.id : id("mem"),
-    fullName: typeof raw.fullName === "string" ? raw.fullName : "",
-    title: typeof raw.title === "string" ? raw.title : "",
-    email: typeof raw.email === "string" ? raw.email : "",
-    phone: typeof raw.phone === "string" ? raw.phone : "",
-    secondaryPhone:
-      typeof raw.secondaryPhone === "string" ? raw.secondaryPhone : "",
-    preferredContact,
-    photoDataUrl:
-      typeof raw.photoDataUrl === "string" ? raw.photoDataUrl : null,
-    homeAddress: migrateHomeAddress(raw.homeAddress),
-    smsOptIn: raw.smsOptIn == null ? true : Boolean(raw.smsOptIn),
-    employeeId: typeof raw.employeeId === "string" ? raw.employeeId : "",
-    employmentType,
-    employmentStatus,
-    hireDate: typeof raw.hireDate === "string" ? raw.hireDate : null,
-    skills: Array.isArray(raw.skills)
-      ? uniqueSkills(
-          raw.skills.filter((item): item is string => typeof item === "string"),
-        )
-      : [],
-    credentials: migrateCredentials(raw.credentials),
-    availabilityDays: migrateWorkDays(raw.availabilityDays, [1, 2, 3, 4, 5]),
-    preferredShift,
-    maxJobsPerDay:
-      typeof raw.maxJobsPerDay === "number" ? raw.maxJobsPerDay : null,
-    payType,
-    payRateCents:
-      typeof raw.payRateCents === "number" ? raw.payRateCents : null,
-    payNotes: typeof raw.payNotes === "string" ? raw.payNotes : "",
-    vehicleLabel: typeof raw.vehicleLabel === "string" ? raw.vehicleLabel : "",
-    equipmentNotes:
-      typeof raw.equipmentNotes === "string" ? raw.equipmentNotes : "",
-    emergencyName:
-      typeof raw.emergencyName === "string" ? raw.emergencyName : "",
-    emergencyPhone:
-      typeof raw.emergencyPhone === "string" ? raw.emergencyPhone : "",
-    emergencyRelation:
-      typeof raw.emergencyRelation === "string" ? raw.emergencyRelation : "",
-    activity: migrateActivity(raw.activity),
-    roleId,
-    status,
-    crewIds: Array.isArray(raw.crewIds)
-      ? raw.crewIds.filter((item): item is string => typeof item === "string")
-      : [],
-    authUserId:
-      typeof raw.authUserId === "string" ? raw.authUserId : null,
-    invitedAt: typeof raw.invitedAt === "string" ? raw.invitedAt : null,
-    joinedAt: typeof raw.joinedAt === "string" ? raw.joinedAt : null,
-    notes: typeof raw.notes === "string" ? raw.notes : "",
-    createdAt:
-      typeof raw.createdAt === "string" ? raw.createdAt : new Date().toISOString(),
-    updatedAt:
-      typeof raw.updatedAt === "string" ? raw.updatedAt : new Date().toISOString(),
-  };
-}
-
-function migrateCrew(raw: Record<string, unknown>): Crew {
-  const workDaysRaw = Array.isArray(raw.workDays) ? raw.workDays : [1, 2, 3, 4, 5];
-  const workDays = workDaysRaw
-    .map((day) => Number(day))
-    .filter((day): day is WorkDay => day >= 0 && day <= 6) as WorkDay[];
-  return {
-    id: typeof raw.id === "string" ? raw.id : id("crew"),
-    name: typeof raw.name === "string" ? raw.name : "Untitled crew",
-    color: typeof raw.color === "string" ? raw.color : CREW_COLORS[0],
-    startLocation: typeof raw.startLocation === "string" ? raw.startLocation : "",
-    endLocation: typeof raw.endLocation === "string" ? raw.endLocation : "",
-    workStart: typeof raw.workStart === "string" ? raw.workStart : "08:00",
-    workEnd: typeof raw.workEnd === "string" ? raw.workEnd : "17:00",
-    workDays: workDays.length ? workDays : [1, 2, 3, 4, 5],
-    memberIds: Array.isArray(raw.memberIds)
-      ? raw.memberIds.filter((item): item is string => typeof item === "string")
-      : [],
-    createdAt:
-      typeof raw.createdAt === "string" ? raw.createdAt : new Date().toISOString(),
-    updatedAt:
-      typeof raw.updatedAt === "string" ? raw.updatedAt : new Date().toISOString(),
-  };
-}
-
-function parseState(raw: string | null): TeamState {
-  if (!raw) {
-    return { members: DEFAULT_MEMBERS, crews: DEFAULT_CREWS, updatedAt: null };
-  }
-  try {
-    const parsed = JSON.parse(raw) as Partial<TeamState> & {
-      members?: Record<string, unknown>[];
-      crews?: Record<string, unknown>[];
-    };
-    return {
-      members: parsed.members?.map(migrateMember) ?? DEFAULT_MEMBERS,
-      crews: parsed.crews?.map(migrateCrew) ?? DEFAULT_CREWS,
-      updatedAt: parsed.updatedAt ?? null,
-    };
-  } catch {
-    return { members: DEFAULT_MEMBERS, crews: DEFAULT_CREWS, updatedAt: null };
-  }
-}
-
 const SERVER_SNAPSHOT: TeamState = {
   members: DEFAULT_MEMBERS,
   crews: DEFAULT_CREWS,
@@ -2073,13 +1873,6 @@ export async function refreshInvite(
     expiresAt: created.expiresAt,
     error: created.error,
   };
-}
-
-/** Alias for refreshInvite — no longer duplicates roster rows. */
-export async function resendInvite(
-  memberId: string,
-): Promise<InviteMemberResult> {
-  return refreshInvite(memberId);
 }
 
 export type RevokeInviteResult = {

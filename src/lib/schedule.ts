@@ -2,12 +2,10 @@
 
 import {
   DEFAULT_CHECKLIST_TEMPLATES,
-  migrateAttachedChecklists,
   snapshotAttachment,
   type JobChecklistAttachment,
 } from "@/lib/checklists";
 import type { CustomFieldValues } from "@/lib/custom-fields";
-import { migrateCustomFieldValues } from "@/lib/custom-fields";
 import {
   displayName,
   getCustomersSnapshot,
@@ -16,13 +14,10 @@ import {
   type Site,
 } from "@/lib/customers";
 import {
-  migrateJobPriceBookLines,
-  normalizeBillingType,
   type JobBillingType,
   type JobPriceBookLine,
 } from "@/lib/price-book";
 import {
-  getTeamSnapshot,
   type Crew,
   type TeamMember,
 } from "@/lib/team";
@@ -45,13 +40,6 @@ import {
 } from "@/lib/week-grid-dnd";
 
 export type { JobChecklistAttachment };
-export {
-  canRescheduleVisit,
-  canWeekDragJob,
-  halfHourSlotFromHourAndRatio,
-  minutesToHhmm,
-  normalizeHhmm,
-} from "@/lib/week-grid-dnd";
 
 export type JobStatus =
   | "scheduled"
@@ -277,7 +265,6 @@ export const SCHEDULE_STORAGE_KEY = "proflow.schedule.v4";
 export const SCHEDULE_STORAGE_KEY_LEGACY = "proflow.schedule.v3";
 export const SCHEDULE_STORAGE_KEY_LEGACY_V1 = "proflow.schedule.v2";
 export const SCHEDULE_STORAGE_KEY_LEGACY_V0 = "proflow.schedule.v1";
-export const SCHEDULE_CHANGE_EVENT = "proflow-schedule-change";
 export const SCHEDULE_TZ = "America/Los_Angeles";
 
 /** Day-of Dispatch board densify (Dec 4) — upserted into already-seeded orgs. */
@@ -1969,319 +1956,6 @@ export function dayOfBoardSeedJobs(): Job[] {
   return DEFAULT_JOBS.filter((job) => idSet.has(job.id));
 }
 
-function migrateChecklist(raw: unknown): VisitChecklistItem[] {
-  if (!Array.isArray(raw) || !raw.length) return defaultVisitChecklist();
-  const items = raw
-    .map((item, index) => {
-      if (!item || typeof item !== "object") return null;
-      const row = item as Record<string, unknown>;
-      const label = typeof row.label === "string" ? row.label.trim() : "";
-      if (!label) return null;
-      return {
-        id:
-          typeof row.id === "string"
-            ? row.id
-            : `check-migrated-${index}`,
-        label,
-        done: Boolean(row.done),
-      } satisfies VisitChecklistItem;
-    })
-    .filter((item): item is VisitChecklistItem => Boolean(item));
-  return items.length ? items : defaultVisitChecklist();
-}
-
-function migrateCharges(raw: unknown): VisitCharge[] {
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .map((item, index) => {
-      if (!item || typeof item !== "object") return null;
-      const row = item as Record<string, unknown>;
-      const label = typeof row.label === "string" ? row.label.trim() : "";
-      if (!label) return null;
-      const amountCents =
-        typeof row.amountCents === "number" ? Math.round(row.amountCents) : 0;
-      const priceBookItemId =
-        typeof row.priceBookItemId === "string" && row.priceBookItemId.trim()
-          ? row.priceBookItemId.trim()
-          : null;
-      return {
-        id: typeof row.id === "string" ? row.id : `charge-${index}`,
-        label,
-        amountCents,
-        kind: row.kind === "discount" ? "discount" : "charge",
-        priceBookItemId,
-      } satisfies VisitCharge;
-    })
-    .filter((item): item is VisitCharge => Boolean(item));
-}
-
-function migratePhotos(raw: unknown): VisitPhotoStub[] {
-  if (!Array.isArray(raw)) return [];
-  const photos: VisitPhotoStub[] = [];
-  raw.forEach((item, index) => {
-    if (!item || typeof item !== "object") return;
-    const row = item as Record<string, unknown>;
-    const label = typeof row.label === "string" ? row.label.trim() : "";
-    if (!label) return;
-    const photo: VisitPhotoStub = {
-      id: typeof row.id === "string" ? row.id : `photo-${index}`,
-      label,
-      createdAt:
-        typeof row.createdAt === "string"
-          ? row.createdAt
-          : new Date().toISOString(),
-    };
-    if (typeof row.path === "string") photo.path = row.path;
-    if (typeof row.url === "string") photo.url = row.url;
-    photos.push(photo);
-  });
-  return photos;
-}
-
-function migrateJob(raw: Record<string, unknown>): Job | null {
-  if (typeof raw.id !== "string") return null;
-  const status = (
-    [
-      "scheduled",
-      "en_route",
-      "in_progress",
-      "paused",
-      "done",
-      "cancelled",
-      "rescheduled",
-    ] as const
-  ).includes(raw.status as JobStatus)
-    ? (raw.status as JobStatus)
-    : "scheduled";
-  const priority = (["normal", "high", "urgent"] as const).includes(
-    raw.priority as JobPriority,
-  )
-    ? (raw.priority as JobPriority)
-    : "normal";
-  const recurrence = (
-    ["one_off", "weekly", "biweekly", "monthly", "on_demand"] as const
-  ).includes(raw.recurrence as RecurrenceKind)
-    ? (raw.recurrence as RecurrenceKind)
-    : "one_off";
-  const visitBillingMode: VisitBillingMode =
-    raw.visitBillingMode === "manual" ? "manual" : "per_visit";
-  const kind: JobKind =
-    raw.kind === "stop"
-      ? "stop"
-      : raw.kind === "assessment"
-        ? "assessment"
-        : "job";
-  const siteId = typeof raw.siteId === "string" ? raw.siteId : null;
-  const coords = siteId ? SITE_COORDS[siteId] : undefined;
-  const lat =
-    typeof raw.lat === "number"
-      ? raw.lat
-      : coords
-        ? coords.lat
-        : null;
-  const lng =
-    typeof raw.lng === "number"
-      ? raw.lng
-      : coords
-        ? coords.lng
-        : null;
-
-  const migrated: Job = {
-    id: raw.id,
-    kind,
-    title: typeof raw.title === "string" ? raw.title : "Untitled job",
-    service: typeof raw.service === "string" ? raw.service : "",
-    customerId: typeof raw.customerId === "string" ? raw.customerId : null,
-    siteId,
-    address: typeof raw.address === "string" ? raw.address : "",
-    crewId: typeof raw.crewId === "string" ? raw.crewId : null,
-    assigneeId: typeof raw.assigneeId === "string" ? raw.assigneeId : null,
-    date:
-      typeof raw.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.date)
-        ? raw.date
-        : todayIsoDate(),
-    startTime:
-      typeof raw.startTime === "string" && /^\d{2}:\d{2}$/.test(raw.startTime)
-        ? raw.startTime
-        : "09:00",
-    durationMinutes:
-      typeof raw.durationMinutes === "number" && raw.durationMinutes > 0
-        ? Math.round(raw.durationMinutes)
-        : 60,
-    status,
-    priority,
-    recurrence,
-    seriesId: typeof raw.seriesId === "string" ? raw.seriesId : null,
-    recurrenceEndDate:
-      typeof raw.recurrenceEndDate === "string" &&
-      /^\d{4}-\d{2}-\d{2}$/.test(raw.recurrenceEndDate)
-        ? raw.recurrenceEndDate
-        : null,
-    visitBillingMode,
-    sortOrder:
-      typeof raw.sortOrder === "number" ? raw.sortOrder : 100,
-    driveMinutes:
-      typeof raw.driveMinutes === "number" ? raw.driveMinutes : null,
-    liveEtaMinutes:
-      typeof raw.liveEtaMinutes === "number" ? raw.liveEtaMinutes : null,
-    liveEtaUpdatedAt:
-      typeof raw.liveEtaUpdatedAt === "string" ? raw.liveEtaUpdatedAt : null,
-    liveEtaStatus:
-      raw.liveEtaStatus === "ok" || raw.liveEtaStatus === "unavailable"
-        ? raw.liveEtaStatus
-        : null,
-    lat,
-    lng,
-    priceCents:
-      typeof raw.priceCents === "number" ? raw.priceCents : null,
-    billingType: normalizeBillingType(raw.billingType),
-    priceBookLines: migrateJobPriceBookLines(raw.priceBookLines),
-    onDemand: Boolean(raw.onDemand) || recurrence === "on_demand",
-    rescheduledFrom:
-      typeof raw.rescheduledFrom === "string" ? raw.rescheduledFrom : null,
-    notes: typeof raw.notes === "string" ? raw.notes : "",
-    internalNotes: typeof raw.internalNotes === "string" ? raw.internalNotes : "",
-    accessNotes: typeof raw.accessNotes === "string" ? raw.accessNotes : "",
-    startedAt: typeof raw.startedAt === "string" ? raw.startedAt : null,
-    pausedAt: typeof raw.pausedAt === "string" ? raw.pausedAt : null,
-    onSiteAccumulatedMs:
-      typeof raw.onSiteAccumulatedMs === "number" && raw.onSiteAccumulatedMs > 0
-        ? Math.round(raw.onSiteAccumulatedMs)
-        : 0,
-    visitNotes: typeof raw.visitNotes === "string" ? raw.visitNotes : "",
-    customerReportNotes:
-      typeof raw.customerReportNotes === "string"
-        ? raw.customerReportNotes
-        : "",
-    checklistItems: migrateChecklist(raw.checklistItems),
-    attachedChecklists: migrateAttachedChecklists(raw.attachedChecklists),
-    customFieldValues: migrateCustomFieldValues(raw.customFieldValues),
-    charges: migrateCharges(raw.charges),
-    beforePhotos: migratePhotos(raw.beforePhotos),
-    afterPhotos: migratePhotos(raw.afterPhotos),
-    invoiceId: typeof raw.invoiceId === "string" ? raw.invoiceId : null,
-    overageInvoicePending: raw.overageInvoicePending === true,
-    completedAt: typeof raw.completedAt === "string" ? raw.completedAt : null,
-    workOrderPhase: migrateWorkOrderPhase(raw.workOrderPhase),
-    currentVisitIndex:
-      typeof raw.currentVisitIndex === "number" && raw.currentVisitIndex >= 1
-        ? Math.min(MAX_JOB_VISITS, Math.round(raw.currentVisitIndex))
-        : 1,
-    visits: migrateVisits(raw.visits),
-    partsRequestId:
-      typeof raw.partsRequestId === "string" ? raw.partsRequestId : null,
-    partsQuoteId:
-      typeof raw.partsQuoteId === "string" ? raw.partsQuoteId : null,
-    diagnoseNotes:
-      typeof raw.diagnoseNotes === "string" ? raw.diagnoseNotes : "",
-    activity: Array.isArray(raw.activity)
-      ? (raw.activity as Job["activity"])
-      : [],
-    createdAt: typeof raw.createdAt === "string" ? raw.createdAt : seedAt,
-    updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : seedAt,
-  };
-  return ensureJobVisits(migrated);
-}
-
-function migrateWorkOrderPhase(raw: unknown): WorkOrderPhase {
-  if (
-    raw === "parts_running" ||
-    raw === "parts_ready" ||
-    raw === "return_scheduled" ||
-    raw === "completed" ||
-    raw === "cancelled" ||
-    raw === "open"
-  ) {
-    return raw;
-  }
-  return "open";
-}
-
-function migrateVisits(raw: unknown): JobVisit[] {
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .map((item, index) => {
-      if (!item || typeof item !== "object") return null;
-      const row = item as Record<string, unknown>;
-      const status = (
-        [
-          "scheduled",
-          "en_route",
-          "in_progress",
-          "paused",
-          "done",
-          "cancelled",
-          "rescheduled",
-        ] as const
-      ).includes(row.status as JobStatus)
-        ? (row.status as JobStatus)
-        : "scheduled";
-      const kind: JobVisitKind =
-        row.kind === "repair" || row.kind === "follow_up"
-          ? row.kind
-          : "diagnose";
-      const outcome: JobVisitOutcome =
-        row.outcome === "parts_needed" ||
-        row.outcome === "repaired" ||
-        row.outcome === "cancelled"
-          ? row.outcome
-          : null;
-      return {
-        index:
-          typeof row.index === "number" && row.index >= 1
-            ? Math.min(MAX_JOB_VISITS, Math.round(row.index))
-            : index + 1,
-        kind,
-        status,
-        date:
-          typeof row.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.date)
-            ? row.date
-            : todayIsoDate(),
-        startTime:
-          typeof row.startTime === "string" && /^\d{2}:\d{2}$/.test(row.startTime)
-            ? row.startTime
-            : "09:00",
-        durationMinutes:
-          typeof row.durationMinutes === "number" && row.durationMinutes > 0
-            ? Math.round(row.durationMinutes)
-            : 60,
-        completedAt:
-          typeof row.completedAt === "string" ? row.completedAt : null,
-        outcome,
-        notes: typeof row.notes === "string" ? row.notes : "",
-        invoiceId: typeof row.invoiceId === "string" ? row.invoiceId : null,
-      } satisfies JobVisit;
-    })
-    .filter((visit): visit is JobVisit => Boolean(visit));
-}
-
-function parseState(raw: string | null): ScheduleState {
-  if (!raw) {
-    return { jobs: DEFAULT_JOBS, updatedAt: null };
-  }
-  try {
-    const parsed = JSON.parse(raw) as {
-      jobs?: unknown[];
-      updatedAt?: string | null;
-    };
-    const jobs = Array.isArray(parsed.jobs)
-      ? parsed.jobs
-          .map((item) =>
-            item && typeof item === "object"
-              ? migrateJob(item as Record<string, unknown>)
-              : null,
-          )
-          .filter((job): job is Job => Boolean(job))
-      : DEFAULT_JOBS;
-    return {
-      jobs: jobs.length ? jobs : DEFAULT_JOBS,
-      updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : null,
-    };
-  } catch {
-    return { jobs: DEFAULT_JOBS, updatedAt: null };
-  }
-}
-
 let cachedScheduleSnapshot: ScheduleState | null = null;
 let cachedScheduleUpdatedAt: string | null = null;
 let cachedJobsRef: Job[] | null = null;
@@ -2600,27 +2274,6 @@ export function updateJobLiveEta(
   return writeStorage({ ...state, jobs });
 }
 
-export function clearJobLiveEta(jobId: string): ScheduleState {
-  const state = readStorage();
-  const nowIso = new Date().toISOString();
-  const jobs = state.jobs.map((job) => {
-    if (job.id !== jobId) return job;
-    if (
-      job.liveEtaMinutes == null &&
-      job.liveEtaUpdatedAt == null &&
-      job.liveEtaStatus == null
-    ) {
-      return job;
-    }
-    return {
-      ...job,
-      ...clearedLiveEtaFields(),
-      updatedAt: nowIso,
-    };
-  });
-  return writeStorage({ ...state, jobs });
-}
-
 /** Live ON SITE milliseconds (accumulated + current Working segment). */
 export function onSiteElapsedMs(job: Job, nowMs = Date.now()): number {
   let total = Math.max(0, job.onSiteAccumulatedMs || 0);
@@ -2914,13 +2567,6 @@ export function reorderJobsOnDay(
   return writeStorage({ ...state, jobs });
 }
 
-/** Same calendar day + same crew/solo/unassigned lane. */
-export function sameRouteLane(a: Job, b: Job): boolean {
-  if (a.date !== b.date) return false;
-  if (a.crewId || b.crewId) return a.crewId === b.crewId;
-  return (a.assigneeId || null) === (b.assigneeId || null);
-}
-
 export function jobsOnRouteLane(
   jobs: Job[],
   seed: Pick<Job, "date" | "crewId" | "assigneeId">,
@@ -2936,10 +2582,6 @@ export function jobsOnRouteLane(
       return !item.crewId && !item.assigneeId;
     })
     .sort(compareJobs);
-}
-
-export function moveJobInDay(jobId: string, direction: -1 | 1): ScheduleState {
-  return moveJobInLane(jobId, direction);
 }
 
 /** Reorder within the job's crew/solo/unassigned lane only. */
@@ -3758,29 +3400,6 @@ export function jobsByCrew(
     }
   }
   return columns;
-}
-
-export function resolveJobLinks(
-  job: Job,
-  customers = getCustomersSnapshot().customers,
-  team = getTeamSnapshot(),
-): {
-  customer: Customer | undefined;
-  site: Site | undefined;
-  crew: Crew | undefined;
-  assignee: TeamMember | undefined;
-} {
-  const customer = job.customerId
-    ? customers.find((c) => c.id === job.customerId)
-    : undefined;
-  const site = customer?.sites.find((s) => s.id === job.siteId);
-  const crew = job.crewId
-    ? team.crews.find((c) => c.id === job.crewId)
-    : undefined;
-  const assignee = job.assigneeId
-    ? team.members.find((m) => m.id === job.assigneeId)
-    : undefined;
-  return { customer, site, crew, assignee };
 }
 
 export function nextSortOrderForDate(date: string, jobs?: Job[]): number {

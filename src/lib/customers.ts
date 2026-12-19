@@ -1,9 +1,5 @@
 import type { CustomFieldValues } from "@/lib/custom-fields";
-import { migrateCustomFieldValues } from "@/lib/custom-fields";
-import {
-  migrateServiceAgreements,
-  type ServiceAgreement,
-} from "@/lib/service-agreements-core";
+import type { ServiceAgreement } from "@/lib/service-agreements-core";
 import { createEntityId } from "@/lib/ids";
 import {
   getWorkspaceState,
@@ -109,7 +105,6 @@ export type Customer = {
 };
 
 export const CUSTOMERS_STORAGE_KEY = "proflow.customers.v2";
-export const CUSTOMERS_CHANGE_EVENT = "proflow-customers-change";
 
 export type CustomersState = {
   customers: Customer[];
@@ -573,129 +568,6 @@ const SERVER_CUSTOMERS_SNAPSHOT: CustomersState = {
   customers: DEFAULT_CUSTOMERS,
   updatedAt: null,
 };
-
-function migrateSite(
-  raw: Record<string, unknown>,
-  customerType: CustomerType,
-  index: number,
-): Site {
-  const name = typeof raw.name === "string" ? raw.name : "";
-  const lockedGate = Boolean(raw.lockedGate);
-  const dogOnSite = Boolean(raw.dogOnSite ?? raw.dogOnProperty);
-  const leftoverAccess = [
-    typeof raw.accessNotes === "string" ? raw.accessNotes : "",
-    lockedGate && typeof raw.gateNotes === "string" ? `Gate: ${raw.gateNotes}` : "",
-    dogOnSite && typeof raw.dogNotes === "string" ? `Dog: ${raw.dogNotes}` : "",
-    typeof raw.lawnSize === "string" && raw.lawnSize
-      ? `Lawn size: ${raw.lawnSize}`
-      : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
-  return {
-    id: typeof raw.id === "string" ? raw.id : id("site"),
-    name,
-    kind: inferSiteKind({ name, kind: raw.kind, customerType }),
-    line1: typeof raw.line1 === "string" ? raw.line1 : "",
-    line2: typeof raw.line2 === "string" ? raw.line2 : "",
-    city: typeof raw.city === "string" ? raw.city : "",
-    state: typeof raw.state === "string" ? raw.state : "",
-    zip: typeof raw.zip === "string" ? raw.zip : "",
-    country: typeof raw.country === "string" ? raw.country : "US",
-    isPrimary: Boolean(raw.isPrimary) || index === 0,
-    isBilling: Boolean(raw.isBilling) || index === 0,
-    lockedGate,
-    dogOnSite,
-    accessNotes: leftoverAccess,
-    note: typeof raw.note === "string" ? raw.note : "",
-    lat: typeof raw.lat === "number" && Number.isFinite(raw.lat) ? raw.lat : null,
-    lng: typeof raw.lng === "number" && Number.isFinite(raw.lng) ? raw.lng : null,
-    placeId:
-      typeof raw.placeId === "string"
-        ? raw.placeId
-        : typeof raw.place_id === "string"
-          ? raw.place_id
-          : null,
-  };
-}
-
-function migrateCustomer(raw: Record<string, unknown>): Customer {
-  const sitesRaw = (raw.sites ?? raw.properties ?? []) as Record<
-    string,
-    unknown
-  >[];
-  const notesRaw = (raw.notes ?? []) as Record<string, unknown>[];
-  const customerType: CustomerType =
-    raw.customerType === "commercial" ? "commercial" : "residential";
-
-  return {
-    id: typeof raw.id === "string" ? raw.id : id("cus"),
-    companyName: typeof raw.companyName === "string" ? raw.companyName : "",
-    customerType,
-    firstName: typeof raw.firstName === "string" ? raw.firstName : "",
-    lastName: typeof raw.lastName === "string" ? raw.lastName : "",
-    phone: typeof raw.phone === "string" ? raw.phone : "",
-    email: typeof raw.email === "string" ? raw.email : "",
-    contactPreference: (raw.contactPreference as ContactPreference) ?? null,
-    deliveryPreference:
-      raw.deliveryPreference === "email" ? "email" : "text",
-    tags: Array.isArray(raw.tags)
-      ? uniqueTags(raw.tags.filter((tag): tag is string => typeof tag === "string"))
-      : suggestedTagsFor(customerType),
-    archived: Boolean(raw.archived),
-    fromImport: Boolean(raw.fromImport),
-    hasJob: Boolean(raw.hasJob),
-    lastVisitAt: typeof raw.lastVisitAt === "string" ? raw.lastVisitAt : null,
-    nextVisitAt: typeof raw.nextVisitAt === "string" ? raw.nextVisitAt : null,
-    unpaidCents: typeof raw.unpaidCents === "number" ? raw.unpaidCents : 0,
-    authUserId: typeof raw.authUserId === "string" ? raw.authUserId : null,
-    customFieldValues: migrateCustomFieldValues(raw.customFieldValues),
-    sites: normalizeSiteRoles(
-      sitesRaw.map((site, index) => migrateSite(site, customerType, index)),
-    ),
-    agreements: migrateServiceAgreements(
-      raw.agreements,
-      typeof raw.id === "string" ? raw.id : "",
-    ),
-    notes: notesRaw.map((note) => ({
-      id: typeof note.id === "string" ? note.id : id("note"),
-      body: typeof note.body === "string" ? note.body : "",
-      createdAt:
-        typeof note.createdAt === "string"
-          ? note.createdAt
-          : new Date().toISOString(),
-      scope: note.scope === "site" || note.scope === "property" ? "site" : "customer",
-      siteId:
-        typeof note.siteId === "string"
-          ? note.siteId
-          : typeof note.propertyId === "string"
-            ? note.propertyId
-            : null,
-    })),
-    createdAt:
-      typeof raw.createdAt === "string" ? raw.createdAt : new Date().toISOString(),
-    updatedAt:
-      typeof raw.updatedAt === "string" ? raw.updatedAt : new Date().toISOString(),
-  };
-}
-
-function parseState(raw: string | null): CustomersState {
-  if (!raw) {
-    return { customers: DEFAULT_CUSTOMERS, updatedAt: null };
-  }
-  try {
-    const parsed = JSON.parse(raw) as Partial<CustomersState> & {
-      customers?: Record<string, unknown>[];
-    };
-    return {
-      customers: parsed.customers?.map(migrateCustomer) ?? DEFAULT_CUSTOMERS,
-      updatedAt: parsed.updatedAt ?? null,
-    };
-  } catch {
-    return { customers: DEFAULT_CUSTOMERS, updatedAt: null };
-  }
-}
 
 let cachedCustomersSnapshot: CustomersState | null = null;
 let cachedCustomersUpdatedAt: string | null = null;

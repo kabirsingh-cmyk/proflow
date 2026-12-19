@@ -432,15 +432,6 @@ export function requestPartsReady(
   return active.every((line) => partsCanCoverLine(inv, line, techMemberId));
 }
 
-/** @deprecated Prefer requestPartsReady — alias kept for call sites. */
-export function requestWarehouseReady(
-  inv: InventoryState,
-  lines: PartsRequestLine[],
-  techMemberId?: string | null,
-): boolean {
-  return requestPartsReady(inv, lines, techMemberId);
-}
-
 export type MutationResult =
   | { ok: true; state: PartsRequestsState; request: PartsRequest }
   | { ok: false; reason: string };

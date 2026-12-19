@@ -23,9 +23,6 @@ export function canRescheduleVisit(job: { status: string }): boolean {
   );
 }
 
-/** @deprecated Prefer canRescheduleVisit — same rule for week + month. */
-export const canWeekDragJob = canRescheduleVisit;
-
 export function minutesToHhmm(totalMinutes: number): string {
   const clamped = Math.max(0, Math.min(23 * 60 + 30, Math.floor(totalMinutes)));
   const h = Math.floor(clamped / 60);
