@@ -12,6 +12,12 @@ import {
 } from "react";
 import { useCan } from "@/components/auth/RoleGate";
 import { TagsEditor } from "@/components/customers/TagsEditor";
+import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
+import {
+  getServerWorkspaceState,
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 import {
   BUILT_IN_ROLES,
   emptyCredential,
@@ -73,6 +79,11 @@ function centsToDollars(cents: number | null): string {
 }
 
 export function MemberForm({ memberId }: { memberId: string }) {
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getServerWorkspaceState,
+  );
   const state = useSyncExternalStore(
     subscribeTeam,
     getTeamSnapshot,
@@ -82,6 +93,18 @@ export function MemberForm({ memberId }: { memberId: string }) {
     () => state.members.find((item) => item.id === memberId) ?? null,
     [state.members, memberId],
   );
+
+  // Mount the editor only after the real member is loaded. The editor copies
+  // `initial` into state once.
+  if (!workspace.ready) {
+    return (
+      <div className="profile-page settings-page">
+        <section className="panel settings-panel">
+          <WorkspaceBootStatus loadingLabel="Loading member…" />
+        </section>
+      </div>
+    );
+  }
 
   if (!existing) {
     return (

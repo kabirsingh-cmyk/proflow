@@ -22,6 +22,12 @@ import {
   type TeamMember,
   type WorkDay,
 } from "@/lib/team";
+import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
+import {
+  getServerWorkspaceState,
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 const DAY_OPTIONS: { value: WorkDay; label: string }[] = [
   { value: 0, label: "S" },
@@ -40,6 +46,11 @@ export function CrewForm({
   crewId?: string;
   mode: "create" | "edit";
 }) {
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getServerWorkspaceState,
+  );
   const state = useSyncExternalStore(
     subscribeTeam,
     getTeamSnapshot,
@@ -55,6 +66,16 @@ export function CrewForm({
     [mode],
   );
   const initial = mode === "edit" ? existing : createSeed;
+
+  if (!workspace.ready) {
+    return (
+      <div className="profile-page settings-page">
+        <section className="panel settings-panel">
+          <WorkspaceBootStatus loadingLabel="Loading crew…" />
+        </section>
+      </div>
+    );
+  }
 
   if (mode === "edit" && !existing) {
     return (

@@ -5,12 +5,18 @@ import {
   bumpCountItem,
   getInventorySnapshot,
   getServerInventorySnapshot,
+  isInventoryHydratedForOrg,
   postCount,
   subscribeInventory,
   updateCountLine,
   zeroCountLines,
 } from "@/lib/inventory";
 import { SkuScanField } from "@/components/inventory/SkuScanField";
+import {
+  getServerWorkspaceState,
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 type Props = {
   countId: string;
@@ -19,6 +25,11 @@ type Props = {
 };
 
 export function InventoryCountPanel({ countId, onClose, onPosted }: Props) {
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getServerWorkspaceState,
+  );
   const state = useSyncExternalStore(
     subscribeInventory,
     getInventorySnapshot,
@@ -48,6 +59,20 @@ export function InventoryCountPanel({ countId, onClose, onPosted }: Props) {
     if (!count) return 0;
     return count.lines.filter((l) => l.countedQty !== l.systemQty).length;
   }, [count]);
+
+  const catalogReady =
+    workspace.ready &&
+    (!workspace.orgId || isInventoryHydratedForOrg(workspace.orgId) || Boolean(count));
+
+  if (!catalogReady) {
+    return (
+      <div className="visit-modal-backdrop" role="presentation" onClick={onClose}>
+        <div className="visit-complete-modal panel" role="dialog">
+          <p>Loading count…</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!count) {
     return (

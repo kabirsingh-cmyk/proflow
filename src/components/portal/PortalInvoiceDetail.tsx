@@ -27,6 +27,11 @@ import {
 } from "@/lib/portal";
 import { getQuotesSnapshot } from "@/lib/quotes";
 import { getJob } from "@/lib/schedule";
+import {
+  getServerWorkspaceState,
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 export function PortalInvoiceDetail() {
   const params = useParams<{ id: string }>();
@@ -35,6 +40,11 @@ export function PortalInvoiceDetail() {
   const [payError, setPayError] = useState<string | null>(null);
   const [payPending, startPay] = useTransition();
 
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getServerWorkspaceState,
+  );
   const portal = useSyncExternalStore(
     subscribePortal,
     () => getPortalContext(searchParams.get("as")),
@@ -73,6 +83,14 @@ export function PortalInvoiceDetail() {
       cancelled = true;
     };
   }, [invoice]);
+
+  if (!workspace.ready) {
+    return (
+      <section className="portal-panel">
+        <p>Loading invoice…</p>
+      </section>
+    );
+  }
 
   if (!invoice || invoice.customerId !== portal.customer?.id) {
     return (

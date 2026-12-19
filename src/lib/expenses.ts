@@ -312,6 +312,8 @@ function writeLocal(next: ExpensesState, opts?: { skipRemote?: boolean }) {
 }
 
 export function getExpensesSnapshot(): ExpensesState {
+  if (typeof window === "undefined") return SERVER_SNAPSHOT;
+  if (!getWorkspaceState().ready) return SERVER_SNAPSHOT;
   return readLocal();
 }
 

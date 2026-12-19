@@ -13,8 +13,19 @@ import {
   subscribeTeam,
   workDaysLabel,
 } from "@/lib/team";
+import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
+import {
+  getServerWorkspaceState,
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 export function CrewDetail({ crewId }: { crewId: string }) {
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getServerWorkspaceState,
+  );
   const state = useSyncExternalStore(
     subscribeTeam,
     getTeamSnapshot,
@@ -24,6 +35,16 @@ export function CrewDetail({ crewId }: { crewId: string }) {
     () => state.crews.find((item) => item.id === crewId) ?? null,
     [state.crews, crewId],
   );
+
+  if (!workspace.ready) {
+    return (
+      <div className="profile-page settings-page">
+        <section className="panel settings-panel">
+          <WorkspaceBootStatus loadingLabel="Loading crew…" />
+        </section>
+      </div>
+    );
+  }
 
   if (!crew) {
     return (

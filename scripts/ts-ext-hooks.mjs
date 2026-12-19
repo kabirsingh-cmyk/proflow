@@ -1,8 +1,25 @@
-/** Let node --test resolve extensionless relative imports to .ts files. */
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const srcRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "src");
+
+/** Let node --test resolve extensionless relative imports and the `@/` alias. */
 export async function resolve(specifier, context, nextResolve) {
+  if (specifier.startsWith("@/")) {
+    const target = path.join(srcRoot, specifier.slice(2));
+    try {
+      return await nextResolve(pathToFileURL(`${target}.ts`).href, context);
+    } catch {
+      try {
+        return await nextResolve(pathToFileURL(`${target}.tsx`).href, context);
+      } catch {
+        return nextResolve(pathToFileURL(target).href, context);
+      }
+    }
+  }
   if (
     (specifier.startsWith("./") || specifier.startsWith("../")) &&
-    !/\.[cm]?[jt]s$/.test(specifier)
+    !/\.[cm]?[jt]sx?$/.test(specifier)
   ) {
     try {
       return await nextResolve(`${specifier}.ts`, context);

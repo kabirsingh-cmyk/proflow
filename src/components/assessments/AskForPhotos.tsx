@@ -18,6 +18,12 @@ import {
   siteLabel,
   subscribeCustomers,
 } from "@/lib/customers";
+import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
+import {
+  getServerWorkspaceState,
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 const SUGGESTIONS = [
   "Can you send a few pictures of the backyard and the gate?",
@@ -31,6 +37,11 @@ type Props = {
 };
 
 export function AskForPhotos({ assessmentId }: Props) {
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getServerWorkspaceState,
+  );
   const assessmentsState = useSyncExternalStore(
     subscribeAssessments,
     getAssessmentsSnapshot,
@@ -81,6 +92,16 @@ export function AskForPhotos({ assessmentId }: Props) {
   function flash(message: string) {
     setToast(message);
     window.setTimeout(() => setToast(null), 2200);
+  }
+
+  if (!workspace.ready) {
+    return (
+      <div className="profile-page settings-page">
+        <section className="panel settings-panel">
+          <WorkspaceBootStatus loadingLabel="Loading assessment…" />
+        </section>
+      </div>
+    );
   }
 
   if (!assessment) {

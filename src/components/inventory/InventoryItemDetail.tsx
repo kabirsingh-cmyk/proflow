@@ -9,6 +9,7 @@ import {
   formatMoney,
   getInventorySnapshot,
   getServerInventorySnapshot,
+  isInventoryHydratedForOrg,
   marginPercent,
   movementLabel,
   qtyAt,
@@ -26,6 +27,12 @@ import {
   sellFromPartsMarkup,
   subscribeSettings,
 } from "@/lib/settings";
+import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
+import {
+  getServerWorkspaceState,
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 type Props = { itemId: string };
 
@@ -42,6 +49,11 @@ function centsToInput(cents: number): string {
 }
 
 export function InventoryItemDetail({ itemId }: Props) {
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getServerWorkspaceState,
+  );
   const state = useSyncExternalStore(
     subscribeInventory,
     getInventorySnapshot,
@@ -148,6 +160,18 @@ export function InventoryItemDetail({ itemId }: Props) {
   function locName(id: string | null) {
     if (!id) return "—";
     return state.locations.find((l) => l.id === id)?.name ?? id;
+  }
+
+  const catalogReady =
+    workspace.ready &&
+    (!workspace.orgId || isInventoryHydratedForOrg(workspace.orgId) || Boolean(item));
+
+  if (!catalogReady) {
+    return (
+      <div className="profile-page">
+        <WorkspaceBootStatus loadingLabel="Loading part…" />
+      </div>
+    );
   }
 
   if (!item) {

@@ -212,11 +212,7 @@ function cloneDefault(): PartsRequestsState {
 }
 
 const DEFAULT_PARTS_REQUESTS = cloneDefault();
-const SERVER_SNAPSHOT: PartsRequestsState = {
-  requests: DEFAULT_PARTS_REQUESTS.requests.map((r) => ({ ...r })),
-  lines: DEFAULT_PARTS_REQUESTS.lines.map((l) => ({ ...l })),
-  updatedAt: DEFAULT_PARTS_REQUESTS.updatedAt,
-};
+const SERVER_SNAPSHOT: PartsRequestsState = emptyPartsRequests();
 
 let memoryState: PartsRequestsState = {
   requests: DEFAULT_PARTS_REQUESTS.requests.map((r) => ({ ...r })),
@@ -298,6 +294,7 @@ function writeLocal(state: PartsRequestsState): PartsRequestsState {
 
 export function getPartsRequestsSnapshot(): PartsRequestsState {
   if (typeof window === "undefined") return SERVER_SNAPSHOT;
+  if (!getWorkspaceState().ready) return SERVER_SNAPSHOT;
   return readLocal();
 }
 

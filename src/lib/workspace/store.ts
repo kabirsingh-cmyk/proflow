@@ -1536,6 +1536,19 @@ export async function ensureWorkspace(
   return state;
 }
 
+/**
+ * Test hook: replace in-memory workspace rows and mark the store ready.
+ * Does not boot Supabase or load demo seeds.
+ */
+export function setWorkspaceStateForTests(patch: Partial<WorkspaceState>) {
+  state = {
+    ...state,
+    ...patch,
+    updatedAt: patch.updatedAt ?? new Date().toISOString(),
+  };
+  emitWorkspaceChange();
+}
+
 export function resetWorkspace() {
   if (realtimeChannel) {
     void client().removeChannel(realtimeChannel);

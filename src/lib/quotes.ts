@@ -789,8 +789,9 @@ export const DEFAULT_QUOTES: Quote[] = [
   },
 ];
 
+/** Empty until the workspace is ready. Demo rows stay on DEFAULT_QUOTES for deliberate seed paths. */
 const SERVER_SNAPSHOT: QuotesState = {
-  quotes: DEFAULT_QUOTES,
+  quotes: [],
   updatedAt: null,
 };
 

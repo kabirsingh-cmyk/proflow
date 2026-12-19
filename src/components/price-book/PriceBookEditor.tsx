@@ -15,6 +15,7 @@ import {
   getPriceBookItem,
   getPriceBookSnapshot,
   getServerPriceBookSnapshot,
+  isPriceBookHydratedForOrg,
   ITEM_TYPE_LABELS,
   subscribePriceBook,
   upsertPriceBookItem,
@@ -22,6 +23,12 @@ import {
   type PriceBookItemType,
 } from "@/lib/price-book";
 import { moneyInputValue, parseMoneyInput } from "@/lib/invoices";
+import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
+import {
+  getServerWorkspaceState,
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 type Props = {
   itemId?: string;
@@ -31,6 +38,11 @@ const TYPES: PriceBookItemType[] = ["labor", "material", "other"];
 
 export function PriceBookEditor({ itemId }: Props) {
   const router = useRouter();
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getServerWorkspaceState,
+  );
   const state = useSyncExternalStore(
     subscribePriceBook,
     getPriceBookSnapshot,
@@ -49,9 +61,17 @@ export function PriceBookEditor({ itemId }: Props) {
   const isNew = !itemId || itemId === "new";
 
   const existing = useMemo(
-    () => (!isNew && hydrated ? getPriceBookItem(state, itemId) : undefined),
-    [isNew, hydrated, state, itemId],
+    () =>
+      !isNew && hydrated && workspace.ready
+        ? getPriceBookItem(state, itemId)
+        : undefined,
+    [isNew, hydrated, workspace.ready, state, itemId],
   );
+  const catalogReady =
+    workspace.ready &&
+    (!workspace.orgId ||
+      isPriceBookHydratedForOrg(workspace.orgId) ||
+      Boolean(existing));
 
   const inventoryOptions = useMemo(
     () =>
@@ -103,6 +123,14 @@ export function PriceBookEditor({ itemId }: Props) {
     if (isNew) {
       router.replace(`/price-book/${result.item.id}`);
     }
+  }
+
+  if (!isNew && !catalogReady) {
+    return (
+      <div className="profile-page settings-page">
+        <WorkspaceBootStatus loadingLabel="Loading item…" />
+      </div>
+    );
   }
 
   if (!isNew && hydrated && !existing) {

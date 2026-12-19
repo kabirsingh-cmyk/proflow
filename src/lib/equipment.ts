@@ -419,6 +419,8 @@ function writeLocal(next: EquipmentState, opts?: { skipRemote?: boolean }) {
 }
 
 export function getEquipmentSnapshot(): EquipmentState {
+  if (typeof window === "undefined") return SERVER_SNAPSHOT;
+  if (!getWorkspaceState().ready) return SERVER_SNAPSHOT;
   return readLocal();
 }
 

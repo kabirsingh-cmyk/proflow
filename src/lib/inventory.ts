@@ -597,7 +597,7 @@ export const DEFAULT_INVENTORY: InventoryState = {
   updatedAt: null,
 };
 
-const SERVER_SNAPSHOT: InventoryState = { ...DEFAULT_INVENTORY };
+const SERVER_SNAPSHOT: InventoryState = emptyInventory();
 
 let memoryState: InventoryState = { ...DEFAULT_INVENTORY };
 let cachedRaw: string | null = null;
@@ -771,6 +771,7 @@ function writeLocal(next: InventoryState) {
 
 export function getInventorySnapshot(): InventoryState {
   if (typeof window === "undefined") return SERVER_SNAPSHOT;
+  if (!getWorkspaceState().ready) return SERVER_SNAPSHOT;
   return readLocal();
 }
 

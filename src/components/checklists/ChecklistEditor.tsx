@@ -11,6 +11,7 @@ import {
   getChecklistsSnapshot,
   getServerChecklistsSnapshot,
   getTemplate,
+  isChecklistsHydratedForOrg,
   ITEM_TYPE_LABELS,
   subscribeChecklists,
   upsertTemplate,
@@ -18,6 +19,12 @@ import {
   type ChecklistTemplate,
   type ChecklistTemplateItem,
 } from "@/lib/checklists";
+import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
+import {
+  getServerWorkspaceState,
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 type Props = {
   templateId?: string;
@@ -27,6 +34,11 @@ const TYPES: ChecklistItemType[] = ["checkbox", "number", "short_text"];
 
 export function ChecklistEditor({ templateId }: Props) {
   const router = useRouter();
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getServerWorkspaceState,
+  );
   const state = useSyncExternalStore(
     subscribeChecklists,
     getChecklistsSnapshot,
@@ -39,6 +51,9 @@ export function ChecklistEditor({ templateId }: Props) {
   );
   const isNew = !templateId || templateId === "new";
   const existing = !isNew ? getTemplate(state, templateId) : undefined;
+  const catalogReady =
+    workspace.ready &&
+    (!workspace.orgId || isChecklistsHydratedForOrg(workspace.orgId) || Boolean(existing));
 
   const [draft, setDraft] = useState<ChecklistTemplate>(() =>
     isNew ? emptyTemplate() : emptyTemplate(),
@@ -56,7 +71,7 @@ export function ChecklistEditor({ templateId }: Props) {
       setLoaded(true);
       return;
     }
-    if (!hydrated) return;
+    if (!hydrated || !catalogReady || loaded) return;
     const found = getTemplate(state, templateId);
     if (found) {
       setDraft({
@@ -65,7 +80,7 @@ export function ChecklistEditor({ templateId }: Props) {
       });
       setLoaded(true);
     }
-  }, [isNew, templateId, hydrated, state.templates, state]);
+  }, [isNew, templateId, hydrated, catalogReady, loaded, state]);
 
   function flash(message: string) {
     setToast(message);
@@ -121,7 +136,17 @@ export function ChecklistEditor({ templateId }: Props) {
     router.push(`/checklists/${result.template.id}`);
   }
 
-  if (!isNew && hydrated && loaded && !existing) {
+  if (!isNew && (!catalogReady || (Boolean(existing) && !loaded))) {
+    return (
+      <div className="profile-page settings-page checklists-page">
+        <section className="panel settings-panel">
+          <WorkspaceBootStatus loadingLabel="Loading template…" />
+        </section>
+      </div>
+    );
+  }
+
+  if (!isNew && catalogReady && !existing) {
     return (
       <div className="profile-page settings-page checklists-page">
         <header className="page-hero">

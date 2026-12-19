@@ -27,6 +27,12 @@ import {
   formatDuration,
   formatTime,
 } from "@/lib/schedule";
+import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
+import {
+  getServerWorkspaceState,
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 type Props = {
   assessmentId: string;
@@ -35,6 +41,11 @@ type Props = {
 export function AssessmentDetail({ assessmentId }: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getServerWorkspaceState,
+  );
   const assessmentsState = useSyncExternalStore(
     subscribeAssessments,
     getAssessmentsSnapshot,
@@ -79,6 +90,16 @@ export function AssessmentDetail({ assessmentId }: Props) {
   function flash(message: string) {
     setToast(message);
     window.setTimeout(() => setToast(null), 2200);
+  }
+
+  if (!workspace.ready) {
+    return (
+      <div className="profile-page settings-page">
+        <section className="panel settings-panel">
+          <WorkspaceBootStatus loadingLabel="Loading assessment…" />
+        </section>
+      </div>
+    );
   }
 
   if (!assessment) {

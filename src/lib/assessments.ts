@@ -147,8 +147,9 @@ export const DEFAULT_ASSESSMENTS: Assessment[] = [
   }),
 ];
 
+/** Empty until the workspace is ready. Demo rows stay on DEFAULT_ASSESSMENTS for deliberate seed paths. */
 const SERVER_SNAPSHOT: AssessmentsState = {
-  assessments: DEFAULT_ASSESSMENTS,
+  assessments: [],
   updatedAt: null,
 };
 

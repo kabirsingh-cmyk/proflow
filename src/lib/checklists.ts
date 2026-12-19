@@ -348,7 +348,7 @@ function parseState(raw: string | null): ChecklistsState {
 let memoryState: ChecklistsState = cloneDefault();
 let cachedRaw: string | null = null;
 let cachedStorageKey: string | null = null;
-const SERVER_SNAPSHOT = cloneDefault();
+const SERVER_SNAPSHOT = emptyChecklists();
 let hydratedFromRemote = false;
 let hydratedOrgId: string | null = null;
 let hydratePromise: Promise<void> | null = null;
@@ -398,7 +398,13 @@ function writeLocal(next: ChecklistsState, opts?: { skipRemote?: boolean }) {
 
 export function getChecklistsSnapshot(): ChecklistsState {
   if (typeof window === "undefined") return SERVER_SNAPSHOT;
+  if (!getWorkspaceState().ready) return SERVER_SNAPSHOT;
   return readLocal();
+}
+
+/** True once this org's checklist templates have been read from Postgres. */
+export function isChecklistsHydratedForOrg(orgId: string): boolean {
+  return hydratedFromRemote && hydratedOrgId === orgId;
 }
 
 export function getServerChecklistsSnapshot(): ChecklistsState {

@@ -5,6 +5,12 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
 import { useCan } from "@/components/auth/RoleGate";
 import { InvitePokePanel } from "@/components/team/InvitePokePanel";
+import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
+import {
+  getServerWorkspaceState,
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 import {
   activityKindLabel,
   CONTACT_PREF_LABELS,
@@ -43,6 +49,11 @@ const PERM_PREVIEW: PermissionGroup[] = [
 
 export function MemberDetail({ memberId }: { memberId: string }) {
   const router = useRouter();
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getServerWorkspaceState,
+  );
   const state = useSyncExternalStore(
     subscribeTeam,
     getTeamSnapshot,
@@ -57,6 +68,16 @@ export function MemberDetail({ memberId }: { memberId: string }) {
   const canInvite = useCan("action.inviteMembers");
   const canManageTeam = useCan("action.manageTeam");
   const canSeePay = useCan("action.editPayRates");
+
+  if (!workspace.ready) {
+    return (
+      <div className="profile-page settings-page">
+        <section className="panel settings-panel">
+          <WorkspaceBootStatus loadingLabel="Loading member…" />
+        </section>
+      </div>
+    );
+  }
 
   if (!member) {
     return (

@@ -41,12 +41,22 @@ import {
   statusLabel,
   type QuoteTier,
 } from "@/lib/quotes";
+import {
+  getServerWorkspaceState,
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 export function PortalQuoteDetail() {
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
   const [toast, setToast] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getServerWorkspaceState,
+  );
   const portal = useSyncExternalStore(
     subscribePortal,
     () => getPortalContext(searchParams.get("as")),
@@ -67,6 +77,14 @@ export function PortalQuoteDetail() {
   if (selectedKey !== syncedKey) {
     setSyncedKey(selectedKey);
     setSelectedOptional(new Set());
+  }
+
+  if (!workspace.ready) {
+    return (
+      <section className="portal-panel">
+        <p>Loading quote…</p>
+      </section>
+    );
   }
 
   if (!quote || quote.customerId !== portal.customer?.id) {
