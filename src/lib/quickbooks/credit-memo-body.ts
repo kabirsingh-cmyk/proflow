@@ -75,3 +75,17 @@ export function buildQbCreditMemoBody(
       : {}),
   };
 }
+
+/**
+ * QuickBooks has no void operation for CreditMemo ("Operation void is not
+ * supported"). Removing one is a delete with its Id and SyncToken.
+ */
+export function qbCreditMemoDeleteRequest(
+  qbId: string,
+  syncToken: string | null | undefined,
+): { params: Record<string, string>; body: Row } {
+  return {
+    params: { operation: "delete" },
+    body: { Id: qbId, SyncToken: syncToken ?? undefined },
+  };
+}
