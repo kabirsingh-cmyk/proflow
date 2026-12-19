@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   canRescheduleVisit,
-  canWeekDragJob,
   halfHourSlotFromHourAndRatio,
   minutesToHhmm,
   normalizeHhmm,
@@ -37,6 +36,5 @@ describe("week-grid DnD helpers", () => {
     assert.equal(canRescheduleVisit({ status: "done" }), false);
     assert.equal(canRescheduleVisit({ status: "cancelled" }), false);
     assert.equal(canRescheduleVisit({ status: "rescheduled" }), false);
-    assert.equal(canWeekDragJob({ status: "paused" }), false);
   });
 });

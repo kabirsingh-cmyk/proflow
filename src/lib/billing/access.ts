@@ -75,17 +75,6 @@ export function billingAccessLevel(input: BillingAccessInput): BillingAccessLeve
   return "readonly";
 }
 
-export function subscriptionAllowsWrite(input: BillingAccessInput): boolean {
-  return billingAccessLevel(input) !== "readonly";
-}
-
-/** @deprecated Use subscriptionAllowsWrite. Kept for call sites that only have a status. */
-export function subscriptionAllowsAccess(
-  status: string | null | undefined,
-): boolean {
-  return subscriptionAllowsWrite({ status });
-}
-
 export function subscriptionShowsPastDueBanner(
   status: string | null | undefined,
 ): boolean {

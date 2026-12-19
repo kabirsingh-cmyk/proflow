@@ -1,7 +1,6 @@
 /** Quotes — denser than ProBase: line items, send channels, convert-to-job. */
 
 import type { CustomFieldValues } from "@/lib/custom-fields";
-import { migrateCustomFieldValues } from "@/lib/custom-fields";
 import {
   displayName,
   getCustomersSnapshot,
@@ -48,9 +47,6 @@ import {
 import {
   applyApprovalSelections as applyApprovalSelectionsCore,
   applyOfficeQuoteApproval as applyOfficeQuoteApprovalCore,
-  parseQuoteApprovalMethod,
-  parseQuoteApprovedVia,
-  quoteApprovalActivityLabel,
   quoteApprovalTotalCents as quoteApprovalTotalCentsCore,
   quoteCanOfficeApprove as quoteCanOfficeApproveCore,
   type OfficeQuoteApprovalInput,
@@ -60,9 +56,6 @@ import {
 } from "@/lib/quote-approval";
 
 export {
-  parseQuoteApprovalMethod,
-  parseQuoteApprovedVia,
-  quoteApprovalActivityLabel,
   type OfficeQuoteApprovalInput,
   type QuoteApprovalMethod,
   type QuoteApprovedVia,
@@ -193,7 +186,6 @@ export type QuotesState = {
 };
 
 export const QUOTES_STORAGE_KEY = "proflow.quotes.v1";
-export const QUOTES_CHANGE_EVENT = "proflow-quotes-change";
 
 export const QUOTE_STATUS_LABELS: Record<QuoteStatus, string> = {
   draft: "Draft",
@@ -802,121 +794,6 @@ const SERVER_SNAPSHOT: QuotesState = {
   updatedAt: null,
 };
 
-function migrateService(raw: Record<string, unknown>): QuoteService {
-  const itemType =
-    raw.itemType === "material" || raw.itemType === "other"
-      ? raw.itemType
-      : "labor";
-  return {
-    id: typeof raw.id === "string" ? raw.id : createServiceId(),
-    name: typeof raw.name === "string" ? raw.name : "",
-    description: typeof raw.description === "string" ? raw.description : "",
-    quantity: typeof raw.quantity === "number" ? raw.quantity : 1,
-    unitCents: typeof raw.unitCents === "number" ? raw.unitCents : 0,
-    scheduleNote:
-      typeof raw.scheduleNote === "string" ? raw.scheduleNote : "",
-    priceBookItemId:
-      typeof raw.priceBookItemId === "string" ? raw.priceBookItemId : null,
-    itemType,
-    optional: raw.optional === true,
-    tier: parseQuoteTier(raw.tier),
-  };
-}
-
-function migrateActivity(raw: Record<string, unknown>): QuoteActivity {
-  return {
-    id: typeof raw.id === "string" ? raw.id : createActivityId(),
-    at: typeof raw.at === "string" ? raw.at : new Date().toISOString(),
-    label: typeof raw.label === "string" ? raw.label : "Updated",
-  };
-}
-
-function migrateQuote(raw: Record<string, unknown>): Quote {
-  const statusRaw = raw.status;
-  const status: QuoteStatus =
-    statusRaw === "draft" ||
-    statusRaw === "sent" ||
-    statusRaw === "accepted" ||
-    statusRaw === "declined" ||
-    statusRaw === "expired" ||
-    statusRaw === "void"
-      ? statusRaw
-      : "draft";
-
-  const servicesRaw = (raw.services ?? []) as Record<string, unknown>[];
-  const activityRaw = (raw.activity ?? []) as Record<string, unknown>[];
-
-  return {
-    id: typeof raw.id === "string" ? raw.id : createQuoteId(),
-    number: typeof raw.number === "number" ? raw.number : 1,
-    customerId: typeof raw.customerId === "string" ? raw.customerId : "",
-    siteId: typeof raw.siteId === "string" ? raw.siteId : "",
-    status,
-    title: typeof raw.title === "string" ? raw.title : "New quote",
-    services: servicesRaw.map(migrateService),
-    customerMessage:
-      typeof raw.customerMessage === "string" ? raw.customerMessage : "",
-    privateNotes:
-      typeof raw.privateNotes === "string" ? raw.privateNotes : "",
-    terms: typeof raw.terms === "string" ? raw.terms : seedTerms,
-    validUntil: typeof raw.validUntil === "string" ? raw.validUntil : null,
-    depositCents: typeof raw.depositCents === "number" ? raw.depositCents : 0,
-    taxRateBps: typeof raw.taxRateBps === "number" ? raw.taxRateBps : 875,
-    sentVia:
-      raw.sentVia === "sms" || raw.sentVia === "email" ? raw.sentVia : null,
-    kind: parseQuoteKind(raw.kind),
-    jobId: typeof raw.jobId === "string" ? raw.jobId : null,
-    parentQuoteId:
-      typeof raw.parentQuoteId === "string" ? raw.parentQuoteId : null,
-    changeOrderNumber:
-      typeof raw.changeOrderNumber === "number" ? raw.changeOrderNumber : null,
-    convertedJobId:
-      typeof raw.convertedJobId === "string" ? raw.convertedJobId : null,
-    sentAt: typeof raw.sentAt === "string" ? raw.sentAt : null,
-    acceptedAt: typeof raw.acceptedAt === "string" ? raw.acceptedAt : null,
-    declinedAt: typeof raw.declinedAt === "string" ? raw.declinedAt : null,
-    approvedVia: parseQuoteApprovedVia(raw.approvedVia),
-    approvedByUserId:
-      typeof raw.approvedByUserId === "string" ? raw.approvedByUserId : null,
-    approvedMethod: parseQuoteApprovalMethod(raw.approvedMethod),
-    approvedByName:
-      typeof raw.approvedByName === "string" ? raw.approvedByName : null,
-    approvalNote: typeof raw.approvalNote === "string" ? raw.approvalNote : null,
-    recordedByName:
-      typeof raw.recordedByName === "string" ? raw.recordedByName : null,
-    activity:
-      activityRaw.length > 0
-        ? activityRaw.map(migrateActivity)
-        : [activity("Created")],
-    customFieldValues: migrateCustomFieldValues(raw.customFieldValues),
-    createdAt:
-      typeof raw.createdAt === "string"
-        ? raw.createdAt
-        : new Date().toISOString(),
-    updatedAt:
-      typeof raw.updatedAt === "string"
-        ? raw.updatedAt
-        : new Date().toISOString(),
-  };
-}
-
-function parseState(raw: string | null): QuotesState {
-  if (!raw) {
-    return { quotes: DEFAULT_QUOTES, updatedAt: null };
-  }
-  try {
-    const parsed = JSON.parse(raw) as Partial<QuotesState> & {
-      quotes?: Record<string, unknown>[];
-    };
-    return {
-      quotes: parsed.quotes?.map(migrateQuote) ?? DEFAULT_QUOTES,
-      updatedAt: parsed.updatedAt ?? null,
-    };
-  } catch {
-    return { quotes: DEFAULT_QUOTES, updatedAt: null };
-  }
-}
-
 let cachedQuotesSnapshot: QuotesState | null = null;
 let cachedQuotesUpdatedAt: string | null = null;
 let cachedQuotesRef: Quote[] | null = null;
@@ -948,13 +825,6 @@ export function getServerQuotesSnapshot(): QuotesState {
 
 export function subscribeQuotes(onStoreChange: () => void): () => void {
   return subscribeWorkspace(onStoreChange);
-}
-
-function writeState(quotes: Quote[]): QuotesState {
-  for (const quote of quotes) {
-    workspaceUpsertQuote(quote);
-  }
-  return getQuotesSnapshot();
 }
 
 export function upsertQuote(quote: Quote): QuotesState {

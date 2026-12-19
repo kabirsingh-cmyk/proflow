@@ -24,7 +24,6 @@ import {
   invoiceTotalCents,
   lineSubtotalCents,
   moneyInputValue,
-  parseMoneyInput,
   parseTaxPercentInput,
   taxPercentInputValue,
   termsLabel,

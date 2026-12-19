@@ -8,19 +8,13 @@ import type { Industry } from "@/lib/industries";
 import {
   DEFAULT_INVOICE_FOLLOWUPS,
   DEFAULT_QUOTE_FOLLOWUPS,
-  normalizeFollowUpAutomations,
-  normalizeVisitReminderDaysBefore,
   type FollowUpAutomation,
 } from "@/lib/automations";
 import {
   DEFAULT_PARTS_MARKUP_TIERS,
-  normalizePartsMarkupTiers,
   type PartsMarkupTier,
 } from "@/lib/parts-markup";
-import {
-  normalizeQuoteFeePackLines,
-  type QuoteFeePackLine,
-} from "@/lib/quote-fee-pack";
+import type { QuoteFeePackLine } from "@/lib/quote-fee-pack";
 
 export type { PartsMarkupTier } from "@/lib/parts-markup";
 export type { FollowUpAutomation } from "@/lib/automations";
@@ -189,7 +183,6 @@ export type WorkspaceSettings = {
 };
 
 export const SETTINGS_STORAGE_KEY = "proflow.settings.v1";
-export const SETTINGS_CHANGE_EVENT = "proflow-settings-change";
 
 export const TIMEZONE_OPTIONS = [
   "America/Los_Angeles",
@@ -343,39 +336,6 @@ export function blankWorkspaceSettings(
     updatedAt: new Date().toISOString(),
     ...partial,
   };
-}
-
-function parseSettings(raw: string | null): WorkspaceSettings {
-  if (!raw) return DEFAULT_SETTINGS;
-  try {
-    const parsed = JSON.parse(raw) as Partial<WorkspaceSettings>;
-    return {
-      ...DEFAULT_SETTINGS,
-      ...parsed,
-      industries: parsed.industries ?? DEFAULT_SETTINGS.industries,
-      licenses: parsed.licenses ?? DEFAULT_SETTINGS.licenses,
-      partsMarkupEnabled:
-        typeof parsed.partsMarkupEnabled === "boolean"
-          ? parsed.partsMarkupEnabled
-          : DEFAULT_SETTINGS.partsMarkupEnabled,
-      partsMarkupTiers: normalizePartsMarkupTiers(parsed.partsMarkupTiers),
-      targetMarginBps: parseTargetMarginBps(parsed.targetMarginBps),
-      quoteFeePackLines: normalizeQuoteFeePackLines(parsed.quoteFeePackLines),
-      quoteFollowupAutomations: normalizeFollowUpAutomations(
-        parsed.quoteFollowupAutomations,
-        "quote",
-      ),
-      invoiceFollowupAutomations: normalizeFollowUpAutomations(
-        parsed.invoiceFollowupAutomations,
-        "invoice",
-      ),
-      visitReminderDaysBefore: normalizeVisitReminderDaysBefore(
-        parsed.visitReminderDaysBefore,
-      ),
-    };
-  } catch {
-    return DEFAULT_SETTINGS;
-  }
 }
 
 /** A usable hourly rate in cents, or null. */

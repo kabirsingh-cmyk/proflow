@@ -479,19 +479,16 @@ function DispatchLaneColumn({
   const conflictPairs = uniqueConflictKeys.size;
 
   let title = "Unassigned";
-  let kicker = "Pool";
   let accent: string | undefined;
   let hours: string | null = null;
   let avatar: string | null = null;
 
   if (lane.kind === "crew") {
     title = lane.crew.name;
-    kicker = "Crew";
     accent = lane.crew.color;
     hours = `${lane.crew.workStart}–${lane.crew.workEnd}`;
   } else if (lane.kind === "solo") {
     title = memberDisplayName(lane.member);
-    kicker = "Solo tech";
     accent = "#7a4a00";
     hours = lane.member.title || "Individual";
     avatar = memberInitials(lane.member);

@@ -82,19 +82,6 @@ async function workspaceAccessRows(
   );
 }
 
-/**
- * Read access stays open when a workspace is canceled or the trial expired.
- * Missing table fails open so a deploy ahead of the migration does not lock shops.
- */
-export async function userHasBillingReadAccess(
-  supabase: SupabaseClient,
-  userId: string,
-): Promise<boolean> {
-  void supabase;
-  void userId;
-  return true;
-}
-
 /** Writes stay open for trialing, active, and past_due (grace) workspaces. */
 export async function userHasBillingWriteAccess(
   supabase: SupabaseClient,
@@ -103,12 +90,4 @@ export async function userHasBillingWriteAccess(
   const rows = await workspaceAccessRows(supabase, userId);
   if (rows === "open") return true;
   return rows.some((row) => levelFor(row) !== "readonly");
-}
-
-/** @deprecated Writes are the gated action. Reads stay available. */
-export async function userHasBillingAccess(
-  supabase: SupabaseClient,
-  userId: string,
-): Promise<boolean> {
-  return userHasBillingWriteAccess(supabase, userId);
 }

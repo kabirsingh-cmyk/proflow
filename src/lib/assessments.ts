@@ -67,7 +67,6 @@ export type AssessmentsState = {
 
 export const ASSESSMENTS_STORAGE_KEY = "proflow.assessments.v2";
 export const ASSESSMENTS_STORAGE_KEY_LEGACY = "proflow.assessments.v1";
-export const ASSESSMENTS_CHANGE_EVENT = "proflow-assessments-change";
 
 export const ASSESSMENT_STATUS_LABELS: Record<AssessmentStatus, string> = {
   draft: "Draft",
@@ -153,91 +152,6 @@ const SERVER_SNAPSHOT: AssessmentsState = {
   updatedAt: null,
 };
 
-function migrateAssessment(raw: Record<string, unknown>): Assessment | null {
-  if (typeof raw.id !== "string") return null;
-  const status = (
-    [
-      "draft",
-      "waiting_on_customer",
-      "visit_scheduled",
-      "completed",
-      "cancelled",
-    ] as const
-  ).includes(raw.status as AssessmentStatus)
-    ? (raw.status as AssessmentStatus)
-    : "draft";
-  const method =
-    raw.method === "photos" || raw.method === "onsite"
-      ? raw.method
-      : null;
-
-  return {
-    id: raw.id,
-    customerId: typeof raw.customerId === "string" ? raw.customerId : "",
-    siteId: typeof raw.siteId === "string" ? raw.siteId : "",
-    status,
-    method,
-    photoQuestion:
-      typeof raw.photoQuestion === "string" ? raw.photoQuestion : "",
-    photoLinkToken:
-      typeof raw.photoLinkToken === "string" ? raw.photoLinkToken : null,
-    photoLinkCreatedAt:
-      typeof raw.photoLinkCreatedAt === "string"
-        ? raw.photoLinkCreatedAt
-        : null,
-    visitJobId: typeof raw.visitJobId === "string" ? raw.visitJobId : null,
-    visitDate:
-      typeof raw.visitDate === "string" &&
-      /^\d{4}-\d{2}-\d{2}$/.test(raw.visitDate)
-        ? raw.visitDate
-        : null,
-    visitStartTime:
-      typeof raw.visitStartTime === "string" &&
-      /^\d{2}:\d{2}$/.test(raw.visitStartTime)
-        ? raw.visitStartTime
-        : null,
-    visitDurationMinutes:
-      typeof raw.visitDurationMinutes === "number" &&
-      raw.visitDurationMinutes > 0
-        ? Math.round(raw.visitDurationMinutes)
-        : null,
-    notes: typeof raw.notes === "string" ? raw.notes : "",
-    quoteId: typeof raw.quoteId === "string" ? raw.quoteId : null,
-    createdAt:
-      typeof raw.createdAt === "string" ? raw.createdAt : seedAt,
-    updatedAt:
-      typeof raw.updatedAt === "string" ? raw.updatedAt : seedAt,
-  };
-}
-
-function parseState(raw: string | null): AssessmentsState {
-  if (!raw) {
-    return { assessments: DEFAULT_ASSESSMENTS, updatedAt: null };
-  }
-  try {
-    const parsed = JSON.parse(raw) as {
-      assessments?: unknown[];
-      updatedAt?: string | null;
-    };
-    const assessments = Array.isArray(parsed.assessments)
-      ? parsed.assessments
-          .map((item) =>
-            item && typeof item === "object"
-              ? migrateAssessment(item as Record<string, unknown>)
-              : null,
-          )
-          .filter((item): item is Assessment => Boolean(item))
-      : DEFAULT_ASSESSMENTS;
-    return {
-      assessments: assessments.length ? assessments : DEFAULT_ASSESSMENTS,
-      updatedAt:
-        typeof parsed.updatedAt === "string" ? parsed.updatedAt : null,
-    };
-  } catch {
-    return { assessments: DEFAULT_ASSESSMENTS, updatedAt: null };
-  }
-}
-
 let cachedAssessmentsSnapshot: AssessmentsState | null = null;
 let cachedAssessmentsUpdatedAt: string | null = null;
 let cachedAssessmentsRef: Assessment[] | null = null;
@@ -264,13 +178,6 @@ function readStorage(): AssessmentsState {
     return cachedAssessmentsSnapshot;
   }
   return SERVER_SNAPSHOT;
-}
-
-function writeStorage(state: AssessmentsState): AssessmentsState {
-  for (const assessment of state.assessments) {
-    workspaceUpsertAssessment(assessment);
-  }
-  return getAssessmentsSnapshot();
 }
 
 export function getAssessmentsSnapshot(): AssessmentsState {
@@ -406,7 +313,6 @@ export function bookOnsiteVisit(input: {
   crewId?: string | null;
 }): Assessment {
   const { assessment, date, startTime, durationMinutes, crewId } = input;
-  const customer = assessmentCustomer(assessment);
   const site = assessmentSite(assessment);
   const coords = site
     ? siteCoords(site, SITE_COORDS)
