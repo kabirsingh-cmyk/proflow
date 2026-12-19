@@ -303,11 +303,11 @@ async function resolvePortalInvoice(invoiceId: string): Promise<
   >;
   const balanceCents = invoiceBalanceCents(stub as Invoice);
 
-  const { data: org } = await sb
-    .from("organizations")
-    .select("name, settings")
-    .eq("id", orgId)
-    .maybeSingle();
+  const { data: orgRaw } = await sb.rpc("get_portal_organization", { p_org_id: orgId });
+  const org =
+    orgRaw && typeof orgRaw === "object"
+      ? (orgRaw as { name?: unknown; settings?: unknown })
+      : null;
   const settings =
     org?.settings && typeof org.settings === "object"
       ? (org.settings as Record<string, unknown>)

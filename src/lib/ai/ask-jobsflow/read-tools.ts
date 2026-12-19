@@ -625,7 +625,7 @@ async function toolCustomerLookup(
   let q = sb
     .from("customers")
     .select(
-      "id, company_name, first_name, last_name, email, phone, tags, unpaid_cents, last_visit_at, customer_type, archived",
+      "id, company_name, first_name, last_name, email, phone, unpaid_cents, last_visit_at, customer_type, archived",
     )
     .eq("organization_id", orgId)
     .eq("archived", false)
@@ -636,6 +636,20 @@ async function toolCustomerLookup(
 
   const { data, error } = await q;
   if (error) throw error;
+
+  const customerIds = (data ?? []).map((c) => c.id as string);
+  const tagsByCustomer = new Map<string, unknown>();
+  if (customerIds.length) {
+    const { data: staffRows, error: staffError } = await sb
+      .from("customer_staff")
+      .select("customer_id, tags")
+      .eq("organization_id", orgId)
+      .in("customer_id", customerIds);
+    if (staffError) throw staffError;
+    for (const staff of staffRows ?? []) {
+      tagsByCustomer.set(staff.customer_id as string, staff.tags);
+    }
+  }
 
   const needle = query.toLowerCase();
   let rows = (data ?? []).map((c) => {
@@ -650,7 +664,7 @@ async function toolCustomerLookup(
       name,
       email: c.email,
       phone: c.phone,
-      tags: c.tags,
+      tags: tagsByCustomer.get(c.id as string) ?? [],
       unpaidCents: c.unpaid_cents,
       unpaid: money(Number(c.unpaid_cents) || 0),
       lastVisitAt: c.last_visit_at,

@@ -22,8 +22,11 @@ import {
   invoiceToRow,
   jobFromRow,
   jobToRow,
+  mergeInvoiceStaff,
+  mergeJobStaff,
   quoteFromRow,
 } from "@/lib/workspace/mappers";
+import { loadOneStaff, patchInvoiceStaff, upsertJobStaff } from "@/lib/workspace/staff-rows";
 
 type Row = Record<string, unknown>;
 
@@ -35,6 +38,28 @@ export type ApplyChangeOrderResult =
       message: string;
     }
   | { ok: false; status: number; reason: string; message: string };
+
+async function invoicesWithStaff(
+  sb: SupabaseClient,
+  orgId: string,
+  rows: Row[],
+): Promise<ChangeOrderInvoice[]> {
+  if (!rows.length) return [];
+  const ids = rows.map((row) => String(row.id));
+  const { data, error } = await sb
+    .from("invoice_staff")
+    .select("*")
+    .eq("organization_id", orgId)
+    .in("invoice_id", ids);
+  if (error) throw new Error(error.message);
+  const staffById = new Map<string, Row>();
+  for (const staff of (data ?? []) as Row[]) {
+    if (typeof staff.invoice_id === "string") staffById.set(staff.invoice_id, staff);
+  }
+  return rows.map((row) =>
+    invoiceFromRow(mergeInvoiceStaff(row, staffById.get(String(row.id)))),
+  ) as unknown as ChangeOrderInvoice[];
+}
 
 function asQuote(row: Row): ChangeOrderQuote {
   const quote = quoteFromRow(row);
@@ -88,9 +113,17 @@ export async function changeOrderCreditBlock(
   if (invoiceError) {
     return { ok: false, status: 500, reason: "db_error", message: invoiceError.message };
   }
-  const invoices = (invoiceRows ?? []).map((row) =>
-    invoiceFromRow(row as Row),
-  ) as unknown as ChangeOrderInvoice[];
+  let invoices: ChangeOrderInvoice[];
+  try {
+    invoices = await invoicesWithStaff(sb, orgId, (invoiceRows ?? []) as Row[]);
+  } catch (error) {
+    return {
+      ok: false,
+      status: 500,
+      reason: "db_error",
+      message: error instanceof Error ? error.message : "Could not load invoice notes",
+    };
+  }
   const plan = planInvoiceForApprovedChangeOrder(
     invoices,
     {
@@ -154,7 +187,18 @@ export async function applyApprovedChangeOrder(
     return { ok: false, status: 404, reason: "job_not_found", message: "Job not found" };
   }
 
-  const job = jobFromRow(jobRow as Row);
+  let jobStaff: Row | null = null;
+  try {
+    jobStaff = await loadOneStaff(sb, "job_staff", "job_id", quote.jobId, orgId);
+  } catch (error) {
+    return {
+      ok: false,
+      status: 500,
+      reason: "db_error",
+      message: error instanceof Error ? error.message : "Could not load job notes",
+    };
+  }
+  const job = jobFromRow(mergeJobStaff(jobRow as Row, jobStaff));
   const jobView: ChangeOrderJob = {
     id: job.id,
     title: job.title,
@@ -181,7 +225,6 @@ export async function applyApprovedChangeOrder(
       .update({
         price_book_lines: row.price_book_lines,
         price_cents: row.price_cents,
-        activity: row.activity,
         updated_at: row.updated_at,
       })
       .eq("id", job.id)
@@ -192,6 +235,16 @@ export async function applyApprovedChangeOrder(
         status: 500,
         reason: "db_error",
         message: jobUpdateError.message,
+      };
+    }
+    try {
+      await upsertJobStaff(sb, nextJob, orgId);
+    } catch (error) {
+      return {
+        ok: false,
+        status: 500,
+        reason: "db_error",
+        message: error instanceof Error ? error.message : "Could not save job activity",
       };
     }
   }
@@ -209,9 +262,17 @@ export async function applyApprovedChangeOrder(
       message: invoiceError.message,
     };
   }
-  const invoices = (invoiceRows ?? []).map((row) =>
-    invoiceFromRow(row as Row),
-  ) as unknown as ChangeOrderInvoice[];
+  let invoices: ChangeOrderInvoice[];
+  try {
+    invoices = await invoicesWithStaff(sb, orgId, (invoiceRows ?? []) as Row[]);
+  } catch (error) {
+    return {
+      ok: false,
+      status: 500,
+      reason: "db_error",
+      message: error instanceof Error ? error.message : "Could not load invoice notes",
+    };
+  }
 
   const plan = planInvoiceForApprovedChangeOrder(invoices, jobView, quote);
   if (plan.action === "blocked") {
@@ -235,7 +296,6 @@ export async function applyApprovedChangeOrder(
         .from("invoices")
         .update({
           line_items: updated.invoice.lineItems,
-          activity: updated.invoice.activity,
           updated_at: updated.invoice.updatedAt,
         })
         .eq("id", current.id)
@@ -253,6 +313,18 @@ export async function applyApprovedChangeOrder(
           status: 409,
           reason: "invoice_changed",
           message: "The draft invoice changed. Approve the change order again.",
+        };
+      }
+      try {
+        await patchInvoiceStaff(sb, current.id, orgId, {
+          activity: updated.invoice.activity,
+        });
+      } catch (error) {
+        return {
+          ok: false,
+          status: 500,
+          reason: "db_error",
+          message: error instanceof Error ? error.message : "Could not save invoice activity",
         };
       }
     }

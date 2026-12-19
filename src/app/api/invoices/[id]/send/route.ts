@@ -34,8 +34,10 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
   customerFromRows,
   invoiceFromRow,
+  mergeInvoiceStaff,
   settingsFromJson,
 } from "@/lib/workspace/mappers";
+import { loadOneStaff, patchInvoiceStaff } from "@/lib/workspace/staff-rows";
 
 /** A claim older than this is treated as a crashed send and can be retaken. */
 const CLAIM_TTL_MS = 2 * 60 * 1000;
@@ -149,7 +151,17 @@ export async function POST(
     });
   }
 
-  const invoice = invoiceFromRow(invoiceRow as Row);
+  let invoiceStaff: Row | null = null;
+  try {
+    invoiceStaff = await loadOneStaff(sb, "invoice_staff", "invoice_id", id, orgId);
+  } catch (error) {
+    return reply(500, {
+      ok: false,
+      reason: "db_error",
+      message: error instanceof Error ? error.message : "Could not load invoice notes",
+    });
+  }
+  const invoice = invoiceFromRow(mergeInvoiceStaff(invoiceRow as Row, invoiceStaff));
   const settings = settingsFromJson((orgRes.data as Row | null)?.settings);
   const shop =
     settings.businessName?.trim() ||
@@ -420,7 +432,13 @@ export async function POST(
       .eq("organization_id", orgId)
       .maybeSingle();
     if (!fresh) break;
-    const current = invoiceFromRow(fresh as Row);
+    let freshStaff: Row | null = null;
+    try {
+      freshStaff = await loadOneStaff(sb, "invoice_staff", "invoice_id", id, orgId);
+    } catch {
+      break;
+    }
+    const current = invoiceFromRow(mergeInvoiceStaff(fresh as Row, freshStaff));
     const next = invoiceAsSent(current, channel, { live, to });
     const { data: saved } = await sb
       .from("invoices")
@@ -429,7 +447,6 @@ export async function POST(
         sent_at: next.sentAt,
         sent_via: next.sentVia,
         paid_at: next.paidAt,
-        activity: next.activity,
         send_started_at: null,
       })
       .eq("id", id)
@@ -438,6 +455,15 @@ export async function POST(
       .select("*")
       .maybeSingle();
     if (saved) {
+      try {
+        await patchInvoiceStaff(sb, id, orgId, { activity: next.activity });
+      } catch (error) {
+        return reply(500, {
+          ok: false,
+          reason: "db_error",
+          message: error instanceof Error ? error.message : "Invoice sent, but activity wasn't saved",
+        });
+      }
       const via =
         channel === "sms"
           ? "Twilio"
@@ -448,7 +474,9 @@ export async function POST(
         ok: true,
         deferred,
         message: `Invoice ${channel === "sms" ? "texted" : "emailed"} via ${via} → ${to}`,
-        invoice: invoiceFromRow(saved as Row),
+        invoice: invoiceFromRow(
+          mergeInvoiceStaff(saved as Row, { ...(freshStaff ?? {}), activity: next.activity }),
+        ),
         quickbooks,
         sent,
       });

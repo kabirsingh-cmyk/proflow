@@ -80,7 +80,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
     if (portal.settings.businessPhone) {
       const phone = portal.settings.businessPhone.replace(/[^\d+]/g, "");
       bits.push({
-        label: `Call ${portal.settings.ownerName.split(" ")[0] || "us"}`,
+        label: "Call us",
         href: `tel:${phone}`,
       });
       bits.push({
