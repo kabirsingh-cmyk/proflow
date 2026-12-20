@@ -46,7 +46,7 @@ export function partsRequestsRedirect(
   const params = new URLSearchParams();
   appendSearch(params, search);
   params.set("tab", "parts");
-  return `/inventory?${params.toString()}`;
+  return `/items?${params.toString()}`;
 }
 
 export function inventoryTabsForRole(
@@ -67,7 +67,7 @@ export function canSeeInventoryNav(
 export function inventoryHrefForRole(
   role: MembershipRole | null | undefined,
 ): string {
-  if (can(role, "nav.inventory")) return "/inventory";
-  if (can(role, "nav.parts")) return "/inventory?tab=parts";
-  return "/inventory";
+  if (can(role, "nav.inventory")) return "/items?tab=stock";
+  if (can(role, "nav.parts")) return "/items?tab=parts";
+  return "/items?tab=stock";
 }

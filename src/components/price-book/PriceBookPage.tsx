@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ColdStartPriceBook } from "@/components/price-book/ColdStartPriceBook";
 import {
   ensureInventoryHydrated,
+  formatMoney,
   getInventorySnapshot,
   getServerInventorySnapshot,
   subscribeInventory,
@@ -27,13 +28,14 @@ import {
   subscribePriceBook,
   type PriceBookItem,
 } from "@/lib/price-book";
+import { pricesDiffer } from "@/lib/items-page";
 import {
   getServerSettingsSnapshot,
   getSettingsSnapshot,
   subscribeSettings,
 } from "@/lib/settings";
 
-export function PriceBookPage() {
+export function PriceBookPage({ embedded = false }: { embedded?: boolean } = {}) {
   const state = useSyncExternalStore(
     subscribePriceBook,
     getPriceBookSnapshot,
@@ -121,13 +123,15 @@ export function PriceBookPage() {
   }
 
   return (
-    <div className="profile-page settings-page price-book-page">
+    <div className={embedded ? "price-book-page" : "profile-page settings-page price-book-page"}>
       {toast ? <div className="toast">{toast}</div> : null}
 
       <header className="page-hero">
+        {embedded ? <div /> : (
         <div>
           <h1 className="page-title">Price book</h1>
         </div>
+        )}
         <div className="hero-actions">
           <Link href="/price-book/new" className="btn btn-primary">
             New item
@@ -222,6 +226,24 @@ export function PriceBookPage() {
                   </div>
                   <p className="checklists-item-meta">
                     {formatPriceBookMoney(row.unitCents)}
+                    {(() => {
+                      if (!row.inventoryItemId) return null;
+                      const stock = inventory.items.find(
+                        (item) => item.id === row.inventoryItemId,
+                      );
+                      if (!stock) return null;
+                      const cost = stock.lastCostCents || stock.costCents;
+                      const differ = pricesDiffer(row.unitCents, stock.priceCents);
+                      return (
+                        <span
+                          title="Quotes and invoices use the price-book price."
+                        >
+                          {` · Stock sell ${formatMoney(stock.priceCents)}`}
+                          {cost > 0 ? ` · Stock cost ${formatMoney(cost)}` : ""}
+                          {differ ? " · Prices differ" : ""}
+                        </span>
+                      );
+                    })()}
                     {(() => {
                       if (!row.inventoryItemId) return null;
                       const cost = costByItemId.get(row.inventoryItemId);

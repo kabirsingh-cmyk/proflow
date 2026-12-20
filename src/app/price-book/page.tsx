@@ -1,10 +1,10 @@
-import { Suspense } from "react";
-import { PriceBookPage } from "@/components/price-book/PriceBookPage";
+import { redirect } from "next/navigation";
+import { priceBookRedirect } from "@/lib/items-page";
 
-export default function PriceBookRoute() {
-  return (
-    <Suspense fallback={<div className="profile-page settings-page" />}>
-      <PriceBookPage />
-    </Suspense>
-  );
+export default async function PriceBookRoute({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  redirect(priceBookRedirect(await searchParams));
 }

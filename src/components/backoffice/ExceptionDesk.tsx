@@ -295,12 +295,12 @@ function entityHref(p: BackofficeProposal): string | null {
     if (typeof bookId === "string" && bookId) return `/price-book/${bookId}`;
   }
   if (p.entityType === "purchase_order") {
-    return "/inventory";
+    return "/items?tab=orders";
   }
   if (p.entityType === "parts_request") {
     const jobId = p.payload.jobId;
     if (typeof jobId === "string" && jobId) return `/schedule/${jobId}`;
-    return "/inventory?tab=parts";
+    return "/items?tab=parts";
   }
   const invoiceId = p.payload.invoiceId;
   if (typeof invoiceId === "string" && invoiceId) {
@@ -969,7 +969,7 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
               <p className="field-hint">
                 No exceptions — Backoffice Agent clear
                 {aiStatusLabel ? ` · ${aiStatusLabel}` : ""}.{" "}
-                <Link href="/inventory" className="text-link">
+                <Link href="/items?tab=stock" className="text-link">
                   Inventory suggestions
                 </Link>{" "}
                 ·{" "}

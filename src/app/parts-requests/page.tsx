@@ -1,10 +1,10 @@
 import { redirect } from "next/navigation";
-import { partsRequestsRedirect } from "@/lib/nav-moves";
+import { partsRequestsToItems } from "@/lib/items-page";
 
 export default async function PartsRequestsRoute({
   searchParams,
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  redirect(partsRequestsRedirect(await searchParams));
+  redirect(partsRequestsToItems(await searchParams));
 }

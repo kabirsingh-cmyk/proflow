@@ -148,7 +148,7 @@ export function PriceBookEditor({ itemId }: Props) {
     return (
       <div className="profile-page settings-page">
         <p className="field-hint">Item not found.</p>
-        <Link href="/price-book" className="text-link">
+        <Link href="/items" className="text-link">
           Back to price book
         </Link>
       </div>
@@ -162,7 +162,7 @@ export function PriceBookEditor({ itemId }: Props) {
       <header className="page-hero">
         <div>
           <p className="section-kicker">
-            <Link href="/price-book" className="text-link">
+            <Link href="/items" className="text-link">
               Price book
             </Link>
           </p>
@@ -284,7 +284,7 @@ export function PriceBookEditor({ itemId }: Props) {
           <button type="button" className="btn btn-primary" onClick={save}>
             Save item
           </button>
-          <Link href="/price-book" className="btn btn-ghost">
+          <Link href="/items" className="btn btn-ghost">
             Cancel
           </Link>
         </div>

@@ -457,7 +457,7 @@ export function PartsShopQueue({ embedded = false }: { embedded?: boolean }) {
           </p>
         </div>
         <div className="hero-actions">
-          <Link href="/inventory" className="btn btn-ghost">
+          <Link href="/items?tab=stock" className="btn btn-ghost">
             Inventory
           </Link>
           <Link
