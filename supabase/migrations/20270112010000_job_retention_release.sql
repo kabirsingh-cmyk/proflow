@@ -32,6 +32,18 @@ create unique index if not exists invoices_retention_release_number_job
   on public.invoices (job_id, retention_release_number)
   where is_retention_release and retention_release_number is not null;
 
+-- Set before the customer message. While set, the draft line and tax stay put.
+alter table public.invoices
+  add column if not exists retention_release_frozen_at timestamptz;
+alter table public.invoices
+  add column if not exists retention_release_frozen_version bigint;
+alter table public.invoices
+  add column if not exists retention_release_frozen_lines jsonb;
+alter table public.invoices
+  add column if not exists retention_release_frozen_tax_bps integer;
+alter table public.invoices
+  add column if not exists retention_release_frozen_tax_cents integer;
+
 -- Line amount on a release invoice (positive cents). -------------------------
 
 create or replace function public.invoice_release_billed_cents(p_lines jsonb)
@@ -254,6 +266,11 @@ begin
     return null;
   end if;
 
+  -- A send in progress already froze this draft. Leave the emailed amount alone.
+  if v_draft.retention_release_frozen_at is not null then
+    return public.invoice_json_with_staff(v_draft);
+  end if;
+
   select f.held_cents, f.release_billed_cents, f.still_to_bill_cents
     into v_held, v_billed, v_still
   from public.job_retention_figures(v_job.organization_id, v_job.id) f;
@@ -325,6 +342,11 @@ begin
       or new.retention_release_bps is not null
       or new.retention_release_cents is not null
       or new.retention_release_number is not null
+      or new.retention_release_frozen_at is not null
+      or new.retention_release_frozen_version is not null
+      or new.retention_release_frozen_lines is not null
+      or new.retention_release_frozen_tax_bps is not null
+      or new.retention_release_frozen_tax_cents is not null
       or public.invoice_retention_elements(new.line_items) <> '[]'::jsonb
     then
       raise exception 'Retention lines are set by the server';
@@ -339,6 +361,11 @@ begin
     or new.retention_release_bps is distinct from old.retention_release_bps
     or new.retention_release_cents is distinct from old.retention_release_cents
     or new.retention_release_number is distinct from old.retention_release_number
+    or new.retention_release_frozen_at is distinct from old.retention_release_frozen_at
+    or new.retention_release_frozen_version is distinct from old.retention_release_frozen_version
+    or new.retention_release_frozen_lines is distinct from old.retention_release_frozen_lines
+    or new.retention_release_frozen_tax_bps is distinct from old.retention_release_frozen_tax_bps
+    or new.retention_release_frozen_tax_cents is distinct from old.retention_release_frozen_tax_cents
     or public.invoice_retention_elements(new.line_items)
          is distinct from public.invoice_retention_elements(old.line_items)
   then
@@ -419,6 +446,11 @@ begin
     if not public.current_user_is_office_or_above(v_inv.organization_id) then
       raise exception 'Only owners, admins, or office can recalculate retention' using errcode = '42501';
     end if;
+  end if;
+
+  -- A send already froze this draft. Do not rewrite its line or tax.
+  if v_inv.is_retention_release and v_inv.retention_release_frozen_at is not null then
+    return public.invoice_json_with_staff(v_inv);
   end if;
 
   -- Release invoices never get a hold line. The open draft is rewritten below.
@@ -540,6 +572,9 @@ declare
   v_old public.invoices;
   v_row public.invoices;
   v_job_id text;
+  v_dest_job_id text;
+  v_lock_job text;
+  v_from_job_id text;
   v_role text := coalesce(auth.role(), '');
 begin
   if p_id is null or p_id = '' then
@@ -553,9 +588,20 @@ begin
   if not found then
     return null;
   end if;
-  if v_job_id is not null then
-    perform public.lock_job_retention(v_job_id);
-  end if;
+  v_dest_job_id := case
+    when p_patch ? 'job_id' then nullif(p_patch->>'job_id', '')
+    else v_job_id
+  end;
+
+  -- Lock every job whose figures will change, in id order, before the invoice.
+  for v_lock_job in
+    select distinct job_id
+    from unnest(array[v_job_id, v_dest_job_id]) as job_id
+    where job_id is not null
+    order by job_id
+  loop
+    perform public.lock_job_retention(v_lock_job);
+  end loop;
 
   select * into v_old
   from public.invoices
@@ -565,9 +611,20 @@ begin
     return null;
   end if;
 
-  -- Job link changed between the unlocked read and the lock.
-  if v_old.job_id is distinct from v_job_id and v_old.job_id is not null then
-    perform public.lock_job_retention(v_old.job_id);
+  -- The row moved to a job this save did not lock. Do not write it.
+  if v_old.job_id is not null
+    and v_old.job_id is distinct from v_job_id
+    and v_old.job_id is distinct from v_dest_job_id
+  then
+    raise exception 'Invoice job changed. Save again.' using errcode = '40001';
+  end if;
+  v_from_job_id := v_old.job_id;
+
+  if v_old.is_retention_release
+    and v_old.status = 'draft'
+    and v_old.retention_release_frozen_at is not null
+  then
+    raise exception 'This release is being sent' using errcode = '22023';
   end if;
 
   if v_role <> 'service_role'
@@ -669,6 +726,12 @@ begin
   end if;
 
   perform public.recalc_invoice_retention(p_id);
+  -- The invoice left this job. Refresh that job's open release draft.
+  if v_from_job_id is not null
+    and v_from_job_id is distinct from v_row.job_id
+  then
+    perform public.sync_release_draft(v_from_job_id);
+  end if;
   perform set_config('app.invoice_retention_save', 'off', true);
 
   select * into v_row from public.invoices where id = p_id;
@@ -877,6 +940,9 @@ begin
   if v_inv.status <> 'draft' then
     raise exception 'Only a draft retention release can change its basis' using errcode = '22023';
   end if;
+  if v_inv.retention_release_frozen_at is not null then
+    raise exception 'This release is being sent' using errcode = '22023';
+  end if;
 
   update public.invoices
   set retention_release_basis = p_basis,
@@ -895,7 +961,9 @@ $$;
 revoke all on function public.set_retention_release_basis(text, text, integer, integer, text) from public, anon;
 grant execute on function public.set_retention_release_basis(text, text, integer, integer, text) to authenticated, service_role;
 
--- Recalc a draft release and refuse a send that is zero or above Still to bill.
+-- Freeze a draft release under the job lock before the customer message.
+-- Recalculate, refuse 0 or more than Still to bill, then store the lines and tax.
+-- A retry keeps the already frozen amount and only restamps the version.
 
 create or replace function public.prepare_release_send(p_invoice_id text)
 returns jsonb
@@ -932,23 +1000,52 @@ begin
     end if;
   end if;
 
+  select * into v_inv from public.invoices where id = p_invoice_id for update;
+  if v_inv.status is distinct from 'draft' then
+    return public.invoice_json_with_staff(v_inv);
+  end if;
+
+  if v_inv.retention_release_frozen_at is not null then
+    if v_inv.line_items is distinct from v_inv.retention_release_frozen_lines
+      or v_inv.tax_rate_bps is distinct from v_inv.retention_release_frozen_tax_bps
+      or v_inv.tax_cents is distinct from v_inv.retention_release_frozen_tax_cents
+    then
+      raise exception 'This release changed after it was prepared to send' using errcode = '22023';
+    end if;
+    -- The send claim bumps version. Keep the frozen lines and tax.
+    update public.invoices
+    set retention_release_frozen_version = version + 1,
+        updated_at = now()
+    where id = v_inv.id
+    returning * into v_inv;
+    return public.invoice_json_with_staff(v_inv);
+  end if;
+
   -- Refuse mixed tax rates before the customer is billed.
   perform public.job_held_invoice_tax_bps(v_job.organization_id, v_job.id);
 
-  select * into v_inv from public.invoices where id = p_invoice_id for update;
-  if v_inv.status = 'draft' then
-    perform public.sync_release_draft(v_job.id);
-    select * into v_inv from public.invoices where id = p_invoice_id;
-    select f.still_to_bill_cents into v_still
-    from public.job_retention_figures(v_job.organization_id, v_job.id) f;
-    v_amount := public.invoice_release_billed_cents(v_inv.line_items);
-    if v_amount <= 0 then
-      raise exception 'Nothing left to release' using errcode = '22023';
-    end if;
-    if v_amount > v_still then
-      raise exception 'This release is more than Still to bill' using errcode = '22023';
-    end if;
+  perform public.sync_release_draft(v_job.id);
+  select * into v_inv from public.invoices where id = p_invoice_id;
+  select f.still_to_bill_cents into v_still
+  from public.job_retention_figures(v_job.organization_id, v_job.id) f;
+  v_amount := public.invoice_release_billed_cents(v_inv.line_items);
+  if v_amount <= 0 then
+    raise exception 'Nothing left to release' using errcode = '22023';
   end if;
+  if v_amount > v_still then
+    raise exception 'This release is more than Still to bill' using errcode = '22023';
+  end if;
+
+  -- version + 1 is the version after invoices_bump_version runs on this update.
+  update public.invoices
+  set retention_release_frozen_at = now(),
+      retention_release_frozen_version = version + 1,
+      retention_release_frozen_lines = line_items,
+      retention_release_frozen_tax_bps = tax_rate_bps,
+      retention_release_frozen_tax_cents = tax_cents,
+      updated_at = now()
+  where id = v_inv.id
+  returning * into v_inv;
 
   return public.invoice_json_with_staff(v_inv);
 end;
@@ -957,8 +1054,59 @@ $$;
 revoke all on function public.prepare_release_send(text) from public, anon;
 grant execute on function public.prepare_release_send(text) to authenticated, service_role;
 
--- Mark a job invoice sent under the job lock. A release is rechecked first.
--- After a held invoice is sent, the open release draft recalculates.
+-- Provider did not accept the message. Drop the freeze so the draft can recalc.
+
+create or replace function public.unfreeze_release_send(p_invoice_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_inv public.invoices;
+  v_job public.jobs;
+  v_role text := coalesce(auth.role(), '');
+begin
+  select * into v_inv from public.invoices where id = p_invoice_id;
+  if not found or not v_inv.is_retention_release or v_inv.job_id is null then
+    return null;
+  end if;
+
+  v_job := public.lock_job_retention(v_inv.job_id);
+
+  if v_role <> 'service_role' then
+    if v_inv.organization_id not in (select public.current_user_org_ids()) then
+      raise exception 'Invoice not found' using errcode = 'P0002';
+    end if;
+    if not public.current_user_is_office_or_above(v_job.organization_id) then
+      raise exception 'Only owners, admins, or office can send a retention release' using errcode = '42501';
+    end if;
+  end if;
+
+  select * into v_inv from public.invoices where id = p_invoice_id for update;
+  if v_inv.status = 'draft' and v_inv.retention_release_frozen_at is not null then
+    update public.invoices
+    set retention_release_frozen_at = null,
+        retention_release_frozen_version = null,
+        retention_release_frozen_lines = null,
+        retention_release_frozen_tax_bps = null,
+        retention_release_frozen_tax_cents = null,
+        updated_at = now()
+    where id = v_inv.id;
+    perform public.sync_release_draft(v_job.id);
+  end if;
+
+  select * into v_inv from public.invoices where id = p_invoice_id;
+  return public.invoice_json_with_staff(v_inv);
+end;
+$$;
+
+revoke all on function public.unfreeze_release_send(text) from public, anon;
+grant execute on function public.unfreeze_release_send(text) to authenticated, service_role;
+
+-- Mark a job invoice sent under the job lock.
+-- A draft release is marked only when the frozen lines, tax, and version still match.
+-- Do not recalculate the release line here. After a held invoice is sent, the open draft recalculates.
 
 create or replace function public.mark_invoice_sent_with_retention(
   p_id text,
@@ -974,8 +1122,6 @@ as $$
 declare
   v_inv public.invoices;
   v_job public.jobs;
-  v_still bigint;
-  v_amount bigint;
   v_role text := coalesce(auth.role(), '');
 begin
   select * into v_inv from public.invoices where id = p_id;
@@ -1005,17 +1151,15 @@ begin
   end if;
 
   if v_inv.is_retention_release and v_inv.status = 'draft' then
-    perform public.job_held_invoice_tax_bps(v_inv.organization_id, v_inv.job_id);
-    perform public.sync_release_draft(v_inv.job_id);
-    select * into v_inv from public.invoices where id = p_id;
-    select f.still_to_bill_cents into v_still
-    from public.job_retention_figures(v_inv.organization_id, v_inv.job_id) f;
-    v_amount := public.invoice_release_billed_cents(v_inv.line_items);
-    if v_amount <= 0 then
-      raise exception 'Nothing left to release' using errcode = '22023';
+    if v_inv.retention_release_frozen_at is null then
+      raise exception 'This release was not frozen before send' using errcode = '22023';
     end if;
-    if v_amount > v_still then
-      raise exception 'This release is more than Still to bill' using errcode = '22023';
+    if v_inv.version is distinct from v_inv.retention_release_frozen_version
+      or v_inv.line_items is distinct from v_inv.retention_release_frozen_lines
+      or v_inv.tax_rate_bps is distinct from v_inv.retention_release_frozen_tax_bps
+      or v_inv.tax_cents is distinct from v_inv.retention_release_frozen_tax_cents
+    then
+      raise exception 'This release changed after it was prepared to send' using errcode = '22023';
     end if;
   end if;
 
@@ -1025,6 +1169,11 @@ begin
       sent_via = nullif(p_sent_via, ''),
       paid_at = null,
       send_started_at = null,
+      retention_release_frozen_at = null,
+      retention_release_frozen_version = null,
+      retention_release_frozen_lines = null,
+      retention_release_frozen_tax_bps = null,
+      retention_release_frozen_tax_cents = null,
       updated_at = now()
   where id = p_id
     and version = p_expected_version
@@ -1034,7 +1183,7 @@ begin
     return null;
   end if;
 
-  -- Sent amount is frozen. Refresh a different open draft, if one exists.
+  -- Sent amount stays as frozen. Refresh a different open draft, if one exists.
   if v_inv.job_id is not null then
     perform public.sync_release_draft(v_inv.job_id);
   end if;

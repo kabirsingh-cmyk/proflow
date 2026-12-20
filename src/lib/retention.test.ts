@@ -377,6 +377,7 @@ describe("rolling release math", () => {
     const voided = releaseInvoice({ status: "void", retentionReleaseNumber: 1 });
     assert.equal(jobReleaseBilledCents([held, voided], "job-1"), 0);
     assert.equal(jobStillToBillCents([held, voided], "job-1"), 10000);
+    assert.equal(nextReleaseNumber([1]), 2);
     assert.equal(nextReleaseNumber([1, 2]), 3);
     assert.equal(releaseListLabel(1, "void"), "Release 1 (void)");
   });
@@ -474,6 +475,74 @@ describe("release migration", () => {
     );
     assert.match(send, /prepare_release_send/);
     assert.match(send, /mark_invoice_sent_with_retention/);
+  });
+
+  it("freezes a draft release before the customer message and does not recalc on mark", () => {
+    const send = readFileSync(
+      new URL("../app/api/invoices/[id]/send/route.ts", import.meta.url),
+      "utf8",
+    );
+    const claimAt = send.indexOf("send_started_at");
+    const freezeAt = send.indexOf("prepare_release_send");
+    const emailAt = send.indexOf("renderInvoiceSent(invoice");
+    assert.ok(claimAt > 0 && freezeAt > claimAt && emailAt > freezeAt);
+    assert.match(send, /frozenReleaseVersion/);
+    assert.match(send, /unfreeze_release_send/);
+    assert.match(send, /p_expected_version: frozenReleaseVersion/);
+
+    const prepare = sql.slice(
+      sql.indexOf("create or replace function public.prepare_release_send"),
+      sql.indexOf("revoke all on function public.prepare_release_send"),
+    );
+    assert.match(prepare, /lock_job_retention/);
+    assert.match(prepare, /sync_release_draft/);
+    assert.match(prepare, /Nothing left to release/);
+    assert.match(prepare, /This release is more than Still to bill/);
+    assert.match(prepare, /retention_release_frozen_lines/);
+    assert.match(prepare, /retention_release_frozen_tax_bps/);
+    assert.match(prepare, /retention_release_frozen_version/);
+
+    const mark = sql.slice(
+      sql.indexOf("create or replace function public.mark_invoice_sent_with_retention"),
+      sql.indexOf("revoke all on function public.mark_invoice_sent_with_retention"),
+    );
+    const beforeUpdate = mark.slice(0, mark.indexOf("update public.invoices"));
+    assert.doesNotMatch(beforeUpdate, /sync_release_draft/);
+    assert.match(beforeUpdate, /retention_release_frozen_lines/);
+    assert.match(beforeUpdate, /retention_release_frozen_tax_cents/);
+    assert.match(beforeUpdate, /retention_release_frozen_version/);
+    assert.match(sql, /A send in progress already froze this draft/);
+
+    // Documented database check, not run here. Hosted Supabase is not migrated.
+    // On a scratch database with this migration applied:
+    // 1. Bill a release, claim send, call prepare_release_send. Confirm frozen lines, tax, and version.
+    // 2. Change Still to bill, then call mark_invoice_sent_with_retention with that frozen version.
+    //    The release is marked sent at the frozen amount. The line is not recalculated.
+    // 3. Freeze again on a new draft, change the line, then mark. Mark refuses and the draft stays frozen.
+  });
+
+  it("locks every job a save will change before the invoice row", () => {
+    const save = sql.slice(
+      sql.indexOf("create or replace function public.save_invoice_with_retention"),
+      sql.indexOf("create or replace function public.bill_job_retention"),
+    );
+    const lockAt = save.indexOf("order by job_id");
+    const invoiceLockAt = save.indexOf("for update");
+    assert.ok(lockAt > 0 && invoiceLockAt > lockAt);
+    assert.match(save, /v_dest_job_id/);
+    assert.match(save, /lock_job_retention\(v_lock_job\)/);
+
+    const mark = sql.slice(
+      sql.indexOf("create or replace function public.mark_invoice_sent_with_retention"),
+      sql.indexOf("revoke all on function public.mark_invoice_sent_with_retention"),
+    );
+    assert.ok(mark.indexOf("lock_job_retention") < mark.indexOf("for update"));
+
+    // Documented database check, not run here. Hosted Supabase is not migrated.
+    // On a scratch database with this migration applied:
+    // Move a held invoice from job A to job B through save_invoice_with_retention.
+    // Both job rows are locked before the invoice row is updated.
+    // Held on A falls and Held on B rises in that same save.
   });
 
   it("sums Still to bill per job for the dashboard and Ask JobsFlow", () => {

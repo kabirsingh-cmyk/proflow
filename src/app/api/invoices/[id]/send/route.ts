@@ -169,24 +169,6 @@ export async function POST(
     invoiceFromRow(mergeInvoiceStaff(invoiceRow as Row, invoiceStaff)),
   );
 
-  // A draft release is recalculated and refused before the customer is emailed.
-  if (invoice.isRetentionRelease && invoice.status === "draft") {
-    const prepared = await sb.rpc("prepare_release_send", { p_invoice_id: id });
-    if (prepared.error) {
-      return reply(400, {
-        ok: false,
-        reason: "release_refused",
-        message: invoiceSaveErrorMessage(prepared.error.message),
-      });
-    }
-    if (prepared.data && typeof prepared.data === "object") {
-      invoice = await invoiceWithCredits(
-        sb,
-        orgId,
-        invoiceFromRow(mergeInvoiceStaff(prepared.data as Row, invoiceStaff)),
-      );
-    }
-  }
   const settings = settingsFromJson((orgRes.data as Row | null)?.settings);
   const shop =
     settings.businessName?.trim() ||
@@ -288,8 +270,38 @@ export async function POST(
     });
   }
 
-  const releaseClaim = () =>
-    sb.from("invoices").update({ send_started_at: null }).eq("id", id).eq("organization_id", orgId);
+  let releaseFrozen = false;
+  let frozenReleaseVersion: number | null = null;
+  const releaseClaim = async () => {
+    if (releaseFrozen) {
+      await sb.rpc("unfreeze_release_send", { p_invoice_id: id });
+      releaseFrozen = false;
+    }
+    await sb.from("invoices").update({ send_started_at: null }).eq("id", id).eq("organization_id", orgId);
+  };
+
+  // Freeze the draft release after the claim and before the customer message.
+  // The emailed total is the frozen line and tax.
+  if (invoice.isRetentionRelease && invoice.status === "draft") {
+    const prepared = await sb.rpc("prepare_release_send", { p_invoice_id: id });
+    if (prepared.error) {
+      await releaseClaim();
+      return reply(400, {
+        ok: false,
+        reason: "release_refused",
+        message: invoiceSaveErrorMessage(prepared.error.message),
+      });
+    }
+    if (prepared.data && typeof prepared.data === "object") {
+      invoice = await invoiceWithCredits(
+        sb,
+        orgId,
+        invoiceFromRow(mergeInvoiceStaff(prepared.data as Row, invoiceStaff)),
+      );
+    }
+    releaseFrozen = true;
+    frozenReleaseVersion = invoice.version ?? 1;
+  }
 
   // QuickBooks first, so the email can carry its pay link. A failed push
   // doesn't stop the send: the invoice shows it and offers Retry.
@@ -445,6 +457,53 @@ export async function POST(
       });
       sent = { provider: "mock", externalId: result.externalId, to, ...rendered };
     }
+  }
+
+  // A release is marked only against the version frozen before the message.
+  // Do not re-read a newer version or recalculate the release line.
+  if (frozenReleaseVersion != null) {
+    const next = invoiceAsSent(invoice, channel, { live, to });
+    const marked = await sb.rpc("mark_invoice_sent_with_retention", {
+      p_id: id,
+      p_expected_version: frozenReleaseVersion,
+      p_sent_at: next.sentAt,
+      p_sent_via: next.sentVia,
+    });
+    if (!marked.error && marked.data && typeof marked.data === "object") {
+      try {
+        await patchInvoiceStaff(sb, id, orgId, { activity: next.activity });
+      } catch (error) {
+        return reply(500, {
+          ok: false,
+          reason: "db_error",
+          message: error instanceof Error ? error.message : "Invoice sent, but activity wasn't saved",
+        });
+      }
+      const via =
+        channel === "sms"
+          ? "Twilio"
+          : live
+            ? "Resend"
+            : "demo mock (no Resend key)";
+      return reply(200, {
+        ok: true,
+        deferred,
+        message: `Invoice ${channel === "sms" ? "texted" : "emailed"} via ${via} → ${to}`,
+        invoice: invoiceFromRow(
+          mergeInvoiceStaff(marked.data as Row, { ...(invoiceStaff ?? {}), activity: next.activity }),
+        ),
+        quickbooks,
+        sent,
+      });
+    }
+    // The message went out. Leave the freeze in place so the draft keeps the emailed amount.
+    return reply(200, {
+      ok: true,
+      deferred,
+      reason: "not_marked_sent",
+      message: `Sent to ${to}, but the invoice couldn't be marked sent — refresh before sending again.`,
+      sent,
+    });
   }
 
   // Mark sent and release the claim. Re-read each try so a change saved
