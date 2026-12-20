@@ -109,7 +109,7 @@ export function AskForPhotos({ assessmentId }: Props) {
       <div className={`profile-page settings-page${hydrated ? " is-ready" : ""}`}>
         <section className="panel settings-panel empty-state">
           <h2>Assessment not found</h2>
-          <Link href="/assessments" className="btn btn-primary">
+          <Link href="/sales?type=assessments&layout=list" className="btn btn-primary">
             Back to assessments
           </Link>
         </section>
@@ -142,7 +142,7 @@ export function AskForPhotos({ assessmentId }: Props) {
           </p>
         </div>
         <div className="hero-actions">
-          <Link href="/assessments" className="btn btn-ghost">
+          <Link href="/sales?type=assessments&layout=list" className="btn btn-ghost">
             Assessments
           </Link>
         </div>

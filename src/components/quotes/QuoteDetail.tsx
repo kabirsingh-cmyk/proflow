@@ -227,7 +227,7 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
           <p className="body-copy">
             It may have been removed from this workspace.
           </p>
-          <Link href="/quotes" className="btn btn-primary">
+          <Link href="/sales?type=quotes&layout=list" className="btn btn-primary">
             Back to quotes
           </Link>
         </section>
@@ -595,7 +595,7 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
                 Job
               </Link>
             ) : (
-              <Link href="/quotes" className="text-link">
+              <Link href="/sales?type=quotes&layout=list" className="text-link">
                 Quotes
               </Link>
             )}

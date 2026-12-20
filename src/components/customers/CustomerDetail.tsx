@@ -517,7 +517,7 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
         </div>
         <p className="body-copy">
           Assessments attach to a site above.{" "}
-          <Link href="/assessments" className="text-link">
+          <Link href="/sales?type=assessments&layout=list" className="text-link">
             Open assessments
           </Link>{" "}
           to find Waiting on customer vs Visit scheduled.

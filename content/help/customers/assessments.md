@@ -15,41 +15,29 @@ Once you know what the work is worth, the assessment turns into a quote. See [Ma
 
 ## The Assessments screen
 
-Open **Assessments** from the navigation drawer. The header shows how many assessments are open, and an **Add** button starts a new one.
+Open **Quotes** from the navigation drawer. The page title is **Quotes**. **List** and **Board** switch the view, and **All**, **Assessments**, or **Quotes** chooses what the page shows. Choose **Assessments** to see assessments only. The summary under the title says how many assessments are open, and **New assessment** starts a new one.
 
-Open assessments are grouped by what stage they're at. The groups waiting on you come first:
+On **List**, search by customer, site, status, or the photo question, and use **Sort** to order the rows. Status chips are **Open**, **Waiting**, **Visit scheduled**, and **All**. **Waiting** and **Visit scheduled** show how many assessments are in that stage.
 
-| Group | What it means | Order within the group |
-| - | - | - |
-| **New** | Nothing has happened yet — you haven't asked for photos or booked a visit | Newest request on top, so one that just came in from your form is the first row |
-| **Ready to quote** | You have what you need — the photos came back, or the visit is done | Longest waiting on top |
-| **Waiting on customer** | You sent a photo link and they haven't replied yet | Longest waiting on top |
-| **Visit scheduled** | An on-site visit is on the calendar | Soonest visit on top |
+With **Open** selected and the search empty, open assessments are grouped by stage. Each heading shows the count:
 
-![Assessments grouped by stage](https://mintcdn.com/lawnstarter/8V0xSuHEzco6w06c/images/proflow/assessments-screen/01-assessments-grouped.png?fit=max&auto=format&n=8V0xSuHEzco6w06c&q=85&s=06b46eb7ae7051a89043036a2fd418f0)
+| Group | What it means |
+| - | - |
+| **Waiting on customer** | You sent a photo link and they haven't replied yet |
+| **Visit scheduled** | An on-site visit is on the calendar |
+| **Draft** | The assessment is still being set up |
 
-Each row shows the customer's name, their words (or the property address), and a date line for that stage — when the lead arrived, when you asked, or when the visit is booked. A request from your [contact form](/help/customers/contact-form) adds an **Asked for:** line naming the services the customer checked, so you can see what the work is before you open it. Tap anywhere on a row to open the assessment.
+Choose **Waiting**, **Visit scheduled**, or **All**, or type a search, and the list is one table instead of groups. **All** includes finished assessments.
 
-![Assessment rows naming the services asked for](https://mintcdn.com/lawnstarter/8V0xSuHEzco6w06c/images/proflow/assessments/30-rows-name-the-services-asked-for.png?fit=max&auto=format&n=8V0xSuHEzco6w06c&q=85&s=b0b5043501824ad27e98cbdd80b58816)
+Each row shows **Type**, the record, the title, the customer, the site, the status, the details, the date, and the amount when a quote is linked. Tap the record to open the assessment.
 
 > [!NOTE]
 >
-> When your list is empty, the screen explains what assessments are for and how leads reach it. Nothing is broken — you just haven't got any open work waiting on a look.
-
-### Show closed
-
-Finished assessments live behind the **Show closed** toggle at the bottom of the screen. They're one flat list, most recently resolved first, each row wearing its own outcome:
-
-* **Quoted** — you built a quote from it
-* **Closed** — you closed it without quoting (with the reason you typed, if you gave one)
-
-![Closed assessments revealed](https://mintcdn.com/lawnstarter/8V0xSuHEzco6w06c/images/proflow/assessments-screen/02-assessments-show-closed.png?fit=max&auto=format&n=8V0xSuHEzco6w06c&q=85&s=5a9f7d9589080773ca593245935f2ed1)
-
-Tap **Show more** if the list is longer than the first page.
+> When nothing matches, the list says so. Start an assessment when you are ready.
 
 ## Creating an assessment
 
-Tap **Add** on the Assessments screen — or **New Assessment** in the Quick Actions **+** menu. The flow opens in place over whatever page you were on, so backing out leaves you where you started.
+Tap **New assessment** on the Quotes page with **Assessments** selected — or **New Assessment** in the Quick Actions **+** menu. The flow opens in place over whatever page you were on, so backing out leaves you where you started.
 
 **1. Who's this for?**
 
@@ -312,11 +300,9 @@ Not every lead becomes work. Tap **Close assessment** in the header of an open a
 
 ![The close sheet](https://mintcdn.com/lawnstarter/8V0xSuHEzco6w06c/images/proflow/assessment-page/02-close-sheet.png?fit=max&auto=format&n=8V0xSuHEzco6w06c&q=85&s=296b9c797c8e0af25ba7d26f56de215d)
 
-You can type a **Reason** (optional) — *e.g. Price shopper* — then confirm. The assessment moves out of your active list and stays readable under **Show closed**, with your reason on the row.
+You can type a **Reason** (optional) — *e.g. Price shopper* — then confirm. The assessment moves out of the open list. Choose **All** on the assessment status chips to see it, with your reason on the row.
 
 ![A closed assessment's outcome](https://mintcdn.com/lawnstarter/8V0xSuHEzco6w06c/images/proflow/assessment-page/03-closed-outcome.png?fit=max&auto=format&n=8V0xSuHEzco6w06c&q=85&s=fc5c1382cc08fd1018d4c84a0e7a41fa)
-
-![The reason shown on the closed row](https://mintcdn.com/lawnstarter/8V0xSuHEzco6w06c/images/proflow/assessment-page/08-closed-row-shows-reason.png?fit=max&auto=format&n=8V0xSuHEzco6w06c&q=85&s=ffc4fc8f1cf0294e2bf4b281df2a39e3)
 
 ### Archiving the customer too
 

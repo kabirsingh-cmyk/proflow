@@ -818,7 +818,7 @@ async function toolQuotePipeline(
       returned: page.length,
       truncated: rows.length > limit,
     },
-    href: "/quotes",
+    href: "/sales?type=quotes&layout=list",
   };
 }
 

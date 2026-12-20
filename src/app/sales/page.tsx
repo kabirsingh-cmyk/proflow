@@ -1,10 +1,10 @@
 import { Suspense } from "react";
-import { SalesPipelineBoard } from "@/components/sales/SalesPipelineBoard";
+import { SalesPage } from "@/components/sales/SalesPage";
 
-export default function SalesPipelinePage() {
+export default function SalesRoute() {
   return (
     <Suspense fallback={<div className="profile-page settings-page" />}>
-      <SalesPipelineBoard />
+      <SalesPage />
     </Suspense>
   );
 }

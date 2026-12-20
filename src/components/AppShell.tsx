@@ -33,6 +33,7 @@ import {
   canSeeInventoryNav,
   inventoryHrefForRole,
 } from "@/lib/nav-moves";
+import { canSeeSalesNav, salesHrefForRole } from "@/lib/sales-page";
 import { needsOnboarding } from "@/lib/onboarding";
 import { todayIsoDate } from "@/lib/schedule";
 import {
@@ -300,10 +301,13 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     },
     {
       kind: "link",
-      href: "/quotes",
+      href: "/sales",
       label: "Quotes",
-      capability: "nav.quotes",
-      match: (path) => path.startsWith("/quotes"),
+      capability: "nav.sales",
+      match: (path) =>
+        path.startsWith("/sales") ||
+        path.startsWith("/quotes") ||
+        path.startsWith("/assessments"),
     },
     {
       kind: "link",
@@ -359,9 +363,17 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     },
   ];
 
-  const primaryItems = primaryItemsAll.filter((item) =>
-    can(role, item.capability),
-  );
+  const primaryItems = primaryItemsAll
+    .filter((item) =>
+      item.kind === "link" && item.href === "/sales"
+        ? canSeeSalesNav(role)
+        : can(role, item.capability),
+    )
+    .map((item) =>
+      item.kind === "link" && item.href.startsWith("/sales")
+        ? { ...item, href: salesHrefForRole(role) }
+        : item,
+    );
   const moreGroups = moreGroupsAll
     .map((group) => ({
       ...group,
@@ -398,6 +410,10 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           ? can(role, "nav.parts")
             ? null
             : "nav.inventory"
+          : pathname === "/sales"
+            ? canSeeSalesNav(role)
+              ? null
+              : "nav.sales"
           : routeCapability && !can(role, routeCapability)
             ? routeCapability
             : null;
@@ -415,7 +431,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             : pathname.startsWith("/jobs")
               ? "Jobs"
               : pathname.startsWith("/sales")
-                ? "Sales board"
+                ? "Quotes"
                 : pathname.startsWith("/assessments")
                   ? "Assessments"
                   : pathname.startsWith("/quotes")
