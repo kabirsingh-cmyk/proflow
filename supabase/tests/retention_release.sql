@@ -1,5 +1,5 @@
 -- Retention release migration checks.
--- Run after 20270114010000_release_send_after_quickbooks.sql on a scratch database.
+-- Run after 20270115010000_void_frozen_release.sql on a scratch database.
 -- Do not run against hosted Proflow. The script rolls back.
 --
 --   psql -v ON_ERROR_STOP=1 -f supabase/tests/retention_release.sql
@@ -30,6 +30,8 @@ declare
   v_marked jsonb;
   v_lines jsonb;
   v_second text;
+  v_voided jsonb;
+  v_frozen_at timestamptz;
 begin
   insert into public.organizations (id, name, slug, settings)
   values (
@@ -169,6 +171,66 @@ begin
   select status into v_status from public.invoices where id = v_second;
   if v_status is distinct from 'draft' then
     raise exception 'changed release became %', v_status;
+  end if;
+
+  -- A send still inside the claim window cannot be voided.
+  update public.invoices
+  set send_started_at = now()
+  where id = v_second;
+  select version into v_after from public.invoices where id = v_second;
+  begin
+    perform public.save_invoice_with_retention(
+      v_second,
+      v_after,
+      jsonb_build_object('status', 'void'),
+      false
+    );
+    raise exception 'frozen release was voided while a send was in flight';
+  exception
+    when sqlstate '22023' then
+      get stacked diagnostics v_msg = message_text;
+      if v_msg is distinct from 'This release is being sent' then
+        raise exception 'unexpected in-flight void refusal: %', v_msg;
+      end if;
+  end;
+  select status, retention_release_frozen_at
+    into v_status, v_frozen_at
+  from public.invoices where id = v_second;
+  if v_status is distinct from 'draft' or v_frozen_at is null then
+    raise exception 'in-flight void changed the frozen draft';
+  end if;
+
+  -- A claim older than the send route window can be voided, and the freeze clears.
+  update public.invoices
+  set send_started_at = now() - interval '3 minutes'
+  where id = v_second;
+  select version into v_after from public.invoices where id = v_second;
+  v_voided := public.save_invoice_with_retention(
+    v_second,
+    v_after,
+    jsonb_build_object('status', 'void'),
+    false
+  );
+  select status, retention_release_frozen_at
+    into v_status, v_frozen_at
+  from public.invoices where id = v_second;
+  if v_voided is null
+    or v_status is distinct from 'void'
+    or v_frozen_at is not null
+  then
+    raise exception 'stale frozen release stayed % with freeze %', v_status, v_frozen_at;
+  end if;
+  if exists (
+    select 1 from public.invoices
+    where id = v_second
+      and (
+        retention_release_frozen_version is not null
+        or retention_release_frozen_lines is not null
+        or retention_release_frozen_tax_bps is not null
+        or retention_release_frozen_tax_cents is not null
+      )
+  ) then
+    raise exception 'void left a frozen release field set';
   end if;
 
   raise notice 'PASS retention release migration checks';

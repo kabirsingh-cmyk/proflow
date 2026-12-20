@@ -2158,7 +2158,9 @@ export function workspaceUpsertInvoice(invoice: Invoice) {
   }
 
   const prior = invoiceSaveChains.get(invoice.id) ?? Promise.resolve();
-  const run = prior.then(() => saveInvoiceIfUnchanged(invoice, orgId, baseVersion));
+  const run = prior.then(async () => {
+    await saveInvoiceIfUnchanged(invoice, orgId, baseVersion);
+  });
   const settled = run.catch((error) => {
     console.error("[proflow workspace]", error);
     setState({
@@ -2177,7 +2179,7 @@ async function saveInvoiceIfUnchanged(
   invoice: Invoice,
   orgId: string,
   loadedVersion: number,
-) {
+): Promise<Invoice | null> {
   // Follow our own earlier saves forward from the version this copy had.
   let expected = loadedVersion;
   const steps = ownInvoiceVersionSteps.get(invoice.id);
@@ -2224,7 +2226,7 @@ async function saveInvoiceIfUnchanged(
     // A newer local edit still waiting in the chain stays on screen; its own
     // save will bring the row up to date.
     if (!current || current === invoice) putInvoiceInState(saved);
-    return;
+    return saved;
   }
 
   // Nothing updated: either someone else saved first, or RLS blocked it.
@@ -2240,7 +2242,7 @@ async function saveInvoiceIfUnchanged(
       invoices: state.invoices.filter((item) => item.id !== invoice.id),
       saveNotice: `Invoice ${formatNoticeNumber(invoice)} was deleted by someone else — your change wasn't saved.`,
     });
-    return;
+    return null;
   }
   const theirStaff = await loadOneStaff(
     client(),
@@ -2259,6 +2261,78 @@ async function saveInvoiceIfUnchanged(
         ? `You don't have permission to change invoice ${formatNoticeNumber(invoice)} — it wasn't saved.`
         : `Invoice ${formatNoticeNumber(invoice)} was changed by someone else, so your change wasn't saved. Their version is showing now — redo your change if it's still needed.`,
   });
+  return null;
+}
+
+export type InvoiceVoidResult = { ok: true } | { ok: false; reason: string };
+
+/**
+ * Void an invoice only after the save succeeds. The previous invoice stays
+ * on screen until then, and a failed save puts that invoice back.
+ */
+export async function workspaceVoidInvoice(invoice: Invoice): Promise<InvoiceVoidResult> {
+  const previous = state.invoices.find((item) => item.id === invoice.id);
+  const baseVersion = invoice.version ?? previous?.version;
+
+  if (!state.orgId) {
+    putInvoiceInState(invoice);
+    return { ok: true };
+  }
+  const orgId = state.orgId;
+
+  if (!previous || baseVersion == null) {
+    try {
+      const { error } = await client()
+        .from("invoices")
+        .upsert(invoiceTableRow(invoice, orgId), { onConflict: "id" });
+      if (error) throw error;
+      await updateInvoiceStaff(client(), invoice, orgId);
+      putInvoiceInState(invoice);
+      return { ok: true };
+    } catch (error) {
+      if (previous) putInvoiceInState(previous);
+      const reason = error instanceof Error ? error.message : "save failed";
+      setState({
+        saveNotice: `Invoice ${formatNoticeNumber(invoice)} didn't save: ${reason}`,
+      });
+      return { ok: false, reason };
+    }
+  }
+
+  const prior = invoiceSaveChains.get(invoice.id) ?? Promise.resolve();
+  const run = prior.then(() => saveInvoiceIfUnchanged(invoice, orgId, baseVersion));
+  const settled = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  invoiceSaveChains.set(invoice.id, settled);
+  void settled.then(() => {
+    if (invoiceSaveChains.get(invoice.id) === settled) {
+      invoiceSaveChains.delete(invoice.id);
+    }
+  });
+
+  try {
+    const saved = await run;
+    if (!saved || saved.status !== "void") {
+      return { ok: false, reason: "save failed" };
+    }
+    const current = state.invoices.find((item) => item.id === invoice.id);
+    // The void was not shown before the save, so the row on screen is still
+    // the previous invoice. Show the saved void now.
+    if (!current || current === previous || current === invoice) {
+      putInvoiceInState(saved);
+    }
+    return { ok: true };
+  } catch (error) {
+    console.error("[proflow workspace]", error);
+    if (previous) putInvoiceInState(previous);
+    const reason = error instanceof Error ? error.message : "save failed";
+    setState({
+      saveNotice: `Invoice ${formatNoticeNumber(invoice)} didn't save: ${reason}`,
+    });
+    return { ok: false, reason };
+  }
 }
 
 type PushResponse = {

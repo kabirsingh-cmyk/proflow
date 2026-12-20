@@ -37,10 +37,10 @@ import {
   invoiceTaxCents,
   invoiceTotalCents,
   lineSubtotalCents,
-  markInvoiceVoid,
   statusLabel,
   subscribeInvoices,
   upsertInvoice,
+  voidInvoice,
   type InvoiceSendChannel,
 } from "@/lib/invoices";
 import {
@@ -148,6 +148,8 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
   const [isPending, startTransition] = useTransition();
   const [payOpen, setPayOpen] = useState(false);
   const [voidWarning, setVoidWarning] = useState<string | null>(null);
+  const [voiding, setVoiding] = useState(false);
+  const voidingRef = useRef(false);
   const { resendReady, status: notifyStatus } = useNotifyProviderStatus();
   const sentLog = useSyncExternalStore(
     subscribeNotifySentLog,
@@ -237,11 +239,18 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
       return;
     }
 
-    startTransition(() => {
-      upsertInvoice(markInvoiceVoid(currentInvoice));
-      setVoidWarning(null);
-      flash("Invoice voided");
-    });
+    if (voidingRef.current) return;
+    voidingRef.current = true;
+    setVoiding(true);
+    setVoidWarning(null);
+    void voidInvoice(currentInvoice)
+      .then((result) => {
+        if (result.ok) flash("Invoice voided");
+      })
+      .finally(() => {
+        voidingRef.current = false;
+        setVoiding(false);
+      });
   }
 
   function requestVoid() {
@@ -839,7 +848,7 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                 <button
                   type="button"
                   className="btn btn-danger-ghost"
-                  disabled={isPending}
+                  disabled={isPending || voiding}
                   onClick={() => requestVoid()}
                 >
                   Void invoice
@@ -903,7 +912,7 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
               <button
                 type="button"
                 className="btn btn-danger-ghost"
-                disabled={isPending}
+                disabled={isPending || voiding}
                 onClick={() => runAction("void")}
               >
                 Void invoice

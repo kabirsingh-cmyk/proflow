@@ -728,6 +728,38 @@ describe("release migration", () => {
     );
     assert.match(mark, /status = 'sent'/);
   });
+
+  it("lets a frozen release be voided only when no send is in flight", () => {
+    const migrationUrl = new URL(
+      "../../supabase/migrations/20270115010000_void_frozen_release.sql",
+      import.meta.url,
+    );
+    const voidSql = readFileSync(migrationUrl, "utf8");
+    assert.match(voidSql, /send_started_at >= now\(\) - interval '2 minutes'/);
+    assert.match(
+      voidSql,
+      /retention_release_frozen_at = case\s+when v_void_frozen then null/,
+    );
+  });
+
+  it("shows the void toast only after the void save succeeds", () => {
+    const detail = readFileSync(
+      new URL("../components/invoices/InvoiceDetail.tsx", import.meta.url),
+      "utf8",
+    );
+    const start = detail.indexOf('function runAction(action: "void" | "pdf")');
+    const end = detail.indexOf("function requestVoid()");
+    const action = detail.slice(start, end);
+    const saveAt = action.indexOf("voidInvoice(currentInvoice)");
+    const toastAt = action.indexOf('flash("Invoice voided")');
+    assert.ok(saveAt > 0 && toastAt > saveAt);
+    assert.match(action, /if \(result\.ok\) flash\("Invoice voided"\)/);
+    assert.doesNotMatch(action, /upsertInvoice\(markInvoiceVoid/);
+    const store = readFileSync(new URL("./workspace/store.ts", import.meta.url), "utf8");
+    const voidSave = store.slice(store.indexOf("export async function workspaceVoidInvoice"));
+    assert.match(voidSave, /putInvoiceInState\(previous\)/);
+    assert.ok(voidSave.indexOf("saveInvoiceIfUnchanged") < voidSave.indexOf("putInvoiceInState(saved)"));
+  });
 });
 
 

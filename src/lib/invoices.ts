@@ -28,6 +28,7 @@ import {
   workspaceCreateInvoice,
   workspaceDeleteInvoice,
   workspaceUpsertInvoice,
+  workspaceVoidInvoice,
 } from "@/lib/workspace/store";
 import { createEntityId } from "@/lib/ids";
 
@@ -1171,8 +1172,8 @@ export function invoiceAsSent(
   );
 }
 
-export function markInvoiceVoid(invoice: Invoice): Invoice {
-  const next = appendInvoiceActivity(
+function markInvoiceVoid(invoice: Invoice): Invoice {
+  return appendInvoiceActivity(
     {
       ...invoice,
       status: "void",
@@ -1183,10 +1184,22 @@ export function markInvoiceVoid(invoice: Invoice): Invoice {
     },
     "Voided",
   );
+}
+
+/** Save the void first. The invoice on screen stays as it was until that save succeeds. */
+export async function voidInvoice(
+  invoice: Invoice,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const next = markInvoiceVoid(invoice);
+  const result = await workspaceVoidInvoice(next);
+  if (!result.ok) return result;
   void import("@/lib/flow").then(({ flowEmitInvoiceStatus }) =>
     flowEmitInvoiceStatus(next, "invoice.voided"),
   );
-  return next;
+  if (typeof window !== "undefined") {
+    syncCustomerUnpaid(getInvoicesSnapshot().invoices);
+  }
+  return result;
 }
 
 /** Preferred delivery channel for an invoice (text / email), with contact fallback. */
