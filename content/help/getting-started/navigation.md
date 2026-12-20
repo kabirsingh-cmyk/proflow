@@ -22,7 +22,7 @@ The left rail keeps day-to-day work objects **always on**, and parks the rest un
 * **Dispatch** — assign work on the day board (office)
 * **Jobs** — the global visit list across days and crews
 * **Customers** — your customer list ([learn more](/help/customers/adding-customers))
-* **Quotes** — drafts, sent, and answered ([learn more](/help/customers/managing-quotes))
+* **Sales** — assessments and quotes, as a list or a board ([learn more](/help/customers/managing-quotes))
 * **Invoices** — create, send, and track AR ([learn more](/help/billing/invoices))
 * **Insights** — shop pulse + Exception desk for office roles ([learn more](/help/billing/insights))
 
@@ -33,7 +33,7 @@ The left rail keeps day-to-day work objects **always on**, and parks the rest un
 * **Price book**
 * **Timesheets**
 
-Sales board and Assessments are still at their own addresses. They are not in the nav for now. Quotes stays in the main list. Activity is not in the nav; the Exception desk still links to it.
+Open **Sales**, then use **List** or **Board** and the **All**, **Assessments**, or **Quotes** filter. The old Quotes and Assessments addresses open that list. Activity is not in the nav; the Exception desk still links to it.
 
 **Customer portal** is a button on the Customers page header. The old `/support/portal` address still opens it.
 
@@ -41,7 +41,7 @@ On a computer you can **unpin** the rail to icons only; hover expands labels aga
 
 > [!NOTE]
 >
-> **Quotes** currently wears a small gold **NEW** label on the right. It's a launch marker, not a count of anything waiting — it disappears for everyone on its own once the screen has been out for a while. Each item only appears if your [role](/help/team/roles-and-permissions) lets you see that screen.
+> Each item only appears if your [role](/help/team/roles-and-permissions) lets you see that screen.
 
 ![The Assessments and Quotes items in the navigation drawer](https://mintcdn.com/lawnstarter/0xCqlVaT7214d6n-/images/proflow/drawer-nav/01-assessments-quotes-entries.png?fit=max&auto=format&n=0xCqlVaT7214d6n-&q=85&s=2ce0053fed4fb3cdf658cdb04eb9792f)
 
@@ -161,7 +161,7 @@ Both the trail and the arrow are context-aware — they take you where you came 
 | A job you opened from anywhere else | The service's page under its customer and property |
 | A property or service page | The customer it belongs to |
 | A customer's page | The [customer list](/help/customers/adding-customers) |
-| A quote you opened from the [Quotes](/help/customers/managing-quotes) screen | The Quotes screen |
+| A quote you opened from the [Sales](/help/customers/managing-quotes) list | The Sales list |
 | A quote or assessment you opened from inside a customer's record | The customer's record, with the **Customers / customer / property** trail intact |
 
 ![Customer detail page](https://mintcdn.com/lawnstarter/iL4vAyHiPgdidJl8/images/proflow/back-button/04-customer-detail.png?fit=max&auto=format&n=iL4vAyHiPgdidJl8&q=85&s=e922863752797813018b910fdac6c0df)

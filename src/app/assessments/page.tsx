@@ -1,5 +1,10 @@
-import { AssessmentsList } from "@/components/assessments/AssessmentsList";
+import { redirect } from "next/navigation";
+import { assessmentsListRedirect } from "@/lib/sales-page";
 
-export default function AssessmentsRoute() {
-  return <AssessmentsList />;
+export default async function AssessmentsRoute({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  redirect(assessmentsListRedirect(await searchParams));
 }

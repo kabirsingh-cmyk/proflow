@@ -49,10 +49,16 @@ function boardFromSearch(raw: string | null): PipelineBoardFilter {
   return "all";
 }
 
-export function SalesPipelineBoard() {
+export function SalesPipelineBoard({
+  embedded = false,
+  filter: filterProp,
+}: {
+  embedded?: boolean;
+  filter?: PipelineBoardFilter;
+} = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const boardParam = searchParams.get("board");
+  const boardParam = searchParams.get("type") ?? searchParams.get("board");
   const assessmentState = useSyncExternalStore(
     subscribeAssessments,
     getAssessmentsSnapshot,
@@ -74,9 +80,10 @@ export function SalesPipelineBoard() {
     () => false,
   );
 
-  const [filter, setFilter] = useState<PipelineBoardFilter>(() =>
-    boardFromSearch(boardParam),
+  const [filterState, setFilter] = useState<PipelineBoardFilter>(() =>
+    filterProp ?? boardFromSearch(boardParam),
   );
+  const filter = filterProp ?? filterState;
   const [query, setQuery] = useState("");
   const [dragging, setDragging] = useState<PipelineCard | null>(null);
   const [dropColumnId, setDropColumnId] = useState<PipelineColumnId | null>(
@@ -91,8 +98,13 @@ export function SalesPipelineBoard() {
   function selectFilter(next: PipelineBoardFilter) {
     setFilter(next);
     const params = new URLSearchParams(searchParams.toString());
-    if (next === "all") params.delete("board");
-    else params.set("board", next);
+    if (next === "all") {
+      params.delete("board");
+      params.delete("type");
+    } else {
+      params.set("type", next);
+      params.delete("board");
+    }
     const qs = params.toString();
     router.replace(qs ? `/sales?${qs}` : "/sales", { scroll: false });
   }
@@ -193,6 +205,7 @@ export function SalesPipelineBoard() {
     <div
       className={`profile-page settings-page sales-pipeline-page${hydrated ? " is-ready" : ""}`}
     >
+      {embedded ? null : (
       <section className="hero-band sales-pipeline-hero">
         <div>
           <h1 className="page-title">Pipeline board</h1>
@@ -206,6 +219,7 @@ export function SalesPipelineBoard() {
           </Link>
         </div>
       </section>
+      )}
 
       <section
         className="summary-grid summary-grid-dense sales-pipeline-summary"
@@ -241,6 +255,7 @@ export function SalesPipelineBoard() {
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
+        {embedded ? null : (
         <div className="field">
           <span className="field-label">Board</span>
           <div className="chip-row" role="group" aria-label="Pipeline filter">
@@ -256,16 +271,9 @@ export function SalesPipelineBoard() {
             ))}
           </div>
         </div>
+        )}
         <p className="sales-pipeline-hint">
-          Drag cards between columns · open a card for the full record · lists
-          stay at{" "}
-          <Link href="/assessments" className="text-link">
-            Assessments
-          </Link>{" "}
-          /{" "}
-          <Link href="/quotes" className="text-link">
-            Quotes
-          </Link>
+          Drag cards between columns · open a card for the full record
         </p>
       </div>
 

@@ -4,11 +4,11 @@
 
 ## The quote book
 
-Every quote you start lives on the **Quotes** screen from the moment it's created — see [Creating quotes](/help/customers/creating-quotes) for building one. This page covers everything after that: getting it in front of the customer, recording the answer, and what happens when they say yes.
+Every quote you start lives on the **Sales** list from the moment it's created — see [Creating quotes](/help/customers/creating-quotes) for building one. This page covers everything after that: getting it in front of the customer, recording the answer, and what happens when they say yes.
 
 ## The Quotes screen
 
-Open **Quotes** from the navigation drawer. The header shows how many quotes are open, and an **Add** button starts a new one.
+Open **Sales** from the navigation drawer, then choose **Quotes**. The header shows how many quotes are open, and **New quote** starts a new one. **List** and **Board** switch the view.
 
 Open quotes are grouped by where they've got to:
 
