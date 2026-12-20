@@ -177,7 +177,11 @@ export function jobStillToBillCents(invoices: RetentionInvoice[], jobId: string)
   return stillToBillCents(jobHeldCents(invoices, jobId), jobReleaseBilledCents(invoices, jobId));
 }
 
-/** Payments recorded on sent release invoices. Display only, tax included. */
+/**
+ * Payments recorded on sent release invoices. Display only.
+ * Tax included, so this is cash collected, not the pre-tax Held / billed figures.
+ * The panel labels it "Collected (incl. tax)". job_retention_summary sums the same payments.
+ */
 export function jobRetentionCollectedCents(invoices: RetentionInvoice[], jobId: string): number {
   let collected = 0;
   for (const invoice of invoices) {
@@ -192,6 +196,66 @@ export function jobRetentionCollectedCents(invoices: RetentionInvoice[], jobId: 
 
 export function releasedOverHeldCents(heldCents: number, releaseBilledCents: number): number {
   return Math.max(0, releaseBilledCents - heldCents);
+}
+
+/** YYYY-MM-DD that is a real calendar date. */
+export function parseRetentionIssueDate(value: unknown): string | null {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return value;
+}
+
+function releaseNumberLabel(numbers: number[]): string {
+  const labels = numbers.map((n) => `Release ${n}`);
+  if (labels.length === 1) return labels[0] ?? "Release";
+  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`;
+  return `${labels.slice(0, -1).join(", ")}, and ${labels[labels.length - 1]}`;
+}
+
+/**
+ * Warning before voiding a work invoice whose held retention is already released.
+ * Null when voiding would not leave the job over-released. Does not block the void.
+ */
+export function releasedRetentionVoidWarning(
+  invoice: RetentionInvoice & { id?: string; retentionReleaseNumber?: number | null },
+  invoices: Array<RetentionInvoice & { retentionReleaseNumber?: number | null }>,
+  formatMoney: (cents: number) => string,
+): string | null {
+  if (invoice.isRetentionRelease || !invoice.jobId) return null;
+  if (!statusCountsTowardHeld(invoice.status)) return null;
+  const heldOnThis = invoiceRetentionHeldCents(invoice);
+  if (heldOnThis <= 0) return null;
+
+  const jobId = invoice.jobId;
+  const held = jobHeldCents(invoices, jobId);
+  const billed = jobReleaseBilledCents(invoices, jobId);
+  const heldAfter = Math.max(0, held - heldOnThis);
+  if (billed <= heldAfter) return null;
+
+  const already = Math.min(heldOnThis, billed - heldAfter);
+  if (already <= 0) return null;
+
+  const numbers = invoices
+    .filter(
+      (item) =>
+        item.jobId === jobId &&
+        item.isRetentionRelease &&
+        statusCountsTowardHeld(item.status) &&
+        typeof item.retentionReleaseNumber === "number" &&
+        item.retentionReleaseNumber > 0,
+    )
+    .map((item) => item.retentionReleaseNumber as number)
+    .sort((a, b) => a - b);
+  const onRelease = numbers.length > 0 ? releaseNumberLabel(numbers) : "a retention release";
+  return `${formatMoney(already)} of this invoice's retention has already been billed on ${onRelease}. Voiding leaves the job over-released.`;
 }
 
 /**

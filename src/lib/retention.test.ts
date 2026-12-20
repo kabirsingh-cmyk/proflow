@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
+  dueDateFromTerms,
+  formatMoney,
   invoiceBalanceCents,
   invoiceRevenueCents,
   invoiceTaxCents,
@@ -23,7 +25,9 @@ import {
   jobStillToBillCents,
   MIXED_RETENTION_TAX_MESSAGE,
   nextReleaseNumber,
+  parseRetentionIssueDate,
   releaseAmountCents,
+  releasedRetentionVoidWarning,
   releaseLineDescription,
   releaseListLabel,
   releasedOverHeldCents,
@@ -423,6 +427,105 @@ describe("rolling release math", () => {
   it("detects a release line for the QuickBooks block", () => {
     assert.equal(invoiceHasRetentionReleaseLine(releaseInvoice()), true);
     assert.equal(invoiceHasRetentionLine(releaseInvoice()), false);
+  });
+
+  it("uses the shop issue date and the org payment terms for a new release", () => {
+    assert.equal(parseRetentionIssueDate("2026-12-19"), "2026-12-19");
+    assert.equal(parseRetentionIssueDate("2026-02-30"), null);
+    assert.equal(parseRetentionIssueDate("12/19/2026"), null);
+    assert.equal(dueDateFromTerms("2026-12-19", "upon_receipt", 45), "2026-12-19");
+    assert.equal(dueDateFromTerms("2026-12-19", "net_7", 45), "2026-12-26");
+    assert.equal(dueDateFromTerms("2026-12-19", "net_15", 45), "2027-01-03");
+    assert.equal(dueDateFromTerms("2026-12-19", "net_30", 45), "2027-01-18");
+    assert.equal(dueDateFromTerms("2026-12-19", "custom", 10), "2026-12-29");
+
+    const dates = readFileSync(
+      new URL("../../supabase/migrations/20270113010000_retention_release_dates.sql", import.meta.url),
+      "utf8",
+    );
+    assert.match(dates, /p_issue_date date default null/);
+    assert.match(dates, /paymentTerms/);
+    assert.match(dates, /customDueDays/);
+    assert.match(dates, /timezone/);
+    assert.doesNotMatch(dates, /current_date \+ 7/);
+    assert.match(dates, /retention_release_amount_cents/);
+
+    const route = readFileSync(
+      new URL("../app/api/jobs/[id]/retention/release/route.ts", import.meta.url),
+      "utf8",
+    );
+    assert.match(route, /issueDate/);
+    assert.match(route, /p_issue_date/);
+    const panel = readFileSync(
+      new URL("../components/schedule/JobRetentionPanel.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(panel, /todayIsoDate\(settings\.timezone\)/);
+    assert.match(panel, /issueDate/);
+  });
+
+  it("labels the release note as a customer memo", () => {
+    const panel = readFileSync(
+      new URL("../components/schedule/JobRetentionPanel.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(panel, /Customer memo/);
+    assert.match(panel, /The customer sees this memo on the release invoice/);
+    assert.doesNotMatch(panel, /field-label">Note</);
+    const basis = readFileSync(
+      new URL("../app/api/invoices/[id]/retention-release/route.ts", import.meta.url),
+      "utf8",
+    );
+    assert.match(basis, /p_note/);
+  });
+
+  it("labels collected as including tax, matching the summary payments", () => {
+    const held = holdInvoice();
+    const paid = releaseInvoice({ status: "paid", amountPaidCents: 10875 });
+    assert.equal(jobReleaseBilledCents([held, paid], "job-1"), 10000);
+    assert.equal(jobRetentionCollectedCents([held, paid], "job-1"), 10875);
+
+    const panel = readFileSync(
+      new URL("../components/schedule/JobRetentionPanel.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(panel, /Collected \(incl\. tax\)/);
+    assert.doesNotMatch(panel, /Retention collected/);
+
+    const sql = readFileSync(
+      new URL("../../supabase/migrations/20270112010000_job_retention_release.sql", import.meta.url),
+      "utf8",
+    );
+    const figures = sql.slice(
+      sql.indexOf("create or replace function public.job_retention_figures"),
+      sql.indexOf("revoke all on function public.job_retention_figures"),
+    );
+    assert.match(figures, /sum\(coalesce\(i\.amount_paid_cents, 0\)\)/);
+    assert.match(sql, /retention_collected_cents/);
+  });
+
+  it("warns before voiding a work invoice whose retention was already released", () => {
+    const held = holdInvoice();
+    const release = releaseInvoice({ status: "sent" });
+    assert.equal(
+      releasedRetentionVoidWarning(held, [held, release], formatMoney),
+      "$100.00 of this invoice's retention has already been billed on Release 1. Voiding leaves the job over-released.",
+    );
+    const unreleased = holdInvoice({ id: "inv-open" });
+    assert.equal(releasedRetentionVoidWarning(unreleased, [unreleased], formatMoney), null);
+  });
+});
+
+describe("job invoice menu", () => {
+  it("skips a void invoice so the job can say Create invoice", () => {
+    const detail = readFileSync(
+      new URL("../components/schedule/JobDetail.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(detail, /liveInvoiceForJob\(invoices\.invoices, job\)/);
+    assert.doesNotMatch(detail, /item\.id === job\.invoiceId && !item\.changeOrderId/);
+    const reuse = readFileSync(new URL("./invoice-job-reuse.ts", import.meta.url), "utf8");
+    assert.match(reuse, /status !== "void"/);
   });
 });
 

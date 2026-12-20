@@ -3,7 +3,7 @@ import { invoiceFromRow } from "@/lib/workspace/mappers";
 import { requireOfficeForOrg } from "@/lib/credit-memo-office";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { invoiceSaveErrorMessage } from "@/lib/retention";
+import { invoiceSaveErrorMessage, parseRetentionIssueDate } from "@/lib/retention";
 
 type Row = Record<string, unknown>;
 
@@ -32,7 +32,7 @@ async function loadJob(id: string) {
 
 /** Open the job's draft retention release, or create one. Office and above. */
 export async function POST(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
   const { id } = await context.params;
@@ -46,7 +46,26 @@ export async function POST(
   );
   if (!gate.ok) return gate.response;
 
-  const { data, error } = await gate.sb.rpc("bill_job_retention", { p_job_id: id });
+  let issueDate: string | null = null;
+  const raw = await request.text();
+  if (raw.trim()) {
+    try {
+      const body = JSON.parse(raw) as { issueDate?: unknown };
+      if (body.issueDate !== undefined && body.issueDate !== null && body.issueDate !== "") {
+        issueDate = parseRetentionIssueDate(body.issueDate);
+        if (!issueDate) {
+          return reply(400, { ok: false, message: "Issue date must be a real date" });
+        }
+      }
+    } catch {
+      return reply(400, { ok: false, message: "Issue date must be a real date" });
+    }
+  }
+
+  const { data, error } = await gate.sb.rpc("bill_job_retention", {
+    p_job_id: id,
+    p_issue_date: issueDate,
+  });
   if (error) {
     const status = error.code === "42501" ? 403 : error.code === "P0002" ? 404 : 400;
     return reply(status, { ok: false, message: invoiceSaveErrorMessage(error.message) });

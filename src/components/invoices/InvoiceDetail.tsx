@@ -46,6 +46,7 @@ import {
 import {
   invoiceRetentionHeldCents,
   NOTHING_LEFT_TO_RELEASE_MESSAGE,
+  releasedRetentionVoidWarning,
   retentionDueNowNote,
 } from "@/lib/retention";
 import {
@@ -146,6 +147,7 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
   const toastTimerRef = useRef<number | null>(null);
   const [isPending, startTransition] = useTransition();
   const [payOpen, setPayOpen] = useState(false);
+  const [voidWarning, setVoidWarning] = useState<string | null>(null);
   const { resendReady, status: notifyStatus } = useNotifyProviderStatus();
   const sentLog = useSyncExternalStore(
     subscribeNotifySentLog,
@@ -237,8 +239,22 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
 
     startTransition(() => {
       upsertInvoice(markInvoiceVoid(currentInvoice));
+      setVoidWarning(null);
       flash("Invoice voided");
     });
+  }
+
+  function requestVoid() {
+    const warning = releasedRetentionVoidWarning(
+      currentInvoice,
+      invoiceState.invoices,
+      formatMoney,
+    );
+    if (warning) {
+      setVoidWarning(warning);
+      return;
+    }
+    runAction("void");
   }
 
   function pauseReminders() {
@@ -824,7 +840,7 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                   type="button"
                   className="btn btn-danger-ghost"
                   disabled={isPending}
-                  onClick={() => runAction("void")}
+                  onClick={() => requestVoid()}
                 >
                   Void invoice
                 </button>
@@ -858,6 +874,44 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
       </div>
 
       <InvoiceCredits invoice={currentInvoice} />
+
+      {voidWarning ? (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={() => setVoidWarning(null)}
+        >
+          <div
+            className="modal-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="void-retention-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="void-retention-title" className="panel-title">
+              Void this invoice?
+            </h2>
+            <p className="body-copy">{voidWarning}</p>
+            <div className="panel-actions" style={{ marginTop: "1rem" }}>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setVoidWarning(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger-ghost"
+                disabled={isPending}
+                onClick={() => runAction("void")}
+              >
+                Void invoice
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

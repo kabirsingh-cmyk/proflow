@@ -9,8 +9,10 @@ import {
   invoiceBalanceCents,
   invoicePaidCents,
   invoiceTotalCents,
+  todayIsoDate,
   type Invoice,
 } from "@/lib/invoices";
+import { getSettingsSnapshot } from "@/lib/settings";
 import type { Job } from "@/lib/schedule";
 import {
   jobHeldCents,
@@ -128,8 +130,11 @@ export function JobRetentionPanel({
     }
     setBilling(true);
     try {
+      const settings = getSettingsSnapshot();
       const response = await fetch(`/api/jobs/${encodeURIComponent(job.id)}/retention/release`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ issueDate: todayIsoDate(settings.timezone) }),
       });
       const body = (await response.json()) as {
         ok?: boolean;
@@ -224,7 +229,7 @@ export function JobRetentionPanel({
           <dd>{formatMoney(stillToBill)}</dd>
         </div>
         <div>
-          <dt>Retention collected</dt>
+          <dt>Collected (incl. tax)</dt>
           <dd>{formatMoney(collected)}</dd>
         </div>
       </dl>
@@ -283,13 +288,14 @@ export function JobRetentionPanel({
             </label>
           )}
           <label className="field">
-            <span className="field-label">Note</span>
+            <span className="field-label">Customer memo</span>
             <input
               className="field-control"
               value={note}
               onChange={(event) => setNote(event.target.value)}
             />
           </label>
+          <p className="field-hint">The customer sees this memo on the release invoice.</p>
           <button
             type="button"
             className="btn btn-ghost"
@@ -315,7 +321,7 @@ export function JobRetentionPanel({
                 <th>Total</th>
                 <th>Paid</th>
                 <th>Balance</th>
-                <th>Note</th>
+                <th>Customer memo</th>
                 <th>Status</th>
               </tr>
             </thead>

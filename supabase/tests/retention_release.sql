@@ -1,5 +1,5 @@
 -- Retention release migration checks.
--- Run after 20270112010000_job_retention_release.sql on a scratch database.
+-- Run after 20270113010000_retention_release_dates.sql on a scratch database.
 -- Do not run against hosted Proflow. The script rolls back.
 --
 --   psql -v ON_ERROR_STOP=1 -f supabase/tests/retention_release.sql
@@ -23,9 +23,16 @@ declare
   v_staff integer;
   v_msg text;
   v_reuse text;
+  v_issue date;
+  v_due date;
 begin
-  insert into public.organizations (id, name, slug)
-  values (v_org, 'Release check', 'release-check-' || substr(v_org::text, 1, 8));
+  insert into public.organizations (id, name, slug, settings)
+  values (
+    v_org,
+    'Release check',
+    'release-check-' || substr(v_org::text, 1, 8),
+    jsonb_build_object('paymentTerms', 'net_30', 'timezone', 'America/Los_Angeles')
+  );
 
   insert into public.customers (id, organization_id, company_name)
   values (v_customer, v_org, 'Release check');
@@ -48,11 +55,17 @@ begin
   );
 
   -- A release can be billed beside the live work invoice.
-  v_bill := public.bill_job_retention(v_job);
+  v_bill := public.bill_job_retention(v_job, date '2026-12-19');
   if coalesce((v_bill->>'created')::boolean, false) is not true then
     raise exception 'bill_job_retention did not create a release';
   end if;
   v_release := v_bill->'invoice'->>'id';
+
+  select issue_date, due_date into v_issue, v_due
+  from public.invoices where id = v_release;
+  if v_issue is distinct from date '2026-12-19' or v_due is distinct from date '2027-01-18' then
+    raise exception 'release dates were % / %, expected 2026-12-19 / 2027-01-18', v_issue, v_due;
+  end if;
 
   select count(*) into v_staff from public.invoice_staff where invoice_id = v_release;
   if v_staff <> 1 then

@@ -57,6 +57,7 @@ import {
   createLineId,
   createOrOpenInvoiceForJob,
   formatInvoiceNumber,
+  liveInvoiceForJob,
   formatMoney as formatInvoiceMoney,
   effectiveStatus,
   statusLabel as invoiceStatusLabel,
@@ -995,16 +996,7 @@ export function JobDetail({ jobId }: Props) {
     job.status === "scheduled" || job.status === "en_route";
   const chargeTotal = chargesTotalCents(job);
   const scheduleHref = `/?view=day&date=${encodeURIComponent(job.date)}`;
-  const linkedInvoice =
-    (job.invoiceId
-      ? invoices.invoices.find(
-          (item) => item.id === job.invoiceId && !item.changeOrderId,
-        )
-      : undefined) ||
-    invoices.invoices.find(
-      (item) => item.jobId === job.id && !item.changeOrderId,
-    ) ||
-    null;
+  const linkedInvoice = liveInvoiceForJob(invoices.invoices, job);
   const canInvoice =
     canInvoiceMoney && job.kind === "job" && Boolean(job.customerId);
   const duplicateBlockReason = getDuplicateJobBlockReason(job);
