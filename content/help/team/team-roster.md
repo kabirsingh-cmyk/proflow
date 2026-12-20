@@ -6,7 +6,7 @@
 
 The **Team Roster** is the home for everyone who works in your business. From here you can see who's on the team, what each person is allowed to do, which crews they run with, and whether their account is active — all in one list.
 
-Open it from **Business** in the sidebar, then **Team Roster**. The page has three tabs across the top:
+Open **Settings** at the bottom of the sidebar, then **Team**. The page has three tabs across the top:
 
 * **Team roster** — the people on your team (this page)
 * **Crews** — your field crews and who's on each one ([learn more](/help/getting-started/adding-crews))

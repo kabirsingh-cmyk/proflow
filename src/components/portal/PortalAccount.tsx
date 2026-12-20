@@ -105,7 +105,7 @@ export function PortalAccount() {
           <p>
             You are previewing as staff. Invite and link customers from{" "}
             <Link href="/support/portal" className="text-link">
-              Support → Customer portal
+              Customer portal on the Customers page
             </Link>{" "}
             or the customer record — not from this account page.
           </p>

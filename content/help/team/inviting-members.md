@@ -12,7 +12,7 @@ Only owners and admins can invite new members.
 
 **1. Open the invite form**
 
-Go to **Business** in the sidebar, then **Team Roster**, and click **Invite team member** in the top-right corner.
+Open **Settings** at the bottom of the sidebar, then **Team**, and click **Invite team member** in the top-right corner.
 
 ![The Invite team member button on the Team Roster](https://mintcdn.com/lawnstarter/Z6X_FAMKAfGyjeEQ/images/proflow/team-roster/01-roster-table.png?fit=max&auto=format&n=Z6X_FAMKAfGyjeEQ&q=85&s=f3bce7e84b72fef79d6d46da795e39da)
 

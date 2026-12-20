@@ -300,7 +300,7 @@ function entityHref(p: BackofficeProposal): string | null {
   if (p.entityType === "parts_request") {
     const jobId = p.payload.jobId;
     if (typeof jobId === "string" && jobId) return `/schedule/${jobId}`;
-    return "/parts-requests";
+    return "/inventory?tab=parts";
   }
   const invoiceId = p.payload.invoiceId;
   if (typeof invoiceId === "string" && invoiceId) {

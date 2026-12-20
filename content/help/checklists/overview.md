@@ -17,7 +17,7 @@ Common uses:
 
 ## Where to find checklists
 
-Click **Business** in the sidebar, then **Checklists**. This opens your **Checklists library** — a list of every checklist available to your business.
+Open **Settings** at the bottom of the sidebar, then **Checklists**. This opens your **Checklists library** — a list of every checklist available to your business.
 
 ![Checklists library](https://mintcdn.com/lawnstarter/cajrhpxhq7-YxTaE/images/proflow/checklists-home/01-library-list.png?fit=max&auto=format&n=cajrhpxhq7-YxTaE&q=85&s=437e9a446379d287294dbf6a3e7c63ba)
 

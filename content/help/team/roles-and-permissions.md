@@ -6,7 +6,7 @@
 
 Every person on your team has a **role**, and the role decides exactly what they can see and do — which screens they can open, whether they see customer contact details or money, and whether they can manage other people.
 
-Open **Business** in the sidebar, then **Team Roster**, then the **Roles & permissions** tab. You'll see an **All roles** list with each role and how many people hold it.
+Open **Settings** at the bottom of the sidebar, then **Team**, then the **Roles & permissions** tab. You'll see an **All roles** list with each role and how many people hold it.
 
 ![The Roles & permissions screen](https://mintcdn.com/lawnstarter/S7X-CxI_Ah0hOi9B/images/proflow/roles-permissions/01-roles-permissions-screen.png?fit=max&auto=format&n=S7X-CxI_Ah0hOi9B&q=85&s=0b55c1512616657a7c83d59c88a39b1b)
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useCan } from "@/components/auth/RoleGate";
 import {
@@ -41,17 +41,24 @@ import { InventoryPoReceiveSheet } from "@/components/inventory/InventoryPoRecei
 import { InventoryPoSheet } from "@/components/inventory/InventoryPoSheet";
 import { InventorySuggestionsPanel } from "@/components/inventory/InventorySuggestionsPanel";
 import { SkuScanField } from "@/components/inventory/SkuScanField";
+import { PartsShopQueue } from "@/components/parts/PartsShopQueue";
+import {
+  inventoryTabsForRole,
+  type InventoryStockTab,
+  type InventoryTab,
+} from "@/lib/nav-moves";
+import { getWorkspaceState, subscribeWorkspace } from "@/lib/workspace/store";
 
-type TabId =
-  | "catalog"
-  | "orders"
-  | "locations"
-  | "counts"
-  | "transfers"
-  | "ledger";
+type TabId = InventoryStockTab;
 
 export function InventoryPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getWorkspaceState,
+  );
   const state = useSyncExternalStore(
     subscribeInventory,
     getInventorySnapshot,
@@ -62,7 +69,15 @@ export function InventoryPage() {
     () => true,
     () => false,
   );
-  const [tab, setTab] = useState<TabId>("catalog");
+  const [stockTab, setStockTab] = useState<TabId>("catalog");
+  const allowedTabs = inventoryTabsForRole(workspace.membershipRole);
+  const wantsParts = searchParams.get("tab") === "parts";
+  const tab: InventoryTab =
+    wantsParts && allowedTabs.includes("parts")
+      ? "parts"
+      : allowedTabs.includes(stockTab)
+        ? stockTab
+        : (allowedTabs[0] ?? "catalog");
   const [query, setQuery] = useState("");
   const [locationFilter, setLocationFilter] = useState<string>("all");
   const [toast, setToast] = useState<string | null>(null);
@@ -80,6 +95,37 @@ export function InventoryPage() {
   useEffect(() => {
     void ensureInventoryHydrated();
   }, []);
+
+  useEffect(() => {
+    if (allowedTabs.length === 0) return;
+    if (wantsParts && !allowedTabs.includes("parts") && allowedTabs.includes("catalog")) {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete("tab");
+      const qs = params.toString();
+      router.replace(qs ? `/inventory?${qs}` : "/inventory");
+      return;
+    }
+    if (!wantsParts && !allowedTabs.includes("catalog") && allowedTabs.includes("parts")) {
+      const params = new URLSearchParams(searchParams.toString());
+      params.set("tab", "parts");
+      router.replace(`/inventory?${params.toString()}`);
+    }
+  }, [workspace.membershipRole, wantsParts, router, searchParams]);
+
+  function selectTab(next: InventoryTab) {
+    const params = new URLSearchParams(searchParams.toString());
+    if (next === "parts") {
+      params.set("tab", "parts");
+      router.replace(`/inventory?${params.toString()}`);
+      return;
+    }
+    setStockTab(next);
+    if (params.get("tab") === "parts") {
+      params.delete("tab");
+      const qs = params.toString();
+      router.replace(qs ? `/inventory?${qs}` : "/inventory");
+    }
+  }
 
   const syncError = hydrated ? getInventorySyncError() : null;
 
@@ -158,6 +204,7 @@ export function InventoryPage() {
             <strong>{low.length}</strong> low stock
           </p>
         </div>
+        {tab === "parts" ? null : (
         <div className="hero-actions">
           {canWarehouse ? (
             <>
@@ -165,7 +212,7 @@ export function InventoryPage() {
                 type="button"
                 className="btn btn-primary"
                 onClick={() => {
-                  setTab("catalog");
+                  selectTab("catalog");
                   setItemCreateOpen(true);
                 }}
               >
@@ -182,7 +229,7 @@ export function InventoryPage() {
                 type="button"
                 className="btn btn-ghost"
                 onClick={() => {
-                  setTab("orders");
+                  selectTab("orders");
                   const next = openPos.find(
                     (p) => p.status === "ordered" || p.status === "partial",
                   );
@@ -201,7 +248,7 @@ export function InventoryPage() {
               <button
                 type="button"
                 className="btn btn-ghost"
-                onClick={() => setTab("counts")}
+                onClick={() => selectTab("counts")}
               >
                 Cycle counts
                 {draftCounts.length ? ` (${draftCounts.length})` : ""}
@@ -216,6 +263,7 @@ export function InventoryPage() {
             Request transfer
           </button>
         </div>
+        )}
       </section>
 
       {syncError ? (
@@ -224,13 +272,15 @@ export function InventoryPage() {
         </p>
       ) : null}
 
+      {tab === "parts" ? null : (
       <InventorySuggestionsPanel
         state={state}
         onAccepted={flash}
-        onOpenTransfers={() => setTab("transfers")}
+        onOpenTransfers={() => selectTab("transfers")}
       />
+      )}
 
-      {low.length ? (
+      {tab !== "parts" && low.length ? (
         <section className="panel inventory-low-band" aria-label="Low stock">
           <p className="section-kicker">Reorder signal</p>
           <div className="inventory-chip-row">
@@ -262,22 +312,27 @@ export function InventoryPage() {
             ],
             ["transfers", `Transfers${openTransfers.length ? ` (${openTransfers.length})` : ""}`],
             ["ledger", "Ledger"],
+            ["parts", "Parts"],
           ] as const
-        ).map(([id, label]) => (
+        )
+          .filter(([id]) => allowedTabs.includes(id))
+          .map(([id, label]) => (
           <button
             key={id}
             type="button"
             role="tab"
             aria-selected={tab === id}
             className={`settings-tab${tab === id ? " is-active" : ""}`}
-            onClick={() => setTab(id)}
+            onClick={() => selectTab(id)}
           >
             {label}
           </button>
         ))}
       </div>
 
-      {(tab === "catalog" || tab === "ledger") && (
+      {tab === "parts" ? <PartsShopQueue embedded /> : null}
+
+      {tab !== "parts" && (tab === "catalog" || tab === "ledger") && (
         <div className="inventory-toolbar ledger-filters">
           <SkuScanField
             className="inventory-search"
@@ -911,7 +966,7 @@ export function InventoryPage() {
           onClose={() => setItemCreateOpen(false)}
           onCreated={(itemId, sku) => {
             setItemCreateOpen(false);
-            setTab("catalog");
+            selectTab("catalog");
             flash(`Created ${sku}`);
             router.push(`/inventory/${itemId}`);
           }}
@@ -931,7 +986,7 @@ export function InventoryPage() {
               return;
             }
             setPoCreateOpen(false);
-            setTab("orders");
+            selectTab("orders");
             flash(
               payload.markOrdered
                 ? "PO created and marked ordered"
@@ -959,7 +1014,7 @@ export function InventoryPage() {
               (p) => p.id === receivePo.id,
             );
             setReceivePo(null);
-            setTab("orders");
+            selectTab("orders");
             flash(
               updated?.status === "received"
                 ? `${receivePo.poNumber} fully received — costs updated`
@@ -1022,7 +1077,7 @@ export function InventoryPage() {
               return;
             }
             setTransferOpen(false);
-            setTab("transfers");
+            selectTab("transfers");
             flash("Transfer requested");
           }}
         />

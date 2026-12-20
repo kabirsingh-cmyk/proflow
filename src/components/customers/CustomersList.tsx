@@ -78,6 +78,9 @@ export function CustomersList() {
           </p>
         </div>
         <div className="hero-actions">
+          <Link href="/support/portal" className="btn btn-ghost">
+            Customer portal
+          </Link>
           {canManageCustomers ? (
             <>
               <Link href="/customers/import" className="btn btn-ghost">

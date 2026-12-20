@@ -9669,6 +9669,18 @@ a.auth-link-btn {
   white-space: nowrap;
 }
 
+.parts-shop-embedded-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0.75rem 0 0.35rem;
+}
+
+.parts-shop-embedded-head .page-summary {
+  margin: 0;
+}
+
 .parts-shop-tabs {
   display: flex;
   flex-wrap: wrap;
