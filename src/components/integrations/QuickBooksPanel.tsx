@@ -434,6 +434,14 @@ export function QuickBooksPanel({
         ) : null}
 
         <p className="field-hint">
+          Retention lines go to the QuickBooks service item named Retention
+          (or Retainage). Set that item&apos;s income account to Retainage
+          Receivable, an Other Current Asset. JobsFlow does not create the
+          item. If it is missing, the invoice stays in JobsFlow and shows
+          Retry.
+        </p>
+
+        <p className="field-hint">
           After sync, open{" "}
           <Link href="/invoices" className="text-link">
             Money → Invoices
