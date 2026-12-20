@@ -561,6 +561,45 @@ describe("release migration", () => {
   it("does not treat a release draft as the job's live work invoice", () => {
     assert.match(sql, /is_retention_release = false/);
   });
+
+  it("escapes percent signs in the release percent refusal", () => {
+    assert.match(sql, /Release percent must be between 0\.01%% and 100%%/);
+    assert.doesNotMatch(sql, /Release percent must be between 0\.01% and 100%'/);
+  });
+
+  it("lets a retention release sit beside the job's live work invoice", () => {
+    assert.match(
+      sql,
+      /create unique index if not exists invoices_one_live_per_job[\s\S]*and not is_retention_release/,
+    );
+    assert.match(sql, /and change_order_id is null\s+and is_retention_release = false/);
+    const reuse = readFileSync(new URL("./invoice-job-reuse.ts", import.meta.url), "utf8");
+    assert.match(reuse, /!item\.isRetentionRelease/);
+  });
+
+  it("updates the staff row the insert trigger already created", () => {
+    const bill = sql.slice(
+      sql.indexOf("create or replace function public.bill_job_retention"),
+      sql.indexOf("revoke all on function public.bill_job_retention"),
+    );
+    assert.match(bill, /on conflict \(invoice_id\) do update/);
+    assert.match(bill, /activity = excluded\.activity/);
+    assert.match(bill, /organization_id = v_job\.organization_id/);
+  });
+
+  it("refuses a release status change except void and the send mark", () => {
+    const save = sql.slice(
+      sql.indexOf("create or replace function public.save_invoice_with_retention"),
+      sql.indexOf("create or replace function public.bill_job_retention"),
+    );
+    assert.match(save, /Send a retention release through the invoice send/);
+    assert.match(save, /is distinct from 'void'/);
+    const mark = sql.slice(
+      sql.indexOf("create or replace function public.mark_invoice_sent_with_retention"),
+      sql.indexOf("revoke all on function public.mark_invoice_sent_with_retention"),
+    );
+    assert.match(mark, /status = 'sent'/);
+  });
 });
 
 

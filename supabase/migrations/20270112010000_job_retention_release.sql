@@ -32,6 +32,15 @@ create unique index if not exists invoices_retention_release_number_job
   on public.invoices (job_id, retention_release_number)
   where is_retention_release and retention_release_number is not null;
 
+-- One live work invoice per job. A retention release is a separate invoice.
+drop index if exists public.invoices_one_live_per_job;
+create unique index if not exists invoices_one_live_per_job
+  on public.invoices (organization_id, job_id)
+  where job_id is not null
+    and status <> 'void'
+    and change_order_id is null
+    and not is_retention_release;
+
 -- Set before the customer message. While set, the draft line and tax stay put.
 alter table public.invoices
   add column if not exists retention_release_frozen_at timestamptz;
@@ -633,6 +642,16 @@ begin
     return null;
   end if;
 
+  -- A release becomes sent only through mark_invoice_sent_with_retention.
+  -- Voiding through this save is allowed. The browser save always sends status.
+  if v_old.is_retention_release
+    and p_patch ? 'status'
+    and coalesce(nullif(p_patch->>'status', ''), v_old.status) is distinct from v_old.status
+    and coalesce(nullif(p_patch->>'status', ''), v_old.status) is distinct from 'void'
+  then
+    raise exception 'Send a retention release through the invoice send' using errcode = '22023';
+  end if;
+
   if p_patch ? 'line_items'
     and public.invoice_retention_elements(p_patch->'line_items')
       is distinct from public.invoice_retention_elements(v_old.line_items)
@@ -851,6 +870,7 @@ begin
   )
   returning * into v_draft;
 
+  -- invoices_ensure_staff_row already inserted the staff row.
   insert into public.invoice_staff (invoice_id, organization_id, notes, activity)
   values (
     v_draft.id,
@@ -861,7 +881,10 @@ begin
       'at', now(),
       'label', 'Retention release draft'
     ))
-  );
+  )
+  on conflict (invoice_id) do update
+  set activity = excluded.activity,
+      updated_at = now();
 
   return jsonb_build_object(
     'invoice', public.invoice_json_with_staff(v_draft),
@@ -871,7 +894,8 @@ exception
   when unique_violation then
     select * into v_draft
     from public.invoices
-    where job_id = p_job_id
+    where organization_id = v_job.organization_id
+      and job_id = p_job_id
       and is_retention_release = true
       and status = 'draft'
     limit 1;
@@ -914,7 +938,7 @@ begin
     raise exception 'Release basis must be percent or fixed' using errcode = '22023';
   end if;
   if p_basis = 'percent' and (p_bps is null or p_bps < 1 or p_bps > 10000) then
-    raise exception 'Release percent must be between 0.01% and 100%' using errcode = '22023';
+    raise exception 'Release percent must be between 0.01%% and 100%%' using errcode = '22023';
   end if;
   if p_basis = 'fixed' and (p_cents is null or p_cents <= 0) then
     raise exception 'Fixed release amount must be greater than zero' using errcode = '22023';
