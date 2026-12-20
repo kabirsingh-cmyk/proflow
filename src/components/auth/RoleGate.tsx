@@ -8,6 +8,7 @@ import {
   type MembershipRole,
 } from "@/lib/permissions";
 import {
+  getServerWorkspaceState,
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
@@ -16,7 +17,7 @@ export function useMembershipRole(): MembershipRole | null {
   return useSyncExternalStore(
     subscribeWorkspace,
     () => getWorkspaceState().membershipRole,
-    () => getWorkspaceState().membershipRole,
+    () => getServerWorkspaceState().membershipRole,
   );
 }
 
@@ -39,7 +40,7 @@ export function RoleGate({
   const workspace = useSyncExternalStore(
     subscribeWorkspace,
     getWorkspaceState,
-    getWorkspaceState,
+    getServerWorkspaceState,
   );
 
   // Wait for boot so we don't flash denied while role is still loading.

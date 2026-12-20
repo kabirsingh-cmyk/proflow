@@ -20,7 +20,7 @@ import {
 } from "@/lib/expenses";
 import { getJob } from "@/lib/schedule";
 
-export function ExpensesPage() {
+export function ExpensesPage({ embedded = false }: { embedded?: boolean } = {}) {
   const state = useSyncExternalStore(
     subscribeExpenses,
     getExpensesSnapshot,
@@ -48,6 +48,7 @@ export function ExpensesPage() {
   const syncError = getExpensesSyncError();
   const rows = useMemo(() => {
     void state;
+    if (!hydrated) return [];
     const all = listActiveExpenses();
     const q = query.trim().toLowerCase();
     if (!q) return all;
@@ -60,19 +61,21 @@ export function ExpensesPage() {
         (job?.title || "").toLowerCase().includes(q)
       );
     });
-  }, [state, query]);
+  }, [state, query, hydrated]);
 
   const totalCents = rows.reduce((sum, row) => sum + row.totalCents, 0);
   const linked = rows.filter((row) => row.jobId).length;
 
   return (
     <div
-      className={`profile-page settings-page inventory-page expenses-page${hydrated ? " is-ready" : ""}`}
+      className={`${embedded ? "inventory-page expenses-page" : "profile-page settings-page inventory-page expenses-page"}${hydrated ? " is-ready" : ""}`}
     >
       <section className="hero-band">
-        <div>
-          <h1 className="page-title">Expenses</h1>
-        </div>
+        {embedded ? <div /> : (
+          <div>
+            <h1 className="page-title">Expenses</h1>
+          </div>
+        )}
         <div className="hero-actions">
           <button
             type="button"
@@ -87,15 +90,15 @@ export function ExpensesPage() {
       <div className="summary-grid">
         <div className="summary-tile">
           <p className="field-label">Open expenses</p>
-          <p className="summary-value">{rows.length}</p>
+          <p className="summary-value">{hydrated ? rows.length : "—"}</p>
         </div>
         <div className="summary-tile">
           <p className="field-label">Total</p>
-          <p className="summary-value">{formatMoney(totalCents)}</p>
+          <p className="summary-value">{hydrated ? formatMoney(totalCents) : "—"}</p>
         </div>
         <div className="summary-tile">
           <p className="field-label">Linked to jobs</p>
-          <p className="summary-value">{linked}</p>
+          <p className="summary-value">{hydrated ? linked : "—"}</p>
         </div>
       </div>
 
@@ -124,7 +127,9 @@ export function ExpensesPage() {
           </div>
         </header>
 
-        {rows.length === 0 ? (
+        {!hydrated ? (
+          <p className="field-hint">Loading receipts…</p>
+        ) : rows.length === 0 ? (
           <p className="field-hint">
             No expenses yet. Scan a receipt or use the Edwards HVAC demo seed
             after reload.

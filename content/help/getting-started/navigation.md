@@ -29,11 +29,12 @@ The left rail keeps day-to-day work objects **always on**, and parks the rest un
 **Operations** (the rest of the everyday screens):
 
 * **Inventory** — stock, and the **Parts** tab for the shop queue
-* **Expenses**
+* **Time & expenses** — time entries, the pay period, and receipts. Scan a receipt from the **Receipts** tab
 * **Price book**
-* **Timesheets**
 
 Open **Quotes**, then use **List** or **Board** and the **All**, **Assessments**, or **Quotes** filter. The old Quotes and Assessments addresses open that list. Activity is not in the nav; the Exception desk still links to it.
+
+The old Timesheets and Expenses addresses open **Time & expenses**. Job margins moved to **Insights**, on the **Job margins** tab.
 
 **Customer portal** is a button on the Customers page header. The old `/support/portal` address still opens it.
 

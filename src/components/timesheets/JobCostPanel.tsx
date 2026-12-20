@@ -73,7 +73,7 @@ export function JobCostPanel({ jobId, compact }: Props) {
         <div>
           <h2 className="panel-title">Job margin</h2>
         </div>
-        <Link href="/timesheets?tab=jobs" className="text-link">
+        <Link href="/insights?tab=margins" className="text-link">
           All job costs
         </Link>
       </div>
