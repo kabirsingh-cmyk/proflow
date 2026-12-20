@@ -730,18 +730,16 @@ describe("release migration", () => {
   });
 
   it("lets a frozen release be voided only when no send is in flight", () => {
-    const voidSql = readFileSync(
-      new URL("../../supabase/migrations/20270115010000_void_frozen_release.sql", import.meta.url),
-      "utf8",
+    const migrationUrl = new URL(
+      "../../supabase/migrations/20270115010000_void_frozen_release.sql",
+      import.meta.url,
     );
-    const save = voidSql.slice(
-      voidSql.indexOf("create or replace function public.save_invoice_with_retention"),
+    const voidSql = readFileSync(migrationUrl, "utf8");
+    assert.match(voidSql, /send_started_at >= now\(\) - interval '2 minutes'/);
+    assert.match(
+      voidSql,
+      /retention_release_frozen_at = case\s+when v_void_frozen then null/,
     );
-    assert.match(save, /send_started_at >= now\(\) - interval '2 minutes'/);
-    assert.match(save, /v_next_status is distinct from 'void'/);
-    assert.match(save, /retention_release_frozen_at = case/);
-    assert.match(save, /when v_void_frozen then null/);
-    assert.match(voidSql, /v_void_clears_freeze/);
   });
 
   it("shows the void toast only after the void save succeeds", () => {

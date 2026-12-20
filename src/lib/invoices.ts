@@ -1172,8 +1172,8 @@ export function invoiceAsSent(
   );
 }
 
-export function markInvoiceVoid(invoice: Invoice): Invoice {
-  const next = appendInvoiceActivity(
+function markInvoiceVoid(invoice: Invoice): Invoice {
+  return appendInvoiceActivity(
     {
       ...invoice,
       status: "void",
@@ -1184,27 +1184,13 @@ export function markInvoiceVoid(invoice: Invoice): Invoice {
     },
     "Voided",
   );
-  void import("@/lib/flow").then(({ flowEmitInvoiceStatus }) =>
-    flowEmitInvoiceStatus(next, "invoice.voided"),
-  );
-  return next;
 }
 
 /** Save the void first. The invoice on screen stays as it was until that save succeeds. */
 export async function voidInvoice(
   invoice: Invoice,
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
-  const next = appendInvoiceActivity(
-    {
-      ...invoice,
-      status: "void",
-      paidAt: null,
-      paymentMethod: null,
-      paymentIntentId: null,
-      updatedAt: new Date().toISOString(),
-    },
-    "Voided",
-  );
+  const next = markInvoiceVoid(invoice);
   const result = await workspaceVoidInvoice(next);
   if (!result.ok) return result;
   void import("@/lib/flow").then(({ flowEmitInvoiceStatus }) =>
