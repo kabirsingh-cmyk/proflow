@@ -322,12 +322,20 @@ function isRealOrgWorkspace(): boolean {
   return Boolean(ws.orgId && !isDemoSeedOrgSlug(ws.orgSlug));
 }
 
+// Same input, same output: getExpensesSnapshot feeds useSyncExternalStore,
+// which re-renders forever (React #185) if each read returns a new object.
+let demoFilterInput: ExpensesState | null = null;
+let demoFilterOutput: ExpensesState | null = null;
+
 function withoutDemoExpenses(state: ExpensesState): ExpensesState {
+  if (state === demoFilterInput && demoFilterOutput) return demoFilterOutput;
   const expenses = state.expenses.filter(
     (expense) => !DEMO_EXPENSE_IDS.has(expense.id),
   );
-  if (expenses.length === state.expenses.length) return state;
-  return { ...state, expenses };
+  demoFilterInput = state;
+  demoFilterOutput =
+    expenses.length === state.expenses.length ? state : { ...state, expenses };
+  return demoFilterOutput;
 }
 
 function demoExpensesAllowed(): boolean {
