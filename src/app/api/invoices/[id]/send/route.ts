@@ -271,7 +271,6 @@ export async function POST(
   }
 
   let releaseFrozen = false;
-  let frozenReleaseVersion: number | null = null;
   const releaseClaim = async () => {
     if (releaseFrozen) {
       await sb.rpc("unfreeze_release_send", { p_invoice_id: id });
@@ -300,7 +299,6 @@ export async function POST(
       );
     }
     releaseFrozen = true;
-    frozenReleaseVersion = invoice.version ?? 1;
   }
 
   // QuickBooks first, so the email can carry its pay link. A failed push
@@ -459,13 +457,34 @@ export async function POST(
     }
   }
 
-  // A release is marked only against the version frozen before the message.
-  // Do not re-read a newer version or recalculate the release line.
-  if (frozenReleaseVersion != null) {
+  // A release is marked only when the frozen lines and tax still match.
+  // QuickBooks bookkeeping bumps version without changing that content, so
+  // mark the version read after the push. Do not recalculate the release line.
+  if (releaseFrozen) {
+    const { data: afterPush, error: afterPushError } = await sb
+      .from("invoices")
+      .select("version")
+      .eq("id", id)
+      .eq("organization_id", orgId)
+      .maybeSingle();
+    const rawVersion = (afterPush as Row | null)?.version;
+    const versionAfterPush =
+      typeof rawVersion === "number" || typeof rawVersion === "string"
+        ? Number(rawVersion)
+        : NaN;
+    if (afterPushError || !Number.isFinite(versionAfterPush)) {
+      return reply(200, {
+        ok: true,
+        deferred,
+        reason: "not_marked_sent",
+        message: `Sent to ${to}, but the invoice couldn't be marked sent — refresh before sending again.`,
+        sent,
+      });
+    }
     const next = invoiceAsSent(invoice, channel, { live, to });
     const marked = await sb.rpc("mark_invoice_sent_with_retention", {
       p_id: id,
-      p_expected_version: frozenReleaseVersion,
+      p_expected_version: versionAfterPush,
       p_sent_at: next.sentAt,
       p_sent_via: next.sentVia,
     });

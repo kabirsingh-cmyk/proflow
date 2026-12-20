@@ -1,5 +1,5 @@
 -- Retention release migration checks.
--- Run after 20270113010000_retention_release_dates.sql on a scratch database.
+-- Run after 20270114010000_release_send_after_quickbooks.sql on a scratch database.
 -- Do not run against hosted Proflow. The script rolls back.
 --
 --   psql -v ON_ERROR_STOP=1 -f supabase/tests/retention_release.sql
@@ -25,6 +25,11 @@ declare
   v_reuse text;
   v_issue date;
   v_due date;
+  v_frozen bigint;
+  v_after bigint;
+  v_marked jsonb;
+  v_lines jsonb;
+  v_second text;
 begin
   insert into public.organizations (id, name, slug, settings)
   values (
@@ -116,6 +121,54 @@ begin
   select status into v_status from public.invoices where id = v_release;
   if v_status is distinct from 'draft' then
     raise exception 'release status became %', v_status;
+  end if;
+
+  -- Leave Still to bill so a second draft can be billed after this send.
+  perform public.set_retention_release_basis(v_release, 'percent', 5000, null, null);
+
+  perform public.prepare_release_send(v_release);
+  select version into v_frozen from public.invoices where id = v_release;
+
+  -- QuickBooks bookkeeping bumps version and leaves the frozen lines and tax.
+  update public.invoices
+  set qbo_push_state = 'pending',
+      qbo_invoice_id = 'qb-rel-check'
+  where id = v_release;
+  select version into v_after from public.invoices where id = v_release;
+  if v_after is not distinct from v_frozen then
+    raise exception 'qbo update did not bump version';
+  end if;
+
+  v_marked := public.mark_invoice_sent_with_retention(v_release, v_after, now(), 'email');
+  select status into v_status from public.invoices where id = v_release;
+  if v_marked is null or v_status is distinct from 'sent' then
+    raise exception 'release stayed % after a QuickBooks version bump', v_status;
+  end if;
+
+  v_bill := public.bill_job_retention(v_job, date '2026-12-19');
+  v_second := v_bill->'invoice'->>'id';
+  if v_second is null or v_second = v_release then
+    raise exception 'second release was not billed';
+  end if;
+  perform public.prepare_release_send(v_second);
+  select line_items into v_lines from public.invoices where id = v_second;
+  update public.invoices
+  set line_items = jsonb_set(v_lines, '{0,unitCents}', '1')
+  where id = v_second;
+  select version into v_after from public.invoices where id = v_second;
+  begin
+    perform public.mark_invoice_sent_with_retention(v_second, v_after, now(), 'email');
+    raise exception 'changed release lines were marked sent';
+  exception
+    when sqlstate '22023' then
+      get stacked diagnostics v_msg = message_text;
+      if v_msg is distinct from 'This release changed after it was prepared to send' then
+        raise exception 'unexpected line-change message: %', v_msg;
+      end if;
+  end;
+  select status into v_status from public.invoices where id = v_second;
+  if v_status is distinct from 'draft' then
+    raise exception 'changed release became %', v_status;
   end if;
 
   raise notice 'PASS retention release migration checks';
