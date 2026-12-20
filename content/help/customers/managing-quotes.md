@@ -8,7 +8,7 @@ Every quote you start lives on the **Sales** list from the moment it's created â
 
 ## The Quotes screen
 
-Open **Sales** from the navigation drawer, then choose **Quotes**. The header shows how many quotes are open, and **New quote** starts a new one. **List** and **Board** switch the view.
+Open **Quotes** from the navigation drawer. The header shows how many quotes are open, and **New quote** starts a new one. **List** and **Board** switch the view.
 
 Open quotes are grouped by where they've got to:
 

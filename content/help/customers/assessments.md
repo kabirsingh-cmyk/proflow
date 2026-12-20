@@ -15,7 +15,7 @@ Once you know what the work is worth, the assessment turns into a quote. See [Ma
 
 ## The Assessments screen
 
-Open **Sales** from the navigation drawer, then choose **Assessments**. The header shows how many assessments are open, and **New assessment** starts a new one. **List** and **Board** switch the view.
+Open **Quotes** from the navigation drawer, then choose **Assessments**. The header shows how many assessments are open, and **New assessment** starts a new one. **List** and **Board** switch the view.
 
 Open assessments are grouped by what stage they're at. The groups waiting on you come first:
 

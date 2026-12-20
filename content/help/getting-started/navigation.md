@@ -22,7 +22,7 @@ The left rail keeps day-to-day work objects **always on**, and parks the rest un
 * **Dispatch** — assign work on the day board (office)
 * **Jobs** — the global visit list across days and crews
 * **Customers** — your customer list ([learn more](/help/customers/adding-customers))
-* **Sales** — assessments and quotes, as a list or a board ([learn more](/help/customers/managing-quotes))
+* **Quotes** — assessments and quotes, as a list or a board ([learn more](/help/customers/managing-quotes))
 * **Invoices** — create, send, and track AR ([learn more](/help/billing/invoices))
 * **Insights** — shop pulse + Exception desk for office roles ([learn more](/help/billing/insights))
 
@@ -33,7 +33,7 @@ The left rail keeps day-to-day work objects **always on**, and parks the rest un
 * **Price book**
 * **Timesheets**
 
-Open **Sales**, then use **List** or **Board** and the **All**, **Assessments**, or **Quotes** filter. The old Quotes and Assessments addresses open that list. Activity is not in the nav; the Exception desk still links to it.
+Open **Quotes**, then use **List** or **Board** and the **All**, **Assessments**, or **Quotes** filter. The old Quotes and Assessments addresses open that list. Activity is not in the nav; the Exception desk still links to it.
 
 **Customer portal** is a button on the Customers page header. The old `/support/portal` address still opens it.
 

@@ -304,7 +304,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     {
       kind: "link",
       href: "/sales",
-      label: "Sales",
+      label: "Quotes",
       capability: "nav.sales",
       match: (path) =>
         path.startsWith("/sales") ||
@@ -367,12 +367,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
   const primaryItems = primaryItemsAll
     .filter((item) =>
-      item.kind === "link" && item.label === "Sales"
+      item.kind === "link" && item.href === "/sales"
         ? canSeeSalesNav(role)
         : can(role, item.capability),
     )
     .map((item) =>
-      item.kind === "link" && item.label === "Sales"
+      item.kind === "link" && item.href.startsWith("/sales")
         ? { ...item, href: salesHrefForRole(role) }
         : item,
     );
