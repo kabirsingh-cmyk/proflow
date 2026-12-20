@@ -282,6 +282,14 @@ begin
   then
     raise exception 'Retention lines are set by the server';
   end if;
+
+  -- Work-line edits must go through save_invoice_with_retention so the
+  -- hold is recalculated in the same transaction.
+  if new.line_items is distinct from old.line_items
+    and coalesce(current_setting('app.invoice_retention_save', true), '') <> 'on'
+  then
+    raise exception 'Save invoice lines through the invoice save';
+  end if;
   return new;
 end;
 $$;
@@ -471,6 +479,8 @@ begin
     raise exception 'This invoice has payments. Issue a credit memo instead.';
   end if;
 
+  perform set_config('app.invoice_retention_save', 'on', true);
+
   update public.invoices
   set
     number = case when p_patch ? 'number' then (p_patch->>'number')::integer else number end,
@@ -529,11 +539,13 @@ begin
   returning * into v_row;
 
   if not found then
+    perform set_config('app.invoice_retention_save', 'off', true);
     return null;
   end if;
 
   -- Same transaction as the line write. A recalc error undoes the update.
   perform public.recalc_invoice_retention(p_id);
+  perform set_config('app.invoice_retention_save', 'off', true);
 
   select * into v_row from public.invoices where id = p_id;
   return public.invoice_json_with_staff(v_row);
@@ -594,7 +606,9 @@ grant execute on function public.job_retention_summary(text) to authenticated;
 
 -- Org still-to-bill for the dashboard and Ask JobsFlow. 3a: equals Held.
 
-create or replace function public.org_retention_still_to_bill()
+drop function if exists public.org_retention_still_to_bill();
+
+create or replace function public.org_retention_still_to_bill(p_org uuid)
 returns jsonb
 language plpgsql
 stable
@@ -602,20 +616,19 @@ security invoker
 set search_path = public
 as $$
 declare
-  v_org uuid;
   v_held bigint := 0;
 begin
-  select organization_id into v_org
-  from public.organization_members
-  where user_id = auth.uid()
-  order by organization_id
-  limit 1;
+  if p_org is null then
+    raise exception 'organization id is required' using errcode = '22023';
+  end if;
+  if p_org not in (select public.current_user_org_ids()) then
+    raise exception 'Not a member of this organization' using errcode = '42501';
+  end if;
 
-  -- current_user_org_ids is the membership set; sum every org the caller can read.
   select coalesce(sum(public.invoice_retention_held_cents(i.line_items)), 0)::bigint
     into v_held
   from public.invoices i
-  where i.organization_id in (select public.current_user_org_ids())
+  where i.organization_id = p_org
     and i.job_id is not null
     and i.is_retention_release = false
     and i.status not in ('draft', 'void');
@@ -629,8 +642,8 @@ begin
 end;
 $$;
 
-revoke all on function public.org_retention_still_to_bill() from public, anon;
-grant execute on function public.org_retention_still_to_bill() to authenticated;
+revoke all on function public.org_retention_still_to_bill(uuid) from public, anon;
+grant execute on function public.org_retention_still_to_bill(uuid) to authenticated;
 
 -- Invoice create snapshots retention after the row exists. ------------------
 

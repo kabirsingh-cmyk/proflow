@@ -985,25 +985,10 @@ async function toolRetentionStillToBill(
   sb: SupabaseClient,
   orgId: string,
 ): Promise<ReadToolResult> {
-  const { data, error } = await sb
-    .from("invoices")
-    .select("id, job_id, status, line_items, is_retention_release")
-    .eq("organization_id", orgId)
-    .not("job_id", "is", null)
-    .not("status", "in", '("draft","void")');
+  const { data, error } = await sb.rpc("org_retention_still_to_bill", { p_org: orgId });
   if (error) throw error;
-
-  let held = 0;
-  for (const inv of data ?? []) {
-    if (inv.is_retention_release) continue;
-    const lines = Array.isArray(inv.line_items) ? inv.line_items : [];
-    for (const line of lines as Array<Record<string, unknown>>) {
-      if (line.isRetention !== true) continue;
-      const q = typeof line.quantity === "number" ? line.quantity : 1;
-      const u = typeof line.unitCents === "number" ? line.unitCents : 0;
-      held += Math.max(0, -Math.round(q * u));
-    }
-  }
+  const summary = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+  const held = typeof summary.held_cents === "number" ? summary.held_cents : Number(summary.held_cents) || 0;
   return {
     ok: true,
     summary: `Retention still to bill ${money(held)} (Held ${money(held)}; nothing released yet). This is not overdue and is not owed now.`,

@@ -159,6 +159,50 @@ export function retentionDueNowNote(heldCents: number, formatMoney: (cents: numb
   return `Retention held: ${formatMoney(heldCents)} — payable after job completion`;
 }
 
+/**
+ * Rate the form should preview. A snapshotted invoice keeps its own rate.
+ * A new job invoice has not been snapshotted yet, so the job rate is the preview.
+ */
+export function previewRetentionBps(
+  invoice: {
+    jobId?: string | null;
+    retentionBps?: number;
+    retentionSnapshotted?: boolean;
+    isRetentionRelease?: boolean;
+  },
+  jobRetentionBps?: number | null,
+): number {
+  if (!invoice.jobId || invoice.isRetentionRelease) return 0;
+  if (invoice.retentionSnapshotted === true) return invoice.retentionBps ?? 0;
+  return jobRetentionBps ?? 0;
+}
+
+/** Lines the invoice form should show, including the recomputed retention row. */
+export function previewRetentionLines<T extends RetentionLine>(
+  invoice: {
+    jobId?: string | null;
+    retentionBps?: number;
+    retentionSnapshotted?: boolean;
+    isRetentionRelease?: boolean;
+    lineItems: T[];
+  },
+  jobRetentionBps?: number | null,
+): T[] {
+  const rate = previewRetentionBps(invoice, jobRetentionBps);
+  const work = invoice.lineItems.filter((line) => !isSystemRetentionLine(line));
+  if (!invoice.jobId || rate <= 0 || invoice.isRetentionRelease) return work;
+  const held = retentionHeldOnInvoiceCents(retentionBaseCents(work), rate);
+  const existing = invoice.lineItems.find((line) => line.isRetention);
+  const retentionLine = {
+    id: existing?.id ?? "line-retention-preview",
+    description: retentionLineDescription(rate),
+    quantity: 1,
+    unitCents: -held,
+    isRetention: true,
+  } as T;
+  return [...work, retentionLine];
+}
+
 /** Client writes must keep system retention lines exactly as loaded. */
 export function withPreservedRetentionLines<T extends RetentionLine>(
   edited: T[],

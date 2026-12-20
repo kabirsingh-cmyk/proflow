@@ -11,6 +11,7 @@ import {
 import {
   invoiceAmountDueNowCents,
   invoiceHasRetentionLine,
+  previewRetentionLines,
   invoiceRetentionHeldCents,
   invoiceRevenueCents as revenueFromRetention,
   invoiceSaveErrorMessage,
@@ -160,6 +161,31 @@ describe("revenue", () => {
   });
 });
 
+describe("invoice form preview", () => {
+  it("previews a new job invoice at the job rate, matching the saved total", () => {
+    const draft = holdInvoice({
+      status: "draft",
+      retentionBps: 0,
+      retentionSnapshotted: false,
+      lineItems: [work(100000)],
+      taxRateBps: 875,
+    });
+    const previewLines = previewRetentionLines(draft, 1000);
+    const preview = { ...draft, lineItems: previewLines };
+    const saved = holdInvoice({ status: "draft", taxRateBps: 875 });
+    assert.equal(previewLines.at(-1)?.unitCents, -10000);
+    assert.equal(previewLines.at(-1)?.description, "Retention held (10%)");
+    assert.equal(invoiceTotalCents(preview), 97875);
+    assert.equal(invoiceTotalCents(preview), invoiceTotalCents(saved));
+  });
+
+  it("keeps a snapshotted invoice on its own rate after the job rate changes", () => {
+    const invoice = holdInvoice({ retentionBps: 1000, retentionSnapshotted: true });
+    const previewLines = previewRetentionLines(invoice, 500);
+    assert.equal(previewLines.at(-1)?.unitCents, -10000);
+  });
+});
+
 describe("Ask unpaid balance", () => {
   it("counts amount due now on a retained invoice, and less after a partial payment", () => {
     const invoice = holdInvoice();
@@ -244,6 +270,26 @@ describe("migration", () => {
   it("refuses client writes to retention lines", () => {
     assert.match(sql, /current_user in \('authenticated', 'anon'\)/);
     assert.match(sql, /Retention lines are set by the server/);
+  });
+
+  it("requires the invoice save before an authenticated line edit", () => {
+    assert.match(sql, /app\.invoice_retention_save/);
+    assert.match(sql, /Save invoice lines through the invoice save/);
+    assert.match(sql, /set_config\('app\.invoice_retention_save', 'on', true\)/);
+  });
+
+  it("sums still to bill for one organization the caller belongs to", () => {
+    assert.match(sql, /org_retention_still_to_bill\(p_org uuid\)/);
+    assert.match(sql, /i\.organization_id = p_org/);
+    assert.doesNotMatch(sql, /create or replace function public\.org_retention_still_to_bill\(\)/);
+    const summary = readFileSync(
+      new URL("../app/api/retention/summary/route.ts", import.meta.url),
+      "utf8",
+    );
+    const ask = readFileSync(new URL("./ai/ask-jobsflow/read-tools.ts", import.meta.url), "utf8");
+    assert.match(summary, /p_org: orgId/);
+    assert.match(ask, /org_retention_still_to_bill/);
+    assert.match(ask, /p_org: orgId/);
   });
 
   it("counts Held only when status is not draft or void", () => {

@@ -34,11 +34,14 @@ import {
 import {
   invoiceRetentionHeldCents,
   isSystemRetentionLine,
-  retentionHeldOnInvoiceCents,
-  retentionBaseCents,
-  retentionLineDescription,
+  previewRetentionLines,
   withPreservedRetentionLines,
 } from "@/lib/retention";
+import {
+  getScheduleSnapshot,
+  getServerScheduleSnapshot,
+  subscribeSchedule,
+} from "@/lib/schedule";
 import type { PriceBookItem } from "@/lib/price-book";
 import { parseSignedMoneyInput } from "@/lib/quotes";
 import {
@@ -65,6 +68,11 @@ export function InvoiceForm({
     getSettingsSnapshot,
     getServerSettingsSnapshot,
   );
+  const schedule = useSyncExternalStore(
+    subscribeSchedule,
+    getScheduleSnapshot,
+    getServerScheduleSnapshot,
+  );
 
   const activeCustomers = useMemo(
     () =>
@@ -86,26 +94,15 @@ export function InvoiceForm({
 
   const sites = selectedCustomer?.sites ?? [];
 
+  const jobRetentionBps = draft.jobId
+    ? (schedule.jobs.find((job) => job.id === draft.jobId)?.retentionBps ?? 0)
+    : 0;
   const previewDraft = useMemo(() => {
-    const rate = draft.retentionBps ?? 0;
-    if (!draft.jobId || rate <= 0 || draft.isRetentionRelease) return draft;
-    const work = draft.lineItems.filter((line) => !isSystemRetentionLine(line));
-    const held = retentionHeldOnInvoiceCents(retentionBaseCents(work), rate);
-    const existing = draft.lineItems.find((line) => line.isRetention);
     return {
       ...draft,
-      lineItems: [
-        ...work,
-        {
-          id: existing?.id ?? "line-retention-preview",
-          description: retentionLineDescription(rate),
-          quantity: 1,
-          unitCents: -held,
-          isRetention: true,
-        },
-      ],
+      lineItems: previewRetentionLines(draft, jobRetentionBps),
     };
-  }, [draft]);
+  }, [draft, jobRetentionBps]);
   const subtotal = invoiceSubtotalCents(previewDraft);
   const tax = invoiceTaxCents(previewDraft);
   const total = invoiceTotalCents(previewDraft);
@@ -372,7 +369,7 @@ export function InvoiceForm({
         </div>
 
         <div className="invoice-line-editor">
-          {draft.lineItems.map((line, index) =>
+          {previewDraft.lineItems.map((line, index) =>
             line.heading ? (
               <p key={line.id} className="field-hint">
                 {line.description}
