@@ -324,7 +324,7 @@ export function JobWizard({ defaultDate }: Props) {
           <h1 className="page-title">Schedule a job</h1>
         </div>
         <div className="hero-actions">
-          <Link href="/schedule" className="btn btn-ghost">
+          <Link href="/jobs?view=day" className="btn btn-ghost">
             Cancel
           </Link>
         </div>

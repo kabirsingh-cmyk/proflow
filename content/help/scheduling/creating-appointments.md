@@ -41,7 +41,7 @@ Click **Schedule** to schedule the visit. The appointment appears in the service
 After creating appointments, you can view them:
 
 * **On the service details page** - Shows all appointments for that specific service
-* **On the calendar** - Click **Home** in the sidebar to see all appointments across all customers
+* **On the calendar** - Click **Jobs** in the sidebar to see all appointments across all customers
 
 ![Calendar overview](https://mintcdn.com/lawnstarter/s2O5JWf8G_v6OUZq/images/proflow/calendar-appointments/01-calendar-overview.png?fit=max&auto=format&n=s2O5JWf8G_v6OUZq&q=85&s=8cd8a174d7fb65027d423713bb78083a)
 

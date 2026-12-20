@@ -1,10 +1,10 @@
 import { Suspense } from "react";
-import { JobsList } from "@/components/schedule/JobsList";
+import { JobsBoardPage } from "@/components/schedule/JobsBoardPage";
 
 export default function JobsPage() {
   return (
     <Suspense fallback={<div className="profile-page settings-page" />}>
-      <JobsList />
+      <JobsBoardPage />
     </Suspense>
   );
 }

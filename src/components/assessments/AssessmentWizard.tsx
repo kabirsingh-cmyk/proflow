@@ -184,7 +184,7 @@ export function AssessmentWizard({ defaultDate }: Props) {
           <Link href="/sales?type=assessments&layout=list" className="btn btn-ghost">
             Assessments
           </Link>
-          <Link href="/schedule" className="btn btn-ghost">
+          <Link href="/jobs?view=day" className="btn btn-ghost">
             Cancel
           </Link>
         </div>

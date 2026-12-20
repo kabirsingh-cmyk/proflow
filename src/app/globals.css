@@ -15598,6 +15598,46 @@ summary:focus-visible,
   border-bottom: 1px solid var(--line);
 }
 
+.jobs-view-tabs {
+  margin: 0 0 0.75rem;
+}
+
+.home-dashboard .home-pulse,
+.home-dashboard .home-ready-invoice,
+.home-dashboard .home-exception-count,
+.home-dashboard .home-stops-head {
+  margin-bottom: 0.75rem;
+}
+
+.home-stops-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.home-stops-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.home-stop-link {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+  color: inherit;
+  text-decoration: none;
+}
+
+.home-exception-count {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
 @media (max-width: 900px) {
   .ledger-list .hero-band {
     align-items: flex-start;

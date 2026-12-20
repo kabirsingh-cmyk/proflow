@@ -117,7 +117,7 @@ export function QuoteWizard() {
           <Link href="/sales?type=quotes&layout=list" className="btn btn-ghost">
             Quotes
           </Link>
-          <Link href="/schedule" className="btn btn-ghost">
+          <Link href="/jobs?view=day" className="btn btn-ghost">
             Cancel
           </Link>
         </div>

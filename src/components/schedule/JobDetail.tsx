@@ -835,7 +835,7 @@ export function JobDetail({ jobId }: Props) {
     if (!window.confirm("Delete this job permanently from the org schedule?"))
       return;
     deleteJob(job.id);
-    router.push("/schedule");
+    router.push("/jobs?view=day");
   }
 
   function onDuplicate() {
@@ -962,7 +962,7 @@ export function JobDetail({ jobId }: Props) {
               deleted.
             </p>
           </div>
-          <Link href="/schedule" className="btn btn-primary">
+          <Link href="/jobs?view=day" className="btn btn-primary">
             Back to schedule
           </Link>
         </section>

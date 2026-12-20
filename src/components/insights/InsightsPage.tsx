@@ -284,7 +284,7 @@ export function InsightsPage() {
                 <Link href={snapshot.drill.ar} className="insights-inline-link">
                   Open unpaid
                 </Link>
-                <Link href="/schedule?view=day" className="insights-inline-link">
+                <Link href="/jobs?view=day" className="insights-inline-link">
                   Day board
                 </Link>
               </div>
@@ -385,7 +385,7 @@ export function InsightsPage() {
                   place work, or widen to the month.
                 </p>
                 <div className="insights-quiet-actions">
-                  <Link href="/schedule?view=day" className="insights-inline-link">
+                  <Link href="/jobs?view=day" className="insights-inline-link">
                     Day board
                   </Link>
                   {kind === "week" ? (

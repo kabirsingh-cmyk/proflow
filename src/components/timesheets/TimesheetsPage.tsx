@@ -301,7 +301,7 @@ export function TimesheetsPage({
           >
             {manualOpen ? "Close" : "Add time"}
           </button>
-          <Link href="/schedule" className="btn btn-primary">
+          <Link href="/jobs?view=day" className="btn btn-primary">
             Open schedule
           </Link>
         </div>

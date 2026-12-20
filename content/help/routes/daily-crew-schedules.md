@@ -8,7 +8,7 @@ The daily schedule view shows you the day's work at a glance. It displays all ap
 
 ## Access the daily schedule
 
-Click **Home** in the sidebar to view today's appointments. The **Day** view is the default — if you've switched to the Week or Month view, tap **Day** in the view picker at the top of the page to return to it.
+Click **Jobs** in the sidebar to view today's appointments. The **Day** view is the default — if you've switched to List, Week, or Month, tap **Day** in the view picker at the top of the page to return to it.
 
 ![Daily schedule overview](https://mintcdn.com/lawnstarter/10TG4rn2JBJBRqaf/images/proflow/schedule-today/01-daily-schedule-overview.png?fit=max&auto=format&n=10TG4rn2JBJBRqaf&q=85&s=078e45f5cc2e6a20bf1d31f0259404d7)
 

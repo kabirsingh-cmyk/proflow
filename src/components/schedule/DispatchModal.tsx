@@ -225,7 +225,7 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
             </p>
             <div className="panel-actions">
               <Link
-                href={`/schedule?view=dispatch&date=${visitDate}`}
+                href={`/jobs?view=dispatch&date=${visitDate}`}
                 className="btn btn-primary"
                 onClick={onClose}
               >
@@ -248,7 +248,7 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
             <h3 className="panel-title">One-tap dispatch for unscheduled jobs</h3>
             <div className="panel-actions">
               <Link
-                href={`/schedule?view=dispatch&date=${todayIsoDate()}`}
+                href={`/jobs?view=dispatch&date=${todayIsoDate()}`}
                 className="btn btn-primary"
                 onClick={onClose}
               >
@@ -513,7 +513,7 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
                 {selected.length === 1 ? "" : "s"}
               </button>
               <Link
-                href={`/schedule?view=dispatch&date=${visitDate}`}
+                href={`/jobs?view=dispatch&date=${visitDate}`}
                 className="btn btn-ghost"
                 onClick={onClose}
               >

@@ -556,7 +556,7 @@ function byCrewHours(
       id: crew.id,
       label: crew.name,
       value: Math.round((hoursByCrew.get(crew.id) ?? 0) * 100) / 100,
-      href: `/jobs?from=${period.start}&to=${period.end}&crew=${encodeURIComponent(crew.id)}`,
+      href: `/jobs?view=list&from=${period.start}&to=${period.end}&crew=${encodeURIComponent(crew.id)}`,
     }))
     .filter((row) => row.value > 0)
     .sort((a, b) => b.value - a.value)
@@ -605,7 +605,7 @@ function topServicesCompleted(
       id: label,
       label,
       value,
-      href: `/jobs?from=${period.start}&to=${period.end}&status=done`,
+      href: `/jobs?view=list&from=${period.start}&to=${period.end}&status=done`,
     }))
     .sort((a, b) => b.value - a.value)
     .slice(0, 5);
@@ -825,14 +825,14 @@ export function computeInsightsSnapshot(
     attentionJobs: attentionJobs(jobs, period),
     techUtilization: techUtilizationRows(entries, members, period),
     drill: {
-      jobsCompleted: `/jobs?from=${period.start}&to=${period.end}&status=done`,
+      jobsCompleted: `/jobs?view=list&from=${period.start}&to=${period.end}&status=done`,
       invoiced: `/invoices?from=${period.start}&to=${period.end}`,
       ar: `/invoices?status=unpaid`,
-      board: `/jobs?from=${period.start}&to=${period.end}`,
-      boardDone: `/jobs?from=${period.start}&to=${period.end}&status=done`,
-      boardLive: `/jobs?from=${period.start}&to=${period.end}&status=en_route,in_progress,paused`,
-      boardScheduled: `/jobs?from=${period.start}&to=${period.end}&status=scheduled`,
-      unassigned: `/jobs?from=${period.start}&to=${period.end}&unassigned=1`,
+      board: `/jobs?view=list&from=${period.start}&to=${period.end}`,
+      boardDone: `/jobs?view=list&from=${period.start}&to=${period.end}&status=done`,
+      boardLive: `/jobs?view=list&from=${period.start}&to=${period.end}&status=en_route,in_progress,paused`,
+      boardScheduled: `/jobs?view=list&from=${period.start}&to=${period.end}&status=scheduled`,
+      unassigned: `/jobs?view=list&from=${period.start}&to=${period.end}&unassigned=1`,
       timesheets: `/time`,
       margins: `/insights?tab=margins`,
       help: `/help/billing/insights`,

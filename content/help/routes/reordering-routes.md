@@ -12,7 +12,7 @@ Route reordering is available from the calendar's **Day** view.
 
 **1. Open the calendar**
 
-Click **Home** in the sidebar. The **Day** view is shown by default.
+Click **Jobs** in the sidebar. The **Day** view is shown by default.
 
 **2. Tap Reorder stops**
 

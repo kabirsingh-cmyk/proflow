@@ -30,6 +30,13 @@ import {
   writeNavPinned,
 } from "@/lib/nav-prefs";
 import { canSeeItemsNav, itemsHrefForRole } from "@/lib/items-page";
+import {
+  canSeeJobsNav,
+  capabilityForJobsView,
+  jobsHrefForRole,
+  jobsViewsForRole,
+  parseJobsView,
+} from "@/lib/jobs-page";
 import { canSeeSalesNav, salesHrefForRole } from "@/lib/sales-page";
 import { canSeeTimeNav, timeHrefForRole } from "@/lib/time-page";
 import { needsOnboarding } from "@/lib/onboarding";
@@ -74,8 +81,6 @@ type NavGroup = {
 /** List screens that already show a create button in the page header. */
 function pageHasCreateButton(pathname: string): boolean {
   return (
-    pathname === "/" ||
-    pathname === "/schedule" ||
     pathname === "/schedule/new" ||
     pathname === "/jobs" ||
     pathname === "/customers" ||
@@ -122,9 +127,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     getServerBackofficeProposals,
   );
   const dispatchActive =
-    (pathname === "/" || pathname.startsWith("/schedule")) &&
-    searchParams.get("view") === "dispatch";
-  const isHome = pathname === "/" || pathname === "/schedule";
+    pathname === "/jobs" && searchParams.get("view") === "dispatch";
+  const isHome = pathname === "/";
   const isAuthRoute =
     pathname.startsWith("/login") ||
     pathname.startsWith("/signup") ||
@@ -226,7 +230,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       return;
     }
     if (isOnboardingRoute) {
-      router.replace(`/schedule?date=${todayIsoDate()}`);
+      router.replace(`/jobs?view=day&date=${todayIsoDate()}`);
     }
   }, [
     workspace.ready,
@@ -280,15 +284,14 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       href: "/",
       label: "Home",
       capability: "nav.home",
-      // Combined Home + Schedule: day view, week/month, and dispatch board.
-      match: (path) => path === "/" || path.startsWith("/schedule"),
+      match: (path) => path === "/",
     },
     {
       kind: "link",
       href: "/jobs",
       label: "Jobs",
       capability: "nav.jobs",
-      match: (path) => path.startsWith("/jobs"),
+      match: (path) => path.startsWith("/jobs") || path.startsWith("/schedule"),
     },
     {
       kind: "link",
@@ -357,12 +360,16 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     .filter((item) =>
       item.kind === "link" && item.href === "/sales"
         ? canSeeSalesNav(role)
-        : can(role, item.capability),
+        : item.kind === "link" && item.href === "/jobs"
+          ? canSeeJobsNav(role)
+          : can(role, item.capability),
     )
     .map((item) =>
       item.kind === "link" && item.href.startsWith("/sales")
         ? { ...item, href: salesHrefForRole(role) }
-        : item,
+        : item.kind === "link" && item.href === "/jobs"
+          ? { ...item, href: jobsHrefForRole(role) }
+          : item,
     );
   const moreGroups = moreGroupsAll
     .map((group) => ({
@@ -392,9 +399,18 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const routeCapability = capabilityForPath(pathname);
   const itemsTab = searchParams.get("tab");
   const timeTab = searchParams.get("tab");
+  const jobsView = parseJobsView(
+    searchParams.get("view"),
+    jobsViewsForRole(role),
+    searchParams.toString(),
+  );
   const deniedCapability: Capability | null =
     dispatchActive && !can(role, "nav.dispatch")
       ? "nav.dispatch"
+      : pathname === "/jobs"
+        ? can(role, capabilityForJobsView(jobsView))
+          ? null
+          : capabilityForJobsView(jobsView)
       : pathname === "/items"
         ? itemsTab === "parts"
           ? can(role, "nav.parts")
@@ -442,7 +458,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         : pathname.startsWith("/team")
           ? "Team"
           : pathname.startsWith("/schedule/")
-            ? "Schedule"
+            ? "Jobs"
             : pathname.startsWith("/jobs")
               ? "Jobs"
               : pathname.startsWith("/sales")
@@ -814,7 +830,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               {pathname.startsWith("/schedule/") &&
               pathname !== "/schedule/new" ? (
                 <>
-                  <Link href="/schedule">Schedule</Link>
+                  <Link href="/jobs?view=day">Jobs</Link>
                   <span className="topbar-breadcrumb-sep" aria-hidden="true">
                     /
                   </span>
