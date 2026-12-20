@@ -596,7 +596,7 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
               </Link>
             ) : (
               <Link href="/sales?type=quotes&layout=list" className="text-link">
-                Sales
+                Quotes
               </Link>
             )}
           </p>

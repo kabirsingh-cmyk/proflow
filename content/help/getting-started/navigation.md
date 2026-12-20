@@ -161,7 +161,7 @@ Both the trail and the arrow are context-aware — they take you where you came 
 | A job you opened from anywhere else | The service's page under its customer and property |
 | A property or service page | The customer it belongs to |
 | A customer's page | The [customer list](/help/customers/adding-customers) |
-| A quote you opened from the [Sales](/help/customers/managing-quotes) list | The Sales list |
+| A quote you opened from the [Quotes](/help/customers/managing-quotes) list | The Quotes list |
 | A quote or assessment you opened from inside a customer's record | The customer's record, with the **Customers / customer / property** trail intact |
 
 ![Customer detail page](https://mintcdn.com/lawnstarter/iL4vAyHiPgdidJl8/images/proflow/back-button/04-customer-detail.png?fit=max&auto=format&n=iL4vAyHiPgdidJl8&q=85&s=e922863752797813018b910fdac6c0df)

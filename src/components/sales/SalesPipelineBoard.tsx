@@ -280,7 +280,7 @@ export function SalesPipelineBoard({
       <div
         className={`sales-kanban${dragging ? " is-dnd-active" : ""}`}
         role="region"
-        aria-label="Sales pipeline kanban"
+        aria-label="Quotes board"
       >
         {columns.map((column) => {
           const columnCards = grouped[column.id] ?? [];

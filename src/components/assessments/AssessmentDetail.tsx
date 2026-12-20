@@ -162,7 +162,7 @@ export function AssessmentDetail({ assessmentId }: Props) {
         <div>
           <p className="section-kicker">
             <Link href="/sales?type=assessments&layout=list" className="text-link">
-              Sales
+              Quotes
             </Link>
           </p>
           <h1 className="page-title">

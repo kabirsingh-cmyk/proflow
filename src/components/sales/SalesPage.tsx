@@ -129,7 +129,7 @@ export function SalesPage() {
     >
       <section className="hero-band">
         <div>
-          <h1 className="page-title">Sales</h1>
+          <h1 className="page-title">Quotes</h1>
           <p className="page-summary">{summary}</p>
         </div>
         <div className="hero-actions">
@@ -147,7 +147,7 @@ export function SalesPage() {
       </section>
 
       <div className="sales-page-controls">
-        <div className="chip-row" role="group" aria-label="Sales layout">
+        <div className="chip-row" role="group" aria-label="Quotes layout">
           {(
             [
               ["list", "List"],
@@ -165,7 +165,7 @@ export function SalesPage() {
           ))}
         </div>
         {allowedTypes.length > 1 ? (
-          <div className="chip-row" role="group" aria-label="Sales type">
+          <div className="chip-row" role="group" aria-label="Quotes type">
             {allowedTypes.map((value) => (
               <button
                 key={value}

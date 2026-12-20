@@ -82,10 +82,8 @@ function pageHasCreateButton(pathname: string): boolean {
     pathname === "/jobs" ||
     pathname === "/customers" ||
     pathname === "/quotes" ||
-    pathname === "/quotes/new" ||
     pathname === "/invoices" ||
     pathname === "/assessments" ||
-    pathname === "/assessments/new" ||
     pathname === "/sales" ||
     pathname === "/inventory"
   );
@@ -433,7 +431,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             : pathname.startsWith("/jobs")
               ? "Jobs"
               : pathname.startsWith("/sales")
-                ? "Sales"
+                ? "Quotes"
                 : pathname.startsWith("/assessments")
                   ? "Assessments"
                   : pathname.startsWith("/quotes")

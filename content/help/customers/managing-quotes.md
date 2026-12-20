@@ -4,50 +4,21 @@
 
 ## The quote book
 
-Every quote you start lives on the **Sales** list from the moment it's created — see [Creating quotes](/help/customers/creating-quotes) for building one. This page covers everything after that: getting it in front of the customer, recording the answer, and what happens when they say yes.
+Every quote you start lives on the **Quotes** list from the moment it's created — see [Creating quotes](/help/customers/creating-quotes) for building one. This page covers everything after that: getting it in front of the customer, recording the answer, and what happens when they say yes.
 
 ## The Quotes screen
 
-Open **Quotes** from the navigation drawer. The header shows how many quotes are open, and **New quote** starts a new one. **List** and **Board** switch the view.
+Open **Quotes** from the navigation drawer. The page title is **Quotes**. The summary under the title shows the open quote total, how many are draft or sent, and the accepted total. **New quote** starts a new one. **New assessment** starts an assessment.
 
-Open quotes are grouped by where they've got to:
+**List** and **Board** switch the view. **All**, **Assessments**, or **Quotes** chooses what the page shows. The list opens on **All**, so assessments and quotes share one table. Choose **Quotes** to see quotes only.
 
-| Group | What it means |
-| - | - |
-| **Draft** | Written but not sent yet |
-| **Sent** | The customer has the link and hasn't answered |
+On **List**, search the rows and use **Sort** to order them: **Newest**, **Oldest**, **Highest total**, **Lowest total**, or **Number**. The search matches on **any** service on a quote, not just the quote's name — so searching "Hedge" finds a quote called "Lawn Mowing – Weekly" that has hedge trimming on it.
 
-Each row shows the quote name (with **+ 1 more** when it holds several services), the customer, the amount due on the first invoice, **+ recurring** when anything repeats after that, and the **Valid until** date.
+Quote status chips are **Open**, **Draft**, **Sent**, **Accepted**, **Declined**, **Expired**, and **Void**. The list starts on **Open**. You can select more than one chip, or tap **Clear**. Choose **Accepted**, **Declined**, or **Expired** to see finished quotes.
 
-![Open quotes grouped by stage](https://mintcdn.com/lawnstarter/fyf-V4hiUxa4K-D7/images/proflow/quotes-screen/01-open-groups.png?fit=max&auto=format&n=fyf-V4hiUxa4K-D7&q=85&s=5fe87b0811fac8c7a97e4a4407373112)
+Each row has a **Type** column, then the record, title, customer, site, status, details, date, and amount. Tap the record to open the quote. **Back** returns you to the list.
 
-A quote with a [season contract](/help/scheduling/contracts#quoting-a-contract) reads the whole contract price and how many payments it's split into — for example **\$1,500.00** and *contract · 4 payments* — instead of the first payment and **+ recurring**.
-
-![A contract quote on the Quotes list](https://mintcdn.com/lawnstarter/W0Xk7_XV707AmmoR/images/proflow/quotes-screen/contract-row-price-and-payments.png?fit=max&auto=format&n=W0Xk7_XV707AmmoR&q=85&s=a13dee6195465560fcd0dc03b00bf72a)
-
-Tap anywhere on a row to open the quote. **Back** returns you to the list.
-
-![A quote opened from the list](https://mintcdn.com/lawnstarter/EVY78g3XByvg5xiH/images/proflow/quotes-screen/05-quote-page.png?fit=max&auto=format&n=EVY78g3XByvg5xiH&q=85&s=0c2388cb09e069785da40cf8e52f5854)
-
-### Show closed
-
-Finished quotes sit behind the **Show closed** toggle, each wearing its outcome:
-
-* **Accepted** — with the date
-* **Declined** — with the reason and any comment the customer gave
-* **Expired** — the valid-until date passed without an answer
-
-![Closed quotes and their outcomes](https://mintcdn.com/lawnstarter/fyf-V4hiUxa4K-D7/images/proflow/quotes-screen/02-closed-outcomes.png?fit=max&auto=format&n=fyf-V4hiUxa4K-D7&q=85&s=adb6a2f6a897cb6f93daf66ad1285d4f)
-
-### Search
-
-The search box matches on **any** service on a quote, not just the quote's name — so searching "Hedge" finds a quote called "Lawn Mowing – Weekly" that has hedge trimming on it.
-
-![Searching by a service inside a quote](https://mintcdn.com/lawnstarter/wzQSKg80XpIZYzq9/images/proflow/quotes-screen/03-search-by-any-service.png?fit=max&auto=format&n=wzQSKg80XpIZYzq9&q=85&s=4cda1f469d60e2f3ab71a95bf13b5c68)
-
-If nothing matches you get **No quotes match** and a nudge to try a different search or check **Show closed**.
-
-![No results](https://mintcdn.com/lawnstarter/-jPh00VxIjDO8tvQ/images/proflow/quotes-screen/04-empty-state.png?fit=max&auto=format&n=-jPh00VxIjDO8tvQ&q=85&s=43bdaac23815380dfa217fc16863c803)
+If nothing matches, the list says so. Start a quote or an assessment when you are ready.
 
 ## Sending a quote
 
@@ -234,9 +205,7 @@ The quote becomes **Declined** and carries the reason and your comment on its fa
 
 ![A declined quote](https://mintcdn.com/lawnstarter/-jPh00VxIjDO8tvQ/images/proflow/quote-mark-declined/04-declined-quote.png?fit=max&auto=format&n=-jPh00VxIjDO8tvQ&q=85&s=473214a5c4ee5f185a5db66e43cbacd1)
 
-It moves off your open list and files under **Show closed** with its outcome line.
-
-![The declined quote under Show closed](https://mintcdn.com/lawnstarter/-jPh00VxIjDO8tvQ/images/proflow/quote-mark-declined/05-quotes-show-closed.png?fit=max&auto=format&n=-jPh00VxIjDO8tvQ&q=85&s=96b9a32a8d3bad399ae68c9e9fa5fe30)
+It moves off the open list. Choose the **Declined** status chip to see it with its outcome.
 
 ## Editing a quote
 
@@ -282,11 +251,9 @@ The **Archive this quote?** sheet tells you what happens: the quote won't show o
 
 ![The archive confirmation](https://mintcdn.com/lawnstarter/blzkcW5ftR1xG6rQ/images/proflow/quote-archive/03-confirmation-sheet.png?fit=max&auto=format&n=blzkcW5ftR1xG6rQ&q=85&s=7515322738c92f02b43f91abf76f01bd)
 
-You land back on **Quotes**, which says **That quote was removed**. The quote doesn't appear in any group — not even under **Show closed** — and it no longer counts toward Home's draft quotes.
+You land back on **Quotes**, which says **That quote was removed**. The quote doesn't appear in the list, and it no longer counts toward Home's draft quotes.
 
 ![Quotes after archiving](https://mintcdn.com/lawnstarter/wu94PDTo_YMi7nhC/images/proflow/quote-archive/04-quotes-removed.png?fit=max&auto=format&n=wu94PDTo_YMi7nhC&q=85&s=12805d0601fb5bbc4a5b5fb805ad405e)
-
-![Show closed no longer lists the archived quote](https://mintcdn.com/lawnstarter/wu94PDTo_YMi7nhC/images/proflow/quote-archive/05-quotes-show-closed-without-it.png?fit=max&auto=format&n=wu94PDTo_YMi7nhC&q=85&s=66b53fd45eb6bd8acdf012fcf33dc9b0)
 
 If the customer opens their link to an archived quote, they see **This quote is no longer available** and a button back to their page — never the price or an Approve button.
 

@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import {
   ASSESSMENT_STATUS_LABELS,
   assessmentListMeta,
+  groupOpenAssessments,
   openAssessments,
   type Assessment,
 } from "@/lib/assessments";
@@ -102,6 +103,78 @@ function assessmentHaystack(
     .toLowerCase();
 }
 
+function sortRows(rows: SalesRow[], sort: QuoteSortKey): SalesRow[] {
+  return rows.slice().sort((a, b) => {
+    switch (sort) {
+      case "oldest":
+        return (
+          a.createdAt.localeCompare(b.createdAt) ||
+          (a.number ?? 0) - (b.number ?? 0)
+        );
+      case "highest":
+        return (b.amountCents ?? -1) - (a.amountCents ?? -1);
+      case "lowest":
+        return (
+          (a.amountCents ?? Number.MAX_SAFE_INTEGER) -
+          (b.amountCents ?? Number.MAX_SAFE_INTEGER)
+        );
+      case "number":
+        return (b.number ?? -1) - (a.number ?? -1);
+      case "newest":
+      default:
+        return (
+          b.createdAt.localeCompare(a.createdAt) ||
+          (b.number ?? 0) - (a.number ?? 0)
+        );
+    }
+  });
+}
+
+function SalesTable({ rows }: { rows: SalesRow[] }) {
+  return (
+    <div className="ledger-table-wrap">
+      <table className="ledger-table">
+        <thead>
+          <tr>
+            <th>Type</th>
+            <th>Record</th>
+            <th>Title</th>
+            <th>Customer</th>
+            <th>Site</th>
+            <th>Status</th>
+            <th>Details</th>
+            <th>Date</th>
+            <th className="num">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={`${row.kind}-${row.id}`}>
+              <td>{row.kind === "quote" ? "Quote" : "Assessment"}</td>
+              <td>
+                <Link href={row.href} className="ledger-row-link">
+                  {row.label}
+                </Link>
+              </td>
+              <td>{row.title}</td>
+              <td>{row.customer}</td>
+              <td>{row.site}</td>
+              <td>
+                <span className={row.statusClass}>{row.status}</span>
+              </td>
+              <td>{row.detail || "—"}</td>
+              <td>{row.when}</td>
+              <td className="num">
+                {row.amountCents == null ? "—" : formatMoney(row.amountCents)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function SalesList({
   type,
   quotes,
@@ -132,6 +205,10 @@ export function SalesList({
 
   const showQuotes = type !== "assessments";
   const showAssessments = type !== "quotes";
+  const grouped = useMemo(
+    () => groupOpenAssessments(assessments),
+    [assessments],
+  );
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -218,30 +295,7 @@ export function SalesList({
       }
     }
 
-    next.sort((a, b) => {
-      switch (sort) {
-        case "oldest":
-          return (
-            a.createdAt.localeCompare(b.createdAt) ||
-            (a.number ?? 0) - (b.number ?? 0)
-          );
-        case "highest":
-          return (b.amountCents ?? -1) - (a.amountCents ?? -1);
-        case "lowest":
-          return (a.amountCents ?? Number.MAX_SAFE_INTEGER) -
-            (b.amountCents ?? Number.MAX_SAFE_INTEGER);
-        case "number":
-          return (b.number ?? -1) - (a.number ?? -1);
-        case "newest":
-        default:
-          return (
-            b.createdAt.localeCompare(a.createdAt) ||
-            (b.number ?? 0) - (a.number ?? 0)
-          );
-      }
-    });
-
-    return next;
+    return sortRows(next, sort);
   }, [
     assessmentFilter,
     assessments,
@@ -255,6 +309,28 @@ export function SalesList({
     showQuotes,
     sort,
   ]);
+
+  const assessmentGroups = useMemo(() => {
+    if (type !== "assessments") return null;
+    if (assessmentFilter !== "open" || query.trim()) return null;
+    const byId = new Map(
+      rows
+        .filter((row) => row.kind === "assessment")
+        .map((row) => [row.id, row]),
+    );
+    const pick = (items: Assessment[]) =>
+      sortRows(
+        items
+          .map((item) => byId.get(item.id))
+          .filter((row): row is SalesRow => row != null),
+        sort,
+      );
+    return {
+      waiting: pick(grouped.waiting),
+      scheduled: pick(grouped.scheduled),
+      draft: pick(grouped.draft),
+    };
+  }, [assessmentFilter, grouped, query, rows, sort, type]);
 
   function toggleQuoteFilter(value: QuoteStatusFilter) {
     setQuoteFilters((current) =>
@@ -323,14 +399,56 @@ export function SalesList({
                 onClick={() => setAssessmentFilter(option.value)}
               >
                 {option.label}
+                {type === "assessments" && option.value === "waiting"
+                  ? ` ${grouped.waiting.length}`
+                  : ""}
+                {type === "assessments" && option.value === "scheduled"
+                  ? ` ${grouped.scheduled.length}`
+                  : ""}
               </button>
             ))}
           </div>
         ) : null}
       </div>
 
-      <section aria-label="Sales list">
-        {rows.length === 0 ? (
+      <section aria-label="Quotes list">
+        {assessmentGroups ? (
+          <div className="assessment-groups">
+            <section>
+              <h2 className="assessment-group-title waiting">
+                Waiting on customer ({assessmentGroups.waiting.length})
+              </h2>
+              {assessmentGroups.waiting.length === 0 ? (
+                <p className="body-copy empty-copy">
+                  No photo asks outstanding. Start one from Visit the Property
+                  First → Ask for photos.
+                </p>
+              ) : (
+                <SalesTable rows={assessmentGroups.waiting} />
+              )}
+            </section>
+            <section>
+              <h2 className="assessment-group-title scheduled">
+                Visit scheduled ({assessmentGroups.scheduled.length})
+              </h2>
+              {assessmentGroups.scheduled.length === 0 ? (
+                <p className="body-copy empty-copy">
+                  No on-site assessments on the calendar yet.
+                </p>
+              ) : (
+                <SalesTable rows={assessmentGroups.scheduled} />
+              )}
+            </section>
+            {assessmentGroups.draft.length > 0 ? (
+              <section>
+                <h2 className="assessment-group-title draft">
+                  Draft ({assessmentGroups.draft.length})
+                </h2>
+                <SalesTable rows={assessmentGroups.draft} />
+              </section>
+            ) : null}
+          </div>
+        ) : rows.length === 0 ? (
           <div className="empty-inline">
             <p className="body-copy">
               Nothing in this list matches. Start a quote or an assessment when
@@ -338,48 +456,7 @@ export function SalesList({
             </p>
           </div>
         ) : (
-          <div className="ledger-table-wrap">
-            <table className="ledger-table">
-              <thead>
-                <tr>
-                  <th>Type</th>
-                  <th>Record</th>
-                  <th>Title</th>
-                  <th>Customer</th>
-                  <th>Site</th>
-                  <th>Status</th>
-                  <th>Details</th>
-                  <th>Date</th>
-                  <th className="num">Amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={`${row.kind}-${row.id}`}>
-                    <td>{row.kind === "quote" ? "Quote" : "Assessment"}</td>
-                    <td>
-                      <Link href={row.href} className="ledger-row-link">
-                        {row.label}
-                      </Link>
-                    </td>
-                    <td>{row.title}</td>
-                    <td>{row.customer}</td>
-                    <td>{row.site}</td>
-                    <td>
-                      <span className={row.statusClass}>{row.status}</span>
-                    </td>
-                    <td>{row.detail || "—"}</td>
-                    <td>{row.when}</td>
-                    <td className="num">
-                      {row.amountCents == null
-                        ? "—"
-                        : formatMoney(row.amountCents)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <SalesTable rows={rows} />
         )}
       </section>
     </>
