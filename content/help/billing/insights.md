@@ -10,7 +10,9 @@ Numbers come from jobs, invoices, and timesheets already in Jobsflow — not a b
 
 ## Pick a period
 
-Use **This week** or **This month** at the top. Each figure compares with the prior period of the same length. The week follows the same pay-week boundaries as Timesheets.
+Use **This week** or **This month** at the top. Each figure compares with the prior period of the same length. The week follows the same pay-week boundaries as the pay period on **Time & expenses**.
+
+**Overview** is the shop pulse. **Job margins** is its own tab, with the same job cost numbers that used to live on Timesheets. The old `/timesheets?tab=jobs` address opens that tab.
 
 ## What you see
 
@@ -20,7 +22,7 @@ Use **This week** or **This month** at the top. Each figure compares with the pr
 * **Board mix** — done / live / scheduled visits dated in the period, plus unassigned callouts
 * **Attention** — AR aging buckets and overdue/open invoices; jobs to watch (unassigned, live, high priority)
 * **Breakdowns** — crew hours, top customers invoiced, completed by service
-* **Margin & utilization** — blended job margin from costing, and crew hours vs a 40h/week capacity convention
+* **Margin & utilization** — blended job margin from costing, and crew hours vs a 40h/week capacity convention. Open the **Job margins** tab for each job’s billable, labor, parts, receipts, and margin
 
 ## Drill into the lists
 

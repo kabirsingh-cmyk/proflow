@@ -36,7 +36,7 @@ function proposalHref(candidate: AiCandidate): string {
     return `/price-book/${candidate.entityId}`;
   }
   if (candidate.entityType === "expense" || candidate.type === "expense.categorize_propose") {
-    return "/expenses";
+    return "/time?tab=receipts";
   }
   if (candidate.type === "expense.job_cost_gap_flag") {
     const jobId = candidate.payload.jobId;

@@ -764,7 +764,7 @@ function techUtilizationRows(
         capacityHours: capEach,
         pct,
         thin: pct < THIN_UTIL_PCT,
-        href: `/timesheets`,
+        href: `/time`,
       };
     })
     .sort((a, b) => a.pct - b.pct || a.label.localeCompare(b.label));
@@ -833,8 +833,8 @@ export function computeInsightsSnapshot(
       boardLive: `/jobs?from=${period.start}&to=${period.end}&status=en_route,in_progress,paused`,
       boardScheduled: `/jobs?from=${period.start}&to=${period.end}&status=scheduled`,
       unassigned: `/jobs?from=${period.start}&to=${period.end}&unassigned=1`,
-      timesheets: `/timesheets`,
-      margins: `/timesheets?tab=jobs`,
+      timesheets: `/time`,
+      margins: `/insights?tab=margins`,
       help: `/help/billing/insights`,
     },
   };

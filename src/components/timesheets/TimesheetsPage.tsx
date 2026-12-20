@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { useSearchParams } from "next/navigation";
 import { useCan, useMembershipRole } from "@/components/auth/RoleGate";
 import {
   approveAllSubmitted,
@@ -45,30 +44,27 @@ import {
   memberDisplayName,
   subscribeTeam,
 } from "@/lib/team";
-import { formatInvoiceNumber } from "@/lib/invoices";
 import { isFieldTech } from "@/lib/permissions";
 import {
+  getServerWorkspaceState,
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
 
-type TabId = "entries" | "period" | "jobs";
+type TabId = "entries" | "period";
 
-export function TimesheetsPage() {
-  const searchParams = useSearchParams();
+export function TimesheetsPage({
+  embedded = false,
+  section,
+}: {
+  embedded?: boolean;
+  section?: TabId;
+} = {}) {
   const role = useMembershipRole();
   const canApprove = useCan("action.approveTimesheets");
   const canViewMargins = useCan("action.viewJobMargins");
   const canViewPayRates = useCan("action.editPayRates");
   const fieldTech = isFieldTech(role);
-
-  const urlTab = searchParams.get("tab");
-  const urlDerivedTab: TabId =
-    urlTab === "jobs" && canViewMargins
-      ? "jobs"
-      : urlTab === "period"
-        ? "period"
-        : "entries";
 
   const state = useSyncExternalStore(
     subscribeTimesheets,
@@ -83,7 +79,7 @@ export function TimesheetsPage() {
   const workspace = useSyncExternalStore(
     subscribeWorkspace,
     getWorkspaceState,
-    getWorkspaceState,
+    getServerWorkspaceState,
   );
   const hydrated = useSyncExternalStore(
     () => () => undefined,
@@ -91,7 +87,6 @@ export function TimesheetsPage() {
     () => false,
   );
 
-  /** Local override after chip click; null = follow URL. */
   const [tabOverride, setTabOverride] = useState<TabId | null>(null);
   const [query, setQuery] = useState("");
   const [memberFilter, setMemberFilter] = useState<string>("all");
@@ -114,10 +109,7 @@ export function TimesheetsPage() {
     return linkedTeamMemberId();
   }, [workspace.userId, team.members]);
 
-  const tab: TabId =
-    tabOverride === "jobs" && !canViewMargins
-      ? "entries"
-      : (tabOverride ?? urlDerivedTab);
+  const tab: TabId = section ?? tabOverride ?? "entries";
 
   const effectiveManualMemberId =
     fieldTech && linkedMemberId ? linkedMemberId : manualMemberId;
@@ -294,11 +286,13 @@ export function TimesheetsPage() {
   }
 
   return (
-    <div className="profile-page settings-page timesheets-page">
+    <div className={embedded ? "timesheets-embedded" : "profile-page settings-page timesheets-page"}>
       <header className="page-hero timesheets-hero">
-        <div>
-          <h1 className="page-title">Timesheets</h1>
-        </div>
+        {embedded ? null : (
+          <div>
+            <h1 className="page-title">Timesheets</h1>
+          </div>
+        )}
         <div className="hero-actions">
           <button
             type="button"
@@ -384,7 +378,9 @@ export function TimesheetsPage() {
                 {hydrated ? formatMoney(jobRollup.margin) : "—"}
               </p>
               <p className="job-cost-sub">
-                {jobRollup.jobs} jobs · {formatMoney(jobRollup.billable)} billed
+                {hydrated
+                  ? `${jobRollup.jobs} jobs · ${formatMoney(jobRollup.billable)} billed`
+                  : "—"}
               </p>
             </div>
           ) : (
@@ -483,37 +479,28 @@ export function TimesheetsPage() {
 
       <section className="panel settings-panel">
         <div className="timesheets-toolbar">
-          <div className="checklists-tabs timesheets-tabs" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "entries"}
-              className={`chip${tab === "entries" ? " is-active" : ""}`}
-              onClick={() => selectTab("entries")}
-            >
-              Entries
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "period"}
-              className={`chip${tab === "period" ? " is-active" : ""}`}
-              onClick={() => selectTab("period")}
-            >
-              Pay period
-            </button>
-            {canViewMargins ? (
+          {embedded ? null : (
+            <div className="checklists-tabs timesheets-tabs" role="tablist">
               <button
                 type="button"
                 role="tab"
-                aria-selected={tab === "jobs"}
-                className={`chip${tab === "jobs" ? " is-active" : ""}`}
-                onClick={() => selectTab("jobs")}
+                aria-selected={tab === "entries"}
+                className={`chip${tab === "entries" ? " is-active" : ""}`}
+                onClick={() => selectTab("entries")}
               >
-                Job margins
+                Entries
               </button>
-            ) : null}
-          </div>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "period"}
+                className={`chip${tab === "period" ? " is-active" : ""}`}
+                onClick={() => selectTab("period")}
+              >
+                Pay period
+              </button>
+            </div>
+          )}
 
           {tab === "entries" ? (
             <>
@@ -874,108 +861,6 @@ export function TimesheetsPage() {
           )
         ) : null}
 
-        {tab === "jobs" && canViewMargins ? (
-          jobCostings.length === 0 ? (
-            <div className="timesheets-empty">
-              <h2>No job costs yet</h2>
-              <p>
-                Margins appear once a visit has on-site time, an invoice, or
-                consumed parts.
-              </p>
-            </div>
-          ) : (
-            <ul className="timesheets-job-list">
-              {jobCostings.map((row) => {
-                const tone =
-                  row.marginCents > 0
-                    ? "is-positive"
-                    : row.marginCents < 0
-                      ? "is-negative"
-                      : "is-flat";
-                return (
-                  <li
-                    key={row.jobId}
-                    className={`timesheets-job-card ${tone}`}
-                  >
-                    <div className="timesheets-job-main">
-                      <div className="timesheets-job-top">
-                        <Link
-                          href={`/schedule/${row.jobId}`}
-                          className="timesheets-job-title"
-                        >
-                          {row.job?.title || jobLabel(row.jobId)}
-                        </Link>
-                        <span className="timesheets-job-date">
-                          {row.job?.date || row.entries[0]?.workDate || "—"}
-                        </span>
-                      </div>
-                      <p className="timesheets-job-meta">
-                        {row.job?.service || "Service"}
-                        {row.job?.assigneeId
-                          ? ` · ${memberLabel(row.job.assigneeId)}`
-                          : ""}
-                        {row.invoice
-                          ? ` · ${formatInvoiceNumber(row.invoice.number)}`
-                          : ""}
-                        {row.missingCostRate && canViewPayRates
-                          ? " · missing pay rate"
-                          : ""}
-                      </p>
-                      <div
-                        className="job-cost-bar timesheets-job-bar"
-                        aria-hidden
-                      >
-                        <span className="job-cost-bar-billable" />
-                        <span
-                          className="job-cost-bar-cost"
-                          style={{
-                            width:
-                              row.billableCents > 0
-                                ? `${Math.min(
-                                    100,
-                                    (row.totalCostCents / row.billableCents) *
-                                      100,
-                                  )}%`
-                                : row.totalCostCents > 0
-                                  ? "100%"
-                                  : "0%",
-                          }}
-                        />
-                      </div>
-                    </div>
-                    <div className="timesheets-job-figures">
-                      <div>
-                        <span className="field-label">Billable</span>
-                        <strong>{formatMoney(row.billableCents)}</strong>
-                      </div>
-                      <div>
-                        <span className="field-label">Labor</span>
-                        <strong>{formatMoney(row.laborCostCents)}</strong>
-                      </div>
-                      <div>
-                        <span className="field-label">Parts</span>
-                        <strong>{formatMoney(row.partsCostCents)}</strong>
-                      </div>
-                      <div>
-                        <span className="field-label">Receipts</span>
-                        <strong>{formatMoney(row.expensesCostCents)}</strong>
-                      </div>
-                      <div>
-                        <span className="field-label">Margin</span>
-                        <strong className="timesheets-job-margin">
-                          {formatMoney(row.marginCents)}
-                          {row.marginPct != null ? (
-                            <span> · {row.marginPct}%</span>
-                          ) : null}
-                        </strong>
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )
-        ) : null}
       </section>
 
       {toast ? <div className="toast">{toast}</div> : null}

@@ -1,10 +1,10 @@
-import { Suspense } from "react";
-import { ExpensesPage } from "@/components/expenses/ExpensesPage";
+import { redirect } from "next/navigation";
+import { expensesRedirect } from "@/lib/time-page";
 
-export default function ExpensesRoute() {
-  return (
-    <Suspense fallback={<div className="profile-page settings-page" />}>
-      <ExpensesPage />
-    </Suspense>
-  );
+export default async function ExpensesRoute({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  redirect(expensesRedirect(await searchParams));
 }

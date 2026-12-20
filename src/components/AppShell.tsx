@@ -34,6 +34,7 @@ import {
   inventoryHrefForRole,
 } from "@/lib/nav-moves";
 import { canSeeSalesNav, salesHrefForRole } from "@/lib/sales-page";
+import { canSeeTimeNav, timeHrefForRole } from "@/lib/time-page";
 import { needsOnboarding } from "@/lib/onboarding";
 import { todayIsoDate } from "@/lib/schedule";
 import {
@@ -340,10 +341,13 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         },
         {
           kind: "link",
-          href: "/expenses",
-          label: "Expenses",
-          capability: "nav.expenses",
-          match: (path) => path.startsWith("/expenses"),
+          href: "/time",
+          label: "Time & expenses",
+          capability: "nav.timesheets",
+          match: (path) =>
+            path.startsWith("/time") ||
+            path.startsWith("/timesheets") ||
+            path.startsWith("/expenses"),
         },
         {
           kind: "link",
@@ -351,13 +355,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           label: "Price book",
           capability: "nav.priceBook",
           match: (path) => path.startsWith("/price-book"),
-        },
-        {
-          kind: "link",
-          href: "/timesheets",
-          label: "Timesheets",
-          capability: "nav.timesheets",
-          match: (path) => path.startsWith("/timesheets"),
         },
       ],
     },
@@ -381,12 +378,16 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         .filter((item) =>
           item.kind === "link" && item.href === "/inventory"
             ? canSeeInventoryNav(role)
-            : can(role, item.capability),
+            : item.kind === "link" && item.href === "/time"
+              ? canSeeTimeNav(role)
+              : can(role, item.capability),
         )
         .map((item) =>
           item.kind === "link" && item.href === "/inventory"
             ? { ...item, href: inventoryHrefForRole(role) }
-            : item,
+            : item.kind === "link" && item.href === "/time"
+              ? { ...item, href: timeHrefForRole(role) }
+              : item,
         ),
     }))
     .filter((group) => group.items.length > 0);
@@ -397,6 +398,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
   const routeCapability = capabilityForPath(pathname);
   const inventoryTab = searchParams.get("tab");
+  const timeTab = searchParams.get("tab");
   const deniedCapability: Capability | null =
     dispatchActive && !can(role, "nav.dispatch")
       ? "nav.dispatch"
@@ -414,6 +416,16 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             ? canSeeSalesNav(role)
               ? null
               : "nav.sales"
+          : pathname === "/time"
+            ? timeTab === "receipts"
+              ? can(role, "nav.expenses")
+                ? null
+                : "nav.expenses"
+              : can(role, "nav.timesheets")
+                ? null
+                : can(role, "nav.expenses")
+                  ? null
+                  : "nav.timesheets"
           : routeCapability && !can(role, routeCapability)
             ? routeCapability
             : null;
@@ -444,14 +456,14 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                           ? inventoryTab === "parts"
                             ? "Parts"
                             : "Inventory"
-                          : pathname.startsWith("/expenses")
-                            ? "Expenses"
+                          : pathname.startsWith("/time") ||
+                              pathname.startsWith("/expenses") ||
+                              pathname.startsWith("/timesheets")
+                            ? "Time & expenses"
                             : pathname.startsWith("/checklists")
                                 ? "Checklists"
                                 : pathname.startsWith("/price-book")
                                   ? "Price book"
-                                  : pathname.startsWith("/timesheets")
-                                    ? "Timesheets"
                                     : pathname.startsWith("/activity")
                                       ? "Activity"
                                       : pathname.startsWith("/insights")

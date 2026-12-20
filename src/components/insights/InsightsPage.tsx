@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCan } from "@/components/auth/RoleGate";
+import { JobMarginsPanel } from "@/components/timesheets/JobMarginsPanel";
 import {
   computeInsightsSnapshot,
   deltaTone,
@@ -22,6 +25,7 @@ import {
 } from "@/lib/timesheets";
 import { ExceptionDesk } from "@/components/backoffice/ExceptionDesk";
 import {
+  getServerWorkspaceState,
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
@@ -116,10 +120,14 @@ function reasonLabel(reason: "unassigned" | "live" | "high_priority"): string {
 }
 
 export function InsightsPage() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const canViewMargins = useCan("action.viewJobMargins");
+  const showMargins = canViewMargins && searchParams.get("tab") === "margins";
   const workspace = useSyncExternalStore(
     subscribeWorkspace,
     getWorkspaceState,
-    getWorkspaceState,
+    getServerWorkspaceState,
   );
   const timesheets = useSyncExternalStore(
     subscribeTimesheets,
@@ -179,26 +187,66 @@ export function InsightsPage() {
               : "Loading shop metrics from jobs, invoices, and timesheets…"}
           </p>
         </div>
-        <div className="insights-period" role="group" aria-label="Period">
-          <button
-            type="button"
-            className={`insights-period-btn${kind === "week" ? " is-active" : ""}`}
-            onClick={() => setKind("week")}
-            aria-pressed={kind === "week"}
-          >
-            This week
-          </button>
-          <button
-            type="button"
-            className={`insights-period-btn${kind === "month" ? " is-active" : ""}`}
-            onClick={() => setKind("month")}
-            aria-pressed={kind === "month"}
-          >
-            This month
-          </button>
-        </div>
+        {showMargins ? null : (
+          <div className="insights-period" role="group" aria-label="Period">
+            <button
+              type="button"
+              className={`insights-period-btn${kind === "week" ? " is-active" : ""}`}
+              onClick={() => setKind("week")}
+              aria-pressed={kind === "week"}
+            >
+              This week
+            </button>
+            <button
+              type="button"
+              className={`insights-period-btn${kind === "month" ? " is-active" : ""}`}
+              onClick={() => setKind("month")}
+              aria-pressed={kind === "month"}
+            >
+              This month
+            </button>
+          </div>
+        )}
       </header>
 
+      {canViewMargins ? (
+        <div className="checklists-tabs" role="tablist" aria-label="Insights">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!showMargins}
+            className={`chip${!showMargins ? " is-active" : ""}`}
+            onClick={() => {
+              const params = new URLSearchParams(searchParams.toString());
+              params.delete("tab");
+              const query = params.toString();
+              router.replace(query ? `/insights?${query}` : "/insights", {
+                scroll: false,
+              });
+            }}
+          >
+            Overview
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={showMargins}
+            className={`chip${showMargins ? " is-active" : ""}`}
+            onClick={() => {
+              const params = new URLSearchParams(searchParams.toString());
+              params.set("tab", "margins");
+              router.replace(`/insights?${params.toString()}`, { scroll: false });
+            }}
+          >
+            Job margins
+          </button>
+        </div>
+      ) : null}
+
+      {showMargins ? (
+        <JobMarginsPanel />
+      ) : (
+        <>
       <ExceptionDesk
         compact
         onDecided={(message) => {
@@ -495,7 +543,7 @@ export function InsightsPage() {
                       href={snapshot.drill.timesheets}
                       className="insights-inline-link"
                     >
-                      Timesheets
+                      Time
                     </Link>
                   </li>
                 ) : (
@@ -622,7 +670,7 @@ export function InsightsPage() {
                   href={snapshot.drill.timesheets}
                   className="insights-inline-link"
                 >
-                  Timesheets
+                  Time
                 </Link>
               </div>
             </div>
@@ -650,6 +698,8 @@ export function InsightsPage() {
         <p className="insights-period-label" aria-live="polite">
           Preparing period…
         </p>
+      )}
+        </>
       )}
 
       <p className="insights-trust">

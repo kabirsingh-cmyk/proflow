@@ -281,10 +281,10 @@ function entityHref(p: BackofficeProposal): string | null {
     return `/price-book/${p.entityId}`;
   }
   if (p.entityType === "expense" && p.entityId) {
-    return "/expenses";
+    return "/time?tab=receipts";
   }
   if (p.type === "expense.categorize_propose") {
-    return "/expenses";
+    return "/time?tab=receipts";
   }
   if (p.type === "expense.job_cost_gap_flag") {
     const jobId = p.payload.jobId;

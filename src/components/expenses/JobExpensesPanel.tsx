@@ -55,7 +55,7 @@ export function JobExpensesPanel({ jobId, compact }: Props) {
           >
             Scan receipt
           </button>
-          <Link href="/expenses" className="text-link">
+          <Link href="/time?tab=receipts" className="text-link">
             All expenses
           </Link>
         </div>

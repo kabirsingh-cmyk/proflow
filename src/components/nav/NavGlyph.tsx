@@ -237,7 +237,7 @@ export function glyphForNavItem(item: {
   if (href.startsWith("/quotes")) return "quotes";
   if (href.startsWith("/invoices")) return "invoices";
   if (href.startsWith("/inventory")) return "inventory";
-  if (href.startsWith("/expenses")) return "expenses";
+  if (href.startsWith("/time") || href.startsWith("/expenses")) return "timesheets";
   if (href.startsWith("/parts-requests")) return "parts";
   if (href.startsWith("/checklists")) return "checklists";
   if (href.startsWith("/price-book")) return "priceBook";
