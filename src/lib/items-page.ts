@@ -131,3 +131,9 @@ export function pricesDiffer(
 ): boolean {
   return priceBookCents !== inventorySellCents;
 }
+
+export function canSeeLinkedPriceBookPrice(
+  role: MembershipRole | null | undefined,
+): boolean {
+  return can(role, "nav.priceBook");
+}

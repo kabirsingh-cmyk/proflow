@@ -35,7 +35,7 @@ import {
   getServerPriceBookSnapshot,
   subscribePriceBook,
 } from "@/lib/price-book";
-import { pricesDiffer } from "@/lib/items-page";
+import { canSeeLinkedPriceBookPrice, pricesDiffer } from "@/lib/items-page";
 import { CatalogLoadStatus } from "@/components/workspace/CatalogLoadStatus";
 import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -94,8 +94,9 @@ export function InventoryItemDetail({ itemId }: Props) {
 
   useEffect(() => {
     void ensureInventoryHydrated();
+    if (!canSeeLinkedPriceBookPrice(workspace.membershipRole)) return;
     void ensurePriceBookHydrated();
-  }, [workspace.ready, workspace.orgId]);
+  }, [workspace.ready, workspace.orgId, workspace.membershipRole]);
 
   const needsOrgCatalog = Boolean(workspace.orgId) && isSupabaseConfigured();
   const catalogReady =
@@ -284,22 +285,24 @@ export function InventoryItemDetail({ itemId }: Props) {
         <div className="panel settings-panel">
           <p className="field-label">Sell</p>
           <p className="summary-value">{formatMoney(item.priceCents)}</p>
-          {(() => {
-            const linked = priceBook.items.find(
-              (book) => book.inventoryItemId === item.id && !book.archived,
-            );
-            if (!linked) return null;
-            const differ = pricesDiffer(linked.unitCents, item.priceCents);
-            return (
-              <p
-                className="field-hint"
-                title="Quotes and invoices use the price-book price."
-              >
-                Price book {formatPriceBookMoney(linked.unitCents)}
-                {differ ? " · Prices differ" : ""}
-              </p>
-            );
-          })()}
+          {canSeeLinkedPriceBookPrice(workspace.membershipRole)
+            ? (() => {
+                const linked = priceBook.items.find(
+                  (book) => book.inventoryItemId === item.id && !book.archived,
+                );
+                if (!linked) return null;
+                const differ = pricesDiffer(linked.unitCents, item.priceCents);
+                return (
+                  <p
+                    className="field-hint"
+                    title="Quotes and invoices use the price-book price."
+                  >
+                    Price book {formatPriceBookMoney(linked.unitCents)}
+                    {differ ? " · Prices differ" : ""}
+                  </p>
+                );
+              })()
+            : null}
         </div>
         <div className="panel settings-panel">
           <p className="field-label">Last cost</p>

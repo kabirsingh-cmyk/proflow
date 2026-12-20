@@ -58,7 +58,7 @@ import {
   subscribePriceBook,
   formatPriceBookMoney,
 } from "@/lib/price-book";
-import { pricesDiffer } from "@/lib/items-page";
+import { canSeeLinkedPriceBookPrice, pricesDiffer } from "@/lib/items-page";
 
 type TabId = InventoryStockTab;
 
@@ -119,8 +119,9 @@ export function InventoryPage({
 
   useEffect(() => {
     void ensureInventoryHydrated();
+    if (!canSeeLinkedPriceBookPrice(workspace.membershipRole)) return;
     void import("@/lib/price-book").then((mod) => mod.ensurePriceBookHydrated());
-  }, []);
+  }, [workspace.membershipRole]);
 
   useEffect(() => {
     if (embedded || allowedTabs.length === 0) return;
@@ -446,26 +447,29 @@ export function InventoryPage({
                       <td className="num">{row.reorderAt || "—"}</td>
                       <td className="num">
                         {formatMoney(row.priceCents)}
-                        {(() => {
-                          const linked = priceBook.items.find(
-                            (book) =>
-                              book.inventoryItemId === row.id && !book.archived,
-                          );
-                          if (!linked) return null;
-                          const differ = pricesDiffer(
-                            linked.unitCents,
-                            row.priceCents,
-                          );
-                          return (
-                            <span
-                              className="field-hint"
-                              title="Quotes and invoices use the price-book price."
-                            >
-                              {` · Price book ${formatPriceBookMoney(linked.unitCents)}`}
-                              {differ ? " · Prices differ" : ""}
-                            </span>
-                          );
-                        })()}
+                        {canSeeLinkedPriceBookPrice(workspace.membershipRole)
+                          ? (() => {
+                              const linked = priceBook.items.find(
+                                (book) =>
+                                  book.inventoryItemId === row.id &&
+                                  !book.archived,
+                              );
+                              if (!linked) return null;
+                              const differ = pricesDiffer(
+                                linked.unitCents,
+                                row.priceCents,
+                              );
+                              return (
+                                <span
+                                  className="field-hint"
+                                  title="Quotes and invoices use the price-book price."
+                                >
+                                  {` · Price book ${formatPriceBookMoney(linked.unitCents)}`}
+                                  {differ ? " · Prices differ" : ""}
+                                </span>
+                              );
+                            })()
+                          : null}
                       </td>
                       <td className="num">
                         <span className="inventory-mono">
