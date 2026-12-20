@@ -14740,6 +14740,16 @@ summary:focus-visible,
   display: block;
 }
 
+/* Below 960px the shell stacks .hero-band into a column. The compact 56px cap then clips the action row. */
+@media (max-width: 960px) {
+  .hero-band,
+  .page-hero,
+  .insights-page .insights-hero {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
 .member-hero > .member-hero-identity {
   display: flex;
   align-items: flex-start;
