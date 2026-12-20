@@ -202,6 +202,8 @@ describe("expense demo seed", () => {
       false,
     );
     assert.equal(snapshot.expenses.length, 0);
+    // useSyncExternalStore loops forever (React #185) if this is a new object per read.
+    assert.equal(getExpensesSnapshot(), snapshot);
   });
 
   it("still seeds demo expenses for local preview after ready", async () => {
