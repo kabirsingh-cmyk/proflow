@@ -6,6 +6,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ASK_ROW_CAP } from "@/lib/ai/ask-jobsflow/types";
 import { todayIsoDate } from "@/lib/invoices";
+import { creditMemoTotalCents } from "@/lib/credit-memo-math";
+import { invoiceAmountDueNowCents, type RetentionLine } from "@/lib/retention";
 
 /** Page size for aggregate tools that must scan beyond the old 500 hard stop. */
 const ASK_AGG_PAGE = 500;
@@ -89,22 +91,45 @@ function lineItemsTotalCents(lineItems: unknown): number {
   }, 0);
 }
 
+function retentionLinesFromRow(lineItems: unknown): RetentionLine[] {
+  if (!Array.isArray(lineItems)) return [];
+  return lineItems.flatMap((line) => {
+    if (!line || typeof line !== "object") return [];
+    const row = line as Record<string, unknown>;
+    const unit =
+      typeof row.unitCents === "number"
+        ? row.unitCents
+        : typeof row.unit_cents === "number"
+          ? row.unit_cents
+          : Number(row.unitCents ?? row.unit_cents) || 0;
+    const qty =
+      typeof row.quantity === "number" ? row.quantity : Number(row.quantity) || 0;
+    return [{
+      quantity: qty,
+      unitCents: unit,
+      heading: row.heading === true,
+      isRetention: row.isRetention === true,
+      isRetentionRelease: row.isRetentionRelease === true,
+    }];
+  });
+}
+
+/** Remaining balance: lines including retention, plus tax, minus payments and credits. */
 function invoiceBalanceFromRow(row: Record<string, unknown>): number {
-  const status = str(row.status);
-  if (status === "paid" || status === "void") return 0;
-  const lines = lineItemsTotalCents(row.line_items);
-  let tax = 0;
-  if (typeof row.tax_cents === "number" && Number.isFinite(row.tax_cents)) {
-    tax = row.tax_cents;
-  } else {
-    const bps = Number(row.tax_rate_bps) || 0;
-    tax = Math.round((lines * bps) / 10_000);
-  }
-  const paid =
-    typeof row.amount_paid_cents === "number"
-      ? row.amount_paid_cents
-      : Number(row.amount_paid_cents) || 0;
-  return Math.max(0, lines + tax - paid);
+  return invoiceAmountDueNowCents({
+    status: str(row.status),
+    lineItems: retentionLinesFromRow(row.line_items),
+    taxRateBps: Number(row.tax_rate_bps) || 0,
+    taxCents: typeof row.tax_cents === "number" ? row.tax_cents : null,
+    amountPaidCents:
+      typeof row.amount_paid_cents === "number"
+        ? row.amount_paid_cents
+        : Number(row.amount_paid_cents) || 0,
+    creditAppliedCents:
+      typeof row.creditAppliedCents === "number"
+        ? row.creditAppliedCents
+        : Number(row.creditAppliedCents) || 0,
+  });
 }
 
 function customerLabel(c: {
@@ -179,6 +204,8 @@ export async function executeReadTool(
         return await toolPriceBookSearch(sb, orgId, args);
       case "revenue_by_period":
         return await toolRevenueByPeriod(sb, orgId, args, timeZone);
+      case "retention_still_to_bill":
+        return await toolRetentionStillToBill(sb, orgId);
       case "equipment_at_site":
         return await toolEquipmentAtSite(sb, orgId, args);
       case "proposals_pending":
@@ -954,6 +981,29 @@ async function toolPriceBookSearch(
   };
 }
 
+async function toolRetentionStillToBill(
+  sb: SupabaseClient,
+  orgId: string,
+): Promise<ReadToolResult> {
+  const { data, error } = await sb.rpc("org_retention_still_to_bill", { p_org: orgId });
+  if (error) throw error;
+  const summary = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+  const held = typeof summary.held_cents === "number" ? summary.held_cents : Number(summary.held_cents) || 0;
+  return {
+    ok: true,
+    summary: `Retention still to bill ${money(held)} (Held ${money(held)}; nothing released yet). This is not overdue and is not owed now.`,
+    data: {
+      heldCents: held,
+      stillToBillCents: held,
+      releaseBilledCents: 0,
+      retentionCollectedCents: 0,
+      held: money(held),
+      stillToBill: money(held),
+    },
+    href: "/insights",
+  };
+}
+
 async function toolRevenueByPeriod(
   sb: SupabaseClient,
   orgId: string,
@@ -1072,6 +1122,14 @@ async function toolRevenueByPeriod(
   let unpaidInvoiceRows = 0;
   let unpaidTruncated = false;
   if (includeUnpaid) {
+    // Credits reduce amount due in JobsFlow. When QuickBooks is connected,
+    // the credit is applied there and the payment pull records it.
+    const { data: qbConnected, error: qbError } = await sb.rpc("org_quickbooks_connected", {
+      p_org: orgId,
+    });
+    if (qbError) throw qbError;
+    const applyCredits = qbConnected !== true;
+
     for (let page = 0; page < ASK_AGG_MAX_PAGES; page += 1) {
       const from = page * ASK_AGG_PAGE;
       const { data, error } = await sb
@@ -1088,12 +1146,52 @@ async function toolRevenueByPeriod(
       if (error) throw error;
       const rows = data ?? [];
       unpaidInvoiceRows += rows.length;
+
+      const creditByInvoice = new Map<string, number>();
+      if (applyCredits && rows.length) {
+        const ids = rows.map((inv) => str(inv.id)).filter(Boolean);
+        const { data: memos, error: memoError } = await sb
+          .from("credit_memos")
+          .select("invoice_id, line_items, tax_rate_bps, status")
+          .eq("organization_id", orgId)
+          .eq("status", "issued")
+          .in("invoice_id", ids);
+        if (memoError) throw memoError;
+        for (const memo of memos ?? []) {
+          const invoiceId = str(memo.invoice_id);
+          if (!invoiceId) continue;
+          const lines = Array.isArray(memo.line_items) ? memo.line_items : [];
+          const cents = creditMemoTotalCents({
+            lineItems: lines.flatMap((line) => {
+              if (!line || typeof line !== "object") return [];
+              const row = line as Record<string, unknown>;
+              return [{
+                description: typeof row.description === "string" ? row.description : "",
+                quantity: typeof row.quantity === "number" ? row.quantity : Number(row.quantity) || 0,
+                unitCents:
+                  typeof row.unitCents === "number"
+                    ? row.unitCents
+                    : Number(row.unitCents ?? row.unit_cents) || 0,
+              }];
+            }),
+            taxRateBps: Number(memo.tax_rate_bps) || 0,
+          });
+          creditByInvoice.set(invoiceId, (creditByInvoice.get(invoiceId) ?? 0) + cents);
+        }
+      }
+
       for (const inv of rows) {
-        const balance = invoiceBalanceFromRow(inv as Record<string, unknown>);
+        const invoiceId = str(inv.id);
+        // Amount due now: retention is already a negative line, then tax,
+        // payments, and credits. This is not issued revenue.
+        const due = invoiceBalanceFromRow({
+          ...(inv as Record<string, unknown>),
+          creditAppliedCents: creditByInvoice.get(invoiceId) ?? 0,
+        });
         addUnpaid(
           str(inv.issue_date).slice(0, 10),
-          balance,
-          str(inv.id) || undefined,
+          due,
+          invoiceId || undefined,
         );
       }
       if (rows.length < ASK_AGG_PAGE) break;

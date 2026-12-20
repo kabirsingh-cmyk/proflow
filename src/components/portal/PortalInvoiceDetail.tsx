@@ -18,6 +18,7 @@ import {
   lineSubtotalCents,
   statusLabel,
 } from "@/lib/invoices";
+import { invoiceRetentionHeldCents, retentionDueNowNote } from "@/lib/retention";
 import {
   findPortalInvoice,
   getPortalContext,
@@ -238,7 +239,7 @@ export function PortalInvoiceDetail() {
             <dd>{formatMoney(invoiceTaxCents(currentInvoice))}</dd>
           </div>
           <div className="is-strong">
-            <dt>You owe</dt>
+            <dt>Amount due now</dt>
             <dd>
               {status === "paid"
                 ? formatMoney(0)
@@ -246,6 +247,11 @@ export function PortalInvoiceDetail() {
             </dd>
           </div>
         </dl>
+        {invoiceRetentionHeldCents(currentInvoice) > 0 ? (
+          <p className="portal-terms">
+            {retentionDueNowNote(invoiceRetentionHeldCents(currentInvoice), formatMoney)}
+          </p>
+        ) : null}
 
         {status === "paid" ? (
           <div className="portal-receipt">

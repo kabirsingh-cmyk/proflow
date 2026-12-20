@@ -251,9 +251,23 @@ export const ASK_READ_TOOLS: OpenAiTool[] = [
           includeUnpaid: {
             type: "boolean",
             description:
-              "Also add remaining balances of sent/overdue invoices issued in the same range (default false = cash/payments only)",
+              "Also add remaining balances of sent/overdue invoices issued in the same range. The balance is amount due now: lines including retention, plus tax, minus payments and credits (default false = cash/payments only)",
           },
         },
+        required: [],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "retention_still_to_bill",
+      description:
+        "Retention still to bill for this shop: Held retention on job invoices that are not draft or void. Pre-tax. Nothing is released yet, so Still to bill equals Held. This is not accounts receivable and is not overdue.",
+      parameters: {
+        type: "object",
+        additionalProperties: false,
+        properties: {},
         required: [],
       },
     },

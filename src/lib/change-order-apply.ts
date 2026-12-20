@@ -393,18 +393,17 @@ export async function applyApprovedChangeOrder(
     const updated = appendChangeOrderToDraftInvoice(current, quote);
     if (updated.applied) {
       const version = current.version ?? 1;
-      const { data: saved, error: saveError } = await sb
-        .from("invoices")
-        .update({
+      // Line change and retention recalc are one database write. If recalc
+      // fails, the change-order lines are not left on the draft.
+      const { data: saved, error: saveError } = await sb.rpc("save_invoice_with_retention", {
+        p_id: current.id,
+        p_expected_version: version,
+        p_patch: {
           line_items: updated.invoice.lineItems,
           updated_at: updated.invoice.updatedAt,
-        })
-        .eq("id", current.id)
-        .eq("organization_id", orgId)
-        .eq("version", version)
-        .eq("status", "draft")
-        .select("id")
-        .maybeSingle();
+        },
+        p_require_draft: true,
+      });
       if (saveError) {
         return { ok: false, status: 500, reason: "db_error", message: saveError.message };
       }

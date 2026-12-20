@@ -31,6 +31,17 @@ import {
   type Invoice,
   type InvoiceLineItem,
 } from "@/lib/invoices";
+import {
+  invoiceRetentionHeldCents,
+  isSystemRetentionLine,
+  previewRetentionLines,
+  withPreservedRetentionLines,
+} from "@/lib/retention";
+import {
+  getScheduleSnapshot,
+  getServerScheduleSnapshot,
+  subscribeSchedule,
+} from "@/lib/schedule";
 import type { PriceBookItem } from "@/lib/price-book";
 import { parseSignedMoneyInput } from "@/lib/quotes";
 import {
@@ -57,6 +68,11 @@ export function InvoiceForm({
     getSettingsSnapshot,
     getServerSettingsSnapshot,
   );
+  const schedule = useSyncExternalStore(
+    subscribeSchedule,
+    getScheduleSnapshot,
+    getServerScheduleSnapshot,
+  );
 
   const activeCustomers = useMemo(
     () =>
@@ -78,9 +94,19 @@ export function InvoiceForm({
 
   const sites = selectedCustomer?.sites ?? [];
 
-  const subtotal = invoiceSubtotalCents(draft);
-  const tax = invoiceTaxCents(draft);
-  const total = invoiceTotalCents(draft);
+  const jobRetentionBps = draft.jobId
+    ? (schedule.jobs.find((job) => job.id === draft.jobId)?.retentionBps ?? 0)
+    : 0;
+  const previewDraft = useMemo(() => {
+    return {
+      ...draft,
+      lineItems: previewRetentionLines(draft, jobRetentionBps),
+    };
+  }, [draft, jobRetentionBps]);
+  const subtotal = invoiceSubtotalCents(previewDraft);
+  const tax = invoiceTaxCents(previewDraft);
+  const total = invoiceTotalCents(previewDraft);
+  const heldPreview = invoiceRetentionHeldCents(previewDraft);
 
   function patch(patchValue: Partial<Invoice>) {
     setDraft((current) => ({ ...current, ...patchValue }));
@@ -101,7 +127,7 @@ export function InvoiceForm({
     setDraft((current) => ({
       ...current,
       lineItems: current.lineItems.map((line) =>
-        line.id === lineId ? { ...line, ...patchValue } : line,
+        line.id === lineId && !isSystemRetentionLine(line) ? { ...line, ...patchValue } : line,
       ),
     }));
   }
@@ -141,7 +167,9 @@ export function InvoiceForm({
       lineItems:
         current.lineItems.length <= 1
           ? current.lineItems
-          : current.lineItems.filter((line) => line.id !== lineId),
+          : current.lineItems.filter(
+              (line) => line.id !== lineId || isSystemRetentionLine(line),
+            ),
     }));
   }
 
@@ -174,27 +202,33 @@ export function InvoiceForm({
       const now = new Date().toISOString();
       const next: Invoice = {
         ...draft,
-        lineItems: draft.lineItems
-          .filter(
-            (line) =>
-              line.heading || line.description.trim() || line.unitCents !== 0,
-          )
-          .map((line) =>
-            line.heading
-              ? {
-                  ...line,
-                  id: line.id || createLineId(),
-                  description: line.description.trim(),
-                  quantity: 0,
-                  unitCents: 0,
-                }
-              : {
-                  ...line,
-                  id: line.id || createLineId(),
-                  description: line.description.trim(),
-                  quantity: line.quantity > 0 ? line.quantity : 1,
-                },
-          ),
+        lineItems: withPreservedRetentionLines(
+          draft.lineItems
+            .filter(
+              (line) =>
+                isSystemRetentionLine(line) ||
+                line.heading ||
+                line.description.trim() ||
+                line.unitCents !== 0,
+            )
+            .map((line) =>
+              line.heading
+                ? {
+                    ...line,
+                    id: line.id || createLineId(),
+                    description: line.description.trim(),
+                    quantity: 0,
+                    unitCents: 0,
+                  }
+                : {
+                    ...line,
+                    id: line.id || createLineId(),
+                    description: line.description.trim(),
+                    quantity: line.quantity > 0 ? line.quantity : 1,
+                  },
+            ),
+          initial?.lineItems ?? [],
+        ),
         notes: draft.notes.trim(),
         memo: draft.memo.trim(),
         updatedAt: now,
@@ -335,10 +369,14 @@ export function InvoiceForm({
         </div>
 
         <div className="invoice-line-editor">
-          {draft.lineItems.map((line, index) =>
+          {previewDraft.lineItems.map((line, index) =>
             line.heading ? (
               <p key={line.id} className="field-hint">
                 {line.description}
+              </p>
+            ) : isSystemRetentionLine(line) ? (
+              <p key={line.id} className="field-hint">
+                {line.description} · {formatMoney(lineSubtotalCents(line))}
               </p>
             ) : (
             <div key={line.id} className="invoice-line-row">
@@ -432,9 +470,14 @@ export function InvoiceForm({
               <strong>{formatMoney(tax)}</strong>
             </div>
             <div className="invoice-form-grand">
-              <span>Total</span>
+              <span>Amount due now</span>
               <strong>{formatMoney(total)}</strong>
             </div>
+            {heldPreview > 0 ? (
+              <p className="field-hint">
+                Retention held: {formatMoney(heldPreview)} — payable after job completion
+              </p>
+            ) : null}
           </div>
         </div>
       </section>

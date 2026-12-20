@@ -3,6 +3,7 @@
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import { DEFAULT_ASSESSMENTS, type Assessment } from "@/lib/assessments";
 import { invoicesWithAppliedCredits, type CreditMemo } from "@/lib/credit-memos";
+import { invoiceSaveErrorMessage } from "@/lib/retention";
 import {
   ASSESSMENTS_STORAGE_KEY,
   ASSESSMENTS_STORAGE_KEY_LEGACY,
@@ -2186,17 +2187,17 @@ async function saveInvoiceIfUnchanged(
   delete row.id;
   delete row.organization_id;
   delete row.created_at;
-  const { data, error } = await client()
-    .from("invoices")
-    .update(row)
-    .eq("id", invoice.id)
-    .eq("organization_id", orgId)
-    .eq("version", expected)
-    .select("*")
-    .maybeSingle();
-  if (error) throw error;
+  // Work lines and the retention recalc commit together. A failed recalc
+  // leaves the previous lines in place.
+  const { data, error } = await client().rpc("save_invoice_with_retention", {
+    p_id: invoice.id,
+    p_expected_version: expected,
+    p_patch: row,
+    p_require_draft: false,
+  });
+  if (error) throw new Error(invoiceSaveErrorMessage(error.message));
 
-  if (data) {
+  if (data && typeof data === "object") {
     await updateInvoiceStaff(client(), invoice, orgId);
     let saved = invoiceFromRow(
       mergeInvoiceStaff(data as Record<string, unknown>, {

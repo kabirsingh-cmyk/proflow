@@ -17,6 +17,10 @@ import {
 } from "@/lib/settings";
 
 import { balanceAfterCredits } from "@/lib/credit-memo-math";
+import {
+  invoiceRevenueCents as revenueCentsFromLines,
+  isSystemRetentionLine,
+} from "@/lib/retention";
 import { liveInvoiceForJob } from "@/lib/invoice-job-reuse";
 import {
   getWorkspaceState,
@@ -59,6 +63,14 @@ export type InvoiceLineItem = {
   changeOrderId?: string | null;
   /** Sub-heading such as "Change order CO-1". Not billed. */
   heading?: boolean;
+  /** System line: percent of the job invoice withheld until completion. */
+  isRetention?: boolean;
+  /** System line on a retention release invoice. Not created in slice 3a. */
+  isRetentionRelease?: boolean;
+  /** Deposit lines are outside the retention base. */
+  isDeposit?: boolean;
+  /** Credit lines are outside the retention base. */
+  isCredit?: boolean;
 };
 
 export type Invoice = {
@@ -130,6 +142,12 @@ export type Invoice = {
    */
   remindersPausedAt?: string | null;
   remindersPausedReason?: string | null;
+  /** Snapshot of the job retention rate when this invoice was created. */
+  retentionBps?: number;
+  /** True once the snapshot rate has been written. Later job-rate changes do not rewrite it. */
+  retentionSnapshotted?: boolean;
+  /** Release invoices never carry a retention hold line. */
+  isRetentionRelease?: boolean;
 };
 
 export type QuickBooksPushState = "pushing" | "pending" | "synced" | "mismatch" | "failed";
@@ -211,6 +229,17 @@ export function invoiceTotalCents(
   invoice: Pick<Invoice, "lineItems" | "taxRateBps" | "taxCents">,
 ): number {
   return invoiceSubtotalCents(invoice) + invoiceTaxCents(invoice);
+}
+
+/**
+ * Work billed on the invoice, pre-tax. Retention and release lines are not revenue.
+ */
+export function invoiceRevenueCents(invoice: Pick<Invoice, "lineItems">): number {
+  return revenueCentsFromLines(invoice);
+}
+
+export function invoiceWorkLines(invoice: Pick<Invoice, "lineItems">): InvoiceLineItem[] {
+  return invoice.lineItems.filter((line) => !isSystemRetentionLine(line));
 }
 
 /** Payments recorded against the invoice so far (cents). */

@@ -181,6 +181,11 @@ export type Job = {
   lng: number | null;
   /** Optional price for week revenue strip / flat package total. */
   priceCents: number | null;
+  /**
+   * Retention withheld on this job's invoices, in basis points. 0 = off.
+   * Office sets this; later changes do not rewrite invoices already created.
+   */
+  retentionBps: number;
   /** Flat rate bills book/fixed price; T&M bills visit labor + charges. */
   billingType: JobBillingType;
   /** Price book items snapped onto this job. */
@@ -483,6 +488,7 @@ export function emptyJob(partial?: Partial<Job>): Job {
     lat: null,
     lng: null,
     priceCents: null,
+    retentionBps: 0,
     billingType: "time_and_materials",
     priceBookLines: [],
     onDemand: false,
@@ -2522,6 +2528,7 @@ export function updateVisitFields(
       | "billingType"
       | "priceBookLines"
       | "priceCents"
+      | "retentionBps"
       | "recurrence"
       | "seriesId"
       | "recurrenceEndDate"

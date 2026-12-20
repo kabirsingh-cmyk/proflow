@@ -9,6 +9,7 @@ import {
   useTransition,
 } from "react";
 import { useRouter } from "next/navigation";
+import { JobRetentionPanel } from "@/components/schedule/JobRetentionPanel";
 import { VisitOfflineBanner } from "@/components/schedule/VisitOfflineBanner";
 import { SmsDeliveryFailures } from "@/components/sms/SmsDeliveryFailures";
 import { rememberVisitJob, restoreLocalVisitPhotos } from "@/lib/visit-offline";
@@ -61,9 +62,15 @@ import {
   statusLabel as invoiceStatusLabel,
   getInvoicesSnapshot,
   getServerInvoicesSnapshot,
+  invoiceRevenueCents,
   invoiceTotalCents,
   subscribeInvoices,
 } from "@/lib/invoices";
+import {
+  jobHeldCents,
+  retentionPercentLabel,
+  stillToBillCents,
+} from "@/lib/retention";
 import {
   getServerTeamSnapshot,
   getTeamSnapshot,
@@ -1657,7 +1664,11 @@ export function JobDetail({ jobId }: Props) {
                       </dd>
                     </div>
                     <div>
-                      <dt>Total</dt>
+                      <dt>Invoiced</dt>
+                      <dd>{formatInvoiceMoney(invoiceRevenueCents(linkedInvoice))}</dd>
+                    </div>
+                    <div>
+                      <dt>Amount due now</dt>
                       <dd>{formatInvoiceMoney(invoiceTotalCents(linkedInvoice))}</dd>
                     </div>
                     <div>
@@ -1677,6 +1688,27 @@ export function JobDetail({ jobId }: Props) {
                     .
                   </p>
                 )}
+              </section>
+            </section>
+          ) : null}
+
+          {job.kind === "job" && canManageChangeOrders ? (
+            <section className="visit-section">
+              <h2 className="visit-section-title">Retention</h2>
+              <section className="panel settings-panel visit-dense-panel">
+                <JobRetentionPanel
+                  job={job}
+                  invoices={invoices.invoices}
+                  onSaved={(retentionBps) => {
+                    updateVisitFields(job.id, { retentionBps });
+                    flash(
+                      retentionBps > 0
+                        ? `Retention set to ${retentionPercentLabel(retentionBps)}. Existing invoices keep the rate they were created with.`
+                        : "Retention turned off. Existing invoices keep the rate they were created with.",
+                    );
+                  }}
+                  onError={(message) => flash(message)}
+                />
               </section>
             </section>
           ) : null}
