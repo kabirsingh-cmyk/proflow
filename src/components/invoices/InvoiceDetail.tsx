@@ -37,10 +37,10 @@ import {
   invoiceTaxCents,
   invoiceTotalCents,
   lineSubtotalCents,
-  markInvoiceVoid,
   statusLabel,
   subscribeInvoices,
   upsertInvoice,
+  voidInvoice,
   type InvoiceSendChannel,
 } from "@/lib/invoices";
 import {
@@ -238,9 +238,10 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
     }
 
     startTransition(() => {
-      upsertInvoice(markInvoiceVoid(currentInvoice));
       setVoidWarning(null);
-      flash("Invoice voided");
+      void voidInvoice(currentInvoice).then((result) => {
+        if (result.ok) flash("Invoice voided");
+      });
     });
   }
 
