@@ -344,15 +344,11 @@ export function appendChangeOrderToDraftInvoice(
   };
 }
 
-export const CREDIT_ON_SENT_INVOICE_MESSAGE =
-  "This job's invoice is already sent. Issue a credit or refund instead.";
-
 export type ChangeOrderInvoicePlan =
   | { action: "none" }
   | { action: "update_draft"; invoiceId: string }
   | { action: "create_separate" }
-  | { action: "create_credit_memo"; invoiceId: string }
-  | { action: "blocked"; message: string };
+  | { action: "create_credit_memo"; invoiceId: string };
 
 export function planInvoiceForApprovedChangeOrder(
   invoices: ChangeOrderInvoice[],

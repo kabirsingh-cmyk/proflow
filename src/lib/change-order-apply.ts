@@ -318,14 +318,6 @@ export async function applyApprovedChangeOrder(
   }
 
   const plan = planInvoiceForApprovedChangeOrder(invoices, jobView, quote);
-  if (plan.action === "blocked") {
-    return {
-      ok: false,
-      status: 409,
-      reason: "credits_unsupported",
-      message: plan.message,
-    };
-  }
 
   if (plan.action === "create_credit_memo") {
     const customerId = (quote.customerId || job.customerId || "").trim();

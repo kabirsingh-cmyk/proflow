@@ -196,11 +196,6 @@ export const QUOTE_STATUS_LABELS: Record<QuoteStatus, string> = {
   void: "Void",
 };
 
-export const QUOTE_SEND_LABELS: Record<QuoteSendChannel, string> = {
-  sms: "SMS",
-  email: "Email",
-};
-
 function id(prefix: string): string {
   return createEntityId(prefix);
 }
