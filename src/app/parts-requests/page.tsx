@@ -1,10 +1,10 @@
-import { Suspense } from "react";
-import { PartsShopQueue } from "@/components/parts/PartsShopQueue";
+import { redirect } from "next/navigation";
+import { partsRequestsRedirect } from "@/lib/nav-moves";
 
-export default function PartsRequestsRoute() {
-  return (
-    <Suspense fallback={<div className="profile-page settings-page" />}>
-      <PartsShopQueue />
-    </Suspense>
-  );
+export default async function PartsRequestsRoute({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  redirect(partsRequestsRedirect(await searchParams));
 }

@@ -8,7 +8,7 @@ Crews are the teams that perform your services. Setting them up in Jobsflow allo
 
 ## Where crews live
 
-Your crews sit under **Team Roster** — open **Business** in the sidebar, then **Team Roster**. Open it and choose the **Crews** tab — you'll see a card for each crew showing its color, its members, its starting location, and how many upcoming appointments it has.
+Your crews sit under **Team** — open **Settings** at the bottom of the sidebar, then **Team**. Open it and choose the **Crews** tab — you'll see a card for each crew showing its color, its members, its starting location, and how many upcoming appointments it has.
 
 ![The Crews tab](https://mintcdn.com/lawnstarter/WMnJ-oomlD5DwzDS/images/proflow/crews/09-members-roster.png?fit=max&auto=format&n=WMnJ-oomlD5DwzDS&q=85&s=d5c42954dfde26ad3436bf34bebb59ab)
 
@@ -30,7 +30,7 @@ When you create your Jobsflow account, a default crew named "My Crew" is automat
 
 **1. Open the Crews tab**
 
-Go to **Business** in the sidebar, then **Team Roster**, and click the **Crews** tab.
+Open **Settings** at the bottom of the sidebar, then **Team**, and click the **Crews** tab.
 
 **2. Tap New crew**
 

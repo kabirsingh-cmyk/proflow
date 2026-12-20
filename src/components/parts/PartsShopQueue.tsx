@@ -57,7 +57,7 @@ function agingLabel(iso: string | null): string {
   return `${Math.floor(hours / 24)}d`;
 }
 
-export function PartsShopQueue() {
+export function PartsShopQueue({ embedded = false }: { embedded?: boolean }) {
   const parts = useSyncExternalStore(
     subscribePartsRequests,
     getPartsRequestsSnapshot,
@@ -181,22 +181,16 @@ export function PartsShopQueue() {
     { id: "ready", label: `Ready (${counts.ready})` },
   ];
 
-  return (
-    <div className="profile-page settings-page inventory-page parts-shop-page ledger-list">
-      <section className="hero-band">
-        <div>
-          <h1 className="page-title">Shop parts queue</h1>
+  const queueBody = (
+    <>
+      {embedded ? (
+        <div className="parts-shop-embedded-head">
           <p className="page-summary">
             <strong>{filtered.length}</strong> showing ·{" "}
             <strong>{counts.submitted}</strong> submitted ·{" "}
             <strong>{counts.in_shop}</strong> in shop ·{" "}
             <strong>{counts.ready}</strong> ready
           </p>
-        </div>
-        <div className="hero-actions">
-          <Link href="/inventory" className="btn btn-ghost">
-            Inventory
-          </Link>
           <Link
             href="/schedule/job-parts-demo-capacitor"
             className="btn btn-ghost"
@@ -204,7 +198,7 @@ export function PartsShopQueue() {
             Demo WO
           </Link>
         </div>
-      </section>
+      ) : null}
 
       {syncError ? (
         <p className="module-sync-error" role="status">
@@ -443,6 +437,38 @@ export function PartsShopQueue() {
           )}
         </section>
       </div>
+    </>
+  );
+
+  if (embedded) {
+    return <div className="parts-shop-page parts-shop-embedded">{queueBody}</div>;
+  }
+
+  return (
+    <div className="profile-page settings-page inventory-page parts-shop-page ledger-list">
+      <section className="hero-band">
+        <div>
+          <h1 className="page-title">Shop parts queue</h1>
+          <p className="page-summary">
+            <strong>{filtered.length}</strong> showing ·{" "}
+            <strong>{counts.submitted}</strong> submitted ·{" "}
+            <strong>{counts.in_shop}</strong> in shop ·{" "}
+            <strong>{counts.ready}</strong> ready
+          </p>
+        </div>
+        <div className="hero-actions">
+          <Link href="/inventory" className="btn btn-ghost">
+            Inventory
+          </Link>
+          <Link
+            href="/schedule/job-parts-demo-capacitor"
+            className="btn btn-ghost"
+          >
+            Demo WO
+          </Link>
+        </div>
+      </section>
+      {queueBody}
     </div>
   );
 }

@@ -26,18 +26,22 @@ The left rail keeps day-to-day work objects **always on**, and parks the rest un
 * **Invoices** — create, send, and track AR ([learn more](/help/billing/invoices))
 * **Insights** — shop pulse + Exception desk for office roles ([learn more](/help/billing/insights))
 
-**More** (expand to reach everything else):
+**Operations** (the rest of the everyday screens):
 
-* **Pipeline** — Sales board, Assessments
-* **Ops** — Inventory, Expenses, Parts queue, Checklists, Price book, Timesheets, Activity
-* **People** — Team
-* **Support** — Customer portal
+* **Inventory** — stock, and the **Parts** tab for the shop queue
+* **Expenses**
+* **Price book**
+* **Timesheets**
+
+Sales board and Assessments are still at their own addresses. They are not in the nav for now. Quotes stays in the main list. Activity is not in the nav; the Exception desk still links to it.
+
+**Customer portal** is a button on the Customers page header. The old `/support/portal` address still opens it.
 
 On a computer you can **unpin** the rail to icons only; hover expands labels again. Whichever screen you're on stays highlighted so you always know where you are.
 
 > [!NOTE]
 >
-> **Assessments** and **Quotes** currently wear a small gold **NEW** label on the right. It's a launch marker for the two newest screens, not a count of anything waiting — it disappears for everyone on its own once the screens have been out for a while. Each item only appears if your [role](/help/team/roles-and-permissions) lets you see that screen.
+> **Quotes** currently wears a small gold **NEW** label on the right. It's a launch marker, not a count of anything waiting — it disappears for everyone on its own once the screen has been out for a while. Each item only appears if your [role](/help/team/roles-and-permissions) lets you see that screen.
 
 ![The Assessments and Quotes items in the navigation drawer](https://mintcdn.com/lawnstarter/0xCqlVaT7214d6n-/images/proflow/drawer-nav/01-assessments-quotes-entries.png?fit=max&auto=format&n=0xCqlVaT7214d6n-&q=85&s=2ce0053fed4fb3cdf658cdb04eb9792f)
 
@@ -80,7 +84,7 @@ Need a person? See [Contact support](/help/support/contact-support). To try a sa
 
 A footer is pinned to the bottom of the drawer, below a divider. It stays put while the list of screens above it scrolls, so these are always in reach:
 
-* **Settings** — opens **Profile**, **Help**, and **Log out**. Profile updates your name, email, password, and personal settings such as your [maps app preference](/help/getting-started/maps-preference). Help opens this guide. Log out signs you out of Jobsflow.
+* **Settings** — opens **Profile**, **Team**, **Checklists**, **Help**, and **Log out**. Profile updates your name, email, password, and personal settings such as your [maps app preference](/help/getting-started/maps-preference). Team and Checklists open those pages. Help opens this guide. Log out signs you out of Jobsflow. Each item only appears if your role can open it.
 
 The **Jobsflow** wordmark sits below them — in white with a gold **O** — so you always know which app you're in.
 
@@ -90,7 +94,7 @@ The **Jobsflow** wordmark sits below them — in white with a gold **O** — so 
 
 On a short screen — a small phone, a laptop with a browser toolbar, or a window you've made shorter — the list of screens can be more than fits.
 
-Only the middle of the drawer scrolls. Your name and business stay pinned at the top, **Settings** stays pinned at the bottom, and the list of screens between them slides under your finger until you reach whatever you were after. Profile, Help, and Log out stay inside Settings.
+Only the middle of the drawer scrolls. Your name and business stay pinned at the top, **Settings** stays pinned at the bottom, and the list of screens between them slides under your finger until you reach whatever you were after. Profile, Team, Checklists, Help, and Log out stay inside Settings.
 
 ![The drawer on a short screen: the list of screens scrolls while the header and footer stay put](https://mintcdn.com/lawnstarter/lu5O9BfzLsizdwEn/images/proflow/flyout-nav/02-short-viewport-nav-scrolls.png?fit=max&auto=format&n=lu5O9BfzLsizdwEn&q=85&s=d745f8af81392fc58e0e48a4074f7ae5)
 
