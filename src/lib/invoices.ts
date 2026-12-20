@@ -148,6 +148,14 @@ export type Invoice = {
   retentionSnapshotted?: boolean;
   /** Release invoices never carry a retention hold line. */
   isRetentionRelease?: boolean;
+  /** percent or fixed. Set by the server on a release draft. */
+  retentionReleaseBasis?: "percent" | "fixed" | null;
+  /** Percent basis in basis points. 10000 = 100% of Still to bill. */
+  retentionReleaseBps?: number | null;
+  /** Fixed basis in cents, before the clamp to Still to bill. */
+  retentionReleaseCents?: number | null;
+  /** Release number on the job. Assigned when the draft is created. Never reused. */
+  retentionReleaseNumber?: number | null;
 };
 
 export type QuickBooksPushState = "pushing" | "pending" | "synced" | "mismatch" | "failed";

@@ -9,13 +9,24 @@ import {
   type Invoice,
 } from "./invoices.ts";
 import {
+  heldInvoiceTaxBps,
   invoiceAmountDueNowCents,
   invoiceHasRetentionLine,
+  invoiceHasRetentionReleaseLine,
   previewRetentionLines,
   invoiceRetentionHeldCents,
   invoiceRevenueCents as revenueFromRetention,
   invoiceSaveErrorMessage,
   jobHeldCents,
+  jobReleaseBilledCents,
+  jobRetentionCollectedCents,
+  jobStillToBillCents,
+  MIXED_RETENTION_TAX_MESSAGE,
+  nextReleaseNumber,
+  releaseAmountCents,
+  releaseLineDescription,
+  releaseListLabel,
+  releasedOverHeldCents,
   retentionBaseCents,
   retentionHeldOnInvoiceCents,
   retentionLineDescription,
@@ -246,8 +257,351 @@ describe("QuickBooks block", () => {
     const push = readFileSync(new URL("./quickbooks/push.ts", import.meta.url), "utf8");
     assert.match(push, /RETENTION_QBO_BLOCK_MESSAGE/);
     assert.match(push, /invoiceHasRetentionLine/);
+    assert.match(push, /invoiceHasRetentionReleaseLine/);
   });
 });
+
+function releaseInvoice(overrides: Partial<Invoice> = {}): Invoice {
+  return holdInvoice({
+    id: "inv-rel-1",
+    isRetentionRelease: true,
+    retentionReleaseBasis: "percent",
+    retentionReleaseBps: 10000,
+    retentionReleaseNumber: 1,
+    lineItems: [
+      {
+        id: "line-rel",
+        description: releaseLineDescription(1, "Lobby RTU"),
+        quantity: 1,
+        unitCents: 10000,
+        isRetentionRelease: true,
+      },
+    ],
+    taxRateBps: 875,
+    ...overrides,
+  });
+}
+
+describe("rolling release math", () => {
+  it("bills $100.00 plus $8.75 tax on the $1,000 / 10% / 8.75% example", () => {
+    const held = holdInvoice();
+    const amount = releaseAmountCents(jobStillToBillCents([held], "job-1"), "percent", 10000, null);
+    const release = releaseInvoice({ status: "draft", lineItems: [
+      {
+        id: "line-rel",
+        description: releaseLineDescription(1, "Lobby RTU"),
+        quantity: 1,
+        unitCents: amount,
+        isRetentionRelease: true,
+      },
+    ] });
+    assert.equal(amount, 10000);
+    assert.equal(invoiceTaxCents(release), 875);
+    assert.equal(invoiceTotalCents(release), 10875);
+    assert.equal(invoiceTaxCents(held) + invoiceTaxCents(release), 8750);
+    assert.equal(invoiceRevenueCents(release), 0);
+  });
+
+  it("rounds $100.01 at 50% to $50.01, then 100% takes the $50.00 remainder", () => {
+    assert.equal(releaseAmountCents(10001, "percent", 5000, null), 5001);
+    const afterFirst = stillToBillCents(10001, 5001);
+    assert.equal(afterFirst, 5000);
+    assert.equal(releaseAmountCents(afterFirst, "percent", 10000, null), 5000);
+    assert.equal(stillToBillCents(10001, 10001), 0);
+  });
+
+  it("takes the remainder when the rounded percent meets Still to bill", () => {
+    // 50% of 1 cent rounds half-up to 1, which is the whole remainder.
+    assert.equal(releaseAmountCents(1, "percent", 5000, null), 1);
+  });
+
+  it("clamps a fixed basis to Still to bill and bills nothing at zero", () => {
+    assert.equal(releaseAmountCents(7500, "fixed", null, 9000), 7500);
+    assert.equal(releaseAmountCents(0, "percent", 10000, null), 0);
+    assert.equal(releaseAmountCents(0, "fixed", null, 5000), 0);
+  });
+
+  it("excludes a draft release from Release billed and from Still to bill", () => {
+    const held = holdInvoice();
+    const draft = releaseInvoice({ status: "draft" });
+    const invoices = [held, draft];
+    assert.equal(jobHeldCents(invoices, "job-1"), 10000);
+    assert.equal(jobReleaseBilledCents(invoices, "job-1"), 0);
+    assert.equal(jobStillToBillCents(invoices, "job-1"), 10000);
+  });
+
+  it("counts a sent release in Release billed and drops Still to bill", () => {
+    const held = holdInvoice();
+    const sent = releaseInvoice({ status: "sent" });
+    assert.equal(jobReleaseBilledCents([held, sent], "job-1"), 10000);
+    assert.equal(jobStillToBillCents([held, sent], "job-1"), 0);
+  });
+
+  it("stages a 50% release and leaves the rest for the next release", () => {
+    const firstHold = holdInvoice({ id: "h1" });
+    assert.equal(releaseAmountCents(10000, "percent", 5000, null), 5000);
+    const secondHold = holdInvoice({
+      id: "h2",
+      lineItems: [
+        work(50000),
+        {
+          id: "line-ret-2",
+          description: retentionLineDescription(1000),
+          quantity: 1,
+          unitCents: -5000,
+          isRetention: true,
+        },
+      ],
+    });
+    // Open 50% draft follows the new Still to bill: 50% of $150 = $75.
+    assert.equal(jobStillToBillCents([firstHold, secondHold], "job-1"), 15000);
+    assert.equal(releaseAmountCents(15000, "percent", 5000, null), 7500);
+    const sent = releaseInvoice({
+      status: "sent",
+      lineItems: [
+        {
+          id: "line-rel",
+          description: releaseLineDescription(1, "Lobby RTU"),
+          quantity: 1,
+          unitCents: 7500,
+          isRetentionRelease: true,
+        },
+      ],
+    });
+    assert.equal(jobStillToBillCents([firstHold, secondHold, sent], "job-1"), 7500);
+    assert.equal(releaseAmountCents(7500, "percent", 10000, null), 7500);
+  });
+
+  it("returns the amount to Still to bill when a sent release is voided", () => {
+    const held = holdInvoice();
+    const voided = releaseInvoice({ status: "void", retentionReleaseNumber: 1 });
+    assert.equal(jobReleaseBilledCents([held, voided], "job-1"), 0);
+    assert.equal(jobStillToBillCents([held, voided], "job-1"), 10000);
+    assert.equal(nextReleaseNumber([1]), 2);
+    assert.equal(nextReleaseNumber([1, 2]), 3);
+    assert.equal(releaseListLabel(1, "void"), "Release 1 (void)");
+  });
+
+  it("refuses mixed tax rates on the job's held invoices", () => {
+    const a = holdInvoice({ id: "a", taxRateBps: 875 });
+    const b = holdInvoice({ id: "b", taxRateBps: 800 });
+    assert.equal(heldInvoiceTaxBps([a], "job-1"), 875);
+    assert.throws(() => heldInvoiceTaxBps([a, b], "job-1"), { message: MIXED_RETENTION_TAX_MESSAGE });
+  });
+
+  it("records partial release payments and counts collected only after payment", () => {
+    const held = holdInvoice();
+    const part = releaseInvoice({ status: "sent", amountPaidCents: 5000 });
+    assert.equal(invoiceBalanceCents(part), 5875);
+    assert.equal(jobRetentionCollectedCents([held, part], "job-1"), 5000);
+    const paid = releaseInvoice({ status: "paid", amountPaidCents: 10875 });
+    assert.equal(invoiceBalanceCents(paid), 0);
+    assert.equal(jobRetentionCollectedCents([held, paid], "job-1"), 10875);
+    const second = releaseInvoice({
+      id: "inv-rel-2",
+      retentionReleaseNumber: 2,
+      status: "sent",
+      amountPaidCents: 2000,
+      lineItems: [
+        {
+          id: "line-rel-2",
+          description: releaseLineDescription(2, "Lobby RTU"),
+          quantity: 1,
+          unitCents: 5000,
+          isRetentionRelease: true,
+        },
+      ],
+    });
+    assert.equal(jobRetentionCollectedCents([part, second], "job-1"), 7000);
+  });
+
+  it("warns when releases exceed what is now held", () => {
+    assert.equal(releasedOverHeldCents(5000, 10000), 5000);
+    assert.equal(stillToBillCents(5000, 10000), 0);
+  });
+
+  it("detects a release line for the QuickBooks block", () => {
+    assert.equal(invoiceHasRetentionReleaseLine(releaseInvoice()), true);
+    assert.equal(invoiceHasRetentionLine(releaseInvoice()), false);
+  });
+});
+
+describe("release migration", () => {
+  const sql = readFileSync(
+    new URL("../../supabase/migrations/20270112010000_job_retention_release.sql", import.meta.url),
+    "utf8",
+  );
+
+  it("allows one draft release per job and never reuses a release number", () => {
+    assert.match(sql, /invoices_one_draft_retention_release/);
+    assert.match(sql, /where is_retention_release and status = 'draft'/);
+    assert.match(sql, /retention_release_number/);
+    assert.match(sql, /Void a retention release instead of deleting it/);
+  });
+
+  it("locks the job row before changing retention figures", () => {
+    assert.match(sql, /create or replace function public\.lock_job_retention/);
+    assert.match(sql, /for update/);
+    assert.match(sql, /perform public\.lock_job_retention/);
+    assert.match(sql, /sync_release_draft/);
+    assert.match(sql, /security definer/);
+  });
+
+  it("checks office role and org on release writers", () => {
+    assert.match(sql, /current_user_is_office_or_above/);
+    assert.match(sql, /current_user_org_ids/);
+    assert.match(sql, /Only owners, admins, or office can bill retention/);
+    const bill = readFileSync(
+      new URL("../app/api/jobs/[id]/retention/release/route.ts", import.meta.url),
+      "utf8",
+    );
+    const basis = readFileSync(
+      new URL("../app/api/invoices/[id]/retention-release/route.ts", import.meta.url),
+      "utf8",
+    );
+    assert.match(bill, /requireOfficeForOrg/);
+    assert.match(basis, /requireOfficeForOrg/);
+    assert.match(bill, /bill_job_retention/);
+  });
+
+  it("refuses a release above Still to bill and keeps the 3a QuickBooks message", () => {
+    assert.match(sql, /This release is more than Still to bill/);
+    assert.match(sql, /Nothing left to release/);
+    assert.match(sql, /different tax rates/);
+    assert.equal(RETENTION_QBO_BLOCK_MESSAGE, "Retention isn't sent to QuickBooks yet.");
+    const send = readFileSync(
+      new URL("../app/api/invoices/[id]/send/route.ts", import.meta.url),
+      "utf8",
+    );
+    assert.match(send, /prepare_release_send/);
+    assert.match(send, /mark_invoice_sent_with_retention/);
+  });
+
+  it("freezes a draft release before the customer message and does not recalc on mark", () => {
+    const send = readFileSync(
+      new URL("../app/api/invoices/[id]/send/route.ts", import.meta.url),
+      "utf8",
+    );
+    const claimAt = send.indexOf("send_started_at");
+    const freezeAt = send.indexOf("prepare_release_send");
+    const emailAt = send.indexOf("renderInvoiceSent(invoice");
+    assert.ok(claimAt > 0 && freezeAt > claimAt && emailAt > freezeAt);
+    assert.match(send, /frozenReleaseVersion/);
+    assert.match(send, /unfreeze_release_send/);
+    assert.match(send, /p_expected_version: frozenReleaseVersion/);
+
+    const prepare = sql.slice(
+      sql.indexOf("create or replace function public.prepare_release_send"),
+      sql.indexOf("revoke all on function public.prepare_release_send"),
+    );
+    assert.match(prepare, /lock_job_retention/);
+    assert.match(prepare, /sync_release_draft/);
+    assert.match(prepare, /Nothing left to release/);
+    assert.match(prepare, /This release is more than Still to bill/);
+    assert.match(prepare, /retention_release_frozen_lines/);
+    assert.match(prepare, /retention_release_frozen_tax_bps/);
+    assert.match(prepare, /retention_release_frozen_version/);
+
+    const mark = sql.slice(
+      sql.indexOf("create or replace function public.mark_invoice_sent_with_retention"),
+      sql.indexOf("revoke all on function public.mark_invoice_sent_with_retention"),
+    );
+    const beforeUpdate = mark.slice(0, mark.indexOf("update public.invoices"));
+    assert.doesNotMatch(beforeUpdate, /sync_release_draft/);
+    assert.match(beforeUpdate, /retention_release_frozen_lines/);
+    assert.match(beforeUpdate, /retention_release_frozen_tax_cents/);
+    assert.match(beforeUpdate, /retention_release_frozen_version/);
+    assert.match(sql, /A send in progress already froze this draft/);
+
+    // Documented database check, not run here. Hosted Supabase is not migrated.
+    // On a scratch database with this migration applied:
+    // 1. Bill a release, claim send, call prepare_release_send. Confirm frozen lines, tax, and version.
+    // 2. Change Still to bill, then call mark_invoice_sent_with_retention with that frozen version.
+    //    The release is marked sent at the frozen amount. The line is not recalculated.
+    // 3. Freeze again on a new draft, change the line, then mark. Mark refuses and the draft stays frozen.
+  });
+
+  it("locks every job a save will change before the invoice row", () => {
+    const save = sql.slice(
+      sql.indexOf("create or replace function public.save_invoice_with_retention"),
+      sql.indexOf("create or replace function public.bill_job_retention"),
+    );
+    const lockAt = save.indexOf("order by job_id");
+    const invoiceLockAt = save.indexOf("for update");
+    assert.ok(lockAt > 0 && invoiceLockAt > lockAt);
+    assert.match(save, /v_dest_job_id/);
+    assert.match(save, /lock_job_retention\(v_lock_job\)/);
+
+    const mark = sql.slice(
+      sql.indexOf("create or replace function public.mark_invoice_sent_with_retention"),
+      sql.indexOf("revoke all on function public.mark_invoice_sent_with_retention"),
+    );
+    assert.ok(mark.indexOf("lock_job_retention") < mark.indexOf("for update"));
+
+    // Documented database check, not run here. Hosted Supabase is not migrated.
+    // On a scratch database with this migration applied:
+    // Move a held invoice from job A to job B through save_invoice_with_retention.
+    // Both job rows are locked before the invoice row is updated.
+    // Held on A falls and Held on B rises in that same save.
+  });
+
+  it("sums Still to bill per job for the dashboard and Ask JobsFlow", () => {
+    assert.match(sql, /still_to_bill_cents/);
+    assert.match(sql, /release_billed_cents/);
+    const ask = readFileSync(new URL("./ai/ask-jobsflow/read-tools.ts", import.meta.url), "utf8");
+    assert.match(ask, /still_to_bill_cents/);
+    assert.doesNotMatch(ask, /nothing released yet/);
+    const list = readFileSync(
+      new URL("../components/invoices/InvoicesList.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(list, /orgStillToBillCents/);
+  });
+
+  it("does not treat a release draft as the job's live work invoice", () => {
+    assert.match(sql, /is_retention_release = false/);
+  });
+
+  it("escapes percent signs in the release percent refusal", () => {
+    assert.match(sql, /Release percent must be between 0\.01%% and 100%%/);
+    assert.doesNotMatch(sql, /Release percent must be between 0\.01% and 100%'/);
+  });
+
+  it("lets a retention release sit beside the job's live work invoice", () => {
+    assert.match(
+      sql,
+      /create unique index if not exists invoices_one_live_per_job[\s\S]*and not is_retention_release/,
+    );
+    assert.match(sql, /and change_order_id is null\s+and is_retention_release = false/);
+    const reuse = readFileSync(new URL("./invoice-job-reuse.ts", import.meta.url), "utf8");
+    assert.match(reuse, /!item\.isRetentionRelease/);
+  });
+
+  it("updates the staff row the insert trigger already created", () => {
+    const bill = sql.slice(
+      sql.indexOf("create or replace function public.bill_job_retention"),
+      sql.indexOf("revoke all on function public.bill_job_retention"),
+    );
+    assert.match(bill, /on conflict \(invoice_id\) do update/);
+    assert.match(bill, /activity = excluded\.activity/);
+    assert.match(bill, /organization_id = v_job\.organization_id/);
+  });
+
+  it("refuses a release status change except void and the send mark", () => {
+    const save = sql.slice(
+      sql.indexOf("create or replace function public.save_invoice_with_retention"),
+      sql.indexOf("create or replace function public.bill_job_retention"),
+    );
+    assert.match(save, /Send a retention release through the invoice send/);
+    assert.match(save, /is distinct from 'void'/);
+    const mark = sql.slice(
+      sql.indexOf("create or replace function public.mark_invoice_sent_with_retention"),
+      sql.indexOf("revoke all on function public.mark_invoice_sent_with_retention"),
+    );
+    assert.match(mark, /status = 'sent'/);
+  });
+});
+
 
 describe("migration", () => {
   const sql = readFileSync(

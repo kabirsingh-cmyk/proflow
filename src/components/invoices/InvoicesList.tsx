@@ -36,6 +36,7 @@ import {
   type InvoiceStatusFilter,
 } from "@/lib/invoices";
 import { deliverInvoiceSend } from "@/lib/invoice-send";
+import { orgStillToBillCents } from "@/lib/retention";
 import {
   getServerQuickBooksMeta,
   readClientQuickBooksMeta,
@@ -309,15 +310,16 @@ export function InvoicesList() {
             Retention still to bill{" "}
             <strong>
               {formatMoney(
-                invoiceState.invoices.reduce((sum, invoice) => {
-                  if (!invoice.jobId || invoice.isRetentionRelease) return sum;
-                  if (invoice.status === "draft" || invoice.status === "void") return sum;
-                  const held = invoice.lineItems.reduce((lineSum, line) => {
-                    if (!line.isRetention) return lineSum;
-                    return lineSum + Math.max(0, -Math.round(line.quantity * line.unitCents));
-                  }, 0);
-                  return sum + held;
-                }, 0),
+                orgStillToBillCents(
+                  invoiceState.invoices,
+                  [
+                    ...new Set(
+                      invoiceState.invoices
+                        .map((invoice) => invoice.jobId)
+                        .filter((jobId): jobId is string => Boolean(jobId)),
+                    ),
+                  ],
+                ),
               )}
             </strong>
           </p>

@@ -355,16 +355,22 @@ export function InvoiceForm({
             <p>Quantities, unit prices, and running totals.</p>
           </div>
           <div className="panel-actions">
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => setBookOpen(true)}
-            >
-              From price book
-            </button>
-            <button type="button" className="btn btn-ghost" onClick={addLine}>
-              Add line
-            </button>
+            {draft.isRetentionRelease ? (
+              <p className="field-hint">The release line is set by the server.</p>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setBookOpen(true)}
+                >
+                  From price book
+                </button>
+                <button type="button" className="btn btn-ghost" onClick={addLine}>
+                  Add line
+                </button>
+              </>
+            )}
           </div>
         </div>
 

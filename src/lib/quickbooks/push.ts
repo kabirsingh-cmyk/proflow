@@ -7,7 +7,11 @@ import {
   lineSubtotalCents,
   type Invoice,
 } from "@/lib/invoices";
-import { invoiceHasRetentionLine, RETENTION_QBO_BLOCK_MESSAGE } from "@/lib/retention";
+import {
+  invoiceHasRetentionLine,
+  invoiceHasRetentionReleaseLine,
+  RETENTION_QBO_BLOCK_MESSAGE,
+} from "@/lib/retention";
 import {
   QuickBooksApiError,
   QuickBooksAuthError,
@@ -486,7 +490,7 @@ export async function pushInvoiceToQuickBooks(
   if (readError) throw new Error(`Invoice read failed: ${readError.message}`);
   if (!current) return { outcome: "skipped", message: "Invoice not found", invoice: null };
   const before = await invoiceFromDb(sb, orgId, current as Row);
-  if (invoiceHasRetentionLine(before)) {
+  if (invoiceHasRetentionLine(before) || invoiceHasRetentionReleaseLine(before)) {
     return {
       outcome: "skipped",
       message: RETENTION_QBO_BLOCK_MESSAGE,

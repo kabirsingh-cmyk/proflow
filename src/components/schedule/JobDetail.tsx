@@ -66,11 +66,7 @@ import {
   invoiceTotalCents,
   subscribeInvoices,
 } from "@/lib/invoices";
-import {
-  jobHeldCents,
-  retentionPercentLabel,
-  stillToBillCents,
-} from "@/lib/retention";
+import { retentionPercentLabel } from "@/lib/retention";
 import {
   getServerTeamSnapshot,
   getTeamSnapshot,

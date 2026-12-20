@@ -138,7 +138,6 @@ export function statusCountsTowardHeld(status: string): boolean {
 
 /**
  * Held = Σ retention lines on job invoices whose status is not draft or void.
- * Release billed is 0 in this slice (no release invoices yet), so Still to bill equals Held.
  */
 export function jobHeldCents(invoices: RetentionInvoice[], jobId: string): number {
   let held = 0;
@@ -151,8 +150,119 @@ export function jobHeldCents(invoices: RetentionInvoice[], jobId: string): numbe
   return held;
 }
 
+export function invoiceReleaseBilledCents(invoice: Pick<RetentionInvoice, "lineItems">): number {
+  return invoice.lineItems.reduce((sum, line) => {
+    if (!isRetentionReleaseLine(line)) return sum;
+    return sum + Math.max(0, lineCents(line));
+  }, 0);
+}
+
+/** Release billed = Σ release lines on sent, overdue, or paid release invoices. Drafts do not count. */
+export function jobReleaseBilledCents(invoices: RetentionInvoice[], jobId: string): number {
+  let billed = 0;
+  for (const invoice of invoices) {
+    if (invoice.jobId !== jobId) continue;
+    if (!invoice.isRetentionRelease) continue;
+    if (!statusCountsTowardHeld(invoice.status)) continue;
+    billed += invoiceReleaseBilledCents(invoice);
+  }
+  return billed;
+}
+
 export function stillToBillCents(heldCents: number, releaseBilledCents = 0): number {
   return Math.max(0, heldCents - releaseBilledCents);
+}
+
+export function jobStillToBillCents(invoices: RetentionInvoice[], jobId: string): number {
+  return stillToBillCents(jobHeldCents(invoices, jobId), jobReleaseBilledCents(invoices, jobId));
+}
+
+/** Payments recorded on sent release invoices. Display only, tax included. */
+export function jobRetentionCollectedCents(invoices: RetentionInvoice[], jobId: string): number {
+  let collected = 0;
+  for (const invoice of invoices) {
+    if (invoice.jobId !== jobId) continue;
+    if (!invoice.isRetentionRelease) continue;
+    if (!statusCountsTowardHeld(invoice.status)) continue;
+    const paid = Number.isFinite(invoice.amountPaidCents) ? Number(invoice.amountPaidCents) : 0;
+    collected += Math.max(0, paid);
+  }
+  return collected;
+}
+
+export function releasedOverHeldCents(heldCents: number, releaseBilledCents: number): number {
+  return Math.max(0, releaseBilledCents - heldCents);
+}
+
+/**
+ * Draft release amount. Percent follows Still to bill.
+ * 100%, or a rounded amount that meets Still to bill, takes the remainder.
+ * A fixed basis is clamped to Still to bill. Zero Still to bill bills nothing.
+ */
+export function releaseAmountCents(
+  stillToBill: number,
+  basis: "percent" | "fixed",
+  bps: number | null,
+  fixedCents: number | null,
+): number {
+  if (!Number.isFinite(stillToBill) || stillToBill <= 0) return 0;
+  if (basis === "fixed") {
+    if (fixedCents == null || !Number.isFinite(fixedCents) || fixedCents <= 0) return 0;
+    return Math.min(Math.round(fixedCents), stillToBill);
+  }
+  if (bps == null || !Number.isFinite(bps) || bps < 1) return 0;
+  if (bps >= 10000) return stillToBill;
+  const amount = roundHalfUp((stillToBill * bps) / 10000);
+  if (amount >= stillToBill) return stillToBill;
+  return amount;
+}
+
+export function releaseLineDescription(releaseNumber: number, jobTitle: string): string {
+  const title = jobTitle.trim() || "Job";
+  return `Retention release ${releaseNumber} — ${title}`;
+}
+
+export function releaseListLabel(releaseNumber: number | null | undefined, status: string): string {
+  const n = releaseNumber && releaseNumber > 0 ? releaseNumber : 0;
+  const base = n > 0 ? `Release ${n}` : "Release";
+  return status === "void" ? `${base} (void)` : base;
+}
+
+/** Next release number: one more than the highest ever used on the job, including voids. */
+export function nextReleaseNumber(used: Array<number | null | undefined>): number {
+  let max = 0;
+  for (const value of used) {
+    if (typeof value === "number" && value > max) max = value;
+  }
+  return max + 1;
+}
+
+export const MIXED_RETENTION_TAX_MESSAGE =
+  "This job's invoices use different tax rates. Bill this retention as a normal invoice.";
+export const NOTHING_LEFT_TO_RELEASE_MESSAGE = "Nothing left to release";
+
+/** Tax rate shared by the job's held invoices. Null when none are held. */
+export function heldInvoiceTaxBps(
+  invoices: Array<RetentionInvoice & { taxRateBps?: number }>,
+  jobId: string,
+): number | null {
+  const rates = new Set<number>();
+  for (const invoice of invoices) {
+    if (invoice.jobId !== jobId) continue;
+    if (invoice.isRetentionRelease) continue;
+    if (!statusCountsTowardHeld(invoice.status)) continue;
+    if (invoiceRetentionHeldCents(invoice) <= 0) continue;
+    rates.add(Number.isFinite(invoice.taxRateBps) ? Number(invoice.taxRateBps) : 0);
+  }
+  if (rates.size === 0) return null;
+  if (rates.size > 1) {
+    throw new Error(MIXED_RETENTION_TAX_MESSAGE);
+  }
+  return [...rates][0] ?? null;
+}
+
+export function orgStillToBillCents(invoices: RetentionInvoice[], jobIds: string[]): number {
+  return jobIds.reduce((sum, jobId) => sum + jobStillToBillCents(invoices, jobId), 0);
 }
 
 export function retentionDueNowNote(heldCents: number, formatMoney: (cents: number) => string): string {
@@ -216,6 +326,12 @@ export function withPreservedRetentionLines<T extends RetentionLine>(
 export const RETENTION_QBO_BLOCK_MESSAGE = "Retention isn't sent to QuickBooks yet.";
 export const INVOICE_HAS_PAYMENTS_MESSAGE =
   "This invoice has payments. Issue a credit memo instead.";
+
+export function invoiceHasRetentionReleaseLine(
+  invoice: Pick<RetentionInvoice, "lineItems" | "isRetentionRelease">,
+): boolean {
+  return Boolean(invoice.isRetentionRelease) || invoice.lineItems.some((line) => isRetentionReleaseLine(line));
+}
 
 export function invoiceSaveErrorMessage(raw: string): string {
   if (/has payments/i.test(raw)) return INVOICE_HAS_PAYMENTS_MESSAGE;

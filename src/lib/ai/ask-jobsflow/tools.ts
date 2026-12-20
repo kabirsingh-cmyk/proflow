@@ -263,7 +263,7 @@ export const ASK_READ_TOOLS: OpenAiTool[] = [
     function: {
       name: "retention_still_to_bill",
       description:
-        "Retention still to bill for this shop: Held retention on job invoices that are not draft or void. Pre-tax. Nothing is released yet, so Still to bill equals Held. This is not accounts receivable and is not overdue.",
+        "Retention still to bill for this shop: Held minus retention already billed on sent release invoices, never below zero. Pre-tax. Draft releases are not billed yet. This is not accounts receivable and is not overdue.",
       parameters: {
         type: "object",
         additionalProperties: false,

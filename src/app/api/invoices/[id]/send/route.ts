@@ -39,6 +39,7 @@ import {
 } from "@/lib/workspace/mappers";
 import { loadOneStaff, patchInvoiceStaff } from "@/lib/workspace/staff-rows";
 import { invoiceWithCredits } from "@/lib/credit-memo-server";
+import { invoiceSaveErrorMessage } from "@/lib/retention";
 
 /** A claim older than this is treated as a crashed send and can be retaken. */
 const CLAIM_TTL_MS = 2 * 60 * 1000;
@@ -162,11 +163,12 @@ export async function POST(
       message: error instanceof Error ? error.message : "Could not load invoice notes",
     });
   }
-  const invoice = await invoiceWithCredits(
+  let invoice = await invoiceWithCredits(
     sb,
     orgId,
     invoiceFromRow(mergeInvoiceStaff(invoiceRow as Row, invoiceStaff)),
   );
+
   const settings = settingsFromJson((orgRes.data as Row | null)?.settings);
   const shop =
     settings.businessName?.trim() ||
@@ -268,8 +270,38 @@ export async function POST(
     });
   }
 
-  const releaseClaim = () =>
-    sb.from("invoices").update({ send_started_at: null }).eq("id", id).eq("organization_id", orgId);
+  let releaseFrozen = false;
+  let frozenReleaseVersion: number | null = null;
+  const releaseClaim = async () => {
+    if (releaseFrozen) {
+      await sb.rpc("unfreeze_release_send", { p_invoice_id: id });
+      releaseFrozen = false;
+    }
+    await sb.from("invoices").update({ send_started_at: null }).eq("id", id).eq("organization_id", orgId);
+  };
+
+  // Freeze the draft release after the claim and before the customer message.
+  // The emailed total is the frozen line and tax.
+  if (invoice.isRetentionRelease && invoice.status === "draft") {
+    const prepared = await sb.rpc("prepare_release_send", { p_invoice_id: id });
+    if (prepared.error) {
+      await releaseClaim();
+      return reply(400, {
+        ok: false,
+        reason: "release_refused",
+        message: invoiceSaveErrorMessage(prepared.error.message),
+      });
+    }
+    if (prepared.data && typeof prepared.data === "object") {
+      invoice = await invoiceWithCredits(
+        sb,
+        orgId,
+        invoiceFromRow(mergeInvoiceStaff(prepared.data as Row, invoiceStaff)),
+      );
+    }
+    releaseFrozen = true;
+    frozenReleaseVersion = invoice.version ?? 1;
+  }
 
   // QuickBooks first, so the email can carry its pay link. A failed push
   // doesn't stop the send: the invoice shows it and offers Retry.
@@ -427,6 +459,53 @@ export async function POST(
     }
   }
 
+  // A release is marked only against the version frozen before the message.
+  // Do not re-read a newer version or recalculate the release line.
+  if (frozenReleaseVersion != null) {
+    const next = invoiceAsSent(invoice, channel, { live, to });
+    const marked = await sb.rpc("mark_invoice_sent_with_retention", {
+      p_id: id,
+      p_expected_version: frozenReleaseVersion,
+      p_sent_at: next.sentAt,
+      p_sent_via: next.sentVia,
+    });
+    if (!marked.error && marked.data && typeof marked.data === "object") {
+      try {
+        await patchInvoiceStaff(sb, id, orgId, { activity: next.activity });
+      } catch (error) {
+        return reply(500, {
+          ok: false,
+          reason: "db_error",
+          message: error instanceof Error ? error.message : "Invoice sent, but activity wasn't saved",
+        });
+      }
+      const via =
+        channel === "sms"
+          ? "Twilio"
+          : live
+            ? "Resend"
+            : "demo mock (no Resend key)";
+      return reply(200, {
+        ok: true,
+        deferred,
+        message: `Invoice ${channel === "sms" ? "texted" : "emailed"} via ${via} → ${to}`,
+        invoice: invoiceFromRow(
+          mergeInvoiceStaff(marked.data as Row, { ...(invoiceStaff ?? {}), activity: next.activity }),
+        ),
+        quickbooks,
+        sent,
+      });
+    }
+    // The message went out. Leave the freeze in place so the draft keeps the emailed amount.
+    return reply(200, {
+      ok: true,
+      deferred,
+      reason: "not_marked_sent",
+      message: `Sent to ${to}, but the invoice couldn't be marked sent — refresh before sending again.`,
+      sent,
+    });
+  }
+
   // Mark sent and release the claim. Re-read each try so a change saved
   // in the meantime isn't overwritten (version check, as browser saves do).
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -445,20 +524,39 @@ export async function POST(
     }
     const current = invoiceFromRow(mergeInvoiceStaff(fresh as Row, freshStaff));
     const next = invoiceAsSent(current, channel, { live, to });
-    const { data: saved } = await sb
-      .from("invoices")
-      .update({
-        status: next.status,
-        sent_at: next.sentAt,
-        sent_via: next.sentVia,
-        paid_at: next.paidAt,
-        send_started_at: null,
-      })
-      .eq("id", id)
-      .eq("organization_id", orgId)
-      .eq("version", current.version ?? 1)
-      .select("*")
-      .maybeSingle();
+    let saved: Row | null = null;
+    if (current.jobId) {
+      const marked = await sb.rpc("mark_invoice_sent_with_retention", {
+        p_id: id,
+        p_expected_version: current.version ?? 1,
+        p_sent_at: next.sentAt,
+        p_sent_via: next.sentVia,
+      });
+      if (marked.error) {
+        return reply(409, {
+          ok: false,
+          reason: "release_refused",
+          message: invoiceSaveErrorMessage(marked.error.message),
+        });
+      }
+      if (marked.data && typeof marked.data === "object") saved = marked.data as Row;
+    } else {
+      const updated = await sb
+        .from("invoices")
+        .update({
+          status: next.status,
+          sent_at: next.sentAt,
+          sent_via: next.sentVia,
+          paid_at: next.paidAt,
+          send_started_at: null,
+        })
+        .eq("id", id)
+        .eq("organization_id", orgId)
+        .eq("version", current.version ?? 1)
+        .select("*")
+        .maybeSingle();
+      if (updated.data) saved = updated.data as Row;
+    }
     if (saved) {
       try {
         await patchInvoiceStaff(sb, id, orgId, { activity: next.activity });

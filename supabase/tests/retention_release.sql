@@ -1,0 +1,112 @@
+-- Retention release migration checks.
+-- Run after 20270112010000_job_retention_release.sql on a scratch database.
+-- Do not run against hosted Proflow. The script rolls back.
+--
+--   psql -v ON_ERROR_STOP=1 -f supabase/tests/retention_release.sql
+--
+-- Expect: NOTICE PASS retention release migration checks
+
+begin;
+
+select set_config('request.jwt.claim.role', 'service_role', true);
+
+do $$
+declare
+  v_org uuid := gen_random_uuid();
+  v_customer text := 'cus-rel-check';
+  v_job text := 'job-rel-check';
+  v_work text := 'inv-rel-check-work';
+  v_bill jsonb;
+  v_release text;
+  v_version bigint;
+  v_status text;
+  v_staff integer;
+  v_msg text;
+  v_reuse text;
+begin
+  insert into public.organizations (id, name, slug)
+  values (v_org, 'Release check', 'release-check-' || substr(v_org::text, 1, 8));
+
+  insert into public.customers (id, organization_id, company_name)
+  values (v_customer, v_org, 'Release check');
+
+  insert into public.jobs (id, organization_id, kind, title, customer_id, date, retention_bps)
+  values (v_job, v_org, 'job', 'Lobby RTU', v_customer, current_date, 1000);
+
+  insert into public.invoices (
+    id, organization_id, number, customer_id, job_id, status,
+    issue_date, due_date, line_items, tax_rate_bps,
+    retention_bps, retention_snapshotted
+  ) values (
+    v_work, v_org, 1, v_customer, v_job, 'sent',
+    current_date, current_date + 7,
+    jsonb_build_array(
+      jsonb_build_object('id', 'line-work', 'description', 'Work', 'quantity', 1, 'unitCents', 100000),
+      jsonb_build_object('id', 'line-ret', 'description', 'Retention', 'quantity', 1, 'unitCents', -10000, 'isRetention', true)
+    ),
+    875, 1000, true
+  );
+
+  -- A release can be billed beside the live work invoice.
+  v_bill := public.bill_job_retention(v_job);
+  if coalesce((v_bill->>'created')::boolean, false) is not true then
+    raise exception 'bill_job_retention did not create a release';
+  end if;
+  v_release := v_bill->'invoice'->>'id';
+
+  select count(*) into v_staff from public.invoice_staff where invoice_id = v_release;
+  if v_staff <> 1 then
+    raise exception 'expected one staff row, found %', v_staff;
+  end if;
+
+  select id into v_reuse
+  from public.invoices
+  where organization_id = v_org
+    and job_id = v_job
+    and status <> 'void'
+    and change_order_id is null
+    and is_retention_release = false
+  order by created_at
+  limit 1;
+  if v_reuse is distinct from v_work then
+    raise exception 'live work invoice lookup returned %', v_reuse;
+  end if;
+
+  begin
+    perform public.set_retention_release_basis(v_release, 'percent', 0, null, null);
+    raise exception 'invalid release percent was accepted';
+  exception
+    when sqlstate '22023' then
+      get stacked diagnostics v_msg = message_text;
+      if v_msg is distinct from 'Release percent must be between 0.01% and 100%' then
+        raise exception 'unexpected percent message: %', v_msg;
+      end if;
+  end;
+
+  select version into v_version from public.invoices where id = v_release;
+  begin
+    perform public.save_invoice_with_retention(
+      v_release,
+      v_version,
+      jsonb_build_object('status', 'sent'),
+      false
+    );
+    raise exception 'draft release was marked sent by save';
+  exception
+    when sqlstate '22023' then
+      get stacked diagnostics v_msg = message_text;
+      if v_msg is distinct from 'Send a retention release through the invoice send' then
+        raise exception 'unexpected send refusal: %', v_msg;
+      end if;
+  end;
+
+  select status into v_status from public.invoices where id = v_release;
+  if v_status is distinct from 'draft' then
+    raise exception 'release status became %', v_status;
+  end if;
+
+  raise notice 'PASS retention release migration checks';
+end
+$$;
+
+rollback;
