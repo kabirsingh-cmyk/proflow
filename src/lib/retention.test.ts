@@ -592,9 +592,15 @@ describe("release migration", () => {
     const freezeAt = send.indexOf("prepare_release_send");
     const emailAt = send.indexOf("renderInvoiceSent(invoice");
     assert.ok(claimAt > 0 && freezeAt > claimAt && emailAt > freezeAt);
-    assert.match(send, /frozenReleaseVersion/);
+    assert.match(send, /releaseFrozen/);
     assert.match(send, /unfreeze_release_send/);
-    assert.match(send, /p_expected_version: frozenReleaseVersion/);
+    assert.match(send, /versionAfterPush/);
+    assert.match(send, /p_expected_version: versionAfterPush/);
+    assert.doesNotMatch(send, /p_expected_version: frozenReleaseVersion/);
+    const pushAt = send.indexOf("await pushInvoiceToQuickBooks");
+    const versionReadAt = send.indexOf("versionAfterPush");
+    const releaseMarkAt = send.indexOf("p_expected_version: versionAfterPush");
+    assert.ok(pushAt > 0 && versionReadAt > pushAt && releaseMarkAt > versionReadAt);
 
     const prepare = sql.slice(
       sql.indexOf("create or replace function public.prepare_release_send"),
@@ -608,23 +614,31 @@ describe("release migration", () => {
     assert.match(prepare, /retention_release_frozen_tax_bps/);
     assert.match(prepare, /retention_release_frozen_version/);
 
-    const mark = sql.slice(
-      sql.indexOf("create or replace function public.mark_invoice_sent_with_retention"),
-      sql.indexOf("revoke all on function public.mark_invoice_sent_with_retention"),
+    const markSql = readFileSync(
+      new URL("../../supabase/migrations/20270114010000_release_send_after_quickbooks.sql", import.meta.url),
+      "utf8",
+    );
+    const mark = markSql.slice(
+      markSql.indexOf("create or replace function public.mark_invoice_sent_with_retention"),
+      markSql.indexOf("revoke all on function public.mark_invoice_sent_with_retention"),
     );
     const beforeUpdate = mark.slice(0, mark.indexOf("update public.invoices"));
     assert.doesNotMatch(beforeUpdate, /sync_release_draft/);
     assert.match(beforeUpdate, /retention_release_frozen_lines/);
+    assert.match(beforeUpdate, /retention_release_frozen_tax_bps/);
     assert.match(beforeUpdate, /retention_release_frozen_tax_cents/);
-    assert.match(beforeUpdate, /retention_release_frozen_version/);
+    assert.doesNotMatch(beforeUpdate, /retention_release_frozen_version/);
+    assert.match(beforeUpdate, /p_expected_version/);
     assert.match(sql, /A send in progress already froze this draft/);
 
     // Documented database check, not run here. Hosted Supabase is not migrated.
     // On a scratch database with this migration applied:
     // 1. Bill a release, claim send, call prepare_release_send. Confirm frozen lines, tax, and version.
-    // 2. Change Still to bill, then call mark_invoice_sent_with_retention with that frozen version.
+    // 2. Change Still to bill, then call mark_invoice_sent_with_retention with the current version.
     //    The release is marked sent at the frozen amount. The line is not recalculated.
-    // 3. Freeze again on a new draft, change the line, then mark. Mark refuses and the draft stays frozen.
+    // 3. Freeze again on a new draft, bump version with a qbo_* update only, then mark.
+    //    The release is marked sent.
+    // 4. Freeze again on a new draft, change the line, then mark. Mark refuses and the draft stays frozen.
   });
 
   it("locks every job a save will change before the invoice row", () => {
@@ -638,9 +652,13 @@ describe("release migration", () => {
     assert.match(save, /v_dest_job_id/);
     assert.match(save, /lock_job_retention\(v_lock_job\)/);
 
-    const mark = sql.slice(
-      sql.indexOf("create or replace function public.mark_invoice_sent_with_retention"),
-      sql.indexOf("revoke all on function public.mark_invoice_sent_with_retention"),
+    const markSql = readFileSync(
+      new URL("../../supabase/migrations/20270114010000_release_send_after_quickbooks.sql", import.meta.url),
+      "utf8",
+    );
+    const mark = markSql.slice(
+      markSql.indexOf("create or replace function public.mark_invoice_sent_with_retention"),
+      markSql.indexOf("revoke all on function public.mark_invoice_sent_with_retention"),
     );
     assert.ok(mark.indexOf("lock_job_retention") < mark.indexOf("for update"));
 
@@ -700,9 +718,13 @@ describe("release migration", () => {
     );
     assert.match(save, /Send a retention release through the invoice send/);
     assert.match(save, /is distinct from 'void'/);
-    const mark = sql.slice(
-      sql.indexOf("create or replace function public.mark_invoice_sent_with_retention"),
-      sql.indexOf("revoke all on function public.mark_invoice_sent_with_retention"),
+    const markSql = readFileSync(
+      new URL("../../supabase/migrations/20270114010000_release_send_after_quickbooks.sql", import.meta.url),
+      "utf8",
+    );
+    const mark = markSql.slice(
+      markSql.indexOf("create or replace function public.mark_invoice_sent_with_retention"),
+      markSql.indexOf("revoke all on function public.mark_invoice_sent_with_retention"),
     );
     assert.match(mark, /status = 'sent'/);
   });
