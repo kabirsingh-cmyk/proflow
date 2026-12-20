@@ -241,25 +241,11 @@ The decline reason clears off the quote's face but stays in its activity history
 >
 > Revising works on declined and expired quotes only. Accepted quotes stay put — their changes belong to the job they created — and drafts and live sent quotes are simply edited in place.
 
-## Archiving a quote
+## Voiding a quote
 
-Archiving removes a quote for good — use it for a quote you never want to see again, such as a draft you started by mistake or work the customer went elsewhere for. Open **More** and choose **Archive**.
+There is no archive action on a quote. To take a quote out of the open list, open it, scroll to **Activity**, and tap **Void draft** or **Void quote**. The quote stays on **Quotes** when you choose the **Void** status chip. The open list leaves voided quotes out.
 
-![Archiving from the More menu](https://mintcdn.com/lawnstarter/blzkcW5ftR1xG6rQ/images/proflow/quote-archive/02-more-sheet.png?fit=max&auto=format&n=blzkcW5ftR1xG6rQ&q=85&s=766bc601637afefd4203a0f64edb1945)
-
-The **Archive this quote?** sheet tells you what happens: the quote won't show on Home, Quotes or the customer's page, and if it came from an assessment that's still open, that assessment closes. You can add an optional reason, then tap **Archive quote** — or **Keep it** to back out.
-
-![The archive confirmation](https://mintcdn.com/lawnstarter/blzkcW5ftR1xG6rQ/images/proflow/quote-archive/03-confirmation-sheet.png?fit=max&auto=format&n=blzkcW5ftR1xG6rQ&q=85&s=7515322738c92f02b43f91abf76f01bd)
-
-You land back on **Quotes**, which says **That quote was removed**. The quote doesn't appear in the list, and it no longer counts toward Home's draft quotes.
-
-![Quotes after archiving](https://mintcdn.com/lawnstarter/wu94PDTo_YMi7nhC/images/proflow/quote-archive/04-quotes-removed.png?fit=max&auto=format&n=wu94PDTo_YMi7nhC&q=85&s=12805d0601fb5bbc4a5b5fb805ad405e)
-
-If the customer opens their link to an archived quote, they see **This quote is no longer available** and a button back to their page — never the price or an Approve button.
-
-> [!WARNING]
->
-> Archiving can't be undone. Accepted quotes can't be archived at all — they're the record behind the job they created.
+Accepted and already voided quotes don't show that button. They're locked.
 
 ## Quote statuses
 

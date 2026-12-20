@@ -53,13 +53,7 @@ import {
 
 type TabId = "entries" | "period";
 
-export function TimesheetsPage({
-  embedded = false,
-  section,
-}: {
-  embedded?: boolean;
-  section?: TabId;
-} = {}) {
+export function TimesheetsPage({ section }: { section: TabId }) {
   const role = useMembershipRole();
   const canApprove = useCan("action.approveTimesheets");
   const canViewMargins = useCan("action.viewJobMargins");
@@ -87,7 +81,6 @@ export function TimesheetsPage({
     () => false,
   );
 
-  const [tabOverride, setTabOverride] = useState<TabId | null>(null);
   const [query, setQuery] = useState("");
   const [memberFilter, setMemberFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<TimesheetStatus | "all">(
@@ -109,7 +102,7 @@ export function TimesheetsPage({
     return linkedTeamMemberId();
   }, [workspace.userId, team.members]);
 
-  const tab: TabId = section ?? tabOverride ?? "entries";
+  const tab: TabId = section;
 
   const effectiveManualMemberId =
     fieldTech && linkedMemberId ? linkedMemberId : manualMemberId;
@@ -281,18 +274,9 @@ export function TimesheetsPage({
     flash(`Added ${formatHours(result.entry.hours)} manual time.`);
   }
 
-  function selectTab(next: TabId) {
-    setTabOverride(next);
-  }
-
   return (
-    <div className={embedded ? "timesheets-embedded" : "profile-page settings-page timesheets-page"}>
+    <div className="timesheets-embedded">
       <header className="page-hero timesheets-hero">
-        {embedded ? null : (
-          <div>
-            <h1 className="page-title">Timesheets</h1>
-          </div>
-        )}
         <div className="hero-actions">
           <button
             type="button"
@@ -479,29 +463,6 @@ export function TimesheetsPage({
 
       <section className="panel settings-panel">
         <div className="timesheets-toolbar">
-          {embedded ? null : (
-            <div className="checklists-tabs timesheets-tabs" role="tablist">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === "entries"}
-                className={`chip${tab === "entries" ? " is-active" : ""}`}
-                onClick={() => selectTab("entries")}
-              >
-                Entries
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === "period"}
-                className={`chip${tab === "period" ? " is-active" : ""}`}
-                onClick={() => selectTab("period")}
-              >
-                Pay period
-              </button>
-            </div>
-          )}
-
           {tab === "entries" ? (
             <>
               <input

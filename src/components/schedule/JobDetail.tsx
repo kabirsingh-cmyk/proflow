@@ -963,7 +963,7 @@ export function JobDetail({ jobId }: Props) {
             </p>
           </div>
           <Link href="/jobs?view=day" className="btn btn-primary">
-            Back to schedule
+            Back to Jobs
           </Link>
         </section>
       </div>

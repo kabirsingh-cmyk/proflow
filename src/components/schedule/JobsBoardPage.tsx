@@ -57,23 +57,30 @@ export function JobsBoardPage() {
 
   if (!canSeeJobsNav(role)) return null;
 
+  const viewTabs = (
+    <div className="checklists-tabs jobs-view-tabs" role="tablist" aria-label="Jobs views">
+      {allowed.map((id) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          aria-selected={view === id}
+          className={`settings-tab${view === id ? " is-active" : ""}`}
+          onClick={() => selectView(id)}
+        >
+          {VIEW_LABELS[id]}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <div className="jobs-board-page">
-      <div className="checklists-tabs jobs-view-tabs" role="tablist" aria-label="Jobs views">
-        {allowed.map((id) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={view === id}
-            className={`settings-tab${view === id ? " is-active" : ""}`}
-            onClick={() => selectView(id)}
-          >
-            {VIEW_LABELS[id]}
-          </button>
-        ))}
-      </div>
-      {view === "list" ? <JobsList /> : <SchedulePage />}
+      {view === "list" ? (
+        <JobsList viewTabs={viewTabs} />
+      ) : (
+        <SchedulePage viewTabs={viewTabs} />
+      )}
     </div>
   );
 }

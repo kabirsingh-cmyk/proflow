@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCan } from "@/components/auth/RoleGate";
+import { useCan, useMembershipRole } from "@/components/auth/RoleGate";
+import { canSeeJobListPrice } from "@/lib/jobs-page";
 import {
   displayName,
   getCustomersSnapshot,
@@ -67,7 +68,7 @@ function parseStatusFilters(raw: string | null): ScheduleFilter[] {
     );
 }
 
-export function JobsList() {
+export function JobsList({ viewTabs }: { viewTabs?: ReactNode } = {}) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -92,6 +93,7 @@ export function JobsList() {
     () => false,
   );
   const canCreateJobs = useCan("action.createJobs");
+  const showPrice = canSeeJobListPrice(useMembershipRole());
 
   const initialStatus = parseStatusFilters(searchParams.get("status"));
   const initialUnassigned = searchParams.get("unassigned") === "1";
@@ -228,6 +230,8 @@ export function JobsList() {
         </div>
       </section>
 
+      {viewTabs}
+
       {insightsFilterActive ? (
         <div className="insights-filter-banner" role="status">
           <div>
@@ -341,7 +345,7 @@ export function JobsList() {
                   <th>Site</th>
                   <th>Crew</th>
                   <th>Type</th>
-                  <th className="num">Price</th>
+                  {showPrice ? <th className="num">Price</th> : null}
                   <th>Status</th>
                   <th></th>
                 </tr>
@@ -372,6 +376,7 @@ export function JobsList() {
                     crewName={
                       job.crewId ? crewById.get(job.crewId)?.name || "—" : "Unassigned"
                     }
+                    showPrice={showPrice}
                   />
                 ))}
               </tbody>
@@ -388,11 +393,13 @@ function JobIndexRow({
   customerName,
   siteText,
   crewName,
+  showPrice,
 }: {
   job: Job;
   customerName: string;
   siteText: string;
   crewName: string;
+  showPrice: boolean;
 }) {
   const billingType = (job.billingType ||
     "time_and_materials") as JobBillingType;
@@ -424,9 +431,11 @@ function JobIndexRow({
           "—"
         )}
       </td>
-      <td className="num">
-        {job.priceCents != null ? formatMoney(job.priceCents) : "—"}
-      </td>
+      {showPrice ? (
+        <td className="num">
+          {job.priceCents != null ? formatMoney(job.priceCents) : "—"}
+        </td>
+      ) : null}
       <td>
         <span className={`job-status ${statusTone(job.status)}`}>
           {STATUS_LABELS[job.status]}

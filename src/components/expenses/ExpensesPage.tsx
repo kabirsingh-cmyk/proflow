@@ -20,7 +20,7 @@ import {
 } from "@/lib/expenses";
 import { getJob } from "@/lib/schedule";
 
-export function ExpensesPage({ embedded = false }: { embedded?: boolean } = {}) {
+export function ExpensesPage() {
   const state = useSyncExternalStore(
     subscribeExpenses,
     getExpensesSnapshot,
@@ -68,14 +68,10 @@ export function ExpensesPage({ embedded = false }: { embedded?: boolean } = {}) 
 
   return (
     <div
-      className={`${embedded ? "inventory-page expenses-page" : "profile-page settings-page inventory-page expenses-page"}${hydrated ? " is-ready" : ""}`}
+      className={`inventory-page expenses-page${hydrated ? " is-ready" : ""}`}
     >
       <section className="hero-band">
-        {embedded ? <div /> : (
-          <div>
-            <h1 className="page-title">Expenses</h1>
-          </div>
-        )}
+        <div />
         <div className="hero-actions">
           <button
             type="button"

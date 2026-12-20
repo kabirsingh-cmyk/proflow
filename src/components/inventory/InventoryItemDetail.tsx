@@ -94,7 +94,13 @@ export function InventoryItemDetail({ itemId }: Props) {
 
   useEffect(() => {
     void ensureInventoryHydrated();
-    if (!canSeeLinkedPriceBookPrice(workspace.membershipRole)) return;
+    if (
+      !workspace.ready ||
+      !workspace.membershipRole ||
+      !canSeeLinkedPriceBookPrice(workspace.membershipRole)
+    ) {
+      return;
+    }
     void ensurePriceBookHydrated();
   }, [workspace.ready, workspace.orgId, workspace.membershipRole]);
 
@@ -293,12 +299,11 @@ export function InventoryItemDetail({ itemId }: Props) {
                 if (!linked) return null;
                 const differ = pricesDiffer(linked.unitCents, item.priceCents);
                 return (
-                  <p
-                    className="field-hint"
-                    title="Quotes and invoices use the price-book price."
-                  >
+                  <p className="field-hint">
                     Price book {formatPriceBookMoney(linked.unitCents)}
-                    {differ ? " · Prices differ" : ""}
+                    {differ
+                      ? " · Prices differ. Quotes and invoices use the price-book price."
+                      : ""}
                   </p>
                 );
               })()

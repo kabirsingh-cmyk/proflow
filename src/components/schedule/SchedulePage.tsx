@@ -1,7 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCan } from "@/components/auth/RoleGate";
 import {
@@ -119,7 +125,7 @@ const FILTER_OPTIONS: { value: ScheduleFilter; label: string }[] = [
   { value: "residential", label: "Residential" },
 ];
 
-export function SchedulePage() {
+export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -440,6 +446,8 @@ export function SchedulePage() {
           )}
         </div>
       </section>
+
+      {viewTabs}
 
       <div className="home-pulse schedule-day-pulse" aria-label="Today's dispatch pulse">
         <div className="home-pulse-meters">

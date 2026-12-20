@@ -46,8 +46,6 @@ On a computer you can **unpin** the rail to icons only; hover expands labels aga
 >
 > Each item only appears if your [role](/help/team/roles-and-permissions) lets you see that screen.
 
-![The Assessments and Quotes items in the navigation drawer](https://mintcdn.com/lawnstarter/0xCqlVaT7214d6n-/images/proflow/drawer-nav/01-assessments-quotes-entries.png?fit=max&auto=format&n=0xCqlVaT7214d6n-&q=85&s=2ce0053fed4fb3cdf658cdb04eb9792f)
-
 ## Business
 
 If you own or help manage the business, a single **Business** item sits below **Money**. Tapping it opens the **Business** page — one card listing every setup screen, each with a short line saying what you'll find there. Tap a row to open that screen:

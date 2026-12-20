@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  canSeeJobListPrice,
   canSeeJobsNav,
   capabilityForJobsView,
   dispatchRedirect,
@@ -68,6 +69,13 @@ describe("jobs views by role", () => {
     assert.equal(capabilityForJobsView("list"), "nav.jobs");
     assert.equal(capabilityForJobsView("day"), "nav.schedule");
     assert.equal(capabilityForJobsView("dispatch"), "nav.dispatch");
+  });
+
+  it("shows job prices to owner, admin, and office, and hides them from a tech", () => {
+    for (const role of ["owner", "admin", "office"] as const) {
+      assert.equal(canSeeJobListPrice(role), true, role);
+    }
+    assert.equal(canSeeJobListPrice("tech"), false);
   });
 
   it("keeps an old Jobs list drill on the list", () => {

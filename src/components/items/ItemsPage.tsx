@@ -93,9 +93,9 @@ export function ItemsPage() {
       </div>
 
       {inventorySection ? (
-        <InventoryPage embedded section={inventorySection} />
+        <InventoryPage section={inventorySection} />
       ) : (
-        <PriceBookPage embedded />
+        <PriceBookPage />
       )}
     </div>
   );

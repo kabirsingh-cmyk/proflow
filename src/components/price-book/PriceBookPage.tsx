@@ -35,7 +35,7 @@ import {
   subscribeSettings,
 } from "@/lib/settings";
 
-export function PriceBookPage({ embedded = false }: { embedded?: boolean } = {}) {
+export function PriceBookPage() {
   const state = useSyncExternalStore(
     subscribePriceBook,
     getPriceBookSnapshot,
@@ -123,15 +123,11 @@ export function PriceBookPage({ embedded = false }: { embedded?: boolean } = {})
   }
 
   return (
-    <div className={embedded ? "price-book-page" : "profile-page settings-page price-book-page"}>
+    <div className="price-book-page">
       {toast ? <div className="toast">{toast}</div> : null}
 
       <header className="page-hero">
-        {embedded ? <div /> : (
-        <div>
-          <h1 className="page-title">Price book</h1>
-        </div>
-        )}
+        <div />
         <div className="hero-actions">
           <Link href="/price-book/new" className="btn btn-primary">
             New item
@@ -235,12 +231,12 @@ export function PriceBookPage({ embedded = false }: { embedded?: boolean } = {})
                       const cost = stock.lastCostCents || stock.costCents;
                       const differ = pricesDiffer(row.unitCents, stock.priceCents);
                       return (
-                        <span
-                          title="Quotes and invoices use the price-book price."
-                        >
+                        <span>
                           {` · Stock sell ${formatMoney(stock.priceCents)}`}
                           {cost > 0 ? ` · Stock cost ${formatMoney(cost)}` : ""}
-                          {differ ? " · Prices differ" : ""}
+                          {differ
+                            ? " · Prices differ. Quotes and invoices use the price-book price."
+                            : ""}
                         </span>
                       );
                     })()}
