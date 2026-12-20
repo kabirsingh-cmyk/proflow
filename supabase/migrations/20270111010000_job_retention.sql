@@ -412,6 +412,138 @@ $$;
 revoke all on function public.recalc_invoice_retention(text) from public, anon;
 grant execute on function public.recalc_invoice_retention(text) to authenticated, service_role;
 
+-- Line edit and retention recalc are one write. If recalc raises, the
+-- line change rolls back with it. The caller still cannot change the
+-- retention line, the snapshot rate, or the release columns.
+create or replace function public.save_invoice_with_retention(
+  p_id text,
+  p_expected_version bigint,
+  p_patch jsonb,
+  p_require_draft boolean default false
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_old public.invoices;
+  v_row public.invoices;
+  v_role text := coalesce(auth.role(), '');
+begin
+  if p_id is null or p_id = '' then
+    raise exception 'invoice id is required' using errcode = '22023';
+  end if;
+  if p_patch is null or jsonb_typeof(p_patch) <> 'object' then
+    raise exception 'invoice patch is required' using errcode = '22023';
+  end if;
+
+  select * into v_old
+  from public.invoices
+  where id = p_id
+  for update;
+  if not found then
+    return null;
+  end if;
+
+  if v_role <> 'service_role'
+    and v_old.organization_id not in (select public.current_user_org_ids())
+  then
+    return null;
+  end if;
+
+  if p_patch ? 'line_items'
+    and public.invoice_retention_elements(p_patch->'line_items')
+      is distinct from public.invoice_retention_elements(v_old.line_items)
+  then
+    raise exception 'Retention lines are set by the server';
+  end if;
+
+  if coalesce(v_old.amount_paid_cents, 0) > 0
+    and (
+      (p_patch ? 'line_items' and p_patch->'line_items' is distinct from v_old.line_items)
+      or (
+        p_patch ? 'tax_rate_bps'
+        and (p_patch->>'tax_rate_bps')::integer is distinct from v_old.tax_rate_bps
+      )
+    )
+  then
+    raise exception 'This invoice has payments. Issue a credit memo instead.';
+  end if;
+
+  update public.invoices
+  set
+    number = case when p_patch ? 'number' then (p_patch->>'number')::integer else number end,
+    customer_id = case when p_patch ? 'customer_id' then coalesce(p_patch->>'customer_id', '') else customer_id end,
+    site_id = case when p_patch ? 'site_id' then nullif(p_patch->>'site_id', '') else site_id end,
+    job_id = case when p_patch ? 'job_id' then nullif(p_patch->>'job_id', '') else job_id end,
+    change_order_id = case
+      when p_patch ? 'change_order_id' then nullif(p_patch->>'change_order_id', '')
+      else change_order_id
+    end,
+    status = case when p_patch ? 'status' then coalesce(nullif(p_patch->>'status', ''), status) else status end,
+    issue_date = case when p_patch ? 'issue_date' then (p_patch->>'issue_date')::date else issue_date end,
+    due_date = case when p_patch ? 'due_date' then (p_patch->>'due_date')::date else due_date end,
+    line_items = case when p_patch ? 'line_items' then p_patch->'line_items' else line_items end,
+    tax_rate_bps = case
+      when p_patch ? 'tax_rate_bps' then coalesce((p_patch->>'tax_rate_bps')::integer, 0)
+      else tax_rate_bps
+    end,
+    tax_cents = case
+      when not (p_patch ? 'tax_cents') then tax_cents
+      when jsonb_typeof(p_patch->'tax_cents') = 'null' then null
+      else (p_patch->>'tax_cents')::integer
+    end,
+    memo = case when p_patch ? 'memo' then coalesce(p_patch->>'memo', '') else memo end,
+    sent_via = case when p_patch ? 'sent_via' then nullif(p_patch->>'sent_via', '') else sent_via end,
+    sent_at = case
+      when not (p_patch ? 'sent_at') then sent_at
+      when jsonb_typeof(p_patch->'sent_at') = 'null' then null
+      else (p_patch->>'sent_at')::timestamptz
+    end,
+    paid_at = case
+      when not (p_patch ? 'paid_at') then paid_at
+      when jsonb_typeof(p_patch->'paid_at') = 'null' then null
+      else (p_patch->>'paid_at')::timestamptz
+    end,
+    payment_method = case
+      when p_patch ? 'payment_method' then nullif(p_patch->>'payment_method', '')
+      else payment_method
+    end,
+    payment_intent_id = case
+      when p_patch ? 'payment_intent_id' then nullif(p_patch->>'payment_intent_id', '')
+      else payment_intent_id
+    end,
+    updated_at = case
+      when p_patch ? 'updated_at' then coalesce((p_patch->>'updated_at')::timestamptz, now())
+      else now()
+    end,
+    reminders_paused_at = case
+      when not (p_patch ? 'reminders_paused_at') then reminders_paused_at
+      when jsonb_typeof(p_patch->'reminders_paused_at') = 'null' then null
+      else (p_patch->>'reminders_paused_at')::timestamptz
+    end
+  where id = p_id
+    and version = p_expected_version
+    and (not coalesce(p_require_draft, false) or status = 'draft')
+  returning * into v_row;
+
+  if not found then
+    return null;
+  end if;
+
+  -- Same transaction as the line write. A recalc error undoes the update.
+  perform public.recalc_invoice_retention(p_id);
+
+  select * into v_row from public.invoices where id = p_id;
+  return public.invoice_json_with_staff(v_row);
+end;
+$$;
+
+revoke all on function public.save_invoice_with_retention(text, bigint, jsonb, boolean) from public, anon;
+grant execute on function public.save_invoice_with_retention(text, bigint, jsonb, boolean) to authenticated, service_role;
+grant execute on function public.invoice_json_with_staff(public.invoices) to service_role;
+
 -- Summary: Held only. Release billed and collected stay 0 until releases exist.
 -- Still to bill equals Held while nothing has been released.
 

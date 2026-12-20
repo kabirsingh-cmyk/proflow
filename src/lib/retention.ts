@@ -95,6 +95,32 @@ export function invoiceHasRetentionLine(invoice: Pick<RetentionInvoice, "lineIte
 }
 
 /**
+ * Amount due now: every line, including the negative retention line, plus tax,
+ * minus payments and credits. Paid and void invoices owe nothing.
+ */
+export function invoiceAmountDueNowCents(invoice: {
+  status: string;
+  lineItems: RetentionLine[];
+  taxRateBps?: number;
+  taxCents?: number | null;
+  amountPaidCents?: number;
+  creditAppliedCents?: number;
+}): number {
+  if (invoice.status === "paid" || invoice.status === "void") return 0;
+  const lines = invoice.lineItems.reduce((sum, line) => sum + lineCents(line), 0);
+  let tax = 0;
+  if (typeof invoice.taxCents === "number" && Number.isFinite(invoice.taxCents)) {
+    tax = invoice.taxCents;
+  } else {
+    const bps = Number.isFinite(invoice.taxRateBps) ? Number(invoice.taxRateBps) : 0;
+    tax = Math.round((lines * bps) / 10000);
+  }
+  const paid = Number.isFinite(invoice.amountPaidCents) ? Number(invoice.amountPaidCents) : 0;
+  const credit = Number.isFinite(invoice.creditAppliedCents) ? Number(invoice.creditAppliedCents) : 0;
+  return Math.max(0, lines + tax - paid - credit);
+}
+
+/**
  * Revenue on an invoice: work at full value. Retention and release lines
  * are not revenue. Pre-tax.
  */

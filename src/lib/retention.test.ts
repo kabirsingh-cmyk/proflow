@@ -9,6 +9,7 @@ import {
   type Invoice,
 } from "./invoices.ts";
 import {
+  invoiceAmountDueNowCents,
   invoiceHasRetentionLine,
   invoiceRetentionHeldCents,
   invoiceRevenueCents as revenueFromRetention,
@@ -159,6 +160,26 @@ describe("revenue", () => {
   });
 });
 
+describe("Ask unpaid balance", () => {
+  it("counts amount due now on a retained invoice, and less after a partial payment", () => {
+    const invoice = holdInvoice();
+    assert.equal(invoiceRevenueCents(invoice), 100000);
+    assert.equal(invoiceAmountDueNowCents(invoice), 97875);
+    assert.equal(
+      invoiceAmountDueNowCents({ ...invoice, amountPaidCents: 20000 }),
+      77875,
+    );
+    assert.equal(
+      invoiceAmountDueNowCents({ ...invoice, amountPaidCents: 20000, creditAppliedCents: 1000 }),
+      76875,
+    );
+    const ask = readFileSync(new URL("./ai/ask-jobsflow/read-tools.ts", import.meta.url), "utf8");
+    assert.match(ask, /invoiceBalanceFromRow/);
+    assert.match(ask, /creditAppliedCents/);
+    assert.doesNotMatch(ask, /invoiceRevenueCents/);
+  });
+});
+
 describe("tax paths for the hold example", () => {
   it("invoice totals tax the subtotal after retention", () => {
     const invoice = holdInvoice();
@@ -232,6 +253,18 @@ describe("migration", () => {
   it("never puts a retention line on a release invoice or a QuickBooks import", () => {
     assert.match(sql, /qb-inv-%/);
     assert.match(sql, /is_retention_release/);
+  });
+
+  it("saves work lines and recalculates retention in one function", () => {
+    assert.match(sql, /save_invoice_with_retention/);
+    assert.match(sql, /perform public\.recalc_invoice_retention\(p_id\)/);
+    assert.match(sql, /This invoice has payments\. Issue a credit memo instead\./);
+    const store = readFileSync(new URL("./workspace/store.ts", import.meta.url), "utf8");
+    const changeOrder = readFileSync(new URL("./change-order-apply.ts", import.meta.url), "utf8");
+    assert.match(store, /save_invoice_with_retention/);
+    assert.doesNotMatch(store, /\/api\/invoices\/\$\{encodeURIComponent\(invoiceId\)\}\/retention/);
+    assert.match(changeOrder, /save_invoice_with_retention/);
+    assert.doesNotMatch(changeOrder, /recalc_invoice_retention/);
   });
 
   it("leaves invoice_total_cents summing every line, so tax follows retention", () => {

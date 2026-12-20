@@ -251,7 +251,7 @@ export const ASK_READ_TOOLS: OpenAiTool[] = [
           includeUnpaid: {
             type: "boolean",
             description:
-              "Also add issued revenue of sent/overdue invoices in the same range, pre-tax, excluding retention lines (default false = cash/payments only)",
+              "Also add remaining balances of sent/overdue invoices issued in the same range. The balance is amount due now: lines including retention, plus tax, minus payments and credits (default false = cash/payments only)",
           },
         },
         required: [],

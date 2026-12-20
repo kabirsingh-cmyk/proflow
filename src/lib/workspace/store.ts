@@ -2187,17 +2187,17 @@ async function saveInvoiceIfUnchanged(
   delete row.id;
   delete row.organization_id;
   delete row.created_at;
-  const { data, error } = await client()
-    .from("invoices")
-    .update(row)
-    .eq("id", invoice.id)
-    .eq("organization_id", orgId)
-    .eq("version", expected)
-    .select("*")
-    .maybeSingle();
+  // Work lines and the retention recalc commit together. A failed recalc
+  // leaves the previous lines in place.
+  const { data, error } = await client().rpc("save_invoice_with_retention", {
+    p_id: invoice.id,
+    p_expected_version: expected,
+    p_patch: row,
+    p_require_draft: false,
+  });
   if (error) throw new Error(invoiceSaveErrorMessage(error.message));
 
-  if (data) {
+  if (data && typeof data === "object") {
     await updateInvoiceStaff(client(), invoice, orgId);
     let saved = invoiceFromRow(
       mergeInvoiceStaff(data as Record<string, unknown>, {
@@ -2210,16 +2210,6 @@ async function saveInvoiceIfUnchanged(
     const map = steps ?? new Map<number, number>();
     map.set(expected, saved.version ?? expected + 1);
     ownInvoiceVersionSteps.set(invoice.id, map);
-    // Retention lines are rewritten on the server from the snapshot rate.
-    if (saved.jobId && !saved.id.startsWith("qb-inv-")) {
-      const recalced = await recalcInvoiceRetentionOnServer(invoice.id);
-      if (recalced?.version && saved.version) {
-        map.set(saved.version, recalced.version);
-        saved = recalced;
-      } else if (recalced) {
-        saved = recalced;
-      }
-    }
     // The edit changed something QuickBooks has: send it there now, inside
     // this save chain, so the next save starts from the version the push
     // left (the push only writes its own qbo_* columns).
@@ -2277,25 +2267,6 @@ type PushResponse = {
   message: string;
   invoice: Invoice | null;
 };
-
-async function recalcInvoiceRetentionOnServer(invoiceId: string): Promise<Invoice | null> {
-  try {
-    const response = await fetch(
-      `/api/invoices/${encodeURIComponent(invoiceId)}/retention`,
-      { method: "POST" },
-    );
-    const body = (await response.json()) as { ok?: boolean; invoice?: Invoice | null; message?: string };
-    if (!response.ok || !body.invoice) {
-      if (body.message) {
-        setState({ saveNotice: body.message });
-      }
-      return null;
-    }
-    return body.invoice;
-  } catch {
-    return null;
-  }
-}
 
 async function pushInvoiceOnServer(invoiceId: string, retry: boolean): Promise<PushResponse | null> {
   try {
