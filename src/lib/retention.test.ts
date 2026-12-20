@@ -34,7 +34,6 @@ import {
   retentionBaseCents,
   retentionHeldOnInvoiceCents,
   retentionLineDescription,
-  RETENTION_QBO_BLOCK_MESSAGE,
   stillToBillCents,
   withPreservedRetentionLines,
 } from "./retention.ts";
@@ -231,9 +230,9 @@ describe("tax paths for the hold example", () => {
   it("QuickBooks push taxes JobsFlow's invoice tax, which is already after retention", () => {
     const invoice = holdInvoice();
     assert.equal(invoiceTaxCents(invoice), 7875);
-    const push = readFileSync(new URL("./quickbooks/push.ts", import.meta.url), "utf8");
-    assert.match(push, /TotalTax: money\(invoiceTaxCents\(invoice\)\)/);
-    assert.match(push, /ApplyTaxAfterDiscount: true/);
+    const body = readFileSync(new URL("./quickbooks/invoice-body.ts", import.meta.url), "utf8");
+    assert.match(body, /TotalTax: money\(invoiceTaxCents\(invoice\)\)/);
+    assert.match(body, /ApplyTaxAfterDiscount: true/);
   });
 });
 
@@ -254,14 +253,19 @@ describe("edit guard helpers", () => {
   });
 });
 
-describe("QuickBooks block", () => {
-  it("detects a retention line and uses the slice 3a message", () => {
+describe("QuickBooks retention push", () => {
+  it("sends retention invoices instead of stopping at the old block", () => {
     assert.equal(invoiceHasRetentionLine(holdInvoice()), true);
-    assert.equal(RETENTION_QBO_BLOCK_MESSAGE, "Retention isn't sent to QuickBooks yet.");
     const push = readFileSync(new URL("./quickbooks/push.ts", import.meta.url), "utf8");
-    assert.match(push, /RETENTION_QBO_BLOCK_MESSAGE/);
+    const body = readFileSync(new URL("./quickbooks/invoice-body.ts", import.meta.url), "utf8");
+    assert.doesNotMatch(push, /Retention isn't sent to QuickBooks yet/);
+    assert.doesNotMatch(body, /Retention isn't sent to QuickBooks yet/);
     assert.match(push, /invoiceHasRetentionLine/);
     assert.match(push, /invoiceHasRetentionReleaseLine/);
+    assert.match(push, /retentionItemId/);
+    assert.match(push, /pickRetentionItem/);
+    assert.match(body, /isRetentionLine/);
+    assert.match(body, /isRetentionReleaseLine/);
   });
 });
 
@@ -567,11 +571,10 @@ describe("release migration", () => {
     assert.match(bill, /bill_job_retention/);
   });
 
-  it("refuses a release above Still to bill and keeps the 3a QuickBooks message", () => {
+  it("refuses a release above Still to bill", () => {
     assert.match(sql, /This release is more than Still to bill/);
     assert.match(sql, /Nothing left to release/);
     assert.match(sql, /different tax rates/);
-    assert.equal(RETENTION_QBO_BLOCK_MESSAGE, "Retention isn't sent to QuickBooks yet.");
     const send = readFileSync(
       new URL("../app/api/invoices/[id]/send/route.ts", import.meta.url),
       "utf8",

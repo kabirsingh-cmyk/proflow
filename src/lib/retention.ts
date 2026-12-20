@@ -387,7 +387,6 @@ export function withPreservedRetentionLines<T extends RetentionLine>(
   return [...work, ...system];
 }
 
-export const RETENTION_QBO_BLOCK_MESSAGE = "Retention isn't sent to QuickBooks yet.";
 export const INVOICE_HAS_PAYMENTS_MESSAGE =
   "This invoice has payments. Issue a credit memo instead.";
 

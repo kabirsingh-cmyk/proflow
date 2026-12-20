@@ -1,17 +1,23 @@
 import { createHash } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { displayName, type Customer, type Site } from "@/lib/customers";
-import {
-  invoiceTaxCents,
-  invoiceTotalCents,
-  lineSubtotalCents,
-  type Invoice,
-} from "@/lib/invoices";
+import { invoiceTotalCents, type Invoice } from "@/lib/invoices";
 import {
   invoiceHasRetentionLine,
   invoiceHasRetentionReleaseLine,
-  RETENTION_QBO_BLOCK_MESSAGE,
 } from "@/lib/retention";
+import {
+  buildQbInvoiceBody,
+  invoiceMarker,
+  type InvoicePushPrefs,
+} from "@/lib/quickbooks/invoice-body";
+import {
+  pickRetentionItem,
+  retentionItemProblem,
+  RETENTION_ITEM_MISSING_MESSAGE,
+  type QuickBooksAccountRef,
+  type QuickBooksItemRef,
+} from "@/lib/quickbooks/retention-item";
 import {
   QuickBooksApiError,
   QuickBooksAuthError,
@@ -66,15 +72,6 @@ export type QuickBooksPushResult = {
   invoice: Invoice | null;
 };
 
-/** Written into the QuickBooks invoice's private note; finds it again on a retry. */
-function marker(invoiceId: string): string {
-  return `JobsFlow invoice ${invoiceId}`;
-}
-
-function money(cents: number): number {
-  return Math.round(cents) / 100;
-}
-
 function dollars(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
 }
@@ -93,12 +90,7 @@ type QbInvoice = {
   InvoiceLink?: string;
 };
 
-type Prefs = {
-  customNumbers: boolean;
-  usingSalesTax: boolean;
-};
-
-async function readPrefs(bundle: QuickBooksTokenBundle): Promise<Prefs> {
+async function readPrefs(bundle: QuickBooksTokenBundle): Promise<InvoicePushPrefs> {
   const json = await qbRequest<{
     Preferences?: {
       SalesFormsPrefs?: { CustomTxnNumbers?: boolean };
@@ -157,12 +149,15 @@ async function salesTaxCodeId(
   return pick?.Id ?? null;
 }
 
-/** The item every pushed line is booked to: "Services", else any service item. */
-async function serviceItemId(bundle: QuickBooksTokenBundle): Promise<string> {
-  const items = await qbQuery<{ Id?: string; Name?: string; Type?: string }>(
+async function activeItems(bundle: QuickBooksTokenBundle): Promise<QuickBooksItemRef[]> {
+  return qbQuery<QuickBooksItemRef>(
     bundle,
     "select * from Item where Active = true maxresults 1000",
   );
+}
+
+/** The item every pushed work line is booked to: "Services", else any service item. */
+function serviceItemId(items: QuickBooksItemRef[]): string {
   const service = items.filter((item) => item.Id && item.Type === "Service");
   const pick =
     service.find((item) => item.Name?.trim().toLowerCase() === "services") ??
@@ -172,6 +167,32 @@ async function serviceItemId(bundle: QuickBooksTokenBundle): Promise<string> {
     throw new Error('QuickBooks has no service item to book lines to — add one (e.g. "Services") in QuickBooks');
   }
   return pick.Id;
+}
+
+/**
+ * The Retention item retention and release lines book to. Looked up by name.
+ * The income account must be an Other Current Asset so the hold leaves
+ * income alone and sits in Retainage Receivable.
+ */
+async function retentionItemId(
+  bundle: QuickBooksTokenBundle,
+  items: QuickBooksItemRef[],
+  requireTaxable: boolean,
+): Promise<string> {
+  const item = pickRetentionItem(items);
+  if (!item?.Id) throw new Error(RETENTION_ITEM_MISSING_MESSAGE);
+  const accountId = item.IncomeAccountRef?.value;
+  let account: QuickBooksAccountRef | null = null;
+  if (accountId) {
+    const rows = await qbQuery<QuickBooksAccountRef>(
+      bundle,
+      `select * from Account where Id = ${quote(accountId)}`,
+    );
+    account = rows[0] ?? null;
+  }
+  const problem = retentionItemProblem(item, account, { requireTaxable });
+  if (problem) throw new Error(problem);
+  return item.Id;
 }
 
 function billingSite(customer: Customer): Site | null {
@@ -287,78 +308,7 @@ async function resolveQbCustomer(
   return qbId;
 }
 
-/**
- * The QuickBooks invoice body. Lines go 1:1 onto one service item; negative
- * lines (discounts, credits) become one amount discount, taken before tax,
- * which is how JobsFlow taxes (tax = rate × subtotal after discounts). Tax is
- * sent as JobsFlow's amount under a QuickBooks tax code (QuickBooks ignores an
- * amount without one); the total check after the push catches any difference.
- */
-export function buildQbInvoiceBody(
-  invoice: Invoice,
-  customer: Customer,
-  ids: { customer: string; item: string; taxCode: string | null },
-  prefs: Prefs,
-): Row {
-  const taxable = prefs.usingSalesTax && invoice.taxRateBps > 0 && ids.taxCode !== null;
-  const taxCode = prefs.usingSalesTax ? { TaxCodeRef: { value: taxable ? "TAX" : "NON" } } : {};
-  const lines: Row[] = [];
-  let discountCents = 0;
-  const discountNames: string[] = [];
-  for (const line of invoice.lineItems) {
-    if (line.heading) continue;
-    const amount = lineSubtotalCents(line);
-    if (amount < 0) {
-      discountCents += -amount;
-      if (line.description.trim()) discountNames.push(line.description.trim());
-      continue;
-    }
-    if (amount === 0 && !line.description.trim()) continue;
-    lines.push({
-      DetailType: "SalesItemLineDetail",
-      Amount: money(amount),
-      Description: line.description.trim().slice(0, 4000) || undefined,
-      SalesItemLineDetail: {
-        ItemRef: { value: ids.item },
-        Qty: line.quantity,
-        UnitPrice: line.unitCents / 100,
-        ...taxCode,
-      },
-    });
-  }
-  if (discountCents > 0) {
-    lines.push({
-      DetailType: "DiscountLineDetail",
-      Amount: money(discountCents),
-      Description: discountNames.join("; ").slice(0, 4000) || "Discount",
-      DiscountLineDetail: { PercentBased: false },
-    });
-  }
-
-  const notes = invoice.notes.trim();
-  const email = customer.email.trim();
-  return {
-    CustomerRef: { value: ids.customer },
-    // Only when the company numbers its own invoices; otherwise QuickBooks
-    // numbers it (sending one then risks duplicates, per Intuit).
-    ...(prefs.customNumbers ? { DocNumber: String(invoice.number) } : {}),
-    TxnDate: invoice.issueDate,
-    DueDate: invoice.dueDate,
-    Line: lines,
-    ApplyTaxAfterDiscount: true,
-    PrivateNote: `${marker(invoice.id)}${notes ? `\n${notes}` : ""}`.slice(0, 4000),
-    CustomerMemo: { value: invoice.memo.trim().slice(0, 1000) },
-    ...(email ? { BillEmail: { Address: email } } : {}),
-    ...(taxable
-      ? {
-          TxnTaxDetail: {
-            TxnTaxCodeRef: { value: ids.taxCode },
-            TotalTax: money(invoiceTaxCents(invoice)),
-          },
-        }
-      : {}),
-  };
-}
+export { buildQbInvoiceBody };
 
 /** The QuickBooks invoice an earlier push created for this invoice, if any. */
 async function findPushedQbInvoice(
@@ -370,7 +320,7 @@ async function findPushedQbInvoice(
     bundle,
     `select * from Invoice where CustomerRef = ${quote(qbCustomerId)} maxresults 1000`,
   );
-  const tag = marker(invoiceId);
+  const tag = invoiceMarker(invoiceId);
   return (
     rows.find((row) => row.PrivateNote?.split("\n")[0]?.trim() === tag) ?? null
   );
@@ -490,13 +440,6 @@ export async function pushInvoiceToQuickBooks(
   if (readError) throw new Error(`Invoice read failed: ${readError.message}`);
   if (!current) return { outcome: "skipped", message: "Invoice not found", invoice: null };
   const before = await invoiceFromDb(sb, orgId, current as Row);
-  if (invoiceHasRetentionLine(before) || invoiceHasRetentionReleaseLine(before)) {
-    return {
-      outcome: "skipped",
-      message: RETENTION_QBO_BLOCK_MESSAGE,
-      invoice: before,
-    };
-  }
   if (
     !before.qboInvoiceId &&
     (before.status === "void" || (before.status === "draft" && !options.sending))
@@ -576,11 +519,21 @@ export async function pushInvoiceToQuickBooks(
           loaded.customer,
           loaded.qboCustomerId,
         );
-        const [prefs, item] = await Promise.all([readPrefs(bundle), serviceItemId(bundle)]);
+        const [prefs, items] = await Promise.all([readPrefs(bundle), activeItems(bundle)]);
+        const item = serviceItemId(items);
+        const needsRetentionItem =
+          invoiceHasRetentionLine(invoice) || invoiceHasRetentionReleaseLine(invoice);
         const taxCode =
           prefs.usingSalesTax && invoice.taxRateBps > 0
             ? await salesTaxCodeId(bundle, invoice.taxRateBps)
             : null;
+        const retentionItem = needsRetentionItem
+          ? await retentionItemId(
+              bundle,
+              items,
+              prefs.usingSalesTax && invoice.taxRateBps > 0,
+            )
+          : null;
         if (invoice.taxRateBps > 0) {
           taxNote = !prefs.usingSalesTax
             ? "sales tax is turned off in QuickBooks — turn it on in QuickBooks, then Retry"
@@ -591,7 +544,7 @@ export async function pushInvoiceToQuickBooks(
         const body = buildQbInvoiceBody(
           invoice,
           loaded.customer,
-          { customer: qbCustomerId, item, taxCode },
+          { customer: qbCustomerId, item, retentionItem, taxCode },
           prefs,
         );
 
