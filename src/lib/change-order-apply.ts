@@ -416,6 +416,17 @@ export async function applyApprovedChangeOrder(
           message: "The draft invoice changed. Approve the change order again.",
         };
       }
+      const { error: retentionError } = await sb.rpc("recalc_invoice_retention", {
+        p_invoice_id: current.id,
+      });
+      if (retentionError) {
+        return {
+          ok: false,
+          status: 500,
+          reason: "db_error",
+          message: retentionError.message,
+        };
+      }
       try {
         await patchInvoiceStaff(sb, current.id, orgId, {
           activity: updated.invoice.activity,

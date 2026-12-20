@@ -305,6 +305,15 @@ export function InsightsPage() {
               </p>
               <span className="insights-inline-link">Open unpaid</span>
             </Link>
+            <div className="insights-metric">
+              <p className="insights-metric-label">Retention still to bill</p>
+              <p className="insights-metric-value">
+                {formatInsightsMoney(snapshot.retentionStillToBillCents)}
+              </p>
+              <p className="insights-metric-hint">
+                Held until job completion · not overdue
+              </p>
+            </div>
           </section>
 
           <section className="insights-board" aria-label="Board mix">

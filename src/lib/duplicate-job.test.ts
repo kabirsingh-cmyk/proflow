@@ -32,6 +32,7 @@ function sampleJob(
     lat: 37.7,
     lng: -122.4,
     priceCents: 15000,
+    retentionBps: 0,
     billingType: "flat_rate",
     priceBookLines: [
       {

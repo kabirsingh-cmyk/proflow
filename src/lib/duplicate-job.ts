@@ -57,6 +57,7 @@ export type DuplicateJobSource = {
   lat: number | null;
   lng: number | null;
   priceCents: number | null;
+  retentionBps: number;
   billingType: "flat_rate" | "time_and_materials";
   priceBookLines: DuplicateJobLine[];
   onDemand: boolean;
@@ -205,6 +206,7 @@ export function buildDuplicatedJob(
     lat: source.lat,
     lng: source.lng,
     priceCents: source.priceCents,
+    retentionBps: source.retentionBps ?? 0,
     billingType: source.billingType,
     priceBookLines: (source.priceBookLines || []).map((line) => ({
       ...line,

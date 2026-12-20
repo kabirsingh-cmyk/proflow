@@ -325,7 +325,7 @@ export async function loadAiCandidates(
   if (wantsType(types, "invoice.followup_propose") && invoiceFollowupsOn) {
     const { data: invoices, error } = await sb
       .from("invoices")
-      .select("id, number, customer_id, due_date, status, reminders_paused_at")
+      .select("id, number, customer_id, due_date, status, reminders_paused_at, line_items, tax_rate_bps, tax_cents, amount_paid_cents")
       .eq("organization_id", orgId)
       .in("status", ["sent", "overdue"])
       .lt("due_date", today)
@@ -333,7 +333,23 @@ export async function loadAiCandidates(
       .limit(limS);
     if (error) throw error;
     noteCap("invoice.followup_propose", (invoices ?? []).length, limS);
-    const chaseable = (invoices ?? []).filter((inv) => !inv.reminders_paused_at);
+    const chaseable = (invoices ?? []).filter((inv) => {
+      if (inv.reminders_paused_at) return false;
+      // Amount due now already excludes the retention line. A zero balance is not chased.
+      const lines = Array.isArray(inv.line_items) ? inv.line_items : [];
+      const subtotal = lines.reduce((sum: number, line: { quantity?: number; unitCents?: number; heading?: boolean }) => {
+        if (line?.heading) return sum;
+        const q = Number.isFinite(line?.quantity) ? Number(line.quantity) : 0;
+        const u = Number.isFinite(line?.unitCents) ? Number(line.unitCents) : 0;
+        return sum + Math.round(q * u);
+      }, 0);
+      const tax =
+        typeof inv.tax_cents === "number"
+          ? inv.tax_cents
+          : Math.round((subtotal * (Number(inv.tax_rate_bps) || 0)) / 10000);
+      const paid = Number(inv.amount_paid_cents) || 0;
+      return subtotal + tax - paid > 0;
+    });
     const names = await customerNames(
       sb,
       orgId,
@@ -427,7 +443,8 @@ export async function loadAiCandidates(
       const expected = Number(job.price_cents) || 0;
       if (expected < MIN_EXPECTED) continue;
       const lines = Array.isArray(inv.line_items) ? inv.line_items : [];
-      const billed = lines.reduce((sum: number, line: { quantity?: number; unitCents?: number }) => {
+      const billed = lines.reduce((sum: number, line: { quantity?: number; unitCents?: number; isRetention?: boolean; isRetentionRelease?: boolean }) => {
+        if (line?.isRetention || line?.isRetentionRelease) return sum;
         const q = Number.isFinite(line?.quantity) ? Number(line.quantity) : 0;
         const u = Number.isFinite(line?.unitCents) ? Number(line.unitCents) : 0;
         return sum + Math.round(q * u);

@@ -43,6 +43,7 @@ import {
   upsertInvoice,
   type InvoiceSendChannel,
 } from "@/lib/invoices";
+import { invoiceRetentionHeldCents, retentionDueNowNote } from "@/lib/retention";
 import {
   getNotifySentLog,
   getServerNotifySentLog,
@@ -543,9 +544,14 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
               <dd>{formatMoney(tax)}</dd>
             </div>
             <div className="invoice-totals-grand">
-              <dt>Total</dt>
+              <dt>Amount due now</dt>
               <dd>{formatMoney(total)}</dd>
             </div>
+            {invoiceRetentionHeldCents(invoice) > 0 ? (
+              <p className="field-hint">
+                {retentionDueNowNote(invoiceRetentionHeldCents(invoice), formatMoney)}
+              </p>
+            ) : null}
             {hasPayments ? (
               <>
                 <div>

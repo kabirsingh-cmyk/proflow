@@ -162,6 +162,12 @@ export async function POST(request: Request) {
       : 0;
   const credited = await invoiceWithCredits(sb, pick.organization_id, invoice);
   const balanceCents = invoiceBalanceCents(credited);
+  if (balanceCents <= 0) {
+    return NextResponse.json(
+      { ok: false, reason: "nothing_due", error: "Nothing is due now on this invoice" },
+      { status: 409 },
+    );
+  }
   const totalCents = invoiceTotalCents(invoice);
   const priority = chasePriorityScore({
     daysOverdue,

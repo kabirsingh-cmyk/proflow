@@ -514,6 +514,7 @@ export function jobFromRow(row: Row): Job {
     lat: typeof row.lat === "number" ? row.lat : null,
     lng: typeof row.lng === "number" ? row.lng : null,
     priceCents: typeof row.price_cents === "number" ? row.price_cents : null,
+    retentionBps: typeof row.retention_bps === "number" ? row.retention_bps : 0,
     billingType:
       row.billing_type === "flat_rate" ? "flat_rate" : "time_and_materials",
     priceBookLines: migrateJobPriceBookLines(row.price_book_lines),
@@ -892,6 +893,9 @@ export function invoiceFromRow(row: Row): Invoice {
       typeof row.reminders_paused_reason === "string"
         ? row.reminders_paused_reason
         : null,
+    retentionBps: typeof row.retention_bps === "number" ? row.retention_bps : 0,
+    retentionSnapshotted: row.retention_snapshotted === true,
+    isRetentionRelease: row.is_retention_release === true,
   };
 }
 

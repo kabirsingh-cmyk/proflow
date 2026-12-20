@@ -12,10 +12,12 @@ import {
   formatMoney,
   getInvoicesSnapshot,
   invoiceBalanceCents,
+  invoiceRevenueCents,
   invoiceTotalCents,
   type Invoice,
   type InvoiceStatus,
 } from "@/lib/invoices";
+import { jobHeldCents, stillToBillCents } from "@/lib/retention";
 import {
   getScheduleSnapshot,
   type Job,
@@ -129,6 +131,8 @@ export type InsightsSnapshot = {
   /** Point-in-time open AR (sent + overdue) — not period-scoped. */
   outstandingArCents: number;
   outstandingArCount: number;
+  /** Pre-tax retention still to bill. In this slice nothing is released, so this equals Held. */
+  retentionStillToBillCents: number;
   /** Blended margin % across completed jobs in period with billable > 0. */
   marginPct: InsightsMetricNumber & {
     jobCount: number;
@@ -375,7 +379,7 @@ function sumInvoicedCents(invoices: Invoice[], period: InsightsPeriod): number {
         inv.issueDate >= period.start &&
         inv.issueDate <= period.end,
     )
-    .reduce((sum, inv) => sum + invoiceTotalCents(inv), 0);
+    .reduce((sum, inv) => sum + invoiceRevenueCents(inv), 0);
 }
 
 function outstandingAr(invoices: Invoice[]): { cents: number; count: number } {
@@ -481,7 +485,7 @@ function buildSparkline(
     if (inv.issueDate < period.start || inv.issueDate > period.end) continue;
     invoicedByDay.set(
       inv.issueDate,
-      (invoicedByDay.get(inv.issueDate) ?? 0) + invoiceTotalCents(inv),
+      (invoicedByDay.get(inv.issueDate) ?? 0) + invoiceRevenueCents(inv),
     );
   }
   return eachDateInclusive(period.start, period.end).map((date) => ({
@@ -570,7 +574,7 @@ function topCustomersInvoiced(
     if (inv.issueDate < period.start || inv.issueDate > period.end) continue;
     byCustomer.set(
       inv.customerId,
-      (byCustomer.get(inv.customerId) ?? 0) + invoiceTotalCents(inv),
+      (byCustomer.get(inv.customerId) ?? 0) + invoiceRevenueCents(inv),
     );
   }
   return Array.from(byCustomer.entries())
@@ -796,6 +800,9 @@ export function computeInsightsSnapshot(
     invoicedCents: metricPair(invoicedNow, invoicedPrior),
     outstandingArCents: ar.cents,
     outstandingArCount: ar.count,
+    retentionStillToBillCents: stillToBillCents(
+      jobs.reduce((sum, job) => sum + jobHeldCents(invoices, job.id), 0),
+    ),
     marginPct: {
       ...metricPair(marginNow.pct, marginPrior.pct),
       jobCount: marginNow.jobCount,

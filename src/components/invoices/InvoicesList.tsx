@@ -305,6 +305,21 @@ export function InvoicesList() {
             <strong>{formatMoney(summary.paidCents)}</strong> ·{" "}
             <strong>{summary.draftCount}</strong> draft
             {summary.draftCount === 1 ? "" : "s"}
+            {" · "}
+            Retention still to bill{" "}
+            <strong>
+              {formatMoney(
+                invoiceState.invoices.reduce((sum, invoice) => {
+                  if (!invoice.jobId || invoice.isRetentionRelease) return sum;
+                  if (invoice.status === "draft" || invoice.status === "void") return sum;
+                  const held = invoice.lineItems.reduce((lineSum, line) => {
+                    if (!line.isRetention) return lineSum;
+                    return lineSum + Math.max(0, -Math.round(line.quantity * line.unitCents));
+                  }, 0);
+                  return sum + held;
+                }, 0),
+              )}
+            </strong>
           </p>
         </div>
         <div className="hero-actions">

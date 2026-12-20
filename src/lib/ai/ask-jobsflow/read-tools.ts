@@ -6,6 +6,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ASK_ROW_CAP } from "@/lib/ai/ask-jobsflow/types";
 import { todayIsoDate } from "@/lib/invoices";
+import { invoiceRevenueCents } from "@/lib/retention";
 
 /** Page size for aggregate tools that must scan beyond the old 500 hard stop. */
 const ASK_AGG_PAGE = 500;
@@ -179,6 +180,8 @@ export async function executeReadTool(
         return await toolPriceBookSearch(sb, orgId, args);
       case "revenue_by_period":
         return await toolRevenueByPeriod(sb, orgId, args, timeZone);
+      case "retention_still_to_bill":
+        return await toolRetentionStillToBill(sb, orgId);
       case "equipment_at_site":
         return await toolEquipmentAtSite(sb, orgId, args);
       case "proposals_pending":
@@ -954,6 +957,44 @@ async function toolPriceBookSearch(
   };
 }
 
+async function toolRetentionStillToBill(
+  sb: SupabaseClient,
+  orgId: string,
+): Promise<ReadToolResult> {
+  const { data, error } = await sb
+    .from("invoices")
+    .select("id, job_id, status, line_items, is_retention_release")
+    .eq("organization_id", orgId)
+    .not("job_id", "is", null)
+    .not("status", "in", '("draft","void")');
+  if (error) throw error;
+
+  let held = 0;
+  for (const inv of data ?? []) {
+    if (inv.is_retention_release) continue;
+    const lines = Array.isArray(inv.line_items) ? inv.line_items : [];
+    for (const line of lines as Array<Record<string, unknown>>) {
+      if (line.isRetention !== true) continue;
+      const q = typeof line.quantity === "number" ? line.quantity : 1;
+      const u = typeof line.unitCents === "number" ? line.unitCents : 0;
+      held += Math.max(0, -Math.round(q * u));
+    }
+  }
+  return {
+    ok: true,
+    summary: `Retention still to bill ${money(held)} (Held ${money(held)}; nothing released yet). This is not overdue and is not owed now.`,
+    data: {
+      heldCents: held,
+      stillToBillCents: held,
+      releaseBilledCents: 0,
+      retentionCollectedCents: 0,
+      held: money(held),
+      stillToBill: money(held),
+    },
+    href: "/insights",
+  };
+}
+
 async function toolRevenueByPeriod(
   sb: SupabaseClient,
   orgId: string,
@@ -1089,10 +1130,13 @@ async function toolRevenueByPeriod(
       const rows = data ?? [];
       unpaidInvoiceRows += rows.length;
       for (const inv of rows) {
-        const balance = invoiceBalanceFromRow(inv as Record<string, unknown>);
+        // Issued revenue is work at full value. Retention lines are not revenue.
+        const issued = invoiceRevenueCents({
+          lineItems: Array.isArray(inv.line_items) ? inv.line_items : [],
+        });
         addUnpaid(
           str(inv.issue_date).slice(0, 10),
-          balance,
+          issued,
           str(inv.id) || undefined,
         );
       }

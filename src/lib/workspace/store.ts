@@ -3,6 +3,7 @@
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import { DEFAULT_ASSESSMENTS, type Assessment } from "@/lib/assessments";
 import { invoicesWithAppliedCredits, type CreditMemo } from "@/lib/credit-memos";
+import { invoiceSaveErrorMessage } from "@/lib/retention";
 import {
   ASSESSMENTS_STORAGE_KEY,
   ASSESSMENTS_STORAGE_KEY_LEGACY,
@@ -2194,7 +2195,7 @@ async function saveInvoiceIfUnchanged(
     .eq("version", expected)
     .select("*")
     .maybeSingle();
-  if (error) throw error;
+  if (error) throw new Error(invoiceSaveErrorMessage(error.message));
 
   if (data) {
     await updateInvoiceStaff(client(), invoice, orgId);
@@ -2209,6 +2210,16 @@ async function saveInvoiceIfUnchanged(
     const map = steps ?? new Map<number, number>();
     map.set(expected, saved.version ?? expected + 1);
     ownInvoiceVersionSteps.set(invoice.id, map);
+    // Retention lines are rewritten on the server from the snapshot rate.
+    if (saved.jobId && !saved.id.startsWith("qb-inv-")) {
+      const recalced = await recalcInvoiceRetentionOnServer(invoice.id);
+      if (recalced?.version && saved.version) {
+        map.set(saved.version, recalced.version);
+        saved = recalced;
+      } else if (recalced) {
+        saved = recalced;
+      }
+    }
     // The edit changed something QuickBooks has: send it there now, inside
     // this save chain, so the next save starts from the version the push
     // left (the push only writes its own qbo_* columns).
@@ -2266,6 +2277,25 @@ type PushResponse = {
   message: string;
   invoice: Invoice | null;
 };
+
+async function recalcInvoiceRetentionOnServer(invoiceId: string): Promise<Invoice | null> {
+  try {
+    const response = await fetch(
+      `/api/invoices/${encodeURIComponent(invoiceId)}/retention`,
+      { method: "POST" },
+    );
+    const body = (await response.json()) as { ok?: boolean; invoice?: Invoice | null; message?: string };
+    if (!response.ok || !body.invoice) {
+      if (body.message) {
+        setState({ saveNotice: body.message });
+      }
+      return null;
+    }
+    return body.invoice;
+  } catch {
+    return null;
+  }
+}
 
 async function pushInvoiceOnServer(invoiceId: string, retry: boolean): Promise<PushResponse | null> {
   try {
