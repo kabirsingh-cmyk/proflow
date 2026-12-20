@@ -43,7 +43,11 @@ import {
   upsertInvoice,
   type InvoiceSendChannel,
 } from "@/lib/invoices";
-import { invoiceRetentionHeldCents, retentionDueNowNote } from "@/lib/retention";
+import {
+  invoiceRetentionHeldCents,
+  NOTHING_LEFT_TO_RELEASE_MESSAGE,
+  retentionDueNowNote,
+} from "@/lib/retention";
 import {
   getNotifySentLog,
   getServerNotifySentLog,
@@ -175,6 +179,12 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
 
   const currentInvoice = invoice;
   const status = effectiveStatus(currentInvoice);
+  const releaseDraftEmpty =
+    Boolean(currentInvoice.isRetentionRelease) &&
+    currentInvoice.status === "draft" &&
+    currentInvoice.lineItems.every(
+      (line) => !line.isRetentionRelease || Math.round(line.quantity * line.unitCents) <= 0,
+    );
   const subtotal = invoiceSubtotalCents(currentInvoice);
   const tax = invoiceTaxCents(currentInvoice);
   const total = invoiceTotalCents(currentInvoice);
@@ -365,6 +375,7 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                 className={`btn ${preferred === "email" ? "btn-primary" : "btn-ghost"}`}
                 disabled={
                   isPending ||
+                  releaseDraftEmpty ||
                   !customer?.email?.trim() ||
                   currentInvoice.lineItems.every((l) => !l.description.trim())
                 }
@@ -390,7 +401,7 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
               <button
                 type="button"
                 className={`btn ${preferred === "sms" ? "btn-primary" : "btn-ghost"}`}
-                disabled={isPending || !customer?.phone?.trim()}
+                disabled={isPending || releaseDraftEmpty || !customer?.phone?.trim()}
                 title={
                   notifyStatus.twilio.configured
                     ? "Send invoice by text via Twilio"
@@ -551,6 +562,9 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
               <p className="field-hint">
                 {retentionDueNowNote(invoiceRetentionHeldCents(invoice), formatMoney)}
               </p>
+            ) : null}
+            {releaseDraftEmpty ? (
+              <p className="field-hint">{NOTHING_LEFT_TO_RELEASE_MESSAGE}</p>
             ) : null}
             {hasPayments ? (
               <>

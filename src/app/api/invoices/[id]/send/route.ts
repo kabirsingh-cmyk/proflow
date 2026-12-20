@@ -39,6 +39,7 @@ import {
 } from "@/lib/workspace/mappers";
 import { loadOneStaff, patchInvoiceStaff } from "@/lib/workspace/staff-rows";
 import { invoiceWithCredits } from "@/lib/credit-memo-server";
+import { invoiceSaveErrorMessage } from "@/lib/retention";
 
 /** A claim older than this is treated as a crashed send and can be retaken. */
 const CLAIM_TTL_MS = 2 * 60 * 1000;
@@ -162,11 +163,30 @@ export async function POST(
       message: error instanceof Error ? error.message : "Could not load invoice notes",
     });
   }
-  const invoice = await invoiceWithCredits(
+  let invoice = await invoiceWithCredits(
     sb,
     orgId,
     invoiceFromRow(mergeInvoiceStaff(invoiceRow as Row, invoiceStaff)),
   );
+
+  // A draft release is recalculated and refused before the customer is emailed.
+  if (invoice.isRetentionRelease && invoice.status === "draft") {
+    const prepared = await sb.rpc("prepare_release_send", { p_invoice_id: id });
+    if (prepared.error) {
+      return reply(400, {
+        ok: false,
+        reason: "release_refused",
+        message: invoiceSaveErrorMessage(prepared.error.message),
+      });
+    }
+    if (prepared.data && typeof prepared.data === "object") {
+      invoice = await invoiceWithCredits(
+        sb,
+        orgId,
+        invoiceFromRow(mergeInvoiceStaff(prepared.data as Row, invoiceStaff)),
+      );
+    }
+  }
   const settings = settingsFromJson((orgRes.data as Row | null)?.settings);
   const shop =
     settings.businessName?.trim() ||
@@ -445,20 +465,39 @@ export async function POST(
     }
     const current = invoiceFromRow(mergeInvoiceStaff(fresh as Row, freshStaff));
     const next = invoiceAsSent(current, channel, { live, to });
-    const { data: saved } = await sb
-      .from("invoices")
-      .update({
-        status: next.status,
-        sent_at: next.sentAt,
-        sent_via: next.sentVia,
-        paid_at: next.paidAt,
-        send_started_at: null,
-      })
-      .eq("id", id)
-      .eq("organization_id", orgId)
-      .eq("version", current.version ?? 1)
-      .select("*")
-      .maybeSingle();
+    let saved: Row | null = null;
+    if (current.jobId) {
+      const marked = await sb.rpc("mark_invoice_sent_with_retention", {
+        p_id: id,
+        p_expected_version: current.version ?? 1,
+        p_sent_at: next.sentAt,
+        p_sent_via: next.sentVia,
+      });
+      if (marked.error) {
+        return reply(409, {
+          ok: false,
+          reason: "release_refused",
+          message: invoiceSaveErrorMessage(marked.error.message),
+        });
+      }
+      if (marked.data && typeof marked.data === "object") saved = marked.data as Row;
+    } else {
+      const updated = await sb
+        .from("invoices")
+        .update({
+          status: next.status,
+          sent_at: next.sentAt,
+          sent_via: next.sentVia,
+          paid_at: next.paidAt,
+          send_started_at: null,
+        })
+        .eq("id", id)
+        .eq("organization_id", orgId)
+        .eq("version", current.version ?? 1)
+        .select("*")
+        .maybeSingle();
+      if (updated.data) saved = updated.data as Row;
+    }
     if (saved) {
       try {
         await patchInvoiceStaff(sb, id, orgId, { activity: next.activity });

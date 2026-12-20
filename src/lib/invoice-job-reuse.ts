@@ -6,6 +6,7 @@ export function liveInvoiceForJob<
     jobId: string | null;
     status: string;
     changeOrderId?: string | null;
+    isRetentionRelease?: boolean;
   },
 >(
   invoices: T[],
@@ -13,12 +14,17 @@ export function liveInvoiceForJob<
 ): T | null {
   if (job.invoiceId) {
     const linked = invoices.find((item) => item.id === job.invoiceId);
-    if (linked && linked.status !== "void" && !linked.changeOrderId) return linked;
+    if (linked && linked.status !== "void" && !linked.changeOrderId && !linked.isRetentionRelease) {
+      return linked;
+    }
   }
   return (
     invoices.find(
       (item) =>
-        item.jobId === job.id && item.status !== "void" && !item.changeOrderId,
+        item.jobId === job.id &&
+        item.status !== "void" &&
+        !item.changeOrderId &&
+        !item.isRetentionRelease,
     ) ?? null
   );
 }

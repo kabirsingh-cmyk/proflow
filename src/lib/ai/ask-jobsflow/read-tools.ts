@@ -989,16 +989,30 @@ async function toolRetentionStillToBill(
   if (error) throw error;
   const summary = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
   const held = typeof summary.held_cents === "number" ? summary.held_cents : Number(summary.held_cents) || 0;
+  const billed =
+    typeof summary.release_billed_cents === "number"
+      ? summary.release_billed_cents
+      : Number(summary.release_billed_cents) || 0;
+  const still =
+    typeof summary.still_to_bill_cents === "number"
+      ? summary.still_to_bill_cents
+      : Number(summary.still_to_bill_cents) || 0;
+  const collected =
+    typeof summary.retention_collected_cents === "number"
+      ? summary.retention_collected_cents
+      : Number(summary.retention_collected_cents) || 0;
   return {
     ok: true,
-    summary: `Retention still to bill ${money(held)} (Held ${money(held)}; nothing released yet). This is not overdue and is not owed now.`,
+    summary: `Retention still to bill ${money(still)} (Held ${money(held)}; release billed ${money(billed)}). This is not overdue and is not owed now.`,
     data: {
       heldCents: held,
-      stillToBillCents: held,
-      releaseBilledCents: 0,
-      retentionCollectedCents: 0,
+      stillToBillCents: still,
+      releaseBilledCents: billed,
+      retentionCollectedCents: collected,
       held: money(held),
-      stillToBill: money(held),
+      stillToBill: money(still),
+      releaseBilled: money(billed),
+      retentionCollected: money(collected),
     },
     href: "/insights",
   };

@@ -17,7 +17,7 @@ import {
   type Invoice,
   type InvoiceStatus,
 } from "@/lib/invoices";
-import { jobHeldCents, stillToBillCents } from "@/lib/retention";
+import { orgStillToBillCents } from "@/lib/retention";
 import {
   getScheduleSnapshot,
   type Job,
@@ -131,7 +131,7 @@ export type InsightsSnapshot = {
   /** Point-in-time open AR (sent + overdue) — not period-scoped. */
   outstandingArCents: number;
   outstandingArCount: number;
-  /** Pre-tax retention still to bill. In this slice nothing is released, so this equals Held. */
+  /** Pre-tax retention still to bill: Held minus release billed, never below zero. */
   retentionStillToBillCents: number;
   /** Blended margin % across completed jobs in period with billable > 0. */
   marginPct: InsightsMetricNumber & {
@@ -800,8 +800,9 @@ export function computeInsightsSnapshot(
     invoicedCents: metricPair(invoicedNow, invoicedPrior),
     outstandingArCents: ar.cents,
     outstandingArCount: ar.count,
-    retentionStillToBillCents: stillToBillCents(
-      jobs.reduce((sum, job) => sum + jobHeldCents(invoices, job.id), 0),
+    retentionStillToBillCents: orgStillToBillCents(
+      invoices,
+      jobs.map((job) => job.id),
     ),
     marginPct: {
       ...metricPair(marginNow.pct, marginPrior.pct),

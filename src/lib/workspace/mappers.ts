@@ -896,6 +896,16 @@ export function invoiceFromRow(row: Row): Invoice {
     retentionBps: typeof row.retention_bps === "number" ? row.retention_bps : 0,
     retentionSnapshotted: row.retention_snapshotted === true,
     isRetentionRelease: row.is_retention_release === true,
+    retentionReleaseBasis:
+      row.retention_release_basis === "percent" || row.retention_release_basis === "fixed"
+        ? row.retention_release_basis
+        : null,
+    retentionReleaseBps:
+      typeof row.retention_release_bps === "number" ? row.retention_release_bps : null,
+    retentionReleaseCents:
+      typeof row.retention_release_cents === "number" ? row.retention_release_cents : null,
+    retentionReleaseNumber:
+      typeof row.retention_release_number === "number" ? row.retention_release_number : null,
   };
 }
 

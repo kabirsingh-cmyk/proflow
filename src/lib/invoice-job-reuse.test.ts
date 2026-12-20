@@ -51,6 +51,22 @@ describe("invoice reuse for a job", () => {
     assert.equal(found?.id, "inv-sent");
   });
 
+  it("ignores a retention release so the job invoice stays the live one", () => {
+    const found = liveInvoiceForJob(
+      [
+        {
+          id: "inv-rel",
+          jobId: "job-13",
+          status: "draft",
+          isRetentionRelease: true,
+        },
+        sent,
+      ],
+      { id: "job-13", invoiceId: "inv-sent" },
+    );
+    assert.equal(found?.id, "inv-sent");
+  });
+
   it("ignores a void invoice so the job can be billed again", () => {
     const found = liveInvoiceForJob([voided], {
       id: "job-13",
