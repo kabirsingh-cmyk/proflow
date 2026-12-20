@@ -995,7 +995,7 @@ export function JobDetail({ jobId }: Props) {
   const isScheduled =
     job.status === "scheduled" || job.status === "en_route";
   const chargeTotal = chargesTotalCents(job);
-  const scheduleHref = `/?view=day&date=${encodeURIComponent(job.date)}`;
+  const scheduleHref = `/jobs?view=day&date=${encodeURIComponent(job.date)}`;
   const linkedInvoice = liveInvoiceForJob(invoices.invoices, job);
   const canInvoice =
     canInvoiceMoney && job.kind === "job" && Boolean(job.customerId);

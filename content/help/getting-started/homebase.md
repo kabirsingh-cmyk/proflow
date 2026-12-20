@@ -25,7 +25,7 @@ Field techs don't see this panel.
 
 ## Today's stops
 
-Home lists the first stops on today's board, in route order. Tap a stop, or **Jobs**, to open the day view on **Jobs**.
+Home lists the first stops on today's board, in route order. Tap a stop to open the visit. Tap **Jobs** to open the day view on **Jobs**.
 
 ## Exceptions
 
@@ -34,4 +34,4 @@ If your role can open Insights, Home shows how many exceptions are waiting. Tap 
 ## Next steps
 
 * [Getting around Jobsflow](/help/getting-started/navigation)
-* [Daily crew schedules](/help/routes/daily-crew-schedules)
+* [Daily crew schedules](/help/routes/daily-crew-schedules#jobs-day-week-month-dispatch)

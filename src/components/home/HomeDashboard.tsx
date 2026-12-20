@@ -191,7 +191,7 @@ export function HomeDashboard() {
                 job.kind === "assessment" ? "Assessment" : job.title;
               return (
                 <li key={job.id}>
-                  <Link href="/jobs?view=day" className="home-stop-link">
+                  <Link href={`/schedule/${job.id}`} className="home-stop-link">
                     <span className="inventory-mono">
                       {job.startTime ? formatTime(job.startTime) : "Anytime"}
                     </span>
