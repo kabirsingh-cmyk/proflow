@@ -82,12 +82,9 @@ export function TimePage() {
       </div>
 
       {tab === "receipts" ? (
-        <ExpensesPage embedded />
+        <ExpensesPage />
       ) : (
-        <TimesheetsPage
-          embedded
-          section={tab === "period" ? "period" : "entries"}
-        />
+        <TimesheetsPage section={tab === "period" ? "period" : "entries"} />
       )}
     </div>
   );

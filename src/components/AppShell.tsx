@@ -84,11 +84,9 @@ function pageHasCreateButton(pathname: string): boolean {
     pathname === "/schedule/new" ||
     pathname === "/jobs" ||
     pathname === "/customers" ||
-    pathname === "/quotes" ||
     pathname === "/invoices" ||
-    pathname === "/assessments" ||
     pathname === "/sales" ||
-    pathname === "/items" || pathname === "/inventory"
+    pathname === "/items"
   );
 }
 
@@ -471,13 +469,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                       ? "Ready to Invoice"
                       : pathname.startsWith("/invoices")
                         ? "Invoices"
-                        : pathname.startsWith("/items")
+                          : pathname.startsWith("/items")
                           ? "Items"
-                          : pathname.startsWith("/inventory")
-                          ? "Inventory"
-                          : pathname.startsWith("/time") ||
-                              pathname.startsWith("/expenses") ||
-                              pathname.startsWith("/timesheets")
+                          : pathname.startsWith("/time")
                             ? "Time & expenses"
                             : pathname.startsWith("/checklists")
                                 ? "Checklists"

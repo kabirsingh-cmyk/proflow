@@ -88,7 +88,7 @@ Either way, the number on an overdue, unpaid or couldn't-be-delivered row — an
 
 > [!NOTE]
 >
-> Switch back to **This month** (or pick **All time**) to see everything that's unpaid. Home's **Overdue payments** item always counts every overdue invoice, whatever period you last picked on Money.
+> Switch back to **This month** (or pick **All time**) to see everything that's unpaid.
 
 ## The Money card
 

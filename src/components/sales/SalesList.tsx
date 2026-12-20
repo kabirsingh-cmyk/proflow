@@ -28,7 +28,11 @@ import {
   type QuoteSortKey,
   type QuoteStatusFilter,
 } from "@/lib/quotes";
-import type { SalesType } from "@/lib/sales-page";
+import {
+  sortAssessmentGroupRows,
+  type AssessmentGroupId,
+  type SalesType,
+} from "@/lib/sales-page";
 
 const SORT_OPTIONS: { value: QuoteSortKey; label: string }[] = [
   { value: "newest", label: "Newest" },
@@ -72,6 +76,8 @@ type SalesRow = {
   amountCents: number | null;
   createdAt: string;
   number: number | null;
+  visitDate: string | null;
+  visitStartTime: string | null;
 };
 
 function assessmentMatches(
@@ -254,6 +260,8 @@ export function SalesList({
           amountCents: quoteTotalCents(quote),
           createdAt: quote.createdAt,
           number: quote.number,
+          visitDate: null,
+          visitStartTime: null,
         });
       }
     }
@@ -291,6 +299,8 @@ export function SalesList({
           amountCents: linked ? quoteTotalCents(linked) : null,
           createdAt: assessment.createdAt,
           number: null,
+          visitDate: assessment.visitDate,
+          visitStartTime: assessment.visitStartTime,
         });
       }
     }
@@ -318,17 +328,17 @@ export function SalesList({
         .filter((row) => row.kind === "assessment")
         .map((row) => [row.id, row]),
     );
-    const pick = (items: Assessment[]) =>
-      sortRows(
-        items
-          .map((item) => byId.get(item.id))
-          .filter((row): row is SalesRow => row != null),
-        sort,
-      );
+    const pick = (items: Assessment[], group: AssessmentGroupId) => {
+      const groupRows = items
+        .map((item) => byId.get(item.id))
+        .filter((row): row is SalesRow => row != null);
+      if (sort === "newest") return sortAssessmentGroupRows(groupRows, group);
+      return sortRows(groupRows, sort);
+    };
     return {
-      waiting: pick(grouped.waiting),
-      scheduled: pick(grouped.scheduled),
-      draft: pick(grouped.draft),
+      waiting: pick(grouped.waiting, "waiting"),
+      scheduled: pick(grouped.scheduled, "scheduled"),
+      draft: pick(grouped.draft, "draft"),
     };
   }, [assessmentFilter, grouped, query, rows, sort, type]);
 

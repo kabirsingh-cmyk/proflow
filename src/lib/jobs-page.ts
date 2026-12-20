@@ -123,6 +123,12 @@ export function parseJobsView(
   return allowed[0] ?? "day";
 }
 
+export function canSeeJobListPrice(
+  role: MembershipRole | null | undefined,
+): boolean {
+  return can(role, "action.invoiceMoney");
+}
+
 export function capabilityForJobsView(
   view: JobsView,
 ): "nav.jobs" | "nav.schedule" | "nav.dispatch" {

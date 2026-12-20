@@ -44,7 +44,6 @@ import { SkuScanField } from "@/components/inventory/SkuScanField";
 import { PartsShopQueue } from "@/components/parts/PartsShopQueue";
 import {
   inventoryTabsForRole,
-  type InventoryStockTab,
   type InventoryTab,
 } from "@/lib/nav-moves";
 import {
@@ -60,15 +59,11 @@ import {
 } from "@/lib/price-book";
 import { canSeeLinkedPriceBookPrice, pricesDiffer } from "@/lib/items-page";
 
-type TabId = InventoryStockTab;
-
 export function InventoryPage({
-  embedded = false,
   section,
 }: {
-  embedded?: boolean;
-  section?: InventoryTab;
-} = {}) {
+  section: InventoryTab;
+}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const workspace = useSyncExternalStore(
@@ -91,18 +86,10 @@ export function InventoryPage({
     () => true,
     () => false,
   );
-  const [stockTab, setStockTab] = useState<TabId>("catalog");
   const allowedTabs = inventoryTabsForRole(workspace.membershipRole);
-  const wantsParts = (section ?? (searchParams.get("tab") === "parts" ? "parts" : stockTab)) === "parts";
-  const tab: InventoryTab = section
-    ? allowedTabs.includes(section)
-      ? section
-      : (allowedTabs[0] ?? "catalog")
-    : wantsParts && allowedTabs.includes("parts")
-      ? "parts"
-      : allowedTabs.includes(stockTab)
-        ? stockTab
-        : (allowedTabs[0] ?? "catalog");
+  const tab: InventoryTab = allowedTabs.includes(section)
+    ? section
+    : (allowedTabs[0] ?? "catalog");
   const [query, setQuery] = useState("");
   const [locationFilter, setLocationFilter] = useState<string>("all");
   const [toast, setToast] = useState<string | null>(null);
@@ -119,31 +106,20 @@ export function InventoryPage({
 
   useEffect(() => {
     void ensureInventoryHydrated();
-    if (!canSeeLinkedPriceBookPrice(workspace.membershipRole)) return;
-    void import("@/lib/price-book").then((mod) => mod.ensurePriceBookHydrated());
-  }, [workspace.membershipRole]);
-
-  useEffect(() => {
-    if (embedded || allowedTabs.length === 0) return;
-    if (wantsParts && !allowedTabs.includes("parts") && allowedTabs.includes("catalog")) {
-      const params = new URLSearchParams(searchParams.toString());
-      params.delete("tab");
-      const qs = params.toString();
-      router.replace(qs ? `/items?${qs}` : "/items?tab=stock");
+    if (
+      !workspace.ready ||
+      !workspace.membershipRole ||
+      !canSeeLinkedPriceBookPrice(workspace.membershipRole)
+    ) {
       return;
     }
-    if (!wantsParts && !allowedTabs.includes("catalog") && allowedTabs.includes("parts")) {
-      const params = new URLSearchParams(searchParams.toString());
-      params.set("tab", "parts");
-      router.replace(`/items?${params.toString()}`);
-    }
-  }, [embedded, workspace.membershipRole, wantsParts, router, searchParams]);
+    void import("@/lib/price-book").then((mod) => mod.ensurePriceBookHydrated());
+  }, [workspace.ready, workspace.membershipRole]);
 
   function selectTab(next: InventoryTab) {
     const params = new URLSearchParams(searchParams.toString());
     const tabName = next === "catalog" ? "stock" : next;
     params.set("tab", tabName);
-    if (!embedded) setStockTab(next === "parts" ? stockTab : next);
     router.replace(`/items?${params.toString()}`);
   }
 
@@ -212,10 +188,9 @@ export function InventoryPage({
   }
 
   return (
-    <div className={`${embedded ? "inventory-page ledger-list" : "profile-page settings-page inventory-page ledger-list"}${hydrated ? " is-ready" : ""}`}>
+    <div className={`inventory-page ledger-list${hydrated ? " is-ready" : ""}`}>
       <section className="hero-band">
         <div>
-          {embedded ? null : <h1 className="page-title">Inventory</h1>}
           <p className="page-summary">
             <strong>{state.items.filter((i) => i.active).length}</strong> SKUs ·{" "}
             <strong>{openPos.length}</strong> open POs ·{" "}
@@ -319,38 +294,6 @@ export function InventoryPage({
           </div>
         </section>
       ) : null}
-
-      {embedded ? null : (
-      <div className="settings-tabs inventory-tabs" role="tablist">
-        {(
-          [
-            ["catalog", "Catalog"],
-            ["orders", `Orders${openPos.length ? ` (${openPos.length})` : ""}`],
-            ["locations", "Locations"],
-            [
-              "counts",
-              `Counts${draftCounts.length ? ` (${draftCounts.length})` : ""}`,
-            ],
-            ["transfers", `Transfers${openTransfers.length ? ` (${openTransfers.length})` : ""}`],
-            ["ledger", "Ledger"],
-            ["parts", "Parts"],
-          ] as const
-        )
-          .filter(([id]) => allowedTabs.includes(id))
-          .map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            className={`settings-tab${tab === id ? " is-active" : ""}`}
-            onClick={() => selectTab(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      )}
 
       {tab === "parts" ? <PartsShopQueue embedded /> : null}
 
@@ -460,12 +403,11 @@ export function InventoryPage({
                                 row.priceCents,
                               );
                               return (
-                                <span
-                                  className="field-hint"
-                                  title="Quotes and invoices use the price-book price."
-                                >
+                                <span className="field-hint">
                                   {` · Price book ${formatPriceBookMoney(linked.unitCents)}`}
-                                  {differ ? " · Prices differ" : ""}
+                                  {differ
+                                    ? " · Prices differ. Quotes and invoices use the price-book price."
+                                    : ""}
                                 </span>
                               );
                             })()
