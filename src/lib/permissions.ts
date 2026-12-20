@@ -188,6 +188,7 @@ export function capabilityForPath(pathname: string): Capability | null {
   if (pathname.startsWith("/inventory")) return "nav.inventory";
   if (pathname.startsWith("/expenses")) return "nav.expenses";
   if (pathname === "/time" || pathname.startsWith("/time/")) return null;
+  if (pathname === "/items" || pathname.startsWith("/items/")) return null;
   if (pathname.startsWith("/parts-requests")) return "nav.parts";
   if (pathname.startsWith("/checklists")) return "nav.checklists";
   if (pathname.startsWith("/price-book")) return "nav.priceBook";

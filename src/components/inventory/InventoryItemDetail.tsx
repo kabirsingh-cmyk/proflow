@@ -28,6 +28,14 @@ import {
   sellFromPartsMarkup,
   subscribeSettings,
 } from "@/lib/settings";
+import {
+  ensurePriceBookHydrated,
+  formatPriceBookMoney,
+  getPriceBookSnapshot,
+  getServerPriceBookSnapshot,
+  subscribePriceBook,
+} from "@/lib/price-book";
+import { canSeeLinkedPriceBookPrice, pricesDiffer } from "@/lib/items-page";
 import { CatalogLoadStatus } from "@/components/workspace/CatalogLoadStatus";
 import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -73,6 +81,11 @@ export function InventoryItemDetail({ itemId }: Props) {
     getSettingsSnapshot,
     getServerSettingsSnapshot,
   );
+  const priceBook = useSyncExternalStore(
+    subscribePriceBook,
+    getPriceBookSnapshot,
+    getServerPriceBookSnapshot,
+  );
   const [sheet, setSheet] = useState<"receive" | "adjust" | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [editingCosts, setEditingCosts] = useState(false);
@@ -81,7 +94,9 @@ export function InventoryItemDetail({ itemId }: Props) {
 
   useEffect(() => {
     void ensureInventoryHydrated();
-  }, [workspace.ready, workspace.orgId]);
+    if (!canSeeLinkedPriceBookPrice(workspace.membershipRole)) return;
+    void ensurePriceBookHydrated();
+  }, [workspace.ready, workspace.orgId, workspace.membershipRole]);
 
   const needsOrgCatalog = Boolean(workspace.orgId) && isSupabaseConfigured();
   const catalogReady =
@@ -199,8 +214,8 @@ export function InventoryItemDetail({ itemId }: Props) {
     return (
       <div className="profile-page">
         <p className="empty-hint">Part not found.</p>
-        <Link href="/inventory" className="btn btn-ghost">
-          ← Inventory
+        <Link href="/items?tab=stock" className="btn btn-ghost">
+          ← Stock
         </Link>
       </div>
     );
@@ -220,7 +235,7 @@ export function InventoryItemDetail({ itemId }: Props) {
       <section className="hero-band">
         <div>
           <p className="section-kicker">
-            <Link href="/inventory">Inventory</Link> · {item.category || "Part"}
+            <Link href="/items?tab=stock">Stock</Link> · {item.category || "Part"}
           </p>
           <h1 className="page-title">{item.name}</h1>
           <p className="page-summary">
@@ -270,6 +285,24 @@ export function InventoryItemDetail({ itemId }: Props) {
         <div className="panel settings-panel">
           <p className="field-label">Sell</p>
           <p className="summary-value">{formatMoney(item.priceCents)}</p>
+          {canSeeLinkedPriceBookPrice(workspace.membershipRole)
+            ? (() => {
+                const linked = priceBook.items.find(
+                  (book) => book.inventoryItemId === item.id && !book.archived,
+                );
+                if (!linked) return null;
+                const differ = pricesDiffer(linked.unitCents, item.priceCents);
+                return (
+                  <p
+                    className="field-hint"
+                    title="Quotes and invoices use the price-book price."
+                  >
+                    Price book {formatPriceBookMoney(linked.unitCents)}
+                    {differ ? " · Prices differ" : ""}
+                  </p>
+                );
+              })()
+            : null}
         </div>
         <div className="panel settings-panel">
           <p className="field-label">Last cost</p>

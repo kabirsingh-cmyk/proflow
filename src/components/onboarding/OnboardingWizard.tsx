@@ -491,7 +491,7 @@ export function OnboardingWizard() {
                 disabled={isPending}
                 onClick={() => {
                   markOnboardingComplete();
-                  router.push("/price-book");
+                  router.push("/items");
                 }}
               >
                 Build my price book

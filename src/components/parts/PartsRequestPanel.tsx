@@ -339,7 +339,7 @@ export function PartsRequestPanel({
             </p>
           ) : null}
         </div>
-        <Link href="/inventory?tab=parts" className="text-link">
+        <Link href="/items?tab=parts" className="text-link">
           Shop queue
         </Link>
       </header>
@@ -681,7 +681,7 @@ export function PartsRequestPanel({
                   {!gate.checks.partsReady ? (
                     <>
                       {" · "}
-                      <Link href="/inventory?tab=parts" className="text-link">
+                      <Link href="/items?tab=parts" className="text-link">
                         Shop queue
                       </Link>
                     </>

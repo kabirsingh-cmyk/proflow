@@ -47,17 +47,39 @@ import {
   type InventoryStockTab,
   type InventoryTab,
 } from "@/lib/nav-moves";
-import { getWorkspaceState, subscribeWorkspace } from "@/lib/workspace/store";
+import {
+  getServerWorkspaceState,
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
+import {
+  getPriceBookSnapshot,
+  getServerPriceBookSnapshot,
+  subscribePriceBook,
+  formatPriceBookMoney,
+} from "@/lib/price-book";
+import { canSeeLinkedPriceBookPrice, pricesDiffer } from "@/lib/items-page";
 
 type TabId = InventoryStockTab;
 
-export function InventoryPage() {
+export function InventoryPage({
+  embedded = false,
+  section,
+}: {
+  embedded?: boolean;
+  section?: InventoryTab;
+} = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const workspace = useSyncExternalStore(
     subscribeWorkspace,
     getWorkspaceState,
-    getWorkspaceState,
+    getServerWorkspaceState,
+  );
+  const priceBook = useSyncExternalStore(
+    subscribePriceBook,
+    getPriceBookSnapshot,
+    getServerPriceBookSnapshot,
   );
   const state = useSyncExternalStore(
     subscribeInventory,
@@ -71,9 +93,12 @@ export function InventoryPage() {
   );
   const [stockTab, setStockTab] = useState<TabId>("catalog");
   const allowedTabs = inventoryTabsForRole(workspace.membershipRole);
-  const wantsParts = searchParams.get("tab") === "parts";
-  const tab: InventoryTab =
-    wantsParts && allowedTabs.includes("parts")
+  const wantsParts = (section ?? (searchParams.get("tab") === "parts" ? "parts" : stockTab)) === "parts";
+  const tab: InventoryTab = section
+    ? allowedTabs.includes(section)
+      ? section
+      : (allowedTabs[0] ?? "catalog")
+    : wantsParts && allowedTabs.includes("parts")
       ? "parts"
       : allowedTabs.includes(stockTab)
         ? stockTab
@@ -94,37 +119,32 @@ export function InventoryPage() {
 
   useEffect(() => {
     void ensureInventoryHydrated();
-  }, []);
+    if (!canSeeLinkedPriceBookPrice(workspace.membershipRole)) return;
+    void import("@/lib/price-book").then((mod) => mod.ensurePriceBookHydrated());
+  }, [workspace.membershipRole]);
 
   useEffect(() => {
-    if (allowedTabs.length === 0) return;
+    if (embedded || allowedTabs.length === 0) return;
     if (wantsParts && !allowedTabs.includes("parts") && allowedTabs.includes("catalog")) {
       const params = new URLSearchParams(searchParams.toString());
       params.delete("tab");
       const qs = params.toString();
-      router.replace(qs ? `/inventory?${qs}` : "/inventory");
+      router.replace(qs ? `/items?${qs}` : "/items?tab=stock");
       return;
     }
     if (!wantsParts && !allowedTabs.includes("catalog") && allowedTabs.includes("parts")) {
       const params = new URLSearchParams(searchParams.toString());
       params.set("tab", "parts");
-      router.replace(`/inventory?${params.toString()}`);
+      router.replace(`/items?${params.toString()}`);
     }
-  }, [workspace.membershipRole, wantsParts, router, searchParams]);
+  }, [embedded, workspace.membershipRole, wantsParts, router, searchParams]);
 
   function selectTab(next: InventoryTab) {
     const params = new URLSearchParams(searchParams.toString());
-    if (next === "parts") {
-      params.set("tab", "parts");
-      router.replace(`/inventory?${params.toString()}`);
-      return;
-    }
-    setStockTab(next);
-    if (params.get("tab") === "parts") {
-      params.delete("tab");
-      const qs = params.toString();
-      router.replace(qs ? `/inventory?${qs}` : "/inventory");
-    }
+    const tabName = next === "catalog" ? "stock" : next;
+    params.set("tab", tabName);
+    if (!embedded) setStockTab(next === "parts" ? stockTab : next);
+    router.replace(`/items?${params.toString()}`);
   }
 
   const syncError = hydrated ? getInventorySyncError() : null;
@@ -192,10 +212,10 @@ export function InventoryPage() {
   }
 
   return (
-    <div className={`profile-page settings-page inventory-page ledger-list${hydrated ? " is-ready" : ""}`}>
+    <div className={`${embedded ? "inventory-page ledger-list" : "profile-page settings-page inventory-page ledger-list"}${hydrated ? " is-ready" : ""}`}>
       <section className="hero-band">
         <div>
-          <h1 className="page-title">Inventory</h1>
+          {embedded ? null : <h1 className="page-title">Inventory</h1>}
           <p className="page-summary">
             <strong>{state.items.filter((i) => i.active).length}</strong> SKUs ·{" "}
             <strong>{openPos.length}</strong> open POs ·{" "}
@@ -300,6 +320,7 @@ export function InventoryPage() {
         </section>
       ) : null}
 
+      {embedded ? null : (
       <div className="settings-tabs inventory-tabs" role="tablist">
         {(
           [
@@ -329,6 +350,7 @@ export function InventoryPage() {
           </button>
         ))}
       </div>
+      )}
 
       {tab === "parts" ? <PartsShopQueue embedded /> : null}
 
@@ -423,7 +445,32 @@ export function InventoryPage() {
                         <strong>{onHand}</strong> ea
                       </td>
                       <td className="num">{row.reorderAt || "—"}</td>
-                      <td className="num">{formatMoney(row.priceCents)}</td>
+                      <td className="num">
+                        {formatMoney(row.priceCents)}
+                        {canSeeLinkedPriceBookPrice(workspace.membershipRole)
+                          ? (() => {
+                              const linked = priceBook.items.find(
+                                (book) =>
+                                  book.inventoryItemId === row.id &&
+                                  !book.archived,
+                              );
+                              if (!linked) return null;
+                              const differ = pricesDiffer(
+                                linked.unitCents,
+                                row.priceCents,
+                              );
+                              return (
+                                <span
+                                  className="field-hint"
+                                  title="Quotes and invoices use the price-book price."
+                                >
+                                  {` · Price book ${formatPriceBookMoney(linked.unitCents)}`}
+                                  {differ ? " · Prices differ" : ""}
+                                </span>
+                              );
+                            })()
+                          : null}
+                      </td>
                       <td className="num">
                         <span className="inventory-mono">
                           {formatMoney(lastCost)}
