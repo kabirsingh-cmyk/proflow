@@ -18,9 +18,8 @@ The left rail keeps day-to-day work objects **always on**, and parks the rest un
 
 **Always on** (office roles; field roles see a thinner set):
 
-* **Home** — today’s day board, week and month views, and dispatch ([learn more](/help/scheduling/weekly-schedule))
-* **Dispatch** — assign work on the day board (office)
-* **Jobs** — the global visit list across days and crews
+* **Home** — today’s pulse, invoices ready to send, today’s stops, and the exception count ([learn more](/help/getting-started/homebase))
+* **Jobs** — the visit list, day, week, month, and dispatch board ([learn more](/help/routes/daily-crew-schedules))
 * **Customers** — your customer list ([learn more](/help/customers/adding-customers))
 * **Quotes** — assessments and quotes, as a list or a board ([learn more](/help/customers/managing-quotes))
 * **Invoices** — create, send, and track AR ([learn more](/help/billing/invoices))
@@ -36,6 +35,8 @@ Open **Quotes**, then use **List** or **Board** and the **All**, **Assessments**
 The old Timesheets and Expenses addresses open **Time & expenses**. Job margins moved to **Insights**, on the **Job margins** tab.
 
 The old Price book, Inventory, and Parts queue addresses open **Items**. Quotes and invoices use the price-book price. When a linked stock item has a different sell price, Items shows **Prices differ**.
+
+The old Schedule and Dispatch addresses open **Jobs**. A Home link that includes a board view also opens **Jobs**. Plain **Home** stays the today dashboard.
 
 **Customer portal** is a button on the Customers page header. The old `/support/portal` address still opens it.
 
@@ -223,6 +224,6 @@ Sheets that slide up from the bottom — the **⋯ More** sheet on a visit, the 
 
 ## Next steps
 
-* [Home](/help/getting-started/homebase) — today's day board
+* [Home](/help/getting-started/homebase) — today's dashboard
 * [Quick Actions](/help/getting-started/quick-actions) — the floating **+** button
 * [Settings](/help/getting-started/settings) — set up your business profile

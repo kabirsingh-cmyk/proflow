@@ -217,7 +217,7 @@ export function ActivityPage() {
             Run the job loop — create a job, mark en route, complete a visit,
             send a quote, or draft an invoice — and events land here.
           </p>
-          <Link href="/schedule" className="text-link">
+          <Link href="/jobs?view=day" className="text-link">
             Open Schedule →
           </Link>
         </div>

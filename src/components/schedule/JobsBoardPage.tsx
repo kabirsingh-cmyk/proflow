@@ -1,0 +1,79 @@
+"use client";
+
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useSyncExternalStore } from "react";
+import { JobsList } from "@/components/schedule/JobsList";
+import { SchedulePage } from "@/components/schedule/SchedulePage";
+import {
+  canSeeJobsNav,
+  jobsViewsForRole,
+  parseJobsView,
+  type JobsView,
+} from "@/lib/jobs-page";
+import {
+  getServerWorkspaceState,
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
+
+const VIEW_LABELS: Record<JobsView, string> = {
+  list: "List",
+  day: "Day",
+  week: "Week",
+  month: "Month",
+  dispatch: "Dispatch",
+};
+
+export function JobsBoardPage() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getServerWorkspaceState,
+  );
+  const role = workspace.membershipRole;
+  const allowed = jobsViewsForRole(role);
+  const view = parseJobsView(
+    searchParams.get("view"),
+    allowed,
+    searchParams.toString(),
+  );
+
+  useEffect(() => {
+    if (!canSeeJobsNav(role) || allowed.length === 0) return;
+    if (searchParams.get("view") === view) return;
+    if (view === "day" && !searchParams.get("view")) return;
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("view", view);
+    router.replace(`/jobs?${params.toString()}`, { scroll: false });
+  }, [allowed.length, role, router, searchParams, view]);
+
+  function selectView(next: JobsView) {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("view", next);
+    router.replace(`/jobs?${params.toString()}`, { scroll: false });
+  }
+
+  if (!canSeeJobsNav(role)) return null;
+
+  return (
+    <div className="jobs-board-page">
+      <div className="checklists-tabs jobs-view-tabs" role="tablist" aria-label="Jobs views">
+        {allowed.map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={view === id}
+            className={`settings-tab${view === id ? " is-active" : ""}`}
+            onClick={() => selectView(id)}
+          >
+            {VIEW_LABELS[id]}
+          </button>
+        ))}
+      </div>
+      {view === "list" ? <JobsList /> : <SchedulePage />}
+    </div>
+  );
+}

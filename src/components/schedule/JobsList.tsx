@@ -200,7 +200,7 @@ export function JobsList() {
     setCrewId("");
     setDateFrom("");
     setDateTo("");
-    router.replace(pathname);
+    router.replace(`${pathname}?view=list`);
   }
 
   return (
@@ -215,7 +215,7 @@ export function JobsList() {
           </p>
         </div>
         <div className="hero-actions">
-          <Link href="/schedule?view=day" className="btn btn-ghost">
+          <Link href="/jobs?view=day" className="btn btn-ghost">
             Day board
           </Link>
           {canCreateJobs ? (
@@ -435,7 +435,7 @@ function JobIndexRow({
       <td>
         <span className="ledger-actions">
           <Link
-            href={`/schedule?view=day&date=${encodeURIComponent(job.date)}`}
+            href={`/jobs?view=day&date=${encodeURIComponent(job.date)}`}
             className="text-link"
           >
             Day

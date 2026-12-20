@@ -635,7 +635,7 @@ async function toolJobsSearch(
     ok: true,
     summary: `${page.length} job(s)`,
     data: { jobs: page, returned: page.length, truncated: rows.length > limit },
-    href: "/schedule",
+    href: "/jobs?view=day",
   };
 }
 

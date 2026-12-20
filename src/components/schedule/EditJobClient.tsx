@@ -45,7 +45,7 @@ export function EditJobClient({ jobId }: { jobId: string }) {
           <div>
             <h1 className="page-title">Job not found</h1>
           </div>
-          <Link href="/schedule" className="btn btn-primary">
+          <Link href="/jobs?view=day" className="btn btn-primary">
             Back to schedule
           </Link>
         </section>

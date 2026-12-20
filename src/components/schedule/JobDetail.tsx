@@ -835,7 +835,7 @@ export function JobDetail({ jobId }: Props) {
     if (!window.confirm("Delete this job permanently from the org schedule?"))
       return;
     deleteJob(job.id);
-    router.push("/schedule");
+    router.push("/jobs?view=day");
   }
 
   function onDuplicate() {
@@ -962,7 +962,7 @@ export function JobDetail({ jobId }: Props) {
               deleted.
             </p>
           </div>
-          <Link href="/schedule" className="btn btn-primary">
+          <Link href="/jobs?view=day" className="btn btn-primary">
             Back to schedule
           </Link>
         </section>
@@ -995,7 +995,7 @@ export function JobDetail({ jobId }: Props) {
   const isScheduled =
     job.status === "scheduled" || job.status === "en_route";
   const chargeTotal = chargesTotalCents(job);
-  const scheduleHref = `/?view=day&date=${encodeURIComponent(job.date)}`;
+  const scheduleHref = `/jobs?view=day&date=${encodeURIComponent(job.date)}`;
   const linkedInvoice = liveInvoiceForJob(invoices.invoices, job);
   const canInvoice =
     canInvoiceMoney && job.kind === "job" && Boolean(job.customerId);

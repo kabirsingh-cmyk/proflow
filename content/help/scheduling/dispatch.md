@@ -16,7 +16,7 @@ Dispatch opens in a window over the page you're on. You can open it from three p
 
 * **The menu** — tap **Dispatch** in the navigation menu.
 * **Quick Actions** — tap the **+** button and choose **Dispatch**.
-* **Home** — open the **Dispatch board** view.
+* **Jobs** — open the **Dispatch** view.
 
 ![Dispatch in the Quick Actions menu](https://mintcdn.com/lawnstarter/lu5O9BfzLsizdwEn/images/proflow/dispatch/01-quick-create-open.png?fit=max&auto=format&n=lu5O9BfzLsizdwEn&q=85&s=f6552d41ab3f2d08d2c952e4056d22b1)
 

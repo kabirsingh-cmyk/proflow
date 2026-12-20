@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCan } from "@/components/auth/RoleGate";
 import {
@@ -123,7 +123,7 @@ export function SchedulePage() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const boardPath = pathname === "/" ? "/" : "/schedule";
+  const boardPath = "/jobs";
   const schedule = useSyncExternalStore(
     subscribeSchedule,
     getScheduleSnapshot,
@@ -180,6 +180,16 @@ export function SchedulePage() {
   const [intentDate, setIntentDate] = useState<string | undefined>(undefined);
   const [assignJobId, setAssignJobId] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
+
+  useEffect(() => {
+    setViewState(urlView);
+  }, [urlView]);
+
+  useEffect(() => {
+    if (urlDate && /^\d{4}-\d{2}-\d{2}$/.test(urlDate)) {
+      setFocusDateState(urlDate);
+    }
+  }, [urlDate]);
 
   function showEnRouteNotify(
     result: { ok: boolean; reason?: string } | null,
@@ -393,9 +403,10 @@ export function SchedulePage() {
       ) : null}
       <section className="hero-band schedule-page-header">
         <div className="schedule-page-heading">
-          <h1 className="page-title">Home</h1>
+          <h1 className="page-title">Jobs</h1>
           <p className="page-summary">{headline}</p>
         </div>
+        {pathname === "/jobs" ? null : (
         <div className="schedule-view-toggle" role="tablist" aria-label="View">
           {(["month", "week", "day", "dispatch"] as ScheduleView[]).map((id) => (
             <button
@@ -414,6 +425,7 @@ export function SchedulePage() {
             </button>
           ))}
         </div>
+        )}
         <div className="hero-actions">
           {canCreateJobs ? (
             <button

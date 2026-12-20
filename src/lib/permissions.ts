@@ -180,6 +180,7 @@ export function capabilityForPath(pathname: string): Capability | null {
   }
   if (pathname === "/" || pathname === "") return "nav.home";
   if (pathname.startsWith("/schedule")) return "nav.schedule";
+  if (pathname === "/jobs") return null;
   if (pathname.startsWith("/jobs")) return "nav.jobs";
   if (pathname.startsWith("/assessments")) return "nav.assessments";
   if (pathname.startsWith("/quotes")) return "nav.quotes";

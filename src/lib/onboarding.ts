@@ -186,7 +186,7 @@ export function createFirstCustomerAndJob(input: {
 
 export function dayBoardPath(): string {
   const tz = getSettingsSnapshot().timezone;
-  return `/schedule?date=${todayIsoDate(tz)}`;
+  return `/jobs?view=day&date=${todayIsoDate(tz)}`;
 }
 
 export function initialBlankSettingsForOrg(input: {
