@@ -11,6 +11,9 @@
   },
   "dependencies": {
     "@google-cloud/documentai": "^10.4.0",
+    "@mastra/core": "1.91.0",
+    "@mastra/memory": "1.45.0",
+    "@mastra/pg": "1.41.1",
     "@supabase/ssr": "^0.8.0",
     "@supabase/supabase-js": "^2.89.0",
     "@vercel/oidc": "^5.0.2",
@@ -20,7 +23,8 @@
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "stripe": "^20.4.1"
+    "stripe": "^20.4.1",
+    "zod": "4.4.3"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
