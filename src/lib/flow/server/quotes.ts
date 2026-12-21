@@ -234,7 +234,7 @@ export async function createDraftQuoteForJob(
   const orgId = sessionOrgId(ctx, { jobId });
   const jobRes = await sb
     .from("jobs")
-    .select("id, title, service, customer_id, site_id, notes, visit_notes")
+    .select("id, title, service, customer_id, site_id, notes")
     .eq("organization_id", orgId)
     .eq("id", jobId)
     .maybeSingle();
@@ -260,7 +260,6 @@ export async function createDraftQuoteForJob(
   const staff = (staffRes.data ?? {}) as Record<string, unknown>;
   const notes = [
     text(job.notes),
-    text(job.visit_notes),
     text(staff.internal_notes),
     text(staff.visit_notes),
     text(staff.diagnose_notes),

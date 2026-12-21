@@ -16,6 +16,17 @@ function text(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
+/** Free-text match: every word in the query must appear in the SKU or name. */
+export function stockQueryMatches(query: string, sku: string, name: string): boolean {
+  const hay = `${sku} ${name}`.toLowerCase();
+  const tokens = query
+    .toLowerCase()
+    .split(/[^a-z0-9/+.-]+/)
+    .filter(Boolean);
+  if (!tokens.length) return false;
+  return tokens.every((token) => hay.includes(token));
+}
+
 function num(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
@@ -41,13 +52,8 @@ export async function checkStock(
     .limit(200);
   if (itemsRes.error) throw new Error(itemsRes.error.message);
 
-  const needle = query.toLowerCase();
   const items = ((itemsRes.data ?? []) as Array<Record<string, unknown>>).filter(
-    (row) => {
-      const sku = text(row.sku).toLowerCase();
-      const name = text(row.name).toLowerCase();
-      return sku.includes(needle) || name.includes(needle);
-    },
+    (row) => stockQueryMatches(query, text(row.sku), text(row.name)),
   );
   if (!items.length) return { matches: [] };
 

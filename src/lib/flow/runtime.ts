@@ -78,6 +78,7 @@ export function getFlowAgent(): Agent {
         "When the user asks for a quote, or agrees to one, call create_quote.",
         "After create_quote returns queued, reply exactly: On it — I'll message you when it's ready.",
         "Use draft_purchase_order only to prepare a draft PO. It waits for a person to approve.",
+        "After draft_purchase_order returns a saved draft, say the PO number and that it is a draft. Do not say it is still waiting for approval.",
         "Never invent prices, stock, or quote numbers. Never send a quote, email, or text.",
         "Never ask for or use another shop's data.",
       ].join(" "),

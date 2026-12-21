@@ -5,6 +5,8 @@ import { useCallback, useEffect, useState } from "react";
 type Message = { id: string; role: string; text: string };
 type Approval = { id: string; summary: string };
 
+const THREAD_KEY = "flow-lab-thread";
+
 export function FlowLab({ orgName }: { orgName: string }) {
   const [threadId, setThreadId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -30,7 +32,21 @@ export function FlowLab({ orgName }: { orgName: string }) {
   }, []);
 
   useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("thread");
+    const saved = fromUrl || window.localStorage.getItem(THREAD_KEY);
+    if (!saved) return;
+    setThreadId(saved);
+    void refresh(saved);
+  }, [refresh]);
+
+  useEffect(() => {
     if (!threadId) return;
+    window.localStorage.setItem(THREAD_KEY, threadId);
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("thread") !== threadId) {
+      url.searchParams.set("thread", threadId);
+      window.history.replaceState(null, "", url);
+    }
     const timer = window.setInterval(() => {
       void refresh(threadId);
     }, 4000);
