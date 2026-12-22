@@ -6,6 +6,7 @@ import { JobsList } from "@/components/schedule/JobsList";
 import { SchedulePage } from "@/components/schedule/SchedulePage";
 import {
   canSeeJobsNav,
+  HIDDEN_JOBS_VIEW_TABS,
   jobsViewsForRole,
   parseJobsView,
   type JobsView,
@@ -65,7 +66,7 @@ export function JobsBoardPage() {
           type="button"
           role="tab"
           aria-selected={view === id}
-          className={`settings-tab${view === id ? " is-active" : ""}`}
+          className={`settings-tab${view === id ? " is-active" : ""}${HIDDEN_JOBS_VIEW_TABS.includes(id) ? " is-hidden-view-tab" : ""}`}
           onClick={() => selectView(id)}
         >
           {VIEW_LABELS[id]}

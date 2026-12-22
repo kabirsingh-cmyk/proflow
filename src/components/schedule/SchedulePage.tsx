@@ -10,64 +10,50 @@ import {
 } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCan } from "@/components/auth/RoleGate";
-import {
-  isMessagingNotApproved,
-  MESSAGING_NOT_APPROVED_MESSAGE,
-} from "@/lib/notify/messaging-approval";
-import { AddStopSheet } from "@/components/schedule/AddStopSheet";
-import { AssignSheet } from "@/components/schedule/AssignSheet";
-import { DayMap, mapEngineHint, pinsFromJobs } from "@/components/schedule/DayMap";
 import { DispatchModal } from "@/components/schedule/DispatchModal";
 import { DispatchShell } from "@/components/schedule/DispatchShell";
 import { IntentChooser } from "@/components/schedule/IntentChooser";
 import { EnRouteEtaTracker } from "@/components/schedule/EnRouteEtaTracker";
-import { JobCard } from "@/components/schedule/JobCard";
+import { JobRightNav } from "@/components/schedule/JobRightNav";
+import { JobsBoardList } from "@/components/schedule/JobsBoardList";
 import { MonthCalendar } from "@/components/schedule/MonthCalendar";
-import { ReorderSheet } from "@/components/schedule/ReorderSheet";
-import { WeekCalendar } from "@/components/schedule/WeekCalendar";
+import { ResourceDayCalendar } from "@/components/schedule/ResourceDayCalendar";
+import { ResourceWeekCalendar } from "@/components/schedule/ResourceWeekCalendar";
 import {
   displayName,
   getCustomersSnapshot,
   getServerCustomersSnapshot,
+  siteLabel,
   subscribeCustomers,
 } from "@/lib/customers";
+import { schedulerRows } from "@/lib/jobs-calendar";
+import { canRescheduleVisit } from "@/lib/week-grid-dnd";
 import {
-  attachedChecklistsReady,
-  requiredChecklistBlockers,
-} from "@/lib/checklists";
-import {
-  createOrOpenInvoiceForJob,
   formatMoney,
   getInvoicesSnapshot,
   getServerInvoicesSnapshot,
   readyToInvoiceSummary,
   subscribeInvoices,
 } from "@/lib/invoices";
-import { shouldAutoInvoiceOnComplete } from "@/lib/recurring";
 import {
   STATUS_LABELS,
   addDaysIso,
   addMonthsIso,
-  completeVisit,
   daySummary,
+  dispatchJobs,
   filterJobs,
   formatDayHeading,
   formatMonthHeading,
-  formatTime,
   formatWeekRange,
   isGhostStatus,
-  jobsByCrew,
-  markEnRoute,
   monthMatrix,
-  moveJobInLane,
-  pauseVisit,
-  plannedFinishTime,
-  removeJobFromRoute,
-  resumeVisit,
-  startVisit,
+  rescheduleJobToSlot,
+  resizeJobWindow,
+  setJobStatus,
   todayIsoDate,
   weekDates,
   type Job,
+  type JobStatus,
   type ScheduleFilter,
   type ScheduleView,
   getScheduleSnapshot,
@@ -80,10 +66,6 @@ import {
   soloFieldTechs,
   subscribeTeam,
 } from "@/lib/team";
-import {
-  doubleBookedIds,
-  techColorValue,
-} from "@/lib/schedule-blocks";
 
 function parseView(raw: string | null): ScheduleView {
   if (raw === "week" || raw === "month" || raw === "day" || raw === "dispatch") {
@@ -151,8 +133,6 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
     () => false,
   );
   const canCreateJobs = useCan("action.createJobs");
-  const canCompleteInvoice = useCan("action.completeVisitInvoice");
-  const canDispatch = useCan("nav.dispatch");
   const canInvoice = useCan("nav.invoices");
   const invoices = useSyncExternalStore(
     subscribeInvoices,
@@ -171,20 +151,9 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
   const [crewId, setCrewId] = useState<string>("");
   const [assigneeId, setAssigneeId] = useState<string>("");
   const [showCancelled, setShowCancelled] = useState(false);
-  const [notifyMessage, setNotifyMessage] = useState<string | null>(null);
-  const [satellite, setSatellite] = useState(false);
-  const [reorderOpen, setReorderOpen] = useState(false);
-  const [reorderJobs, setReorderJobs] = useState<Job[] | null>(null);
-  const [reorderCrewId, setReorderCrewId] = useState<string | null>(null);
-  const [addStopOpen, setAddStopOpen] = useState(false);
-  const [addStopCrewId, setAddStopCrewId] = useState<string | null>(null);
-  const [addStopAssigneeId, setAddStopAssigneeId] = useState<string | null>(
-    null,
-  );
   const [dispatchOpen, setDispatchOpen] = useState(false);
   const [intentOpen, setIntentOpen] = useState(false);
   const [intentDate, setIntentDate] = useState<string | undefined>(undefined);
-  const [assignJobId, setAssignJobId] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   useEffect(() => {
@@ -197,20 +166,17 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
     }
   }, [urlDate]);
 
-  function showEnRouteNotify(
-    result: { ok: boolean; reason?: string } | null,
+  function syncUrl(
+    nextView: ScheduleView,
+    nextDate: string,
+    nextQuery = query,
+    nextJob = searchParams.get("job"),
   ) {
-    if (result && !result.ok && isMessagingNotApproved(result.reason)) {
-      setNotifyMessage(MESSAGING_NOT_APPROVED_MESSAGE);
-      window.setTimeout(() => setNotifyMessage(null), 6000);
-    }
-  }
-
-  function syncUrl(nextView: ScheduleView, nextDate: string, nextQuery = query) {
     const params = new URLSearchParams();
     params.set("view", nextView);
     params.set("date", nextDate);
     if (nextQuery.trim()) params.set("search", nextQuery.trim());
+    if (nextJob) params.set("job", nextJob);
     router.replace(`${boardPath}?${params.toString()}`, { scroll: false });
   }
 
@@ -223,33 +189,6 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
     const value = typeof next === "function" ? next(focusDate) : next;
     setFocusDateState(value);
     syncUrl(view, value);
-  }
-
-  function completeFromBoard(job: Job) {
-    if (!attachedChecklistsReady(job.attachedChecklists)) {
-      const blockers = requiredChecklistBlockers(job.attachedChecklists);
-      window.alert(
-        blockers[0]
-          ? `Finish required checklist items on the visit first — ${blockers[0]}`
-          : "Finish required checklist items on the visit before Complete.",
-      );
-      router.push(`/schedule/${job.id}`);
-      return;
-    }
-    completeVisit(job.id);
-    if (
-      job.kind === "job" &&
-      job.customerId &&
-      canCompleteInvoice &&
-      shouldAutoInvoiceOnComplete(job)
-    ) {
-      void createOrOpenInvoiceForJob(job.id).then((result) => {
-        if (result.ok) router.push(`/invoices/${result.invoice.id}`);
-        else if (result.reason) window.alert(`Visit completed — ${result.reason}`);
-      });
-      return;
-    }
-    // Assessments / missing customer / manual billing / tech role — stay on board.
   }
 
   const customerById = useMemo(
@@ -286,8 +225,6 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [schedule.jobs, focusDate, query, filters, crewId, assigneeId, customers.customers, showCancelled],
   );
-  const bookedIds = useMemo(() => doubleBookedIds(dayJobs), [dayJobs]);
-
   const weekJobs = useMemo(
     () => filterJobs(schedule.jobs, { ...filterOpts, dates: week }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -319,36 +256,116 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
     () => readyToInvoiceSummary(invoices.invoices, customers.customers),
     [invoices.invoices, customers.customers],
   );
-  const assignDayJobs = useMemo(
-    () =>
-      filterJobs(schedule.jobs, {
-        date: focusDate,
-        customers: customers.customers,
-        showCancelledRescheduled: false,
-      }),
-    [schedule.jobs, focusDate, customers.customers],
-  );
-  const assignJob = assignJobId
-    ? assignDayJobs.find((job) => job.id === assignJobId) ||
-      dayJobs.find((job) => job.id === assignJobId) ||
-      null
-    : null;
   const solos = useMemo(
     () => soloFieldTechs(team.members, team.crews),
     [team.members, team.crews],
   );
-  const plannedFinish = useMemo(
-    () => plannedFinishTime(dayJobs.filter((job) => !isGhostStatus(job.status))),
-    [dayJobs],
+  const soloIds = useMemo(() => new Set(solos.map((member) => member.id)), [solos]);
+  const calendarRows = useMemo(
+    () => schedulerRows(team.crews, solos),
+    [team.crews, solos],
   );
-  const columns = useMemo(
-    () => jobsByCrew(dayJobs.filter((j) => !isGhostStatus(j.status) || showCancelled), team.crews),
-    [dayJobs, team.crews, showCancelled],
-  );
-  const ghostLane = useMemo(
-    () => dayJobs.filter((job) => isGhostStatus(job.status)),
-    [dayJobs],
-  );
+  const selectedJobId = searchParams.get("job");
+  const selectedJob = selectedJobId
+    ? schedule.jobs.find((job) => job.id === selectedJobId) || null
+    : null;
+  const [boardToast, setBoardToast] = useState<string | null>(null);
+
+  function flashBoard(message: string) {
+    setBoardToast(message);
+    window.setTimeout(() => setBoardToast(null), 2200);
+  }
+
+  function openJobNav(jobId: string) {
+    syncUrl(view, focusDate, query, jobId);
+  }
+
+  function closeJobNav() {
+    syncUrl(view, focusDate, query, null);
+  }
+
+  function changeJobStatus(jobId: string, status: JobStatus) {
+    setJobStatus(jobId, status);
+  }
+
+  function assignJobToRow(job: Job, rowId: string, date: string) {
+    if (rowId === "unassigned") {
+      dispatchJobs([job.id], { date, mode: "unassign" });
+      return;
+    }
+    if (rowId.startsWith("crew-") || team.crews.some((crew) => crew.id === rowId)) {
+      const crew = team.crews.find((item) => item.id === rowId);
+      const keepAssignee =
+        job.assigneeId && crew?.memberIds.includes(job.assigneeId)
+          ? job.assigneeId
+          : crew?.memberIds[0] || null;
+      dispatchJobs([job.id], {
+        date,
+        mode: "crew",
+        crewId: rowId,
+        assigneeId: keepAssignee,
+      });
+      return;
+    }
+    dispatchJobs([job.id], { date, mode: "solo", assigneeId: rowId });
+  }
+
+  function dropJobOnDay(jobId: string, target: { rowId: string; hour: number }) {
+    const job = schedule.jobs.find((item) => item.id === jobId);
+    if (!job) return;
+    if (!canCreateJobs || !canRescheduleVisit(job)) {
+      flashBoard("Live, finished, or cancelled visits stay put.");
+      return;
+    }
+    assignJobToRow(job, target.rowId, focusDate);
+    const startTime = `${String(target.hour).padStart(2, "0")}:00`;
+    const moved = rescheduleJobToSlot(jobId, focusDate, startTime);
+    if (!moved.ok) flashBoard(moved.reason);
+  }
+
+  function dropJobOnWeek(
+    jobId: string,
+    target: { rowId: string; date: string },
+  ) {
+    const job = schedule.jobs.find((item) => item.id === jobId);
+    if (!job) return;
+    if (!canCreateJobs || !canRescheduleVisit(job)) {
+      flashBoard("Live, finished, or cancelled visits stay put.");
+      return;
+    }
+    assignJobToRow(job, target.rowId, target.date);
+    const moved = rescheduleJobToSlot(jobId, target.date, job.startTime || "08:00");
+    if (!moved.ok) flashBoard(moved.reason);
+  }
+
+  function resizeDayJob(
+    jobId: string,
+    startTime: string,
+    durationMinutes: number,
+  ) {
+    const result = resizeJobWindow(jobId, startTime, durationMinutes);
+    if (!result.ok) flashBoard(result.reason);
+  }
+
+  function customerNameFor(job: Job) {
+    if (!job.customerId) return "—";
+    const customer = customerById.get(job.customerId);
+    return customer ? displayName(customer) : "—";
+  }
+
+  function siteTextFor(job: Job) {
+    const customer = job.customerId ? customerById.get(job.customerId) : undefined;
+    const site = customer?.sites.find((item) => item.id === job.siteId);
+    return site ? siteLabel(site) : job.address || "—";
+  }
+
+  function crewLabelFor(job: Job) {
+    if (job.crewId) return crewById.get(job.crewId)?.name || "Crew";
+    if (job.assigneeId) {
+      return memberById.get(job.assigneeId)?.fullName || "Solo tech";
+    }
+    return "Unassigned";
+  }
 
   function openIntent(date?: string) {
     setIntentDate(date || focusDate);
@@ -371,12 +388,6 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
     const title = job.kind === "assessment" ? "Assessment" : job.title;
     return customer ? `${title} · ${displayName(customer)}` : title;
   }
-
-  const mapPins = useMemo(
-    () => pinsFromJobs(dayJobs, labelFor),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dayJobs, customerById],
-  );
 
   function toggleFilter(value: ScheduleFilter) {
     setFilters((current) =>
@@ -401,12 +412,7 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
         : formatMonthHeading(focusDate);
 
   return (
-    <div className={`profile-page settings-page schedule-page${hydrated ? " is-ready" : ""}`}>
-      {notifyMessage ? (
-        <p className="lane-conflict-banner" role="status">
-          {notifyMessage}
-        </p>
-      ) : null}
+    <div className={`profile-page settings-page schedule-page${hydrated ? " is-ready" : ""}${selectedJob && (view === "day" || view === "week" || view === "month") ? " has-job-nav" : ""}`}>
       <section className="hero-band schedule-page-header">
         <div className="schedule-page-heading">
           <h1 className="page-title">Jobs</h1>
@@ -618,277 +624,99 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
 
       {view === "day" ? (
         <>
-          <div className="day-ops-bar panel settings-panel">
-            <div className="day-ops-actions">
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => {
-                  setReorderJobs(null);
-                  setReorderCrewId(crewId || null);
-                  setReorderOpen(true);
-                }}
-              >
-                Reorder / Optimize
-              </button>
-              {canCreateJobs ? (
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={() => {
-                    setAddStopCrewId(crewId || null);
-                    setAddStopAssigneeId(assigneeId || null);
-                    setAddStopOpen(true);
-                  }}
-                >
-                  + Add stop
-                </button>
-              ) : null}
-            </div>
-            <div className="day-progress-block">
-              <p className="day-progress">{summary.completedOf}</p>
-              {plannedFinish ? (
-                <p className="day-planned-finish">
-                  Planned finish {formatTime(plannedFinish)}
-                </p>
-              ) : null}
-              <p className="field-hint">
-                Assign, mark en route, and reorder each crew from the day board.
-              </p>
-            </div>
-          </div>
-
-          <div className="day-split">
-            <div className="day-board">
-              {columns.map(({ crew, jobs }) => (
-                <section
-                  key={crew?.id || "unassigned"}
-                  className="panel settings-panel crew-column"
-                >
-                  <header className="crew-column-head">
-                    <div>
-                      <h2 className="crew-column-title">
-                        {crew ? (
-                          <>
-                            <span
-                              className="crew-swatch"
-                              style={{ background: crew.color }}
-                              aria-hidden
-                            />
-                            {crew.name}
-                          </>
-                        ) : (
-                          "Unassigned"
-                        )}
-                      </h2>
-                    </div>
-                    <span className="crew-column-count">
-                      {jobs.length} stop{jobs.length === 1 ? "" : "s"}
-                    </span>
-                  </header>
-                  {crew?.workStart ? (
-                    <p className="crew-column-hours">
-                      Window {crew.workStart}–{crew.workEnd}
-                      {crew.startLocation
-                        ? ` · Depot ${crew.startLocation}`
-                        : ""}
-                    </p>
-                  ) : null}
-                  <div className="day-ops-actions crew-route-actions">
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-tiny"
-                      disabled={!jobs.length}
-                      onClick={() => {
-                        setReorderJobs(jobs);
-                        setReorderCrewId(crew?.id || null);
-                        setReorderOpen(true);
-                      }}
-                    >
-                      Reorder / Optimize
-                    </button>
-                    {canCreateJobs ? (
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-tiny"
-                        onClick={() => {
-                          setAddStopCrewId(crew?.id || null);
-                          setAddStopAssigneeId(null);
-                          setAddStopOpen(true);
-                        }}
-                      >
-                        + Add stop
-                      </button>
-                    ) : null}
-                  </div>
-                  <div className="crew-column-jobs">
-                    {jobs.length === 0 ? (
-                      <p className="empty-column">No stops for this crew today.</p>
-                    ) : (
-                      jobs.map((job, index) => {
-                        const canRunLoop =
-                          !isGhostStatus(job.status) &&
-                          job.status !== "done" &&
-                          job.kind !== "stop";
-                        return (
-                        <JobCard
-                          key={job.id}
-                          job={job}
-                          stopIndex={index + 1}
-                          customer={
-                            job.customerId
-                              ? customerById.get(job.customerId)
-                              : undefined
-                          }
-                          crew={job.crewId ? crewById.get(job.crewId) : undefined}
-                          assignee={
-                            job.assigneeId
-                              ? memberById.get(job.assigneeId)
-                              : undefined
-                          }
-                          techColor={techColorValue(job.assigneeId, memberIds)}
-                          doubleBooked={bookedIds.has(job.id)}
-                          onAssign={
-                            canDispatch &&
-                            !isGhostStatus(job.status) &&
-                            job.status !== "done"
-                              ? () => setAssignJobId(job.id)
-                              : undefined
-                          }
-                          onEnRoute={
-                            canRunLoop
-                              ? () => markEnRoute(job.id, showEnRouteNotify)
-                              : undefined
-                          }
-                          onStart={
-                            canRunLoop ? () => startVisit(job.id) : undefined
-                          }
-                          onPause={
-                            canRunLoop ? () => pauseVisit(job.id) : undefined
-                          }
-                          onResume={
-                            canRunLoop ? () => resumeVisit(job.id) : undefined
-                          }
-                          onComplete={
-                            canRunLoop
-                              ? () => completeFromBoard(job)
-                              : undefined
-                          }
-                          onMoveUp={
-                            index > 0 && !isGhostStatus(job.status)
-                              ? () => moveJobInLane(job.id, -1)
-                              : undefined
-                          }
-                          onMoveDown={
-                            index < jobs.length - 1 && !isGhostStatus(job.status)
-                              ? () => moveJobInLane(job.id, 1)
-                              : undefined
-                          }
-                          onRemoveFromRoute={
-                            !isGhostStatus(job.status) && job.status !== "done"
-                              ? () => removeJobFromRoute(job.id)
-                              : undefined
-                          }
-                        />
-                        );
-                      })
-                    )}
-                  </div>
-                </section>
-              ))}
-            </div>
-
-            <aside className="panel settings-panel day-map-panel">
-              <header className="panel-head panel-head-spread">
-                <div>
-                  <h2 className="panel-title">Stops</h2>
-                </div>
-                <button
-                  type="button"
-                  className={`btn btn-ghost btn-tiny${satellite ? " is-selected" : ""}`}
-                  onClick={() => setSatellite((v) => !v)}
-                >
-                  Satellite
-                </button>
-              </header>
-              <DayMap pins={mapPins} satellite={satellite} />
-              <p className="field-hint" style={{ marginTop: "0.75rem" }}>
-                {mapPins.length} pin{mapPins.length === 1 ? "" : "s"} ·{" "}
-                {mapEngineHint()}
-              </p>
-            </aside>
-          </div>
-
-          {showCancelled && ghostLane.length > 0 ? (
-            <section className="panel settings-panel ghost-lane">
-              <header className="crew-column-head">
-                <div>
-                  <h2 className="crew-column-title">Cancelled &amp; rescheduled</h2>
-                </div>
-                <span className="crew-column-count">{ghostLane.length}</span>
-              </header>
-              <div className="ghost-lane-grid">
-                {ghostLane.map((job) => (
-                  <JobCard
-                    key={job.id}
-                    job={job}
-                    customer={
-                      job.customerId
-                        ? customerById.get(job.customerId)
-                        : undefined
-                    }
-                    crew={job.crewId ? crewById.get(job.crewId) : undefined}
-                    assignee={
-                      job.assigneeId
-                        ? memberById.get(job.assigneeId)
-                        : undefined
-                    }
-                    techColor={techColorValue(job.assigneeId, memberIds)}
-                    doubleBooked={bookedIds.has(job.id)}
-                  />
-                ))}
-              </div>
-            </section>
-          ) : null}
+          <ResourceDayCalendar
+            jobs={dayJobs.filter((job) => !isGhostStatus(job.status) || showCancelled)}
+            rows={calendarRows}
+            soloIds={soloIds}
+            memberIds={memberIds}
+            labelFor={labelFor}
+            canEdit={canCreateJobs}
+            onOpenJob={openJobNav}
+            onDropJob={dropJobOnDay}
+            onResizeJob={resizeDayJob}
+          />
+          <JobsBoardList
+            jobs={dayJobs}
+            selectedId={selectedJobId}
+            customerFor={customerNameFor}
+            siteFor={siteTextFor}
+            crewFor={crewLabelFor}
+            canEdit={canCreateJobs}
+            onOpenJob={openJobNav}
+            onStatusChange={changeJobStatus}
+          />
         </>
       ) : null}
 
       {view === "week" ? (
-        <WeekCalendar
-          week={week}
-          jobs={weekJobs}
-          memberById={memberById}
-          memberIds={memberIds}
-          siteFor={(job) => {
-            const customer = job.customerId
-              ? customerById.get(job.customerId)
-              : undefined;
-            const site = customer?.sites.find((item) => item.id === job.siteId);
-            return site?.name || job.address || "No site";
-          }}
-          labelFor={labelFor}
-          canEdit={canCreateJobs}
-          onOpenDay={(date) => {
-            setFocusDate(date);
-            setView("day");
-          }}
-          onAddJob={(date) => openIntent(date)}
-        />
+        <>
+          <ResourceWeekCalendar
+            week={week}
+            jobs={weekJobs}
+            rows={calendarRows}
+            soloIds={soloIds}
+            memberIds={memberIds}
+            canEdit={canCreateJobs}
+            onOpenJob={openJobNav}
+            onDropJob={dropJobOnWeek}
+          />
+          <JobsBoardList
+            jobs={weekJobs}
+            selectedId={selectedJobId}
+            customerFor={customerNameFor}
+            siteFor={siteTextFor}
+            crewFor={crewLabelFor}
+            canEdit={canCreateJobs}
+            onOpenJob={openJobNav}
+            onStatusChange={changeJobStatus}
+          />
+        </>
       ) : null}
 
       {view === "month" ? (
-        <MonthCalendar
-          focusDate={focusDate}
-          jobs={monthJobs}
-          memberIds={memberIds}
-          labelFor={labelFor}
+        <>
+          <MonthCalendar
+            focusDate={focusDate}
+            jobs={monthJobs}
+            memberIds={memberIds}
+            labelFor={labelFor}
+            canEdit={canCreateJobs}
+            onOpenDay={(date) => {
+              setFocusDate(date);
+              setView("day");
+            }}
+            onAddJob={(date) => openIntent(date)}
+            onOpenJob={openJobNav}
+          />
+          <JobsBoardList
+            jobs={monthJobs}
+            selectedId={selectedJobId}
+            customerFor={customerNameFor}
+            siteFor={siteTextFor}
+            crewFor={crewLabelFor}
+            canEdit={canCreateJobs}
+            onOpenJob={openJobNav}
+            onStatusChange={changeJobStatus}
+          />
+        </>
+      ) : null}
+
+      {selectedJob && (view === "day" || view === "week" || view === "month") ? (
+        <JobRightNav
+          job={selectedJob}
+          customerName={customerNameFor(selectedJob)}
+          siteText={siteTextFor(selectedJob)}
+          assignedLabel={crewLabelFor(selectedJob)}
           canEdit={canCreateJobs}
-          onOpenDay={(date) => {
-            setFocusDate(date);
-            setView("day");
-          }}
-          onAddJob={(date) => openIntent(date)}
+          onClose={closeJobNav}
+          onStatusChange={changeJobStatus}
         />
+      ) : null}
+
+      {boardToast ? (
+        <p className="month-toast" role="status">
+          {boardToast}
+        </p>
       ) : null}
 
       <p className="schedule-footnote">
@@ -900,56 +728,6 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
         <Link href="/team">Team</Link>.
       </p>
 
-      {reorderOpen ? (
-        <ReorderSheet
-          date={focusDate}
-          jobs={reorderJobs ?? dayJobs}
-          labelFor={labelFor}
-          crew={
-            reorderCrewId
-              ? crewById.get(reorderCrewId) || null
-              : crewId
-                ? crewById.get(crewId) || null
-                : null
-          }
-          onClose={() => {
-            setReorderOpen(false);
-            setReorderJobs(null);
-            setReorderCrewId(null);
-          }}
-        />
-      ) : null}
-      {assignJob ? (
-        <AssignSheet
-          date={focusDate}
-          jobs={[assignJob]}
-          dayJobs={assignDayJobs}
-          crews={team.crews}
-          soloTechs={solos}
-          crewMembers={activeMembers}
-          onClose={() => setAssignJobId(null)}
-          onAssigned={() => setAssignJobId(null)}
-        />
-      ) : null}
-      {addStopOpen ? (
-        <AddStopSheet
-          date={focusDate}
-          crewId={addStopCrewId}
-          assigneeId={addStopAssigneeId}
-          laneLabel={
-            addStopCrewId
-              ? crewById.get(addStopCrewId)?.name || null
-              : addStopAssigneeId
-                ? memberById.get(addStopAssigneeId)?.fullName || null
-                : null
-          }
-          onClose={() => {
-            setAddStopOpen(false);
-            setAddStopCrewId(null);
-            setAddStopAssigneeId(null);
-          }}
-        />
-      ) : null}
       {dispatchOpen ? (
         <DispatchModal
           onClose={() => setDispatchOpen(false)}

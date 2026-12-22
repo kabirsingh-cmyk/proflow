@@ -14597,6 +14597,229 @@ summary:focus-visible,
   margin: 0 0 0.75rem;
 }
 
+.jobs-view-tabs .is-hidden-view-tab {
+  display: none;
+}
+
+.schedule-page.has-job-nav {
+  padding-right: 336px;
+}
+
+.job-right-nav {
+  position: fixed;
+  top: var(--topbar-h);
+  right: 0;
+  z-index: 8;
+  width: 320px;
+  height: calc(100vh - var(--topbar-h));
+  overflow: auto;
+  padding: 16px;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.job-right-nav-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: flex-start;
+  margin-bottom: 12px;
+}
+
+.job-right-nav h2 {
+  margin: 6px 0 4px;
+  font-size: 20px;
+  letter-spacing: -0.03em;
+}
+
+.job-right-nav-grid {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.job-right-nav-grid span {
+  display: block;
+  color: var(--ink-muted);
+  font-size: var(--fs-sm);
+}
+
+.jobs-board-list {
+  margin-top: 16px;
+}
+
+.jobs-board-list-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.jobs-board-list-head span {
+  color: var(--ink-muted);
+  font-size: var(--fs-sm);
+}
+
+.jobs-board-list tr.is-selected td {
+  background: var(--info-bg);
+}
+
+.jobs-status-select {
+  height: 24px;
+  max-width: 100%;
+}
+
+.resource-board {
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.resource-day-grid,
+.resource-week-grid {
+  display: grid;
+  min-width: 980px;
+}
+
+.resource-row,
+.resource-week-row {
+  display: contents;
+}
+
+.resource-corner,
+.resource-col-head,
+.resource-row-label {
+  background: var(--surface-sunk);
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  padding: 8px;
+  font-size: var(--fs-sm);
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+
+.resource-col-head {
+  text-align: center;
+  color: var(--ink);
+}
+
+.resource-col-head.is-today {
+  background: var(--today-bg);
+  color: var(--primary-bg);
+}
+
+.resource-row-label {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 78px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.resource-row-label small {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+.resource-row-track {
+  grid-column: 2 / -1;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(13, minmax(64px, 1fr));
+  min-height: 78px;
+}
+
+.resource-slot,
+.resource-week-cell {
+  min-height: 78px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.resource-slot.is-drop,
+.resource-week-cell.is-drop {
+  background: var(--info-bg);
+  box-shadow: inset 0 0 0 2px var(--primary-bg);
+}
+
+.resource-week-cell {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  padding: 6px;
+}
+
+.resource-job {
+  position: absolute;
+  top: 6px;
+  height: 64px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--tech, var(--tech-unassigned)) 35%, var(--surface));
+  background: color-mix(in srgb, var(--tech, var(--tech-unassigned)) 12%, var(--surface));
+  padding: 4px 10px;
+  text-align: left;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+  overflow: hidden;
+  z-index: 2;
+}
+
+.resource-job.is-unassigned,
+.resource-week-chip.is-unassigned {
+  border-style: dashed;
+  border-color: var(--warn-ink);
+  background: var(--surface);
+}
+
+.resource-job.is-done {
+  opacity: 0.72;
+}
+
+.resource-job-title,
+.resource-week-chip span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resource-job-meta,
+.resource-week-chip small {
+  display: block;
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+.resource-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: ew-resize;
+  z-index: 3;
+}
+
+.resource-resize.is-start { left: 0; }
+.resource-resize.is-end { right: 0; }
+
+.resource-week-chip {
+  appearance: none;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--tech, var(--tech-unassigned)) 35%, var(--surface));
+  background: color-mix(in srgb, var(--tech, var(--tech-unassigned)) 12%, var(--surface));
+  padding: 4px 6px;
+  text-align: left;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .home-dashboard .home-pulse,
 .home-dashboard .home-ready-invoice,
 .home-dashboard .home-exception-count,

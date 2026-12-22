@@ -36,6 +36,7 @@ type Props = {
   canEdit: boolean;
   onOpenDay: (date: string) => void;
   onAddJob: (date: string) => void;
+  onOpenJob?: (jobId: string) => void;
 };
 
 export function MonthCalendar({
@@ -46,6 +47,7 @@ export function MonthCalendar({
   canEdit,
   onOpenDay,
   onAddJob,
+  onOpenJob,
 }: Props) {
   const month = useMemo(() => monthMatrix(focusDate), [focusDate]);
   const monthPrefix = focusDate.slice(0, 7);
@@ -87,7 +89,10 @@ export function MonthCalendar({
     setDaySheetDate(date);
   }
 
-  function onDragStart(event: DragEvent<HTMLAnchorElement>, job: Job) {
+  function onDragStart(
+    event: DragEvent<HTMLAnchorElement | HTMLButtonElement>,
+    job: Job,
+  ) {
     if (!canEdit || !canRescheduleVisit(job)) {
       event.preventDefault();
       return;
@@ -218,23 +223,12 @@ export function MonthCalendar({
                   const doubleBooked = booked.has(job.id);
                   const unassigned = isUnassignedVisit(job);
                   const status = scheduleStatusLabel(job, doubleBooked);
-                  return (
-                    <Link
-                      key={job.id}
-                      href={`/schedule/${job.id}`}
-                      draggable={draggable}
-                      onDragStart={(event) => onDragStart(event, job)}
-                      onDragEnd={onDragEnd}
-                      className={`month-bar${isGhostStatus(job.status) ? " is-ghost" : ""}${job.status === "done" ? " is-done" : ""}${unassigned ? " is-unassigned" : ""}${doubleBooked ? " is-double" : ""}${overdue ? " is-overdue" : ""}${isAnytimeJob(job) ? " is-anytime" : ""}${draggingId === job.id ? " is-dragging" : ""}${draggable ? " is-draggable" : ""}`}
-                      style={{
-                        ["--tech" as string]: techColorValue(job.assigneeId, memberIds),
-                      }}
-                      title={`${labelFor(job)} · ${STATUS_LABELS[job.status]}`}
-                      onClick={(event) => {
-                        // Keep navigation; stop cell sheet from stealing intent.
-                        event.stopPropagation();
-                      }}
-                    >
+                  const chipClass = `month-bar${isGhostStatus(job.status) ? " is-ghost" : ""}${job.status === "done" ? " is-done" : ""}${unassigned ? " is-unassigned" : ""}${doubleBooked ? " is-double" : ""}${overdue ? " is-overdue" : ""}${isAnytimeJob(job) ? " is-anytime" : ""}${draggingId === job.id ? " is-dragging" : ""}${draggable ? " is-draggable" : ""}`;
+                  const chipStyle = {
+                    ["--tech" as string]: techColorValue(job.assigneeId, memberIds),
+                  };
+                  const chipBody = (
+                    <>
                       {job.status === "done" ? (
                         <span className="month-bar-check" aria-hidden>
                           ✓
@@ -243,6 +237,44 @@ export function MonthCalendar({
                       <span className="week-tech-dot" aria-hidden />
                       <span className="month-bar-text">{monthChipLabel(job)}</span>
                       {status ? <span className="month-bar-status">{status}</span> : null}
+                    </>
+                  );
+                  if (onOpenJob) {
+                    return (
+                      <button
+                        key={job.id}
+                        type="button"
+                        draggable={draggable}
+                        onDragStart={(event) => onDragStart(event, job)}
+                        onDragEnd={onDragEnd}
+                        className={chipClass}
+                        style={chipStyle}
+                        title={`${labelFor(job)} · ${STATUS_LABELS[job.status]}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onOpenJob(job.id);
+                        }}
+                      >
+                        {chipBody}
+                      </button>
+                    );
+                  }
+                  return (
+                    <Link
+                      key={job.id}
+                      href={`/schedule/${job.id}`}
+                      draggable={draggable}
+                      onDragStart={(event) => onDragStart(event, job)}
+                      onDragEnd={onDragEnd}
+                      className={chipClass}
+                      style={chipStyle}
+                      title={`${labelFor(job)} · ${STATUS_LABELS[job.status]}`}
+                      onClick={(event) => {
+                        // Keep navigation; stop cell sheet from stealing intent.
+                        event.stopPropagation();
+                      }}
+                    >
+                      {chipBody}
                     </Link>
                   );
                 })}
@@ -317,6 +349,29 @@ export function MonthCalendar({
               {sheetJobs.map((job) => {
                 return (
                   <li key={job.id}>
+                    {onOpenJob ? (
+                      <button
+                        type="button"
+                        className={`month-day-sheet-row${isGhostStatus(job.status) ? " is-ghost" : ""}${job.status === "done" ? " is-done" : ""}${!job.assigneeId ? " is-unassigned" : ""}${booked.has(job.id) ? " is-double" : ""}`}
+                        style={{
+                          ["--tech" as string]: techColorValue(job.assigneeId, memberIds),
+                        }}
+                        onClick={() => onOpenJob(job.id)}
+                      >
+                        <span className="month-day-sheet-time">
+                          {isAnytimeJob(job)
+                            ? "Anytime"
+                            : formatTime(job.startTime)}
+                        </span>
+                        <span className="month-day-sheet-body">
+                          <strong>{labelFor(job)}</strong>
+                          <span>
+                            {STATUS_LABELS[job.status]}
+                            {!job.assigneeId ? " · Unassigned" : ""}
+                          </span>
+                        </span>
+                      </button>
+                    ) : (
                     <Link
                       href={`/schedule/${job.id}`}
                       className={`month-day-sheet-row${isGhostStatus(job.status) ? " is-ghost" : ""}${job.status === "done" ? " is-done" : ""}${!job.assigneeId ? " is-unassigned" : ""}${booked.has(job.id) ? " is-double" : ""}`}
@@ -337,6 +392,7 @@ export function MonthCalendar({
                         </span>
                       </span>
                     </Link>
+                    )}
                   </li>
                 );
               })}
