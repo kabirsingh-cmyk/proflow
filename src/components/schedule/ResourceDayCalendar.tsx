@@ -14,13 +14,16 @@ import {
   isAnytimeJob,
   type Job,
 } from "@/lib/schedule";
-import { canRescheduleVisit, minutesToHhmm } from "@/lib/week-grid-dnd";
+import { canRescheduleVisit } from "@/lib/week-grid-dnd";
 import { techColorValue } from "@/lib/schedule-blocks";
 import {
   RESOURCE_DAY_END_HOUR,
   RESOURCE_DAY_HOURS,
   RESOURCE_DAY_START_HOUR,
   minutesFromHhmm,
+  resourceDayClock,
+  resourceDayJobLayout,
+  resourceHourLabel,
   schedulerRowIdForJob,
   snapQuarterHour,
   type SchedulerRow,
@@ -77,14 +80,19 @@ export function ResourceDayCalendar({
 
   function minutesAtClientX(clientX: number): number {
     const grid = gridRef.current;
-    if (!grid) return RESOURCE_DAY_START_HOUR * 60;
+    const dayStart = RESOURCE_DAY_START_HOUR * 60;
+    const dayEnd = RESOURCE_DAY_END_HOUR * 60;
+    if (!grid) return dayStart;
     const rect = grid.getBoundingClientRect();
-    const labelWidth = rect.width / (RESOURCE_DAY_HOURS.length + 1);
-    const hourWidth = (rect.width - labelWidth) / RESOURCE_DAY_HOURS.length;
+    const corner = grid.querySelector(".resource-corner");
+    const labelWidth = corner?.getBoundingClientRect().width ?? 168;
+    const hourWidth = Math.max(
+      1,
+      (rect.width - labelWidth) / RESOURCE_DAY_HOURS.length,
+    );
     const raw =
-      RESOURCE_DAY_START_HOUR * 60 +
-      ((clientX - rect.left - labelWidth) / hourWidth) * 60;
-    return snapQuarterHour(raw);
+      dayStart + ((clientX - rect.left - labelWidth) / hourWidth) * 60;
+    return Math.max(dayStart, Math.min(dayEnd, snapQuarterHour(raw)));
   }
 
   function startResize(
@@ -157,7 +165,7 @@ export function ResourceDayCalendar({
     setResizingId(null);
     setPreview(null);
     if (!state?.moved || !next || next.jobId !== state.jobId) return;
-    onResizeJob(state.jobId, minutesToHhmm(next.start), next.duration);
+    onResizeJob(state.jobId, resourceDayClock(next.start), next.duration);
   }
 
   useEffect(() => {
@@ -193,8 +201,7 @@ export function ResourceDayCalendar({
         <div className="resource-corner">Crew / tech</div>
         {RESOURCE_DAY_HOURS.map((hour) => (
           <div key={hour} className="resource-col-head">
-            {hour % 12 || 12}
-            {hour >= 12 ? "p" : "a"}
+            {resourceHourLabel(hour)}
           </div>
         ))}
         {rows.map((row) => {
@@ -214,7 +221,12 @@ export function ResourceDayCalendar({
                 </div>
                 <small>{row.sub}</small>
               </div>
-              <div className="resource-row-track">
+              <div
+                className="resource-row-track"
+                style={{
+                  gridTemplateColumns: `repeat(${RESOURCE_DAY_HOURS.length}, minmax(64px, 1fr))`,
+                }}
+              >
                 {RESOURCE_DAY_HOURS.map((hour) => {
                   const key = `${row.id}:${hour}`;
                   return (
@@ -242,17 +254,13 @@ export function ResourceDayCalendar({
                   const live = preview?.jobId === job.id ? preview : null;
                   const start = live?.start ?? minutesFromHhmm(job.startTime);
                   const duration = live?.duration ?? job.durationMinutes;
-                  const dayStart = RESOURCE_DAY_START_HOUR * 60;
-                  const daySpan =
-                    (RESOURCE_DAY_END_HOUR - RESOURCE_DAY_START_HOUR) * 60;
-                  const left = ((start - dayStart) / daySpan) * 100;
-                  const width = (duration / daySpan) * 100;
+                  const { left, width } = resourceDayJobLayout(start, duration);
                   const draggable = canEdit && canRescheduleVisit(job);
                   const startLabel = live
-                    ? minutesToHhmm(live.start)
+                    ? resourceDayClock(live.start)
                     : job.startTime;
                   const endLabel = live
-                    ? minutesToHhmm(live.start + live.duration)
+                    ? endTime(resourceDayClock(live.start), live.duration)
                     : endTime(job.startTime, job.durationMinutes);
                   return (
                     <button
