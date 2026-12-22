@@ -6,6 +6,9 @@ type SearchValue = string | string[] | undefined;
 type SearchInput = Record<string, SearchValue> | URLSearchParams | string;
 
 const JOBS_VIEWS: JobsView[] = ["list", "day", "week", "month", "dispatch"];
+
+/** Tabs kept in the Jobs view list, hidden from the picker for now. */
+export const HIDDEN_JOBS_VIEW_TABS: readonly JobsView[] = ["list", "dispatch"];
 const LIST_FILTER_KEYS = ["from", "to", "status", "unassigned", "crew"] as const;
 
 function appendSearch(params: URLSearchParams, search: SearchInput) {

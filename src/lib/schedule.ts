@@ -2152,6 +2152,49 @@ export function rescheduleJobToSlot(
   };
 }
 
+export type ResizeJobResult =
+  | { ok: true; state: ScheduleState }
+  | { ok: false; reason: string };
+
+/** Day-grid edge resize: 15-minute snap, 15-minute minimum. */
+export function resizeJobWindow(
+  jobId: string,
+  nextStartTime: string,
+  nextDurationMinutes: number,
+): ResizeJobResult {
+  const startTime = normalizeHhmm(nextStartTime);
+  if (!startTime) return { ok: false, reason: "Pick a valid start time." };
+  const durationMinutes = Math.max(15, Math.round(nextDurationMinutes));
+  const state = readStorage();
+  const job = state.jobs.find((item) => item.id === jobId);
+  if (!job) return { ok: false, reason: "Visit not found." };
+  if (!canRescheduleVisit(job)) {
+    return {
+      ok: false,
+      reason: "Live, finished, or cancelled visits stay put.",
+    };
+  }
+  if (job.startTime === startTime && job.durationMinutes === durationMinutes) {
+    return { ok: true, state };
+  }
+  const now = new Date().toISOString();
+  const next: Job = {
+    ...job,
+    startTime,
+    durationMinutes,
+    sortOrder: sortOrderForStartTime(job.date, startTime, job.id, state.jobs),
+    updatedAt: now,
+  };
+  workspaceUpsertJob(next);
+  void import("@/lib/flow").then(({ flowEmitJobRescheduled }) =>
+    flowEmitJobRescheduled(next, job.date, job.date, {
+      fromTime: job.startTime,
+      toTime: startTime,
+    }),
+  );
+  return { ok: true, state: getScheduleSnapshot() };
+}
+
 export function deleteJob(jobId: string): ScheduleState {
   workspaceDeleteJob(jobId);
   return getScheduleSnapshot();
