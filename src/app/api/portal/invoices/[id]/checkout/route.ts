@@ -160,13 +160,44 @@ export async function POST(
   }
   const accountId = String(adminConn.stripe_account_id);
 
-  const { data: recorded } = await admin
-    .from("payments")
-    .select("id")
-    .eq("organization_id", gate.orgId)
-    .eq("invoice_id", invoiceId)
-    .like("reference", "stripe:%")
-    .limit(1);
+  const [{ data: recorded }, { data: charges, error: chargeError }] =
+    await Promise.all([
+      admin
+        .from("payments")
+        .select("reference")
+        .eq("organization_id", gate.orgId)
+        .eq("invoice_id", invoiceId)
+        .like("reference", "stripe:%"),
+      admin
+        .from("stripe_invoice_charges")
+        .select("session_id")
+        .eq("organization_id", gate.orgId)
+        .eq("invoice_id", invoiceId),
+    ]);
+  if (chargeError && !/stripe_invoice_charges|schema cache|does not exist/i.test(chargeError.message)) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Could not confirm whether this invoice already has a card payment.",
+        code: "checkout_check_failed",
+      },
+      { status: 503 },
+    );
+  }
+  const recordedStripeSessionIds = [
+    ...new Set([
+      ...((recorded ?? []) as { reference?: string }[])
+        .map((row) =>
+          typeof row.reference === "string" && row.reference.startsWith("stripe:")
+            ? row.reference.slice("stripe:".length)
+            : "",
+        )
+        .filter(Boolean),
+      ...((charges ?? []) as { session_id?: string }[])
+        .map((row) => (typeof row.session_id === "string" ? row.session_id : ""))
+        .filter(Boolean),
+    ]),
+  ];
   let sessions;
   try {
     sessions = await listPortalCheckoutSessions(stripe, accountId, invoiceId);
@@ -184,7 +215,7 @@ export async function POST(
     invoiceId,
     balanceCents: gate.balanceCents,
     invoiceStatus: gate.invoiceStatus,
-    recordedStripePayment: Boolean(recorded && recorded.length > 0),
+    recordedStripeSessionIds,
     sessions,
   });
   if (decision.refuse) {

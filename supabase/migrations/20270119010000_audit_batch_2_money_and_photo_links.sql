@@ -77,7 +77,11 @@ begin
   from public.payments where invoice_id = p_invoice_id;
   v_due := public.invoice_collectible_cents(inv);
 
-  if v_paid > 0 and v_paid >= v_due then
+  if inv.status = 'void' then
+    -- A void invoice stays void even if a payment row is recomputed.
+    v_status := 'void';
+    v_paid_at := null;
+  elsif v_paid > 0 and v_paid >= v_due then
     v_status := 'paid';
     v_paid_at := case when inv.status = 'paid' then coalesce(inv.paid_at, now()) else now() end;
   else
@@ -473,8 +477,63 @@ begin
   for update;
   v_pay_found := found;
 
+  -- Void invoices never take a restored card payment, and never become paid.
+  if inv.status = 'void' then
+    if v_keep < v_charge.original_cents or (v_keep > 0 and not v_pay_found) then
+      if v_pay_found and v_keep <= 0 then
+        if pay.qbo_push_state is not null or pay.qbo_payment_id is not null then
+          insert into public.quickbooks_payment_deletes (
+            payment_id, organization_id, qbo_payment_id, qbo_invoice_id, invoice_id, summary
+          ) values (
+            pay.id, pay.organization_id, pay.qbo_payment_id, inv.qbo_invoice_id,
+            inv.id, public.payment_summary(pay)
+          )
+          on conflict (payment_id) do nothing;
+        end if;
+        delete from public.payments where id = pay.id;
+      end if;
+      v_label := 'Stripe returned funds on a void invoice · $' ||
+        to_char(greatest(v_charge.original_cents - v_keep, 0) / 100.0, 'FM999,999,999,990.00');
+      insert into public.invoice_staff (invoice_id, organization_id, activity)
+      values (
+        inv.id,
+        inv.organization_id,
+        jsonb_build_array(jsonb_build_object(
+          'id', 'iact_' || substr(md5(random()::text || clock_timestamp()::text), 1, 12),
+          'at', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+          'label', v_label
+        ))
+      )
+      on conflict (invoice_id) do update
+      set
+        activity = coalesce(public.invoice_staff.activity, '[]'::jsonb) || jsonb_build_array(jsonb_build_object(
+          'id', 'iact_' || substr(md5(random()::text || clock_timestamp()::text), 1, 12),
+          'at', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+          'label', v_label
+        )),
+        updated_at = now();
+    end if;
+    return jsonb_build_object(
+      'updated', true,
+      'kept_cents', 0,
+      'reason', 'void',
+      'invoice', to_jsonb(inv)
+    );
+  end if;
+
   if v_keep <= 0 then
     if v_pay_found then
+      -- Same QuickBooks delete queue as delete_invoice_payment. Without it,
+      -- the next QuickBooks pull puts the payment back.
+      if pay.qbo_push_state is not null or pay.qbo_payment_id is not null then
+        insert into public.quickbooks_payment_deletes (
+          payment_id, organization_id, qbo_payment_id, qbo_invoice_id, invoice_id, summary
+        ) values (
+          pay.id, pay.organization_id, pay.qbo_payment_id, inv.qbo_invoice_id,
+          inv.id, public.payment_summary(pay)
+        )
+        on conflict (payment_id) do nothing;
+      end if;
       delete from public.payments where id = pay.id;
       inv := public.invoice_apply_payments(
         inv.id,
@@ -500,6 +559,7 @@ begin
     v_label := 'Card payment updated · Stripe · $' ||
       to_char(v_keep / 100.0, 'FM999,999,999,990.00');
   else
+    -- New row, so QuickBooks gets a new payment after the old copy is deleted.
     insert into public.payments (
       id, organization_id, invoice_id, method, amount_cents, received_on, reference,
       stripe_original_cents
