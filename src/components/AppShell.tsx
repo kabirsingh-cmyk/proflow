@@ -52,6 +52,7 @@ import {
 } from "@/lib/workspace/store";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { clearAppLocalStorage } from "@/lib/auth/clear-app-storage";
 
 type NavLink = {
   kind: "link";
@@ -268,6 +269,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       await supabase.auth.signOut();
     }
     resetWorkspace();
+    clearAppLocalStorage();
     router.replace("/login");
     router.refresh();
   }

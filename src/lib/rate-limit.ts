@@ -9,6 +9,7 @@ const buckets = new Map<string, Bucket>();
 
 export const GOOGLE_RATE_LIMIT = { limit: 180, windowMs: 10 * 60 * 1000 };
 export const OPENAI_RATE_LIMIT = { limit: 30, windowMs: 10 * 60 * 1000 };
+export const STRIPE_RATE_LIMIT = { limit: 60, windowMs: 10 * 60 * 1000 };
 
 export function consumeRateLimit(input: {
   key: string;

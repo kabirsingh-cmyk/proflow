@@ -24,6 +24,7 @@ import {
 } from "@/lib/workspace/store";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { clearAppLocalStorage } from "@/lib/auth/clear-app-storage";
 
 type Step = OnboardingStepId;
 
@@ -190,6 +191,7 @@ export function OnboardingWizard() {
       await supabase.auth.signOut();
     }
     resetWorkspace();
+    clearAppLocalStorage();
     router.replace("/login");
     router.refresh();
   }

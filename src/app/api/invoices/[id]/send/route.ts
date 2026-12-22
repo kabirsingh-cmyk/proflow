@@ -40,6 +40,7 @@ import {
 import { loadOneStaff, patchInvoiceStaff } from "@/lib/workspace/staff-rows";
 import { invoiceWithCredits } from "@/lib/credit-memo-server";
 import { invoiceSaveErrorMessage } from "@/lib/retention";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 /** A claim older than this is treated as a crashed send and can be retaken. */
 const CLAIM_TTL_MS = 2 * 60 * 1000;
@@ -102,13 +103,16 @@ export async function POST(
   // Bulk sends only mean drafts: refuse if it was sent meanwhile.
   let draftOnly = false;
   try {
-    const body = (await request.json()) as { channel?: unknown; draftOnly?: unknown };
+    const body = (await readJsonBody(request)) as { channel?: unknown; draftOnly?: unknown };
     draftOnly = body.draftOnly === true;
     if (body.channel === "sms") channel = "sms";
     else if (body.channel !== undefined && body.channel !== "email") {
       return reply(400, { ok: false, reason: "bad_channel", message: "Unknown channel" });
     }
-  } catch {
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
     // No body → email.
   }
 

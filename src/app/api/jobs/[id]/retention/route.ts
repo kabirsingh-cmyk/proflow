@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireOfficeForOrg } from "@/lib/credit-memo-office";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 type Row = Record<string, unknown>;
 
@@ -57,9 +58,12 @@ export async function PATCH(
 
   let retentionBps = Number.NaN;
   try {
-    const body = (await request.json()) as { retentionBps?: unknown };
+    const body = (await readJsonBody(request)) as { retentionBps?: unknown };
     retentionBps = typeof body.retentionBps === "number" ? body.retentionBps : Number(body.retentionBps);
-  } catch {
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
     return reply(400, { ok: false, message: "Retention percent is required" });
   }
   if (!Number.isInteger(retentionBps) || retentionBps < 0 || retentionBps > 10000) {

@@ -16,6 +16,10 @@ import {
   type PortalCheckoutSession,
 } from "@/lib/stripe/portal-checkout-guard";
 import { isStripeConfigured } from "@/lib/stripe/env";
+import {
+  PORTAL_CHECKOUT_GENERIC_ERROR,
+  portalCheckoutFailureLog,
+} from "@/lib/stripe/portal-checkout-error";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -310,10 +314,11 @@ export async function POST(
       sessionId: session.id,
     });
   } catch (err) {
+    console.error("[portal checkout]", portalCheckoutFailureLog(err));
     return NextResponse.json(
       {
         ok: false,
-        error: err instanceof Error ? err.message : "Could not start checkout",
+        error: PORTAL_CHECKOUT_GENERIC_ERROR,
       },
       { status: 500 },
     );

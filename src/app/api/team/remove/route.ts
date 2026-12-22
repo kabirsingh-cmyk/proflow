@@ -7,16 +7,31 @@ import {
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { removeTeamMember } from "@/lib/team-remove";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 /**
  * Remove a roster member. Office or above only. If they had joined, drop
  * organization_members too, then re-sync subscription seats on the server.
  */
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => ({}))) as {
+  let body: {
     orgId?: string;
     memberId?: string;
   };
+  try {
+    body = (await readJsonBodyOrEmpty(request)) as {
+    orgId?: string;
+    memberId?: string;
+  };
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
+    body = {} as {
+    orgId?: string;
+    memberId?: string;
+  };
+  }
   const scope = await resolveMemberBillingScope(
     body.orgId || billingOrgHint(request),
   );

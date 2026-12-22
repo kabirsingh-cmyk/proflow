@@ -21,6 +21,7 @@ import {
 import type { OpenAiMessage } from "@/lib/ai/openai";
 import { runAi } from "@/lib/ai/run";
 import { todayIsoDate } from "@/lib/invoices";
+import { capAskMessages } from "@/lib/ai/ask-limits";
 
 function buildSystemPrompt(timeZone: string): string {
   const today = todayIsoDate(timeZone);
@@ -82,15 +83,12 @@ export async function runAskJobsFlow(opts: {
   const navigations: string[] = [];
   const timeZone = opts.timeZone?.trim() || "America/Los_Angeles";
 
-  const history = opts.messages
-    .filter((m) => m.content?.trim())
-    .slice(-12)
-    .map(
-      (m): OpenAiMessage => ({
-        role: m.role,
-        content: m.content.trim(),
-      }),
-    );
+  const history = capAskMessages(opts.messages).map(
+    (m): OpenAiMessage => ({
+      role: m.role,
+      content: m.content,
+    }),
+  );
 
   if (!history.length || history[history.length - 1]?.role !== "user") {
     return {

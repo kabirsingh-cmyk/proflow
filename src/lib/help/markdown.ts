@@ -22,7 +22,7 @@ renderer.heading = function heading({ tokens, depth }: Tokens.Heading) {
 };
 
 renderer.link = ({ href, title, text }: Tokens.Link) => {
-  const safeHref = href ?? "#";
+  const safeHref = safeHelpUrl(href ?? "#");
   const titleAttr = title ? ` title="${escapeAttr(title)}"` : "";
   const external =
     /^https?:\/\//i.test(safeHref) && !safeHref.includes("/help/");
@@ -31,11 +31,13 @@ renderer.link = ({ href, title, text }: Tokens.Link) => {
 };
 
 renderer.image = ({ href, title, text }: Tokens.Image) => {
-  const src = (href ?? "").replace(/\\&/g, "&");
+  const src = safeHelpUrl((href ?? "").replace(/\\&/g, "&"));
   const titleAttr = title ? ` title="${escapeAttr(title)}"` : "";
   const alt = escapeAttr(text || "");
   return `<figure class="help-figure"><img src="${escapeAttr(src)}" alt="${alt}"${titleAttr} loading="lazy" decoding="async" /><figcaption>${escapeHtml(text || "")}</figcaption></figure>`;
 };
+
+renderer.html = ({ text }: Tokens.HTML | Tokens.Tag) => escapeHtml(text);
 
 marked.setOptions({
   gfm: true,
@@ -58,10 +60,100 @@ function escapeHtml(value: string): string {
     .replace(/>/g, "&gt;");
 }
 
+function safeHelpUrl(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return "#";
+  if (/^(https?:|mailto:|tel:|\/|#)/i.test(trimmed)) return trimmed;
+  return "#";
+}
+
+const ALLOWED_TAGS = new Set([
+  "a",
+  "blockquote",
+  "br",
+  "code",
+  "div",
+  "em",
+  "figcaption",
+  "figure",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "hr",
+  "img",
+  "li",
+  "ol",
+  "p",
+  "pre",
+  "strong",
+  "table",
+  "tbody",
+  "td",
+  "th",
+  "thead",
+  "tr",
+  "ul",
+]);
+
+const ALLOWED_ATTRS = new Set([
+  "alt",
+  "class",
+  "decoding",
+  "href",
+  "id",
+  "loading",
+  "rel",
+  "role",
+  "src",
+  "target",
+  "title",
+]);
+
+/** Drop raw tags and event-handler attributes from help HTML. */
+export function sanitizeHelpHtml(html: string): string {
+  return html.replace(/<\/?([a-zA-Z][a-zA-Z0-9:-]*)\b([^>]*)>/g, (full, rawTag, rawAttrs) => {
+    const tag = String(rawTag).toLowerCase();
+    if (!ALLOWED_TAGS.has(tag)) return "";
+    if (full.startsWith("</")) return `</${tag}>`;
+    const attrs = String(rawAttrs).trim().replace(
+      /([^\s=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g,
+      (_match, name: string, dq?: string, sq?: string, bare?: string) => {
+        const attr = name.toLowerCase();
+        if (!ALLOWED_ATTRS.has(attr) || attr.startsWith("on")) return "";
+        const value = dq ?? sq ?? bare ?? "";
+        const decoded = value
+          .replace(/&quot;/g, '"')
+          .replace(/&lt;/g, "<")
+          .replace(/&gt;/g, ">")
+          .replace(/&amp;/g, "&");
+        if (
+          (attr === "href" || attr === "src") &&
+          safeHelpUrl(decoded) === "#" &&
+          decoded.trim() !== "#"
+        ) {
+          return "";
+        }
+        return ` ${attr}="${value}"`;
+      },
+    );
+    const selfClosing = /\/>$/.test(full) || tag === "img" || tag === "br" || tag === "hr";
+    return `<${tag}${attrs}${selfClosing ? " /" : ""}>`;
+  });
+}
+
+type CalloutSlot = { token: string; html: string };
+
 /** Convert GitHub-style callouts `> [!NOTE]` into help callout blocks. */
-export function preprocessCallouts(markdown: string): string {
+export function preprocessCallouts(markdown: string): {
+  markdown: string;
+  callouts: CalloutSlot[];
+} {
   const lines = markdown.split("\n");
   const out: string[] = [];
+  const callouts: CalloutSlot[] = [];
   let i = 0;
 
   while (i < lines.length) {
@@ -85,7 +177,7 @@ export function preprocessCallouts(markdown: string): string {
 
     const innerMd = body.join("\n").trim();
     const innerHtml = innerMd
-      ? (marked.parse(innerMd, { async: false }) as string)
+      ? sanitizeHelpHtml(marked.parse(innerMd, { async: false }) as string)
       : "";
     const label =
       kind === "TIP"
@@ -95,15 +187,24 @@ export function preprocessCallouts(markdown: string): string {
           : kind === "IMPORTANT"
             ? "Important"
             : "Note";
-    out.push(
-      `<div class="help-callout help-callout-${kind.toLowerCase()}" role="note"><p class="help-callout-label">${label}</p>${innerHtml}</div>`,
-    );
+    const token = `HELP_CALLOUT_SLOT_${callouts.length}`;
+    callouts.push({
+      token,
+      html: `<div class="help-callout help-callout-${kind.toLowerCase()}" role="note"><p class="help-callout-label">${label}</p>${innerHtml}</div>`,
+    });
+    out.push(token);
   }
 
-  return out.join("\n");
+  return { markdown: out.join("\n"), callouts };
 }
 
 export function markdownToHtml(markdown: string): string {
   const prepared = preprocessCallouts(markdown);
-  return marked.parse(prepared, { async: false }) as string;
+  let html = marked.parse(prepared.markdown, { async: false }) as string;
+  html = sanitizeHelpHtml(html);
+  for (const callout of prepared.callouts) {
+    html = html.replaceAll(`<p>${callout.token}</p>`, callout.html);
+    html = html.replaceAll(callout.token, callout.html);
+  }
+  return html;
 }

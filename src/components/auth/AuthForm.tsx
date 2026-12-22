@@ -14,6 +14,7 @@ import { shouldEnterOnboardingAfterAuth } from "@/lib/onboarding";
 import { createClient } from "@/lib/supabase/client";
 import { resolveAuthRedirectOrigin } from "@/lib/supabase/origin";
 import { ensureWorkspace, resetWorkspace } from "@/lib/workspace/store";
+import { clearAppLocalStorage } from "@/lib/auth/clear-app-storage";
 
 type MfaPending = {
   joinSlug: string | null;
@@ -529,6 +530,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 } catch {
                   /* ignore */
                 }
+                clearAppLocalStorage();
                 setMfaPending(null);
                 setError(null);
                 setInfo(null);

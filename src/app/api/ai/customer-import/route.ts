@@ -14,6 +14,7 @@ import {
 } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { LARGE_JSON_BODY_MAX_BYTES, isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 const MAX_BYTES = 12 * 1024 * 1024;
 const ALLOWED_MIME = new Set([
@@ -139,8 +140,11 @@ export async function POST(request: Request) {
   } else {
     let body: JsonBody = {};
     try {
-      body = (await request.json()) as JsonBody;
-    } catch {
+      body = (await readJsonBody(request, LARGE_JSON_BODY_MAX_BYTES)) as JsonBody;
+    } catch (error) {
+      if (isJsonBodyTooLarge(error)) {
+        return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+      }
       body = {};
     }
     organizationId =

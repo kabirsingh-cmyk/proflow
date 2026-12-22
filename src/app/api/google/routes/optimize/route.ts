@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { enforceGoogleRateLimit } from "@/lib/api-rate-limit";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 import {
   optimizeStops,
   type OptimizeRouteInput,
@@ -12,8 +13,11 @@ export async function POST(request: Request) {
 
   let body: OptimizeRouteInput = { stops: [] };
   try {
-    body = (await request.json()) as OptimizeRouteInput;
-  } catch {
+    body = (await readJsonBody(request)) as OptimizeRouteInput;
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
     return NextResponse.json({ ok: false, error: "Invalid JSON" }, { status: 400 });
   }
 

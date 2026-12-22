@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { enforceGoogleRateLimit } from "@/lib/api-rate-limit";
 import { computeLiveEta } from "@/lib/google/routes";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 type EtaBody = {
   lat?: unknown;
@@ -22,8 +23,11 @@ export async function POST(request: Request) {
 
   let body: EtaBody = {};
   try {
-    body = (await request.json()) as EtaBody;
-  } catch {
+    body = (await readJsonBody(request)) as EtaBody;
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
     return NextResponse.json({ ok: false, error: "Invalid JSON" }, { status: 400 });
   }
 

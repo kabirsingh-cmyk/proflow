@@ -18,6 +18,7 @@ import {
 } from "@/lib/workspace/store";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { clearAppLocalStorage } from "@/lib/auth/clear-app-storage";
 
 const NAV = [
   { href: "/portal", label: "Home", match: (path: string) => path === "/portal" },
@@ -113,6 +114,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
       await supabase.auth.signOut();
     }
     resetWorkspace();
+    clearAppLocalStorage();
     router.replace("/login?next=/portal");
     router.refresh();
   }

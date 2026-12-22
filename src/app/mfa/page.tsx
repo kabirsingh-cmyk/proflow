@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { MfaChallengePanel } from "@/components/auth/MfaChallengePanel";
 import { createClient } from "@/lib/supabase/client";
+import { clearAppLocalStorage } from "@/lib/auth/clear-app-storage";
 
 function safeNext(raw: string | null): string {
   return raw && raw.startsWith("/") && !raw.startsWith("//") ? raw : "/";
@@ -44,6 +45,7 @@ function MfaPageInner() {
               } catch {
                 /* ignore */
               }
+              clearAppLocalStorage();
               router.replace("/login");
             })();
           }}

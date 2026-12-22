@@ -31,6 +31,7 @@ import { sendResendEmail } from "@/lib/resend/send";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 type EmailBody = {
   kind?: unknown;
@@ -245,8 +246,11 @@ export async function POST(request: Request) {
 
   let body: EmailBody = {};
   try {
-    body = (await request.json()) as EmailBody;
-  } catch {
+    body = (await readJsonBody(request)) as EmailBody;
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
     return NextResponse.json(
       { ok: false, provider: "resend", error: "Invalid JSON" } satisfies Partial<NotifySendResult> & {
         error: string;

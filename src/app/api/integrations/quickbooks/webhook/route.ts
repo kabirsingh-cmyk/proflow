@@ -3,6 +3,12 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { getIntuitWebhookVerifierToken } from "@/lib/quickbooks/env";
 import { requestOrgSync, syncOrgQuickBooks } from "@/lib/quickbooks/org-sync";
 import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  WEBHOOK_JSON_BODY_MAX_BYTES,
+  isJsonBodyTooLarge,
+  jsonBodyTooLargePayload,
+  readRequestTextCapped,
+} from "@/lib/json-body";
 
 /**
  * QuickBooks webhooks: Intuit calls this when a customer, invoice or payment
@@ -66,7 +72,15 @@ export async function POST(request: NextRequest) {
       { status: 503 },
     );
   }
-  const body = await request.text();
+  let body = "";
+  try {
+    body = await readRequestTextCapped(request, WEBHOOK_JSON_BODY_MAX_BYTES);
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
+    throw error;
+  }
   if (!signatureValid(body, request.headers.get("intuit-signature"), token)) {
     return NextResponse.json({ ok: false, error: "Bad signature" }, { status: 401 });
   }

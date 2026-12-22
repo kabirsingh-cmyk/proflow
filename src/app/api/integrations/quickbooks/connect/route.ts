@@ -13,6 +13,7 @@ import {
 } from "@/lib/quickbooks/demo-guard";
 import { isIntuitConfigured, missingIntuitEnvKeys } from "@/lib/quickbooks/env";
 import { buildAuthorizeUrl } from "@/lib/quickbooks/oauth";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 import {
   orgHintFrom,
   scopeErrorJson,
@@ -56,10 +57,24 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => ({}))) as {
+  let body: {
     demo?: boolean;
     orgId?: string;
   };
+  try {
+    body = (await readJsonBodyOrEmpty(request)) as {
+    demo?: boolean;
+    orgId?: string;
+  };
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
+    body = {} as {
+    demo?: boolean;
+    orgId?: string;
+  };
+  }
 
   const resolved = await resolveQuickBooksScope(body.orgId || orgHintFrom(request));
   if (!resolved.ok) return scopeErrorJson(resolved);

@@ -8,10 +8,19 @@ import { readWorkspaceSubscription } from "@/lib/billing/subscription";
 import { billingAppUrl, billingPortalReturnUrl } from "@/lib/billing/urls";
 import { getStripe } from "@/lib/stripe/client";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 /** Stripe Customer Portal for the workspace's platform customer. */
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => ({}))) as { orgId?: string };
+  let body: { orgId?: string };
+  try {
+    body = (await readJsonBodyOrEmpty(request)) as { orgId?: string };
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
+    body = {} as { orgId?: string };
+  }
   const resolved = await resolveBillingScope(
     body.orgId || billingOrgHint(request),
   );
