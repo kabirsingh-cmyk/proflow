@@ -25,6 +25,7 @@ import {
 } from "@/lib/quotes";
 import type { Job } from "@/lib/schedule";
 import type { TeamMember } from "@/lib/team";
+import { TEAM_MEMBER_PUBLIC_COLUMNS } from "@/lib/team-pay";
 import {
   customerFromRows,
   invoiceFromRow,
@@ -607,13 +608,13 @@ async function resolveTeamInvite(
   if (!uuid) {
     const { data: memberRow, error } = await sb
       .from("team_members")
-      .select("*")
+      .select(TEAM_MEMBER_PUBLIC_COLUMNS)
       .eq("id", request.entityId)
       .maybeSingle();
     if (error) return { error: error.message, status: 500 };
     if (!memberRow) return { error: "Team member not found", status: 404 };
-    member = memberFromRow(memberRow as Row);
-    orgId = String((memberRow as Row).organization_id);
+    member = memberFromRow(memberRow as unknown as Row);
+    orgId = String((memberRow as unknown as Row).organization_id);
   }
 
   let invite:
@@ -671,14 +672,14 @@ async function resolveTimesheetNudge(
   const periodEnd = request.periodEnd!;
   const { data: memberRow, error } = await sb
     .from("team_members")
-    .select("*")
+    .select(TEAM_MEMBER_PUBLIC_COLUMNS)
     .eq("id", request.entityId)
     .maybeSingle();
   if (error) return { error: error.message, status: 500 };
   if (!memberRow) return { error: "Team member not found", status: 404 };
 
-  const member = memberFromRow(memberRow as Row);
-  const orgId = String((memberRow as Row).organization_id);
+  const member = memberFromRow(memberRow as unknown as Row);
+  const orgId = String((memberRow as unknown as Row).organization_id);
   const to = member.email.trim();
   if (!to || !looksLikeEmail(to)) {
     return { error: "Team member has no email", status: 400 };

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { enforceOpenAiRateLimit } from "@/lib/api-rate-limit";
 import { getOrGenerateCustomerMemory } from "@/lib/ai/customer-memory";
 import {
   parseMembershipRole,
@@ -41,6 +42,9 @@ export async function POST(request: Request) {
       { status: 401 },
     );
   }
+
+  const limited = await enforceOpenAiRateLimit();
+  if (limited) return limited;
 
   let body: Body = {};
   try {

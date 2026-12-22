@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { enforceGoogleRateLimit } from "@/lib/api-rate-limit";
 import {
   optimizeStops,
   type OptimizeRouteInput,
@@ -6,6 +7,9 @@ import {
 } from "@/lib/google/routes";
 
 export async function POST(request: Request) {
+  const limited = await enforceGoogleRateLimit();
+  if (limited) return limited;
+
   let body: OptimizeRouteInput = { stops: [] };
   try {
     body = (await request.json()) as OptimizeRouteInput;

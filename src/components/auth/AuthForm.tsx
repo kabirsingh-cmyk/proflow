@@ -6,13 +6,10 @@ import { useEffect, useState } from "react";
 import { MfaChallengePanel } from "@/components/auth/MfaChallengePanel";
 import {
   normalizePhone,
-  parseJoinMembershipRole,
   stashInviteToken,
-  stashJoinRole,
-  stashJoinSlug,
   stashSignupMeta,
-  type JoinMembershipRole,
 } from "@/lib/auth/pending-signup";
+import { INVITE_REQUIRED_ERROR } from "@/lib/auth/join-gate";
 import { shouldEnterOnboardingAfterAuth } from "@/lib/onboarding";
 import { createClient } from "@/lib/supabase/client";
 import { resolveAuthRedirectOrigin } from "@/lib/supabase/origin";
@@ -21,7 +18,7 @@ import { ensureWorkspace, resetWorkspace } from "@/lib/workspace/store";
 type MfaPending = {
   joinSlug: string | null;
   inviteToken: string | null;
-  joinRole: JoinMembershipRole | null;
+  joinRole: null;
 };
 
 type Mode = "login" | "signup";
@@ -121,10 +118,6 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [otpSent, setOtpSent] = useState(false);
   const [businessName, setBusinessName] = useState("");
   const [fullName, setFullName] = useState("");
-  const [workspaceCode, setWorkspaceCode] = useState(joinFromUrl);
-  const [joinRole, setJoinRole] = useState<JoinMembershipRole>(
-    parseJoinMembershipRole(searchParams.get("role")),
-  );
   const [inviteToken, setInviteToken] = useState(inviteFromUrl);
   const [inviteOrgName, setInviteOrgName] = useState<string | null>(null);
   const [inviteRole, setInviteRole] = useState<string | null>(null);
@@ -166,10 +159,6 @@ export function AuthForm({ mode }: { mode: Mode }) {
         if (invite.full_name) setFullName(invite.full_name);
         if (invite.organization_name) setInviteOrgName(invite.organization_name);
         if (invite.membership_role) setInviteRole(invite.membership_role);
-        if (invite.organization_slug) {
-          setWorkspaceCode(invite.organization_slug);
-          stashJoinSlug(invite.organization_slug);
-        }
         setInfo(
           `You're invited to ${invite.organization_name ?? "a workspace"}${
             invite.membership_role ? ` as ${invite.membership_role}` : ""
@@ -198,12 +187,6 @@ export function AuthForm({ mode }: { mode: Mode }) {
   }
 
   function preparePendingSignup() {
-    const joinSlug = inviteToken
-      ? null
-      : workspaceCode.trim().toLowerCase() || null;
-    const roleForJoin = joinSlug ? joinRole : null;
-    stashJoinSlug(joinSlug);
-    stashJoinRole(roleForJoin);
     stashInviteToken(inviteToken || null);
     if (mode === "signup") {
       stashSignupMeta({
@@ -211,23 +194,22 @@ export function AuthForm({ mode }: { mode: Mode }) {
         business_name: inviteToken
           ? undefined
           : businessName.trim() || undefined,
-        require_join: Boolean(joinSlug || inviteToken),
-        join_role: roleForJoin || undefined,
+        require_join: Boolean(inviteToken),
       });
     } else {
       stashSignupMeta(null);
     }
     return {
-      joinSlug,
+      joinSlug: null,
       inviteToken: inviteToken || null,
-      joinRole: roleForJoin,
+      joinRole: null,
     };
   }
 
   async function finishAuthenticated(
     joinSlug: string | null,
     token: string | null,
-    role: JoinMembershipRole | null,
+    role: null,
   ) {
     resetWorkspace();
     const joinedExisting = Boolean(joinSlug || token);
@@ -268,17 +250,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
     );
   }
 
-  async function validateJoinIfNeeded(joinSlug: string | null) {
-    if (!joinSlug || mode !== "signup" || inviteToken) return;
-    const supabase = createClient();
-    const { data: exists, error: existsError } = await supabase.rpc(
-      "workspace_slug_exists",
-      { org_slug: joinSlug },
-    );
-    if (existsError) throw existsError;
-    if (!exists) {
-      throw new Error("Workspace not found");
-    }
+  async function validateJoinIfNeeded() {
+    if (mode !== "signup" || inviteToken || !joinFromUrl) return;
+    throw new Error(INVITE_REQUIRED_ERROR);
   }
 
   async function onEmailSubmit(event: React.FormEvent) {
@@ -293,7 +267,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
         inviteToken: token,
         joinRole: role,
       } = preparePendingSignup();
-      await validateJoinIfNeeded(joinSlug);
+      await validateJoinIfNeeded();
 
       if (mode === "signup") {
         // Confirm email should be OFF in Supabase — session returns immediately.
@@ -354,7 +328,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
         inviteToken: token,
         joinRole: role,
       } = preparePendingSignup();
-      await validateJoinIfNeeded(joinSlug);
+      await validateJoinIfNeeded();
       const e164 = normalizePhone(phone);
       if (!e164 || e164.length < 8) {
         throw new Error("Invalid phone number");
@@ -431,9 +405,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
     try {
       const supabase = createClient();
       preparePendingSignup();
-      await validateJoinIfNeeded(
-        inviteToken ? null : workspaceCode.trim().toLowerCase() || null,
-      );
+      await validateJoinIfNeeded();
       const next = safeNextPath();
       const origin = resolveAuthRedirectOrigin(window.location.origin);
       const redirectTo = `${origin}/auth/callback?next=${encodeURIComponent(next)}`;
@@ -485,48 +457,15 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 onChange={(e) => setBusinessName(e.target.value)}
                 autoComplete="organization"
                 placeholder="Edwards Commercial HVAC"
-                disabled={Boolean(workspaceCode.trim())}
               />
             </label>
-            <label className="field">
-              <span>Join workspace code (optional)</span>
-              <input
-                value={workspaceCode}
-                onChange={(e) => setWorkspaceCode(e.target.value)}
-                placeholder="edwards-hvac"
-                autoComplete="off"
-              />
-            </label>
-            {workspaceCode.trim() ? (
-              <fieldset className="field">
-                <legend className="field-label">Joining as</legend>
-                <div className="auth-channel" role="radiogroup" aria-label="Membership role">
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={joinRole === "tech"}
-                    className={joinRole === "tech" ? "is-active" : undefined}
-                    onClick={() => setJoinRole("tech")}
-                    disabled={busy}
-                  >
-                    Field tech
-                  </button>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={joinRole === "office"}
-                    className={joinRole === "office" ? "is-active" : undefined}
-                    onClick={() => setJoinRole("office")}
-                    disabled={busy}
-                  >
-                    Office
-                  </button>
-                </div>
-                <span className="field-hint">
-                  Join codes never grant admin — owners invite admins from Team.
-                </span>
-              </fieldset>
-            ) : null}
+            {joinFromUrl ? (
+              <p className="auth-info auth-info-tight">{INVITE_REQUIRED_ERROR}</p>
+            ) : (
+              <p className="field-hint">
+                Joining an existing shop needs an invite from the owner.
+              </p>
+            )}
           </>
         )}
       </>

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { enforceGoogleRateLimit } from "@/lib/api-rate-limit";
 import { parseExpenseReceipt } from "@/lib/google/document-ai";
 import { isDocumentAiConfigured } from "@/lib/google/document-ai-env";
 
@@ -9,6 +10,9 @@ type Body = {
 };
 
 export async function POST(request: Request) {
+  const limited = await enforceGoogleRateLimit();
+  if (limited) return limited;
+
   let body: Body = {};
   try {
     body = (await request.json()) as Body;

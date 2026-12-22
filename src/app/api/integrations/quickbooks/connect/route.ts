@@ -2,10 +2,15 @@ import { randomBytes } from "crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import {
   createDemoBundle,
+  readConnection,
   replaceConnection,
   resolveQuickBooksScope,
   writeOAuthState,
 } from "@/lib/quickbooks/connection";
+import {
+  LIVE_QUICKBOOKS_DEMO_ERROR,
+  liveQuickBooksBlocksDemo,
+} from "@/lib/quickbooks/demo-guard";
 import { isIntuitConfigured, missingIntuitEnvKeys } from "@/lib/quickbooks/env";
 import { buildAuthorizeUrl } from "@/lib/quickbooks/oauth";
 import {
@@ -33,6 +38,12 @@ export async function GET(request: NextRequest) {
     request.nextUrl.searchParams.get("mode") === "demo";
 
   if (preferDemo || !isIntuitConfigured()) {
+    const existing = await readConnection(resolved.scope);
+    if (liveQuickBooksBlocksDemo(existing?.bundle.mode)) {
+      const dest = new URL("/integrations/quickbooks", request.url);
+      dest.searchParams.set("error", "live_connection");
+      return NextResponse.redirect(dest);
+    }
     await replaceConnection(resolved.scope, createDemoBundle());
     const redirect = new URL("/integrations/quickbooks", request.url);
     redirect.searchParams.set("connected", "demo");
@@ -54,6 +65,13 @@ export async function POST(request: NextRequest) {
   if (!resolved.ok) return scopeErrorJson(resolved);
 
   if (body.demo) {
+    const existing = await readConnection(resolved.scope);
+    if (liveQuickBooksBlocksDemo(existing?.bundle.mode)) {
+      return NextResponse.json(
+        { ok: false, error: LIVE_QUICKBOOKS_DEMO_ERROR, code: "live_connection" },
+        { status: 409 },
+      );
+    }
     const bundle = createDemoBundle();
     try {
       await replaceConnection(resolved.scope, bundle);

@@ -1,10 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { joinRequestError } from "@/lib/auth/join-gate";
 import { syncSeatsAfterMembershipChange } from "@/lib/billing/seats";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 
 /**
- * Accept an invite or join by slug, then re-sync subscription seats on the server.
+ * Accept a workspace invite, then re-sync subscription seats on the server.
+ * A workspace slug is not enough to join.
  */
 export async function POST(request: NextRequest) {
   if (!isSupabaseConfigured()) {
@@ -31,43 +33,26 @@ export async function POST(request: NextRequest) {
 
   const inviteToken = body.inviteToken?.trim() || "";
   const joinSlug = body.joinSlug?.trim().toLowerCase() || "";
-  if (!inviteToken && !joinSlug) {
-    return NextResponse.json(
-      { ok: false, error: "Invite or workspace slug is required." },
-      { status: 400 },
-    );
+  const gateError = joinRequestError({ inviteToken, joinSlug });
+  if (gateError) {
+    return NextResponse.json({ ok: false, error: gateError }, { status: 400 });
   }
 
   try {
-    let organizationId: string | null = null;
-    if (inviteToken) {
-      const { data, error } = await sb.rpc("accept_organization_invite", {
-        invite_token: inviteToken,
-      });
-      if (error) {
-        return NextResponse.json(
-          { ok: false, error: error.message || "Invite could not be accepted" },
-          { status: 400 },
-        );
-      }
-      organizationId = data ? String(data) : null;
-    } else {
-      const { data, error } = await sb.rpc("join_organization", {
-        org_slug: joinSlug,
-        p_membership_role: body.joinRole || null,
-      });
-      if (error) {
-        return NextResponse.json(
-          { ok: false, error: error.message || "Workspace not found" },
-          { status: 400 },
-        );
-      }
-      organizationId = data ? String(data) : null;
+    const { data, error } = await sb.rpc("accept_organization_invite", {
+      invite_token: inviteToken,
+    });
+    if (error) {
+      return NextResponse.json(
+        { ok: false, error: error.message || "Invite could not be accepted" },
+        { status: 400 },
+      );
     }
+    const organizationId = data ? String(data) : null;
 
     if (!organizationId) {
       return NextResponse.json(
-        { ok: false, error: "Workspace not found" },
+        { ok: false, error: "Invite could not be accepted" },
         { status: 404 },
       );
     }

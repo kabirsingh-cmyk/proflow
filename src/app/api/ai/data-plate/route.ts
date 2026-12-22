@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { enforceOpenAiRateLimit } from "@/lib/api-rate-limit";
 import {
   DATA_PLATE_PROMPT_VERSION,
   draftDataPlate,
@@ -115,6 +116,9 @@ export async function POST(request: Request) {
       { status: 401 },
     );
   }
+
+  const limited = await enforceOpenAiRateLimit();
+  if (limited) return limited;
 
   const contentType = request.headers.get("content-type") || "";
   let organizationId = "";

@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
+import { enforceGoogleRateLimit } from "@/lib/api-rate-limit";
 import { resolvePlaceAddress } from "@/lib/google/places";
 
 export async function POST(request: Request) {
+  const limited = await enforceGoogleRateLimit();
+  if (limited) return limited;
+
   let body: { placeId?: string } = {};
   try {
     body = (await request.json()) as typeof body;
