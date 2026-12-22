@@ -10,6 +10,7 @@ import {
 import { connectCheckoutAccountMatches } from "@/lib/stripe/connect-checkout-account";
 import { jobPaymentIds } from "@/lib/stripe/job-payment";
 import { stripeRecordFailureNeedsRefund } from "@/lib/stripe/portal-checkout-guard";
+import { syncConnectChargeBooks } from "@/lib/stripe/sync-charge-books";
 import {
   verifyStripeWebhookEvent,
   warnStripeWebhookSecrets,
@@ -29,6 +30,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
  *   customer.subscription.*, invoice.paid, invoice.payment_failed.
  * - Connected-account events (event.account set) → STRIPE_CONNECT_WEBHOOK_SECRET
  *   checkout.session.completed here is a job or invoice payment, never a subscription.
+ *   Also record Connect charge.refunded and dispute fund changes. Those handlers
+ *   only update Jobsflow books for money Stripe already moved. They do not refund.
  */
 export async function POST(request: NextRequest) {
   const stripe = getStripe();
@@ -117,6 +120,27 @@ export async function POST(request: NextRequest) {
           event.data.object as Stripe.Checkout.Session,
           connectedAccountId,
         );
+        break;
+      }
+      case "charge.refunded": {
+        if (!connectedAccountId) break;
+        await syncConnectChargeBooks(stripe, admin, {
+          connectedAccountId,
+          charge: event.data.object as Stripe.Charge,
+        });
+        break;
+      }
+      case "charge.dispute.created":
+      case "charge.dispute.updated":
+      case "charge.dispute.closed":
+      case "charge.dispute.funds_withdrawn":
+      case "charge.dispute.funds_reinstated": {
+        if (!connectedAccountId) break;
+        const dispute = event.data.object as Stripe.Dispute;
+        await syncConnectChargeBooks(stripe, admin, {
+          connectedAccountId,
+          dispute,
+        });
         break;
       }
       default:

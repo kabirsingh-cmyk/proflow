@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  PHOTO_LINK_TTL_MS,
   parseCustomerPhotos,
   photoLinkIsOpen,
   siteAddressLine,
@@ -30,6 +31,31 @@ describe("assessment photo link", () => {
         status: "completed",
         photoLinkToken: "lnk-real-token",
         token: "lnk-real-token",
+      }),
+      false,
+    );
+  });
+
+  it("keeps an open request usable for 30 days and then expires the token", () => {
+    const createdAt = "2026-12-02T20:00:00.000Z";
+    const createdMs = Date.parse(createdAt);
+    assert.equal(
+      photoLinkIsOpen({
+        status: "waiting_on_customer",
+        photoLinkToken: "lnk-real-token",
+        token: "lnk-real-token",
+        createdAt,
+        nowMs: createdMs + PHOTO_LINK_TTL_MS - 1,
+      }),
+      true,
+    );
+    assert.equal(
+      photoLinkIsOpen({
+        status: "waiting_on_customer",
+        photoLinkToken: "lnk-real-token",
+        token: "lnk-real-token",
+        createdAt,
+        nowMs: createdMs + PHOTO_LINK_TTL_MS,
       }),
       false,
     );

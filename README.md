@@ -15,7 +15,7 @@ Copy `.env.example` → `.env.local` and set:
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - Optional Google Places/Maps: `GOOGLE_PLACES_API_KEY` (or `GOOGLE_MAPS_API_KEY`) for address/job location work.
-- Optional QuickBooks (Kabir’s Intuit app only): `INTUIT_CLIENT_ID`, `INTUIT_CLIENT_SECRET`, `INTUIT_REDIRECT_URI`, `INTUIT_ENVIRONMENT=sandbox|production`, `INTUIT_WEBHOOK_VERIFIER_TOKEN` (Production webhooks), `QUICKBOOKS_COOKIE_SECRET` (strong random in production). See [QuickBooks Online](#quickbooks-online).
+- Optional QuickBooks (Kabir’s Intuit app only): `INTUIT_CLIENT_ID`, `INTUIT_CLIENT_SECRET`, `INTUIT_REDIRECT_URI`, `INTUIT_ENVIRONMENT=sandbox|production`, `INTUIT_WEBHOOK_VERIFIER_TOKEN` (Production webhooks), `QUICKBOOKS_COOKIE_SECRET` (required to seal tokens; no fallback). See [QuickBooks Online](#quickbooks-online).
 
 Never put the service role key in the Next app. Demo QuickBooks connect works without Intuit keys.
 
@@ -76,6 +76,7 @@ Paste in the Render Dashboard (never commit):
 
 - `SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
+- `JOBSFLOW_CRON_SECRET` (same value on Vercel; not the service role key)
 
 See [`workers/README.md`](./workers/README.md).
 
