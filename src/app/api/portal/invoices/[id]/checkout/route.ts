@@ -8,6 +8,13 @@ import {
 import { creditMemoFromRow } from "@/lib/workspace/mappers";
 import { getStripe } from "@/lib/stripe/client";
 import { jobPaymentMetadata } from "@/lib/stripe/job-payment";
+import {
+  isQuickBooksImportedInvoiceId,
+  portalCheckoutIdempotencyKey,
+  portalCheckoutRefusal,
+  QUICKBOOKS_INVOICE_CHECKOUT_ERROR,
+  type PortalCheckoutSession,
+} from "@/lib/stripe/portal-checkout-guard";
 import { isStripeConfigured } from "@/lib/stripe/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -35,6 +42,15 @@ export async function GET(
       { ok: false, available: false, error: gate.error, code: gate.code },
       { status: gate.status },
     );
+  }
+
+  if (isQuickBooksImportedInvoiceId(invoiceId)) {
+    return NextResponse.json({
+      ok: true,
+      available: false,
+      reason: "quickbooks_invoice",
+      error: QUICKBOOKS_INVOICE_CHECKOUT_ERROR,
+    });
   }
 
   if (!isStripeConfigured()) {
@@ -73,6 +89,17 @@ export async function POST(
     return NextResponse.json(
       { ok: false, error: gate.error, code: gate.code },
       { status: gate.status },
+    );
+  }
+
+  if (isQuickBooksImportedInvoiceId(invoiceId)) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: QUICKBOOKS_INVOICE_CHECKOUT_ERROR,
+        code: "quickbooks_invoice",
+      },
+      { status: 400 },
     );
   }
 
@@ -133,11 +160,44 @@ export async function POST(
   }
   const accountId = String(adminConn.stripe_account_id);
 
-  if (gate.balanceCents <= 0) {
+  const { data: recorded } = await admin
+    .from("payments")
+    .select("id")
+    .eq("organization_id", gate.orgId)
+    .eq("invoice_id", invoiceId)
+    .like("reference", "stripe:%")
+    .limit(1);
+  let sessions;
+  try {
+    sessions = await listPortalCheckoutSessions(stripe, accountId, invoiceId);
+  } catch {
     return NextResponse.json(
-      { ok: false, error: "This invoice is already paid.", code: "already_paid" },
-      { status: 400 },
+      {
+        ok: false,
+        error: "Could not confirm whether this invoice already has a card payment.",
+        code: "checkout_check_failed",
+      },
+      { status: 503 },
     );
+  }
+  const decision = portalCheckoutRefusal({
+    invoiceId,
+    balanceCents: gate.balanceCents,
+    invoiceStatus: gate.invoiceStatus,
+    recordedStripePayment: Boolean(recorded && recorded.length > 0),
+    sessions,
+  });
+  if (decision.refuse) {
+    return NextResponse.json(
+      { ok: false, error: decision.error, code: decision.code },
+      { status: decision.status },
+    );
+  }
+  if (decision.reuseUrl) {
+    return NextResponse.json({
+      ok: true,
+      url: decision.reuseUrl,
+    });
   }
 
   const origin = request.nextUrl.origin;
@@ -178,7 +238,10 @@ export async function POST(
           }),
         },
       },
-      { stripeAccount: accountId },
+      {
+        stripeAccount: accountId,
+        idempotencyKey: portalCheckoutIdempotencyKey(invoiceId, gate.balanceCents),
+      },
     );
 
     if (!session.url) {
@@ -211,6 +274,7 @@ async function resolvePortalInvoice(invoiceId: string): Promise<
       orgId: string;
       customerId: string;
       balanceCents: number;
+      invoiceStatus: string;
       invoiceLabel: string;
       businessName: string;
       customerEmail: string | null;
@@ -349,6 +413,7 @@ async function resolvePortalInvoice(invoiceId: string): Promise<
     orgId,
     customerId,
     balanceCents,
+    invoiceStatus: String(invoice.status),
     invoiceLabel: number ? `Invoice #${number}` : "Invoice",
     businessName,
     customerEmail:
@@ -356,6 +421,39 @@ async function resolvePortalInvoice(invoiceId: string): Promise<
         ? customer.email.trim()
         : user.email ?? null,
   };
+}
+
+async function listPortalCheckoutSessions(
+  stripe: NonNullable<ReturnType<typeof getStripe>>,
+  accountId: string,
+  invoiceId: string,
+): Promise<PortalCheckoutSession[]> {
+  const found: PortalCheckoutSession[] = [];
+  let startingAfter: string | undefined;
+  for (let page = 0; page < 5; page += 1) {
+    const listed = await stripe.checkout.sessions.list(
+      {
+        limit: 100,
+        ...(startingAfter ? { starting_after: startingAfter } : {}),
+      },
+      { stripeAccount: accountId },
+    );
+    for (const session of listed.data) {
+      const sessionInvoice =
+        session.metadata?.invoice_id || session.metadata?.jobsflow_invoice_id || null;
+      if (sessionInvoice !== invoiceId) continue;
+      found.push({
+        id: session.id,
+        url: session.url,
+        status: session.status,
+        paymentStatus: session.payment_status,
+        invoiceId: sessionInvoice,
+      });
+    }
+    if (!listed.has_more || listed.data.length === 0) break;
+    startingAfter = listed.data[listed.data.length - 1]?.id;
+  }
+  return found;
 }
 
 function parseLineItems(raw: unknown): InvoiceLineItem[] {

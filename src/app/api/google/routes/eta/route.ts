@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { enforceGoogleRateLimit } from "@/lib/api-rate-limit";
 import { computeLiveEta } from "@/lib/google/routes";
 
 type EtaBody = {
@@ -16,6 +17,9 @@ function asFiniteNumber(value: unknown): number | null {
 }
 
 export async function POST(request: Request) {
+  const limited = await enforceGoogleRateLimit();
+  if (limited) return limited;
+
   let body: EtaBody = {};
   try {
     body = (await request.json()) as EtaBody;

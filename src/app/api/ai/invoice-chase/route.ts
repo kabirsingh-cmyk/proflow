@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { enforceOpenAiRateLimit } from "@/lib/api-rate-limit";
 import { isOpenAiConfigured } from "@/lib/ai/env";
 import {
   chasePriorityScore,
@@ -77,6 +78,9 @@ export async function POST(request: Request) {
       { status: 401 },
     );
   }
+
+  const limited = await enforceOpenAiRateLimit();
+  if (limited) return limited;
 
   let body: Body = {};
   try {

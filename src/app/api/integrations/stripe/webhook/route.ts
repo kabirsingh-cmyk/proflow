@@ -9,6 +9,7 @@ import {
 } from "@/lib/stripe/connection";
 import { connectCheckoutAccountMatches } from "@/lib/stripe/connect-checkout-account";
 import { jobPaymentIds } from "@/lib/stripe/job-payment";
+import { stripeRecordFailureNeedsRefund } from "@/lib/stripe/portal-checkout-guard";
 import {
   verifyStripeWebhookEvent,
   warnStripeWebhookSecrets,
@@ -111,6 +112,7 @@ export async function POST(request: NextRequest) {
         // Platform subscription Checkout was already handled above.
         if (!connectedAccountId) break;
         await handleCheckoutCompleted(
+          stripe,
           admin,
           event.data.object as Stripe.Checkout.Session,
           connectedAccountId,
@@ -135,6 +137,7 @@ export async function POST(request: NextRequest) {
 }
 
 async function handleCheckoutCompleted(
+  stripe: Stripe,
   admin: NonNullable<ReturnType<typeof createAdminClient>>,
   session: Stripe.Checkout.Session,
   connectedAccountId: string,
@@ -184,5 +187,42 @@ async function handleCheckoutCompleted(
     p_received_on: receivedOn,
     p_stripe_session_id: session.id,
   });
-  if (error) throw new Error(error.message);
+  if (error) {
+    // Money was taken. Do not report success when the payment row is missing.
+    if (stripeRecordFailureNeedsRefund(error.message)) {
+      await refundUnrecordedCheckout(stripe, session, connectedAccountId);
+    }
+    throw new Error(error.message);
+  }
+}
+
+async function refundUnrecordedCheckout(
+  stripe: Stripe,
+  session: Stripe.Checkout.Session,
+  connectedAccountId: string,
+) {
+  const paymentIntent =
+    typeof session.payment_intent === "string"
+      ? session.payment_intent
+      : session.payment_intent?.id;
+  if (!paymentIntent) {
+    throw new Error(
+      "Card payment could not be recorded and no payment intent was available to refund",
+    );
+  }
+  try {
+    await stripe.refunds.create(
+      { payment_intent: paymentIntent },
+      {
+        stripeAccount: connectedAccountId,
+        idempotencyKey: `portal-refund:${session.id}`,
+      },
+    );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Refund failed";
+    if (/already been refunded|charge_already_refunded/i.test(message)) return;
+    throw new Error(
+      `Card payment could not be recorded and the refund failed: ${message}`,
+    );
+  }
 }

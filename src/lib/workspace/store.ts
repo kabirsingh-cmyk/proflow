@@ -52,6 +52,7 @@ import {
 import { isDemoSeedOrgSlug } from "@/lib/ids";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { hidePayRowsForTechnician } from "@/lib/team-pay";
 import {
   bindVisitOfflineScope,
   browserIsOffline,
@@ -315,6 +316,15 @@ async function loadMembershipRole(
   return parseMembershipRole((data as { role?: string } | null)?.role);
 }
 
+async function loadTeamMemberRows(sb: SupabaseClient, orgId: string) {
+  const visible = await sb
+    .from("team_members_visible")
+    .select("*")
+    .eq("organization_id", orgId);
+  if (!visible.error) return visible;
+  return sb.from("team_members").select("*").eq("organization_id", orgId);
+}
+
 async function loadDomain(orgId: string) {
   const sb = client();
   const [
@@ -339,7 +349,7 @@ async function loadDomain(orgId: string) {
     sb.from("sites").select("*").eq("organization_id", orgId).order("sort_index"),
     sb.from("customer_notes").select("*").eq("organization_id", orgId),
     sb.from("service_agreements").select("*").eq("organization_id", orgId),
-    sb.from("team_members").select("*").eq("organization_id", orgId),
+    loadTeamMemberRows(sb, orgId),
     sb.from("crews").select("*").eq("organization_id", orgId),
     sb.from("jobs").select("*").eq("organization_id", orgId),
     sb.from("quotes").select("*").eq("organization_id", orgId),
@@ -1499,7 +1509,7 @@ export async function ensureWorkspace(
         portalOnly: false,
         supportActive,
         customers: domain.customers,
-        members: domain.members,
+        members: hidePayRowsForTechnician(domain.members, membershipRole),
         crews: domain.crews,
         jobs: overlayVisitOfflineJobs(domain.jobs),
         quotes: domain.quotes,
