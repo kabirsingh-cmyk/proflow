@@ -14,17 +14,22 @@ import {
   isAnytimeJob,
   type Job,
 } from "@/lib/schedule";
-import { canRescheduleVisit, minutesToHhmm } from "@/lib/week-grid-dnd";
+import { canRescheduleVisit } from "@/lib/week-grid-dnd";
 import { techColorValue } from "@/lib/schedule-blocks";
 import {
   RESOURCE_DAY_END_HOUR,
   RESOURCE_DAY_HOURS,
   RESOURCE_DAY_START_HOUR,
   minutesFromHhmm,
+  resourceDayClock,
+  resourceDayJobLayout,
+  resourceHourLabel,
   schedulerRowIdForJob,
   snapQuarterHour,
+  stackResourceDayJobs,
   type SchedulerRow,
 } from "@/lib/jobs-calendar";
+import type { Crew } from "@/lib/team";
 
 type DropTarget = { rowId: string; hour: number };
 
@@ -32,6 +37,7 @@ type Props = {
   jobs: Job[];
   rows: SchedulerRow[];
   soloIds: ReadonlySet<string>;
+  crews: readonly Pick<Crew, "id" | "memberIds">[];
   memberIds: readonly string[];
   labelFor: (job: Job) => string;
   canEdit: boolean;
@@ -51,6 +57,7 @@ export function ResourceDayCalendar({
   jobs,
   rows,
   soloIds,
+  crews,
   memberIds,
   labelFor,
   canEdit,
@@ -77,14 +84,19 @@ export function ResourceDayCalendar({
 
   function minutesAtClientX(clientX: number): number {
     const grid = gridRef.current;
-    if (!grid) return RESOURCE_DAY_START_HOUR * 60;
+    const dayStart = RESOURCE_DAY_START_HOUR * 60;
+    const dayEnd = RESOURCE_DAY_END_HOUR * 60;
+    if (!grid) return dayStart;
     const rect = grid.getBoundingClientRect();
-    const labelWidth = rect.width / (RESOURCE_DAY_HOURS.length + 1);
-    const hourWidth = (rect.width - labelWidth) / RESOURCE_DAY_HOURS.length;
+    const corner = grid.querySelector(".resource-corner");
+    const labelWidth = corner?.getBoundingClientRect().width ?? 168;
+    const hourWidth = Math.max(
+      1,
+      (rect.width - labelWidth) / RESOURCE_DAY_HOURS.length,
+    );
     const raw =
-      RESOURCE_DAY_START_HOUR * 60 +
-      ((clientX - rect.left - labelWidth) / hourWidth) * 60;
-    return snapQuarterHour(raw);
+      dayStart + ((clientX - rect.left - labelWidth) / hourWidth) * 60;
+    return Math.max(dayStart, Math.min(dayEnd, snapQuarterHour(raw)));
   }
 
   function startResize(
@@ -157,7 +169,7 @@ export function ResourceDayCalendar({
     setResizingId(null);
     setPreview(null);
     if (!state?.moved || !next || next.jobId !== state.jobId) return;
-    onResizeJob(state.jobId, minutesToHhmm(next.start), next.duration);
+    onResizeJob(state.jobId, resourceDayClock(next.start), next.duration);
   }
 
   useEffect(() => {
@@ -193,17 +205,32 @@ export function ResourceDayCalendar({
         <div className="resource-corner">Crew / tech</div>
         {RESOURCE_DAY_HOURS.map((hour) => (
           <div key={hour} className="resource-col-head">
-            {hour % 12 || 12}
-            {hour >= 12 ? "p" : "a"}
+            {resourceHourLabel(hour)}
           </div>
         ))}
         {rows.map((row) => {
           const rowJobs = jobs
-            .filter((job) => schedulerRowIdForJob(job, soloIds) === row.id)
+            .filter((job) => schedulerRowIdForJob(job, soloIds, crews) === row.id)
             .sort((a, b) => a.startTime.localeCompare(b.startTime));
+          const stack = stackResourceDayJobs(
+            rowJobs.map((job) => {
+              const live = preview?.jobId === job.id ? preview : null;
+              return {
+                id: job.id,
+                startMinutes: live?.start ?? minutesFromHhmm(job.startTime),
+                durationMinutes: live?.duration ?? job.durationMinutes,
+              };
+            }),
+          );
+          const placementById = new Map(
+            stack.placements.map((placement) => [placement.id, placement]),
+          );
           return (
             <div key={row.id} className="resource-row">
-              <div className="resource-row-label">
+              <div
+                className="resource-row-label"
+                style={{ minHeight: stack.rowHeight }}
+              >
                 <div>
                   <span
                     className="crew-swatch"
@@ -214,13 +241,20 @@ export function ResourceDayCalendar({
                 </div>
                 <small>{row.sub}</small>
               </div>
-              <div className="resource-row-track">
+              <div
+                className="resource-row-track"
+                style={{
+                  gridTemplateColumns: `repeat(${RESOURCE_DAY_HOURS.length}, minmax(64px, 1fr))`,
+                  minHeight: stack.rowHeight,
+                }}
+              >
                 {RESOURCE_DAY_HOURS.map((hour) => {
                   const key = `${row.id}:${hour}`;
                   return (
                     <div
                       key={key}
                       className={`resource-slot${dropKey === key ? " is-drop" : ""}`}
+                      style={{ minHeight: stack.rowHeight }}
                       onDragOver={(event) => {
                         if (!canEdit) return;
                         event.preventDefault();
@@ -242,27 +276,26 @@ export function ResourceDayCalendar({
                   const live = preview?.jobId === job.id ? preview : null;
                   const start = live?.start ?? minutesFromHhmm(job.startTime);
                   const duration = live?.duration ?? job.durationMinutes;
-                  const dayStart = RESOURCE_DAY_START_HOUR * 60;
-                  const daySpan =
-                    (RESOURCE_DAY_END_HOUR - RESOURCE_DAY_START_HOUR) * 60;
-                  const left = ((start - dayStart) / daySpan) * 100;
-                  const width = (duration / daySpan) * 100;
+                  const { left, width } = resourceDayJobLayout(start, duration);
+                  const placement = placementById.get(job.id);
                   const draggable = canEdit && canRescheduleVisit(job);
                   const startLabel = live
-                    ? minutesToHhmm(live.start)
+                    ? resourceDayClock(live.start)
                     : job.startTime;
                   const endLabel = live
-                    ? minutesToHhmm(live.start + live.duration)
+                    ? endTime(resourceDayClock(live.start), live.duration)
                     : endTime(job.startTime, job.durationMinutes);
                   return (
                     <button
                       key={job.id}
                       type="button"
                       draggable={draggable && resizingId !== job.id}
-                      className={`resource-job${schedulerRowIdForJob(job, soloIds) === "unassigned" ? " is-unassigned" : ""}${job.status === "done" ? " is-done" : ""}${draggingId === job.id ? " is-dragging" : ""}`}
+                      className={`resource-job${schedulerRowIdForJob(job, soloIds, crews) === "unassigned" ? " is-unassigned" : ""}${job.status === "done" ? " is-done" : ""}${draggingId === job.id ? " is-dragging" : ""}`}
                       style={{
                         left: `${left}%`,
                         width: `calc(${width}% - 4px)`,
+                        top: placement?.top ?? 6,
+                        height: placement?.height ?? 64,
                         ["--tech" as string]: techColorValue(
                           job.assigneeId,
                           memberIds,

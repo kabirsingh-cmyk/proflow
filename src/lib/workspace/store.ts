@@ -56,6 +56,7 @@ import {
   hidePayRowsForTechnician,
   TEAM_MEMBER_PUBLIC_COLUMNS,
 } from "@/lib/team-pay";
+import { persistTeamMembers } from "@/lib/workspace/team-member-persist";
 import {
   bindVisitOfflineScope,
   browserIsOffline,
@@ -116,7 +117,6 @@ import {
   jobFromRow,
   jobToRow,
   memberFromRow,
-  memberToRow,
   noteFromRow,
   paymentFromRow,
   noteToRow,
@@ -638,6 +638,7 @@ function gatherSeedOrMigrate(): {
 async function persistSeed(
   orgId: string,
   seed: ReturnType<typeof gatherSeedOrMigrate>,
+  membershipRole: MembershipRole | null,
 ) {
   const sb = client();
 
@@ -666,12 +667,9 @@ async function persistSeed(
       ? sb.from("service_agreements").upsert(agreementRows, { onConflict: "id" })
       : null,
     seed.members.length
-      ? sb
-          .from("team_members")
-          .upsert(
-            seed.members.map((m) => memberToRow(m, orgId)),
-            { onConflict: "id" },
-          )
+      ? persistTeamMembers(sb, orgId, seed.members, [], membershipRole).then(
+          () => ({ error: null }),
+        )
       : null,
     seed.crews.length
       ? sb
@@ -1439,6 +1437,7 @@ export async function ensureWorkspace(
         : loadMembershipRole(organizationId, user.id);
 
       let domain = await loadDomain(organizationId);
+      const membershipRole = await membershipRolePromise;
       const empty =
         domain.customers.length === 0 &&
         domain.jobs.length === 0 &&
@@ -1450,7 +1449,7 @@ export async function ensureWorkspace(
         // Other tenants get empty Postgres truth — no fixed cus-chen PKs.
         if (isDemoSeedOrgSlug(domain.orgSlug)) {
           const seed = gatherSeedOrMigrate();
-          await persistSeed(organizationId, seed);
+          await persistSeed(organizationId, seed, membershipRole);
         } else {
           await markSeededEmpty(organizationId);
         }
@@ -1497,7 +1496,6 @@ export async function ensureWorkspace(
         }
       }
 
-      const membershipRole = await membershipRolePromise;
       bindVisitOfflineScope({
         orgId: organizationId,
         userId: user.id,
@@ -1710,6 +1708,8 @@ export function workspaceReplaceCustomers(customers: Customer[]) {
 }
 
 export function workspaceUpsertMember(member: TeamMember) {
+  const previousMembers = state.members;
+  const membershipRole = state.membershipRole;
   const members = [...state.members];
   const index = members.findIndex((item) => item.id === member.id);
   if (index >= 0) members[index] = member;
@@ -1718,28 +1718,33 @@ export function workspaceUpsertMember(member: TeamMember) {
   if (state.orgId) {
     const orgId = state.orgId;
     queue(async () => {
-      const { error } = await client()
-        .from("team_members")
-        .upsert(memberToRow(member, orgId), { onConflict: "id" });
-      if (error) throw error;
+      await persistTeamMembers(
+        client(),
+        orgId,
+        [member],
+        previousMembers,
+        membershipRole,
+      );
       syncBillingSeats(orgId);
     });
   }
 }
 
 export function workspaceReplaceTeam(members: TeamMember[], crews: Crew[]) {
+  const previousMembers = state.members;
+  const membershipRole = state.membershipRole;
   setState({ members, crews }, "team");
   if (!state.orgId) return;
   const orgId = state.orgId;
   queue(async () => {
     const sb = client();
-    const { error: mErr } = await sb
-      .from("team_members")
-      .upsert(
-        members.map((member) => memberToRow(member, orgId)),
-        { onConflict: "id" },
-      );
-    if (mErr) throw mErr;
+    await persistTeamMembers(
+      sb,
+      orgId,
+      members,
+      previousMembers,
+      membershipRole,
+    );
     const { error: cErr } = await sb
       .from("crews")
       .upsert(

@@ -224,6 +224,24 @@ export async function POST(
       { status: decision.status },
     );
   }
+  if (decision.expireSessionIds.length > 0) {
+    try {
+      await expirePortalCheckoutSessions(
+        stripe,
+        accountId,
+        decision.expireSessionIds,
+      );
+    } catch {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Could not refresh checkout for the current invoice balance.",
+          code: "checkout_expire_failed",
+        },
+        { status: 503 },
+      );
+    }
+  }
   if (decision.reuseUrl) {
     return NextResponse.json({
       ok: true,
@@ -454,6 +472,18 @@ async function resolvePortalInvoice(invoiceId: string): Promise<
   };
 }
 
+async function expirePortalCheckoutSessions(
+  stripe: NonNullable<ReturnType<typeof getStripe>>,
+  accountId: string,
+  sessionIds: string[],
+): Promise<void> {
+  for (const sessionId of sessionIds) {
+    await stripe.checkout.sessions.expire(sessionId, {
+      stripeAccount: accountId,
+    });
+  }
+}
+
 async function listPortalCheckoutSessions(
   stripe: NonNullable<ReturnType<typeof getStripe>>,
   accountId: string,
@@ -479,6 +509,8 @@ async function listPortalCheckoutSessions(
         status: session.status,
         paymentStatus: session.payment_status,
         invoiceId: sessionInvoice,
+        amountTotal:
+          typeof session.amount_total === "number" ? session.amount_total : null,
       });
     }
     if (!listed.has_more || listed.data.length === 0) break;

@@ -14680,6 +14680,13 @@ summary:focus-visible,
 .resource-day-grid,
 .resource-week-grid {
   display: grid;
+}
+
+.resource-day-grid {
+  min-width: 1704px;
+}
+
+.resource-week-grid {
   min-width: 980px;
 }
 
@@ -14698,6 +14705,17 @@ summary:focus-visible,
   font-size: var(--fs-sm);
   color: var(--ink-muted);
   font-weight: 600;
+}
+
+.resource-corner,
+.resource-row-label {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+}
+
+.resource-corner {
+  z-index: 5;
 }
 
 .resource-col-head {
@@ -14729,7 +14747,7 @@ summary:focus-visible,
   grid-column: 2 / -1;
   position: relative;
   display: grid;
-  grid-template-columns: repeat(13, minmax(64px, 1fr));
+  grid-template-columns: repeat(24, minmax(64px, 1fr));
   min-height: 78px;
 }
 
