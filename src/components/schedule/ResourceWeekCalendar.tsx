@@ -14,6 +14,7 @@ import {
   schedulerRowIdForJob,
   type SchedulerRow,
 } from "@/lib/jobs-calendar";
+import type { Crew } from "@/lib/team";
 
 const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -27,6 +28,7 @@ type Props = {
   jobs: Job[];
   rows: SchedulerRow[];
   soloIds: ReadonlySet<string>;
+  crews: readonly Pick<Crew, "id" | "memberIds">[];
   memberIds: readonly string[];
   canEdit: boolean;
   onOpenJob: (jobId: string) => void;
@@ -45,6 +47,7 @@ export function ResourceWeekCalendar({
   jobs,
   rows,
   soloIds,
+  crews,
   memberIds,
   canEdit,
   onOpenJob,
@@ -89,7 +92,7 @@ export function ResourceWeekCalendar({
                 .filter(
                   (job) =>
                     job.date === date &&
-                    schedulerRowIdForJob(job, soloIds) === row.id,
+                    schedulerRowIdForJob(job, soloIds, crews) === row.id,
                 )
                 .sort((a, b) => a.startTime.localeCompare(b.startTime));
               return (
@@ -118,7 +121,7 @@ export function ResourceWeekCalendar({
                         key={job.id}
                         type="button"
                         draggable={draggable}
-                        className={`resource-week-chip${schedulerRowIdForJob(job, soloIds) === "unassigned" ? " is-unassigned" : ""}`}
+                        className={`resource-week-chip${schedulerRowIdForJob(job, soloIds, crews) === "unassigned" ? " is-unassigned" : ""}`}
                         style={{
                           ["--tech" as string]: techColorValue(
                             job.assigneeId,

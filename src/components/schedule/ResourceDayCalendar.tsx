@@ -26,8 +26,10 @@ import {
   resourceHourLabel,
   schedulerRowIdForJob,
   snapQuarterHour,
+  stackResourceDayJobs,
   type SchedulerRow,
 } from "@/lib/jobs-calendar";
+import type { Crew } from "@/lib/team";
 
 type DropTarget = { rowId: string; hour: number };
 
@@ -35,6 +37,7 @@ type Props = {
   jobs: Job[];
   rows: SchedulerRow[];
   soloIds: ReadonlySet<string>;
+  crews: readonly Pick<Crew, "id" | "memberIds">[];
   memberIds: readonly string[];
   labelFor: (job: Job) => string;
   canEdit: boolean;
@@ -54,6 +57,7 @@ export function ResourceDayCalendar({
   jobs,
   rows,
   soloIds,
+  crews,
   memberIds,
   labelFor,
   canEdit,
@@ -206,11 +210,27 @@ export function ResourceDayCalendar({
         ))}
         {rows.map((row) => {
           const rowJobs = jobs
-            .filter((job) => schedulerRowIdForJob(job, soloIds) === row.id)
+            .filter((job) => schedulerRowIdForJob(job, soloIds, crews) === row.id)
             .sort((a, b) => a.startTime.localeCompare(b.startTime));
+          const stack = stackResourceDayJobs(
+            rowJobs.map((job) => {
+              const live = preview?.jobId === job.id ? preview : null;
+              return {
+                id: job.id,
+                startMinutes: live?.start ?? minutesFromHhmm(job.startTime),
+                durationMinutes: live?.duration ?? job.durationMinutes,
+              };
+            }),
+          );
+          const placementById = new Map(
+            stack.placements.map((placement) => [placement.id, placement]),
+          );
           return (
             <div key={row.id} className="resource-row">
-              <div className="resource-row-label">
+              <div
+                className="resource-row-label"
+                style={{ minHeight: stack.rowHeight }}
+              >
                 <div>
                   <span
                     className="crew-swatch"
@@ -225,6 +245,7 @@ export function ResourceDayCalendar({
                 className="resource-row-track"
                 style={{
                   gridTemplateColumns: `repeat(${RESOURCE_DAY_HOURS.length}, minmax(64px, 1fr))`,
+                  minHeight: stack.rowHeight,
                 }}
               >
                 {RESOURCE_DAY_HOURS.map((hour) => {
@@ -233,6 +254,7 @@ export function ResourceDayCalendar({
                     <div
                       key={key}
                       className={`resource-slot${dropKey === key ? " is-drop" : ""}`}
+                      style={{ minHeight: stack.rowHeight }}
                       onDragOver={(event) => {
                         if (!canEdit) return;
                         event.preventDefault();
@@ -255,6 +277,7 @@ export function ResourceDayCalendar({
                   const start = live?.start ?? minutesFromHhmm(job.startTime);
                   const duration = live?.duration ?? job.durationMinutes;
                   const { left, width } = resourceDayJobLayout(start, duration);
+                  const placement = placementById.get(job.id);
                   const draggable = canEdit && canRescheduleVisit(job);
                   const startLabel = live
                     ? resourceDayClock(live.start)
@@ -267,10 +290,12 @@ export function ResourceDayCalendar({
                       key={job.id}
                       type="button"
                       draggable={draggable && resizingId !== job.id}
-                      className={`resource-job${schedulerRowIdForJob(job, soloIds) === "unassigned" ? " is-unassigned" : ""}${job.status === "done" ? " is-done" : ""}${draggingId === job.id ? " is-dragging" : ""}`}
+                      className={`resource-job${schedulerRowIdForJob(job, soloIds, crews) === "unassigned" ? " is-unassigned" : ""}${job.status === "done" ? " is-done" : ""}${draggingId === job.id ? " is-dragging" : ""}`}
                       style={{
                         left: `${left}%`,
                         width: `calc(${width}% - 4px)`,
+                        top: placement?.top ?? 6,
+                        height: placement?.height ?? 64,
                         ["--tech" as string]: techColorValue(
                           job.assigneeId,
                           memberIds,
