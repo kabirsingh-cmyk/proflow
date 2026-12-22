@@ -18,6 +18,7 @@ export type PortalCheckoutSession = {
   status: string | null;
   paymentStatus: string | null;
   invoiceId: string | null;
+  amountTotal: number | null;
 };
 
 export function portalCheckoutRefusal(input: {
@@ -28,7 +29,7 @@ export function portalCheckoutRefusal(input: {
   sessions: PortalCheckoutSession[];
 }):
   | { refuse: true; status: number; code: string; error: string }
-  | { refuse: false; reuseUrl: string | null } {
+  | { refuse: false; reuseUrl: string | null; expireSessionIds: string[] } {
   if (isQuickBooksImportedInvoiceId(input.invoiceId)) {
     return {
       refuse: true,
@@ -67,10 +68,20 @@ export function portalCheckoutRefusal(input: {
     };
   }
 
-  const open = mine.find(
+  const open = mine.filter(
     (session) => session.status === "open" && Boolean(session.url),
   );
-  return { refuse: false, reuseUrl: open?.url ?? null };
+  const matching = open.find(
+    (session) => session.amountTotal === input.balanceCents,
+  );
+  const expireSessionIds = open
+    .filter((session) => session.id !== matching?.id)
+    .map((session) => session.id);
+  return {
+    refuse: false,
+    reuseUrl: matching?.url ?? null,
+    expireSessionIds,
+  };
 }
 
 export function portalCheckoutIdempotencyKey(

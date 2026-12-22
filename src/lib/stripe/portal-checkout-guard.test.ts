@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   CHECKOUT_ALREADY_PAID_ERROR,
@@ -59,6 +60,7 @@ describe("portal checkout money guards", () => {
           status: "complete",
           paymentStatus: "paid",
           invoiceId: "inv_1",
+          amountTotal: 5000,
         },
       ],
     });
@@ -79,17 +81,56 @@ describe("portal checkout money guards", () => {
           status: "open",
           paymentStatus: "unpaid",
           invoiceId: "inv_1",
+          amountTotal: 5000,
         },
       ],
     });
     assert.equal(decision.refuse, false);
     if (!decision.refuse) {
       assert.equal(decision.reuseUrl, "https://checkout.stripe.test/cs_open");
+      assert.deepEqual(decision.expireSessionIds, []);
     }
     assert.equal(
       portalCheckoutIdempotencyKey("inv_1", 5000),
       "portal-checkout:inv_1:5000",
     );
+  });
+
+  it("expires an open checkout whose amount no longer matches the balance", () => {
+    const decision = portalCheckoutRefusal({
+      invoiceId: "inv_1",
+      balanceCents: 3500,
+      invoiceStatus: "sent",
+      recordedStripePayment: false,
+      sessions: [
+        {
+          id: "cs_stale",
+          url: "https://checkout.stripe.test/cs_stale",
+          status: "open",
+          paymentStatus: "unpaid",
+          invoiceId: "inv_1",
+          amountTotal: 5000,
+        },
+      ],
+    });
+    assert.equal(decision.refuse, false);
+    if (!decision.refuse) {
+      assert.equal(decision.reuseUrl, null);
+      assert.deepEqual(decision.expireSessionIds, ["cs_stale"]);
+    }
+  });
+
+  it("expires mismatched open sessions from the portal checkout route", () => {
+    const source = readFileSync(
+      new URL(
+        "../../app/api/portal/invoices/[id]/checkout/route.ts",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    assert.match(source, /amount_total/);
+    assert.match(source, /expirePortalCheckoutSessions/);
+    assert.match(source, /decision\.expireSessionIds/);
   });
 
   it("treats an unrecordable paid checkout as a refund case, not a success", () => {

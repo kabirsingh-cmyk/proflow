@@ -10,6 +10,10 @@ import {
 } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCan } from "@/components/auth/RoleGate";
+import {
+  isMessagingNotApproved,
+  MESSAGING_NOT_APPROVED_MESSAGE,
+} from "@/lib/notify/messaging-approval";
 import { DispatchModal } from "@/components/schedule/DispatchModal";
 import { DispatchShell } from "@/components/schedule/DispatchShell";
 import { IntentChooser } from "@/components/schedule/IntentChooser";
@@ -26,9 +30,20 @@ import {
   siteLabel,
   subscribeCustomers,
 } from "@/lib/customers";
-import { schedulerRows } from "@/lib/jobs-calendar";
+import {
+  boardDropKeepsAssignment,
+  schedulerRowIdForJob,
+  schedulerRows,
+} from "@/lib/jobs-calendar";
+import { boardStatusRoute } from "@/lib/jobs-board-status";
+import {
+  attachedChecklistsReady,
+  requiredChecklistBlockers,
+} from "@/lib/checklists";
+import { shouldAutoInvoiceOnComplete } from "@/lib/recurring";
 import { canRescheduleVisit } from "@/lib/week-grid-dnd";
 import {
+  createOrOpenInvoiceForJob,
   formatMoney,
   getInvoicesSnapshot,
   getServerInvoicesSnapshot,
@@ -39,6 +54,8 @@ import {
   STATUS_LABELS,
   addDaysIso,
   addMonthsIso,
+  cancelThisVisit,
+  completeVisit,
   daySummary,
   dispatchJobs,
   filterJobs,
@@ -46,10 +63,14 @@ import {
   formatMonthHeading,
   formatWeekRange,
   isGhostStatus,
+  markEnRoute,
   monthMatrix,
+  pauseVisit,
   rescheduleJobToSlot,
   resizeJobWindow,
+  resumeVisit,
   setJobStatus,
+  startVisit,
   todayIsoDate,
   weekDates,
   type Job,
@@ -109,6 +130,7 @@ const FILTER_OPTIONS: { value: ScheduleFilter; label: string }[] = [
 
 export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
   const router = useRouter();
+  const canCompleteInvoice = useCan("action.completeVisitInvoice");
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const boardPath = "/jobs";
@@ -284,8 +306,66 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
     syncUrl(view, focusDate, query, null);
   }
 
+  function completeFromBoard(job: Job) {
+    if (!attachedChecklistsReady(job.attachedChecklists)) {
+      const blockers = requiredChecklistBlockers(job.attachedChecklists);
+      window.alert(
+        blockers[0]
+          ? `Finish required checklist items on the visit first — ${blockers[0]}`
+          : "Finish required checklist items on the visit before Complete.",
+      );
+      router.push(`/schedule/${job.id}`);
+      return;
+    }
+    completeVisit(job.id);
+    if (
+      job.kind === "job" &&
+      job.customerId &&
+      canCompleteInvoice &&
+      shouldAutoInvoiceOnComplete(job)
+    ) {
+      void createOrOpenInvoiceForJob(job.id).then((result) => {
+        if (result.ok) router.push(`/invoices/${result.invoice.id}`);
+        else if (result.reason) window.alert(`Visit completed — ${result.reason}`);
+      });
+    }
+  }
+
   function changeJobStatus(jobId: string, status: JobStatus) {
-    setJobStatus(jobId, status);
+    const job = schedule.jobs.find((item) => item.id === jobId);
+    if (!job) return;
+    const route = boardStatusRoute(job.status, status);
+    if (route.kind === "noop") return;
+    if (route.kind === "complete") {
+      completeFromBoard(job);
+      return;
+    }
+    if (route.kind === "en_route") {
+      markEnRoute(job.id, (result) => {
+        if (result && !result.ok && isMessagingNotApproved(result.reason)) {
+          setBoardToast(MESSAGING_NOT_APPROVED_MESSAGE);
+          window.setTimeout(() => setBoardToast(null), 6000);
+        }
+      });
+      return;
+    }
+    if (route.kind === "start") {
+      startVisit(job.id);
+      return;
+    }
+    if (route.kind === "resume") {
+      resumeVisit(job.id);
+      return;
+    }
+    if (route.kind === "pause") {
+      pauseVisit(job.id);
+      return;
+    }
+    if (route.kind === "cancel") {
+      cancelThisVisit(job.id);
+      return;
+    }
+    setJobStatus(job.id, route.status);
   }
 
   function assignJobToRow(job: Job, rowId: string, date: string) {
@@ -317,7 +397,10 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
       flashBoard("Live, finished, or cancelled visits stay put.");
       return;
     }
-    assignJobToRow(job, target.rowId, focusDate);
+    const currentRow = schedulerRowIdForJob(job, soloIds, team.crews);
+    if (!boardDropKeepsAssignment(currentRow, target.rowId)) {
+      assignJobToRow(job, target.rowId, focusDate);
+    }
     const startTime = `${String(target.hour).padStart(2, "0")}:00`;
     const moved = rescheduleJobToSlot(jobId, focusDate, startTime);
     if (!moved.ok) flashBoard(moved.reason);
@@ -333,7 +416,10 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
       flashBoard("Live, finished, or cancelled visits stay put.");
       return;
     }
-    assignJobToRow(job, target.rowId, target.date);
+    const currentRow = schedulerRowIdForJob(job, soloIds, team.crews);
+    if (!boardDropKeepsAssignment(currentRow, target.rowId)) {
+      assignJobToRow(job, target.rowId, target.date);
+    }
     const moved = rescheduleJobToSlot(jobId, target.date, job.startTime || "08:00");
     if (!moved.ok) flashBoard(moved.reason);
   }
@@ -628,6 +714,7 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
             jobs={dayJobs.filter((job) => !isGhostStatus(job.status) || showCancelled)}
             rows={calendarRows}
             soloIds={soloIds}
+            crews={team.crews}
             memberIds={memberIds}
             labelFor={labelFor}
             canEdit={canCreateJobs}
@@ -655,6 +742,7 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
             jobs={weekJobs}
             rows={calendarRows}
             soloIds={soloIds}
+            crews={team.crews}
             memberIds={memberIds}
             canEdit={canCreateJobs}
             onOpenJob={openJobNav}

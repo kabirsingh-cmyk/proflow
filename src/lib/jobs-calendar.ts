@@ -86,10 +86,85 @@ export function schedulerRows(
 export function schedulerRowIdForJob(
   job: Pick<Job, "crewId" | "assigneeId">,
   soloIds: ReadonlySet<string>,
+  crews: ReadonlyArray<{ id: string; memberIds: readonly string[] }> = [],
 ): string {
   if (job.crewId) return job.crewId;
   if (job.assigneeId && soloIds.has(job.assigneeId)) return job.assigneeId;
+  if (job.assigneeId) {
+    const crew = crews.find((item) => item.memberIds.includes(job.assigneeId!));
+    if (crew) return crew.id;
+  }
   return "unassigned";
+}
+
+/** Dropping a job back on the row it already occupies must not rewrite assignment. */
+export function boardDropKeepsAssignment(
+  currentRowId: string,
+  targetRowId: string,
+): boolean {
+  return currentRowId === targetRowId;
+}
+
+export const RESOURCE_JOB_HEIGHT_PX = 64;
+export const RESOURCE_JOB_STACK_GAP_PX = 6;
+export const RESOURCE_JOB_TOP_PAD_PX = 6;
+export const RESOURCE_ROW_MIN_HEIGHT_PX = 78;
+
+export type ResourceDayStackItem = {
+  id: string;
+  startMinutes: number;
+  durationMinutes: number;
+};
+
+export type ResourceDayStackPlacement = {
+  id: string;
+  lane: number;
+  top: number;
+  height: number;
+};
+
+/** Stack overlapping day-board jobs so each one stays visible and clickable. */
+export function stackResourceDayJobs(jobs: ResourceDayStackItem[]): {
+  placements: ResourceDayStackPlacement[];
+  laneCount: number;
+  rowHeight: number;
+} {
+  const sorted = [...jobs].sort((a, b) => {
+    if (a.startMinutes !== b.startMinutes) return a.startMinutes - b.startMinutes;
+    return b.durationMinutes - a.durationMinutes;
+  });
+  const laneEnds: number[] = [];
+  const laneById = new Map<string, number>();
+  for (const job of sorted) {
+    const end = job.startMinutes + Math.max(0, job.durationMinutes);
+    let lane = laneEnds.findIndex((laneEnd) => laneEnd <= job.startMinutes);
+    if (lane === -1) {
+      lane = laneEnds.length;
+      laneEnds.push(end);
+    } else {
+      laneEnds[lane] = end;
+    }
+    laneById.set(job.id, lane);
+  }
+  const laneCount = Math.max(1, laneEnds.length);
+  const rowHeight = Math.max(
+    RESOURCE_ROW_MIN_HEIGHT_PX,
+    RESOURCE_JOB_TOP_PAD_PX * 2 +
+      laneCount * RESOURCE_JOB_HEIGHT_PX +
+      (laneCount - 1) * RESOURCE_JOB_STACK_GAP_PX,
+  );
+  const placements = jobs.map((job) => {
+    const lane = laneById.get(job.id) ?? 0;
+    return {
+      id: job.id,
+      lane,
+      top:
+        RESOURCE_JOB_TOP_PAD_PX +
+        lane * (RESOURCE_JOB_HEIGHT_PX + RESOURCE_JOB_STACK_GAP_PX),
+      height: RESOURCE_JOB_HEIGHT_PX,
+    };
+  });
+  return { placements, laneCount, rowHeight };
 }
 
 export function minutesFromHhmm(hhmm: string): number {
