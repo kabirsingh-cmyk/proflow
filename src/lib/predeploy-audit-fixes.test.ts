@@ -345,6 +345,52 @@ describe("SEC-09 help markdown", () => {
     assert.match(html, /Keep going/);
     assert.match(html, /<img src="https:\/\/example.com\/a.png\?fit=max&amp;auto=format"/);
   });
+
+  it("renders 23 callouts once each, in order, without leftover tokens", () => {
+    const kinds = ["NOTE", "TIP", "WARNING", "IMPORTANT", "CAUTION"] as const;
+    const markdown = Array.from({ length: 23 }, (_, index) => {
+      const kind = kinds[index % kinds.length];
+      return `> [!${kind}]\n> Callout ${index} costs $5 and $$.`;
+    }).join("\n\n");
+    const html = markdownToHtml(markdown);
+    const rendered = [...html.matchAll(/help-callout help-callout-([a-z]+)/g)].map(
+      (match) => match[1],
+    );
+    assert.equal(rendered.length, 23);
+    assert.deepEqual(
+      rendered,
+      Array.from({ length: 23 }, (_, index) => kinds[index % kinds.length].toLowerCase()),
+    );
+    for (let index = 0; index < 23; index += 1) {
+      assert.equal(html.split(`Callout ${index} costs $5 and $$.`).length - 1, 1);
+    }
+    assert.equal(html.includes("HELP_CALLOUT_SLOT_"), false);
+    assert.equal(html.includes('<p><div class="help-callout'), false);
+  });
+
+  it("keeps an ordered list start of 2", () => {
+    const html = markdownToHtml("2. Continue after the figure\n3. Next step\n");
+    assert.match(html, /<ol start="2">/);
+  });
+
+  it("renders every help article with its source callouts in order", () => {
+    const helpRoot = new URL("../../content/help", import.meta.url);
+    const files = walk(helpRoot.pathname).filter((path) => path.endsWith(".md"));
+    assert.equal(files.length > 0, true);
+    for (const path of files) {
+      const markdown = readFileSync(path, "utf8");
+      const source = [
+        ...markdown.matchAll(/^>\s*\[!(NOTE|TIP|WARNING|IMPORTANT|CAUTION)\]\s*$/gim),
+      ].map((match) => match[1].toLowerCase());
+      const html = markdownToHtml(markdown);
+      const rendered = [...html.matchAll(/help-callout help-callout-([a-z]+)/g)].map(
+        (match) => match[1],
+      );
+      assert.deepEqual(rendered, source, path);
+      assert.equal(html.includes("HELP_CALLOUT_SLOT_"), false, path);
+      assert.equal(html.includes('<p><div class="help-callout'), false, path);
+    }
+  });
 });
 
 describe("SEC-17 QuickBooks callback error", () => {
@@ -357,6 +403,23 @@ describe("SEC-17 QuickBooks callback error", () => {
     const source = readRepo("src/app/api/integrations/quickbooks/callback/route.ts");
     assert.match(source, /quickBooksCallbackErrorCode/);
     assert.equal(source.includes('back(request, "error", error)'), false);
+    assert.match(source, /console\.error\("\[quickbooks callback\]", message\)/);
+    assert.match(source, /token_exchange_failed/);
+    assert.equal(source.includes("request.url"), true);
+    assert.equal(/console\.error\([^)]*request/.test(source), false);
+    assert.equal(/console\.error\([^)]*\bcode\b/.test(source), false);
+  });
+});
+
+describe("AI outcome JSON bound", () => {
+  it("returns null from boundedJson when stringify throws", () => {
+    const source = readRepo("src/app/api/ai/outcome/route.ts");
+    const start = source.indexOf("function boundedJson");
+    const end = source.indexOf("export async function POST");
+    const bounded = source.slice(start, end);
+    assert.match(bounded, /catch \{\s*return null;\s*\}/);
+    assert.equal(bounded.includes("isJsonBodyTooLarge"), false);
+    assert.equal(bounded.includes("NextResponse"), false);
   });
 });
 

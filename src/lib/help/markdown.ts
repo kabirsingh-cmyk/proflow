@@ -122,8 +122,11 @@ export function sanitizeHelpHtml(html: string): string {
       /([^\s=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g,
       (_match, name: string, dq?: string, sq?: string, bare?: string) => {
         const attr = name.toLowerCase();
-        if (!ALLOWED_ATTRS.has(attr) || attr.startsWith("on")) return "";
         const value = dq ?? sq ?? bare ?? "";
+        if (attr === "start") {
+          return tag === "ol" && /^\d+$/.test(value) ? ` start="${value}"` : "";
+        }
+        if (!ALLOWED_ATTRS.has(attr) || attr.startsWith("on")) return "";
         const decoded = value
           .replace(/&quot;/g, '"')
           .replace(/&lt;/g, "<")
@@ -187,7 +190,9 @@ export function preprocessCallouts(markdown: string): {
           : kind === "IMPORTANT"
             ? "Important"
             : "Note";
-    const token = `HELP_CALLOUT_SLOT_${callouts.length}`;
+    // Closing delimiter keeps SLOT_1 from matching inside SLOT_10.
+    // Underscores stay intra-word, so markdown does not treat them as emphasis.
+    const token = `HELP_CALLOUT_SLOT_${callouts.length}_END`;
     callouts.push({
       token,
       html: `<div class="help-callout help-callout-${kind.toLowerCase()}" role="note"><p class="help-callout-label">${label}</p>${innerHtml}</div>`,
@@ -203,8 +208,8 @@ export function markdownToHtml(markdown: string): string {
   let html = marked.parse(prepared.markdown, { async: false }) as string;
   html = sanitizeHelpHtml(html);
   for (const callout of prepared.callouts) {
-    html = html.replaceAll(`<p>${callout.token}</p>`, callout.html);
-    html = html.replaceAll(callout.token, callout.html);
+    html = html.replaceAll(`<p>${callout.token}</p>`, () => callout.html);
+    html = html.replaceAll(callout.token, () => callout.html);
   }
   return html;
 }

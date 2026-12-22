@@ -49,7 +49,9 @@ export async function GET(request: NextRequest) {
     if (companyName) bundle = { ...bundle, companyName };
     await replaceConnection(resolved.scope, bundle);
     return back(request, "connected", "live");
-  } catch {
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "token_exchange_failed";
+    console.error("[quickbooks callback]", message);
     return back(request, "error", "token_exchange_failed");
   }
 }

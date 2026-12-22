@@ -20,10 +20,7 @@ function boundedJson(value: unknown): unknown {
     return JSON.stringify(value).length <= MAX_JSON_CHARS
       ? value
       : { truncated: true };
-  } catch (error) {
-    if (isJsonBodyTooLarge(error)) {
-      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
-    }
+  } catch {
     return null;
   }
 }
