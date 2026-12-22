@@ -1,15 +1,15 @@
-import { timingSafeEqual } from "crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import {
   runFullBackofficeSweep,
   runOrgSweeps,
   parseSweepNames,
 } from "@/lib/backoffice/run-sweeps";
-import { createAdminClient, getServiceRoleKey } from "@/lib/supabase/admin";
+import { cronBearerAuthorized, readCronSecret } from "@/lib/cron-auth";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
  * Shared Exception rulebook cron — Render worker POSTs here with
- * `Authorization: Bearer <SUPABASE_SERVICE_ROLE_KEY>` (same pattern as QBO cron).
+ * `Authorization: Bearer <JOBSFLOW_CRON_SECRET>`.
  *
  * Body:
  *  - `{ "mode": "full" }` — every sweep for every org
@@ -17,17 +17,14 @@ import { createAdminClient, getServiceRoleKey } from "@/lib/supabase/admin";
  *
  * Rules live in `ai-candidates.ts` only; this never calls OpenAI.
  */
-function authorized(request: NextRequest): boolean {
-  const key = getServiceRoleKey();
-  const header = request.headers.get("authorization") ?? "";
-  if (!key || !header.startsWith("Bearer ")) return false;
-  const given = Buffer.from(header.slice("Bearer ".length).trim());
-  const expected = Buffer.from(key);
-  return given.length === expected.length && timingSafeEqual(given, expected);
-}
-
 export async function POST(request: NextRequest) {
-  if (!authorized(request)) {
+  if (!readCronSecret()) {
+    return NextResponse.json(
+      { ok: false, error: "JOBSFLOW_CRON_SECRET not set" },
+      { status: 503 },
+    );
+  }
+  if (!cronBearerAuthorized(request.headers.get("authorization"))) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
   const sb = createAdminClient();

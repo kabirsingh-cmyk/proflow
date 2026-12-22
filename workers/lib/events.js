@@ -34,7 +34,7 @@ async function writeCursor(sb, seq) {
  * after every triggered sweep succeeded, so a failure retries next pass.
  */
 export async function consumeEvents(sb, ctx, log) {
-  const { appUrl, serviceRoleKey } = ctx;
+  const { appUrl, cronSecret } = ctx;
   let cursor = await readCursor(sb);
   if (cursor === null) {
     // First boot: don't replay history — the boot sweep covers current state.
@@ -77,7 +77,7 @@ export async function consumeEvents(sb, ctx, log) {
     for (const id of perOrg.values()) sourceFlowEventId = id;
     const json = await postBackofficeCron({
       appUrl,
-      serviceRoleKey,
+      cronSecret,
       body: {
         mode: "org",
         organizationId: orgId,

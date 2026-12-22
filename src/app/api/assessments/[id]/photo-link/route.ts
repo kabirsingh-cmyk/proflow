@@ -89,6 +89,7 @@ async function loadOpenAssessment(id: string, token: string) {
       status: row.status,
       photoLinkToken: row.photo_link_token,
       token,
+      createdAt: row.photo_link_created_at,
     })) {
       return { error: unavailable() };
     }
@@ -102,6 +103,7 @@ async function loadOpenAssessment(id: string, token: string) {
       status: row.status,
       photoLinkToken: row.photo_link_token,
       token,
+      createdAt: row.photo_link_created_at,
     })
   ) {
     return { error: unavailable() };

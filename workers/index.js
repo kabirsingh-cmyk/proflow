@@ -5,7 +5,8 @@
  *  - every WORKER_POLL_MS: consume new flow_events (durable cursor) and
  *    ask the web app to re-run affected sweeps for that org;
  *  - every WORKER_SWEEP_MS (and once at boot): full shared rulebook sweep
- *    via POST JOBSFLOW_APP_URL/api/backoffice/cron;
+ *    via POST JOBSFLOW_APP_URL/api/backoffice/cron
+ *    (bearer = JOBSFLOW_CRON_SECRET);
  *  - every QUICKBOOKS_SYNC_MS: QuickBooks cron on the web app.
  *
  * Eligibility / fingerprints live in the Next.js app (`ai-candidates.ts`).
@@ -25,6 +26,7 @@ const SUPABASE_SERVICE_ROLE_KEY =
   process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || "";
 const ONCE = process.argv.includes("--once");
 const APP_URL = (process.env.JOBSFLOW_APP_URL?.trim() || "").replace(/\/+$/, "");
+const CRON_SECRET = process.env.JOBSFLOW_CRON_SECRET?.trim() || "";
 const QBO_SYNC_MS = Number(process.env.QUICKBOOKS_SYNC_MS || 15 * 60_000);
 
 let shuttingDown = false;
@@ -61,14 +63,14 @@ const sb =
 
 const cronCtx = {
   appUrl: APP_URL,
-  serviceRoleKey: SUPABASE_SERVICE_ROLE_KEY,
+  cronSecret: CRON_SECRET,
 };
 
 async function fullSweep() {
   const started = Date.now();
   const json = await postBackofficeCron({
     appUrl: APP_URL,
-    serviceRoleKey: SUPABASE_SERVICE_ROLE_KEY,
+    cronSecret: CRON_SECRET,
     body: { mode: "full" },
     log,
   });
@@ -125,7 +127,7 @@ async function syncQuickBooks() {
   try {
     const res = await fetch(`${APP_URL}/api/integrations/quickbooks/cron`, {
       method: "POST",
-      headers: { authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}` },
+      headers: { authorization: `Bearer ${CRON_SECRET}` },
       signal: AbortSignal.timeout(5 * 60_000),
     });
     const body = await res.json().catch(() => null);
@@ -203,6 +205,15 @@ async function main() {
     });
     if (ONCE) process.exit(1);
     setInterval(() => log("warn", "waiting_for_app_url"), 60_000);
+    return;
+  }
+
+  if (!CRON_SECRET) {
+    log("warn", "waiting_for_cron_secret", {
+      hint: "Set JOBSFLOW_CRON_SECRET to the same value as the web app. Do not use the service role key.",
+    });
+    if (ONCE) process.exit(1);
+    setInterval(() => log("warn", "waiting_for_cron_secret"), 60_000);
     return;
   }
 

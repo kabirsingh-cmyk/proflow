@@ -13,7 +13,7 @@ Shared rulebook (fingerprints / eligibility / reconcile):
 - `src/lib/backoffice/ai-candidates.ts`
 - `src/lib/backoffice/reconcile.ts`
 - `src/lib/backoffice/run-sweeps.ts`
-- `POST /api/backoffice/cron` (bearer = `SUPABASE_SERVICE_ROLE_KEY`)
+- `POST /api/backoffice/cron` (bearer = `JOBSFLOW_CRON_SECRET`)
 
 Exception desk **Ask AI** uses the same `ai-candidates.ts` list, then OpenAI on Vercel only.
 
@@ -22,7 +22,8 @@ Exception desk **Ask AI** uses the same `ai-candidates.ts` list, then OpenAI on 
 | Key | Notes |
 | --- | --- |
 | `SUPABASE_URL` | Project URL |
-| `SUPABASE_SERVICE_ROLE_KEY` | Service role — also used as bearer to the web app |
+| `SUPABASE_SERVICE_ROLE_KEY` | Service role for worker database reads. Not the cron bearer. |
+| `JOBSFLOW_CRON_SECRET` | Bearer for `/api/backoffice/cron` and `/api/integrations/quickbooks/cron`. Same value as Vercel. |
 | `JOBSFLOW_APP_URL` | **Required** for Exception sweeps + QBO cron (e.g. `https://www.jobsflow.io`) |
 | `WORKER_POLL_MS` | Event poll (default 15000) |
 | `WORKER_SWEEP_MS` | Full sweep interval (default 900000) |

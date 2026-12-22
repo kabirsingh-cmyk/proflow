@@ -25,7 +25,8 @@ export function portalCheckoutRefusal(input: {
   invoiceId: string;
   balanceCents: number;
   invoiceStatus: string;
-  recordedStripePayment: boolean;
+  /** Checkout session ids Jobsflow already recorded, including ones later refunded. */
+  recordedStripeSessionIds: string[];
   sessions: PortalCheckoutSession[];
 }):
   | { refuse: true; status: number; code: string; error: string }
@@ -39,11 +40,7 @@ export function portalCheckoutRefusal(input: {
     };
   }
 
-  if (
-    input.invoiceStatus === "paid" ||
-    input.balanceCents <= 0 ||
-    input.recordedStripePayment
-  ) {
+  if (input.invoiceStatus === "paid" || input.balanceCents <= 0) {
     return {
       refuse: true,
       status: 400,
@@ -55,11 +52,14 @@ export function portalCheckoutRefusal(input: {
   const mine = input.sessions.filter(
     (session) => session.invoiceId === input.invoiceId,
   );
-  const paid = mine.find(
+  const recorded = new Set(input.recordedStripeSessionIds);
+  const unrecordedPaid = mine.find(
     (session) =>
-      session.status === "complete" && session.paymentStatus === "paid",
+      session.status === "complete" &&
+      session.paymentStatus === "paid" &&
+      !recorded.has(session.id),
   );
-  if (paid) {
+  if (unrecordedPaid) {
     return {
       refuse: true,
       status: 409,
@@ -87,8 +87,10 @@ export function portalCheckoutRefusal(input: {
 export function portalCheckoutIdempotencyKey(
   invoiceId: string,
   balanceCents: number,
+  existingSessionCount: number,
 ): string {
-  return `portal-checkout:${invoiceId}:${balanceCents}`;
+  const count = Math.max(0, Math.trunc(existingSessionCount) || 0);
+  return `portal-checkout:${invoiceId}:${balanceCents}:${count}`;
 }
 
 /** Record failures that mean the charge must not stay on the customer. */

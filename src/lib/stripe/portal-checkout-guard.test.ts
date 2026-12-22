@@ -18,7 +18,7 @@ describe("portal checkout money guards", () => {
       invoiceId: "qb-inv-5001",
       balanceCents: 12000,
       invoiceStatus: "sent",
-      recordedStripePayment: false,
+      recordedStripeSessionIds: [],
       sessions: [],
     });
     assert.equal(decision.refuse, true);
@@ -33,26 +33,17 @@ describe("portal checkout money guards", () => {
       invoiceId: "inv_1",
       balanceCents: 0,
       invoiceStatus: "paid",
-      recordedStripePayment: false,
+      recordedStripeSessionIds: [],
       sessions: [],
     });
     assert.equal(paid.refuse, true);
     if (paid.refuse) assert.equal(paid.error, CHECKOUT_ALREADY_PAID_ERROR);
 
-    const recorded = portalCheckoutRefusal({
-      invoiceId: "inv_1",
-      balanceCents: 5000,
-      invoiceStatus: "sent",
-      recordedStripePayment: true,
-      sessions: [],
-    });
-    assert.equal(recorded.refuse, true);
-
     const taken = portalCheckoutRefusal({
       invoiceId: "inv_1",
       balanceCents: 5000,
       invoiceStatus: "sent",
-      recordedStripePayment: false,
+      recordedStripeSessionIds: [],
       sessions: [
         {
           id: "cs_paid",
@@ -68,12 +59,50 @@ describe("portal checkout money guards", () => {
     if (taken.refuse) assert.equal(taken.error, CHECKOUT_IN_PROGRESS_ERROR);
   });
 
+  it("allows a new checkout after a refund when the balance is still owed", () => {
+    const fullRefund = portalCheckoutRefusal({
+      invoiceId: "inv_1",
+      balanceCents: 5000,
+      invoiceStatus: "sent",
+      recordedStripeSessionIds: ["cs_paid"],
+      sessions: [
+        {
+          id: "cs_paid",
+          url: null,
+          status: "complete",
+          paymentStatus: "paid",
+          invoiceId: "inv_1",
+          amountTotal: 5000,
+        },
+      ],
+    });
+    assert.equal(fullRefund.refuse, false);
+
+    const partialRefund = portalCheckoutRefusal({
+      invoiceId: "inv_1",
+      balanceCents: 2000,
+      invoiceStatus: "sent",
+      recordedStripeSessionIds: ["cs_paid"],
+      sessions: [
+        {
+          id: "cs_paid",
+          url: null,
+          status: "complete",
+          paymentStatus: "paid",
+          invoiceId: "inv_1",
+          amountTotal: 5000,
+        },
+      ],
+    });
+    assert.equal(partialRefund.refuse, false);
+  });
+
   it("reuses an open checkout instead of starting a second charge", () => {
     const decision = portalCheckoutRefusal({
       invoiceId: "inv_1",
       balanceCents: 5000,
       invoiceStatus: "sent",
-      recordedStripePayment: false,
+      recordedStripeSessionIds: [],
       sessions: [
         {
           id: "cs_open",
@@ -90,10 +119,26 @@ describe("portal checkout money guards", () => {
       assert.equal(decision.reuseUrl, "https://checkout.stripe.test/cs_open");
       assert.deepEqual(decision.expireSessionIds, []);
     }
-    assert.equal(
-      portalCheckoutIdempotencyKey("inv_1", 5000),
-      "portal-checkout:inv_1:5000",
+  });
+
+  it("changes the checkout key after a refund and keeps it for a double click", () => {
+    const firstClick = portalCheckoutIdempotencyKey("inv_1", 5000, 0);
+    const secondClick = portalCheckoutIdempotencyKey("inv_1", 5000, 0);
+    assert.equal(firstClick, "portal-checkout:inv_1:5000:0");
+    assert.equal(secondClick, firstClick);
+
+    const afterRefund = portalCheckoutIdempotencyKey("inv_1", 5000, 1);
+    assert.equal(afterRefund, "portal-checkout:inv_1:5000:1");
+    assert.notEqual(afterRefund, firstClick);
+
+    const source = readFileSync(
+      new URL(
+        "../../app/api/portal/invoices/[id]/checkout/route.ts",
+        import.meta.url,
+      ),
+      "utf8",
     );
+    assert.match(source, /sessions\.length/);
   });
 
   it("expires an open checkout whose amount no longer matches the balance", () => {
@@ -101,7 +146,7 @@ describe("portal checkout money guards", () => {
       invoiceId: "inv_1",
       balanceCents: 3500,
       invoiceStatus: "sent",
-      recordedStripePayment: false,
+      recordedStripeSessionIds: [],
       sessions: [
         {
           id: "cs_stale",

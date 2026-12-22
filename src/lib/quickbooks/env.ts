@@ -54,11 +54,11 @@ export function intuitEnvironment(): "sandbox" | "production" {
       : "sandbox");
 }
 
-/** Token seal key — falls back to the client secret, then a demo-only local secret. */
+/** Token seal key. Production and local both need QUICKBOOKS_COOKIE_SECRET. */
 export function getQuickBooksCookieSecret(): string {
-  return (
-    read("QUICKBOOKS_COOKIE_SECRET") ||
-    read("INTUIT_CLIENT_SECRET") ||
-    "proflow-qb-demo-local-secret"
-  );
+  const secret = read("QUICKBOOKS_COOKIE_SECRET");
+  if (!secret) {
+    throw new Error("QUICKBOOKS_COOKIE_SECRET is not set");
+  }
+  return secret;
 }

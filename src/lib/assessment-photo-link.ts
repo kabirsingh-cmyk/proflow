@@ -6,6 +6,8 @@ export const PHOTO_LINK_MAX_FILES = 10;
 export const PHOTO_LINK_MAX_TOTAL = 40;
 export const PHOTO_LINK_MAX_BYTES = 10 * 1024 * 1024;
 export const PHOTO_LINK_MAX_NOTE = 2000;
+/** Customer photo links stay open this long after the ask (or the latest re-ask). */
+export const PHOTO_LINK_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 export const PHOTO_LINK_MIME_TYPES = new Set([
   "image/jpeg",
@@ -43,10 +45,17 @@ export function photoLinkIsOpen(input: {
   status: string;
   photoLinkToken: string | null;
   token: string;
+  createdAt?: string | null;
+  nowMs?: number;
 }): boolean {
   if (!input.photoLinkToken || !input.token) return false;
   if (input.status !== "waiting_on_customer") return false;
-  return tokensMatch(input.photoLinkToken, input.token);
+  if (!tokensMatch(input.photoLinkToken, input.token)) return false;
+  if (!input.createdAt) return true;
+  const created = Date.parse(input.createdAt);
+  if (!Number.isFinite(created)) return true;
+  const now = input.nowMs ?? Date.now();
+  return now - created < PHOTO_LINK_TTL_MS;
 }
 
 export function parseCustomerPhotos(raw: unknown): CustomerAssessmentPhoto[] {
