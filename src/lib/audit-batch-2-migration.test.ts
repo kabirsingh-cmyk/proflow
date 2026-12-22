@@ -51,7 +51,11 @@ describe("audit batch 2 migration", () => {
   it("keeps a void invoice void when Stripe returns funds", () => {
     assert.match(migration, /if inv\.status = 'void' then/);
     assert.match(migration, /v_status := 'void'/);
-    assert.match(migration, /Stripe returned funds on a void invoice/);
+    assert.match(migration, /last_collected_cents/);
+    assert.match(migration, /Stripe returned \$/);
+    assert.match(migration, /to the shop on a void invoice/);
+    assert.match(migration, /Stripe took back \$/);
+    assert.match(migration, /on a void invoice/);
     const sync = migration.slice(
       migration.indexOf("create or replace function public.sync_stripe_invoice_payment"),
     );

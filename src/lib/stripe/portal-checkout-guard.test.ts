@@ -72,6 +72,7 @@ describe("portal checkout money guards", () => {
           status: "complete",
           paymentStatus: "paid",
           invoiceId: "inv_1",
+          amountTotal: 5000,
         },
       ],
     });
@@ -89,6 +90,7 @@ describe("portal checkout money guards", () => {
           status: "complete",
           paymentStatus: "paid",
           invoiceId: "inv_1",
+          amountTotal: 5000,
         },
       ],
     });
@@ -117,10 +119,26 @@ describe("portal checkout money guards", () => {
       assert.equal(decision.reuseUrl, "https://checkout.stripe.test/cs_open");
       assert.deepEqual(decision.expireSessionIds, []);
     }
-    assert.equal(
-      portalCheckoutIdempotencyKey("inv_1", 5000),
-      "portal-checkout:inv_1:5000",
+  });
+
+  it("changes the checkout key after a refund and keeps it for a double click", () => {
+    const firstClick = portalCheckoutIdempotencyKey("inv_1", 5000, 0);
+    const secondClick = portalCheckoutIdempotencyKey("inv_1", 5000, 0);
+    assert.equal(firstClick, "portal-checkout:inv_1:5000:0");
+    assert.equal(secondClick, firstClick);
+
+    const afterRefund = portalCheckoutIdempotencyKey("inv_1", 5000, 1);
+    assert.equal(afterRefund, "portal-checkout:inv_1:5000:1");
+    assert.notEqual(afterRefund, firstClick);
+
+    const source = readFileSync(
+      new URL(
+        "../../app/api/portal/invoices/[id]/checkout/route.ts",
+        import.meta.url,
+      ),
+      "utf8",
     );
+    assert.match(source, /sessions\.length/);
   });
 
   it("expires an open checkout whose amount no longer matches the balance", () => {
@@ -128,7 +146,7 @@ describe("portal checkout money guards", () => {
       invoiceId: "inv_1",
       balanceCents: 3500,
       invoiceStatus: "sent",
-      recordedStripePayment: false,
+      recordedStripeSessionIds: [],
       sessions: [
         {
           id: "cs_stale",

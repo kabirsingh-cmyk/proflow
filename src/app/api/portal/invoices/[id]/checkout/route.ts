@@ -289,7 +289,11 @@ export async function POST(
       },
       {
         stripeAccount: accountId,
-        idempotencyKey: portalCheckoutIdempotencyKey(invoiceId, gate.balanceCents),
+        idempotencyKey: portalCheckoutIdempotencyKey(
+          invoiceId,
+          gate.balanceCents,
+          sessions.length,
+        ),
       },
     );
 

@@ -87,8 +87,10 @@ export function portalCheckoutRefusal(input: {
 export function portalCheckoutIdempotencyKey(
   invoiceId: string,
   balanceCents: number,
+  existingSessionCount: number,
 ): string {
-  return `portal-checkout:${invoiceId}:${balanceCents}`;
+  const count = Math.max(0, Math.trunc(existingSessionCount) || 0);
+  return `portal-checkout:${invoiceId}:${balanceCents}:${count}`;
 }
 
 /** Record failures that mean the charge must not stay on the customer. */

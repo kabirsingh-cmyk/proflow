@@ -259,27 +259,55 @@ create table if not exists public.stripe_invoice_charges (
   session_id text not null,
   invoice_id text not null references public.invoices (id),
   original_cents bigint not null check (original_cents > 0),
+  last_collected_cents bigint not null check (last_collected_cents >= 0),
   received_on date not null,
   primary key (organization_id, session_id)
 );
+
+alter table public.stripe_invoice_charges
+  add column if not exists last_collected_cents bigint;
 
 alter table public.stripe_invoice_charges enable row level security;
 revoke all on public.stripe_invoice_charges from public, anon, authenticated;
 grant select, insert, update, delete on public.stripe_invoice_charges to service_role;
 
 insert into public.stripe_invoice_charges (
-  organization_id, session_id, invoice_id, original_cents, received_on
+  organization_id, session_id, invoice_id, original_cents, last_collected_cents, received_on
 )
 select
   p.organization_id,
   substr(p.reference, 8),
   p.invoice_id,
+  coalesce(p.stripe_original_cents, p.amount_cents),
   p.amount_cents,
   p.received_on
 from public.payments p
 where p.reference like 'stripe:%'
   and length(p.reference) > 7
 on conflict (organization_id, session_id) do nothing;
+
+-- Amount currently recorded. A refunded payment that is already gone counts as 0.
+update public.stripe_invoice_charges c
+set last_collected_cents = coalesce(
+  (
+    select p.amount_cents
+    from public.payments p
+    where p.organization_id = c.organization_id
+      and p.reference = 'stripe:' || c.session_id
+    limit 1
+  ),
+  0
+)
+where c.last_collected_cents is null;
+
+alter table public.stripe_invoice_charges
+  alter column last_collected_cents set not null;
+
+alter table public.stripe_invoice_charges
+  drop constraint if exists stripe_invoice_charges_last_collected_cents_check;
+alter table public.stripe_invoice_charges
+  add constraint stripe_invoice_charges_last_collected_cents_check
+  check (last_collected_cents >= 0);
 
 update public.payments
 set stripe_original_cents = amount_cents
@@ -370,9 +398,9 @@ begin
   returning * into pay;
 
   insert into public.stripe_invoice_charges (
-    organization_id, session_id, invoice_id, original_cents, received_on
+    organization_id, session_id, invoice_id, original_cents, last_collected_cents, received_on
   ) values (
-    inv.organization_id, trim(p_stripe_session_id), inv.id, p_amount_cents, p_received_on
+    inv.organization_id, trim(p_stripe_session_id), inv.id, p_amount_cents, p_amount_cents, p_received_on
   )
   on conflict (organization_id, session_id) do nothing;
 
@@ -422,6 +450,7 @@ declare
   inv public.invoices;
   pay public.payments;
   v_keep bigint;
+  v_prev bigint;
   v_ref text;
   v_label text;
   v_pay_found boolean;
@@ -450,10 +479,10 @@ begin
       return jsonb_build_object('updated', false, 'reason', 'unknown_charge');
     end if;
     insert into public.stripe_invoice_charges (
-      organization_id, session_id, invoice_id, original_cents, received_on
+      organization_id, session_id, invoice_id, original_cents, last_collected_cents, received_on
     ) values (
       p_org, trim(p_stripe_session_id), pay.invoice_id,
-      coalesce(pay.stripe_original_cents, pay.amount_cents), pay.received_on
+      coalesce(pay.stripe_original_cents, pay.amount_cents), pay.amount_cents, pay.received_on
     )
     on conflict (organization_id, session_id) do nothing;
     select * into v_charge
@@ -470,6 +499,11 @@ begin
   end if;
 
   v_keep := least(v_charge.original_cents, p_collected_cents);
+  v_prev := coalesce(v_charge.last_collected_cents, v_charge.original_cents);
+
+  update public.stripe_invoice_charges
+  set last_collected_cents = v_keep
+  where organization_id = p_org and session_id = trim(p_stripe_session_id);
 
   select * into pay
   from public.payments
@@ -479,21 +513,28 @@ begin
 
   -- Void invoices never take a restored card payment, and never become paid.
   if inv.status = 'void' then
-    if v_keep < v_charge.original_cents or (v_keep > 0 and not v_pay_found) then
-      if v_pay_found and v_keep <= 0 then
-        if pay.qbo_push_state is not null or pay.qbo_payment_id is not null then
-          insert into public.quickbooks_payment_deletes (
-            payment_id, organization_id, qbo_payment_id, qbo_invoice_id, invoice_id, summary
-          ) values (
-            pay.id, pay.organization_id, pay.qbo_payment_id, inv.qbo_invoice_id,
-            inv.id, public.payment_summary(pay)
-          )
-          on conflict (payment_id) do nothing;
-        end if;
-        delete from public.payments where id = pay.id;
+    if v_pay_found and v_keep <= 0 then
+      if pay.qbo_push_state is not null or pay.qbo_payment_id is not null then
+        insert into public.quickbooks_payment_deletes (
+          payment_id, organization_id, qbo_payment_id, qbo_invoice_id, invoice_id, summary
+        ) values (
+          pay.id, pay.organization_id, pay.qbo_payment_id, inv.qbo_invoice_id,
+          inv.id, public.payment_summary(pay)
+        )
+        on conflict (payment_id) do nothing;
       end if;
-      v_label := 'Stripe returned funds on a void invoice · $' ||
-        to_char(greatest(v_charge.original_cents - v_keep, 0) / 100.0, 'FM999,999,999,990.00');
+      delete from public.payments where id = pay.id;
+    end if;
+    if v_keep is distinct from v_prev then
+      if v_keep > v_prev then
+        v_label := 'Stripe returned $' ||
+          to_char((v_keep - v_prev) / 100.0, 'FM999,999,999,990.00') ||
+          ' to the shop on a void invoice';
+      else
+        v_label := 'Stripe took back $' ||
+          to_char((v_prev - v_keep) / 100.0, 'FM999,999,999,990.00') ||
+          ' on a void invoice';
+      end if;
       insert into public.invoice_staff (invoice_id, organization_id, activity)
       values (
         inv.id,
