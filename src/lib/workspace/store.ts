@@ -52,7 +52,10 @@ import {
 import { isDemoSeedOrgSlug } from "@/lib/ids";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { hidePayRowsForTechnician } from "@/lib/team-pay";
+import {
+  hidePayRowsForTechnician,
+  TEAM_MEMBER_PUBLIC_COLUMNS,
+} from "@/lib/team-pay";
 import {
   bindVisitOfflineScope,
   browserIsOffline,
@@ -322,7 +325,12 @@ async function loadTeamMemberRows(sb: SupabaseClient, orgId: string) {
     .select("*")
     .eq("organization_id", orgId);
   if (!visible.error) return visible;
-  return sb.from("team_members").select("*").eq("organization_id", orgId);
+  // Pay columns are not selectable on the base table. Office pay comes from
+  // team_members_visible. This fallback keeps the workspace load working.
+  return sb
+    .from("team_members")
+    .select(TEAM_MEMBER_PUBLIC_COLUMNS)
+    .eq("organization_id", orgId);
 }
 
 async function loadDomain(orgId: string) {

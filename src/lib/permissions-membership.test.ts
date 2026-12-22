@@ -7,12 +7,24 @@ import {
   canRemoveMembership,
   membershipRoleChangeError,
 } from "./permissions-membership.ts";
-import { hidePayFromTechnician, hidePayRowsForTechnician } from "./team-pay.ts";
+import {
+  hidePayFromTechnician,
+  hidePayRowsForTechnician,
+  TEAM_MEMBER_PUBLIC_COLUMNS,
+} from "./team-pay.ts";
 import type { TeamMember } from "./team.ts";
 
 const migration = readFileSync(
   new URL(
     "../../supabase/migrations/20270117010000_critical_audit_permissions.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
+
+const payGrantMigration = readFileSync(
+  new URL(
+    "../../supabase/migrations/20270118010000_team_member_pay_column_grants.sql",
     import.meta.url,
   ),
   "utf8",
@@ -107,5 +119,24 @@ describe("permission migration", () => {
     );
     assert.match(migration, /team_members_visible/);
     assert.match(migration, /current_user_is_office_or_above/);
+  });
+
+  it("revokes table select and grants every team column except pay", () => {
+    assert.match(
+      payGrantMigration,
+      /revoke select on table public\.team_members from public, anon, authenticated/,
+    );
+    const grant = payGrantMigration.match(
+      /grant select \(([\s\S]*?)\) on table public\.team_members to anon, authenticated/,
+    );
+    assert.ok(grant);
+    assert.doesNotMatch(grant[1], /pay_rate_cents|pay_type|pay_notes/);
+    assert.match(grant[1], /full_name/);
+    assert.match(grant[1], /auth_user_id/);
+    const granted = grant[1]
+      .split(",")
+      .map((column) => column.trim())
+      .filter(Boolean);
+    assert.deepEqual(granted, TEAM_MEMBER_PUBLIC_COLUMNS.split(", "));
   });
 });
