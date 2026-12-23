@@ -20,7 +20,7 @@ import {
 } from "@/lib/ai/ask-jobsflow/types";
 import type { OpenAiMessage } from "@/lib/ai/openai";
 import {
-  isOpenAiSpendBlockReason,
+  OPENAI_SPEND_CAP_REASON,
   openAiSpendBlockError,
 } from "@/lib/ai/openai-spend-cap";
 import { runAi } from "@/lib/ai/run";
@@ -55,6 +55,15 @@ function parseArgs(raw: string): Record<string, unknown> {
   } catch {
     return {};
   }
+}
+
+const ASK_MONTHLY_LIMIT_LINE = "This shop's monthly AI limit was reached.";
+
+function toolSummaryFallback(toolsUsed: AskToolTrace[]): string {
+  const tools =
+    toolsUsed.map((t) => `${t.name}: ${t.summary}`).join("\n") ||
+    "I ran tools but could not form a final answer.";
+  return `${tools}\n${ASK_MONTHLY_LIMIT_LINE}`;
 }
 
 function contentText(message: OpenAiMessage): string {
@@ -138,6 +147,10 @@ export async function runAskJobsFlow(opts: {
           aiRunIds,
           latencyMs: Date.now() - started,
         };
+      }
+      if (chat.reason === OPENAI_SPEND_CAP_REASON && toolsUsed.length > 0) {
+        finalAnswer = toolSummaryFallback(toolsUsed);
+        break;
       }
       return {
         ok: false,
@@ -252,7 +265,9 @@ export async function runAskJobsFlow(opts: {
     if (wrap.ok) {
       model = wrap.model;
       finalAnswer = contentText(wrap.message);
-    } else if (isOpenAiSpendBlockReason(wrap.reason)) {
+    } else if (wrap.reason === OPENAI_SPEND_CAP_REASON && toolsUsed.length > 0) {
+      finalAnswer = toolSummaryFallback(toolsUsed);
+    } else if (wrap.reason === OPENAI_SPEND_CAP_REASON) {
       return {
         ok: false,
         reason: wrap.reason,

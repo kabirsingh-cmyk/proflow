@@ -8,8 +8,8 @@ import {
   recordOpenAiSpendMicros,
 } from "@/lib/ai/openai-spend-cap";
 import {
+  TRANSCRIBE_ESTIMATE_SECONDS,
   costMicrosForUsage,
-  estimateTranscribeSeconds,
 } from "@/lib/ai/pricing";
 import { openAiTranscribe } from "@/lib/ai/openai";
 import { insertAiRun, type AiRunStatus } from "@/lib/ai/runs";
@@ -42,25 +42,26 @@ function classifyError(reason: string): AiRunStatus {
   return "provider_error";
 }
 
-function transcribeUsagePresent(result: {
-  audioSeconds: number | null;
-  usage?: { seconds?: number; input_tokens?: number; output_tokens?: number };
-}): boolean {
-  if (
-    typeof result.usage?.seconds === "number" &&
-    Number.isFinite(result.usage.seconds)
-  ) {
-    return true;
+function positiveSeconds(value: number | null | undefined): number | null {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+    return value;
   }
-  if (
-    typeof result.usage?.input_tokens === "number" &&
-    Number.isFinite(result.usage.input_tokens)
-  ) {
-    return true;
-  }
-  return (
-    typeof result.audioSeconds === "number" && Number.isFinite(result.audioSeconds)
-  );
+  return null;
+}
+
+/**
+ * Per-minute models need a duration. Token usage alone is not a duration.
+ * Prefer OpenAI seconds, then client seconds, then the 180-second estimate.
+ */
+export function billedTranscribeSeconds(opts: {
+  openaiSeconds?: number | null;
+  clientSeconds?: number | null;
+}): { seconds: number; estimated: boolean } {
+  const openai = positiveSeconds(opts.openaiSeconds);
+  if (openai != null) return { seconds: openai, estimated: false };
+  const client = positiveSeconds(opts.clientSeconds);
+  if (client != null) return { seconds: client, estimated: false };
+  return { seconds: TRANSCRIBE_ESTIMATE_SECONDS, estimated: true };
 }
 
 /**
@@ -137,10 +138,12 @@ export async function runAiTranscribe(opts: {
     };
   }
 
-  const usedEstimate = !transcribeUsagePresent(result);
-  const audioSeconds = usedEstimate
-    ? estimateTranscribeSeconds(opts.audioSeconds)
-    : result.audioSeconds;
+  const billed = billedTranscribeSeconds({
+    openaiSeconds: result.audioSeconds,
+    clientSeconds: opts.audioSeconds,
+  });
+  const usedEstimate = billed.estimated;
+  const audioSeconds = billed.seconds;
   const costMicros = costMicrosForUsage({
     model: result.model,
     inputTokens: result.usage?.input_tokens,

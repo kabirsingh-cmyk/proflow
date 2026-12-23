@@ -5,6 +5,8 @@
  * Verified against OpenAI model pages on 2026-12-22:
  * gpt-4.1 $2 / $8, gpt-4.1-mini $0.40 / $1.60, gpt-4o $2.50 / $10,
  * gpt-4o-mini $0.15 / $0.60, gpt-transcribe $0.0045/min.
+ * gpt-6-luna Standard short $0.10 / $0.50; long context above 272k input
+ * tokens is $0.20 / $0.75 for the full request. Max output 128,000.
  */
 
 export type ModelPrice = {
@@ -23,6 +25,10 @@ type ModelPriceMicros = {
   outputMicrosPer1M: number;
   audioMicrosPerMinute: number;
   maxOutputTokens: number;
+  /** Input tokens above this use long-context rates for the whole request. */
+  longContextAfterInputTokens?: number;
+  longInputMicrosPer1M?: number;
+  longOutputMicrosPer1M?: number;
 };
 
 /** Keyed by model id. Longer keys must win over shorter prefixes. */
@@ -75,6 +81,15 @@ const PRICES: Record<string, ModelPriceMicros> = {
     audioMicrosPerMinute: 4_500,
     maxOutputTokens: 0,
   },
+  "gpt-6-luna": {
+    inputMicrosPer1M: 100_000,
+    outputMicrosPer1M: 500_000,
+    audioMicrosPerMinute: 0,
+    maxOutputTokens: 128_000,
+    longContextAfterInputTokens: 272_000,
+    longInputMicrosPer1M: 200_000,
+    longOutputMicrosPer1M: 750_000,
+  },
 };
 
 /** Unknown model: gpt-6.3-astra short Standard rates, so the cap cannot under-count. */
@@ -125,6 +140,28 @@ function microsFromAudio(seconds: number, microsPerMinute: number): number {
   return Math.ceil((seconds * microsPerMinute) / 60);
 }
 
+function ratesForUsage(
+  price: ModelPriceMicros,
+  inputTokens: number,
+): { inputMicrosPer1M: number; outputMicrosPer1M: number } {
+  const threshold = price.longContextAfterInputTokens;
+  if (
+    typeof threshold === "number" &&
+    inputTokens > threshold &&
+    typeof price.longInputMicrosPer1M === "number" &&
+    typeof price.longOutputMicrosPer1M === "number"
+  ) {
+    return {
+      inputMicrosPer1M: price.longInputMicrosPer1M,
+      outputMicrosPer1M: price.longOutputMicrosPer1M,
+    };
+  }
+  return {
+    inputMicrosPer1M: price.inputMicrosPer1M,
+    outputMicrosPer1M: price.outputMicrosPer1M,
+  };
+}
+
 /** USD × 1e6 as integer micros. */
 export function costMicrosForUsage(opts: {
   model: string;
@@ -133,9 +170,12 @@ export function costMicrosForUsage(opts: {
   audioSeconds?: number | null;
 }): number {
   const price = priceMicrosForModel(opts.model);
+  const inputTokens = nonNegInt(opts.inputTokens);
+  const outputTokens = nonNegInt(opts.outputTokens);
+  const rates = ratesForUsage(price, inputTokens);
   const micros =
-    microsFromTokens(nonNegInt(opts.inputTokens), price.inputMicrosPer1M) +
-    microsFromTokens(nonNegInt(opts.outputTokens), price.outputMicrosPer1M) +
+    microsFromTokens(inputTokens, rates.inputMicrosPer1M) +
+    microsFromTokens(outputTokens, rates.outputMicrosPer1M) +
     microsFromAudio(
       typeof opts.audioSeconds === "number" && Number.isFinite(opts.audioSeconds)
         ? Math.max(0, opts.audioSeconds)

@@ -152,9 +152,15 @@ function supabaseSpendStore(): OpenAiSpendStore {
         p_month: periodMonth,
         p_cost_micros: costMicros,
       });
-      if (error) throw new Error(error.message);
+      if (error) {
+        throw new OpenAiSpendWriteError(error.message || "spend_write_rpc_error", {
+          retryable: !isSpendWriteNetworkFailure(error.message),
+        });
+      }
       const snap = parseSnapshot(data);
-      if (!snap) throw new Error("spend_write_invalid");
+      if (!snap) {
+        throw new OpenAiSpendWriteError("spend_write_invalid", { retryable: true });
+      }
       return snap;
     },
   };
@@ -247,6 +253,51 @@ export async function assertOpenAiSpendAllowed(
   }
 }
 
+export class OpenAiSpendWriteError extends Error {
+  retryable: boolean;
+  constructor(message: string, opts: { retryable: boolean }) {
+    super(message);
+    this.name = "OpenAiSpendWriteError";
+    this.retryable = opts.retryable;
+  }
+}
+
+function isSpendWriteNetworkFailure(message: string | null | undefined): boolean {
+  const text = (message || "").toLowerCase();
+  return (
+    text.includes("timeout") ||
+    text.includes("timed out") ||
+    text.includes("network") ||
+    text.includes("fetch failed") ||
+    text.includes("failed to fetch") ||
+    text.includes("econnreset") ||
+    text.includes("enotfound") ||
+    text.includes("econnrefused") ||
+    text.includes("aborted") ||
+    text.includes("socket")
+  );
+}
+
+function spendWriteRetryable(err: unknown): boolean {
+  if (err instanceof OpenAiSpendWriteError) return err.retryable;
+  const message = err instanceof Error ? err.message : String(err);
+  return !isSpendWriteNetworkFailure(message);
+}
+
+function logSpendWriteFailure(opts: {
+  organizationId: string;
+  periodMonth: string;
+  costMicros: number;
+  err: unknown;
+}) {
+  console.error("[openai_spend] record failed", {
+    organizationId: opts.organizationId,
+    periodMonth: opts.periodMonth,
+    costMicros: opts.costMicros,
+    error: opts.err instanceof Error ? opts.err.message : opts.err,
+  });
+}
+
 /** Record integer-micro cost after a completed OpenAI call. */
 export async function recordOpenAiSpendMicros(opts: {
   organizationId: string;
@@ -260,10 +311,16 @@ export async function recordOpenAiSpendMicros(opts: {
   }
   try {
     await activeStore().addMicros(opts.organizationId, opts.periodMonth, micros);
+    return;
   } catch (err) {
-    console.error(
-      "[openai_spend] record failed",
-      err instanceof Error ? err.message : err,
-    );
+    if (!spendWriteRetryable(err)) {
+      logSpendWriteFailure({ ...opts, costMicros: micros, err });
+      return;
+    }
+    try {
+      await activeStore().addMicros(opts.organizationId, opts.periodMonth, micros);
+    } catch (retryErr) {
+      logSpendWriteFailure({ ...opts, costMicros: micros, err: retryErr });
+    }
   }
 }
