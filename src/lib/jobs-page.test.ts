@@ -9,6 +9,7 @@ import {
   jobsHrefForRole,
   jobsViewsForRole,
   parseJobsView,
+  scheduleHrefForRole,
   scheduleRedirect,
 } from "./jobs-page.ts";
 
@@ -55,7 +56,8 @@ describe("jobs views by role", () => {
         "month",
         "dispatch",
       ]);
-      assert.equal(jobsHrefForRole(role), "/jobs", role);
+      assert.equal(jobsHrefForRole(role), "/jobs?view=list", role);
+      assert.equal(scheduleHrefForRole(role), "/jobs?view=day", role);
       assert.equal(canSeeJobsNav(role), true, role);
       assert.equal(parseJobsView(null, jobsViewsForRole(role)), "day", role);
     }

@@ -1,10 +1,10 @@
 import { Suspense } from "react";
-import { InsightsPage } from "@/components/insights/InsightsPage";
+import { InsightsRedirect } from "@/components/insights/InsightsRedirect";
 
 export default function InsightsRoute() {
   return (
     <Suspense fallback={<div className="profile-page settings-page" />}>
-      <InsightsPage />
+      <InsightsRedirect />
     </Suspense>
   );
 }

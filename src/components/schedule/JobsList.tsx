@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCan, useMembershipRole } from "@/components/auth/RoleGate";
+import { StatusFilterDropdown } from "@/components/schedule/StatusFilterDropdown";
 import { canSeeJobListPrice } from "@/lib/jobs-page";
 import {
   displayName,
@@ -68,7 +69,7 @@ function parseStatusFilters(raw: string | null): ScheduleFilter[] {
     );
 }
 
-export function JobsList({ viewTabs }: { viewTabs?: ReactNode } = {}) {
+export function JobsList() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -162,14 +163,6 @@ export function JobsList({ viewTabs }: { viewTabs?: ReactNode } = {}) {
     };
   }, [rows]);
 
-  function toggleFilter(value: ScheduleFilter) {
-    setFilters((current) =>
-      current.includes(value)
-        ? current.filter((item) => item !== value)
-        : [...current, value],
-    );
-  }
-
   const insightsFilterActive =
     Boolean(searchParams.get("from")) ||
     Boolean(searchParams.get("to")) ||
@@ -218,7 +211,7 @@ export function JobsList({ viewTabs }: { viewTabs?: ReactNode } = {}) {
         </div>
         <div className="hero-actions">
           <Link href="/jobs?view=day" className="btn btn-ghost">
-            Day board
+            Schedule
           </Link>
           {canCreateJobs ? (
             <Link href="/schedule/new" className="btn btn-primary">
@@ -230,20 +223,18 @@ export function JobsList({ viewTabs }: { viewTabs?: ReactNode } = {}) {
         </div>
       </section>
 
-      {viewTabs}
-
       {insightsFilterActive ? (
         <div className="insights-filter-banner" role="status">
           <div>
-            <p className="insights-filter-kicker">From Insights</p>
+            <p className="insights-filter-kicker">From Dashboard</p>
             <p className="insights-filter-copy">
               Showing filtered jobs
               {insightsFilterSummary ? ` · ${insightsFilterSummary}` : ""}.
             </p>
           </div>
           <div className="insights-filter-actions">
-            <Link href="/insights" className="text-link">
-              Back to Insights
+            <Link href="/" className="text-link">
+              Back to Dashboard
             </Link>
             <button
               type="button"
@@ -299,17 +290,12 @@ export function JobsList({ viewTabs }: { viewTabs?: ReactNode } = {}) {
             onChange={(event) => setDateTo(event.target.value)}
           />
         </label>
+        <StatusFilterDropdown
+          options={STATUS_FILTERS}
+          selected={filters}
+          onChange={setFilters}
+        />
         <div className="chip-row">
-          {STATUS_FILTERS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              className={`chip${filters.includes(option.value) ? " is-selected" : ""}`}
-              onClick={() => toggleFilter(option.value)}
-            >
-              {option.label}
-            </button>
-          ))}
           <button
             type="button"
             className={`chip${showGhosts ? " is-selected" : ""}`}
@@ -317,15 +303,6 @@ export function JobsList({ viewTabs }: { viewTabs?: ReactNode } = {}) {
           >
             Show cancelled
           </button>
-          {filters.length > 0 ? (
-            <button
-              type="button"
-              className="text-link"
-              onClick={() => setFilters([])}
-            >
-              Clear
-            </button>
-          ) : null}
         </div>
       </div>
 

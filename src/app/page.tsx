@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { HomeDashboard } from "@/components/home/HomeDashboard";
+import { DashboardPage } from "@/components/dashboard/DashboardPage";
 import { homeBoardRedirect } from "@/lib/jobs-page";
 
 async function HomeRoute({
@@ -10,7 +10,7 @@ async function HomeRoute({
 }) {
   const next = homeBoardRedirect(await searchParams);
   if (next) redirect(next);
-  return <HomeDashboard />;
+  return <DashboardPage />;
 }
 
 export default function Home({

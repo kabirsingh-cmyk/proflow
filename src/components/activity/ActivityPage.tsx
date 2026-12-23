@@ -44,7 +44,7 @@ function entityHref(event: FlowEvent): string | null {
     case "timesheet":
       return "/time";
     case "proposal":
-      return "/insights#exception-desk";
+      return "/#exception-desk";
     default:
       return null;
   }

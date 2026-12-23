@@ -31,11 +31,11 @@ import {
 } from "@/lib/nav-prefs";
 import { canSeeItemsNav, itemsHrefForRole } from "@/lib/items-page";
 import {
-  canSeeJobsNav,
   capabilityForJobsView,
   jobsHrefForRole,
   jobsViewsForRole,
   parseJobsView,
+  scheduleHrefForRole,
 } from "@/lib/jobs-page";
 import { canSeeSalesNav, salesHrefForRole } from "@/lib/sales-page";
 import { canSeeTimeNav, timeHrefForRole } from "@/lib/time-page";
@@ -296,20 +296,36 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const localPreview = workspace.ready && !workspace.orgId;
 
   // Jobber-calm primary (~8) + More overflow — capability preserved, chrome reduced.
+  const jobsView = parseJobsView(
+    searchParams.get("view"),
+    jobsViewsForRole(roleEarly),
+    searchParams.toString(),
+  );
+  const onJobsList = pathname === "/jobs" && jobsView === "list";
+
   const primaryItemsAll: NavItem[] = [
     {
       kind: "link",
       href: "/",
-      label: "Home",
+      label: "Dashboard",
       capability: "nav.home",
-      match: (path) => path === "/",
+      match: (path) => path === "/" || path.startsWith("/insights"),
     },
     {
       kind: "link",
-      href: "/jobs",
+      href: "/jobs?view=list",
       label: "Jobs",
       capability: "nav.jobs",
-      match: (path) => path.startsWith("/jobs") || path.startsWith("/schedule"),
+      match: (path) => path === "/jobs" && onJobsList,
+    },
+    {
+      kind: "link",
+      href: "/jobs?view=day",
+      label: "Schedule",
+      capability: "nav.schedule",
+      match: (path) =>
+        path.startsWith("/schedule") ||
+        (path.startsWith("/jobs") && !(path === "/jobs" && onJobsList)),
     },
     {
       kind: "link",
@@ -334,13 +350,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       label: "Invoices",
       capability: "nav.invoices",
       match: (path) => path.startsWith("/invoices"),
-    },
-    {
-      kind: "link",
-      href: "/insights",
-      label: "Insights",
-      capability: "nav.insights",
-      match: (path) => path.startsWith("/insights"),
     },
   ];
 
@@ -378,16 +387,20 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     .filter((item) =>
       item.kind === "link" && item.href === "/sales"
         ? canSeeSalesNav(role)
-        : item.kind === "link" && item.href === "/jobs"
-          ? canSeeJobsNav(role)
-          : can(role, item.capability),
+        : item.kind === "link" && item.label === "Jobs"
+          ? can(role, "nav.jobs")
+          : item.kind === "link" && item.label === "Schedule"
+            ? can(role, "nav.schedule")
+            : can(role, item.capability),
     )
     .map((item) =>
       item.kind === "link" && item.href.startsWith("/sales")
         ? { ...item, href: salesHrefForRole(role) }
-        : item.kind === "link" && item.href === "/jobs"
+        : item.kind === "link" && item.label === "Jobs"
           ? { ...item, href: jobsHrefForRole(role) }
-          : item,
+          : item.kind === "link" && item.label === "Schedule"
+            ? { ...item, href: scheduleHrefForRole(role) }
+            : item,
     );
   const moreGroups = moreGroupsAll
     .map((group) => ({
@@ -417,11 +430,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const routeCapability = capabilityForPath(pathname);
   const itemsTab = searchParams.get("tab");
   const timeTab = searchParams.get("tab");
-  const jobsView = parseJobsView(
-    searchParams.get("view"),
-    jobsViewsForRole(role),
-    searchParams.toString(),
-  );
   const deniedCapability: Capability | null =
     dispatchActive && !can(role, "nav.dispatch")
       ? "nav.dispatch"
@@ -468,7 +476,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             : null;
 
   const topbarTitle = isHome
-    ? "Home"
+    ? "Dashboard"
     : pathname.startsWith("/help")
       ? "Help"
       : pathname.startsWith("/customers")
@@ -476,9 +484,11 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         : pathname.startsWith("/team")
           ? "Team"
           : pathname.startsWith("/schedule/")
-            ? "Jobs"
+            ? "Schedule"
             : pathname.startsWith("/jobs")
-              ? "Jobs"
+              ? onJobsList
+                ? "Jobs"
+                : "Schedule"
               : pathname.startsWith("/sales")
                 ? "Quotes"
                 : pathname.startsWith("/assessments")
@@ -499,8 +509,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                                   ? "Price book"
                                     : pathname.startsWith("/activity")
                                       ? "Activity"
-                                      : pathname.startsWith("/insights")
-                                        ? "Insights"
+                                        : pathname.startsWith("/insights")
+                                        ? "Dashboard"
                                         : "Profile & settings";
 
   function itemIsActive(item: NavItem): boolean {
@@ -545,16 +555,18 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
     const active = itemIsActive(item);
     const insightsBadge =
-      item.href === "/insights" && pendingExceptions > 0 ? (
+      item.label === "Dashboard" && pendingExceptions > 0 ? (
         <span className="exception-nav-badge" aria-hidden="true">
           {pendingExceptions > 99 ? "99+" : pendingExceptions}
         </span>
       ) : null;
     return (
       <Link
-        key={item.href}
+        key={`${item.label}:${item.href}`}
         href={
-          item.href === "/insights" ? "/insights#exception-desk" : item.href
+          item.label === "Dashboard" && pendingExceptions > 0
+            ? "/#exception-desk"
+            : item.href
         }
         className={`nav-item${active ? " is-active" : ""}`}
         aria-current={active ? "page" : undefined}
@@ -832,7 +844,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               {pathname.startsWith("/schedule/") &&
               pathname !== "/schedule/new" ? (
                 <>
-                  <Link href="/jobs?view=day">Jobs</Link>
+                  <Link href="/jobs?view=day">Schedule</Link>
                   <span className="topbar-breadcrumb-sep" aria-hidden="true">
                     /
                   </span>
@@ -846,7 +858,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           <div className="topbar-trailing">
             {showExceptionNav ? (
               <Link
-                href="/insights#exception-desk"
+                href="/#exception-desk"
                 className={`exception-nav-link${
                   pendingExceptions > 0 ? " has-pending" : ""
                 }`}

@@ -1028,7 +1028,7 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
             </button>
           ) : null}
           {compact && pending.length > rows.length ? (
-            <Link href="/insights#exception-desk" className="text-link">
+            <Link href="/#exception-desk" className="text-link">
               View all
             </Link>
           ) : (

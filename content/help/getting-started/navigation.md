@@ -18,12 +18,12 @@ The left rail keeps day-to-day work objects **always on**, and parks the rest un
 
 **Always on** (office roles; field roles see a thinner set):
 
-* **Home** — today’s pulse, invoices ready to send, today’s stops, and the exception count ([learn more](/help/getting-started/homebase))
-* **Jobs** — the visit list, day, week, month, and dispatch board ([learn more](/help/routes/daily-crew-schedules))
+* **Dashboard** — today’s pulse, invoices ready to send, today’s stops, shop insights, and the exception count ([learn more](/help/getting-started/homebase))
+* **Jobs** — the visit list ([learn more](/help/routes/daily-crew-schedules))
+* **Schedule** — day, week, and month calendars, with the jobs list under the calendar ([learn more](/help/routes/daily-crew-schedules))
 * **Customers** — your customer list ([learn more](/help/customers/adding-customers))
 * **Quotes** — assessments and quotes, as a list or a board ([learn more](/help/customers/managing-quotes))
 * **Invoices** — create, send, and track AR ([learn more](/help/billing/invoices))
-* **Insights** — shop pulse + Exception desk for office roles ([learn more](/help/billing/insights))
 
 **Operations** (the rest of the everyday screens):
 
@@ -32,11 +32,11 @@ The left rail keeps day-to-day work objects **always on**, and parks the rest un
 
 Open **Quotes**, then use **List** or **Board** and the **All**, **Assessments**, or **Quotes** filter. The old Quotes and Assessments addresses open that list. Activity is not in the nav; the Exception desk still links to it.
 
-The old Timesheets and Expenses addresses open **Time & expenses**. Job margins moved to **Insights**, on the **Job margins** tab.
+The old Timesheets and Expenses addresses open **Time & expenses**. Job margins moved to **Dashboard**, on the **Job margins** tab.
 
 The old Price book, Inventory, and Parts queue addresses open **Items**. Quotes and invoices use the price-book price. When a linked stock item has a different sell price, Items shows **Prices differ**.
 
-The old Schedule and Dispatch addresses open **Jobs**. A Home link that includes a board view also opens **Jobs**. Plain **Home** stays the today dashboard.
+The old Schedule and Dispatch addresses open **Schedule**. A Dashboard link that includes a board view also opens **Schedule**. Plain **Dashboard** stays the today view, with Insights below it for office roles. The old Insights address opens **Dashboard**.
 
 **Customer portal** is a button on the Customers page header. The old `/support/portal` address still opens it.
 

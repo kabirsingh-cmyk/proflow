@@ -130,14 +130,15 @@ describe("hidden Ask JobsFlow", () => {
     await waitFor(
       () =>
         Boolean(host.querySelector(".app-shell")) &&
-        (host.textContent ?? "").includes("Home") &&
+        (host.textContent ?? "").includes("Dashboard") &&
         (host.textContent ?? "").includes("home-page"),
       "signed-in shell did not render the menu",
     );
 
     const text = host.textContent ?? "";
-    assert.match(text, /Home/);
+    assert.match(text, /Dashboard/);
     assert.match(text, /Jobs/);
+    assert.match(text, /Schedule/);
     assert.match(text, /Settings/);
     assert.equal(host.querySelector(".ask-jobsflow-trigger"), null);
     assert.equal(host.querySelector("#ask-jobsflow-panel"), null);

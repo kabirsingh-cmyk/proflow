@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useCan } from "@/components/auth/RoleGate";
 import { JobMarginsPanel } from "@/components/timesheets/JobMarginsPanel";
@@ -119,9 +119,11 @@ function reasonLabel(reason: "unassigned" | "live" | "high_priority"): string {
   }
 }
 
-export function InsightsPage() {
+export function InsightsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
+  const insightsPath = pathname === "/insights" ? "/" : pathname;
   const canViewMargins = useCan("action.viewJobMargins");
   const showMargins = canViewMargins && searchParams.get("tab") === "margins";
   const workspace = useSyncExternalStore(
@@ -180,7 +182,11 @@ export function InsightsPage() {
     <div className="profile-page settings-page insights-page">
       <header className="page-hero insights-hero">
         <div className="insights-hero-copy">
-          <h1 className="page-title">Insights</h1>
+          {embedded ? (
+            <h2 className="page-title">Insights</h2>
+          ) : (
+            <h1 className="page-title">Insights</h1>
+          )}
           <p className="page-summary insights-lede">
             {snapshot
               ? headlineFor(snapshot)
@@ -220,7 +226,7 @@ export function InsightsPage() {
               const params = new URLSearchParams(searchParams.toString());
               params.delete("tab");
               const query = params.toString();
-              router.replace(query ? `/insights?${query}` : "/insights", {
+              router.replace(query ? `${insightsPath}?${query}` : insightsPath, {
                 scroll: false,
               });
             }}
@@ -235,7 +241,9 @@ export function InsightsPage() {
             onClick={() => {
               const params = new URLSearchParams(searchParams.toString());
               params.set("tab", "margins");
-              router.replace(`/insights?${params.toString()}`, { scroll: false });
+              router.replace(`${insightsPath}?${params.toString()}`, {
+                scroll: false,
+              });
             }}
           >
             Job margins

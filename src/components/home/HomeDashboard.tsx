@@ -113,12 +113,12 @@ export function HomeDashboard() {
     <div className="profile-page settings-page home-dashboard">
       <header className="page-hero">
         <div>
-          <h1 className="page-title">Home</h1>
+          <h1 className="page-title">Dashboard</h1>
           <p className="page-summary">Today at a glance.</p>
         </div>
         <div className="hero-actions">
           <Link href="/jobs?view=day" className="btn btn-primary">
-            Open Jobs
+            Open Schedule
           </Link>
         </div>
       </header>
@@ -163,7 +163,7 @@ export function HomeDashboard() {
       ) : null}
 
       {canInsights ? (
-        <Link href="/insights#exception-desk" className="panel settings-panel home-exception-count">
+        <Link href="/#exception-desk" className="panel settings-panel home-exception-count">
           <p className="section-kicker">Exceptions</p>
           <p className="summary-value">{exceptionCount}</p>
           <p className="field-hint">
@@ -176,7 +176,7 @@ export function HomeDashboard() {
         <div className="home-stops-head">
           <h2 className="section-title">Today&apos;s stops</h2>
           <Link href="/jobs?view=day" className="text-link">
-            Jobs
+            Schedule
           </Link>
         </div>
         {stops.length === 0 ? (

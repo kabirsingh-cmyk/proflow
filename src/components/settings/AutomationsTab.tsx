@@ -243,7 +243,7 @@ export function AutomationsTab({
       >
         <p className="body-copy automation-lede">
           Approvals stay on{" "}
-          <a href="/insights#exception-desk">Exception desk</a>. This page only
+          <a href="/#exception-desk">Exception desk</a>. This page only
           sets when a follow-up is due and the default copy Confirm can send.
         </p>
       </SectionCard>
