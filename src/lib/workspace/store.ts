@@ -2919,6 +2919,48 @@ export async function loadJobDetailForTests(jobId: string): Promise<void> {
 
 let officeAgreementRowsOrg: string | null = null;
 
+/**
+ * Customer book export needs every shop job so Active matches the Customers list.
+ * Settings loads customers without jobs, and the stored has_job flag is often stale.
+ */
+export async function loadCustomerBookJobs(): Promise<void> {
+  await ensureWorkspace();
+  if (!state.ready) {
+    throw new Error("Could not load jobs for the customer book.");
+  }
+  if (!state.orgId) {
+    setState({
+      customers: markCustomersActiveFromJobs(state.customers, state.jobs),
+    });
+    return;
+  }
+
+  const scope: DomainLoadScope = {
+    ...emptyDomainScope(),
+    jobs: { kind: "all" },
+  };
+  const loadClock = await beginStoreLoad(scope);
+  const orgId = state.orgId;
+  if (!orgId) {
+    throw new Error("Could not load jobs for the customer book.");
+  }
+  const domain = await loadDomain(orgId, scope);
+  if (state.orgId !== orgId) {
+    throw new Error("Could not load jobs for the customer book.");
+  }
+  applyLoadedDomain(
+    domain,
+    {
+      key: screenLoadKey ?? "customer-book-export",
+      scope,
+      replace: { jobs: true },
+      invoicesComplete: false,
+    },
+    scope,
+    loadClock,
+  );
+}
+
 /** Dispatch modal needs today's jobs, customers, and the roster. */
 export async function loadDispatchPickerRows(): Promise<void> {
   if (!state.orgId) return;
