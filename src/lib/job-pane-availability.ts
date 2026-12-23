@@ -1,4 +1,5 @@
 import {
+  addDaysIso,
   jobsOverlap,
   minutesFromMidnight,
   type Job,
@@ -23,6 +24,37 @@ export type PaneSlot = {
   crewId: string | null;
   jobId: string;
 };
+
+/** Dates the pane can offer: 7 days before through 28 days after the job date. */
+export function paneAvailabilityRange(jobDate: string): {
+  from: string;
+  to: string;
+} {
+  return { from: addDaysIso(jobDate, -7), to: addDaysIso(jobDate, 28) };
+}
+
+export function paneScheduleDate(value: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const year = Number(value.slice(0, 4));
+  if (year < 2000) return null;
+  const [y, m, d] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  if (
+    date.getUTCFullYear() !== y ||
+    date.getUTCMonth() !== m - 1 ||
+    date.getUTCDate() !== d
+  ) {
+    return null;
+  }
+  return value;
+}
+
+export function paneDurationMinutes(value: string): number | null {
+  if (!/^\d+$/.test(value.trim())) return null;
+  const minutes = Number(value);
+  if (!Number.isFinite(minutes) || minutes < 15) return null;
+  return minutes;
+}
 
 export function weekdayOf(isoDate: string): WorkDay | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return null;
@@ -136,14 +168,13 @@ export function availableDates(
   jobs: Job[],
   crew: Crew | null,
   fromDate: string,
-  days = 28,
 ): string[] {
   const dates: string[] = [];
-  const [year, month, day] = fromDate.split("-").map(Number);
-  const start = Date.UTC(year, month - 1, day);
-  for (let offset = -7; offset < days; offset += 1) {
-    const date = new Date(start + offset * 86400000).toISOString().slice(0, 10);
+  const range = paneAvailabilityRange(fromDate);
+  let date = range.from;
+  while (date <= range.to) {
     if (techFitsSlot(member, { ...slot, date }, jobs, crew)) dates.push(date);
+    date = addDaysIso(date, 1);
   }
   if (slot.date && !dates.includes(slot.date)) dates.unshift(slot.date);
   return dates;

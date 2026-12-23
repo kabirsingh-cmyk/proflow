@@ -12,6 +12,10 @@ const schedule = readFileSync(
   "utf8",
 );
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+const store = readFileSync(
+  new URL("./workspace/store.ts", import.meta.url),
+  "utf8",
+);
 
 describe("schedule job pane", () => {
   it("keeps the pane mounted on day, week, and month with Open job", () => {
@@ -56,6 +60,10 @@ describe("schedule job pane", () => {
     assert.match(pane, /availableStartTimes/);
     assert.match(pane, /dateOptions/);
     assert.match(pane, /timeOptions/);
+    assert.match(pane, /onBlur=\{\(\) => commitWhenInputs\(\)\}/);
+    assert.match(pane, /onBlur=\{\(event\) => saveNotes/);
+    assert.match(pane, /flushRef\.current\(\)/);
+    assert.match(pane, /onDemand: false/);
     assert.doesNotMatch(pane, /businessUnit|QuickBooks|arrival window/i);
   });
 
@@ -70,5 +78,13 @@ describe("schedule job pane", () => {
     }
     const empty = screenLoadPlan("/jobs", "view=day&date=2026-12-02");
     assert.equal(empty?.scope.invoices.kind, "none");
+  });
+
+  it("loads the pane date range and on-demand jobs when a job is open", () => {
+    assert.match(store, /loadPaneAvailabilityJobs/);
+    assert.match(store, /range-or-on-demand/);
+    assert.match(store, /paneAvailabilityRange/);
+    assert.match(pane, /paneJobsReady/);
+    assert.match(pane, /paneAvailability\.status === "error"/);
   });
 });

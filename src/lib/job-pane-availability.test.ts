@@ -3,6 +3,9 @@ import { describe, it } from "node:test";
 import {
   availableDates,
   availableStartTimes,
+  paneAvailabilityRange,
+  paneDurationMinutes,
+  paneScheduleDate,
   techFitsSlot,
 } from "./job-pane-availability.ts";
 import type { Job } from "./schedule.ts";
@@ -152,8 +155,51 @@ describe("schedule pane availability", () => {
     assert.equal(times.includes("13:00"), true);
     assert.equal(times.includes("13:30"), false);
     assert.equal(times.includes("14:00"), true);
-    const dates = availableDates(dayTech, slot, jobs, null, "2026-12-02", 3);
+    const dates = availableDates(dayTech, slot, jobs, null, "2026-12-02");
     assert.equal(dates.includes("2026-12-03"), false);
     assert.equal(dates.includes("2026-12-02"), true);
+  });
+
+  it("does not offer Tuesday 9:00 when that tech is already booked Tuesday", () => {
+    const monday = "2026-11-30";
+    const tuesday = "2026-12-01";
+    const range = paneAvailabilityRange(monday);
+    assert.equal(range.from <= tuesday && tuesday <= range.to, true);
+    const booked = job({
+      id: "job-tuesday",
+      date: tuesday,
+      startTime: "09:00",
+      assigneeId: "mem-day",
+    });
+    const mondayOnly: Job[] = [];
+    const slot = {
+      date: tuesday,
+      startTime: "10:00",
+      durationMinutes: 60,
+      crewId: null,
+      jobId: "job-open",
+    };
+    assert.equal(techFitsSlot(dayTech, { ...slot, startTime: "09:00" }, mondayOnly, null), true);
+    assert.equal(
+      availableStartTimes(dayTech, slot, mondayOnly, null).includes("09:00"),
+      true,
+    );
+    assert.equal(
+      techFitsSlot(dayTech, { ...slot, startTime: "09:00" }, [booked], null),
+      false,
+    );
+    assert.equal(
+      availableStartTimes(dayTech, slot, [booked], null).includes("09:00"),
+      false,
+    );
+  });
+
+  it("accepts a finished date and duration and rejects incomplete values", () => {
+    assert.equal(paneScheduleDate("2026-12-02"), "2026-12-02");
+    assert.equal(paneScheduleDate("2026-12"), null);
+    assert.equal(paneScheduleDate("1999-12-02"), null);
+    assert.equal(paneDurationMinutes("120"), 120);
+    assert.equal(paneDurationMinutes("12"), null);
+    assert.equal(paneDurationMinutes(""), null);
   });
 });

@@ -21,6 +21,7 @@ import {
 } from "@/lib/invoices";
 import { DEFAULT_QUOTES, QUOTES_STORAGE_KEY, type Quote } from "@/lib/quotes";
 import type { ServiceAgreement } from "@/lib/service-agreements-core";
+import { paneAvailabilityRange } from "@/lib/job-pane-availability";
 import {
   DEFAULT_JOBS,
   dayOfBoardSeedJobs,
@@ -331,6 +332,11 @@ function applyJobScope(query: FilterQuery, scope: JobScope): FilterQuery | null 
     return query.or(`date.eq.${scope.date},on_demand.eq.true`);
   }
   if (scope.kind === "range") return query.gte("date", scope.from).lte("date", scope.to);
+  if (scope.kind === "range-or-on-demand") {
+    return query.or(
+      `and(date.gte.${scope.from},date.lte.${scope.to}),on_demand.eq.true`,
+    );
+  }
   if (scope.kind === "customer") return query.eq("customer_id", scope.customerId);
   if (scope.kind === "series") {
     if (!scope.seriesIds.length) return null;
@@ -532,6 +538,110 @@ const SERVER_SCREEN_LOAD_STATE = {
   status: "idle" as const,
   error: null,
 };
+
+let paneAvailabilitySnapshot: {
+  key: string | null;
+  status: "idle" | "loading" | "ready" | "error";
+  error: string | null;
+} = { key: null, status: "idle", error: null };
+let paneAvailabilityToken = 0;
+
+const SERVER_PANE_AVAILABILITY_STATE = {
+  key: null,
+  status: "idle" as const,
+  error: null,
+};
+
+function setPaneAvailability(
+  key: string | null,
+  status: "idle" | "loading" | "ready" | "error",
+  error: string | null,
+) {
+  paneAvailabilitySnapshot = { key, status, error };
+  emitWorkspaceChange();
+}
+
+export function getPaneAvailabilityState(): {
+  key: string | null;
+  status: "idle" | "loading" | "ready" | "error";
+  error: string | null;
+} {
+  return paneAvailabilitySnapshot;
+}
+
+export function getServerPaneAvailabilityState(): {
+  key: string | null;
+  status: "idle" | "loading" | "ready" | "error";
+  error: string | null;
+} {
+  return SERVER_PANE_AVAILABILITY_STATE;
+}
+
+/** Load jobs for every date the schedule pane can offer, plus on-demand jobs. */
+export async function loadPaneAvailabilityJobs(jobId: string): Promise<void> {
+  const job = state.jobs.find((item) => item.id === jobId);
+  const key = job ? `${jobId}:${job.date}` : jobId;
+  if (!state.orgId) {
+    setPaneAvailability(key, "ready", null);
+    return;
+  }
+  const token = ++paneAvailabilityToken;
+  setPaneAvailability(key, "loading", null);
+  try {
+    let current = job;
+    if (!current) {
+      const oneScope: DomainLoadScope = {
+        ...emptyDomainScope(),
+        jobs: { kind: "id", id: jobId },
+      };
+      const one = await loadDomain(state.orgId, oneScope);
+      if (token !== paneAvailabilityToken) return;
+      applyLoadedDomain(
+        one,
+        {
+          key,
+          scope: oneScope,
+          replace: {},
+          invoicesComplete: false,
+        },
+        oneScope,
+      );
+      current = state.jobs.find((item) => item.id === jobId);
+    }
+    if (!current) {
+      setPaneAvailability(key, "error", "Could not load this job's other dates.");
+      return;
+    }
+    const range = paneAvailabilityRange(current.date);
+    const readyKey = `${jobId}:${current.date}`;
+    const scope: DomainLoadScope = {
+      ...emptyDomainScope(),
+      jobs: { kind: "range-or-on-demand", from: range.from, to: range.to },
+    };
+    const domain = await loadDomain(state.orgId, scope);
+    if (token !== paneAvailabilityToken) return;
+    applyLoadedDomain(
+      domain,
+      {
+        key: readyKey,
+        scope,
+        replace: {},
+        invoicesComplete: false,
+      },
+      scope,
+    );
+    setPaneAvailability(readyKey, "ready", null);
+  } catch (error) {
+    if (token !== paneAvailabilityToken) return;
+    setPaneAvailability(
+      key,
+      "error",
+      error instanceof Error
+        ? error.message
+        : "Could not load availability for this job.",
+    );
+  }
+}
 
 export function getDashboardInsightsState(): {
   status: DashboardInsightsStatus;
@@ -2373,6 +2483,15 @@ export async function loadScreenData(
     screenLoadError = null;
     refreshScreenLoadSnapshot();
     emitWorkspaceChange();
+    const localJobId = new URLSearchParams(
+      search.startsWith("?") ? search.slice(1) : search,
+    ).get("job");
+    if (
+      localJobId &&
+      (pathname === "/jobs" || pathname === "/schedule")
+    ) {
+      await loadPaneAvailabilityJobs(localJobId);
+    }
     return;
   }
 
@@ -2398,6 +2517,19 @@ export async function loadScreenData(
   screenLoadStatus = "loading";
   screenLoadError = null;
   refreshScreenLoadSnapshot();
+  const openingJobId =
+    pathname === "/jobs" || pathname === "/schedule"
+      ? new URLSearchParams(
+          search.startsWith("?") ? search.slice(1) : search,
+        ).get("job")
+      : null;
+  if (openingJobId) {
+    paneAvailabilitySnapshot = {
+      key: openingJobId,
+      status: "loading",
+      error: null,
+    };
+  }
   emitWorkspaceChange();
 
   if (screenUsesVisitCache() && restoreCachedVisitRows()) {
@@ -2533,6 +2665,12 @@ export async function loadScreenData(
       pathname === "/jobs" || pathname === "/schedule"
         ? scheduleParams.get("job")
         : null;
+    if (scheduleJobId) {
+      await loadPaneAvailabilityJobs(scheduleJobId);
+      if (token !== screenLoadToken) return;
+    } else {
+      setPaneAvailability(null, "idle", null);
+    }
     const quoteJob =
       plan.scope.jobs.kind === "id"
         ? domain.jobs[0]
@@ -2997,6 +3135,8 @@ function resetWorkspaceMemory() {
   visitOfflineNeedsReload = false;
   visitOfflineSyncStarted = false;
   invoicesComplete = false;
+  paneAvailabilityToken += 1;
+  paneAvailabilitySnapshot = { key: null, status: "idle", error: null };
   officeAgreementRowsOrg = null;
   localRowClock = 0;
   localRowTouched.clear();

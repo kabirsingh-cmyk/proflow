@@ -1,7 +1,11 @@
-const CACHE = "jobsflow-visit-offline-v3";
+const CACHE = "jobsflow-visit-offline-v4";
 
 function isVisitShell(url) {
-  return /^\/schedule\/[^/]+\/?$/.test(url.pathname);
+  const pathname = url.pathname;
+  if (/^\/schedule\/[^/]+\/?$/.test(pathname)) return true;
+  const job = pathname.match(/^\/jobs\/([^/]+)\/?$/);
+  if (!job) return false;
+  return job[1] !== "new";
 }
 
 function shouldCache(request, url) {

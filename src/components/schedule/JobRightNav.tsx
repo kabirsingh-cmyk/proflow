@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   displayName,
   getCustomersSnapshot,
@@ -26,6 +26,8 @@ import {
   availableDates,
   availableStartTimes,
   crewFitsSlot,
+  paneDurationMinutes,
+  paneScheduleDate,
   techFitsSlot,
 } from "@/lib/job-pane-availability";
 import { liveInvoiceForJob } from "@/lib/invoice-job-reuse";
@@ -71,6 +73,12 @@ import {
 } from "@/lib/team";
 import { jobHref } from "@/lib/jobs-page";
 import { canRescheduleVisit } from "@/lib/week-grid-dnd";
+import {
+  getPaneAvailabilityState,
+  getServerPaneAvailabilityState,
+  loadPaneAvailabilityJobs,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 type Props = {
   job: Job | null;
@@ -132,14 +140,37 @@ function JobRightNavForm({
     getScheduleSnapshot,
     getServerScheduleSnapshot,
   );
+  const paneAvailability = useSyncExternalStore(
+    subscribeWorkspace,
+    getPaneAvailabilityState,
+    getServerPaneAvailabilityState,
+  );
 
   const [draft, setDraft] = useState<Job>(() => ({ ...job }));
+  const [dateText, setDateText] = useState(job.date);
+  const [startText, setStartText] = useState(job.startTime);
+  const [minutesText, setMinutesText] = useState(String(job.durationMinutes));
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const whenTextRef = useRef({ dateText, startText, minutesText });
+  whenTextRef.current = { dateText, startText, minutesText };
   const syncedStamp = `${job.id}:${job.updatedAt}`;
   const [draftStamp, setDraftStamp] = useState(syncedStamp);
   if (draftStamp !== syncedStamp) {
     setDraftStamp(syncedStamp);
     setDraft({ ...job });
+    setDateText(job.date);
+    setStartText(job.startTime);
+    setMinutesText(String(job.durationMinutes));
   }
+
+  const paneJobsReady =
+    paneAvailability.status === "ready" &&
+    paneAvailability.key === `${job.id}:${job.date}`;
+
+  useEffect(() => {
+    void loadPaneAvailabilityJobs(job.id);
+  }, [job.id, job.date]);
 
   const customers = useMemo(
     () =>
@@ -168,10 +199,15 @@ function JobRightNavForm({
     crewId: draft.crewId,
     jobId: draft.id,
   };
-  const availableCrews = teamState.crews.filter(
-    (crew) => crew.id === draft.crewId || crewFitsSlot(crew, slot),
-  );
+  const availableCrews = paneJobsReady
+    ? teamState.crews.filter(
+        (crew) => crew.id === draft.crewId || crewFitsSlot(crew, slot),
+      )
+    : teamState.crews.filter((crew) => crew.id === draft.crewId);
   const crewMembers = useMemo(() => {
+    if (!paneJobsReady) {
+      return activeMembers.filter((member) => member.id === draft.assigneeId);
+    }
     const currentSlot = {
       date: draft.date,
       startTime: draft.startTime,
@@ -197,23 +233,28 @@ function JobRightNavForm({
     draft.durationMinutes,
     draft.id,
     draft.startTime,
+    paneJobsReady,
     scheduleState.jobs,
     selectedCrew,
   ]);
   const selectedTech =
     teamState.members.find((member) => member.id === draft.assigneeId) ?? null;
-  const dateOptions = selectedTech
-    ? availableDates(
-        selectedTech,
-        slot,
-        scheduleState.jobs,
-        selectedCrew,
-        draft.date,
-      )
-    : [];
-  const timeOptions = selectedTech
-    ? availableStartTimes(selectedTech, slot, scheduleState.jobs, selectedCrew)
-    : [];
+  const dateOptions = !selectedTech
+    ? []
+    : paneJobsReady
+      ? availableDates(
+          selectedTech,
+          slot,
+          scheduleState.jobs,
+          selectedCrew,
+          job.date,
+        )
+      : [draft.date];
+  const timeOptions = !selectedTech
+    ? []
+    : paneJobsReady
+      ? availableStartTimes(selectedTech, slot, scheduleState.jobs, selectedCrew)
+      : [draft.startTime];
 
   const linkedQuote =
     (draft.partsQuoteId
@@ -251,13 +292,24 @@ function JobRightNavForm({
     saveDraft({ ...draft, [key]: value });
   }
 
-  function saveWhen(next: Pick<Job, "date" | "startTime" | "durationMinutes">) {
+  function saveWhen(
+    next: Pick<Job, "date" | "startTime" | "durationMinutes">,
+    startChanged = false,
+  ) {
     setDraft((current) => ({ ...current, ...next }));
+    setDateText(next.date);
+    setStartText(next.startTime);
+    setMinutesText(String(next.durationMinutes));
     const moved = rescheduleJobToSlot(draft.id, next.date, next.startTime);
     if (!moved.ok) {
       window.alert(moved.reason);
       const latest = getJob(draft.id);
-      if (latest) setDraft(latest);
+      if (latest) {
+        setDraft(latest);
+        setDateText(latest.date);
+        setStartText(latest.startTime);
+        setMinutesText(String(latest.durationMinutes));
+      }
       return;
     }
     const sized = resizeJobWindow(
@@ -268,8 +320,71 @@ function JobRightNavForm({
     if (!sized.ok) {
       window.alert(sized.reason);
       const latest = getJob(draft.id);
-      if (latest) setDraft(latest);
+      if (latest) {
+        setDraft(latest);
+        setDateText(latest.date);
+        setStartText(latest.startTime);
+        setMinutesText(String(latest.durationMinutes));
+      }
+      return;
     }
+    if (startChanged) {
+      const latest = getJob(draft.id);
+      if (latest && isAnytimeJob(latest)) {
+        const scheduled = {
+          ...latest,
+          onDemand: false,
+          recurrence:
+            latest.recurrence === "on_demand" ? "one_off" : latest.recurrence,
+        };
+        setDraft(scheduled);
+        upsertJob(scheduled);
+      }
+    }
+  }
+
+  function commitWhenInputs() {
+    const latest = getJob(draft.id) ?? draftRef.current;
+    const date = paneScheduleDate(whenTextRef.current.dateText);
+    const duration = paneDurationMinutes(whenTextRef.current.minutesText);
+    const startTime = whenTextRef.current.startText;
+    if (!date || duration == null || !/^\d{2}:\d{2}$/.test(startTime)) {
+      setDateText(latest.date);
+      setStartText(latest.startTime);
+      setMinutesText(String(latest.durationMinutes));
+      return;
+    }
+    if (
+      date === latest.date &&
+      startTime === latest.startTime &&
+      duration === latest.durationMinutes
+    ) {
+      return;
+    }
+    saveWhen(
+      { date, startTime, durationMinutes: duration },
+      startTime !== latest.startTime,
+    );
+  }
+
+  function flushPaneEdits() {
+    const latest = getJob(draftRef.current.id);
+    if (!latest) return;
+    const current = draftRef.current;
+    if (
+      current.notes !== latest.notes ||
+      current.internalNotes !== latest.internalNotes ||
+      current.visitNotes !== latest.visitNotes ||
+      current.accessNotes !== latest.accessNotes
+    ) {
+      saveNotes({
+        notes: current.notes,
+        internalNotes: current.internalNotes,
+        visitNotes: current.visitNotes,
+        accessNotes: current.accessNotes,
+      });
+    }
+    commitWhenInputs();
   }
 
   function saveAssignment(crewId: string | null, assigneeId: string | null) {
@@ -284,14 +399,25 @@ function JobRightNavForm({
       Pick<Job, "notes" | "internalNotes" | "visitNotes" | "accessNotes">
     >,
   ) {
-    const next = { ...draft, ...patch };
+    const current = draftRef.current;
+    const next = { ...current, ...patch };
     setDraft(next);
+    draftRef.current = next;
     if ("accessNotes" in patch) {
       upsertJob({ ...next, accessNotes: next.accessNotes });
       return;
     }
-    updateVisitFields(draft.id, patch);
+    updateVisitFields(current.id, patch);
   }
+
+  const flushRef = useRef(flushPaneEdits);
+  flushRef.current = flushPaneEdits;
+
+  useEffect(() => {
+    return () => {
+      flushRef.current();
+    };
+  }, []);
 
   function onCustomerChange(customerId: string) {
     const nextCustomer = customers.find((item) => item.id === customerId);
@@ -458,6 +584,12 @@ function JobRightNavForm({
         <div>
           <span>When</span>
           <strong>{when}</strong>
+          {paneAvailability.status === "error" ? (
+            <p className="field-hint">
+              {paneAvailability.error ||
+                "Could not load availability for this job."}
+            </p>
+          ) : null}
           {scheduleEditable ? (
             <div className="job-right-nav-fields">
               <label className="field">
@@ -484,14 +616,15 @@ function JobRightNavForm({
                   <input
                     type="date"
                     className="field-control"
-                    value={draft.date}
-                    onChange={(event) =>
-                      saveWhen({
-                        date: event.target.value,
-                        startTime: draft.startTime,
-                        durationMinutes: draft.durationMinutes,
-                      })
-                    }
+                    value={dateText}
+                    onChange={(event) => setDateText(event.target.value)}
+                    onBlur={() => commitWhenInputs()}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        commitWhenInputs();
+                      }
+                    }}
                   />
                 )}
               </label>
@@ -502,11 +635,14 @@ function JobRightNavForm({
                     className="field-control"
                     value={draft.startTime}
                     onChange={(event) =>
-                      saveWhen({
-                        date: draft.date,
-                        startTime: event.target.value,
-                        durationMinutes: draft.durationMinutes,
-                      })
+                      saveWhen(
+                        {
+                          date: draft.date,
+                          startTime: event.target.value,
+                          durationMinutes: draft.durationMinutes,
+                        },
+                        event.target.value !== draft.startTime,
+                      )
                     }
                   >
                     {timeOptions.map((time) => (
@@ -519,14 +655,15 @@ function JobRightNavForm({
                   <input
                     type="time"
                     className="field-control"
-                    value={draft.startTime}
-                    onChange={(event) =>
-                      saveWhen({
-                        date: draft.date,
-                        startTime: event.target.value,
-                        durationMinutes: draft.durationMinutes,
-                      })
-                    }
+                    value={startText}
+                    onChange={(event) => setStartText(event.target.value)}
+                    onBlur={() => commitWhenInputs()}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        commitWhenInputs();
+                      }
+                    }}
                   />
                 )}
               </label>
@@ -537,14 +674,15 @@ function JobRightNavForm({
                   min={15}
                   step={15}
                   className="field-control"
-                  value={draft.durationMinutes}
-                  onChange={(event) =>
-                    saveWhen({
-                      date: draft.date,
-                      startTime: draft.startTime,
-                      durationMinutes: Number(event.target.value) || 60,
-                    })
-                  }
+                  value={minutesText}
+                  onChange={(event) => setMinutesText(event.target.value)}
+                  onBlur={() => commitWhenInputs()}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      commitWhenInputs();
+                    }
+                  }}
                 />
               </label>
             </div>
@@ -724,7 +862,10 @@ function JobRightNavForm({
             rows={3}
             value={draft.notes}
             disabled={!canEdit}
-            onChange={(event) => saveNotes({ notes: event.target.value })}
+            onChange={(event) =>
+              setDraft((current) => ({ ...current, notes: event.target.value }))
+            }
+            onBlur={(event) => saveNotes({ notes: event.target.value })}
             placeholder="Visit instructions…"
           />
         </label>
@@ -736,6 +877,12 @@ function JobRightNavForm({
             value={draft.internalNotes}
             disabled={!canEdit}
             onChange={(event) =>
+              setDraft((current) => ({
+                ...current,
+                internalNotes: event.target.value,
+              }))
+            }
+            onBlur={(event) =>
               saveNotes({ internalNotes: event.target.value })
             }
             placeholder="Office notes…"
@@ -748,7 +895,13 @@ function JobRightNavForm({
             rows={3}
             value={draft.visitNotes}
             disabled={!canEdit}
-            onChange={(event) => saveNotes({ visitNotes: event.target.value })}
+            onChange={(event) =>
+              setDraft((current) => ({
+                ...current,
+                visitNotes: event.target.value,
+              }))
+            }
+            onBlur={(event) => saveNotes({ visitNotes: event.target.value })}
             placeholder="Notes for this visit…"
           />
         </label>
@@ -760,6 +913,12 @@ function JobRightNavForm({
             value={draft.accessNotes}
             disabled={!canEdit}
             onChange={(event) =>
+              setDraft((current) => ({
+                ...current,
+                accessNotes: event.target.value,
+              }))
+            }
+            onBlur={(event) =>
               saveNotes({ accessNotes: event.target.value })
             }
             placeholder="Gate, pets, arrival…"
