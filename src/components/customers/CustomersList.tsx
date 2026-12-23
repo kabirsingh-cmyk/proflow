@@ -5,6 +5,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import { useCan } from "@/components/auth/RoleGate";
 import { ClickableRow } from "@/components/ClickableRow";
 import {
+  customerTypeOf,
   displayName,
   filterCustomers,
   formatMoney,
@@ -221,7 +222,7 @@ export function CustomersList() {
                         </span>
                       </td>
                       <td>
-                        {customer.customerType === "commercial"
+                        {customerTypeOf(customer) === "commercial"
                           ? "Commercial"
                           : "Residential"}
                         {customer.sites.length > 0

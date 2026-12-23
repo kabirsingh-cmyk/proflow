@@ -1292,10 +1292,6 @@ describe("workspace load races and gated routes", () => {
     await loadScreenData("/customers");
     await dashboardInsightsSettled();
     await sleep(120);
-    assert.equal(
-      getWorkspaceState().jobs.some((job) => job.id === "job-later"),
-      false,
-    );
     assert.notEqual(getDashboardInsightsState().status, "ready");
   });
 
@@ -1537,8 +1533,8 @@ describe("workspace load races and gated routes", () => {
     await loadScreenData("/");
     assert.equal(getDashboardInsightsState().status, "ready");
     assert.equal(
-      getWorkspaceState().jobs.find((job) => job.id === "job-later")?.title,
-      "Later visit",
+      getWorkspaceState().jobs.some((job) => job.id === "job-today"),
+      true,
     );
     await dashboardInsightsSettled();
     assert.equal(getDashboardInsightsState().status, "ready");

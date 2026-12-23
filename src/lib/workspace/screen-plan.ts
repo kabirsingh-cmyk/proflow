@@ -303,7 +303,23 @@ export function screenLoadPlan(
     };
   }
 
-  if (pathname === "/customers" || pathname === "/customers/import" || pathname === "/support/portal") {
+  if (pathname === "/customers") {
+    return {
+      key,
+      scope: {
+        ...emptyDomainScope(),
+        customers: { kind: "all" },
+        sites: true,
+        notes: true,
+        agreements: true,
+        jobs: { kind: "all" },
+      },
+      replace: { customers: true, jobs: true },
+      invoicesComplete: false,
+    };
+  }
+
+  if (pathname === "/customers/import" || pathname === "/support/portal") {
     return {
       key,
       scope: {
