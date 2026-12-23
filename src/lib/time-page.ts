@@ -31,14 +31,14 @@ function withSearch(path: string, params: URLSearchParams): string {
   return query ? `${path}?${query}` : path;
 }
 
-/** Old timesheets address. Job margins go to Insights; everything else goes to Time. */
+/** Old timesheets address. Job margins go to Dashboard; everything else goes to Time. */
 export function timesheetsRedirect(search: SearchInput = ""): string {
   const params = new URLSearchParams();
   appendSearch(params, search);
   if (params.get("tab") === "jobs") {
     params.delete("tab");
     params.set("tab", "margins");
-    return withSearch("/insights", params);
+    return withSearch("/", params);
   }
   const tab = params.get("tab");
   if (tab === "period") {

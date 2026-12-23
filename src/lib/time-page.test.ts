@@ -27,11 +27,11 @@ describe("time and expense redirects", () => {
     assert.equal(timesheetsRedirect("tab=entries&q=kim"), "/time?q=kim");
   });
 
-  it("sends the old job margins tab to Insights", () => {
-    assert.equal(timesheetsRedirect("tab=jobs"), "/insights?tab=margins");
+  it("sends the old job margins tab to Dashboard", () => {
+    assert.equal(timesheetsRedirect("tab=jobs"), "/?tab=margins");
     assert.equal(
       timesheetsRedirect({ tab: "jobs", job: "job-1" }),
-      "/insights?job=job-1&tab=margins",
+      "/?job=job-1&tab=margins",
     );
   });
 

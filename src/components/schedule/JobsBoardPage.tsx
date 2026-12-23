@@ -9,6 +9,7 @@ import {
   HIDDEN_JOBS_VIEW_TABS,
   jobsViewsForRole,
   parseJobsView,
+  SCHEDULE_VIEW_TABS,
   type JobsView,
 } from "@/lib/jobs-page";
 import {
@@ -58,9 +59,13 @@ export function JobsBoardPage() {
 
   if (!canSeeJobsNav(role)) return null;
 
+  const scheduleTabs = allowed.filter((id) =>
+    SCHEDULE_VIEW_TABS.includes(id) || id === "dispatch",
+  );
+
   const viewTabs = (
-    <div className="checklists-tabs jobs-view-tabs" role="tablist" aria-label="Jobs views">
-      {allowed.map((id) => (
+    <div className="checklists-tabs jobs-view-tabs" role="tablist" aria-label="Schedule views">
+      {scheduleTabs.map((id) => (
         <button
           key={id}
           type="button"
@@ -78,7 +83,7 @@ export function JobsBoardPage() {
   return (
     <div className="jobs-board-page">
       {view === "list" ? (
-        <JobsList viewTabs={viewTabs} />
+        <JobsList />
       ) : (
         <SchedulePage viewTabs={viewTabs} />
       )}

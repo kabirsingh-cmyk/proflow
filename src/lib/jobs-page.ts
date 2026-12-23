@@ -7,7 +7,8 @@ type SearchInput = Record<string, SearchValue> | URLSearchParams | string;
 
 const JOBS_VIEWS: JobsView[] = ["list", "day", "week", "month", "dispatch"];
 
-/** Tabs kept in the Jobs view list, hidden from the picker for now. */
+/** Calendar tabs stay on Schedule. List is its own nav item. Dispatch stays hidden. */
+export const SCHEDULE_VIEW_TABS: readonly JobsView[] = ["day", "week", "month"];
 export const HIDDEN_JOBS_VIEW_TABS: readonly JobsView[] = ["list", "dispatch"];
 const LIST_FILTER_KEYS = ["from", "to", "status", "unassigned", "crew"] as const;
 
@@ -103,9 +104,16 @@ export function canSeeJobsNav(
 export function jobsHrefForRole(
   role: MembershipRole | null | undefined,
 ): string {
-  if (can(role, "nav.schedule")) return "/jobs";
   if (can(role, "nav.jobs")) return "/jobs?view=list";
-  return "/jobs";
+  if (can(role, "nav.schedule")) return "/jobs?view=day";
+  return "/jobs?view=list";
+}
+
+export function scheduleHrefForRole(
+  role: MembershipRole | null | undefined,
+): string {
+  if (can(role, "nav.schedule")) return "/jobs?view=day";
+  return jobsHrefForRole(role);
 }
 
 export function parseJobsView(

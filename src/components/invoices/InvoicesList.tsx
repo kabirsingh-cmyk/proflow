@@ -339,15 +339,15 @@ export function InvoicesList() {
       {insightsFilterActive ? (
         <div className="insights-filter-banner" role="status">
           <div>
-            <p className="insights-filter-kicker">From Insights</p>
+            <p className="insights-filter-kicker">From Dashboard</p>
             <p className="insights-filter-copy">
               Showing filtered invoices
               {insightsFilterSummary ? ` · ${insightsFilterSummary}` : ""}.
             </p>
           </div>
           <div className="insights-filter-actions">
-            <Link href="/insights" className="text-link">
-              Back to Insights
+            <Link href="/" className="text-link">
+              Back to Dashboard
             </Link>
             <button
               type="button"

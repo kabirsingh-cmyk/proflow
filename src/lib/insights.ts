@@ -834,7 +834,7 @@ export function computeInsightsSnapshot(
       boardScheduled: `/jobs?view=list&from=${period.start}&to=${period.end}&status=scheduled`,
       unassigned: `/jobs?view=list&from=${period.start}&to=${period.end}&unassigned=1`,
       timesheets: `/time`,
-      margins: `/insights?tab=margins`,
+      margins: `/?tab=margins`,
       help: `/help/billing/insights`,
     },
   };

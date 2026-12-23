@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import {
   Field,
@@ -243,7 +244,7 @@ export function AutomationsTab({
       >
         <p className="body-copy automation-lede">
           Approvals stay on{" "}
-          <a href="/insights#exception-desk">Exception desk</a>. This page only
+          <Link href="/#exception-desk">Exception desk</Link>. This page only
           sets when a follow-up is due and the default copy Confirm can send.
         </p>
       </SectionCard>

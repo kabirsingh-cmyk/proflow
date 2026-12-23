@@ -17,6 +17,7 @@ import { DispatchModal } from "@/components/schedule/DispatchModal";
 import { DispatchShell } from "@/components/schedule/DispatchShell";
 import { IntentChooser } from "@/components/schedule/IntentChooser";
 import { EnRouteEtaTracker } from "@/components/schedule/EnRouteEtaTracker";
+import { StatusFilterDropdown } from "@/components/schedule/StatusFilterDropdown";
 import { JobRightNav } from "@/components/schedule/JobRightNav";
 import { JobsBoardList } from "@/components/schedule/JobsBoardList";
 import { MonthCalendar } from "@/components/schedule/MonthCalendar";
@@ -175,7 +176,6 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
   const [dispatchOpen, setDispatchOpen] = useState(false);
   const [intentOpen, setIntentOpen] = useState(false);
   const [intentDate, setIntentDate] = useState<string | undefined>(undefined);
-  const [filtersOpen, setFiltersOpen] = useState(false);
   const [syncedUrlView, setSyncedUrlView] = useState(urlView);
   const [syncedUrlDate, setSyncedUrlDate] = useState(urlDate);
 
@@ -478,14 +478,6 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
     return customer ? `${title} · ${displayName(customer)}` : title;
   }
 
-  function toggleFilter(value: ScheduleFilter) {
-    setFilters((current) =>
-      current.includes(value)
-        ? current.filter((item) => item !== value)
-        : [...current, value],
-    );
-  }
-
   function shift(delta: number) {
     if (view === "day" || view === "dispatch") {
       setFocusDate((d) => addDaysIso(d, delta));
@@ -504,7 +496,7 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
     <div className={`profile-page settings-page schedule-page${hydrated ? " is-ready" : ""}${selectedJob && (view === "day" || view === "week" || view === "month") ? " has-job-nav" : ""}`}>
       <section className="hero-band schedule-page-header">
         <div className="schedule-page-heading">
-          <h1 className="page-title">Jobs</h1>
+          <h1 className="page-title">Schedule</h1>
           <p className="page-summary">{headline}</p>
         </div>
         {pathname === "/jobs" ? null : (
@@ -658,44 +650,12 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
               ))}
             </select>
           </label>
+          <StatusFilterDropdown
+            options={FILTER_OPTIONS}
+            selected={filters}
+            onChange={setFilters}
+          />
         </div>
-
-        <div className="schedule-filter-toggle">
-          <button
-            type="button"
-            className={`btn btn-ghost btn-tiny${filtersOpen || filters.length > 0 ? " is-selected" : ""}`}
-            aria-expanded={filtersOpen || filters.length > 0}
-            onClick={() => setFiltersOpen((open) => !open)}
-          >
-            Filters{filters.length > 0 ? ` · ${filters.length}` : ""}
-          </button>
-        </div>
-        {filtersOpen || filters.length > 0 ? (
-          <div className="field schedule-filter-chips">
-            <span className="field-label">Filters</span>
-            <div className="chip-row">
-              {FILTER_OPTIONS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  className={`chip${filters.includes(option.value) ? " is-selected" : ""}`}
-                  onClick={() => toggleFilter(option.value)}
-                >
-                  {option.label}
-                </button>
-              ))}
-              {filters.length > 0 ? (
-                <button
-                  type="button"
-                  className="text-link"
-                  onClick={() => setFilters([])}
-                >
-                  Clear
-                </button>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
       </div>
 
       {view === "dispatch" ? (

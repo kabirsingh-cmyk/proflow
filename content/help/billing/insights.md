@@ -4,7 +4,7 @@
 
 ## Overview
 
-**Insights** is the owner / office pulse for Jobsflow. Open it from the left nav **Insights** item (always on for office roles). It answers: how is the shop doing, and what needs attention?
+**Insights** is the owner / office pulse for Jobsflow. It sits on **Dashboard**, below today's pulse, for office roles. The old Insights address opens Dashboard. It answers: how is the shop doing, and what needs attention?
 
 Numbers come from jobs, invoices, and timesheets already in Jobsflow — not a bank feed or live payroll export.
 
@@ -12,7 +12,7 @@ Numbers come from jobs, invoices, and timesheets already in Jobsflow — not a b
 
 Use **This week** or **This month** at the top. Each figure compares with the prior period of the same length. The week follows the same pay-week boundaries as the pay period on **Time & expenses**.
 
-**Overview** is the shop pulse. **Job margins** is its own tab, with the same job cost numbers that used to live on Timesheets. The old `/timesheets?tab=jobs` address opens that tab.
+**Overview** is the shop pulse. **Job margins** is its own tab, with the same job cost numbers that used to live on Timesheets. The old `/timesheets?tab=jobs` address opens `/?tab=margins` and scrolls to Job margins. Switching between Overview and Job margins keeps Dashboard on screen.
 
 ## What you see
 
@@ -26,7 +26,7 @@ Use **This week** or **This month** at the top. Each figure compares with the pr
 
 ## Drill into the lists
 
-Tap a metric, board row, aging bucket, or attention line to open **Jobs** or **Invoices** with the filters already applied. Those lists show a **From Insights** banner so you can clear the filters and return to the full list.
+Tap a metric, board row, aging bucket, or attention line to open the **Jobs** list or **Invoices** with the filters already applied. Those lists show a **From Dashboard** banner so you can clear the filters and return to Dashboard.
 
 | From Insights | Lands on |
 | - | - |
@@ -44,11 +44,11 @@ If completions and invoiced are both zero, Insights still shows the board and op
 
 ## Who can open it
 
-Insights is gated to office+ roles (`nav.insights`). Field techs do not see it in the drawer.
+Insights is gated to office+ roles (`nav.insights`). Field techs see Dashboard without this section, and Jobsflow does not load the full Insights rows for them.
 
 ## Related
 
 * [Money overview](/help/billing/money-overview) — day-to-day AR and payments
 * [Managing invoices](/help/billing/invoices) — find and edit invoices
 * [Business reports](/help/billing/business-reports) — older ProBase-style period report copy; Insights is the Jobsflow shop pulse
-* [Getting around Jobsflow](/help/getting-started/navigation) — where Insights sits in the nav
+* [Getting around Jobsflow](/help/getting-started/navigation) — Insights sits on Dashboard

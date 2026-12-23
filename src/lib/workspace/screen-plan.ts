@@ -52,6 +52,28 @@ function withCustomers(scope: DomainLoadScope): DomainLoadScope {
   };
 }
 
+/** Full Insights rows. Loaded in the background after Dashboard's light plan. */
+export function dashboardInsightsPlan(): ScreenLoadPlan {
+  return {
+    key: "dashboard-insights",
+    scope: {
+      ...withTeam(withCustomers(emptyDomainScope())),
+      jobs: { kind: "all" },
+      invoices: { kind: "all" },
+      creditMemos: true,
+      payments: true,
+    },
+    replace: {
+      customers: true,
+      jobs: true,
+      invoices: true,
+      members: true,
+      crews: true,
+    },
+    invoicesComplete: true,
+  };
+}
+
 function withTeam(scope: DomainLoadScope): DomainLoadScope {
   return { ...scope, members: true, crews: true };
 }
@@ -300,6 +322,31 @@ export function screenLoadPlan(
     };
   }
 
+  if (pathname === "/requests") {
+    const scope = withCustomers(emptyDomainScope());
+    scope.assessments = { kind: "all" };
+    scope.notes = true;
+    return {
+      key,
+      scope,
+      replace: { customers: true, assessments: true },
+      invoicesComplete: false,
+    };
+  }
+
+  if (pathname === "/payments") {
+    return {
+      key,
+      scope: {
+        ...withCustomers(emptyDomainScope()),
+        invoices: { kind: "all" },
+        payments: true,
+      },
+      replace: { customers: true, invoices: true, payments: true },
+      invoicesComplete: true,
+    };
+  }
+
   if (pathname === "/sales" || pathname === "/quotes" || pathname === "/assessments") {
     const type = params.get("type");
     const scope = withCustomers(emptyDomainScope());
@@ -428,21 +475,9 @@ export function screenLoadPlan(
   if (pathname === "/insights") {
     return {
       key,
-      scope: {
-        ...withTeam(withCustomers(emptyDomainScope())),
-        jobs: { kind: "all" },
-        invoices: { kind: "all" },
-        creditMemos: true,
-        payments: true,
-      },
-      replace: {
-        customers: true,
-        jobs: true,
-        invoices: true,
-        members: true,
-        crews: true,
-      },
-      invoicesComplete: true,
+      scope: emptyDomainScope(),
+      replace: {},
+      invoicesComplete: false,
     };
   }
 
