@@ -563,11 +563,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     return (
       <Link
         key={`${item.label}:${item.href}`}
-        href={
-          item.label === "Dashboard" && pendingExceptions > 0
-            ? "/#exception-desk"
-            : item.href
-        }
+        href={item.href}
         className={`nav-item${active ? " is-active" : ""}`}
         aria-current={active ? "page" : undefined}
         title={item.label}

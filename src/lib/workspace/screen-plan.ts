@@ -52,6 +52,28 @@ function withCustomers(scope: DomainLoadScope): DomainLoadScope {
   };
 }
 
+/** Full Insights rows. Loaded in the background after Dashboard's light plan. */
+export function dashboardInsightsPlan(): ScreenLoadPlan {
+  return {
+    key: "dashboard-insights",
+    scope: {
+      ...withTeam(withCustomers(emptyDomainScope())),
+      jobs: { kind: "all" },
+      invoices: { kind: "all" },
+      creditMemos: true,
+      payments: true,
+    },
+    replace: {
+      customers: true,
+      jobs: true,
+      invoices: true,
+      members: true,
+      crews: true,
+    },
+    invoicesComplete: true,
+  };
+}
+
 function withTeam(scope: DomainLoadScope): DomainLoadScope {
   return { ...scope, members: true, crews: true };
 }
@@ -199,23 +221,17 @@ export function screenLoadPlan(
   }
 
   if (pathname === "/") {
+    const today = todayIsoDate();
     return {
       key,
       scope: {
-        ...withTeam(withCustomers(emptyDomainScope())),
-        jobs: { kind: "all" },
-        invoices: { kind: "all" },
+        ...emptyDomainScope(),
+        jobs: { kind: "date", date: today },
+        invoices: { kind: "drafts" },
         creditMemos: true,
-        payments: true,
       },
-      replace: {
-        customers: true,
-        jobs: true,
-        invoices: true,
-        members: true,
-        crews: true,
-      },
-      invoicesComplete: true,
+      replace: {},
+      invoicesComplete: false,
     };
   }
 
@@ -434,21 +450,9 @@ export function screenLoadPlan(
   if (pathname === "/insights") {
     return {
       key,
-      scope: {
-        ...withTeam(withCustomers(emptyDomainScope())),
-        jobs: { kind: "all" },
-        invoices: { kind: "all" },
-        creditMemos: true,
-        payments: true,
-      },
-      replace: {
-        customers: true,
-        jobs: true,
-        invoices: true,
-        members: true,
-        crews: true,
-      },
-      invoicesComplete: true,
+      scope: emptyDomainScope(),
+      replace: {},
+      invoicesComplete: false,
     };
   }
 

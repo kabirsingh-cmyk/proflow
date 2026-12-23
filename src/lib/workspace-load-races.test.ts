@@ -3,10 +3,12 @@ import { register } from "node:module";
 import { after, afterEach, beforeEach, describe, it } from "node:test";
 import { Window } from "happy-dom";
 import { emptyCustomer, emptySite, upsertCustomer } from "./customers.ts";
-import { completeVisit } from "./schedule.ts";
+import { completeVisit, todayIsoDate, upsertJob } from "./schedule.ts";
 import { markInvoiceSent, upsertInvoice } from "./invoices.ts";
 import {
+  dashboardInsightsSettled,
   ensureWorkspace,
+  getDashboardInsightsState,
   getScreenLoadState,
   getWorkspaceState,
   loadScreenData,
@@ -1090,5 +1092,251 @@ describe("workspace load races and gated routes", () => {
         true,
       );
     }
+  });
+
+  it("loads only today's dashboard rows first, then Insights for an owner", async () => {
+    const today = todayIsoDate();
+    const shop = createDelayedShop({
+      tables: {
+        customers: [customerRow()],
+        sites: [siteRow()],
+        jobs: [
+          {
+            id: "job-today",
+            organization_id: "org-review",
+            kind: "job",
+            title: "Today visit",
+            customer_id: "cus-1",
+            date: today,
+            status: "scheduled",
+          },
+          {
+            id: "job-later",
+            organization_id: "org-review",
+            kind: "job",
+            title: "Later visit",
+            customer_id: "cus-1",
+            date: "2026-12-10",
+            status: "scheduled",
+          },
+        ],
+        invoices: [
+          {
+            id: "inv-draft",
+            organization_id: "org-review",
+            customer_id: "cus-1",
+            status: "draft",
+            issue_date: today,
+            due_date: today,
+          },
+          {
+            id: "inv-paid",
+            organization_id: "org-review",
+            customer_id: "cus-1",
+            status: "paid",
+            issue_date: "2026-12-01",
+            due_date: "2026-12-08",
+          },
+        ],
+        payments: [],
+        quotes: [],
+        assessments: [],
+        team_members: [],
+        team_members_visible: [],
+        crews: [],
+      },
+    });
+    setWorkspaceClientForTests(shop.client as never);
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/");
+    assert.deepEqual(
+      getWorkspaceState().jobs.map((job) => job.id),
+      ["job-today"],
+    );
+    assert.equal(
+      getWorkspaceState().invoices.some((invoice) => invoice.id === "inv-paid"),
+      false,
+    );
+    assert.equal(
+      shop.calls.some(
+        (call) =>
+          call.table === "jobs" &&
+          call.action === "select" &&
+          !call.filters.some(([op, column]) => op === "eq" && column === "date"),
+      ),
+      false,
+    );
+    await dashboardInsightsSettled();
+    assert.equal(getDashboardInsightsState().status, "ready");
+    assert.equal(
+      getWorkspaceState().jobs.some((job) => job.id === "job-later"),
+      true,
+    );
+    assert.equal(
+      getWorkspaceState().invoices.some((invoice) => invoice.id === "inv-paid"),
+      true,
+    );
+  });
+
+  it("never loads the full Insights set for a field tech", async () => {
+    const today = todayIsoDate();
+    const shop = createDelayedShop({
+      role: "tech",
+      tables: {
+        customers: [customerRow()],
+        sites: [siteRow()],
+        jobs: [
+          {
+            id: "job-today",
+            organization_id: "org-review",
+            kind: "job",
+            title: "Today visit",
+            customer_id: "cus-1",
+            date: today,
+            status: "scheduled",
+          },
+          {
+            id: "job-later",
+            organization_id: "org-review",
+            kind: "job",
+            title: "Later visit",
+            customer_id: "cus-1",
+            date: "2026-12-10",
+            status: "scheduled",
+          },
+        ],
+        invoices: [],
+        payments: [],
+        quotes: [],
+        assessments: [],
+        team_members: [],
+        team_members_visible: [],
+        crews: [],
+      },
+    });
+    setWorkspaceClientForTests(shop.client as never);
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/");
+    await dashboardInsightsSettled();
+    await sleep(80);
+    assert.deepEqual(
+      getWorkspaceState().jobs.map((job) => job.id),
+      ["job-today"],
+    );
+    assert.equal(getDashboardInsightsState().status, "idle");
+    assert.equal(
+      shop.calls.some(
+        (call) =>
+          call.table === "jobs" &&
+          call.action === "select" &&
+          !call.filters.some(([op, column]) => op === "eq" && column === "date"),
+      ),
+      false,
+    );
+  });
+
+  it("discards a dashboard Insights load after leaving the page", async () => {
+    const today = todayIsoDate();
+    const shop = createDelayedShop({
+      requestMs: 80,
+      tables: {
+        customers: [customerRow()],
+        sites: [siteRow()],
+        customer_notes: [],
+        service_agreements: [],
+        jobs: [
+          {
+            id: "job-today",
+            organization_id: "org-review",
+            kind: "job",
+            title: "Today visit",
+            customer_id: "cus-1",
+            date: today,
+            status: "scheduled",
+          },
+          {
+            id: "job-later",
+            organization_id: "org-review",
+            kind: "job",
+            title: "Later visit",
+            customer_id: "cus-1",
+            date: "2026-12-10",
+            status: "scheduled",
+          },
+        ],
+        invoices: [],
+        payments: [],
+        quotes: [],
+        assessments: [],
+        team_members: [],
+        team_members_visible: [],
+        crews: [],
+      },
+    });
+    setWorkspaceClientForTests(shop.client as never);
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/");
+    assert.equal(getDashboardInsightsState().status, "loading");
+    await loadScreenData("/customers");
+    await dashboardInsightsSettled();
+    await sleep(120);
+    assert.equal(
+      getWorkspaceState().jobs.some((job) => job.id === "job-later"),
+      false,
+    );
+    assert.notEqual(getDashboardInsightsState().status, "ready");
+  });
+
+  it("keeps a job edit made while dashboard Insights is loading", async () => {
+    const today = todayIsoDate();
+    const shop = createDelayedShop({
+      requestMs: 80,
+      tables: {
+        customers: [customerRow()],
+        sites: [siteRow()],
+        jobs: [
+          {
+            id: "job-today",
+            organization_id: "org-review",
+            kind: "job",
+            title: "Today visit",
+            customer_id: "cus-1",
+            date: today,
+            status: "scheduled",
+          },
+          {
+            id: "job-later",
+            organization_id: "org-review",
+            kind: "job",
+            title: "Later visit",
+            customer_id: "cus-1",
+            date: "2026-12-10",
+            status: "scheduled",
+          },
+        ],
+        invoices: [],
+        payments: [],
+        quotes: [],
+        assessments: [],
+        team_members: [],
+        team_members_visible: [],
+        crews: [],
+      },
+    });
+    setWorkspaceClientForTests(shop.client as never);
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/");
+    const current = getWorkspaceState().jobs.find((job) => job.id === "job-today");
+    assert.ok(current);
+    upsertJob({ ...current, title: "Edited during insights" });
+    await dashboardInsightsSettled();
+    assert.equal(
+      getWorkspaceState().jobs.find((job) => job.id === "job-today")?.title,
+      "Edited during insights",
+    );
+    assert.equal(
+      getWorkspaceState().jobs.some((job) => job.id === "job-later"),
+      true,
+    );
   });
 });

@@ -2,16 +2,16 @@
 
 > View and manage today's appointments
 
-## Jobs: Day, Week, Month, Dispatch
+## Schedule: Day, Week, Month
 
-**Jobs** is the one jobs page. Click **Jobs** in the sidebar. The view picker is **List**, **Day**, **Week**, **Month**, and **Dispatch**. **Day** is the default. Old links to `/schedule`, and Home links that open a board view, land here.
+**Schedule** is the calendar board. Click **Schedule** in the sidebar. The view picker is **Day**, **Week**, and **Month**. **Day** is the default. The jobs list for that view stays under the calendar. The full visit list is the **Jobs** sidebar item. Old links to `/schedule`, and Dashboard links that open a board view, land on Schedule.
 
 ### The header
 
-The top of Jobs shows:
+The top of Schedule shows:
 
-* **A one-line summary of the day** under the **Jobs** title, such as *3 live · 5 still open.*, *2 need a crew.*, *Every stop is done.*, or *Clear board today.*
-* **The view picker**: **List**, **Day**, **Week**, **Month**, and **Dispatch**. **Day** is the default.
+* **A one-line summary of the day** under the **Schedule** title, such as *3 live · 5 still open.*, *2 need a crew.*, *Every stop is done.*, or *Clear board today.*
+* **The view picker**: **Day**, **Week**, and **Month**. **Day** is the default.
 * **New job**, if your role can create jobs. Field techs see a **Field view · assigned jobs** label here instead.
 
 ### Picking the day and filtering
@@ -53,7 +53,7 @@ The daily schedule view shows you the day's work at a glance. It displays all ap
 
 ## Access the daily schedule
 
-Click **Jobs** in the sidebar to view today's appointments. The **Day** view is the default — if you've switched to List, Week, or Month, tap **Day** in the view picker at the top of the page to return to it.
+Click **Schedule** in the sidebar to view today's appointments. The **Day** view is the default — if you've switched to Week or Month, tap **Day** in the view picker at the top of the page to return to it. Open **Jobs** for the visit list.
 
 ![Daily schedule overview](https://mintcdn.com/lawnstarter/10TG4rn2JBJBRqaf/images/proflow/schedule-today/01-daily-schedule-overview.png?fit=max&auto=format&n=10TG4rn2JBJBRqaf&q=85&s=078e45f5cc2e6a20bf1d31f0259404d7)
 

@@ -547,7 +547,7 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
             <h2>Visits</h2>
             <p>Upcoming scheduled work — open into visit execution.</p>
           </div>
-          <Link href="/jobs" className="btn btn-ghost">
+          <Link href="/jobs?view=list" className="btn btn-ghost">
             All jobs
           </Link>
         </div>

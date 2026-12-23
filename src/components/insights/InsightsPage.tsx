@@ -44,6 +44,19 @@ function useScrollToExceptionDesk() {
   }, []);
 }
 
+function useScrollToJobMargins(showMargins: boolean) {
+  useEffect(() => {
+    if (!showMargins || typeof window === "undefined") return;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById("job-margins")?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [showMargins]);
+}
+
 function Delta({
   tone,
   label,
@@ -144,6 +157,7 @@ export function InsightsPage({ embedded = false }: { embedded?: boolean } = {}) 
   const [kind, setKind] = useState<InsightsPeriodKind>("week");
   const [deskToast, setDeskToast] = useState<string | null>(null);
   useScrollToExceptionDesk();
+  useScrollToJobMargins(showMargins);
 
   useEffect(() => {
     void ensureTimesheetsHydrated();
@@ -252,7 +266,9 @@ export function InsightsPage({ embedded = false }: { embedded?: boolean } = {}) 
       ) : null}
 
       {showMargins ? (
-        <JobMarginsPanel />
+        <div id="job-margins">
+          <JobMarginsPanel />
+        </div>
       ) : (
         <>
       <ExceptionDesk
