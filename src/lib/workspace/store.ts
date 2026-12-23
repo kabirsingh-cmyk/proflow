@@ -2864,6 +2864,8 @@ export async function workspaceSetCustomerUnpaidCents(
     const left = (pendingCustomerBalances.get(customerId) ?? 1) - 1;
     if (left <= 0) pendingCustomerBalances.delete(customerId);
     else pendingCustomerBalances.set(customerId, left);
+    localRowClock += 1;
+    localRowTouched.set(rowKey("customers", customerId), localRowClock);
   }
 }
 
@@ -2978,6 +2980,12 @@ function queue(
     .finally(() => {
       const index = pendingRowWrites.indexOf(pending);
       if (index >= 0) pendingRowWrites.splice(index, 1);
+      // A load that stopped waiting may already have read the old rows.
+      // Mark the saved rows touched so that load cannot put those rows back.
+      for (const row of rows) {
+        localRowClock += 1;
+        localRowTouched.set(rowKey(row.collection, row.id), localRowClock);
+      }
       finish();
     });
 }
@@ -3513,6 +3521,8 @@ export function workspaceUpsertInvoice(invoice: Invoice) {
     if (invoiceSaveChains.get(invoice.id) === settled) {
       invoiceSaveChains.delete(invoice.id);
     }
+    localRowClock += 1;
+    localRowTouched.set(rowKey("invoices", invoice.id), localRowClock);
   });
 }
 

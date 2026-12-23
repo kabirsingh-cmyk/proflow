@@ -96,11 +96,13 @@ function createDelayedShop(options: {
   role?: string;
   portalOnly?: boolean;
   hangWrites?: boolean;
+  requestMs?: number;
   tables: Record<string, Row[]>;
 }) {
   const calls: QueryCall[] = [];
   const rpcCalls: string[] = [];
   const tables = options.tables;
+  const requestMs = options.requestMs ?? READ_WRITE_MS;
 
   function rowsFor(table: string) {
     if (!tables[table]) tables[table] = [];
@@ -243,9 +245,9 @@ function createDelayedShop(options: {
         calls.push({ ...call, filters: [...call.filters] });
         await new Promise(() => undefined);
       }
-      await sleep(READ_WRITE_MS / 2);
+      await sleep(requestMs / 2);
       const result = execute();
-      await sleep(READ_WRITE_MS / 2);
+      await sleep(requestMs / 2);
       void write;
       return result;
     };
@@ -277,7 +279,7 @@ function createDelayedShop(options: {
     },
     rpc: async (name: string, args?: Record<string, unknown>) => {
       rpcCalls.push(name);
-      await sleep(READ_WRITE_MS / 2);
+      await sleep(requestMs / 2);
       let result: { data: unknown; error: null } = { data: null, error: null };
       if (name === "god_active_support_session") result = { data: [], error: null };
       else if (name === "org_quickbooks_connected") result = { data: false, error: null };
@@ -317,7 +319,7 @@ function createDelayedShop(options: {
         }
         result = { data: index >= 0 ? rows[index] : null, error: null };
       }
-      await sleep(READ_WRITE_MS / 2);
+      await sleep(requestMs / 2);
       return result;
     },
     from,
@@ -1054,6 +1056,53 @@ describe("workspace load races and gated routes", () => {
         customer?.agreements?.[0]?.name,
         "Monthly care",
         `agreements missing after ${delay}ms`,
+      );
+    }
+  });
+
+  it("keeps a new customer's address and note when the customer page opens during the save", async () => {
+    for (const requestMs of [50, 75, 80, 85, 90, 95, 100, 130]) {
+      resetWorkspace();
+      const shop = createDelayedShop({
+        requestMs,
+        tables: {
+          customers: [],
+          sites: [],
+          customer_notes: [],
+          customer_staff: [],
+          site_staff: [],
+          jobs: [],
+          quotes: [],
+          invoices: [],
+          assessments: [],
+        },
+      });
+      setWorkspaceClientForTests(shop.client as never);
+      await ensureWorkspace({ force: true });
+      const created = emptyCustomer();
+      created.companyName = "New Shop";
+      created.sites = [{ ...emptySite(), id: "site-new", line1: "9 Pine", isPrimary: true, isBilling: true }];
+      created.notes = [
+        {
+          id: "note-new",
+          body: "Call before arrival",
+          createdAt: "2026-12-22T18:00:00.000Z",
+          scope: "customer",
+          siteId: null,
+        },
+      ];
+      created.sitesLoaded = true;
+      created.notesLoaded = true;
+      upsertCustomer(created);
+      await loadScreenData(`/customers/${created.id}`);
+      const shown = getWorkspaceState().customers.find((customer) => customer.id === created.id);
+      assert.equal(shown?.sites[0]?.line1, "9 Pine", `address missing at ${requestMs}ms`);
+      assert.equal(shown?.notes[0]?.body, "Call before arrival", `note missing at ${requestMs}ms`);
+      await workspaceWritesSettled();
+      assert.equal(shop.tables.sites.some((row) => row.line1 === "9 Pine"), true);
+      assert.equal(
+        shop.tables.customer_notes.some((row) => row.body === "Call before arrival"),
+        true,
       );
     }
   });
