@@ -300,9 +300,9 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
                 <ClickableRow
                   as="li"
                   key={visit.id}
-                  href={`/schedule/${visit.id}`}
+                  href={`/jobs/${visit.id}`}
                 >
-                  <Link href={`/schedule/${visit.id}`} className="text-link">
+                  <Link href={`/jobs/${visit.id}`} className="text-link">
                     {formatDayShort(visit.date)} · {formatTime(visit.startTime)}
                   </Link>
                   <span className="field-hint">

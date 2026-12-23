@@ -177,7 +177,7 @@ export function CustomerAgreementsPanel({ customer, canEdit, onToast }: Props) {
                   {agreement.seriesId ? (
                     <p className="link-sub">
                       <Link
-                        href={`/schedule/${agreement.seriesId}`}
+                        href={`/jobs/${agreement.seriesId}`}
                         className="text-link"
                       >
                         Open series

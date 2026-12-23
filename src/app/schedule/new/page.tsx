@@ -1,10 +1,16 @@
-import { Suspense } from "react";
-import { NewJobClient } from "@/components/schedule/NewJobClient";
+import { redirect } from "next/navigation";
 
-export default function NewJobPage() {
-  return (
-    <Suspense fallback={<div className="profile-page settings-page" />}>
-      <NewJobClient />
-    </Suspense>
-  );
+export default async function ScheduleNewJobRedirectPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const params = await searchParams;
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (typeof value === "string") query.set(key, value);
+    else if (Array.isArray(value) && value[0]) query.set(key, value[0]);
+  }
+  const suffix = query.toString();
+  redirect(suffix ? `/jobs/new?${suffix}` : "/jobs/new");
 }

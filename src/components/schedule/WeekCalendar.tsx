@@ -265,7 +265,7 @@ export function WeekCalendar({
                   return (
                     <Link
                       key={job.id}
-                      href={`/schedule/${job.id}`}
+                      href={`/jobs/${job.id}`}
                       draggable={draggable}
                       onDragStart={(event) => onDragStart(event, job)}
                       onDragEnd={onDragEnd}

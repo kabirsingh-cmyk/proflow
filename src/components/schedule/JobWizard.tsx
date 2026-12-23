@@ -352,12 +352,12 @@ export function JobWizard({ defaultDate, requestId }: Props) {
       convertRequestToJob(request, job.id);
     }
     setSaving(false);
-    router.push(`/schedule/${job.id}`);
+    router.push(`/jobs/${job.id}`);
   }
 
   if (sourceRequest && requestAlreadyConverted(sourceRequest)) {
     const href = sourceRequest.jobId
-      ? `/schedule/${sourceRequest.jobId}`
+      ? `/jobs/${sourceRequest.jobId}`
       : sourceRequest.quoteId
         ? `/quotes/${sourceRequest.quoteId}`
         : `/requests/${sourceRequest.id}`;

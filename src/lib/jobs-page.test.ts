@@ -59,6 +59,8 @@ describe("jobs views by role", () => {
       ]);
       assert.equal(jobsHrefForRole(role), "/jobs?view=list", role);
       assert.equal(scheduleHrefForRole(role), "/jobs?view=day", role);
+      assert.equal(scheduleHrefForRole(role, "week"), "/jobs?view=week", role);
+      assert.equal(scheduleHrefForRole(role, "month"), "/jobs?view=month", role);
       assert.equal(canSeeJobsNav(role), true, role);
       assert.equal(parseJobsView(null, jobsViewsForRole(role)), "day", role);
     }
@@ -100,7 +102,7 @@ describe("jobs views by role", () => {
       "utf8",
     );
     assert.match(list, /ClickableRow/);
-    assert.match(list, /href=\{`\/schedule\/\$\{job\.id\}`\}/);
+    assert.match(list, /href=\{`\/jobs\/\$\{job\.id\}`\}/);
     assert.match(board, /ClickableRow/);
     assert.match(board, /onOpen=\{\(\) => onOpenJob\(job\.id\)\}/);
   });

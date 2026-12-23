@@ -215,7 +215,7 @@ export function JobsList() {
             Schedule
           </Link>
           {canCreateJobs ? (
-            <Link href="/schedule/new" className="btn btn-primary">
+            <Link href="/jobs/new" className="btn btn-primary">
               + Add Job
             </Link>
           ) : (
@@ -384,7 +384,7 @@ function JobIndexRow({
   return (
     <ClickableRow
       as="tr"
-      href={`/schedule/${job.id}`}
+      href={`/jobs/${job.id}`}
       className={`jobs-index-row ${statusTone(job.status)}`}
     >
       <td>
@@ -392,7 +392,7 @@ function JobIndexRow({
         {formatDuration(job.durationMinutes)}
       </td>
       <td>
-        <Link href={`/schedule/${job.id}`} className="ledger-row-link">
+        <Link href={`/jobs/${job.id}`} className="ledger-row-link">
           {job.kind === "assessment" ? "Assessment" : job.title}
         </Link>
       </td>
@@ -441,8 +441,8 @@ function JobIndexRow({
               Invoice
             </Link>
           ) : null}
-          <Link href={`/schedule/${job.id}`} className="text-link">
-            Open visit
+          <Link href={`/jobs/${job.id}`} className="text-link">
+            Open job
           </Link>
         </span>
       </td>

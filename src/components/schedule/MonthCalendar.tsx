@@ -262,7 +262,7 @@ export function MonthCalendar({
                   return (
                     <Link
                       key={job.id}
-                      href={`/schedule/${job.id}`}
+                      href={`/jobs/${job.id}`}
                       draggable={draggable}
                       onDragStart={(event) => onDragStart(event, job)}
                       onDragEnd={onDragEnd}
@@ -373,7 +373,7 @@ export function MonthCalendar({
                       </button>
                     ) : (
                     <Link
-                      href={`/schedule/${job.id}`}
+                      href={`/jobs/${job.id}`}
                       className={`month-day-sheet-row${isGhostStatus(job.status) ? " is-ghost" : ""}${job.status === "done" ? " is-done" : ""}${!job.assigneeId ? " is-unassigned" : ""}${booked.has(job.id) ? " is-double" : ""}`}
                       style={{
                         ["--tech" as string]: techColorValue(job.assigneeId, memberIds),

@@ -731,7 +731,7 @@ export function TimesheetsPage({ section }: { section: TabId }) {
                       <ClickableRow
                         as="tr"
                         key={entry.id}
-                        href={entry.jobId ? `/schedule/${entry.jobId}` : null}
+                        href={entry.jobId ? `/jobs/${entry.jobId}` : null}
                       >
                         <td>
                           <div className="timesheets-date">
@@ -750,7 +750,7 @@ export function TimesheetsPage({ section }: { section: TabId }) {
                         <td>
                           {entry.jobId ? (
                             <Link
-                              href={`/schedule/${entry.jobId}`}
+                              href={`/jobs/${entry.jobId}`}
                               className="text-link"
                             >
                               {jobLabel(entry.jobId)}

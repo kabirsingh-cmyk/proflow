@@ -75,13 +75,13 @@ export function JobMarginsPanel() {
           <ClickableRow
             as="li"
             key={row.jobId}
-            href={`/schedule/${row.jobId}`}
+            href={`/jobs/${row.jobId}`}
             className={`timesheets-job-card ${tone}`}
           >
             <div className="timesheets-job-main">
               <div className="timesheets-job-top">
                 <Link
-                  href={`/schedule/${row.jobId}`}
+                  href={`/jobs/${row.jobId}`}
                   className="timesheets-job-title"
                 >
                   {row.job?.title || jobLabel(row.jobId)}

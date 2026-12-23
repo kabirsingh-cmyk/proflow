@@ -260,12 +260,18 @@ export function screenLoadPlan(
     } else if (view === "month") {
       jobs = { kind: "range", ...monthVisibleRange(date) };
     }
+    const selectedJobId = params.get("job");
+    const boardShowsJobPane =
+      view === "day" || view === "week" || view === "month";
     return {
       key,
       scope: {
         ...withTeam(withCustomers(emptyDomainScope())),
         jobs,
-        invoices: { kind: "none" },
+        invoices:
+          selectedJobId && boardShowsJobPane
+            ? { kind: "job", jobId: selectedJobId }
+            : { kind: "none" },
         creditMemos: true,
       },
       replace: { jobs: replaceJobs, customers: true },
@@ -275,7 +281,7 @@ export function screenLoadPlan(
 
   const jobDetail =
     pathname.match(/^\/schedule\/([^/]+)(?:\/edit)?$/) ||
-    pathname.match(/^\/jobs\/([^/]+)$/);
+    pathname.match(/^\/jobs\/([^/]+)(?:\/edit)?$/);
   if (jobDetail && jobDetail[1] !== "new") {
     return {
       key,
@@ -285,7 +291,7 @@ export function screenLoadPlan(
     };
   }
 
-  if (pathname === "/schedule/new") {
+  if (pathname === "/schedule/new" || pathname === "/jobs/new") {
     const scope = withTeam(withCustomers(emptyDomainScope()));
     scope.requests = { kind: "all" };
     scope.assessments = { kind: "all" };

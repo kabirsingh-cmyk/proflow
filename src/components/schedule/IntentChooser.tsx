@@ -11,8 +11,8 @@ type Props = {
 
 export function IntentChooser({ onClose, date, onBack }: Props) {
   const jobHref = date
-    ? `/schedule/new?date=${encodeURIComponent(date)}`
-    : "/schedule/new";
+    ? `/jobs/new?date=${encodeURIComponent(date)}`
+    : "/jobs/new";
 
   return (
     <div className="modal-backdrop" role="presentation" onClick={onClose}>

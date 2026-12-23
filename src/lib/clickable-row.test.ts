@@ -79,7 +79,7 @@ describe("clickable list rows", () => {
       new URL("../components/schedule/JobsList.tsx", import.meta.url),
       "utf8",
     );
-    assert.match(jobs, /href=\{`\/schedule\/\$\{job\.id\}`\}/);
+    assert.match(jobs, /href=\{`\/jobs\/\$\{job\.id\}`\}/);
     assert.match(jobs, /\/customers\/\$\{job\.customerId\}/);
     const invoices = readFileSync(
       new URL("../components/invoices/InvoicesList.tsx", import.meta.url),

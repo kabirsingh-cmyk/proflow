@@ -190,7 +190,7 @@ export function AssessmentDetail({ assessmentId }: Props) {
           ) : null}
           {assessment.visitJobId ? (
             <Link
-              href={`/schedule/${assessment.visitJobId}`}
+              href={`/jobs/${assessment.visitJobId}`}
               className="btn btn-primary"
             >
               Open calendar stop
@@ -347,7 +347,7 @@ export function AssessmentDetail({ assessmentId }: Props) {
               <dd>
                 {assessment.visitJobId ? (
                   <Link
-                    href={`/schedule/${assessment.visitJobId}`}
+                    href={`/jobs/${assessment.visitJobId}`}
                     className="text-link"
                   >
                     Open on Schedule
@@ -384,7 +384,7 @@ export function AssessmentDetail({ assessmentId }: Props) {
               Mark completed
             </button>
           ) : null}
-          <Link href="/schedule/new" className="btn btn-ghost">
+          <Link href="/jobs/new" className="btn btn-ghost">
             Schedule a job
           </Link>
           <button

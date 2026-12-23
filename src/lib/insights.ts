@@ -720,7 +720,7 @@ function attentionJobs(
       date: job.date,
       status: job.status,
       reason,
-      href: `/schedule/${encodeURIComponent(job.id)}`,
+      href: `/jobs/${encodeURIComponent(job.id)}`,
     });
   }
   const rank = { unassigned: 0, live: 1, high_priority: 2 };

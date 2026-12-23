@@ -1,28 +1,11 @@
-import { Suspense } from "react";
-import { JobDetail } from "@/components/schedule/JobDetail";
-import { DEFAULT_JOBS } from "@/lib/schedule";
+import { redirect } from "next/navigation";
 
-export function generateStaticParams() {
-  return DEFAULT_JOBS.map((job) => ({ id: job.id }));
-}
-
-async function JobDetailInner({
+/** Job records live under Jobs. Old schedule visit links still open. */
+export default async function ScheduleJobRedirectPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  return <JobDetail jobId={id} />;
-}
-
-export default function JobDetailPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  return (
-    <Suspense fallback={<div className="profile-page settings-page" />}>
-      <JobDetailInner params={params} />
-    </Suspense>
-  );
+  redirect(`/jobs/${id}`);
 }

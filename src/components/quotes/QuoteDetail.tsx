@@ -588,7 +588,7 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
       flash(
         `Job created · ${BILLING_TYPE_LABELS[jobBillingType]}`,
       );
-      router.push(`/schedule/${job.id}`);
+      router.push(`/jobs/${job.id}`);
     });
   }
 
@@ -600,7 +600,7 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
         <div>
           <p className="section-kicker">
             {isChangeOrder(current) && current.jobId ? (
-              <Link href={`/schedule/${current.jobId}`} className="text-link">
+              <Link href={`/jobs/${current.jobId}`} className="text-link">
                 Job
               </Link>
             ) : (
@@ -618,7 +618,7 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
               {current.jobId ? (
                 <>
                   {" · "}
-                  <Link href={`/schedule/${current.jobId}`} className="text-link">
+                  <Link href={`/jobs/${current.jobId}`} className="text-link">
                     Back to job
                   </Link>
                 </>
@@ -694,7 +694,7 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
           {status === "accepted" && !isChangeOrder(current) ? (
             linkedJob ? (
               <Link
-                href={`/schedule/${linkedJob.id}`}
+                href={`/jobs/${linkedJob.id}`}
                 className="quote-job-link"
               >
                 Job: {linkedJob.title?.trim() || linkedJob.service || "Job"} ·{" "}
@@ -702,7 +702,7 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
               </Link>
             ) : current.convertedJobId ? (
               <Link
-                href={`/schedule/${current.convertedJobId}`}
+                href={`/jobs/${current.convertedJobId}`}
                 className="quote-job-link"
               >
                 Job: Open job →
@@ -820,7 +820,7 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
           ) : null}
           {status === "accepted" && isChangeOrder(current) && current.jobId ? (
             <Link
-              href={`/schedule/${current.jobId}`}
+              href={`/jobs/${current.jobId}`}
               className="btn btn-primary"
             >
               Open job
@@ -828,7 +828,7 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
           ) : status === "accepted" ? (
             current.convertedJobId ? (
               <Link
-                href={`/schedule/${current.convertedJobId}`}
+                href={`/jobs/${current.convertedJobId}`}
                 className="btn btn-primary"
               >
                 Open job
