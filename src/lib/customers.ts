@@ -141,6 +141,61 @@ export function statusOf(customer: Customer): CustomerStatus {
   return customer.hasJob ? "active" : "lead";
 }
 
+/** Assessments and route stops do not make a customer Active. */
+export function jobMarksCustomerActive(job: {
+  kind?: string | null;
+  customerId?: string | null;
+}): boolean {
+  return Boolean(job.customerId) && job.kind !== "stop" && job.kind !== "assessment";
+}
+
+/**
+ * `has_job` is a stored stub and is often left false after a job is created.
+ * A recorded service job still makes the customer Active.
+ */
+export function markCustomersActiveFromJobs(
+  customers: Customer[],
+  jobs: Array<{ kind?: string | null; customerId?: string | null }>,
+): Customer[] {
+  const activeIds = new Set<string>();
+  for (const job of jobs) {
+    if (job.customerId && jobMarksCustomerActive(job)) {
+      activeIds.add(job.customerId);
+    }
+  }
+  if (activeIds.size === 0) return customers;
+  let changed = false;
+  const next = customers.map((customer) => {
+    if (customer.hasJob || !activeIds.has(customer.id)) return customer;
+    changed = true;
+    return { ...customer, hasJob: true };
+  });
+  return changed ? next : customers;
+}
+
+export function customerTypeOf(
+  customer: Pick<Customer, "customerType">,
+): CustomerType {
+  return String(customer.customerType ?? "")
+    .trim()
+    .toLowerCase() === "residential"
+    ? "residential"
+    : "commercial";
+}
+
+/** Keep the Commercial / Residential tag aligned with stored customer type. */
+export function alignCustomerTypeTags(
+  tags: string[],
+  customerType: CustomerType,
+): string[] {
+  const typeTag = customerType === "commercial" ? "Commercial" : "Residential";
+  const rest = tags.filter((tag) => {
+    const key = tag.trim().toLowerCase();
+    return key !== "commercial" && key !== "residential";
+  });
+  return uniqueTags([typeTag, ...rest]);
+}
+
 export function formatPhone(raw: string): string {
   const digits = raw.replace(/\D/g, "");
   const ten =
@@ -733,9 +788,13 @@ export function filterCustomers(
             if (filter === "archived") return customer.archived;
             if (filter === "from_import") return customer.fromImport;
             if (filter === "residential")
-              return !customer.archived && customer.customerType === "residential";
+              return (
+                !customer.archived && customerTypeOf(customer) === "residential"
+              );
             if (filter === "commercial")
-              return !customer.archived && customer.customerType === "commercial";
+              return (
+                !customer.archived && customerTypeOf(customer) === "commercial"
+              );
             return false;
           });
 

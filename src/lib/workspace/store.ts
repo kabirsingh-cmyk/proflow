@@ -12,6 +12,8 @@ import {
 import {
   CUSTOMERS_STORAGE_KEY,
   DEFAULT_CUSTOMERS,
+  jobMarksCustomerActive,
+  markCustomersActiveFromJobs,
   type Customer,
 } from "@/lib/customers";
 import {
@@ -1524,6 +1526,9 @@ function activateLocalPreview(error: string | null = null) {
         ? saved.settings
         : DEFAULT_SETTINGS,
   });
+  setState({
+    customers: markCustomersActiveFromJobs(state.customers, state.jobs),
+  });
   if (isFieldTech(state.membershipRole)) {
     bindVisitOfflineScope({
       orgId: "local",
@@ -1555,7 +1560,10 @@ function bootVisitOfflineCache() {
     membershipRole: snapshot.membershipRole,
     portalOnly: false,
     supportActive: false,
-    customers: snapshot.customers,
+    customers: markCustomersActiveFromJobs(
+      snapshot.customers,
+      overlayVisitOfflineJobs(cached),
+    ),
     members: snapshot.members,
     crews: snapshot.crews,
     jobs: overlayVisitOfflineJobs(cached),
@@ -2248,8 +2256,20 @@ function applyLoadedDomain(
   );
   applyingLoadedRows = true;
   try {
-    setState({
-      customers: incomingCustomers.length || replace.customers
+    const nextJobs =
+      domain.jobs.length || replace.jobs
+        ? overlayVisitOfflineJobs(
+            mergeLoadedRows(
+              "jobs",
+              state.jobs,
+              domain.jobs,
+              Boolean(replace.jobs),
+              loadClock,
+            ),
+          )
+        : state.jobs;
+    const nextCustomers =
+      incomingCustomers.length || replace.customers
         ? mergeLoadedRows(
             "customers",
             state.customers,
@@ -2258,7 +2278,9 @@ function applyLoadedDomain(
             loadClock,
             scope,
           )
-        : state.customers,
+        : state.customers;
+    setState({
+      customers: markCustomersActiveFromJobs(nextCustomers, nextJobs),
       members: domain.members.length || replace.members
         ? hidePayRowsForTechnician(
             mergeLoadedRows(
@@ -2280,17 +2302,7 @@ function applyLoadedDomain(
             loadClock,
           )
         : state.crews,
-      jobs: domain.jobs.length || replace.jobs
-        ? overlayVisitOfflineJobs(
-            mergeLoadedRows(
-              "jobs",
-              state.jobs,
-              domain.jobs,
-              Boolean(replace.jobs),
-              loadClock,
-            ),
-          )
-        : state.jobs,
+      jobs: nextJobs,
       quotes: domain.quotes.length || replace.quotes
         ? mergeLoadedRows(
             "quotes",
@@ -3598,6 +3610,16 @@ export function workspaceUpsertJob(job: Job) {
   if (index >= 0) jobs[index] = job;
   else jobs.push(job);
   setState({ jobs }, "jobs");
+  if (jobMarksCustomerActive(job) && job.customerId) {
+    const customer = state.customers.find((item) => item.id === job.customerId);
+    if (customer && !customer.hasJob) {
+      workspaceUpsertCustomer({
+        ...customer,
+        hasJob: true,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+  }
   rememberVisitJob(job, {
     pending: true,
     baseUpdatedAt:
@@ -3623,6 +3645,8 @@ export function workspaceUpsertJob(job: Job) {
 export function workspaceReplaceJobs(jobs: Job[]) {
   const previousById = new Map(state.jobs.map((job) => [job.id, job]));
   setState({ jobs }, "jobs");
+  const marked = markCustomersActiveFromJobs(state.customers, jobs);
+  if (marked !== state.customers) setState({ customers: marked }, "customers");
   const shouldHold = !state.orgId || browserIsOffline();
   for (const job of jobs) {
     const previous = previousById.get(job.id);

@@ -1,7 +1,12 @@
 import type { Assessment } from "@/lib/assessments";
 import type { RequestHistoryEntry, RequestLifecycle, ServiceRequest } from "@/lib/requests";
 import { migrateCustomFieldValues } from "@/lib/custom-fields";
-import type { Customer, CustomerNote, Site } from "@/lib/customers";
+import {
+  alignCustomerTypeTags,
+  type Customer,
+  type CustomerNote,
+  type Site,
+} from "@/lib/customers";
 import {
   migrateServiceAgreement,
   type ServiceAgreement,
@@ -62,10 +67,16 @@ export function customerFromRows(
   notes: CustomerNote[],
   agreements: ServiceAgreement[] = [],
 ): Customer {
+  const customerType =
+    String(row.customer_type ?? "")
+      .trim()
+      .toLowerCase() === "residential"
+      ? "residential"
+      : "commercial";
   return {
     id: str(row.id),
     companyName: str(row.company_name),
-    customerType: row.customer_type === "residential" ? "residential" : "commercial",
+    customerType,
     firstName: str(row.first_name),
     lastName: str(row.last_name),
     phone: str(row.phone),
@@ -77,9 +88,12 @@ export function customerFromRows(
         ? row.contact_preference
         : null,
     deliveryPreference: row.delivery_preference === "text" ? "text" : "email",
-    tags: Array.isArray(row.tags)
-      ? row.tags.filter((t): t is string => typeof t === "string")
-      : [],
+    tags: alignCustomerTypeTags(
+      Array.isArray(row.tags)
+        ? row.tags.filter((t): t is string => typeof t === "string")
+        : [],
+      customerType,
+    ),
     archived: bool(row.archived),
     fromImport: bool(row.from_import),
     hasJob: bool(row.has_job),

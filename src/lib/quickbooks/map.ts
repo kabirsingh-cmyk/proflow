@@ -1,6 +1,7 @@
 import {
   emptyCustomer,
   emptySite,
+  suggestedTagsFor,
   type Customer,
   type CustomerType,
 } from "@/lib/customers";
@@ -123,18 +124,19 @@ export function mapQbCustomer(raw: QbCustomer): Customer | null {
 
   const createdAt = raw.MetaData?.CreateTime || base.createdAt;
   const updatedAt = raw.MetaData?.LastUpdatedTime || base.updatedAt;
+  const customerType = guessCustomerType(companyName);
 
   return {
     ...base,
     id: `qb-cus-${qbId}`,
     companyName: companyName || (display && firstName !== display ? display : ""),
-    customerType: guessCustomerType(companyName),
+    customerType,
     firstName: firstName || (companyName ? "Accounts" : "Customer"),
     lastName: lastName || (companyName ? "Payable" : qbId),
     phone: raw.PrimaryPhone?.FreeFormNumber || "",
     email: raw.PrimaryEmailAddr?.Address || "",
     deliveryPreference: raw.PrimaryEmailAddr?.Address ? "email" : "text",
-    tags: withQuickBooksTag(base.tags),
+    tags: withQuickBooksTag(suggestedTagsFor(customerType)),
     archived: raw.Active === false,
     fromImport: true,
     unpaidCents: moneyToCents(raw.Balance),
