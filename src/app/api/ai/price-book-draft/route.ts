@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { enforceOpenAiRateLimit } from "@/lib/api-rate-limit";
+import { openAiRouteFailure } from "@/lib/ai/openai-spend-cap";
 import { isOpenAiConfigured } from "@/lib/ai/env";
 import { isFeatureFlagEnabled } from "@/lib/ai/feature-flags";
 import { loadOrgPriceBookItems } from "@/lib/ai/load-org-price-book";
@@ -197,19 +198,22 @@ export async function POST(request: Request) {
   if (!drafted.ok) {
     // Bug #42: leave the prior run untouched when re-draft fails so the
     // on-screen draft stays the sole outcome (no discarded+accepted later).
+    const mapped = openAiRouteFailure(
+      drafted.reason,
+      drafted.reason === "sheet_required"
+        ? "Paste a price sheet for sheet-only mode"
+        : drafted.reason === "no_draft_lines"
+          ? "Model returned no draft lines"
+          : drafted.reason,
+    );
     return NextResponse.json(
       {
         ok: false,
         reason: drafted.reason,
-        error:
-          drafted.reason === "sheet_required"
-            ? "Paste a price sheet for sheet-only mode"
-            : drafted.reason === "no_draft_lines"
-              ? "Model returned no draft lines"
-              : drafted.reason,
+        error: mapped.error,
         aiRunId: drafted.aiRunId,
       },
-      { status: 422 },
+      { status: mapped.status },
     );
   }
 

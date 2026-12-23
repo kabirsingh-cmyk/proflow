@@ -3,7 +3,14 @@
  * Cost from audio duration (gpt-transcribe is priced per minute).
  */
 
-import { costMicrosForUsage } from "@/lib/ai/pricing";
+import {
+  assertOpenAiSpendAllowed,
+  recordOpenAiSpendMicros,
+} from "@/lib/ai/openai-spend-cap";
+import {
+  TRANSCRIBE_ESTIMATE_SECONDS,
+  costMicrosForUsage,
+} from "@/lib/ai/pricing";
 import { openAiTranscribe } from "@/lib/ai/openai";
 import { insertAiRun, type AiRunStatus } from "@/lib/ai/runs";
 
@@ -22,6 +29,7 @@ export type RunAiTranscribeResult =
   | {
       ok: false;
       reason: string;
+      error?: string;
       status?: AiRunStatus;
       latencyMs: number;
       aiRunId: string | null;
@@ -32,6 +40,28 @@ function classifyError(reason: string): AiRunStatus {
   if (r.includes("timeout") || r.includes("aborted")) return "timeout";
   if (r.includes("refus") || r.includes("content_policy")) return "refused";
   return "provider_error";
+}
+
+function positiveSeconds(value: number | null | undefined): number | null {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+    return value;
+  }
+  return null;
+}
+
+/**
+ * Per-minute models need a duration. Token usage alone is not a duration.
+ * Prefer OpenAI seconds, then client seconds, then the 180-second estimate.
+ */
+export function billedTranscribeSeconds(opts: {
+  openaiSeconds?: number | null;
+  clientSeconds?: number | null;
+}): { seconds: number; estimated: boolean } {
+  const openai = positiveSeconds(opts.openaiSeconds);
+  if (openai != null) return { seconds: openai, estimated: false };
+  const client = positiveSeconds(opts.clientSeconds);
+  if (client != null) return { seconds: client, estimated: false };
+  return { seconds: TRANSCRIBE_ESTIMATE_SECONDS, estimated: true };
 }
 
 /**
@@ -50,6 +80,19 @@ export async function runAiTranscribe(opts: {
   timeoutMs?: number;
 }): Promise<RunAiTranscribeResult> {
   const started = Date.now();
+  const orgId = opts.organizationId?.trim() || null;
+
+  const gate = await assertOpenAiSpendAllowed(orgId);
+  if (!gate.ok) {
+    return {
+      ok: false,
+      reason: gate.reason,
+      error: gate.error,
+      latencyMs: Date.now() - started,
+      aiRunId: null,
+    };
+  }
+
   const result = await openAiTranscribe({
     file: opts.file,
     filename: opts.filename,
@@ -59,7 +102,6 @@ export async function runAiTranscribe(opts: {
     audioSeconds: opts.audioSeconds,
   });
   const latencyMs = Date.now() - started;
-  const orgId = opts.organizationId?.trim() || null;
 
   if (!result.ok) {
     const status = classifyError(result.reason);
@@ -96,10 +138,22 @@ export async function runAiTranscribe(opts: {
     };
   }
 
-  const audioSeconds = result.audioSeconds;
+  const billed = billedTranscribeSeconds({
+    openaiSeconds: result.audioSeconds,
+    clientSeconds: opts.audioSeconds,
+  });
+  const usedEstimate = billed.estimated;
+  const audioSeconds = billed.seconds;
   const costMicros = costMicrosForUsage({
     model: result.model,
+    inputTokens: result.usage?.input_tokens,
+    outputTokens: result.usage?.output_tokens,
     audioSeconds,
+  });
+  await recordOpenAiSpendMicros({
+    organizationId: gate.organizationId,
+    periodMonth: gate.periodMonth,
+    costMicros,
   });
 
   const aiRunId = orgId
@@ -111,8 +165,8 @@ export async function runAiTranscribe(opts: {
         model: result.model,
         entity_type: opts.entityType ?? null,
         entity_id: opts.entityId ?? null,
-        input_tokens: null,
-        output_tokens: null,
+        input_tokens: result.usage?.input_tokens ?? null,
+        output_tokens: result.usage?.output_tokens ?? null,
         audio_seconds: audioSeconds,
         image_count: null,
         cost_micros: costMicros,
@@ -121,6 +175,7 @@ export async function runAiTranscribe(opts: {
         error: null,
         output: {
           textChars: result.text.length,
+          estimatedCost: usedEstimate,
           // Do not store full transcript (may contain customer PII).
         },
         created_by: opts.createdBy ?? null,

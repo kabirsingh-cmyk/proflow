@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { enforceOpenAiRateLimit } from "@/lib/api-rate-limit";
+import { openAiRouteFailure } from "@/lib/ai/openai-spend-cap";
 import { isOpenAiConfigured } from "@/lib/ai/env";
 import { loadOrgPriceBookItems } from "@/lib/ai/load-org-price-book";
 import { draftQuoteGbb } from "@/lib/ai/quote-gbb";
@@ -219,19 +220,22 @@ export async function POST(request: Request) {
   });
 
   if (!drafted.ok) {
+    const mapped = openAiRouteFailure(
+      drafted.reason,
+      drafted.reason === "empty_price_book"
+        ? "Add price book items before drafting tiers"
+        : drafted.reason === "no_priced_lines"
+          ? "Model returned no book-priced lines"
+          : drafted.reason,
+    );
     return NextResponse.json(
       {
         ok: false,
         reason: drafted.reason,
-        error:
-          drafted.reason === "empty_price_book"
-            ? "Add price book items before drafting tiers"
-            : drafted.reason === "no_priced_lines"
-              ? "Model returned no book-priced lines"
-              : drafted.reason,
+        error: mapped.error,
         aiRunId: drafted.aiRunId,
       },
-      { status: 422 },
+      { status: mapped.status },
     );
   }
 

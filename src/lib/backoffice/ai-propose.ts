@@ -65,7 +65,7 @@ export type AiProposeResult =
       created: 0;
       message: string;
     }
-  | { ok: false; reason: string };
+  | { ok: false; reason: string; error?: string };
 
 function flowEventId(): string {
   return createEntityId("fe");
@@ -301,7 +301,7 @@ export async function runAiPropose(opts: {
           "OPENAI_API_KEY is not set — AI propose is offline. Worker heuristics / inventory suggestions still apply.",
       };
     }
-    return { ok: false, reason: chat.reason };
+    return { ok: false, reason: chat.reason, error: chat.error };
   }
 
   const toolCalls = chat.message.tool_calls ?? [];

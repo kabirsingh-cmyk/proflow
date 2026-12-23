@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { enforceOpenAiRateLimit } from "@/lib/api-rate-limit";
+import { openAiRouteFailure } from "@/lib/ai/openai-spend-cap";
 import { isOpenAiConfigured } from "@/lib/ai/env";
 import { loadOrgPriceBookItems } from "@/lib/ai/load-org-price-book";
 import { runAiTranscribe } from "@/lib/ai/transcribe";
@@ -251,14 +252,18 @@ export async function POST(request: Request) {
       audioSeconds,
     });
     if (!transcribed.ok) {
+      const mapped = openAiRouteFailure(
+        transcribed.reason,
+        transcribed.error || transcribed.reason,
+      );
       return NextResponse.json(
         {
           ok: false,
           reason: transcribed.reason,
-          error: transcribed.reason,
+          error: mapped.error,
           aiRunId: transcribed.aiRunId,
         },
-        { status: 422 },
+        { status: mapped.status },
       );
     }
     transcript = transcribed.text;
@@ -305,15 +310,16 @@ export async function POST(request: Request) {
   });
 
   if (!drafted.ok) {
+    const mapped = openAiRouteFailure(drafted.reason, drafted.reason);
     return NextResponse.json(
       {
         ok: false,
         reason: drafted.reason,
-        error: drafted.reason,
+        error: mapped.error,
         aiRunId: drafted.aiRunId,
         transcribeAiRunId,
       },
-      { status: 422 },
+      { status: mapped.status },
     );
   }
 

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { enforceOpenAiRateLimit } from "@/lib/api-rate-limit";
+import { openAiRouteFailure } from "@/lib/ai/openai-spend-cap";
 import {
   CUSTOMER_IMPORT_PROMPT_VERSION,
   extractCustomersFromDocument,
@@ -252,7 +253,7 @@ export async function POST(request: Request) {
     });
 
     if (!extracted.ok) {
-      const error =
+      const fallbackError =
         extracted.error ||
         (extracted.reason === "empty_customer_rows"
           ? "Could not find customer names in this file"
@@ -263,12 +264,15 @@ export async function POST(request: Request) {
               : extracted.reason === "openai_key_missing"
                 ? "Customer import AI is not configured"
                 : extracted.reason);
-      const status =
-        extracted.reason === "openai_key_missing"
-          ? 503
-          : extracted.reason === "document_read_failed"
-            ? 422
-            : 422;
+      const fallbackStatus =
+        extracted.reason === "openai_key_missing" ? 503 : 422;
+      const mapped = openAiRouteFailure(
+        extracted.reason,
+        fallbackError,
+        fallbackStatus,
+      );
+      const error = mapped.error;
+      const status = mapped.status;
       return NextResponse.json(
         {
           ok: false,

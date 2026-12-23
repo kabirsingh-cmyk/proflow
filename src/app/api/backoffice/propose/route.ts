@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isOpenAiConfigured } from "@/lib/ai/env";
+import { openAiRouteFailure } from "@/lib/ai/openai-spend-cap";
 import { runAiPropose } from "@/lib/backoffice/ai-propose";
 import {
   isOfficeOrAbove,
@@ -130,9 +131,14 @@ export async function POST(request: Request) {
   });
 
   if (!result.ok) {
+    const mapped = openAiRouteFailure(
+      result.reason,
+      result.error || result.reason,
+      502,
+    );
     return NextResponse.json(
-      { ok: false, reason: result.reason, error: result.reason },
-      { status: 502 },
+      { ok: false, reason: result.reason, error: mapped.error },
+      { status: mapped.status },
     );
   }
 
