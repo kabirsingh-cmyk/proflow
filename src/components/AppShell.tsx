@@ -7,6 +7,7 @@ import { AccessDenied } from "@/components/auth/AccessDenied";
 import { glyphForNavItem, NavGlyph } from "@/components/nav/NavGlyph";
 import { PastDueBanner } from "@/components/billing/PastDueBanner";
 import { SupportEnterBanner } from "@/components/support/SupportEnterBanner";
+import { ScreenDataGate } from "@/components/workspace/ScreenDataGate";
 import { DispatchModal } from "@/components/schedule/DispatchModal";
 import { IntentChooser } from "@/components/schedule/IntentChooser";
 import { AskJobsFlow } from "@/components/ask/AskJobsFlow";
@@ -255,12 +256,30 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     });
   }, [supportHint, workspace.supportActive, workspace.orgId, router]);
 
-  if (isAuthRoute || isOnboardingRoute || isPortalRoute || isCustomerUploadRoute || isGodRoute) {
+  if (isAuthRoute || isGodRoute) {
     return <>{children}</>;
   }
 
-  if (workspace.ready && workspace.portalOnly) {
+  // Portal chrome lives in the portal layout. Gate only the page body there
+  // so PortalShell stays mounted while that customer's rows load.
+  if (isPortalRoute) {
     return <>{children}</>;
+  }
+
+  if (isOnboardingRoute || isCustomerUploadRoute) {
+    return (
+      <Suspense fallback={<p className="body-copy">Loading…</p>}>
+        <ScreenDataGate>{children}</ScreenDataGate>
+      </Suspense>
+    );
+  }
+
+  if (workspace.ready && workspace.portalOnly) {
+    return (
+      <Suspense fallback={<p className="body-copy">Loading…</p>}>
+        <ScreenDataGate>{children}</ScreenDataGate>
+      </Suspense>
+    );
   }
 
   async function signOut() {
@@ -899,7 +918,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           {deniedCapability ? (
             <AccessDenied capability={deniedCapability} role={role} />
           ) : (
-            children
+            <ScreenDataGate>{children}</ScreenDataGate>
           )}
         </main>
       </div>

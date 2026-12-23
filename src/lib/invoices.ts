@@ -1,7 +1,6 @@
 import {
   displayName,
   getCustomersSnapshot,
-  upsertCustomer,
   type Customer,
 } from "@/lib/customers";
 import {
@@ -25,10 +24,13 @@ import { liveInvoiceForJob } from "@/lib/invoice-job-reuse";
 import {
   getWorkspaceState,
   subscribeWorkspace,
+  loadCustomerInvoicesForBalance,
   workspaceCreateInvoice,
   workspaceDeleteInvoice,
+  workspaceSetCustomerUnpaidCents,
   workspaceUpsertInvoice,
   workspaceVoidInvoice,
+  workspaceWritesSettled,
 } from "@/lib/workspace/store";
 import { createEntityId } from "@/lib/ids";
 
@@ -688,47 +690,43 @@ export function subscribeInvoices(onStoreChange: () => void): () => void {
   return subscribeWorkspace(onStoreChange);
 }
 
-function syncCustomerUnpaid(invoices: Invoice[]) {
-  if (typeof window === "undefined") return;
-  const { customers } = getCustomersSnapshot();
-  const unpaidByCustomer = new Map<string, number>();
-
+function unpaidCentsForCustomer(invoices: Invoice[], customerId: string): number {
+  let total = 0;
   for (const invoice of invoices) {
+    if (invoice.customerId !== customerId) continue;
     const status = effectiveStatus(invoice);
     if (status === "sent" || status === "overdue") {
-      unpaidByCustomer.set(
-        invoice.customerId,
-        (unpaidByCustomer.get(invoice.customerId) ?? 0) + invoiceBalanceCents(invoice),
-      );
+      total += invoiceBalanceCents(invoice);
     }
   }
+  return total;
+}
 
-  for (const customer of customers) {
-    const nextUnpaid = unpaidByCustomer.get(customer.id) ?? 0;
-    if (customer.unpaidCents !== nextUnpaid) {
-      upsertCustomer({
-        ...customer,
-        unpaidCents: nextUnpaid,
-        updatedAt: new Date().toISOString(),
-      });
-    }
-  }
+async function syncCustomerUnpaid(customerId: string | null | undefined) {
+  if (typeof window === "undefined" || !customerId) return;
+  await workspaceWritesSettled();
+  const invoices = await loadCustomerInvoicesForBalance(customerId);
+  const nextUnpaid = unpaidCentsForCustomer(invoices, customerId);
+  await workspaceSetCustomerUnpaidCents(customerId, nextUnpaid);
 }
 
 export function upsertInvoice(invoice: Invoice): InvoicesState {
   workspaceUpsertInvoice(invoice);
   const snap = getInvoicesSnapshot();
   if (typeof window !== "undefined") {
-    syncCustomerUnpaid(snap.invoices);
+    void syncCustomerUnpaid(invoice.customerId);
   }
   return snap;
 }
 
 export function removeInvoice(invoiceId: string): InvoicesState {
+  const customerId =
+    getInvoicesSnapshot().invoices.find((invoice) => invoice.id === invoiceId)
+      ?.customerId ?? null;
   workspaceDeleteInvoice(invoiceId);
   const snap = getInvoicesSnapshot();
   if (typeof window !== "undefined") {
-    syncCustomerUnpaid(snap.invoices);
+    void syncCustomerUnpaid(customerId);
   }
   return snap;
 }
@@ -1079,7 +1077,7 @@ export async function createInvoiceRecord(
     saveSettings({ nextInvoiceNumber: saved.number + 1 });
   }
   if (typeof window !== "undefined") {
-    syncCustomerUnpaid(getInvoicesSnapshot().invoices);
+    void syncCustomerUnpaid(saved.customerId);
   }
   if (result.created) {
     void import("@/lib/flow").then(({ flowEmitInvoiceCreated }) =>
@@ -1197,7 +1195,7 @@ export async function voidInvoice(
     flowEmitInvoiceStatus(next, "invoice.voided"),
   );
   if (typeof window !== "undefined") {
-    syncCustomerUnpaid(getInvoicesSnapshot().invoices);
+    void syncCustomerUnpaid(next.customerId);
   }
   return result;
 }

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { PortalShell } from "@/components/portal/PortalShell";
+import { ScreenDataGate } from "@/components/workspace/ScreenDataGate";
 
 export default function PortalLayout({
   children,
@@ -8,7 +9,9 @@ export default function PortalLayout({
 }) {
   return (
     <Suspense fallback={<div className="portal-shell" />}>
-      <PortalShell>{children}</PortalShell>
+      <PortalShell>
+        <ScreenDataGate>{children}</ScreenDataGate>
+      </PortalShell>
     </Suspense>
   );
 }

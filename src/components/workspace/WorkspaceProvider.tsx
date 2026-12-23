@@ -4,19 +4,26 @@ import { useEffect } from "react";
 import {
   ensureWorkspace,
   getWorkspaceState,
+  loadOfficeAgreementRows,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
 
-/** Boots org cache (or local-preview seeds when Supabase/auth is unavailable). */
+/** Boots org, role, and settings. Screens load the rows they show. */
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const runOfficeAgreementWork = () => {
-      void import("@/lib/service-agreements").then(
-        ({ syncExpiredServiceAgreements, drainOverageInvoiceQueue }) => {
-          syncExpiredServiceAgreements();
-          void drainOverageInvoiceQueue();
-        },
-      );
+      void loadOfficeAgreementRows()
+        .then(() =>
+          import("@/lib/service-agreements").then(
+            ({ syncExpiredServiceAgreements, drainOverageInvoiceQueue }) => {
+              syncExpiredServiceAgreements();
+              void drainOverageInvoiceQueue();
+            },
+          ),
+        )
+        .catch(() => {
+          // A failed agreement load stays retryable on the next workspace change.
+        });
     };
     void ensureWorkspace().then(runOfficeAgreementWork);
     let timer: number | undefined;

@@ -13,7 +13,11 @@ export async function resolve(specifier, context, nextResolve) {
       try {
         return await nextResolve(pathToFileURL(`${target}.tsx`).href, context);
       } catch {
-        return nextResolve(pathToFileURL(target).href, context);
+        try {
+          return await nextResolve(pathToFileURL(`${target}/index.ts`).href, context);
+        } catch {
+          return nextResolve(pathToFileURL(target).href, context);
+        }
       }
     }
   }
@@ -24,7 +28,18 @@ export async function resolve(specifier, context, nextResolve) {
     try {
       return await nextResolve(`${specifier}.ts`, context);
     } catch {
-      return nextResolve(specifier, context);
+      try {
+        return await nextResolve(`${specifier}.tsx`, context);
+      } catch {
+        return nextResolve(specifier, context);
+      }
+    }
+  }
+  if (specifier.startsWith("next/") && !specifier.endsWith(".js")) {
+    try {
+      return await nextResolve(specifier, context);
+    } catch {
+      return nextResolve(`${specifier}.js`, context);
     }
   }
   return nextResolve(specifier, context);
