@@ -169,7 +169,11 @@ import {
   parseMembershipRole,
   type MembershipRole,
 } from "@/lib/permissions";
-import type { InvoicePayment, InvoicePaymentInput } from "@/lib/payments";
+import {
+  DEFAULT_PAYMENTS,
+  type InvoicePayment,
+  type InvoicePaymentInput,
+} from "@/lib/payments";
 
 export type WorkspaceState = {
   ready: boolean;
@@ -1469,7 +1473,7 @@ function activateLocalPreview(error: string | null = null) {
       : saved?.invoices?.length
         ? saved.invoices
         : DEFAULT_INVOICES,
-    payments: keep ? state.payments : [],
+    payments: keep ? state.payments : DEFAULT_PAYMENTS,
     assessments: keep ? state.assessments : DEFAULT_ASSESSMENTS,
     settings: keep
       ? state.settings

@@ -929,7 +929,20 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             </div>
           ) : null}
           {deniedCapability ? (
-            <AccessDenied capability={deniedCapability} role={role} />
+            <AccessDenied
+              capability={deniedCapability}
+              role={role}
+              title={
+                pathname.startsWith("/payments")
+                  ? "Payments are office-only"
+                  : undefined
+              }
+              body={
+                pathname.startsWith("/payments")
+                  ? "Field techs finish the visit; office records and reviews collected payments."
+                  : undefined
+              }
+            />
           ) : (
             <ScreenDataGate>{children}</ScreenDataGate>
           )}

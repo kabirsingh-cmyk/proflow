@@ -1,20 +1,34 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import {
-  displayName,
   getCustomersSnapshot,
   getServerCustomersSnapshot,
   subscribeCustomers,
 } from "@/lib/customers";
 import {
-  formatInvoiceNumber,
+  formatInvoiceDate,
   formatMoney,
   getInvoicesSnapshot,
   getServerInvoicesSnapshot,
   subscribeInvoices,
 } from "@/lib/invoices";
+import {
+  defaultPaymentListFilters,
+  filterPaymentRows,
+  PAYMENT_DATE_FILTERS,
+  PAYMENT_METHOD_FILTERS,
+  PAYMENT_STATUS_FILTERS,
+  paymentListMetrics,
+  paymentListRows,
+  type PaymentDateFilter,
+  type PaymentListFilters,
+  type PaymentMethodFilter,
+  type PaymentSortKey,
+  type PaymentStatusFilter,
+} from "@/lib/payments-page";
 import {
   getServerWorkspaceState,
   getWorkspaceState,
@@ -22,6 +36,7 @@ import {
 } from "@/lib/workspace/store";
 
 export function PaymentsPage() {
+  const router = useRouter();
   const workspace = useSyncExternalStore(
     subscribeWorkspace,
     getWorkspaceState,
@@ -37,75 +52,264 @@ export function PaymentsPage() {
     getCustomersSnapshot,
     getServerCustomersSnapshot,
   );
-  const invoiceById = useMemo(
-    () => new Map(invoices.invoices.map((invoice) => [invoice.id, invoice])),
-    [invoices.invoices],
+  const [filters, setFilters] = useState<PaymentListFilters>(() =>
+    defaultPaymentListFilters(),
   );
-  const customerById = useMemo(
-    () => new Map(customers.customers.map((customer) => [customer.id, customer])),
-    [customers.customers],
-  );
+
   const rows = useMemo(
     () =>
-      [...workspace.payments].sort((a, b) =>
-        b.receivedOn.localeCompare(a.receivedOn),
+      paymentListRows(
+        workspace.payments,
+        invoices.invoices,
+        customers.customers,
       ),
-    [workspace.payments],
+    [workspace.payments, invoices.invoices, customers.customers],
   );
-  const total = rows.reduce((sum, payment) => sum + payment.amountCents, 0);
+  const visible = useMemo(
+    () => filterPaymentRows(rows, filters),
+    [rows, filters],
+  );
+  const metrics = useMemo(
+    () => paymentListMetrics(invoices.invoices, workspace.payments),
+    [invoices.invoices, workspace.payments],
+  );
+  const collectedCents = visible.reduce((sum, row) => sum + row.amountCents, 0);
+
+  function patch(next: Partial<PaymentListFilters>) {
+    setFilters((current) => ({ ...current, ...next }));
+  }
+
+  function toggleSort(key: PaymentSortKey) {
+    setFilters((current) => {
+      if (current.sortKey === key) {
+        return {
+          ...current,
+          sortDir: current.sortDir === "asc" ? "desc" : "asc",
+        };
+      }
+      return {
+        ...current,
+        sortKey: key,
+        sortDir:
+          key === "customer" || key === "method" || key === "status"
+            ? "asc"
+            : "desc",
+      };
+    });
+  }
+
+  function header(key: PaymentSortKey, label: string, numeric = false) {
+    const arrow =
+      filters.sortKey === key ? (filters.sortDir === "asc" ? "↑" : "↓") : "";
+    return (
+      <th className={numeric ? "num" : undefined}>
+        <button
+          type="button"
+          className="payments-sort"
+          onClick={() => toggleSort(key)}
+        >
+          {label}
+          {arrow ? <span className="payments-sort-arrow">{arrow}</span> : null}
+        </button>
+      </th>
+    );
+  }
 
   return (
-    <div className="profile-page settings-page ledger-list">
+    <div className="profile-page settings-page ledger-list payments-page is-ready">
       <section className="hero-band">
         <div>
           <h1 className="page-title">Payments</h1>
           <p className="page-summary">
-            <strong>{formatMoney(total)}</strong> · {rows.length} payment
-            {rows.length === 1 ? "" : "s"}
+            Collected payments ·{" "}
+            <strong>{formatMoney(collectedCents)}</strong> · {visible.length}{" "}
+            payment{visible.length === 1 ? "" : "s"}
           </p>
         </div>
       </section>
-      {rows.length === 0 ? (
-        <p className="empty-column">No payments recorded yet.</p>
-      ) : (
-        <div className="ledger-table-wrap">
-          <table className="ledger-table">
-            <thead>
-              <tr>
-                <th>Received</th>
-                <th>Customer</th>
-                <th>Invoice</th>
-                <th>Method</th>
-                <th className="num">Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((payment) => {
-                const invoice = invoiceById.get(payment.invoiceId);
-                const customer = invoice?.customerId
-                  ? customerById.get(invoice.customerId)
-                  : undefined;
-                return (
-                  <tr key={payment.id}>
-                    <td>{payment.receivedOn}</td>
-                    <td>{customer ? displayName(customer) : "—"}</td>
-                    <td>
-                      {invoice ? (
-                        <Link href={`/invoices/${invoice.id}`} className="ledger-row-link">
-                          {formatInvoiceNumber(invoice.number)}
-                        </Link>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td>{payment.method}</td>
-                    <td className="num">{formatMoney(payment.amountCents)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+
+      <div className="payments-metrics">
+        <div className="payments-metric">
+          <div className="payments-metric-label">Invoice payment time</div>
+          <div className="payments-metric-value">
+            {metrics.paidCount
+              ? `${metrics.paymentTimeDays.toFixed(1)} days`
+              : "—"}
+          </div>
+          <div className="payments-metric-hint">
+            Average time from invoice date to paid for {metrics.paidCount} paid
+            invoice{metrics.paidCount === 1 ? "" : "s"}.
+          </div>
         </div>
+        <div className="payments-metric">
+          <div className="payments-metric-label">Invoices paid on time</div>
+          <div className="payments-metric-value">
+            {metrics.recentPaidCount ? `${metrics.onTimePct}%` : "—"}
+          </div>
+          <div className="payments-metric-hint">
+            Paid invoices paid on or before the due date, last 60 days.
+          </div>
+        </div>
+      </div>
+
+      <div className="ledger-filters">
+        <label className="field">
+          <span className="field-label">Status</span>
+          <select
+            className="field-control"
+            value={filters.status}
+            onChange={(event) =>
+              patch({ status: event.target.value as PaymentStatusFilter })
+            }
+          >
+            {PAYMENT_STATUS_FILTERS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span className="field-label">Method</span>
+          <select
+            className="field-control"
+            value={filters.method}
+            onChange={(event) =>
+              patch({ method: event.target.value as PaymentMethodFilter })
+            }
+          >
+            {PAYMENT_METHOD_FILTERS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span className="field-label">Date</span>
+          <select
+            className="field-control"
+            value={filters.date}
+            onChange={(event) =>
+              patch({ date: event.target.value as PaymentDateFilter })
+            }
+          >
+            {PAYMENT_DATE_FILTERS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {filters.date === "custom" ? (
+          <>
+            <label className="field">
+              <span className="field-label">From</span>
+              <input
+                className="field-control"
+                type="date"
+                value={filters.customStart}
+                onChange={(event) => patch({ customStart: event.target.value })}
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">To</span>
+              <input
+                className="field-control"
+                type="date"
+                value={filters.customEnd}
+                onChange={(event) => patch({ customEnd: event.target.value })}
+              />
+            </label>
+          </>
+        ) : null}
+        <label className="field search-field">
+          <span className="field-label">Search</span>
+          <input
+            className="field-control"
+            value={filters.query}
+            placeholder="Customer, invoice, method, amount…"
+            onChange={(event) => patch({ query: event.target.value })}
+          />
+        </label>
+      </div>
+
+      {visible.length === 0 &&
+      (filters.status !== "all" ||
+        filters.method !== "all" ||
+        filters.date !== "all" ||
+        filters.query.trim()) ? (
+        <section className="panel settings-panel empty-state">
+          <h2>No payments match these filters</h2>
+          <p className="body-copy">Clear search or widen the date range.</p>
+        </section>
+      ) : rows.length === 0 ? (
+        <section className="panel settings-panel empty-state">
+          <h2>No payments yet</h2>
+          <p className="body-copy">
+            Record a payment on an invoice, or wait for a customer card payment
+            or QuickBooks sync.
+          </p>
+        </section>
+      ) : (
+        <section aria-label="Payments">
+          <p className="list-count">
+            {visible.length} payment{visible.length === 1 ? "" : "s"}
+          </p>
+          <div className="ledger-table-wrap">
+            <table className="ledger-table">
+              <thead>
+                <tr>
+                  {header("customer", "Customer")}
+                  {header("receivedOn", "Payment date")}
+                  {header("status", "Status")}
+                  {header("method", "Method")}
+                  {header("amount", "Amount", true)}
+                  {header("invoice", "Invoice")}
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((row) => (
+                  <tr
+                    key={row.id}
+                    className="payment-list-row"
+                    onClick={() => router.push(`/payments/${row.id}`)}
+                  >
+                    <td>
+                      <Link
+                        href={`/payments/${row.id}`}
+                        className="ledger-row-link"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        {row.customerLabel}
+                      </Link>
+                    </td>
+                    <td>{formatInvoiceDate(row.receivedOn)}</td>
+                    <td>
+                      <span className="status-badge status-invoice-paid">
+                        {row.status}
+                      </span>
+                    </td>
+                    <td>
+                      {row.methodLabel}
+                      {row.source === "quickbooks" ? " · QuickBooks" : ""}
+                    </td>
+                    <td className="num">{formatMoney(row.amountCents)}</td>
+                    <td>
+                      <Link
+                        href={`/invoices/${row.invoiceId}`}
+                        className="ledger-row-link"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        {row.invoiceLabel}
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
       )}
     </div>
   );

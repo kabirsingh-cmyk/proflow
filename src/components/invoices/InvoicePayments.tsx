@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import {
   formatInvoiceDate,
@@ -250,9 +251,11 @@ export function InvoicePaymentsPanel({
             ) : (
               <li key={payment.id}>
                 <strong>
-                  {invoicePaymentMethodLabel(payment.method)}
-                  {payment.reference ? ` ${payment.reference}` : ""} ·{" "}
-                  {formatMoney(payment.amountCents)}
+                  <Link href={`/payments/${payment.id}`} className="text-link">
+                    {invoicePaymentMethodLabel(payment.method)}
+                    {payment.reference ? ` ${payment.reference}` : ""} ·{" "}
+                    {formatMoney(payment.amountCents)}
+                  </Link>
                 </strong>
                 <span>
                   Received {formatInvoiceDate(payment.receivedOn)}

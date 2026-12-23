@@ -470,6 +470,7 @@ export const DEFAULT_INVOICES: Invoice[] = [
     paidAt: "2026-11-10T16:05:00.000Z",
     paymentMethod: null,
     paymentIntentId: null,
+    amountPaidCents: 250268,
     sentVia: 'email',
     activity: [
       { id: "iact-seed-63", at: "2026-12-01T12:00:00.000Z", label: "Sent by email (seed)" },
@@ -639,6 +640,7 @@ export const DEFAULT_INVOICES: Invoice[] = [
     paidAt: "2026-12-07T21:20:00.000Z",
     paymentMethod: "venmo",
     paymentIntentId: "mock_venmo_ortiz_322",
+    amountPaidCents: 20396,
     sentVia: 'email',
     activity: [
       { id: "iact-seed-216", at: "2026-12-01T12:00:00.000Z", label: "Sent by email (seed)" },

@@ -12,17 +12,23 @@ export function AccessDenied({
   capability,
   role,
   homeHref = "/",
+  title,
+  body,
 }: {
   capability: Capability;
   role: MembershipRole | null;
   homeHref?: string;
+  title?: string;
+  body?: string;
 }) {
   const copy = deniedCopy(capability);
+  const heading = title ?? copy.title;
+  const detail = body ?? copy.body;
   return (
     <div className="profile-page settings-page is-ready access-denied-page">
       <section className="panel settings-panel empty-state access-denied">
-        <h2>{copy.title}</h2>
-        <p>{copy.body}</p>
+        <h2>{heading}</h2>
+        <p>{detail}</p>
         <p className="access-denied-role">
           Signed in as{" "}
           <strong>{membershipRoleLabel(role)}</strong>

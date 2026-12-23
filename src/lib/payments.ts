@@ -48,6 +48,62 @@ export function invoicePaymentMethodLabel(method: InvoicePaymentMethod): string 
   return INVOICE_PAYMENT_METHODS.find((m) => m.id === method)?.label ?? method;
 }
 
+/** Local preview only. Signed-in shops load rows from public.payments. */
+export const DEFAULT_PAYMENTS: InvoicePayment[] = [
+  {
+    id: "pay-317-check",
+    invoiceId: "inv-ortiz-317",
+    method: "check",
+    amountCents: 100000,
+    receivedOn: "2026-11-07",
+    reference: "Check 1842",
+    source: "jobsflow",
+    qboPushState: null,
+    qboPushError: null,
+    createdAt: "2026-11-07T17:40:00.000Z",
+    updatedAt: "2026-11-07T17:40:00.000Z",
+  },
+  {
+    id: "pay-317-ach",
+    invoiceId: "inv-ortiz-317",
+    method: "ach",
+    amountCents: 50000,
+    receivedOn: "2026-11-08",
+    reference: "ACH trace 883104",
+    source: "jobsflow",
+    qboPushState: null,
+    qboPushError: null,
+    createdAt: "2026-11-08T15:12:00.000Z",
+    updatedAt: "2026-11-08T15:12:00.000Z",
+  },
+  {
+    id: "pay-317-card",
+    invoiceId: "inv-ortiz-317",
+    method: "card",
+    amountCents: 100268,
+    receivedOn: "2026-11-10",
+    reference: "stripe:cs_demo_ortiz_317",
+    source: "jobsflow",
+    qboPushState: null,
+    qboPushError: null,
+    createdAt: "2026-11-10T16:05:00.000Z",
+    updatedAt: "2026-11-10T16:05:00.000Z",
+  },
+  {
+    id: "pay-322-cash",
+    invoiceId: "inv-ortiz-322",
+    method: "cash",
+    amountCents: 20396,
+    receivedOn: "2026-12-07",
+    reference: "Paid on-site",
+    source: "jobsflow",
+    qboPushState: null,
+    qboPushError: null,
+    createdAt: "2026-12-07T21:20:00.000Z",
+    updatedAt: "2026-12-07T21:20:00.000Z",
+  },
+];
+
 export function parseInvoicePaymentMethod(raw: unknown): InvoicePaymentMethod | null {
   return raw === "check" ||
     raw === "ach" ||

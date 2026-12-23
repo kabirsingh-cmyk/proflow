@@ -15000,3 +15000,125 @@ summary:focus-visible,
   display: inline-block;
   margin: 0.25rem 0.4rem 0.15rem;
 }
+
+.ledger-list.payments-page .ledger-filters .field-label {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip: auto;
+  clip-path: none;
+  display: block;
+  margin: 0 0 0.15rem;
+  color: var(--ink-muted);
+  font-size: var(--fs-sm);
+}
+
+.ledger-list.payments-page .ledger-filters .field {
+  display: flex;
+  flex-direction: column;
+}
+
+.payments-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0 0 0.85rem;
+}
+
+.payments-metric {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 0.75rem 0.85rem;
+  background: var(--surface);
+}
+
+.payments-metric-label {
+  color: var(--ink-muted);
+  font-size: var(--fs-sm);
+}
+
+.payments-metric-value {
+  margin-top: 0.2rem;
+  font-size: 1.35rem;
+  font-weight: 650;
+}
+
+.payments-metric-hint {
+  margin-top: 0.2rem;
+  color: var(--ink-faint);
+  font-size: var(--fs-sm);
+}
+
+.payments-sort {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.payments-sort-arrow {
+  margin-left: 0.25rem;
+  color: var(--ink-faint);
+}
+
+.ledger-table tr.payment-list-row {
+  cursor: pointer;
+}
+
+.payment-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16rem;
+  gap: 1rem;
+}
+
+.payment-detail-kv {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr);
+  gap: 0.45rem 0.75rem;
+  margin: 0;
+}
+
+.payment-detail-kv dt {
+  color: var(--ink-muted);
+}
+
+.payment-detail-kv dd {
+  margin: 0;
+}
+
+.payment-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.payment-timeline li {
+  position: relative;
+  padding: 0 0 0.85rem 1.1rem;
+}
+
+.payment-timeline li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.35rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--status-progress-ink, #1e7a3c);
+}
+
+.payment-timeline-when {
+  color: var(--ink-muted);
+  font-size: var(--fs-sm);
+}
+
+@media (max-width: 900px) {
+  .payments-metrics,
+  .payment-detail-grid {
+    grid-template-columns: 1fr;
+  }
+}
