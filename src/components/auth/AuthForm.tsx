@@ -639,6 +639,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete={mode === "login" ? "current-password" : "new-password"}
+                  spellCheck={false}
+                  autoCapitalize="none"
+                  autoCorrect="off"
                   minLength={6}
                   required
                 />
