@@ -20,6 +20,28 @@ type OrgHit = {
   settings: ReturnType<typeof settingsFromJson>;
 };
 
+export const CONTACT_FORM_SLUG_TAKEN =
+  "That web address is already taken.";
+
+export async function contactFormSlugTaken(
+  sb: SupabaseClient,
+  slug: string,
+  exceptOrgId: string,
+): Promise<boolean> {
+  const clean = slug.trim().toLowerCase();
+  if (!clean) return false;
+  const { data, error } = await sb.from("organizations").select("id,settings");
+  if (error || !data) return false;
+  return data.some((row) => {
+    if (String(row.id) === exceptOrgId) return false;
+    const settings = settingsFromJson(row.settings);
+    return (
+      settings.contactFormEnabled &&
+      settings.contactFormSlug.trim().toLowerCase() === clean
+    );
+  });
+}
+
 export async function findContactFormOrg(
   sb: SupabaseClient,
   slug: string,
@@ -30,7 +52,10 @@ export async function findContactFormOrg(
   if (error || !data) return null;
   const matches = data.filter((row) => {
     const settings = settingsFromJson(row.settings);
-    return settings.contactFormSlug.trim().toLowerCase() === clean;
+    return (
+      settings.contactFormEnabled &&
+      settings.contactFormSlug.trim().toLowerCase() === clean
+    );
   });
   if (matches.length !== 1) return null;
   const row = matches[0];
@@ -98,20 +123,31 @@ export async function submitContactFormRequest(
 ): Promise<{ requestId: string; customerId: string }> {
   const customers = await loadOrgCustomers(sb, org.id);
   const plan = planContactFormSubmit(customers, input);
-  const { error: customerError } = await sb
-    .from("customers")
-    .upsert(customerToRow(plan.customer, org.id), { onConflict: "id" });
-  if (customerError) throw customerError;
-  await updateCustomerStaff(sb, plan.customer, org.id);
-  if (plan.customer.sites.length) {
-    const { error: siteError } = await sb.from("sites").upsert(
-      plan.customer.sites.map((site, index) =>
-        siteToRow(site, plan.customer.id, org.id, index),
-      ),
-      { onConflict: "id" },
-    );
-    if (siteError) throw siteError;
-    await updateSiteStaff(sb, plan.customer.sites, org.id);
+  if (plan.createdCustomer) {
+    const { error: customerError } = await sb
+      .from("customers")
+      .upsert(customerToRow(plan.customer, org.id), { onConflict: "id" });
+    if (customerError) throw customerError;
+    await updateCustomerStaff(sb, plan.customer, org.id);
+    if (plan.customer.sites.length) {
+      const { error: siteError } = await sb.from("sites").upsert(
+        plan.customer.sites.map((site, index) =>
+          siteToRow(site, plan.customer.id, org.id, index),
+        ),
+        { onConflict: "id" },
+      );
+      if (siteError) throw siteError;
+      await updateSiteStaff(sb, plan.customer.sites, org.id);
+    }
+  } else if (plan.createdSite) {
+    const site = plan.customer.sites.find((item) => item.id === plan.request.siteId);
+    if (site) {
+      const { error: siteError } = await sb
+        .from("sites")
+        .insert(siteToRow(site, plan.customer.id, org.id, plan.customer.sites.length - 1));
+      if (siteError) throw siteError;
+      await updateSiteStaff(sb, [site], org.id);
+    }
   }
   const { error: requestError } = await sb
     .from("requests")

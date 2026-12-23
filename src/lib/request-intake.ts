@@ -4,6 +4,7 @@ import {
   emptyCustomer,
   emptySite,
   formatPhone,
+  primarySite,
   type Customer,
   type Site,
 } from "@/lib/customers";
@@ -57,15 +58,27 @@ export type ContactFormPlan = {
   request: ServiceRequest;
 };
 
-function todayUtc(): string {
-  return new Date().toISOString().slice(0, 10);
+/** Shop calendar day. Contact-form dates use America/Los_Angeles, not UTC. */
+export function shopToday(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+export function shopDateFromIso(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso.slice(0, 10);
+  return shopToday(date);
 }
 
 /** Plan a public form submit. Creates or matches the customer. Does not create an assessment. */
 export function planContactFormSubmit(
   customers: Customer[],
   input: ContactFormInput,
-  today = todayUtc(),
+  today = shopToday(),
 ): ContactFormPlan {
   const name = input.name.trim();
   const [firstName, ...rest] = name.split(/\s+/);
@@ -101,7 +114,9 @@ export function planContactFormSubmit(
       )
     : undefined;
   let site: Site | undefined = siteMatch;
-  if (!site) {
+  if (!site && existing && !address) {
+    site = primarySite(customer.sites) ?? undefined;
+  } else if (!site) {
     createdSite = true;
     const nextSite = emptySite({
       isBilling: customer.sites.length === 0,
@@ -123,7 +138,7 @@ export function planContactFormSubmit(
   const request: ServiceRequest = {
     id: createEntityId("req"),
     customerId: customer.id,
-    siteId: site.id,
+    siteId: site?.id ?? "",
     title,
     details: input.details.trim(),
     availability: input.availability.trim() || "Any time",

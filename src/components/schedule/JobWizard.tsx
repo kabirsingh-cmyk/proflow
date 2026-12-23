@@ -9,6 +9,8 @@ import { PriceBookPicker } from "@/components/price-book/PriceBookPicker";
 import {
   convertRequestToJob,
   getRequest,
+  requestAlreadyConverted,
+  requestPrivateNote,
   getRequestsSnapshot,
   getServerRequestsSnapshot,
   subscribeRequests,
@@ -307,6 +309,7 @@ export function JobWizard({ defaultDate, requestId }: Props) {
       : SITE_COORDS[siteId] ?? null;
     const cadence: RecurrenceKind = onDemand ? "on_demand" : recurrence;
     const recurring = isRecurringCadence(cadence);
+    const requestForNotes = requestId ? getRequest(requestId) : undefined;
     const job: Job = emptyJob({
       kind: "job",
       title: title.trim(),
@@ -331,6 +334,10 @@ export function JobWizard({ defaultDate, requestId }: Props) {
       lat: coords?.lat ?? null,
       lng: coords?.lng ?? null,
       notes: notes.trim(),
+      internalNotes:
+        requestForNotes && !requestAlreadyConverted(requestForNotes)
+          ? requestPrivateNote(requestForNotes)
+          : "",
       sortOrder: sortOrderForStartTime(date, startTime),
     });
     if (recurring) {
@@ -341,9 +348,33 @@ export function JobWizard({ defaultDate, requestId }: Props) {
       generateUpcomingVisits(job.id, { rebuildScheduled: false });
     }
     const request = requestId ? getRequest(requestId) : undefined;
-    if (request) convertRequestToJob(request, job.id);
+    if (request && !requestAlreadyConverted(request)) {
+      convertRequestToJob(request, job.id);
+    }
     setSaving(false);
     router.push(`/schedule/${job.id}`);
+  }
+
+  if (sourceRequest && requestAlreadyConverted(sourceRequest)) {
+    const href = sourceRequest.jobId
+      ? `/schedule/${sourceRequest.jobId}`
+      : sourceRequest.quoteId
+        ? `/quotes/${sourceRequest.quoteId}`
+        : `/requests/${sourceRequest.id}`;
+    return (
+      <div className="profile-page settings-page">
+        <p>
+          This request is already converted or archived.{" "}
+          <Link href={href} className="text-link">
+            {sourceRequest.jobId
+              ? "Open the job"
+              : sourceRequest.quoteId
+                ? "Open the quote"
+                : "Open the request"}
+          </Link>
+        </p>
+      </div>
+    );
   }
 
   return (

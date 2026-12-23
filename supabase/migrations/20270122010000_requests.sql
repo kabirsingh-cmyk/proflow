@@ -137,6 +137,60 @@ create policy billing_write_delete on public.requests
     )
   );
 
+-- Production is missing these on stripe_invoice_charges, so the assert below fails.
+drop policy if exists billing_write_insert on public.stripe_invoice_charges;
+drop policy if exists billing_write_update on public.stripe_invoice_charges;
+drop policy if exists billing_write_delete on public.stripe_invoice_charges;
+
+create policy billing_write_insert on public.stripe_invoice_charges
+  as restrictive for insert to authenticated
+  with check (
+    public.workspace_billing_allows_access(stripe_invoice_charges.organization_id)
+    or stripe_invoice_charges.organization_id in (select public.current_user_portal_org_ids())
+    or exists (
+      select 1 from public.support_sessions s
+      where s.organization_id = stripe_invoice_charges.organization_id
+        and s.operator_user_id = (select auth.uid())
+        and s.ended_at is null
+    )
+  );
+
+create policy billing_write_update on public.stripe_invoice_charges
+  as restrictive for update to authenticated
+  using (
+    public.workspace_billing_allows_access(stripe_invoice_charges.organization_id)
+    or stripe_invoice_charges.organization_id in (select public.current_user_portal_org_ids())
+    or exists (
+      select 1 from public.support_sessions s
+      where s.organization_id = stripe_invoice_charges.organization_id
+        and s.operator_user_id = (select auth.uid())
+        and s.ended_at is null
+    )
+  )
+  with check (
+    public.workspace_billing_allows_access(stripe_invoice_charges.organization_id)
+    or stripe_invoice_charges.organization_id in (select public.current_user_portal_org_ids())
+    or exists (
+      select 1 from public.support_sessions s
+      where s.organization_id = stripe_invoice_charges.organization_id
+        and s.operator_user_id = (select auth.uid())
+        and s.ended_at is null
+    )
+  );
+
+create policy billing_write_delete on public.stripe_invoice_charges
+  as restrictive for delete to authenticated
+  using (
+    public.workspace_billing_allows_access(stripe_invoice_charges.organization_id)
+    or stripe_invoice_charges.organization_id in (select public.current_user_portal_org_ids())
+    or exists (
+      select 1 from public.support_sessions s
+      where s.organization_id = stripe_invoice_charges.organization_id
+        and s.operator_user_id = (select auth.uid())
+        and s.ended_at is null
+    )
+  );
+
 select public.assert_billing_write_policies();
 
 comment on table public.requests is

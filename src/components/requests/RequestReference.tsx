@@ -30,7 +30,7 @@ export function RequestReference({ requestId }: { requestId: string }) {
     <aside className="request-reference">
       <h2>Request</h2>
       <p className="body-copy">
-        Reference only. These details do not copy into line items.
+        Details and availability copy into private notes. They do not copy into line items or anything the customer sees.
       </p>
       <p>
         <strong>{request.title}</strong>

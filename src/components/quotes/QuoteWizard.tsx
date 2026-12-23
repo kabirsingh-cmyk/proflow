@@ -23,6 +23,8 @@ import { createDraftQuote, upsertQuote } from "@/lib/quotes";
 import {
   convertRequestToQuote,
   getRequest,
+  requestAlreadyConverted,
+  requestPrivateNote,
   getRequestsSnapshot,
   getServerRequestsSnapshot,
   subscribeRequests,
@@ -117,8 +119,12 @@ export function QuoteWizard() {
       siteId: nextSiteId,
     });
     const request = requestId ? getRequest(requestId) : undefined;
-    if (request) {
-      upsertQuote({ ...draft, title: request.title || draft.title });
+    if (request && !requestAlreadyConverted(request)) {
+      upsertQuote({
+        ...draft,
+        title: request.title || draft.title,
+        privateNotes: requestPrivateNote(request),
+      });
       convertRequestToQuote(request, draft.id);
     }
     setSaving(false);
@@ -137,6 +143,28 @@ export function QuoteWizard() {
     setSiteDialogOpen(false);
     setError(null);
     openDraft(site.id);
+  }
+
+  if (sourceRequest && requestAlreadyConverted(sourceRequest)) {
+    const href = sourceRequest.quoteId
+      ? `/quotes/${sourceRequest.quoteId}`
+      : sourceRequest.jobId
+        ? `/schedule/${sourceRequest.jobId}`
+        : `/requests/${sourceRequest.id}`;
+    return (
+      <div className="profile-page settings-page">
+        <p>
+          This request is already converted or archived.{" "}
+          <Link href={href} className="text-link">
+            {sourceRequest.quoteId
+              ? "Open the quote"
+              : sourceRequest.jobId
+                ? "Open the job"
+                : "Open the request"}
+          </Link>
+        </p>
+      </div>
+    );
   }
 
   return (

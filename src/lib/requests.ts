@@ -14,7 +14,13 @@ import {
   type Customer,
 } from "@/lib/customers";
 import { createEntityId } from "@/lib/ids";
-import { todayIsoDate } from "@/lib/schedule";
+import {
+  cancelThisVisit,
+  getJob,
+  todayIsoDate,
+  upsertJob,
+} from "@/lib/schedule";
+import { shopDateFromIso, shopToday } from "@/lib/request-intake";
 import {
   getWorkspaceState,
   subscribeWorkspace,
@@ -25,7 +31,7 @@ function requestToday(): string {
   try {
     return todayIsoDate();
   } catch {
-    return new Date().toISOString().slice(0, 10);
+    return shopToday();
   }
 }
 
@@ -184,6 +190,41 @@ export function canActOnRequest(request: ServiceRequest): boolean {
   return request.lifecycle !== "converted" && request.lifecycle !== "archived";
 }
 
+/** A request converts once. Later visits to the create screens must not convert it again. */
+export function requestAlreadyConverted(request: ServiceRequest): boolean {
+  return (
+    request.lifecycle === "converted" ||
+    request.lifecycle === "archived" ||
+    Boolean(request.quoteId) ||
+    Boolean(request.jobId)
+  );
+}
+
+export function requestPrivateNote(request: ServiceRequest): string {
+  return [request.details.trim(), request.availability.trim() ? `Availability: ${request.availability.trim()}` : ""]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function visitIsDone(jobId: string | null | undefined): boolean {
+  if (!jobId) return false;
+  return getJob(jobId)?.status === "done";
+}
+
+function cancelScheduledVisit(assessment: Assessment): Assessment {
+  const jobId = assessment.visitJobId;
+  if (!jobId || visitIsDone(jobId)) return assessment;
+  const job = getJob(jobId);
+  if (job && job.status !== "cancelled") cancelThisVisit(jobId);
+  return {
+    ...assessment,
+    visitJobId: null,
+    visitDate: null,
+    visitStartTime: null,
+    visitDurationMinutes: null,
+  };
+}
+
 /** List status. Calendar-relative values come from the linked assessment visit. */
 export function requestDisplayStatus(
   request: ServiceRequest,
@@ -250,7 +291,7 @@ export function requestDateBounds(
 }
 
 export function createdOn(request: ServiceRequest): string {
-  return request.createdAt.slice(0, 10);
+  return shopDateFromIso(request.createdAt);
 }
 
 export function filterRequests(
@@ -347,6 +388,7 @@ export {
   planContactFormSubmit,
   type ContactFormInput,
   type ContactFormPlan,
+  shopDateFromIso,
 } from "@/lib/request-intake";
 
 function appendHistory(
@@ -390,15 +432,43 @@ export function scheduleRequestAssessment(input: {
   const withNotes = { ...draft, notes: input.instructions, siteId: request.siteId };
   let assessment: Assessment;
   if (input.later) {
+    const cleared = cancelScheduledVisit(withNotes);
     assessment = {
-      ...withNotes,
+      ...cleared,
       method: "onsite",
-      status: "draft",
-      visitDate: null,
-      visitStartTime: null,
-      visitDurationMinutes: null,
+      status: visitIsDone(withNotes.visitJobId) ? withNotes.status : "draft",
+      visitDate: visitIsDone(withNotes.visitJobId) ? withNotes.visitDate : null,
+      visitStartTime: visitIsDone(withNotes.visitJobId) ? withNotes.visitStartTime : null,
+      visitDurationMinutes: visitIsDone(withNotes.visitJobId)
+        ? withNotes.visitDurationMinutes
+        : null,
+      visitJobId: visitIsDone(withNotes.visitJobId) ? withNotes.visitJobId : null,
     };
     upsertAssessment(assessment);
+  } else if (withNotes.visitJobId && getJob(withNotes.visitJobId)) {
+    const job = getJob(withNotes.visitJobId)!;
+    if (job.status === "done") {
+      assessment = withNotes;
+    } else {
+      upsertJob({
+        ...job,
+        date: input.date,
+        startTime: input.startTime,
+        durationMinutes: Math.max(15, input.durationMinutes),
+        crewId: input.crewId ?? job.crewId,
+        notes: input.instructions,
+        status: job.status === "cancelled" ? "scheduled" : job.status,
+      });
+      assessment = {
+        ...withNotes,
+        method: "onsite",
+        status: "visit_scheduled",
+        visitDate: input.date,
+        visitStartTime: input.startTime,
+        visitDurationMinutes: input.durationMinutes,
+      };
+      upsertAssessment(assessment);
+    }
   } else {
     assessment = bookOnsiteVisit({
       assessment: withNotes,
@@ -434,6 +504,7 @@ export function convertRequestToQuote(
   request: ServiceRequest,
   quoteId: string,
 ): ServiceRequest {
+  if (requestAlreadyConverted(request)) return request;
   completeLinkedAssessment(request);
   const today = requestToday();
   const next = appendHistory(
@@ -455,6 +526,7 @@ export function convertRequestToJob(
   request: ServiceRequest,
   jobId: string,
 ): ServiceRequest {
+  if (requestAlreadyConverted(request)) return request;
   completeLinkedAssessment(request);
   const customer = getCustomersSnapshot().customers.find(
     (item) => item.id === request.customerId,
@@ -483,6 +555,10 @@ export function convertRequestToJob(
 }
 
 export function archiveRequest(request: ServiceRequest): ServiceRequest {
+  if (request.assessmentId) {
+    const assessment = getAssessment(request.assessmentId);
+    if (assessment) upsertAssessment(cancelScheduledVisit(assessment));
+  }
   completeLinkedAssessment(request);
   const today = requestToday();
   const next = appendHistory(

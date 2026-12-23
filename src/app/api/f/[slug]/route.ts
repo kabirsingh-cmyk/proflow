@@ -5,6 +5,7 @@ import {
   submitContactFormRequest,
 } from "@/lib/contact-form-server";
 import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody } from "@/lib/json-body";
+import { CONTACT_FORM_RATE_LIMIT, consumeRateLimit } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 function json(status: number, body: Record<string, unknown>) {
@@ -37,9 +38,23 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ slug: string }> },
 ) {
+  const slug = await slugParam(context.params);
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  const ip = forwarded || request.headers.get("x-real-ip") || "unknown";
+  const limited = consumeRateLimit({
+    key: `contact-form:${slug.trim().toLowerCase()}:${ip}`,
+    limit: CONTACT_FORM_RATE_LIMIT.limit,
+    windowMs: CONTACT_FORM_RATE_LIMIT.windowMs,
+  });
+  if (!limited.ok) {
+    return NextResponse.json(
+      { ok: false, error: "Too many requests. Try again shortly." },
+      { status: 429, headers: { "Retry-After": String(limited.retryAfterSec) } },
+    );
+  }
   const sb = createAdminClient();
   if (!sb) return json(503, { ok: false, error: "Form is unavailable." });
-  const org = await findContactFormOrg(sb, await slugParam(context.params));
+  const org = await findContactFormOrg(sb, slug);
   if (!org || !org.settings.contactFormEnabled) {
     return json(404, { ok: false, error: "Form not available." });
   }
