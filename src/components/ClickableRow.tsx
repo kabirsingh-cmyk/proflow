@@ -55,6 +55,8 @@ export function ClickableRow({
     onClick?.(event);
     if (!enabled || event.defaultPrevented) return;
     if (isInteractiveRowTarget(event.target, event.currentTarget)) return;
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed) return;
     activate();
   }
 
