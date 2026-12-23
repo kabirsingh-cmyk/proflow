@@ -20,6 +20,7 @@ export type ScreenLoadPlan = {
       | "quotes"
       | "invoices"
       | "assessments"
+      | "requests"
       | "members"
       | "crews"
       | "payments"
@@ -285,10 +286,13 @@ export function screenLoadPlan(
   }
 
   if (pathname === "/schedule/new") {
+    const scope = withTeam(withCustomers(emptyDomainScope()));
+    scope.requests = { kind: "all" };
+    scope.assessments = { kind: "all" };
     return {
       key,
-      scope: withTeam(withCustomers(emptyDomainScope())),
-      replace: { customers: true },
+      scope,
+      replace: { customers: true, requests: true, assessments: true },
       invoicesComplete: false,
     };
   }
@@ -322,14 +326,24 @@ export function screenLoadPlan(
     };
   }
 
-  if (pathname === "/requests") {
+  if (pathname === "/requests" || pathname.startsWith("/requests/")) {
     const scope = withCustomers(emptyDomainScope());
     scope.assessments = { kind: "all" };
-    scope.notes = true;
+    scope.requests = { kind: "all" };
+    scope.members = true;
+    scope.crews = true;
+    scope.jobs = { kind: "all" };
     return {
       key,
       scope,
-      replace: { customers: true, assessments: true },
+      replace: {
+        customers: true,
+        assessments: true,
+        requests: true,
+        members: true,
+        crews: true,
+        jobs: true,
+      },
       invoicesComplete: false,
     };
   }
@@ -371,10 +385,19 @@ export function screenLoadPlan(
   }
 
   if (pathname === "/quotes/new" || pathname === "/assessments/new") {
+    const scope = withCustomers(emptyDomainScope());
+    if (pathname === "/quotes/new") {
+      scope.requests = { kind: "all" };
+      scope.assessments = { kind: "all" };
+    }
     return {
       key,
-      scope: withCustomers(emptyDomainScope()),
-      replace: { customers: true },
+      scope,
+      replace: {
+        customers: true,
+        requests: pathname === "/quotes/new",
+        assessments: pathname === "/quotes/new",
+      },
       invoicesComplete: false,
     };
   }
@@ -548,6 +571,7 @@ export function screenLoadPlan(
       quotes: { kind: "all" },
       invoices: { kind: "all" },
       assessments: { kind: "all" },
+      requests: { kind: "all" },
       creditMemos: true,
       payments: true,
     },
@@ -557,6 +581,7 @@ export function screenLoadPlan(
       quotes: true,
       invoices: true,
       assessments: true,
+      requests: true,
       members: true,
       crews: true,
     },

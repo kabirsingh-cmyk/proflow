@@ -41,6 +41,7 @@ export type DomainLoadScope = {
   creditMemos: boolean;
   payments: boolean;
   assessments: IdScope;
+  requests: IdScope;
   organization: boolean;
 };
 
@@ -60,6 +61,7 @@ export const BOOT_DOMAIN_TABLES = [
   "credit_memo_staff",
   "payments",
   "assessments",
+  "requests",
   "customer_staff",
   "site_staff",
   "quote_staff",
@@ -81,6 +83,7 @@ export function emptyDomainScope(): DomainLoadScope {
     creditMemos: false,
     payments: false,
     assessments: { kind: "none" },
+    requests: { kind: "none" },
     organization: true,
   };
 }
@@ -99,6 +102,7 @@ export function fullDomainScope(): DomainLoadScope {
     creditMemos: true,
     payments: true,
     assessments: { kind: "all" },
+    requests: { kind: "all" },
     organization: true,
   };
 }
@@ -116,6 +120,7 @@ export function scopeLoadsNoDomainRows(scope: DomainLoadScope): boolean {
     scope.invoices.kind === "none" &&
     !scope.creditMemos &&
     !scope.payments &&
-    scope.assessments.kind === "none"
+    scope.assessments.kind === "none" &&
+    scope.requests.kind === "none"
   );
 }

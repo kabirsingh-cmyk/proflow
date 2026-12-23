@@ -3,8 +3,16 @@
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
+import { RequestReference } from "@/components/requests/RequestReference";
 import { SitePickerList } from "@/components/customers/SitePickerList";
 import { PriceBookPicker } from "@/components/price-book/PriceBookPicker";
+import {
+  convertRequestToJob,
+  getRequest,
+  getRequestsSnapshot,
+  getServerRequestsSnapshot,
+  subscribeRequests,
+} from "@/lib/requests";
 import {
   displayName,
   getCustomersSnapshot,
@@ -76,14 +84,20 @@ const SERVICE_PRESETS = [
 
 type Props = {
   defaultDate?: string;
+  requestId?: string;
 };
 
-export function JobWizard({ defaultDate }: Props) {
+export function JobWizard({ defaultDate, requestId }: Props) {
   const router = useRouter();
   const customersState = useSyncExternalStore(
     subscribeCustomers,
     getCustomersSnapshot,
     getServerCustomersSnapshot,
+  );
+  useSyncExternalStore(
+    subscribeRequests,
+    getRequestsSnapshot,
+    getServerRequestsSnapshot,
   );
   const teamState = useSyncExternalStore(
     subscribeTeam,
@@ -101,12 +115,25 @@ export function JobWizard({ defaultDate }: Props) {
     () => false,
   );
 
-  const [step, setStep] = useState(0);
+  const sourceRequest = requestId ? getRequest(requestId) : undefined;
+  const [step, setStep] = useState(sourceRequest ? 1 : 0);
   const [customerQuery, setCustomerQuery] = useState("");
-  const [customerId, setCustomerId] = useState<string | null>(null);
-  const [siteId, setSiteId] = useState<string | null>(null);
+  const [customerId, setCustomerId] = useState<string | null>(
+    sourceRequest?.customerId || null,
+  );
+  const [siteId, setSiteId] = useState<string | null>(sourceRequest?.siteId || null);
   const [service, setService] = useState("HVAC");
-  const [title, setTitle] = useState("RTU filter + belt PM");
+  const [title, setTitle] = useState(sourceRequest?.title || "RTU filter + belt PM");
+  const [appliedRequestId, setAppliedRequestId] = useState(
+    sourceRequest ? requestId : null,
+  );
+  if (requestId && sourceRequest && appliedRequestId !== requestId) {
+    setAppliedRequestId(requestId);
+    setCustomerId(sourceRequest.customerId);
+    setSiteId(sourceRequest.siteId || null);
+    if (sourceRequest.title) setTitle(sourceRequest.title);
+    setStep(1);
+  }
   const [durationMinutes, setDurationMinutes] = useState(90);
   const [priceCents, setPriceCents] = useState<number | null>(32000);
   const [billingType, setBillingType] =
@@ -313,6 +340,8 @@ export function JobWizard({ defaultDate }: Props) {
     if (recurring) {
       generateUpcomingVisits(job.id, { rebuildScheduled: false });
     }
+    const request = requestId ? getRequest(requestId) : undefined;
+    if (request) convertRequestToJob(request, job.id);
     setSaving(false);
     router.push(`/schedule/${job.id}`);
   }
@@ -851,6 +880,8 @@ export function JobWizard({ defaultDate }: Props) {
           )}
         </div>
       </section>
+
+      {requestId ? <RequestReference requestId={requestId} /> : null}
 
       <PriceBookPicker
         open={bookOpen}

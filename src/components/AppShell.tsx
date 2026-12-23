@@ -87,7 +87,8 @@ function pageHasCreateButton(pathname: string): boolean {
     pathname === "/customers" ||
     pathname === "/invoices" ||
     pathname === "/sales" ||
-    pathname === "/items"
+    pathname === "/items" ||
+    pathname === "/requests"
   );
 }
 
@@ -137,6 +138,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const isPortalRoute = pathname.startsWith("/portal");
   const isCustomerUploadRoute =
     pathname.startsWith("/assessments/") && pathname.includes("/customer-upload");
+  const isContactFormRoute = pathname.startsWith("/f/");
   const isGodRoute = pathname.startsWith("/god");
   const supportHint = searchParams.get("support");
   const [pastDue, setPastDue] = useState(false);
@@ -160,7 +162,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   }, [showExceptionNav, workspace.orgId]);
 
   useEffect(() => {
-    if (!workspace.orgId || isAuthRoute || isPortalRoute || isCustomerUploadRoute || isGodRoute) {
+    if (!workspace.orgId || isAuthRoute || isPortalRoute || isCustomerUploadRoute || isContactFormRoute || isGodRoute) {
       const clear = window.setTimeout(() => {
         setPastDue(false);
         setReadOnly(false);
@@ -190,7 +192,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [workspace.orgId, isAuthRoute, isPortalRoute, isCustomerUploadRoute, isGodRoute, pathname]);
+  }, [workspace.orgId, isAuthRoute, isPortalRoute, isCustomerUploadRoute, isContactFormRoute, isGodRoute, pathname]);
 
   useEffect(() => {
     // Seed parts-loop demo job/quote only after the workspace is ready.
@@ -216,14 +218,14 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   }, [navOpen, settingsOpen]);
 
   useEffect(() => {
-    if (workspace.ready && workspace.portalOnly && !isPortalRoute && !isCustomerUploadRoute && !isAuthRoute && !isGodRoute && !isOnboardingRoute) {
+    if (workspace.ready && workspace.portalOnly && !isPortalRoute && !isCustomerUploadRoute && !isContactFormRoute && !isAuthRoute && !isGodRoute && !isOnboardingRoute) {
       router.replace("/portal");
     }
-  }, [workspace.ready, workspace.portalOnly, isPortalRoute, isCustomerUploadRoute, isAuthRoute, isGodRoute, isOnboardingRoute, router]);
+  }, [workspace.ready, workspace.portalOnly, isPortalRoute, isCustomerUploadRoute, isContactFormRoute, isAuthRoute, isGodRoute, isOnboardingRoute, router]);
 
   // Jobber-style first-run gate for new empty owner orgs.
   useEffect(() => {
-    if (!workspace.ready || isAuthRoute || isPortalRoute || isCustomerUploadRoute || isGodRoute) return;
+    if (!workspace.ready || isAuthRoute || isPortalRoute || isCustomerUploadRoute || isContactFormRoute || isGodRoute) return;
     if (needsOnboarding(workspace)) {
       if (!isOnboardingRoute) router.replace("/onboarding");
       return;
@@ -241,6 +243,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     isAuthRoute,
     isPortalRoute,
     isCustomerUploadRoute,
+    isContactFormRoute,
     isGodRoute,
     isOnboardingRoute,
     router,
@@ -255,7 +258,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     });
   }, [supportHint, workspace.supportActive, workspace.orgId, router]);
 
-  if (isAuthRoute || isGodRoute) {
+  if (isAuthRoute || isGodRoute || isContactFormRoute) {
     return <>{children}</>;
   }
 
@@ -799,10 +802,10 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           orgSlug={workspace.orgSlug}
         />
       ) : null}
-      {pastDue && !isAuthRoute && !isPortalRoute && !isCustomerUploadRoute && !isGodRoute ? (
+      {pastDue && !isAuthRoute && !isPortalRoute && !isCustomerUploadRoute && !isContactFormRoute && !isGodRoute ? (
         <PastDueBanner />
       ) : null}
-      {readOnly && !pastDue && !isAuthRoute && !isPortalRoute && !isCustomerUploadRoute && !isGodRoute ? (
+      {readOnly && !pastDue && !isAuthRoute && !isPortalRoute && !isCustomerUploadRoute && !isContactFormRoute && !isGodRoute ? (
         <div className="status-banner" role="status">
           <strong>Workspace is read-only. </strong>
           <span>The trial ended or the subscription was canceled. Choose a plan to make changes.</span>{" "}
