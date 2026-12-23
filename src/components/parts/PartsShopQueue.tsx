@@ -190,7 +190,7 @@ export function PartsShopQueue({ embedded = false }: { embedded?: boolean }) {
             <strong>{counts.ready}</strong> ready
           </p>
           <Link
-            href="/schedule/job-parts-demo-capacitor"
+            href="/jobs/job-parts-demo-capacitor"
             className="btn btn-ghost"
           >
             Demo WO
@@ -229,7 +229,7 @@ export function PartsShopQueue({ embedded = false }: { embedded?: boolean }) {
           {!filtered.length ? (
             <p className="field-hint">
               No requests in this tab.{" "}
-              <Link href="/schedule/job-parts-demo-capacitor" className="text-link">
+              <Link href="/jobs/job-parts-demo-capacitor" className="text-link">
                 Open Edwards capacitor demo WO
               </Link>
             </p>
@@ -288,7 +288,7 @@ export function PartsShopQueue({ embedded = false }: { embedded?: boolean }) {
                 <div className="panel-actions">
                   {job ? (
                     <Link
-                      href={`/schedule/${job.id}`}
+                      href={`/jobs/${job.id}`}
                       className="btn btn-ghost btn-tiny"
                     >
                       Open WO
@@ -319,7 +319,7 @@ export function PartsShopQueue({ embedded = false }: { embedded?: boolean }) {
                     {gate && !gate.ok ? ` — still locked: ${gate.reason}` : "."}
                   </p>
                   <Link
-                    href={`/schedule/${job.id}`}
+                    href={`/jobs/${job.id}`}
                     className="btn btn-primary btn-tiny"
                   >
                     {gate?.ok
@@ -459,7 +459,7 @@ export function PartsShopQueue({ embedded = false }: { embedded?: boolean }) {
             Inventory
           </Link>
           <Link
-            href="/schedule/job-parts-demo-capacitor"
+            href="/jobs/job-parts-demo-capacitor"
             className="btn btn-ghost"
           >
             Demo WO

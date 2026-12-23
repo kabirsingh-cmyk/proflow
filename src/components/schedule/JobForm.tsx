@@ -200,7 +200,7 @@ export function JobForm({ initial, mode, defaultDate }: Props) {
     }
     const next = saved.jobs.find((item) => item.id === job.id);
     setSaving(false);
-    router.push(next ? `/schedule/${next.id}` : "/jobs?view=day");
+    router.push(next ? `/jobs/${next.id}` : "/jobs?view=day");
   }
 
   return (
@@ -213,7 +213,7 @@ export function JobForm({ initial, mode, defaultDate }: Props) {
         </div>
         <div className="hero-actions">
           <Link
-            href={mode === "edit" ? `/schedule/${job.id}` : "/jobs?view=day"}
+            href={mode === "edit" ? `/jobs/${job.id}` : "/jobs?view=day"}
             className="btn btn-ghost"
           >
             Cancel
@@ -579,7 +579,7 @@ export function JobForm({ initial, mode, defaultDate }: Props) {
                 : "Save changes"}
           </button>
           <Link
-            href={mode === "edit" ? `/schedule/${job.id}` : "/jobs?view=day"}
+            href={mode === "edit" ? `/jobs/${job.id}` : "/jobs?view=day"}
             className="btn btn-ghost"
           >
             Cancel

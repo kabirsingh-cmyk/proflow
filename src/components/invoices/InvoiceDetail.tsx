@@ -674,7 +674,7 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                   <dt>Job</dt>
                   <dd>
                     <Link
-                      href={`/schedule/${linkedJob.id}`}
+                      href={`/jobs/${linkedJob.id}`}
                       className="text-link"
                     >
                       {linkedJob.title}
@@ -696,10 +696,10 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                   <dt>Visit</dt>
                   <dd>
                     <Link
-                      href={`/schedule/${linkedJob.id}`}
+                      href={`/jobs/${linkedJob.id}`}
                       className="btn btn-ghost btn-tiny"
                     >
-                      Open visit
+                      Open job
                     </Link>
                   </dd>
                 </div>

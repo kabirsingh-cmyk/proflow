@@ -607,7 +607,7 @@ async function toolJobsSearch(
     const customerName = names.get(job.customer_id as string) ?? "Customer";
     return {
       id: job.id as string,
-      href: `/schedule/${job.id}`,
+      href: `/jobs/${job.id}`,
       title,
       service: job.service,
       status: job.status,
@@ -1368,7 +1368,7 @@ async function toolProposalsPending(
     } else if (p.entity_type === "quote" && p.entity_id) {
       href = `/quotes/${p.entity_id}`;
     } else if (p.entity_type === "job" && p.entity_id) {
-      href = `/schedule/${p.entity_id}`;
+      href = `/jobs/${p.entity_id}`;
     }
     return {
       id: p.id as string,

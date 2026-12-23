@@ -13,6 +13,12 @@ import {
   type JobsView,
 } from "@/lib/jobs-page";
 import {
+  getServerScheduleView,
+  readScheduleView,
+  subscribeScheduleView,
+  writeScheduleView,
+} from "@/lib/schedule-view-prefs";
+import {
   getServerWorkspaceState,
   getWorkspaceState,
   subscribeWorkspace,
@@ -36,22 +42,35 @@ export function JobsBoardPage() {
   );
   const role = workspace.membershipRole;
   const allowed = jobsViewsForRole(role);
-  const view = parseJobsView(
-    searchParams.get("view"),
+  const rememberedView = useSyncExternalStore(
+    subscribeScheduleView,
+    readScheduleView,
+    getServerScheduleView,
+  );
+  const requestedView = searchParams.get("view");
+  const parsedView = parseJobsView(
+    requestedView,
     allowed,
     searchParams.toString(),
   );
+  const view =
+    !requestedView &&
+    parsedView === "day" &&
+    allowed.includes(rememberedView)
+      ? rememberedView
+      : parsedView;
 
   useEffect(() => {
     if (!canSeeJobsNav(role) || allowed.length === 0) return;
+    if (view !== "list") writeScheduleView(view);
     if (searchParams.get("view") === view) return;
-    if (view === "day" && !searchParams.get("view")) return;
     const params = new URLSearchParams(searchParams.toString());
     params.set("view", view);
     router.replace(`/jobs?${params.toString()}`, { scroll: false });
   }, [allowed.length, role, router, searchParams, view]);
 
   function selectView(next: JobsView) {
+    if (next !== "list") writeScheduleView(next);
     const params = new URLSearchParams(searchParams.toString());
     params.set("view", next);
     router.replace(`/jobs?${params.toString()}`, { scroll: false });

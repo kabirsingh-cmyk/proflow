@@ -530,7 +530,7 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
             <h2>Services</h2>
             <p>Service history lands with the catalog + jobs MVP.</p>
           </div>
-          <Link href="/schedule/new" className="btn btn-ghost">
+          <Link href="/jobs/new" className="btn btn-ghost">
             + Add service
           </Link>
         </div>
@@ -569,7 +569,7 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
           <ul className="customer-upcoming-jobs">
             {upcomingJobs.map((job) => (
               <li key={job.id}>
-                <Link href={`/schedule/${job.id}`} className="customer-upcoming-link">
+                <Link href={`/jobs/${job.id}`} className="customer-upcoming-link">
                   <span>
                     <strong>
                       {job.kind === "assessment" ? "Assessment" : job.title}

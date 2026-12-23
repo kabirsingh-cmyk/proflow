@@ -109,10 +109,25 @@ export function jobsHrefForRole(
   return "/jobs?view=list";
 }
 
+export function jobHref(jobId: string): string {
+  return `/jobs/${encodeURIComponent(jobId)}`;
+}
+
+export function jobEditHref(jobId: string): string {
+  return `${jobHref(jobId)}/edit`;
+}
+
 export function scheduleHrefForRole(
   role: MembershipRole | null | undefined,
+  view: string | null | undefined = "day",
 ): string {
-  if (can(role, "nav.schedule")) return "/jobs?view=day";
+  if (can(role, "nav.schedule")) {
+    const next =
+      view === "week" || view === "month" || view === "dispatch" || view === "day"
+        ? view
+        : "day";
+    return `/jobs?view=${next}`;
+  }
   return jobsHrefForRole(role);
 }
 

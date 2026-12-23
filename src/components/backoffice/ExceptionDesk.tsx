@@ -256,7 +256,7 @@ function entityHref(p: BackofficeProposal): string | null {
     return `/invoices/${p.entityId}`;
   }
   if (p.entityType === "job" && p.entityId) {
-    return `/schedule/${p.entityId}`;
+    return `/jobs/${p.entityId}`;
   }
   if (p.entityType === "quote" && p.entityId) {
     return `/quotes/${p.entityId}`;
@@ -288,7 +288,7 @@ function entityHref(p: BackofficeProposal): string | null {
   }
   if (p.type === "expense.job_cost_gap_flag") {
     const jobId = p.payload.jobId;
-    if (typeof jobId === "string" && jobId) return `/schedule/${jobId}`;
+    if (typeof jobId === "string" && jobId) return `/jobs/${jobId}`;
   }
   if (p.type === "price.margin_drift") {
     const bookId = p.payload.priceBookItemId;
@@ -299,7 +299,7 @@ function entityHref(p: BackofficeProposal): string | null {
   }
   if (p.entityType === "parts_request") {
     const jobId = p.payload.jobId;
-    if (typeof jobId === "string" && jobId) return `/schedule/${jobId}`;
+    if (typeof jobId === "string" && jobId) return `/jobs/${jobId}`;
     return "/items?tab=parts";
   }
   const invoiceId = p.payload.invoiceId;
@@ -307,7 +307,7 @@ function entityHref(p: BackofficeProposal): string | null {
     return `/invoices/${invoiceId}`;
   }
   const jobId = p.payload.jobId;
-  if (typeof jobId === "string" && jobId) return `/schedule/${jobId}`;
+  if (typeof jobId === "string" && jobId) return `/jobs/${jobId}`;
   const itemId = p.payload.itemId;
   if (typeof itemId === "string" && itemId && p.type === "parts.po_hint_propose") {
     return `/inventory/${itemId}`;

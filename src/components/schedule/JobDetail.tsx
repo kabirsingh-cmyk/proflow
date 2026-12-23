@@ -876,7 +876,7 @@ export function JobDetail({ jobId }: Props) {
       return;
     }
     flash("Duplicated as a new scheduled job.");
-    router.push(`/schedule/${copy.id}`);
+    router.push(`/jobs/${copy.id}`);
   }
 
   function persistVisitNotes(value: string) {
@@ -1176,7 +1176,7 @@ export function JobDetail({ jobId }: Props) {
                     : "Send service report"}
               </button>
             ) : null}
-            <Link href={`/schedule/${job.id}/edit`} className="btn btn-ghost">
+            <Link href={`/jobs/${job.id}/edit`} className="btn btn-ghost">
               Edit
             </Link>
             <button
@@ -1221,7 +1221,7 @@ export function JobDetail({ jobId }: Props) {
                 Directions
               </a>
             ) : null}
-            <Link href={`/schedule/${job.id}/edit`}>Change time / edit</Link>
+            <Link href={`/jobs/${job.id}/edit`}>Change time / edit</Link>
             <Link href={scheduleHref}>Open day schedule</Link>
             {customer ? (
               <Link href={`/customers/${customer.id}`}>Open customer</Link>

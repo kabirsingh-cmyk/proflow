@@ -102,7 +102,7 @@ export function NewRequestPage() {
       return;
     }
     if (then === "job") {
-      router.push(`/schedule/new?requestId=${encodeURIComponent(request.id)}`);
+      router.push(`/jobs/new?requestId=${encodeURIComponent(request.id)}`);
       return;
     }
     router.push(`/requests/${request.id}`);

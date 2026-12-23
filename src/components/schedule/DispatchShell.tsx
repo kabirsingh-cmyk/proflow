@@ -211,7 +211,7 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
           ? `Finish required checklist items on the visit first — ${blockers[0]}`
           : "Finish required checklist items on the visit before Complete.",
       );
-      router.push(`/schedule/${job.id}`);
+      router.push(`/jobs/${job.id}`);
       return;
     }
     completeVisit(job.id);

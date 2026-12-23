@@ -30,7 +30,7 @@ function proposalHref(candidate: AiCandidate): string {
     return `/quotes/${candidate.entityId}`;
   }
   if (candidate.entityType === "job" && candidate.entityId) {
-    return `/schedule/${candidate.entityId}`;
+    return `/jobs/${candidate.entityId}`;
   }
   if (candidate.entityType === "price_book_item" && candidate.entityId) {
     return `/price-book/${candidate.entityId}`;
@@ -40,7 +40,7 @@ function proposalHref(candidate: AiCandidate): string {
   }
   if (candidate.type === "expense.job_cost_gap_flag") {
     const jobId = candidate.payload.jobId;
-    if (typeof jobId === "string" && jobId) return `/schedule/${jobId}`;
+    if (typeof jobId === "string" && jobId) return `/jobs/${jobId}`;
   }
   if (candidate.type === "price.margin_drift") {
     const bookId = candidate.payload.priceBookItemId;

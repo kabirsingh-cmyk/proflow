@@ -35,7 +35,7 @@ function formatWhen(iso: string): string {
 function entityHref(event: FlowEvent): string | null {
   switch (event.entityType) {
     case "job":
-      return `/schedule/${encodeURIComponent(event.entityId)}`;
+      return `/jobs/${encodeURIComponent(event.entityId)}`;
     case "quote":
       return `/quotes/${encodeURIComponent(event.entityId)}`;
     case "invoice":

@@ -2526,8 +2526,23 @@ export async function loadScreenData(
       );
     }
 
-    if (plan.scope.jobs.kind === "id" && domain.jobs[0]) {
-      const job = domain.jobs[0];
+    const scheduleParams = new URLSearchParams(
+      search.startsWith("?") ? search.slice(1) : search,
+    );
+    const scheduleJobId =
+      pathname === "/jobs" || pathname === "/schedule"
+        ? scheduleParams.get("job")
+        : null;
+    const quoteJob =
+      plan.scope.jobs.kind === "id"
+        ? domain.jobs[0]
+        : scheduleJobId
+          ? domain.jobs.find((job) => job.id === scheduleJobId) ||
+            state.jobs.find((job) => job.id === scheduleJobId) ||
+            null
+          : null;
+    if (quoteJob) {
+      const job = quoteJob;
       const quoteIds = job.partsQuoteId ? [job.partsQuoteId] : [];
       const quoteRes = await client()
         .from("quotes")
@@ -2743,7 +2758,7 @@ export function setDashboardInsightsLoadedAtForTests(loadedAt: number) {
 
 /** Test helper: load one job the way a detail page does. */
 export async function loadJobDetailForTests(jobId: string): Promise<void> {
-  await loadScreenData(`/schedule/${jobId}`);
+  await loadScreenData(`/jobs/${jobId}`);
 }
 
 let officeAgreementRowsOrg: string | null = null;

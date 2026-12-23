@@ -149,7 +149,7 @@ export function QuoteWizard() {
     const href = sourceRequest.quoteId
       ? `/quotes/${sourceRequest.quoteId}`
       : sourceRequest.jobId
-        ? `/schedule/${sourceRequest.jobId}`
+        ? `/jobs/${sourceRequest.jobId}`
         : `/requests/${sourceRequest.id}`;
     return (
       <div className="profile-page settings-page">

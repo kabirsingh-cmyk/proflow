@@ -317,7 +317,7 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
           ? `Finish required checklist items on the visit first — ${blockers[0]}`
           : "Finish required checklist items on the visit before Complete.",
       );
-      router.push(`/schedule/${job.id}`);
+      router.push(`/jobs/${job.id}`);
       return;
     }
     completeVisit(job.id);
@@ -493,7 +493,7 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
         : formatMonthHeading(focusDate);
 
   return (
-    <div className={`profile-page settings-page schedule-page${hydrated ? " is-ready" : ""}${selectedJob && (view === "day" || view === "week" || view === "month") ? " has-job-nav" : ""}`}>
+    <div className={`profile-page settings-page schedule-page${hydrated ? " is-ready" : ""}${view === "day" || view === "week" || view === "month" ? " has-job-nav" : ""}`}>
       <section className="hero-band schedule-page-header">
         <div className="schedule-page-heading">
           <h1 className="page-title">Schedule</h1>
@@ -752,12 +752,9 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
         </>
       ) : null}
 
-      {selectedJob && (view === "day" || view === "week" || view === "month") ? (
+      {view === "day" || view === "week" || view === "month" ? (
         <JobRightNav
           job={selectedJob}
-          customerName={customerNameFor(selectedJob)}
-          siteText={siteTextFor(selectedJob)}
-          assignedLabel={crewLabelFor(selectedJob)}
           canEdit={canCreateJobs}
           onClose={closeJobNav}
           onStatusChange={changeJobStatus}

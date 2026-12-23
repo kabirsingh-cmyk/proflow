@@ -142,7 +142,7 @@ export function RequestDetailPage({ requestId }: { requestId: string }) {
                 Convert to quote
               </Link>
               <Link
-                href={`/schedule/new?requestId=${encodeURIComponent(request.id)}`}
+                href={`/jobs/new?requestId=${encodeURIComponent(request.id)}`}
                 className="btn btn-ghost"
               >
                 Convert to job
@@ -198,7 +198,7 @@ export function RequestDetailPage({ requestId }: { requestId: string }) {
                 <>
                   <dt>Converted to</dt>
                   <dd>
-                    <Link href={`/schedule/${request.jobId}`} className="text-link">
+                    <Link href={`/jobs/${request.jobId}`} className="text-link">
                       Job {job?.title || request.jobId}
                     </Link>
                   </dd>
@@ -362,7 +362,7 @@ export function RequestDetailPage({ requestId }: { requestId: string }) {
                 className="btn btn-ghost"
                 onClick={() => {
                   markRequestAssessmentComplete(request);
-                  router.push(`/schedule/new?requestId=${encodeURIComponent(request.id)}`);
+                  router.push(`/jobs/new?requestId=${encodeURIComponent(request.id)}`);
                 }}
               >
                 Convert to job

@@ -39,6 +39,11 @@ import {
 } from "@/lib/jobs-page";
 import { canSeeSalesNav, salesHrefForRole } from "@/lib/sales-page";
 import { canSeeTimeNav, timeHrefForRole } from "@/lib/time-page";
+import {
+  getServerScheduleView,
+  readScheduleView,
+  subscribeScheduleView,
+} from "@/lib/schedule-view-prefs";
 import { needsOnboarding } from "@/lib/onboarding";
 import { todayIsoDate } from "@/lib/schedule";
 import {
@@ -82,7 +87,7 @@ type NavGroup = {
 /** List screens that already show a create button in the page header. */
 function pageHasCreateButton(pathname: string): boolean {
   return (
-    pathname === "/schedule/new" ||
+    pathname === "/jobs/new" ||
     pathname === "/jobs" ||
     pathname === "/customers" ||
     pathname === "/invoices" ||
@@ -115,6 +120,11 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     subscribeNavPinned,
     readNavPinned,
     getServerNavPinned,
+  );
+  const rememberedScheduleView = useSyncExternalStore(
+    subscribeScheduleView,
+    readScheduleView,
+    getServerScheduleView,
   );
   const workspace = useSyncExternalStore(
     subscribeWorkspace,
@@ -305,6 +315,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     searchParams.toString(),
   );
   const onJobsList = pathname === "/jobs" && jobsView === "list";
+  const onJobRecord = pathname.startsWith("/jobs/");
 
   const primaryItemsAll: NavItem[] = [
     {
@@ -320,8 +331,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       label: "Schedule",
       capability: "nav.schedule",
       match: (path) =>
-        path.startsWith("/schedule") ||
-        (path.startsWith("/jobs") && !(path === "/jobs" && onJobsList)),
+        path === "/schedule" ||
+        (path === "/jobs" && !onJobsList),
     },
     {
       kind: "link",
@@ -352,7 +363,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       href: "/jobs?view=list",
       label: "Jobs",
       capability: "nav.jobs",
-      match: (path) => path === "/jobs" && onJobsList,
+      match: (path) =>
+        (path === "/jobs" && onJobsList) || path.startsWith("/jobs/"),
     },
     {
       kind: "link",
@@ -417,7 +429,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         : item.kind === "link" && item.label === "Jobs"
           ? { ...item, href: jobsHrefForRole(role) }
           : item.kind === "link" && item.label === "Schedule"
-            ? { ...item, href: scheduleHrefForRole(role) }
+            ? { ...item, href: scheduleHrefForRole(role, rememberedScheduleView) }
             : item,
     );
   const moreGroups = moreGroupsAll
@@ -501,8 +513,10 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         ? "Customers"
         : pathname.startsWith("/team")
           ? "Team"
-          : pathname.startsWith("/schedule/")
-            ? "Schedule"
+          : pathname.startsWith("/jobs/")
+            ? "Jobs"
+            : pathname.startsWith("/schedule/")
+            ? "Jobs"
             : pathname.startsWith("/jobs")
               ? onJobsList
                 ? "Jobs"
@@ -859,14 +873,13 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               Menu
             </button>
             <nav className="topbar-breadcrumb" aria-label="Breadcrumb">
-              {pathname.startsWith("/schedule/") &&
-              pathname !== "/schedule/new" ? (
+              {onJobRecord && pathname !== "/jobs/new" ? (
                 <>
-                  <Link href="/jobs?view=day">Schedule</Link>
+                  <Link href="/jobs?view=list">Jobs</Link>
                   <span className="topbar-breadcrumb-sep" aria-hidden="true">
                     /
                   </span>
-                  <span aria-current="page">Visit</span>
+                  <span aria-current="page">Job</span>
                 </>
               ) : (
                 <span aria-current="page">{topbarTitle}</span>

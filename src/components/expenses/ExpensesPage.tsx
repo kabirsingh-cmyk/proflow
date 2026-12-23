@@ -212,7 +212,7 @@ function ExpenseRow({
       <td>{formatMoney(expense.totalCents, expense.currency)}</td>
       <td>
         {job ? (
-          <Link href={`/schedule/${job.id}`} className="text-link">
+          <Link href={`/jobs/${job.id}`} className="text-link">
             {job.title}
           </Link>
         ) : (

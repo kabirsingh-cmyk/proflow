@@ -207,7 +207,7 @@ export function JobCard({
         </div>
       </div>
 
-      <Link href={`/schedule/${job.id}`} className="job-card-body">
+      <Link href={`/jobs/${job.id}`} className="job-card-body">
         <h3 className="job-card-title">
           {isAssessment ? "Assessment" : job.title || "Untitled job"}
         </h3>
@@ -307,7 +307,7 @@ export function JobCard({
                 Complete
               </button>
             ) : null}
-            <Link href={`/schedule/${job.id}`} className="btn btn-ghost btn-tiny">
+            <Link href={`/jobs/${job.id}`} className="btn btn-ghost btn-tiny">
               Open
             </Link>
             {canRemoveFromRoute ? (

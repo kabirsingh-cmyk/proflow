@@ -937,13 +937,13 @@ export function InventoryPage({
                           <span className="field-hint">
                             {" "}
                             ·{" "}
-                            <Link href={`/schedule/${m.jobId}`}>job</Link>
+                            <Link href={`/jobs/${m.jobId}`}>job</Link>
                           </span>
                         ) : m.jobId ? (
                           <span className="field-hint">
                             {" "}
                             ·{" "}
-                            <Link href={`/schedule/${m.jobId}`}>open job</Link>
+                            <Link href={`/jobs/${m.jobId}`}>open job</Link>
                           </span>
                         ) : null}
                       </td>

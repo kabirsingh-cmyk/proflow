@@ -1,11 +1,28 @@
-import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { JobDetail } from "@/components/schedule/JobDetail";
+import { DEFAULT_JOBS } from "@/lib/schedule";
 
-/** Job detail lives under /schedule/[id]; keep /jobs/[id] working as a deep link. */
-export default async function JobsIdRedirectPage({
+export function generateStaticParams() {
+  return DEFAULT_JOBS.map((job) => ({ id: job.id }));
+}
+
+async function JobDetailInner({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  redirect(`/schedule/${id}`);
+  return <JobDetail jobId={id} />;
+}
+
+export default function JobDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  return (
+    <Suspense fallback={<div className="profile-page settings-page" />}>
+      <JobDetailInner params={params} />
+    </Suspense>
+  );
 }

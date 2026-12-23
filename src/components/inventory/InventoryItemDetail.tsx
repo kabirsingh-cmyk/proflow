@@ -578,7 +578,7 @@ export function InventoryItemDetail({ itemId }: Props) {
                     {m.jobId ? (
                       <>
                         {" · "}
-                        <Link href={`/schedule/${m.jobId}`}>open job</Link>
+                        <Link href={`/jobs/${m.jobId}`}>open job</Link>
                       </>
                     ) : null}
                   </p>

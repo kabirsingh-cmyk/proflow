@@ -14636,7 +14636,7 @@ summary:focus-visible,
 }
 
 .schedule-page.has-job-nav {
-  padding-right: 336px;
+  padding-right: 376px;
 }
 
 .job-right-nav {
@@ -14644,7 +14644,7 @@ summary:focus-visible,
   top: var(--topbar-h);
   right: 0;
   z-index: 8;
-  width: 320px;
+  width: 360px;
   height: calc(100vh - var(--topbar-h));
   overflow: auto;
   padding: 16px;
@@ -14666,16 +14666,72 @@ summary:focus-visible,
   letter-spacing: -0.03em;
 }
 
+.job-right-nav-kicker {
+  margin: 6px 0 8px;
+  color: var(--ink-muted);
+  font-size: var(--fs-sm);
+}
+
+.job-right-nav-empty h2 {
+  margin: 0 0 6px;
+}
+
 .job-right-nav-grid {
   display: grid;
-  gap: 10px;
+  gap: 12px;
   margin: 14px 0;
 }
 
-.job-right-nav-grid span {
+.job-right-nav-grid > div > span {
   display: block;
   color: var(--ink-muted);
   font-size: var(--fs-sm);
+}
+
+.job-right-nav-grid strong {
+  display: block;
+  font-weight: 600;
+}
+
+.job-right-nav-fields {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.job-right-nav-lines {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.job-right-nav-notes {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 16px;
+}
+
+.job-right-nav .field-hint,
+.job-right-nav .text-link {
+  display: inline-block;
+  margin-top: 4px;
+}
+
+.job-right-nav > .btn {
+  width: 100%;
+}
+
+@media (max-width: 960px) {
+  .schedule-page.has-job-nav {
+    padding-right: 0;
+  }
+
+  .job-right-nav.is-empty {
+    display: none;
+  }
+
+  .job-right-nav {
+    width: min(360px, 100vw);
+  }
 }
 
 .jobs-board-list {
