@@ -334,7 +334,7 @@ export function screenLoadPlan(
     };
   }
 
-  if (pathname === "/payments") {
+  if (pathname === "/payments" || pathname.startsWith("/payments/")) {
     return {
       key,
       scope: {
