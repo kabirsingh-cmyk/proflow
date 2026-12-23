@@ -88,7 +88,7 @@ function portalCustomerScope(
 ): DomainLoadScope {
   const scope = emptyDomainScope();
   if (!customerId) {
-    return { ...scope, customers: { kind: "all" }, sites: true };
+    return { ...scope, customers: { kind: "none" } };
   }
   const customer = { kind: "id" as const, id: customerId };
   if (pathname.startsWith("/portal/jobs/") && pathname !== "/portal/jobs") {

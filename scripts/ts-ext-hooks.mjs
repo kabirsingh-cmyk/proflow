@@ -28,7 +28,18 @@ export async function resolve(specifier, context, nextResolve) {
     try {
       return await nextResolve(`${specifier}.ts`, context);
     } catch {
-      return nextResolve(specifier, context);
+      try {
+        return await nextResolve(`${specifier}.tsx`, context);
+      } catch {
+        return nextResolve(specifier, context);
+      }
+    }
+  }
+  if (specifier.startsWith("next/") && !specifier.endsWith(".js")) {
+    try {
+      return await nextResolve(specifier, context);
+    } catch {
+      return nextResolve(`${specifier}.js`, context);
     }
   }
   return nextResolve(specifier, context);

@@ -381,7 +381,62 @@ function writeLocalPreviewSnapshot() {
   window.sessionStorage.setItem(LOCAL_PREVIEW_KEY, JSON.stringify(payload));
 }
 
+/**
+ * Rows changed in this tab after a load started must survive that load.
+ * The clock advances on local writes; loads snapshot it after pending saves land.
+ */
+let localRowClock = 0;
+const localRowTouched = new Map<string, number>();
+const localRowRemoved = new Map<string, number>();
+let applyingLoadedRows = false;
+
+const LOCAL_ROW_COLLECTIONS = [
+  "customers",
+  "members",
+  "crews",
+  "jobs",
+  "quotes",
+  "invoices",
+  "creditMemos",
+  "payments",
+  "assessments",
+] as const;
+
+function rowKey(collection: string, id: string) {
+  return `${collection}:${id}`;
+}
+
+function noteLocalRowWrites(
+  before: WorkspaceState,
+  patch: Partial<WorkspaceState>,
+) {
+  for (const collection of LOCAL_ROW_COLLECTIONS) {
+    const nextRows = patch[collection];
+    if (!Array.isArray(nextRows)) continue;
+    const prevRows = before[collection] as Array<{ id: string }>;
+    const prevById = new Map(prevRows.map((row) => [row.id, row]));
+    const nextIds = new Set<string>();
+    for (const row of nextRows as Array<{ id?: string }>) {
+      if (!row?.id) continue;
+      nextIds.add(row.id);
+      const previous = prevById.get(row.id);
+      if (!previous || JSON.stringify(previous) !== JSON.stringify(row)) {
+        localRowClock += 1;
+        localRowTouched.set(rowKey(collection, row.id), localRowClock);
+        localRowRemoved.delete(rowKey(collection, row.id));
+      }
+    }
+    for (const row of prevRows) {
+      if (!nextIds.has(row.id)) {
+        localRowClock += 1;
+        localRowRemoved.set(rowKey(collection, row.id), localRowClock);
+      }
+    }
+  }
+}
+
 function setState(patch: Partial<WorkspaceState>, detail = "all") {
+  if (!applyingLoadedRows) noteLocalRowWrites(state, patch);
   state = { ...state, ...patch, updatedAt: new Date().toISOString() };
   writeLocalPreviewSnapshot();
   emitWorkspaceChange(detail);
@@ -1807,15 +1862,58 @@ export async function ensureWorkspace(
   return state;
 }
 
-function mergeById<T extends { id: string }>(
+/** Keep a row this tab changed after the load started, including a new row. */
+function mergeLoadedRows<T extends { id: string }>(
+  collection: (typeof LOCAL_ROW_COLLECTIONS)[number],
   current: T[],
   incoming: T[],
   replace: boolean,
+  loadClock: number,
 ): T[] {
-  if (replace) return incoming;
-  const map = new Map(current.map((item) => [item.id, item]));
-  for (const item of incoming) map.set(item.id, item);
-  return [...map.values()];
+  const touchedAfter = (id: string) =>
+    (localRowTouched.get(rowKey(collection, id)) ?? 0) > loadClock;
+  const removedAfter = (id: string) =>
+    (localRowRemoved.get(rowKey(collection, id)) ?? 0) > loadClock;
+  const currentById = new Map(current.map((row) => [row.id, row]));
+  const keptIncoming = incoming
+    .filter((row) => !removedAfter(row.id))
+    .map((row) =>
+      touchedAfter(row.id) ? (currentById.get(row.id) ?? row) : row,
+    );
+
+  if (!replace) {
+    const next = new Map(currentById);
+    for (const row of keptIncoming) {
+      if (removedAfter(row.id)) {
+        next.delete(row.id);
+        continue;
+      }
+      if (touchedAfter(row.id) && currentById.has(row.id)) {
+        next.set(row.id, currentById.get(row.id)!);
+        continue;
+      }
+      next.set(row.id, row);
+    }
+    for (const row of current) {
+      if (removedAfter(row.id)) next.delete(row.id);
+    }
+    return [...next.values()];
+  }
+
+  const incomingIds = new Set(keptIncoming.map((row) => row.id));
+  const localOnly = current.filter(
+    (row) =>
+      touchedAfter(row.id) &&
+      !incomingIds.has(row.id) &&
+      !removedAfter(row.id),
+  );
+  return [...localOnly, ...keptIncoming];
+}
+
+/** Pending saves must land before a read, then local edits during the read still win. */
+async function beginStoreLoad(): Promise<number> {
+  await workspaceWritesSettled();
+  return localRowClock;
 }
 
 function relatedCustomerIds(domain: {
@@ -1858,6 +1956,7 @@ function applyLoadedDomain(
   domain: Awaited<ReturnType<typeof loadDomain>>,
   plan: ScreenLoadPlan,
   scope: DomainLoadScope = plan.scope,
+  loadClock = localRowClock,
 ) {
   const replace = plan.replace;
   const incomingCustomers = preserveUnloadedCustomerChildren(
@@ -1865,48 +1964,103 @@ function applyLoadedDomain(
     domain.customers,
     scope,
   );
-  setState({
-    customers: incomingCustomers.length || replace.customers
-      ? mergeById(state.customers, incomingCustomers, Boolean(replace.customers))
-      : state.customers,
-    members: domain.members.length || replace.members
-      ? hidePayRowsForTechnician(
-          mergeById(state.members, domain.members, Boolean(replace.members)),
-          state.membershipRole,
-        )
-      : state.members,
-    crews: domain.crews.length || replace.crews
-      ? mergeById(state.crews, domain.crews, Boolean(replace.crews))
-      : state.crews,
-    jobs: domain.jobs.length || replace.jobs
-      ? overlayVisitOfflineJobs(
-          mergeById(state.jobs, domain.jobs, Boolean(replace.jobs)),
-        )
-      : state.jobs,
-    quotes: domain.quotes.length || replace.quotes
-      ? mergeById(state.quotes, domain.quotes, Boolean(replace.quotes))
-      : state.quotes,
-    invoices: domain.invoices.length || replace.invoices
-      ? mergeById(state.invoices, domain.invoices, Boolean(replace.invoices))
-      : state.invoices,
-    creditMemos: domain.creditMemos.length || replace.creditMemos
-      ? mergeById(state.creditMemos, domain.creditMemos, Boolean(replace.creditMemos))
-      : state.creditMemos,
-    payments: domain.payments.length || replace.payments
-      ? mergeById(
-          state.payments.map((payment) => ({ ...payment, id: payment.id })),
-          domain.payments,
-          Boolean(replace.payments),
-        )
-      : state.payments,
-    assessments: domain.assessments.length || replace.assessments
-      ? mergeById(state.assessments, domain.assessments, Boolean(replace.assessments))
-      : state.assessments,
-    quickBooksConnected: domain.quickBooksConnected || state.quickBooksConnected,
-    settings: domain.settings ?? state.settings,
-    orgName: domain.orgName || state.orgName,
-    orgSlug: domain.orgSlug || state.orgSlug,
-  });
+  applyingLoadedRows = true;
+  try {
+    setState({
+      customers: incomingCustomers.length || replace.customers
+        ? mergeLoadedRows(
+            "customers",
+            state.customers,
+            incomingCustomers,
+            Boolean(replace.customers),
+            loadClock,
+          )
+        : state.customers,
+      members: domain.members.length || replace.members
+        ? hidePayRowsForTechnician(
+            mergeLoadedRows(
+              "members",
+              state.members,
+              domain.members,
+              Boolean(replace.members),
+              loadClock,
+            ),
+            state.membershipRole,
+          )
+        : state.members,
+      crews: domain.crews.length || replace.crews
+        ? mergeLoadedRows(
+            "crews",
+            state.crews,
+            domain.crews,
+            Boolean(replace.crews),
+            loadClock,
+          )
+        : state.crews,
+      jobs: domain.jobs.length || replace.jobs
+        ? overlayVisitOfflineJobs(
+            mergeLoadedRows(
+              "jobs",
+              state.jobs,
+              domain.jobs,
+              Boolean(replace.jobs),
+              loadClock,
+            ),
+          )
+        : state.jobs,
+      quotes: domain.quotes.length || replace.quotes
+        ? mergeLoadedRows(
+            "quotes",
+            state.quotes,
+            domain.quotes,
+            Boolean(replace.quotes),
+            loadClock,
+          )
+        : state.quotes,
+      invoices: domain.invoices.length || replace.invoices
+        ? mergeLoadedRows(
+            "invoices",
+            state.invoices,
+            domain.invoices,
+            Boolean(replace.invoices),
+            loadClock,
+          )
+        : state.invoices,
+      creditMemos: domain.creditMemos.length || replace.creditMemos
+        ? mergeLoadedRows(
+            "creditMemos",
+            state.creditMemos,
+            domain.creditMemos,
+            Boolean(replace.creditMemos),
+            loadClock,
+          )
+        : state.creditMemos,
+      payments: domain.payments.length || replace.payments
+        ? mergeLoadedRows(
+            "payments",
+            state.payments.map((payment) => ({ ...payment, id: payment.id })),
+            domain.payments,
+            Boolean(replace.payments),
+            loadClock,
+          )
+        : state.payments,
+      assessments: domain.assessments.length || replace.assessments
+        ? mergeLoadedRows(
+            "assessments",
+            state.assessments,
+            domain.assessments,
+            Boolean(replace.assessments),
+            loadClock,
+          )
+        : state.assessments,
+      quickBooksConnected: domain.quickBooksConnected || state.quickBooksConnected,
+      settings: domain.settings ?? state.settings,
+      orgName: domain.orgName || state.orgName,
+      orgSlug: domain.orgSlug || state.orgSlug,
+    });
+  } finally {
+    applyingLoadedRows = false;
+  }
   if (plan.invoicesComplete) invoicesComplete = true;
 }
 
@@ -1962,6 +2116,8 @@ export async function loadScreenData(
   }
 
   try {
+    const loadClock = await beginStoreLoad();
+    if (token !== screenLoadToken) return;
     if (isFieldTech(state.membershipRole) && !state.members.length) {
       const rosterScope: DomainLoadScope = {
         ...emptyDomainScope(),
@@ -1970,14 +2126,20 @@ export async function loadScreenData(
       };
       const roster = await loadDomain(state.orgId, rosterScope);
       if (token !== screenLoadToken) return;
-      applyLoadedDomain(roster, { ...plan, replace: {} }, rosterScope);
+      applyLoadedDomain(roster, { ...plan, replace: {} }, rosterScope, loadClock);
     }
     const domain = await loadDomain(state.orgId, plan.scope);
     if (token !== screenLoadToken) return;
-    applyLoadedDomain(domain, plan);
+    applyLoadedDomain(domain, plan, plan.scope, loadClock);
 
+    const portalCustomerLimit =
+      pathname.startsWith("/portal") && plan.scope.customers.kind === "id"
+        ? plan.scope.customers.id
+        : null;
     const missingCustomerIds = relatedCustomerIds(domain).filter(
-      (id) => !state.customers.some((customer) => customer.id === id),
+      (id) =>
+        !state.customers.some((customer) => customer.id === id) &&
+        (!portalCustomerLimit || id === portalCustomerLimit),
     );
     if (plan.scope.customers.kind !== "all" && missingCustomerIds.length) {
       const relatedScope: DomainLoadScope = {
@@ -1989,7 +2151,70 @@ export async function loadScreenData(
       };
       const related = await loadDomain(state.orgId, relatedScope);
       if (token !== screenLoadToken) return;
-      applyLoadedDomain(related, { ...plan, replace: {} }, relatedScope);
+      applyLoadedDomain(related, { ...plan, replace: {} }, relatedScope, loadClock);
+    }
+
+    const portalCustomerIdForDetail =
+      plan.scope.customers.kind === "id" ? plan.scope.customers.id : null;
+    if (
+      portalCustomerIdForDetail &&
+      pathname.startsWith("/portal/invoices/") &&
+      pathname !== "/portal/invoices"
+    ) {
+      const invoice =
+        domain.invoices[0] ??
+        state.invoices.find((item) => item.id === decodeURIComponent(pathname.slice("/portal/invoices/".length)));
+      if (invoice?.jobId) {
+        const jobScope: DomainLoadScope = {
+          ...emptyDomainScope(),
+          jobs: { kind: "id", id: invoice.jobId },
+        };
+        const jobDomain = await loadDomain(state.orgId, jobScope);
+        if (token !== screenLoadToken) return;
+        const linked = jobDomain.jobs.filter(
+          (job) => job.customerId === portalCustomerIdForDetail,
+        );
+        applyLoadedDomain(
+          { ...jobDomain, jobs: linked },
+          { ...plan, replace: {} },
+          jobScope,
+          loadClock,
+        );
+        if (linked.length) {
+          const quoteScope: DomainLoadScope = {
+            ...emptyDomainScope(),
+            quotes: { kind: "customer", customerId: portalCustomerIdForDetail },
+          };
+          const quotes = await loadDomain(state.orgId, quoteScope);
+          if (token !== screenLoadToken) return;
+          applyLoadedDomain(quotes, { ...plan, replace: {} }, quoteScope, loadClock);
+        }
+      }
+    }
+
+    if (
+      portalCustomerIdForDetail &&
+      pathname.startsWith("/portal/quotes/") &&
+      pathname !== "/portal/quotes" &&
+      domain.quotes[0]?.jobId
+    ) {
+      const jobScope: DomainLoadScope = {
+        ...emptyDomainScope(),
+        jobs: { kind: "id", id: domain.quotes[0].jobId },
+      };
+      const jobDomain = await loadDomain(state.orgId, jobScope);
+      if (token !== screenLoadToken) return;
+      applyLoadedDomain(
+        {
+          ...jobDomain,
+          jobs: jobDomain.jobs.filter(
+            (job) => job.customerId === portalCustomerIdForDetail,
+          ),
+        },
+        { ...plan, replace: {} },
+        jobScope,
+        loadClock,
+      );
     }
 
     if (plan.scope.jobs.kind === "id" && domain.jobs[0]) {
@@ -2008,7 +2233,7 @@ export async function loadScreenData(
           quotes: { kind: "ids", ids: quoteIds },
         };
         const extra = await loadDomain(state.orgId, extraScope);
-        applyLoadedDomain(extra, { ...plan, replace: {} }, extraScope);
+        applyLoadedDomain(extra, { ...plan, replace: {} }, extraScope, loadClock);
       }
       if (quoteRows.length) {
         const mappedScope: DomainLoadScope = {
@@ -2020,7 +2245,7 @@ export async function loadScreenData(
         };
         const mapped = await loadDomain(state.orgId, mappedScope);
         if (token !== screenLoadToken) return;
-        applyLoadedDomain(mapped, { ...plan, replace: {} }, mappedScope);
+        applyLoadedDomain(mapped, { ...plan, replace: {} }, mappedScope, loadClock);
       }
     }
 
@@ -2036,7 +2261,7 @@ export async function loadScreenData(
       };
       const invoices = await loadDomain(state.orgId, invoiceScope);
       if (token !== screenLoadToken) return;
-      applyLoadedDomain(invoices, { ...plan, replace: {} }, invoiceScope);
+      applyLoadedDomain(invoices, { ...plan, replace: {} }, invoiceScope, loadClock);
     }
 
     if (isDemoSeedOrgSlug(state.orgSlug) && state.jobs.length) {
@@ -2075,6 +2300,8 @@ let officeAgreementRowsOrg: string | null = null;
 /** Dispatch modal needs today's jobs, customers, and the roster. */
 export async function loadDispatchPickerRows(): Promise<void> {
   if (!state.orgId) return;
+  const loadClock = await beginStoreLoad();
+  if (!state.orgId) return;
   const scope: DomainLoadScope = {
     ...emptyDomainScope(),
     customers: { kind: "all" },
@@ -2093,11 +2320,15 @@ export async function loadDispatchPickerRows(): Promise<void> {
       invoicesComplete: false,
     },
     scope,
+    loadClock,
   );
 }
 
 /** Office expiry and overage drafts need agreements and pending jobs, not the whole shop. */
 export async function loadOfficeAgreementRows(): Promise<void> {
+  if (!state.orgId || state.portalOnly) return;
+  if (officeAgreementRowsOrg === state.orgId) return;
+  const loadClock = await beginStoreLoad();
   if (!state.orgId || state.portalOnly) return;
   if (officeAgreementRowsOrg === state.orgId) return;
   const orgId = state.orgId;
@@ -2144,6 +2375,7 @@ export async function loadOfficeAgreementRows(): Promise<void> {
         invoicesComplete: false,
       },
       customerScope,
+      loadClock,
     );
   }
 
@@ -2163,6 +2395,7 @@ export async function loadOfficeAgreementRows(): Promise<void> {
       invoicesComplete: false,
     },
     jobScope,
+    loadClock,
   );
 
   if (seriesIds.length) {
@@ -2180,6 +2413,7 @@ export async function loadOfficeAgreementRows(): Promise<void> {
         invoicesComplete: false,
       },
       pendingScope,
+      loadClock,
     );
   }
 
@@ -2188,6 +2422,8 @@ export async function loadOfficeAgreementRows(): Promise<void> {
 
 /** Load the customer agreement and every visit in the series before an overage check. */
 export async function loadVisitAgreementContext(jobId: string): Promise<void> {
+  if (!state.orgId) return;
+  const loadClock = await beginStoreLoad();
   if (!state.orgId) return;
   let job = state.jobs.find((item) => item.id === jobId) ?? null;
   if (!job) {
@@ -2205,6 +2441,7 @@ export async function loadVisitAgreementContext(jobId: string): Promise<void> {
         invoicesComplete: false,
       },
       jobScope,
+      loadClock,
     );
     job = state.jobs.find((item) => item.id === jobId) ?? null;
   }
@@ -2228,6 +2465,7 @@ export async function loadVisitAgreementContext(jobId: string): Promise<void> {
         invoicesComplete: false,
       },
       customerScope,
+      loadClock,
     );
   }
 
@@ -2259,6 +2497,7 @@ export async function loadVisitAgreementContext(jobId: string): Promise<void> {
       invoicesComplete: false,
     },
     seriesScope,
+    loadClock,
   );
 }
 
@@ -2285,6 +2524,10 @@ function resetWorkspaceMemory() {
   visitOfflineSyncStarted = false;
   invoicesComplete = false;
   officeAgreementRowsOrg = null;
+  localRowClock = 0;
+  localRowTouched.clear();
+  localRowRemoved.clear();
+  applyingLoadedRows = false;
   screenLoadKey = null;
   screenLoadStatus = "idle";
   screenLoadError = null;
@@ -2381,21 +2624,33 @@ export async function workspaceSetCustomerUnpaidCents(
   }
   if (!state.orgId) return;
   const orgId = state.orgId;
-  const { error } = await client()
-    .from("customers")
-    .update({
-      unpaid_cents: unpaidCents,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", customerId)
-    .eq("organization_id", orgId);
-  if (error) throw error;
+  const write = (async () => {
+    const { error } = await client()
+      .from("customers")
+      .update({
+        unpaid_cents: unpaidCents,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", customerId)
+      .eq("organization_id", orgId);
+    if (error) throw error;
+  })();
+  pendingSideWrites.add(write);
+  try {
+    await write;
+  } finally {
+    pendingSideWrites.delete(write);
+  }
 }
 
 /** Read every invoice for one customer so the unpaid balance can be recomputed. */
 export async function loadCustomerInvoicesForBalance(
   customerId: string,
 ): Promise<Invoice[]> {
+  if (!state.orgId) {
+    return state.invoices.filter((invoice) => invoice.customerId === customerId);
+  }
+  const loadClock = await beginStoreLoad();
   if (!state.orgId) {
     return state.invoices.filter((invoice) => invoice.customerId === customerId);
   }
@@ -2414,8 +2669,9 @@ export async function loadCustomerInvoicesForBalance(
       invoicesComplete: false,
     },
     scope,
+    loadClock,
   );
-  return domain.invoices.filter((invoice) => invoice.customerId === customerId);
+  return state.invoices.filter((invoice) => invoice.customerId === customerId);
 }
 
 function missingServiceAgreementsTable(message: string | undefined): boolean {
@@ -2483,10 +2739,12 @@ function queue(task: () => Promise<void>) {
   });
 }
 
+const pendingSideWrites = new Set<Promise<void>>();
+
 /** Wait until queued workspace writes and invoice saves have landed. */
 export async function workspaceWritesSettled(): Promise<void> {
   await workspaceWriteTail;
-  await Promise.all([...invoiceSaveChains.values()]);
+  await Promise.all([...invoiceSaveChains.values(), ...pendingSideWrites]);
 }
 
 export function workspaceUpsertCustomer(customer: Customer) {
@@ -3340,7 +3598,9 @@ export async function workspaceRetryPaymentQuickBooksPush(
  */
 export async function workspaceReloadAfterQuickBooksSync(): Promise<void> {
   if (!state.orgId) return;
-  const domain = await loadDomain(state.orgId, {
+  const loadClock = await beginStoreLoad();
+  if (!state.orgId) return;
+  const scope: DomainLoadScope = {
     ...emptyDomainScope(),
     customers: { kind: "all" },
     sites: true,
@@ -3349,16 +3609,18 @@ export async function workspaceReloadAfterQuickBooksSync(): Promise<void> {
     invoices: { kind: "all" },
     creditMemos: true,
     payments: true,
-  });
-  invoicesComplete = true;
-  setState(
+  };
+  const domain = await loadDomain(state.orgId, scope);
+  applyLoadedDomain(
+    domain,
     {
-      customers: domain.customers,
-      invoices: domain.invoices,
-      creditMemos: domain.creditMemos,
-      quickBooksConnected: domain.quickBooksConnected,
-      payments: domain.payments,
+      key: "quickbooks-sync",
+      scope,
+      replace: {},
+      invoicesComplete: true,
     },
+    scope,
+    loadClock,
   );
 }
 

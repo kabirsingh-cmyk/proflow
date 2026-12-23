@@ -281,6 +281,13 @@ async function waitFor(check: () => boolean, label: string) {
   assert.fail(label);
 }
 
+function localIsoDate() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
 function customerRow(): Row {
   return {
     id: "cus-1",
@@ -384,7 +391,7 @@ describe("screen-scoped review fixes", () => {
       kind: "job",
       title: "Cached visit",
       customerId: "cus-1",
-      date: new Date().toISOString().slice(0, 10),
+      date: localIsoDate(),
       status: "scheduled",
       assigneeId: "tm-1",
       updatedAt: "2026-12-22T12:00:00.000Z",
