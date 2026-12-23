@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { pushInvoiceToQuickBooks, type QuickBooksPushResult } from "@/lib/quickbooks/push";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody } from "@/lib/json-body";
 
 export type InvoiceQuickBooksResponse = Pick<QuickBooksPushResult, "outcome" | "message" | "invoice"> & {
   ok: boolean;

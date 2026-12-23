@@ -90,7 +90,7 @@ export function JobPartsPicker({
       lines: [
         ...value.lines,
         {
-          key: `${itemId}-${Date.now()}`,
+          key: itemId,
           itemId,
           qty,
           shortageReason: "",

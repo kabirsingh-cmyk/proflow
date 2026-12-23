@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import {
   getAssessmentsSnapshot,
   getServerAssessmentsSnapshot,
@@ -82,12 +82,11 @@ export function AskForPhotos({ assessmentId }: Props) {
   const [toast, setToast] = useState<string | null>(null);
   const [hydratedLocal, setHydratedLocal] = useState(false);
 
-  useEffect(() => {
-    if (!assessment || hydratedLocal) return;
+  if (assessment && !hydratedLocal) {
+    setHydratedLocal(true);
     setQuestion(assessment.photoQuestion || SUGGESTIONS[0]);
     setPhase(assessment.photoLinkToken ? "link" : "compose");
-    setHydratedLocal(true);
-  }, [assessment, hydratedLocal]);
+  }
 
   function flash(message: string) {
     setToast(message);

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -148,8 +149,16 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
   const [convertBillingType, setConvertBillingType] =
     useState<JobBillingType | null>(null);
   const [convertTier, setConvertTier] = useState<QuoteTier | null>(null);
-  const toastTimerRef = useRef<number | null>(null);
   const feePackBusyRef = useRef(false);
+  const [toastMs, setToastMs] = useState(2400);
+  const [toastSeq, setToastSeq] = useState(0);
+
+  useEffect(() => {
+    if (toast == null) return;
+    const id = window.setTimeout(() => setToast(null), toastMs);
+    return () => window.clearTimeout(id);
+  }, [toast, toastMs, toastSeq]);
+
   const [feePackBusy, setFeePackBusy] = useState(false);
   const [isPending, startTransition] = useTransition();
   const { resendReady, status: notifyStatus } = useNotifyProviderStatus();
@@ -266,14 +275,14 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
   const feePackReady = feePackLines.length > 0;
 
   function flash(message: string) {
-    if (toastTimerRef.current != null) {
-      window.clearTimeout(toastTimerRef.current);
-    }
     setToast(message);
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast(null);
-      toastTimerRef.current = null;
-    }, message === "Customer messages are turned off until your account is approved — contact support." ? 6000 : 2400);
+    setToastMs(
+      message ===
+        "Customer messages are turned off until your account is approved — contact support."
+        ? 6000
+        : 2400,
+    );
+    setToastSeq((seq) => seq + 1);
   }
 
   function save(next: Quote, message?: string) {

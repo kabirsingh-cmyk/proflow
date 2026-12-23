@@ -25,7 +25,7 @@ import {
   settingsFromJson,
 } from "@/lib/workspace/mappers";
 import type { Job } from "@/lib/schedule";
-import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody } from "@/lib/json-body";
 
 type Row = Record<string, unknown>;
 

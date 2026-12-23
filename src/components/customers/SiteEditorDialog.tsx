@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
 import { AddressAutocomplete } from "@/components/places/AddressAutocomplete";
 import {
   SITE_KINDS,
@@ -36,14 +36,15 @@ export function SiteEditorDialog({
     () => initial ?? emptySite(createDefaults),
   );
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    setDraft(initial ?? emptySite(createDefaults));
-    setError(null);
-    // Reset only when the dialog opens or the edited site changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initial?.id]);
+  const [resetKey, setResetKey] = useState<string | null>(null);
+  const nextResetKey = open ? `open:${initial?.id ?? "new"}` : "closed";
+  if (nextResetKey !== resetKey) {
+    setResetKey(nextResetKey);
+    if (open) {
+      setDraft(initial ?? emptySite(createDefaults));
+      setError(null);
+    }
+  }
 
   if (!open) return null;
 

@@ -3,7 +3,7 @@ import { joinRequestError } from "@/lib/auth/join-gate";
 import { syncSeatsAfterMembershipChange } from "@/lib/billing/seats";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 /**
  * Accept a workspace invite, then re-sync subscription seats on the server.

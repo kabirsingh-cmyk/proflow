@@ -34,21 +34,6 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function memoryStorage() {
-  const data = new Map<string, string>();
-  return {
-    getItem(key: string) {
-      return data.has(key) ? data.get(key)! : null;
-    },
-    setItem(key: string, value: string) {
-      data.set(key, String(value));
-    },
-    removeItem(key: string) {
-      data.delete(key);
-    },
-  };
-}
-
 let browserWindow: (Window & { happyDOM: { close: () => Promise<void> } }) | null =
   null;
 const mountedRoots: Array<{ unmount: () => void }> = [];

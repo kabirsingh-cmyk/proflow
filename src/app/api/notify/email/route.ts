@@ -31,7 +31,7 @@ import { sendResendEmail } from "@/lib/resend/send";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody } from "@/lib/json-body";
 
 type EmailBody = {
   kind?: unknown;

@@ -62,11 +62,19 @@ export function InvitePokePanel({
     setHint(null);
   }
 
+  const initialInviteKey = initialInviteUrl
+    ? `${initialInviteUrl}:${initialMembershipRole ?? ""}:${initialExpiresAt ?? ""}`
+    : "";
+  const [syncedInitialInviteKey, setSyncedInitialInviteKey] = useState(initialInviteKey);
+  if (initialInviteUrl && initialInviteKey !== syncedInitialInviteKey) {
+    setSyncedInitialInviteKey(initialInviteKey);
+    setInviteUrl(initialInviteUrl);
+    setMembershipRole(initialMembershipRole);
+    setExpiresAt(initialExpiresAt);
+  }
+
   useEffect(() => {
     if (initialInviteUrl) {
-      setInviteUrl(initialInviteUrl);
-      setMembershipRole(initialMembershipRole);
-      setExpiresAt(initialExpiresAt);
       return;
     }
     let cancelled = false;

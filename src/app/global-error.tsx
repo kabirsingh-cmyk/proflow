@@ -44,6 +44,8 @@ export default function GlobalError({
             >
               Try again
             </button>
+            {/* Full reload on purpose: a client-side link cannot clear a crash on Home. */}
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a href="/" style={{ alignSelf: "center", color: "#2557D6" }}>
               Home
             </a>

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { enforceGoogleRateLimit } from "@/lib/api-rate-limit";
 import { autocompleteAddresses } from "@/lib/google/places";
-import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody } from "@/lib/json-body";
 
 export async function POST(request: Request) {
   const limited = await enforceGoogleRateLimit();

@@ -28,7 +28,7 @@ import {
 import { getStripe } from "@/lib/stripe/client";
 import { isStripeConfigured } from "@/lib/stripe/env";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 function lookupKeyOf(price: string | { lookup_key?: string | null }): string | null {
   if (typeof price === "string") return null;

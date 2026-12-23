@@ -292,7 +292,7 @@ export async function confirmQuoteLinesProposal(
   const bookById = new Map(book.map((b) => [b.id, b]));
 
   const deltas: string[] = [];
-  let services = quote.services.map((s) => ({ ...s }));
+  const services = quote.services.map((s) => ({ ...s }));
 
   for (const upd of payload.updates) {
     const idx = services.findIndex((s) => s.id === upd.serviceId);

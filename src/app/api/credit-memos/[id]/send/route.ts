@@ -12,7 +12,7 @@ import { isResendKeyPresent } from "@/lib/resend/env";
 import { sendResendEmail } from "@/lib/resend/send";
 import { mockNotifyProvider } from "@/lib/notify/providers/mock";
 import { createEntityId } from "@/lib/ids";
-import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody } from "@/lib/json-body";
 
 type Row = Record<string, unknown>;
 

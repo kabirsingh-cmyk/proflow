@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
 import {
   deliverPortalInvite,
   linkCustomerPortalAuthUser,
@@ -29,9 +29,16 @@ export function PortalInvitePanel({
   onToast,
   onCustomerChange,
 }: PortalInvitePanelProps) {
-  const [origin, setOrigin] = useState("");
+  const origin = useSyncExternalStore(
+    () => () => undefined,
+    () => window.location.origin,
+    () => "",
+  );
   const [authUserInput, setAuthUserInput] = useState(
     customer.authUserId ?? "",
+  );
+  const [authUserSyncKey, setAuthUserSyncKey] = useState(
+    `${customer.id}:${customer.authUserId ?? ""}`,
   );
   const [copied, setCopied] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -42,13 +49,11 @@ export function PortalInvitePanel({
   const businessName =
     settings.businessName || workspace.orgName || "Your business";
 
-  useEffect(() => {
-    setOrigin(window.location.origin);
-  }, []);
-
-  useEffect(() => {
+  const nextAuthUserSyncKey = `${customer.id}:${customer.authUserId ?? ""}`;
+  if (nextAuthUserSyncKey !== authUserSyncKey) {
+    setAuthUserSyncKey(nextAuthUserSyncKey);
     setAuthUserInput(customer.authUserId ?? "");
-  }, [customer.id, customer.authUserId]);
+  }
 
   const loginLink = useMemo(
     () => (origin ? portalDeepLink(origin, "login_next") : ""),

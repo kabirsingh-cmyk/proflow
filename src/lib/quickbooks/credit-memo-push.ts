@@ -44,10 +44,6 @@ function marker(id: string): string {
   return creditMemoMarker(id);
 }
 
-function money(cents: number): number {
-  return Math.round(cents) / 100;
-}
-
 function quote(value: string): string {
   return `'${value.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
 }

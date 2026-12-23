@@ -121,16 +121,21 @@ export function InventoryItemDetail({ itemId }: Props) {
   const [supplierId, setSupplierId] = useState("");
   const [supplierSku, setSupplierSku] = useState("");
   const [barcode, setBarcode] = useState("");
+  const [syncedItem, setSyncedItem] = useState<typeof item>(undefined);
+  const [syncedCatalogReady, setSyncedCatalogReady] = useState(false);
 
-  useEffect(() => {
-    if (!catalogReady || !item) return;
+  if (catalogReady && item && (item !== syncedItem || catalogReady !== syncedCatalogReady)) {
+    setSyncedItem(item);
+    setSyncedCatalogReady(catalogReady);
     setCostInput(centsToInput(item.lastCostCents || item.costCents));
     setPriceInput(centsToInput(item.priceCents));
     setSupplierId(item.supplierId ?? "");
     setSupplierSku(item.supplierSku);
     setBarcode(item.barcode);
     setPriceManual(false);
-  }, [catalogReady, item]);
+  } else if (catalogReady !== syncedCatalogReady) {
+    setSyncedCatalogReady(catalogReady);
+  }
 
   const rateCardSuggestion = useMemo(() => {
     const costCents = moneyToCents(costInput);

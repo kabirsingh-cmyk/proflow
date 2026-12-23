@@ -87,25 +87,29 @@ export function ReceiptScanSheet({
     (job) => job.kind === "job" && job.status !== "cancelled",
   );
 
-  useEffect(() => {
-    if (!open) return;
-    setBusy(false);
-    setError(null);
-    setWarning(null);
-    setOcrMode(null);
-    setFileName(null);
-    setMimeType(null);
-    setRawEntities(null);
-    setVendor("");
-    setExpenseDate(new Date().toISOString().slice(0, 10));
-    setTotal("");
-    setCurrency("USD");
-    setCategory("Parts");
-    setNotes("");
-    setJobId(lockedJobId || "");
-    setLineHints([]);
-    setPreviewUrl(null);
-  }, [open, lockedJobId]);
+  const [sheetResetKey, setSheetResetKey] = useState<string | null>(null);
+  const nextSheetResetKey = open ? `open:${lockedJobId ?? ""}` : "closed";
+  if (nextSheetResetKey !== sheetResetKey) {
+    setSheetResetKey(nextSheetResetKey);
+    if (open) {
+      setBusy(false);
+      setError(null);
+      setWarning(null);
+      setOcrMode(null);
+      setFileName(null);
+      setMimeType(null);
+      setRawEntities(null);
+      setVendor("");
+      setExpenseDate(new Date().toISOString().slice(0, 10));
+      setTotal("");
+      setCurrency("USD");
+      setCategory("Parts");
+      setNotes("");
+      setJobId(lockedJobId || "");
+      setLineHints([]);
+      setPreviewUrl(null);
+    }
+  }
 
   useEffect(() => {
     return () => {

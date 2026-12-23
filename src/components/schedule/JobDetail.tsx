@@ -4,6 +4,7 @@ import Link from "next/link";
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   useTransition,
@@ -393,6 +394,7 @@ export function JobDetail({ jobId }: Props) {
   const [bookOpen, setBookOpen] = useState(false);
   const [privateNotes, setPrivateNotes] = useState("");
   const [reportNotes, setReportNotes] = useState("");
+  const [syncedNotesKey, setSyncedNotesKey] = useState("");
   const [emailReport, setEmailReport] = useState(true);
   const [partsDraft, setPartsDraft] = useState<JobPartsDraft>(emptyPartsDraft());
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -425,6 +427,7 @@ export function JobDetail({ jobId }: Props) {
     () => schedule.jobs.find((item) => item.id === jobId),
     [schedule.jobs, jobId],
   );
+  const jobRef = useRef(job);
 
   const customer = useMemo(
     () =>
@@ -463,11 +466,14 @@ export function JobDetail({ jobId }: Props) {
     return () => window.clearInterval(id);
   }, [liveClock, job?.id, job?.status]);
 
-  useEffect(() => {
-    if (!job) return;
+  const notesSyncKey = job
+    ? `${job.id}:${job.visitNotes || ""}:${job.internalNotes || ""}:${job.customerReportNotes || ""}`
+    : "";
+  if (job && notesSyncKey !== syncedNotesKey) {
+    setSyncedNotesKey(notesSyncKey);
     setPrivateNotes(job.visitNotes || job.internalNotes || "");
     setReportNotes(job.customerReportNotes || "");
-  }, [job?.id, job?.visitNotes, job?.internalNotes, job?.customerReportNotes]);
+  }
 
   useEffect(() => {
     if (!job) return;
@@ -475,19 +481,26 @@ export function JobDetail({ jobId }: Props) {
   }, [job]);
 
   useEffect(() => {
-    if (!job) return;
-    const local = [...(job.beforePhotos || []), ...(job.afterPhotos || [])].some(
+    jobRef.current = job;
+  }, [job]);
+
+  useEffect(() => {
+    const current = jobRef.current;
+    if (!current) return;
+    const local = [...(current.beforePhotos || []), ...(current.afterPhotos || [])].some(
       (photo) => photo.path?.startsWith("local:"),
     );
     if (!local) return;
     let cancelled = false;
-    void restoreLocalVisitPhotos([job]).then(([restored]) => {
+    void restoreLocalVisitPhotos([current]).then(([restored]) => {
       if (cancelled || !restored) return;
+      const latest = jobRef.current;
+      if (!latest || latest.id !== current.id) return;
       const same =
-        JSON.stringify(restored.beforePhotos) === JSON.stringify(job.beforePhotos) &&
-        JSON.stringify(restored.afterPhotos) === JSON.stringify(job.afterPhotos);
+        JSON.stringify(restored.beforePhotos) === JSON.stringify(latest.beforePhotos) &&
+        JSON.stringify(restored.afterPhotos) === JSON.stringify(latest.afterPhotos);
       if (same) return;
-      updateVisitFields(job.id, {
+      updateVisitFields(latest.id, {
         beforePhotos: restored.beforePhotos,
         afterPhotos: restored.afterPhotos,
       });

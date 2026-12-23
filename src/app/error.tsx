@@ -24,6 +24,8 @@ export default function ErrorPage({
           <button type="button" className="btn btn-primary" onClick={() => retry()}>
             Try again
           </button>
+          {/* Full reload on purpose: a client-side link cannot clear a crash on Home. */}
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
           <a className="btn btn-ghost" href="/">
             Home
           </a>

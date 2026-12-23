@@ -99,10 +99,16 @@ async function postEta(job: Job, lat: number, lng: number): Promise<void> {
  */
 export function useEnRouteEtaRefresh(job: Job | null | undefined): void {
   const jobRef = useRef(job);
-  jobRef.current = job;
+  const jobId = job?.id;
+  const jobStatus = job?.status;
 
   useEffect(() => {
-    if (!job || job.status !== "en_route") {
+    jobRef.current = job;
+  }, [job]);
+
+  useEffect(() => {
+    const current = jobRef.current;
+    if (!current || current.status !== "en_route") {
       return;
     }
 
@@ -168,5 +174,5 @@ export function useEnRouteEtaRefresh(job: Job | null | undefined): void {
       if (timer != null) window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [job?.id, job?.status]);
+  }, [jobId, jobStatus]);
 }

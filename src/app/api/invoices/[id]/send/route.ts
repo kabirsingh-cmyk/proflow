@@ -40,7 +40,7 @@ import {
 import { loadOneStaff, patchInvoiceStaff } from "@/lib/workspace/staff-rows";
 import { invoiceWithCredits } from "@/lib/credit-memo-server";
 import { invoiceSaveErrorMessage } from "@/lib/retention";
-import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody } from "@/lib/json-body";
 
 /** A claim older than this is treated as a crashed send and can be retaken. */
 const CLAIM_TTL_MS = 2 * 60 * 1000;

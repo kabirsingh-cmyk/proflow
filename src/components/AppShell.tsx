@@ -237,7 +237,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     workspace.portalOnly,
     workspace.supportActive,
     workspace.membershipRole,
-    workspace.settings.onboardingComplete,
+    workspace,
     isAuthRoute,
     isPortalRoute,
     isCustomerUploadRoute,

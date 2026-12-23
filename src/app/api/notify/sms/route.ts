@@ -41,7 +41,7 @@ import { toTwilioE164 } from "@/lib/twilio/phone";
 import { getRequestOrigin } from "@/lib/supabase/origin";
 import { sendTrackedTwilioSms } from "@/lib/twilio/delivery";
 import { twilioFailureMessage } from "@/lib/twilio/send";
-import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody } from "@/lib/json-body";
 import {
   customerFromRows,
   invoiceFromRow,

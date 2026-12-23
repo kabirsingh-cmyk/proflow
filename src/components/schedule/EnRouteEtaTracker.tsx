@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { useEnRouteEtaRefresh } from "@/hooks/useEnRouteEtaRefresh";
 import { formatLiveEta, type Job } from "@/lib/schedule";
 
@@ -15,16 +15,25 @@ export function EnRouteEtaTracker({ job }: { job: Job }) {
 }
 
 /** Optional inline note for insecure contexts (HTTP without localhost). */
-export function EnRouteEtaSecureContextNote({ job }: { job: Job }) {
-  const [showNote, setShowNote] = useState(false);
+function subscribeSecureContext() {
+  return () => undefined;
+}
 
-  useEffect(() => {
-    if (job.status !== "en_route") {
-      setShowNote(false);
-      return;
-    }
-    setShowNote(typeof window !== "undefined" && !window.isSecureContext);
-  }, [job.status, job.id]);
+function getSecureContextSnapshot() {
+  return window.isSecureContext;
+}
+
+function getServerSecureContextSnapshot() {
+  return true;
+}
+
+export function EnRouteEtaSecureContextNote({ job }: { job: Job }) {
+  const isSecureContext = useSyncExternalStore(
+    subscribeSecureContext,
+    getSecureContextSnapshot,
+    getServerSecureContextSnapshot,
+  );
+  const showNote = job.status === "en_route" && !isSecureContext;
 
   if (!showNote) return null;
   return (

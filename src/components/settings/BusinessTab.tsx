@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import {
-  useEffect,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -136,10 +135,13 @@ function PartsMarkupCard({
       ? String(settings.targetMarginBps / 100)
       : "");
 
-  useEffect(() => {
+  const markupSyncKey = `${settings.partsMarkupEnabled}:${settings.updatedAt}:${JSON.stringify(settings.partsMarkupTiers)}`;
+  const [syncedMarkupKey, setSyncedMarkupKey] = useState(markupSyncKey);
+  if (markupSyncKey !== syncedMarkupKey) {
+    setSyncedMarkupKey(markupSyncKey);
     setEnabled(settings.partsMarkupEnabled);
     setTiers(normalizePartsMarkupTiers(settings.partsMarkupTiers));
-  }, [settings.partsMarkupEnabled, settings.partsMarkupTiers, settings.updatedAt]);
+  }
 
   function updateTier(next: PartsMarkupTier[]) {
     setTiers(normalizePartsMarkupTiers(next));
@@ -336,9 +338,12 @@ function QuoteFeePackCard({
     normalizeQuoteFeePackLines(settings.quoteFeePackLines),
   );
 
-  useEffect(() => {
+  const feePackSyncKey = `${settings.updatedAt}:${JSON.stringify(settings.quoteFeePackLines)}`;
+  const [syncedFeePackKey, setSyncedFeePackKey] = useState(feePackSyncKey);
+  if (feePackSyncKey !== syncedFeePackKey) {
+    setSyncedFeePackKey(feePackSyncKey);
     setLines(normalizeQuoteFeePackLines(settings.quoteFeePackLines));
-  }, [settings.quoteFeePackLines, settings.updatedAt]);
+  }
 
   function updateLines(next: QuoteFeePackLine[]) {
     setLines(next);

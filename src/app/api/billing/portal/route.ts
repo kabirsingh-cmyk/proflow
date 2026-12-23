@@ -8,7 +8,7 @@ import { readWorkspaceSubscription } from "@/lib/billing/subscription";
 import { billingAppUrl, billingPortalReturnUrl } from "@/lib/billing/urls";
 import { getStripe } from "@/lib/stripe/client";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 /** Stripe Customer Portal for the workspace's platform customer. */
 export async function POST(request: NextRequest) {

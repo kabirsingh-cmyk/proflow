@@ -135,11 +135,9 @@ export function PartsShopQueue({ embedded = false }: { embedded?: boolean }) {
   const truck = truckForMember(inv, job?.assigneeId);
   const gate = selected ? returnVisitGate(selected.jobId) : null;
 
-  useEffect(() => {
-    if (selected && selected.id !== selectedId) {
-      setSelectedId(selected.id);
-    }
-  }, [selected, selectedId]);
+  if (selected && selected.id !== selectedId) {
+    setSelectedId(selected.id);
+  }
 
   function onPull(lineId: string) {
     if (!selected) return;
