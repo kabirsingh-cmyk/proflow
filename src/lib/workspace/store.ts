@@ -157,11 +157,13 @@ import {
   type JobScope,
 } from "@/lib/workspace/load-scope";
 import {
+  portalCustomerScope,
   screenLoadPlan,
   type ScreenLoadPlan,
 } from "@/lib/workspace/screen-plan";
 import {
   isFieldTech,
+  isOfficeOrAbove,
   parseMembershipRole,
   type MembershipRole,
 } from "@/lib/permissions";
@@ -717,15 +719,20 @@ async function loadDomain(orgId: string, scope: DomainLoadScope = fullDomainScop
 
   const customers = (customersRes.data ?? []).map((row) => {
     const id = String((row as { id: string }).id);
-    return customerFromRows(
-      mergeCustomerStaff(
-        row as Record<string, unknown>,
-        staff.customers.get(id),
+    return {
+      ...customerFromRows(
+        mergeCustomerStaff(
+          row as Record<string, unknown>,
+          staff.customers.get(id),
+        ),
+        sitesByCustomer.get(id) ?? [],
+        notesByCustomer.get(id) ?? [],
+        agreementsByCustomer.get(id) ?? [],
       ),
-      sitesByCustomer.get(id) ?? [],
-      notesByCustomer.get(id) ?? [],
-      agreementsByCustomer.get(id) ?? [],
-    );
+      sitesLoaded: scope.sites,
+      notesLoaded: scope.notes,
+      agreementsLoaded: scope.agreements && !agreementsMissing,
+    };
   });
 
   return {
@@ -1869,17 +1876,36 @@ function mergeLoadedRows<T extends { id: string }>(
   incoming: T[],
   replace: boolean,
   loadClock: number,
+  scope?: DomainLoadScope,
 ): T[] {
   const touchedAfter = (id: string) =>
     (localRowTouched.get(rowKey(collection, id)) ?? 0) > loadClock;
   const removedAfter = (id: string) =>
     (localRowRemoved.get(rowKey(collection, id)) ?? 0) > loadClock;
+  const held = (id: string) =>
+    touchedAfter(id) ||
+    rowSavePending(collection, id) ||
+    (collection === "invoices" && invoiceSaveChains.has(id)) ||
+    (collection === "customers" && pendingCustomerBalances.has(id));
   const currentById = new Map(current.map((row) => [row.id, row]));
+  const keptLocal = (local: T, incomingRow: T): T => {
+    if (collection === "customers" && scope) {
+      return mergeTouchedCustomer(
+        local as unknown as Customer,
+        incomingRow as unknown as Customer,
+        scope,
+      ) as unknown as T;
+    }
+    return local;
+  };
   const keptIncoming = incoming
     .filter((row) => !removedAfter(row.id))
-    .map((row) =>
-      touchedAfter(row.id) ? (currentById.get(row.id) ?? row) : row,
-    );
+    .filter((row) => !(held(row.id) && !currentById.has(row.id)))
+    .map((row) => {
+      if (!held(row.id)) return row;
+      const local = currentById.get(row.id);
+      return local ? keptLocal(local, row) : row;
+    });
 
   if (!replace) {
     const next = new Map(currentById);
@@ -1888,8 +1914,12 @@ function mergeLoadedRows<T extends { id: string }>(
         next.delete(row.id);
         continue;
       }
-      if (touchedAfter(row.id) && currentById.has(row.id)) {
-        next.set(row.id, currentById.get(row.id)!);
+      if (held(row.id) && currentById.has(row.id)) {
+        next.set(row.id, keptLocal(currentById.get(row.id)!, row));
+        continue;
+      }
+      if (held(row.id) && !currentById.has(row.id)) {
+        next.delete(row.id);
         continue;
       }
       next.set(row.id, row);
@@ -1903,17 +1933,164 @@ function mergeLoadedRows<T extends { id: string }>(
   const incomingIds = new Set(keptIncoming.map((row) => row.id));
   const localOnly = current.filter(
     (row) =>
-      touchedAfter(row.id) &&
+      held(row.id) &&
       !incomingIds.has(row.id) &&
       !removedAfter(row.id),
   );
   return [...localOnly, ...keptIncoming];
 }
 
-/** Pending saves must land before a read, then local edits during the read still win. */
-async function beginStoreLoad(): Promise<number> {
-  await workspaceWritesSettled();
+const STORE_LOAD_WRITE_WAIT_MS = 300;
+
+type PendingRowWrite = {
+  rows: Array<{ collection: (typeof LOCAL_ROW_COLLECTIONS)[number]; id: string }>;
+  done: Promise<void>;
+};
+
+const pendingRowWrites: PendingRowWrite[] = [];
+
+function rowSavePending(
+  collection: (typeof LOCAL_ROW_COLLECTIONS)[number],
+  id: string,
+) {
+  return pendingRowWrites.some((write) =>
+    write.rows.some((row) => row.collection === collection && row.id === id),
+  );
+}
+
+function scopeLoadsId(
+  scope: IdScope | JobScope | InvoiceScope,
+  id: string,
+  customerId?: string | null,
+): boolean {
+  if (scope.kind === "none") return false;
+  if (scope.kind === "all" || scope.kind === "drafts") return true;
+  if (scope.kind === "id") return scope.id === id;
+  if (scope.kind === "ids") return scope.ids.includes(id);
+  if (scope.kind === "customer") return !customerId || scope.customerId === customerId;
+  return true;
+}
+
+function writeAffectsScope(write: PendingRowWrite, scope: DomainLoadScope): boolean {
+  return write.rows.some((row) => {
+    if (row.collection === "customers") {
+      return scopeLoadsId(scope.customers, row.id);
+    }
+    if (row.collection === "jobs") return scope.jobs.kind !== "none";
+    if (row.collection === "quotes") return scope.quotes.kind !== "none";
+    if (row.collection === "invoices") return scope.invoices.kind !== "none";
+    if (row.collection === "assessments") return scope.assessments.kind !== "none";
+    if (row.collection === "members") return scope.members;
+    if (row.collection === "crews") return scope.crews;
+    if (row.collection === "payments") return scope.payments;
+    if (row.collection === "creditMemos") return scope.creditMemos;
+    return false;
+  });
+}
+
+/**
+ * Wait briefly for saves that touch rows this screen loads.
+ * A stuck save must not hold the screen, and the local row stays until it lands.
+ */
+async function beginStoreLoad(scope?: DomainLoadScope): Promise<number> {
+  const waits = pendingRowWrites
+    .filter((write) => !scope || writeAffectsScope(write, scope))
+    .map((write) => write.done);
+  if (scope && scope.invoices.kind !== "none") {
+    waits.push(...invoiceSaveChains.values());
+  }
+  if (!scope) {
+    waits.push(...pendingSideWrites, ...invoiceSaveChains.values());
+  } else if (scope.customers.kind !== "none") {
+    waits.push(...pendingSideWrites);
+  }
+  if (waits.length) {
+    await Promise.race([
+      Promise.all(waits),
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, STORE_LOAD_WRITE_WAIT_MS);
+      }),
+    ]);
+  }
   return localRowClock;
+}
+
+function customerChildLoaded(
+  customer: Customer,
+  child: "sites" | "notes" | "agreements",
+): boolean {
+  if (child === "sites") {
+    return customer.sitesLoaded === true || (customer.sitesLoaded !== false && customer.sites.length > 0);
+  }
+  if (child === "notes") {
+    return customer.notesLoaded === true || (customer.notesLoaded !== false && customer.notes.length > 0);
+  }
+  const agreements = customer.agreements ?? [];
+  return (
+    customer.agreementsLoaded === true ||
+    (customer.agreementsLoaded !== false && agreements.length > 0)
+  );
+}
+
+function mergeTouchedCustomer(
+  local: Customer,
+  incoming: Customer,
+  scope: DomainLoadScope,
+): Customer {
+  return {
+    ...local,
+    sites: customerChildLoaded(local, "sites")
+      ? local.sites
+      : scope.sites
+        ? incoming.sites
+        : local.sites,
+    notes: customerChildLoaded(local, "notes")
+      ? local.notes
+      : scope.notes
+        ? incoming.notes
+        : local.notes,
+    agreements: customerChildLoaded(local, "agreements")
+      ? local.agreements
+      : scope.agreements
+        ? incoming.agreements
+        : local.agreements,
+    sitesLoaded: customerChildLoaded(local, "sites") || scope.sites,
+    notesLoaded: customerChildLoaded(local, "notes") || scope.notes,
+    agreementsLoaded: customerChildLoaded(local, "agreements") || scope.agreements,
+  };
+}
+
+/** Customer the office portal is showing, matching the picker default. */
+function staffShownPortalCustomerId(search: string): string | null {
+  const params = new URLSearchParams(
+    search.startsWith("?") ? search.slice(1) : search,
+  );
+  const prefer = params.get("as");
+  const active = state.customers.filter((customer) => !customer.archived);
+  if (prefer) {
+    const match = active.find((customer) => customer.id === prefer);
+    if (match) return match.id;
+  }
+  if (state.userId) {
+    const linked = active.find((customer) => customer.authUserId === state.userId);
+    if (linked) return linked.id;
+  }
+  const stored =
+    typeof window !== "undefined"
+      ? window.localStorage.getItem("proflow.portal.customerId")
+      : null;
+  if (stored) {
+    const match = active.find((customer) => customer.id === stored);
+    if (match) return match.id;
+  }
+  if (isOfficeOrAbove(state.membershipRole)) {
+    return (
+      active.find((customer) => customer.id === "cus-chen")?.id ??
+      active[0]?.id ??
+      null
+    );
+  }
+  return null;
 }
 
 function relatedCustomerIds(domain: {
@@ -1948,6 +2125,9 @@ function preserveUnloadedCustomerChildren(
       sites: scope.sites ? customer.sites : before.sites,
       notes: scope.notes ? customer.notes : before.notes,
       agreements: scope.agreements ? customer.agreements : before.agreements,
+      sitesLoaded: scope.sites || Boolean(before.sitesLoaded),
+      notesLoaded: scope.notes || Boolean(before.notesLoaded),
+      agreementsLoaded: scope.agreements || Boolean(before.agreementsLoaded),
     };
   });
 }
@@ -1974,6 +2154,7 @@ function applyLoadedDomain(
             incomingCustomers,
             Boolean(replace.customers),
             loadClock,
+            scope,
           )
         : state.customers,
       members: domain.members.length || replace.members
@@ -2116,7 +2297,7 @@ export async function loadScreenData(
   }
 
   try {
-    const loadClock = await beginStoreLoad();
+    const loadClock = await beginStoreLoad(plan.scope);
     if (token !== screenLoadToken) return;
     if (isFieldTech(state.membershipRole) && !state.members.length) {
       const rosterScope: DomainLoadScope = {
@@ -2132,10 +2313,27 @@ export async function loadScreenData(
     if (token !== screenLoadToken) return;
     applyLoadedDomain(domain, plan, plan.scope, loadClock);
 
+    let shownPortalCustomerId =
+      pathname.startsWith("/portal") && plan.scope.jobs.kind === "customer"
+        ? plan.scope.jobs.customerId
+        : pathname.startsWith("/portal") && plan.scope.customers.kind === "id"
+          ? plan.scope.customers.id
+          : null;
+    if (pathname.startsWith("/portal") && !state.portalOnly && !shownPortalCustomerId) {
+      shownPortalCustomerId = staffShownPortalCustomerId(search);
+      if (shownPortalCustomerId) {
+        const rowScope = {
+          ...portalCustomerScope(shownPortalCustomerId, pathname),
+          customers: { kind: "none" as const },
+        };
+        const rows = await loadDomain(state.orgId, rowScope);
+        if (token !== screenLoadToken) return;
+        applyLoadedDomain(rows, { ...plan, replace: {} }, rowScope, loadClock);
+      }
+    }
+
     const portalCustomerLimit =
-      pathname.startsWith("/portal") && plan.scope.customers.kind === "id"
-        ? plan.scope.customers.id
-        : null;
+      pathname.startsWith("/portal") ? shownPortalCustomerId : null;
     const missingCustomerIds = relatedCustomerIds(domain).filter(
       (id) =>
         !state.customers.some((customer) => customer.id === id) &&
@@ -2154,8 +2352,7 @@ export async function loadScreenData(
       applyLoadedDomain(related, { ...plan, replace: {} }, relatedScope, loadClock);
     }
 
-    const portalCustomerIdForDetail =
-      plan.scope.customers.kind === "id" ? plan.scope.customers.id : null;
+    const portalCustomerIdForDetail = shownPortalCustomerId;
     if (
       portalCustomerIdForDetail &&
       pathname.startsWith("/portal/invoices/") &&
@@ -2300,8 +2497,6 @@ let officeAgreementRowsOrg: string | null = null;
 /** Dispatch modal needs today's jobs, customers, and the roster. */
 export async function loadDispatchPickerRows(): Promise<void> {
   if (!state.orgId) return;
-  const loadClock = await beginStoreLoad();
-  if (!state.orgId) return;
   const scope: DomainLoadScope = {
     ...emptyDomainScope(),
     customers: { kind: "all" },
@@ -2310,6 +2505,8 @@ export async function loadDispatchPickerRows(): Promise<void> {
     crews: true,
     jobs: { kind: "date-or-on-demand", date: todayIsoDate() },
   };
+  const loadClock = await beginStoreLoad(scope);
+  if (!state.orgId) return;
   const domain = await loadDomain(state.orgId, scope);
   applyLoadedDomain(
     domain,
@@ -2328,7 +2525,11 @@ export async function loadDispatchPickerRows(): Promise<void> {
 export async function loadOfficeAgreementRows(): Promise<void> {
   if (!state.orgId || state.portalOnly) return;
   if (officeAgreementRowsOrg === state.orgId) return;
-  const loadClock = await beginStoreLoad();
+  const loadClock = await beginStoreLoad({
+    ...emptyDomainScope(),
+    customers: { kind: "all" },
+    jobs: { kind: "all" },
+  });
   if (!state.orgId || state.portalOnly) return;
   if (officeAgreementRowsOrg === state.orgId) return;
   const orgId = state.orgId;
@@ -2423,7 +2624,11 @@ export async function loadOfficeAgreementRows(): Promise<void> {
 /** Load the customer agreement and every visit in the series before an overage check. */
 export async function loadVisitAgreementContext(jobId: string): Promise<void> {
   if (!state.orgId) return;
-  const loadClock = await beginStoreLoad();
+  const loadClock = await beginStoreLoad({
+    ...emptyDomainScope(),
+    jobs: { kind: "id", id: jobId },
+    customers: { kind: "all" },
+  });
   if (!state.orgId) return;
   let job = state.jobs.find((item) => item.id === jobId) ?? null;
   if (!job) {
@@ -2527,6 +2732,12 @@ function resetWorkspaceMemory() {
   localRowClock = 0;
   localRowTouched.clear();
   localRowRemoved.clear();
+  pendingRowWrites.length = 0;
+  pendingCustomerBalances.clear();
+  pendingSideWrites.clear();
+  invoiceSaveChains.clear();
+  ownInvoiceVersionSteps.clear();
+  workspaceWriteTail = Promise.resolve();
   applyingLoadedRows = false;
   screenLoadKey = null;
   screenLoadStatus = "idle";
@@ -2560,7 +2771,8 @@ async function persistCustomer(customer: Customer, previous?: Customer) {
   if (cErr) throw cErr;
   await updateCustomerStaff(sb, customer, orgId);
 
-  if (customer.sites.length) {
+  const sitesLoaded = customer.sitesLoaded !== false;
+  if (sitesLoaded && customer.sites.length) {
     const { error } = await sb.from("sites").upsert(
       customer.sites.map((site, index) =>
         siteToRow(site, customer.id, orgId, index),
@@ -2570,9 +2782,11 @@ async function persistCustomer(customer: Customer, previous?: Customer) {
     if (error) throw error;
     await updateSiteStaff(sb, customer.sites, orgId);
   }
-  const removedSiteIds = (previous?.sites ?? [])
-    .filter((site) => !customer.sites.some((item) => item.id === site.id))
-    .map((site) => site.id);
+  const removedSiteIds = sitesLoaded
+    ? (previous?.sites ?? [])
+        .filter((site) => !customer.sites.some((item) => item.id === site.id))
+        .map((site) => site.id)
+    : [];
   if (removedSiteIds.length) {
     const { error } = await sb
       .from("sites")
@@ -2583,16 +2797,19 @@ async function persistCustomer(customer: Customer, previous?: Customer) {
     if (error) throw error;
   }
 
-  if (customer.notes.length) {
+  const notesLoaded = customer.notesLoaded !== false;
+  if (notesLoaded && customer.notes.length) {
     const { error } = await sb.from("customer_notes").upsert(
       customer.notes.map((note) => noteToRow(note, customer.id, orgId)),
       { onConflict: "id" },
     );
     if (error) throw error;
   }
-  const removedNoteIds = (previous?.notes ?? [])
-    .filter((note) => !customer.notes.some((item) => item.id === note.id))
-    .map((note) => note.id);
+  const removedNoteIds = notesLoaded
+    ? (previous?.notes ?? [])
+        .filter((note) => !customer.notes.some((item) => item.id === note.id))
+        .map((note) => note.id)
+    : [];
   if (removedNoteIds.length) {
     const { error } = await sb
       .from("customer_notes")
@@ -2624,6 +2841,10 @@ export async function workspaceSetCustomerUnpaidCents(
   }
   if (!state.orgId) return;
   const orgId = state.orgId;
+  pendingCustomerBalances.set(
+    customerId,
+    (pendingCustomerBalances.get(customerId) ?? 0) + 1,
+  );
   const write = (async () => {
     const { error } = await client()
       .from("customers")
@@ -2640,6 +2861,9 @@ export async function workspaceSetCustomerUnpaidCents(
     await write;
   } finally {
     pendingSideWrites.delete(write);
+    const left = (pendingCustomerBalances.get(customerId) ?? 1) - 1;
+    if (left <= 0) pendingCustomerBalances.delete(customerId);
+    else pendingCustomerBalances.set(customerId, left);
   }
 }
 
@@ -2650,15 +2874,15 @@ export async function loadCustomerInvoicesForBalance(
   if (!state.orgId) {
     return state.invoices.filter((invoice) => invoice.customerId === customerId);
   }
-  const loadClock = await beginStoreLoad();
-  if (!state.orgId) {
-    return state.invoices.filter((invoice) => invoice.customerId === customerId);
-  }
   const scope: DomainLoadScope = {
     ...emptyDomainScope(),
     invoices: { kind: "customer", customerId },
     creditMemos: true,
   };
+  const loadClock = await beginStoreLoad(scope);
+  if (!state.orgId) {
+    return state.invoices.filter((invoice) => invoice.customerId === customerId);
+  }
   const domain = await loadDomain(state.orgId, scope);
   applyLoadedDomain(
     domain,
@@ -2730,16 +2954,37 @@ function syncBillingSeats(orgId: string) {
 
 let workspaceWriteTail: Promise<void> = Promise.resolve();
 
-function queue(task: () => Promise<void>) {
-  workspaceWriteTail = workspaceWriteTail.then(task).catch((error) => {
-    console.error("[proflow workspace]", error);
-    setState({
-      error: error instanceof Error ? error.message : "Save failed",
-    });
+const pendingSideWrites = new Set<Promise<void>>();
+const pendingCustomerBalances = new Map<string, number>();
+
+function queue(
+  task: () => Promise<void>,
+  rows: PendingRowWrite["rows"] = [],
+) {
+  let finish: () => void = () => {};
+  const done = new Promise<void>((resolve) => {
+    finish = resolve;
   });
+  const pending: PendingRowWrite = { rows, done };
+  pendingRowWrites.push(pending);
+  workspaceWriteTail = workspaceWriteTail
+    .then(task)
+    .catch((error) => {
+      console.error("[proflow workspace]", error);
+      setState({
+        error: error instanceof Error ? error.message : "Save failed",
+      });
+    })
+    .finally(() => {
+      const index = pendingRowWrites.indexOf(pending);
+      if (index >= 0) pendingRowWrites.splice(index, 1);
+      finish();
+    });
 }
 
-const pendingSideWrites = new Set<Promise<void>>();
+function rowsChanged<T extends { id: string }>(previous: T | undefined, next: T) {
+  return !previous || JSON.stringify(previous) !== JSON.stringify(next);
+}
 
 /** Wait until queued workspace writes and invoice saves have landed. */
 export async function workspaceWritesSettled(): Promise<void> {
@@ -2754,18 +2999,25 @@ export function workspaceUpsertCustomer(customer: Customer) {
   if (index >= 0) customers[index] = customer;
   else customers.unshift(customer);
   setState({ customers }, "customers");
-  if (state.orgId) queue(() => persistCustomer(customer, previous));
+  if (state.orgId) {
+    queue(() => persistCustomer(customer, previous), [
+      { collection: "customers", id: customer.id },
+    ]);
+  }
 }
 
 export function workspaceReplaceCustomers(customers: Customer[]) {
   const previousById = new Map(state.customers.map((customer) => [customer.id, customer]));
+  const changed = customers.filter((customer) =>
+    rowsChanged(previousById.get(customer.id), customer),
+  );
   setState({ customers }, "customers");
-  if (!state.orgId) return;
+  if (!state.orgId || !changed.length) return;
   queue(async () => {
-    for (const customer of customers) {
+    for (const customer of changed) {
       await persistCustomer(customer, previousById.get(customer.id));
     }
-  });
+  }, changed.map((customer) => ({ collection: "customers" as const, id: customer.id })));
 }
 
 export function workspaceUpsertMember(member: TeamMember) {
@@ -2787,7 +3039,7 @@ export function workspaceUpsertMember(member: TeamMember) {
         membershipRole,
       );
       syncBillingSeats(orgId);
-    });
+    }, [{ collection: "members", id: member.id }]);
   }
 }
 
@@ -2814,7 +3066,10 @@ export function workspaceReplaceTeam(members: TeamMember[], crews: Crew[]) {
       );
     if (cErr) throw cErr;
     syncBillingSeats(orgId);
-  });
+  }, [
+    ...members.map((member) => ({ collection: "members" as const, id: member.id })),
+    ...crews.map((crew) => ({ collection: "crews" as const, id: crew.id })),
+  ]);
 }
 
 export function workspaceDeleteMember(memberId: string) {
@@ -2832,7 +3087,7 @@ export function workspaceDeleteMember(memberId: string) {
       .eq("organization_id", orgId);
     if (error) throw error;
     syncBillingSeats(orgId);
-  });
+  }, [{ collection: "members", id: memberId }]);
 }
 
 export function workspaceUpsertCrew(crew: Crew) {
@@ -2848,7 +3103,7 @@ export function workspaceUpsertCrew(crew: Crew) {
       .from("crews")
       .upsert(crewToRow(crew, orgId), { onConflict: "id" });
     if (error) throw error;
-  });
+  }, [{ collection: "crews", id: crew.id }]);
 }
 
 export function workspaceDeleteCrew(crewId: string) {
@@ -2862,7 +3117,7 @@ export function workspaceDeleteCrew(crewId: string) {
       .eq("id", crewId)
       .eq("organization_id", orgId);
     if (error) throw error;
-  });
+  }, [{ collection: "crews", id: crewId }]);
 }
 
 /**
@@ -3097,7 +3352,7 @@ export function workspaceUpsertJob(job: Job) {
       rememberVisitJob(job, { pending: true });
       throw error;
     }
-  });
+  }, [{ collection: "jobs", id: job.id }]);
 }
 
 export function workspaceReplaceJobs(jobs: Job[]) {
@@ -3122,8 +3377,10 @@ export function workspaceReplaceJobs(jobs: Job[]) {
   if (!state.orgId) return;
   if (browserIsOffline()) return;
   const orgId = state.orgId;
+  const changedJobs = jobs.filter((job) => rowsChanged(previousById.get(job.id), job));
+  if (!changedJobs.length) return;
   queue(async () => {
-    for (const job of jobs) {
+    for (const job of changedJobs) {
       try {
         await persistJobRow(job, orgId);
         const latest = state.jobs.find((item) => item.id === job.id) ?? job;
@@ -3133,7 +3390,7 @@ export function workspaceReplaceJobs(jobs: Job[]) {
         throw error;
       }
     }
-  });
+  }, changedJobs.map((job) => ({ collection: "jobs" as const, id: job.id })));
 }
 
 export function workspaceDeleteJob(jobId: string) {
@@ -3147,7 +3404,7 @@ export function workspaceDeleteJob(jobId: string) {
       .eq("id", jobId)
       .eq("organization_id", orgId);
     if (error) throw error;
-  });
+  }, [{ collection: "jobs", id: jobId }]);
 }
 
 export function workspaceUpsertQuote(quote: Quote) {
@@ -3164,7 +3421,7 @@ export function workspaceUpsertQuote(quote: Quote) {
       .upsert(quoteToRow(quote, orgId), { onConflict: "id" });
     if (error) throw error;
     await updateQuoteStaff(client(), quote, orgId);
-  });
+  }, [{ collection: "quotes", id: quote.id }]);
 }
 
 export function workspaceDeleteQuote(quoteId: string) {
@@ -3181,7 +3438,7 @@ export function workspaceDeleteQuote(quoteId: string) {
       .eq("id", quoteId)
       .eq("organization_id", orgId);
     if (error) throw error;
-  });
+  }, [{ collection: "quotes", id: quoteId }]);
 }
 
 /** Saves per invoice run one after another (see workspaceUpsertInvoice). */
@@ -3237,7 +3494,7 @@ export function workspaceUpsertInvoice(invoice: Invoice) {
         .upsert(invoiceTableRow(invoice, orgId), { onConflict: "id" });
       if (error) throw error;
       await updateInvoiceStaff(client(), invoice, orgId);
-    });
+    }, [{ collection: "invoices", id: invoice.id }]);
     return;
   }
 
@@ -3598,8 +3855,6 @@ export async function workspaceRetryPaymentQuickBooksPush(
  */
 export async function workspaceReloadAfterQuickBooksSync(): Promise<void> {
   if (!state.orgId) return;
-  const loadClock = await beginStoreLoad();
-  if (!state.orgId) return;
   const scope: DomainLoadScope = {
     ...emptyDomainScope(),
     customers: { kind: "all" },
@@ -3610,6 +3865,8 @@ export async function workspaceReloadAfterQuickBooksSync(): Promise<void> {
     creditMemos: true,
     payments: true,
   };
+  const loadClock = await beginStoreLoad(scope);
+  if (!state.orgId) return;
   const domain = await loadDomain(state.orgId, scope);
   applyLoadedDomain(
     domain,
@@ -3687,7 +3944,7 @@ export function workspaceDeleteInvoice(invoiceId: string) {
       .eq("id", invoiceId)
       .eq("organization_id", orgId);
     if (error) throw error;
-  });
+  }, [{ collection: "invoices", id: invoiceId }]);
 }
 
 export function workspaceUpsertAssessment(assessment: Assessment) {
@@ -3703,7 +3960,7 @@ export function workspaceUpsertAssessment(assessment: Assessment) {
       .from("assessments")
       .upsert(assessmentToRow(assessment, orgId), { onConflict: "id" });
     if (error) throw error;
-  });
+  }, [{ collection: "assessments", id: assessment.id }]);
 }
 
 export function workspaceDeleteAssessment(assessmentId: string) {
@@ -3724,7 +3981,7 @@ export function workspaceDeleteAssessment(assessmentId: string) {
       .eq("id", assessmentId)
       .eq("organization_id", orgId);
     if (error) throw error;
-  });
+  }, [{ collection: "assessments", id: assessmentId }]);
 }
 
 export function workspaceSaveSettings(settings: WorkspaceSettings) {

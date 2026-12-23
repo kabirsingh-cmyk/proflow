@@ -100,6 +100,12 @@ export type Customer = {
   notes: CustomerNote[];
   /** Commercial visit agreements. Recurring series are the calendar rule. */
   agreements?: ServiceAgreement[];
+  /** False when this copy was loaded without sites. Empty is not the same. */
+  sitesLoaded?: boolean;
+  /** False when this copy was loaded without notes. Empty is not the same. */
+  notesLoaded?: boolean;
+  /** False when this copy was loaded without agreements. Empty is not the same. */
+  agreementsLoaded?: boolean;
   createdAt: string;
   updatedAt: string;
 };

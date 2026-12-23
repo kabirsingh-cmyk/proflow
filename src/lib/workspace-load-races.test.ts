@@ -4,6 +4,7 @@ import { after, afterEach, beforeEach, describe, it } from "node:test";
 import { Window } from "happy-dom";
 import { emptyCustomer, emptySite, upsertCustomer } from "./customers.ts";
 import { completeVisit } from "./schedule.ts";
+import { markInvoiceSent, upsertInvoice } from "./invoices.ts";
 import {
   ensureWorkspace,
   getScreenLoadState,
@@ -11,6 +12,7 @@ import {
   loadScreenData,
   resetWorkspace,
   setWorkspaceClientForTests,
+  workspaceReplaceJobs,
   workspaceWritesSettled,
 } from "./workspace/store.ts";
 
@@ -93,6 +95,7 @@ function matches(row: Row, filters: QueryCall["filters"]) {
 function createDelayedShop(options: {
   role?: string;
   portalOnly?: boolean;
+  hangWrites?: boolean;
   tables: Record<string, Row[]>;
 }) {
   const calls: QueryCall[] = [];
@@ -157,6 +160,7 @@ function createDelayedShop(options: {
     const execute = () => {
       calls.push({ ...call, filters: [...call.filters] });
       if (table === "organization_members") {
+        if (options.portalOnly) return { data: null, error: null };
         if (call.select === "role") {
           return { data: { role: options.role ?? "owner" }, error: null };
         }
@@ -235,6 +239,10 @@ function createDelayedShop(options: {
     };
     const delayed = async () => {
       const write = call.action !== "select";
+      if (write && options.hangWrites) {
+        calls.push({ ...call, filters: [...call.filters] });
+        await new Promise(() => undefined);
+      }
       await sleep(READ_WRITE_MS / 2);
       const result = execute();
       await sleep(READ_WRITE_MS / 2);
@@ -278,6 +286,20 @@ function createDelayedShop(options: {
           data: { name: "Review Shop", slug: "review-shop", settings: {} },
           error: null,
         };
+      } else if (name === "get_my_portal_links") {
+        result = {
+          data: options.portalOnly
+            ? [
+                {
+                  organization_id: "org-review",
+                  customer_id: "cus-1",
+                  org_name: "Review Shop",
+                  org_slug: "review-shop",
+                },
+              ]
+            : [],
+          error: null,
+        };
       } else if (name === "create_invoice") {
         const row = { ...((args?.p_invoice ?? {}) as Row) };
         row.number = row.number ?? 1001;
@@ -289,7 +311,10 @@ function createDelayedShop(options: {
         const patch = (args?.p_patch ?? {}) as Row;
         const rows = rowsFor("invoices");
         const index = rows.findIndex((row) => row.id === id);
-        if (index >= 0) rows[index] = { ...rows[index], ...patch, id };
+        if (index >= 0) {
+          const version = Number(rows[index].version ?? 1) + 1;
+          rows[index] = { ...rows[index], ...patch, id, version };
+        }
         result = { data: index >= 0 ? rows[index] : null, error: null };
       }
       await sleep(READ_WRITE_MS / 2);
@@ -675,16 +700,9 @@ describe("workspace load races and gated routes", () => {
     );
     assert.match(portal.host.textContent ?? "", /Customer portal/);
     assert.match(portal.host.textContent ?? "", /portal-home/);
+    assert.equal(getWorkspaceState().customers.length, 2);
     assert.equal(
-      shop.calls.some(
-        (call) =>
-          call.table === "customers" &&
-          call.action === "select" &&
-          call.filters.some(
-            ([op, column, value]) =>
-              op === "eq" && column === "id" && value === "cus-1",
-          ),
-      ),
+      getWorkspaceState().jobs.some((job) => job.id === "job-portal-1"),
       true,
     );
     assert.equal(
@@ -694,7 +712,7 @@ describe("workspace load races and gated routes", () => {
           call.action === "select" &&
           !call.filters.some(([op, column]) => op === "eq" && column === "id"),
       ),
-      false,
+      true,
     );
     portal.root.unmount();
 
@@ -757,5 +775,286 @@ describe("workspace load races and gated routes", () => {
       false,
     );
     loginRoot.unmount();
+  });
+
+  it("saves one changed job and opens the next screen quickly", async () => {
+    const jobs = Array.from({ length: 55 }, (_, index) => ({
+      id: `job-${index + 1}`,
+      organization_id: "org-review",
+      kind: "job",
+      title: `Visit ${index + 1}`,
+      customer_id: "cus-1",
+      date: "2026-12-22",
+      status: "scheduled",
+      updated_at: "2026-12-01T00:00:00.000Z",
+    }));
+    const shop = createDelayedShop({
+      tables: {
+        customers: [customerRow()],
+        sites: [siteRow()],
+        customer_notes: [],
+        service_agreements: [],
+        jobs,
+        quotes: [],
+        invoices: [],
+        assessments: [],
+        team_members: [],
+        team_members_visible: [],
+        crews: [],
+      },
+    });
+    setWorkspaceClientForTests(shop.client as never);
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/jobs?view=list");
+    assert.equal(getWorkspaceState().jobs.length, 55);
+    const current = getWorkspaceState().jobs.map((job) =>
+      job.id === "job-1"
+        ? { ...job, status: "en_route" as const, updatedAt: new Date().toISOString() }
+        : job,
+    );
+    shop.calls.length = 0;
+    workspaceReplaceJobs(current);
+    const started = Date.now();
+    await loadScreenData("/customers");
+    const elapsed = Date.now() - started;
+    assert.equal(getScreenLoadState().status, "ready");
+    assert.equal(elapsed < 1500, true, `customers screen took ${elapsed}ms`);
+    await workspaceWritesSettled();
+    const saved = new Set<string>();
+    for (const call of shop.calls) {
+      if (call.table !== "jobs" || call.action === "select") continue;
+      const idFilter = call.filters.find(
+        ([op, column]) => op === "eq" && column === "id",
+      );
+      if (idFilter) saved.add(idFilter[2]);
+      const payload = call.payload;
+      if (payload && !Array.isArray(payload) && typeof payload === "object" && "id" in payload) {
+        saved.add(String((payload as Row).id));
+      }
+    }
+    assert.deepEqual([...saved], ["job-1"]);
+    assert.equal(
+      getWorkspaceState().jobs.find((job) => job.id === "job-1")?.status,
+      "en_route",
+    );
+  });
+
+  it("does not let a stuck save block the next screen or hide the edit", async () => {
+    const shop = createDelayedShop({
+      hangWrites: true,
+      tables: {
+        customers: [customerRow()],
+        sites: [siteRow()],
+        customer_notes: [],
+        jobs: [
+          {
+            id: "job-stuck",
+            organization_id: "org-review",
+            kind: "job",
+            title: "Stuck visit",
+            customer_id: "cus-1",
+            date: "2026-12-22",
+            status: "scheduled",
+            updated_at: "2026-12-01T00:00:00.000Z",
+          },
+        ],
+        quotes: [],
+        invoices: [],
+        assessments: [],
+        team_members: [],
+        team_members_visible: [],
+        crews: [],
+      },
+    });
+    setWorkspaceClientForTests(shop.client as never);
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/jobs?view=list");
+    const current = getWorkspaceState().jobs.map((job) =>
+      job.id === "job-stuck"
+        ? { ...job, status: "en_route" as const, updatedAt: new Date().toISOString() }
+        : job,
+    );
+    workspaceReplaceJobs(current);
+    const started = Date.now();
+    await loadScreenData("/jobs?view=list");
+    const elapsed = Date.now() - started;
+    assert.equal(getScreenLoadState().status, "ready");
+    assert.equal(elapsed < 2000, true, `stuck save held the screen for ${elapsed}ms`);
+    assert.equal(
+      getWorkspaceState().jobs.find((job) => job.id === "job-stuck")?.status,
+      "en_route",
+    );
+  });
+
+  it("lets staff preview every portal customer and keeps portal users on their own", async () => {
+    const tables = {
+      customers: [
+        customerRow(),
+        { ...customerRow(), id: "cus-other", company_name: "Other Co" },
+      ],
+      sites: [
+        siteRow(),
+        { ...siteRow("2 Other St"), id: "site-other", customer_id: "cus-other" },
+      ],
+      customer_notes: [],
+      jobs: [
+        {
+          id: "job-portal-1",
+          organization_id: "org-review",
+          kind: "job",
+          title: "Chen visit",
+          customer_id: "cus-1",
+          date: "2026-12-22",
+          status: "scheduled",
+        },
+        {
+          id: "job-other-1",
+          organization_id: "org-review",
+          kind: "job",
+          title: "Other visit",
+          customer_id: "cus-other",
+          date: "2026-12-22",
+          status: "scheduled",
+        },
+      ],
+      quotes: [],
+      invoices: [],
+      credit_memos: [],
+      payments: [],
+      assessments: [],
+    };
+
+    const staff = createDelayedShop({ tables: structuredClone(tables) });
+    setWorkspaceClientForTests(staff.client as never);
+    await ensureWorkspace({ force: true });
+    window.localStorage.removeItem("proflow.portal.customerId");
+    await loadScreenData("/portal");
+    assert.equal(getWorkspaceState().customers.length, 2);
+    assert.equal(
+      getWorkspaceState().jobs.some((job) => job.customerId === "cus-1"),
+      true,
+    );
+    assert.equal(
+      getWorkspaceState().jobs.some((job) => job.customerId === "cus-other"),
+      false,
+    );
+
+    await loadScreenData("/portal", "as=cus-other");
+    assert.equal(getWorkspaceState().customers.length, 2);
+    assert.equal(
+      getWorkspaceState().jobs.some((job) => job.id === "job-other-1"),
+      true,
+    );
+
+    resetWorkspace();
+    const portal = createDelayedShop({
+      portalOnly: true,
+      tables: structuredClone(tables),
+    });
+    setWorkspaceClientForTests(portal.client as never);
+    await ensureWorkspace({ force: true });
+    assert.equal(getWorkspaceState().portalOnly, true);
+    portal.calls.length = 0;
+    await loadScreenData("/portal");
+    assert.deepEqual(
+      getWorkspaceState().customers.map((customer) => customer.id),
+      ["cus-1"],
+    );
+    assert.equal(
+      getWorkspaceState().jobs.every((job) => job.customerId === "cus-1"),
+      true,
+    );
+    assert.equal(
+      portal.calls.some(
+        (call) =>
+          call.table === "customers" &&
+          call.action === "select" &&
+          !call.filters.some(
+            ([op, column, value]) =>
+              op === "eq" && column === "id" && value === "cus-1",
+          ),
+      ),
+      false,
+    );
+  });
+
+  it("keeps notes and agreements when an invoice send races the customer page", async () => {
+    const shop = createDelayedShop({
+      tables: {
+        customers: [customerRow()],
+        sites: [siteRow()],
+        customer_notes: [
+          {
+            id: "note-1",
+            organization_id: "org-review",
+            customer_id: "cus-1",
+            body: "Gate code 12",
+            created_at: "2026-12-01T00:00:00.000Z",
+            scope: "customer",
+            site_id: null,
+          },
+        ],
+        service_agreements: [
+          {
+            id: "agr-1",
+            organization_id: "org-review",
+            customer_id: "cus-1",
+            name: "Monthly care",
+            start_date: "2026-12-01",
+            term_start_date: "2026-12-01",
+            end_date: "2027-12-01",
+            visit_allowance: 1,
+            status: "active",
+            series_id: "series-1",
+            created_at: "2026-12-01T00:00:00.000Z",
+            updated_at: "2026-12-01T00:00:00.000Z",
+          },
+        ],
+        jobs: [],
+        quotes: [],
+        invoices: [
+          {
+            id: "inv-1",
+            organization_id: "org-review",
+            customer_id: "cus-1",
+            number: 12,
+            status: "draft",
+            issue_date: "2026-12-20",
+            due_date: "2026-12-27",
+            line_items: [],
+            version: 1,
+          },
+        ],
+        credit_memos: [],
+        payments: [],
+        assessments: [],
+      },
+    });
+    setWorkspaceClientForTests(shop.client as never);
+    await ensureWorkspace({ force: true });
+
+    for (const delay of [0, 100, 200, 400, 600]) {
+      const invoiceRow = shop.tables.invoices.find((row) => row.id === "inv-1");
+      if (invoiceRow) {
+        invoiceRow.status = "draft";
+        invoiceRow.version = 1;
+      }
+      resetWorkspace();
+      setWorkspaceClientForTests(shop.client as never);
+      await ensureWorkspace({ force: true });
+      await loadScreenData("/invoices");
+      const invoice = getWorkspaceState().invoices.find((item) => item.id === "inv-1");
+      assert.ok(invoice);
+      upsertInvoice(markInvoiceSent(invoice));
+      if (delay) await sleep(delay);
+      await loadScreenData("/customers/cus-1");
+      const customer = getWorkspaceState().customers.find((item) => item.id === "cus-1");
+      assert.equal(customer?.notes[0]?.body, "Gate code 12", `notes missing after ${delay}ms`);
+      assert.equal(
+        customer?.agreements?.[0]?.name,
+        "Monthly care",
+        `agreements missing after ${delay}ms`,
+      );
+    }
   });
 });

@@ -82,7 +82,7 @@ function detailJob(id: string): DomainLoadScope {
   };
 }
 
-function portalCustomerScope(
+export function portalCustomerScope(
   customerId: string | null,
   pathname: string,
 ): DomainLoadScope {
@@ -137,6 +137,24 @@ function portalCustomerScope(
   };
 }
 
+function staffPortalScope(
+  customerId: string | null,
+  pathname: string,
+): DomainLoadScope {
+  const picker: DomainLoadScope = {
+    ...emptyDomainScope(),
+    customers: { kind: "all" },
+    sites: true,
+  };
+  if (!customerId) return picker;
+  const rows = portalCustomerScope(customerId, pathname);
+  return {
+    ...rows,
+    customers: { kind: "all" },
+    sites: true,
+  };
+}
+
 /** Map the current signed-in route to the rows that screen shows. */
 export function screenLoadPlan(
   pathname: string,
@@ -167,9 +185,14 @@ export function screenLoadPlan(
 
   if (pathname.startsWith("/portal") || options.portalOnly) {
     const asCustomer = params.get("as") || options.portalCustomerId || null;
+    // Office staff preview every customer in the picker. Portal customers stay
+    // limited to the linked customer, including when no ?as= is present.
+    const scope = options.portalOnly
+      ? portalCustomerScope(asCustomer, pathname)
+      : staffPortalScope(asCustomer, pathname);
     return {
       key,
-      scope: portalCustomerScope(asCustomer, pathname),
+      scope,
       replace: {},
       invoicesComplete: false,
     };
