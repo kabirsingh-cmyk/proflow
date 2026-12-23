@@ -594,6 +594,8 @@ export async function loadPaneAvailabilityJobs(jobId: string): Promise<void> {
         ...emptyDomainScope(),
         jobs: { kind: "id", id: jobId },
       };
+      const loadClock = await beginStoreLoad(oneScope);
+      if (token !== paneAvailabilityToken) return;
       const one = await loadDomain(state.orgId, oneScope);
       if (token !== paneAvailabilityToken) return;
       applyLoadedDomain(
@@ -605,6 +607,7 @@ export async function loadPaneAvailabilityJobs(jobId: string): Promise<void> {
           invoicesComplete: false,
         },
         oneScope,
+        loadClock,
       );
       current = state.jobs.find((item) => item.id === jobId);
     }
@@ -618,6 +621,8 @@ export async function loadPaneAvailabilityJobs(jobId: string): Promise<void> {
       ...emptyDomainScope(),
       jobs: { kind: "range-or-on-demand", from: range.from, to: range.to },
     };
+    const loadClock = await beginStoreLoad(scope);
+    if (token !== paneAvailabilityToken) return;
     const domain = await loadDomain(state.orgId, scope);
     if (token !== paneAvailabilityToken) return;
     applyLoadedDomain(
@@ -629,6 +634,7 @@ export async function loadPaneAvailabilityJobs(jobId: string): Promise<void> {
         invoicesComplete: false,
       },
       scope,
+      loadClock,
     );
     setPaneAvailability(readyKey, "ready", null);
   } catch (error) {

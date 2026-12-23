@@ -156,12 +156,42 @@ function JobRightNavForm({
   whenTextRef.current = { dateText, startText, minutesText };
   const syncedStamp = `${job.id}:${job.updatedAt}`;
   const [draftStamp, setDraftStamp] = useState(syncedStamp);
+  const syncedJobRef = useRef(job);
   if (draftStamp !== syncedStamp) {
+    const previous = syncedJobRef.current;
     setDraftStamp(syncedStamp);
-    setDraft({ ...job });
-    setDateText(job.date);
-    setStartText(job.startTime);
-    setMinutesText(String(job.durationMinutes));
+    syncedJobRef.current = job;
+    if (previous.id !== job.id) {
+      setDraft({ ...job });
+      setDateText(job.date);
+      setStartText(job.startTime);
+      setMinutesText(String(job.durationMinutes));
+    } else {
+      setDraft((current) => ({
+        ...job,
+        title: current.title !== previous.title ? current.title : job.title,
+        notes: current.notes !== previous.notes ? current.notes : job.notes,
+        internalNotes:
+          current.internalNotes !== previous.internalNotes
+            ? current.internalNotes
+            : job.internalNotes,
+        visitNotes:
+          current.visitNotes !== previous.visitNotes
+            ? current.visitNotes
+            : job.visitNotes,
+        accessNotes:
+          current.accessNotes !== previous.accessNotes
+            ? current.accessNotes
+            : job.accessNotes,
+      }));
+      setDateText((text) => (text !== previous.date ? text : job.date));
+      setStartText((text) => (text !== previous.startTime ? text : job.startTime));
+      setMinutesText((text) =>
+        text !== String(previous.durationMinutes)
+          ? text
+          : String(job.durationMinutes),
+      );
+    }
   }
 
   const paneJobsReady =
@@ -389,9 +419,18 @@ function JobRightNavForm({
 
   function saveAssignment(crewId: string | null, assigneeId: string | null) {
     const latest = getJob(draft.id) ?? draft;
-    const next = { ...latest, crewId, assigneeId };
-    setDraft(next);
-    upsertJob(next);
+    const current = draftRef.current;
+    setDraft({
+      ...latest,
+      title: current.title,
+      notes: current.notes,
+      internalNotes: current.internalNotes,
+      visitNotes: current.visitNotes,
+      accessNotes: current.accessNotes,
+      crewId,
+      assigneeId,
+    });
+    upsertJob({ ...latest, crewId, assigneeId });
   }
 
   function saveNotes(

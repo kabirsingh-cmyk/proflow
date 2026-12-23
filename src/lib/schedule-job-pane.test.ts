@@ -86,5 +86,11 @@ describe("schedule job pane", () => {
     assert.match(store, /paneAvailabilityRange/);
     assert.match(pane, /paneJobsReady/);
     assert.match(pane, /paneAvailability\.status === "error"/);
+    assert.match(store, /beginStoreLoad\(scope\)/);
+    assert.match(store, /loadClock,\s*\);\s*setPaneAvailability\(readyKey/);
+    assert.match(pane, /text !== previous\.date \? text : job\.date/);
+    assert.match(pane, /current\.notes !== previous\.notes/);
+    assert.match(pane, /notes: current\.notes/);
+    assert.match(pane, /visitNotes: current\.visitNotes/);
   });
 });
