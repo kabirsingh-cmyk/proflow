@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useMemo, useState, useSyncExternalStore } from "react";
+import { ClickableRow } from "@/components/ClickableRow";
 import {
   displayName,
   getCustomersSnapshot,
@@ -36,7 +36,6 @@ import { formatDayShort, todayIsoDate } from "@/lib/schedule";
 type SortKey = "client" | "request" | "requested" | "status";
 
 export function RequestsPage() {
-  const router = useRouter();
   const requestsState = useSyncExternalStore(
     subscribeRequests,
     getRequestsSnapshot,
@@ -302,10 +301,11 @@ export function RequestsPage() {
                 const site = customer?.sites.find((item) => item.id === request.siteId);
                 const status = statusOfRequest(request);
                 return (
-                  <tr
+                  <ClickableRow
+                    as="tr"
                     key={request.id}
+                    href={`/requests/${request.id}`}
                     className="ledger-row-link"
-                    onClick={() => router.push(`/requests/${request.id}`)}
                   >
                     <td>
                       {customer ? (
@@ -344,7 +344,7 @@ export function RequestsPage() {
                         {requestStatusLabel(status)}
                       </span>
                     </td>
-                  </tr>
+                  </ClickableRow>
                 );
               })
             )}

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useCan } from "@/components/auth/RoleGate";
+import { ClickableRow } from "@/components/ClickableRow";
 import {
   displayName,
   filterCustomers,
@@ -192,7 +193,12 @@ export function CustomersList() {
                     ? ` · ${customer.tags.slice(0, 3).join(" · ")}${customer.tags.length > 3 ? ` · +${customer.tags.length - 3}` : ""}`
                     : "";
                   return (
-                    <tr key={customer.id} className="customer-row">
+                    <ClickableRow
+                      as="tr"
+                      key={customer.id}
+                      href={`/customers/${customer.id}`}
+                      className="customer-row"
+                    >
                       <td>
                         <Link
                           href={`/customers/${customer.id}`}
@@ -232,7 +238,7 @@ export function CustomersList() {
                       ) : null}
                       <td>{formatShortDate(customer.lastVisitAt)}</td>
                       <td>{formatShortDate(customer.nextVisitAt)}</td>
-                    </tr>
+                    </ClickableRow>
                   );
                 })}
               </tbody>

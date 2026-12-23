@@ -10,6 +10,7 @@ import {
 } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCan } from "@/components/auth/RoleGate";
+import { ClickableRow } from "@/components/ClickableRow";
 import {
   displayName,
   getCustomersSnapshot,
@@ -504,8 +505,10 @@ export function InvoicesList() {
                   const showSend =
                     status === "draft" || status === "sent" || status === "overdue";
                   return (
-                    <tr
+                    <ClickableRow
+                      as="tr"
                       key={invoice.id}
+                      href={`/invoices/${invoice.id}`}
                       className={`invoice-list-row${checked ? " is-checked" : ""}`}
                     >
                       <td>
@@ -560,7 +563,7 @@ export function InvoicesList() {
                       <td className="num">{formatMoney(invoiceTotalCents(invoice))}</td>
                       <td>{formatInvoiceDate(invoice.issueDate)}</td>
                       <td>{formatInvoiceDate(invoice.dueDate)}</td>
-                    </tr>
+                    </ClickableRow>
                   );
                 })}
               </tbody>

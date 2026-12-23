@@ -15,6 +15,7 @@ import {
   subscribeChecklists,
   type ChecklistTemplate,
 } from "@/lib/checklists";
+import { ClickableRow } from "@/components/ClickableRow";
 
 export function ChecklistsPage() {
   const state = useSyncExternalStore(
@@ -148,7 +149,12 @@ export function ChecklistsPage() {
         ) : (
           <ul className="checklists-library">
             {templates.map((template) => (
-              <li key={template.id} className="checklists-library-card">
+              <ClickableRow
+                as="li"
+                key={template.id}
+                href={`/checklists/${template.id}`}
+                className="checklists-library-card"
+              >
                 <div className="checklists-library-main">
                   <div className="checklists-library-top">
                     <Link
@@ -209,7 +215,7 @@ export function ChecklistsPage() {
                     </button>
                   )}
                 </div>
-              </li>
+              </ClickableRow>
             ))}
           </ul>
         )}

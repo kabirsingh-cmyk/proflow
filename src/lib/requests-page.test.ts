@@ -269,6 +269,13 @@ describe("requests page", () => {
     );
     assert.match(store, /runScopedSelect\(sb, "requests", orgId/);
     assert.match(store, /requestToRow\(request, orgId\)/);
+    const page = readFileSync(
+      new URL("../components/requests/RequestsPage.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(page, /ClickableRow/);
+    assert.match(page, /href=\{`\/requests\/\$\{request\.id\}`\}/);
+    assert.match(page, /\/customers\/\$\{customer\.id\}/);
   });
 
   it("scopes the requests table to the organization and office roles", () => {

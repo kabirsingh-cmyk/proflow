@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { ClickableRow } from "@/components/ClickableRow";
 import {
   ASSESSMENT_STATUS_LABELS,
   assessmentListMeta,
@@ -155,7 +156,11 @@ function SalesTable({ rows }: { rows: SalesRow[] }) {
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={`${row.kind}-${row.id}`}>
+            <ClickableRow
+              as="tr"
+              key={`${row.kind}-${row.id}`}
+              href={row.href}
+            >
               <td>{row.kind === "quote" ? "Quote" : "Assessment"}</td>
               <td>
                 <Link href={row.href} className="ledger-row-link">
@@ -173,7 +178,7 @@ function SalesTable({ rows }: { rows: SalesRow[] }) {
               <td className="num">
                 {row.amountCents == null ? "—" : formatMoney(row.amountCents)}
               </td>
-            </tr>
+            </ClickableRow>
           ))}
         </tbody>
       </table>

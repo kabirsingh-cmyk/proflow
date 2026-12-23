@@ -15250,3 +15250,11 @@ summary:focus-visible,
     grid-template-columns: 1fr;
   }
 }
+
+.clickable-list-row {
+  cursor: pointer;
+}
+
+tr.clickable-list-row:hover td {
+  background: var(--surface-sunk);
+}

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useCan, useMembershipRole } from "@/components/auth/RoleGate";
+import { ClickableRow } from "@/components/ClickableRow";
 import {
   approveAllSubmitted,
   approveTimesheet,
@@ -727,7 +728,11 @@ export function TimesheetsPage({ section }: { section: TabId }) {
                       entry.hours * (entry.billRateCents ?? 0),
                     );
                     return (
-                      <tr key={entry.id}>
+                      <ClickableRow
+                        as="tr"
+                        key={entry.id}
+                        href={entry.jobId ? `/schedule/${entry.jobId}` : null}
+                      >
                         <td>
                           <div className="timesheets-date">
                             <strong>{entry.workDate}</strong>
@@ -813,7 +818,7 @@ export function TimesheetsPage({ section }: { section: TabId }) {
                             </button>
                           ) : null}
                         </td>
-                      </tr>
+                      </ClickableRow>
                     );
                   })}
                 </tbody>

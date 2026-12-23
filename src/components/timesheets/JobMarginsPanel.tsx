@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useCan } from "@/components/auth/RoleGate";
+import { ClickableRow } from "@/components/ClickableRow";
 import { formatInvoiceNumber } from "@/lib/invoices";
 import {
   ensureTimesheetsHydrated,
@@ -71,7 +72,12 @@ export function JobMarginsPanel() {
               ? "is-negative"
               : "is-flat";
         return (
-          <li key={row.jobId} className={`timesheets-job-card ${tone}`}>
+          <ClickableRow
+            as="li"
+            key={row.jobId}
+            href={`/schedule/${row.jobId}`}
+            className={`timesheets-job-card ${tone}`}
+          >
             <div className="timesheets-job-main">
               <div className="timesheets-job-top">
                 <Link
@@ -141,7 +147,7 @@ export function JobMarginsPanel() {
                 </strong>
               </div>
             </div>
-          </li>
+          </ClickableRow>
         );
       })}
     </ul>

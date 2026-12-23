@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
   type DragEvent,
 } from "react";
+import { ClickableRow } from "@/components/ClickableRow";
 import {
   getAssessmentsSnapshot,
   getServerAssessmentsSnapshot,
@@ -316,8 +317,10 @@ export function SalesPipelineBoard({
                   <p className="sales-kanban-empty">Drop here</p>
                 ) : (
                   columnCards.map((card) => (
-                    <article
+                    <ClickableRow
+                      as="article"
                       key={`${card.kind}-${card.id}`}
+                      href={card.href}
                       className={`sales-kanban-card kind-${card.kind}${dragging?.id === card.id && dragging.kind === card.kind ? " is-dragging" : ""}`}
                       draggable
                       onDragStart={(event) => onDragStart(event, card)}
@@ -340,7 +343,7 @@ export function SalesPipelineBoard({
                         <p className="sales-kanban-card-sub">{card.subtitle}</p>
                         <p className="sales-kanban-card-meta">{card.meta}</p>
                       </Link>
-                    </article>
+                    </ClickableRow>
                   ))
                 )}
               </div>

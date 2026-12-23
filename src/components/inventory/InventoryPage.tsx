@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useCan } from "@/components/auth/RoleGate";
+import { ClickableRow } from "@/components/ClickableRow";
 import {
   cancelPurchaseOrder,
   cancelTransfer,
@@ -369,7 +370,12 @@ export function InventoryPage({
                   const margin = marginPercent(row);
                   const lastCost = row.lastCostCents || row.costCents;
                   return (
-                    <tr key={row.id} className={lowRow ? "is-warn-row" : undefined}>
+                    <ClickableRow
+                      as="tr"
+                      key={row.id}
+                      href={`/inventory/${row.id}`}
+                      className={lowRow ? "is-warn-row" : undefined}
+                    >
                       <td>
                         <Link href={`/inventory/${row.id}`} className="inventory-sku-link">
                           {row.sku}
@@ -427,7 +433,7 @@ export function InventoryPage({
                       <td className="num">
                         {margin == null ? "—" : `${margin}%`}
                       </td>
-                    </tr>
+                    </ClickableRow>
                   );
                 })}
               </tbody>
@@ -896,7 +902,11 @@ export function InventoryPage({
                 {ledger.map((m) => {
                   const it = itemById(m.itemId);
                   return (
-                    <tr key={m.id}>
+                    <ClickableRow
+                      as="tr"
+                      key={m.id}
+                      href={`/inventory/${m.itemId}`}
+                    >
                       <td className="inventory-mono">
                         {new Date(m.createdAt).toLocaleString("en-US", {
                           month: "short",
@@ -937,7 +947,7 @@ export function InventoryPage({
                           </span>
                         ) : null}
                       </td>
-                    </tr>
+                    </ClickableRow>
                   );
                 })}
               </tbody>

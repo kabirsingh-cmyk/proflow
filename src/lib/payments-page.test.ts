@@ -335,6 +335,13 @@ describe("payments permissions", () => {
     assert.match(shell, /href: "\/payments"/);
     assert.match(shell, /label: "Payments"/);
     assert.match(shell, /capability: "nav.invoices"/);
+    const page = readFileSync(
+      new URL("../components/payments/PaymentsPage.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(page, /ClickableRow/);
+    assert.match(page, /href=\{`\/payments\/\$\{row\.id\}`\}/);
+    assert.match(page, /\/invoices\/\$\{row\.invoiceId\}/);
     assert.doesNotMatch(shell, /AskJobsFlow/);
     assert.doesNotMatch(shell, /Search or jump to/);
   });
