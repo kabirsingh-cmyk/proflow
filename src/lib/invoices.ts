@@ -27,6 +27,7 @@ import {
   subscribeWorkspace,
   workspaceCreateInvoice,
   workspaceDeleteInvoice,
+  workspaceInvoicesComplete,
   workspaceUpsertInvoice,
   workspaceVoidInvoice,
 } from "@/lib/workspace/store";
@@ -690,6 +691,9 @@ export function subscribeInvoices(onStoreChange: () => void): () => void {
 
 function syncCustomerUnpaid(invoices: Invoice[]) {
   if (typeof window === "undefined") return;
+  // A partial invoice cache would zero unpaid totals for customers whose
+  // invoices were never loaded. Keep the stored customer balances instead.
+  if (!workspaceInvoicesComplete()) return;
   const { customers } = getCustomersSnapshot();
   const unpaidByCustomer = new Map<string, number>();
 

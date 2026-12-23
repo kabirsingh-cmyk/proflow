@@ -27,6 +27,8 @@ import {
   soloFieldTechs,
   subscribeTeam,
 } from "@/lib/team";
+import { useEffect } from "react";
+import { loadDispatchPickerRows } from "@/lib/workspace/store";
 
 type Props = {
   onClose: () => void;
@@ -51,6 +53,10 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
     getTeamSnapshot,
     getServerTeamSnapshot,
   );
+
+  useEffect(() => {
+    void loadDispatchPickerRows();
+  }, []);
 
   const pool = useMemo(() => onDemandJobs(schedule.jobs), [schedule.jobs]);
   const solos = useMemo(

@@ -1,21 +1,25 @@
 "use client";
 
-import { useEffect } from "react";
+import { Suspense, useEffect } from "react";
+import { ScreenDataGate } from "@/components/workspace/ScreenDataGate";
 import {
   ensureWorkspace,
   getWorkspaceState,
+  loadOfficeAgreementRows,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
 
-/** Boots org cache (or local-preview seeds when Supabase/auth is unavailable). */
+/** Boots org, role, and settings. Screens load the rows they show. */
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const runOfficeAgreementWork = () => {
-      void import("@/lib/service-agreements").then(
-        ({ syncExpiredServiceAgreements, drainOverageInvoiceQueue }) => {
-          syncExpiredServiceAgreements();
-          void drainOverageInvoiceQueue();
-        },
+      void loadOfficeAgreementRows().then(() =>
+        import("@/lib/service-agreements").then(
+          ({ syncExpiredServiceAgreements, drainOverageInvoiceQueue }) => {
+            syncExpiredServiceAgreements();
+            void drainOverageInvoiceQueue();
+          },
+        ),
       );
     };
     void ensureWorkspace().then(runOfficeAgreementWork);
@@ -32,5 +36,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  return children;
+  return (
+    <Suspense fallback={children}>
+      <ScreenDataGate>{children}</ScreenDataGate>
+    </Suspense>
+  );
 }

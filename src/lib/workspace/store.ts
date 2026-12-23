@@ -149,6 +149,18 @@ import {
   updateStaffRows,
 } from "@/lib/workspace/staff-rows";
 import {
+  emptyDomainScope,
+  fullDomainScope,
+  type DomainLoadScope,
+  type IdScope,
+  type InvoiceScope,
+  type JobScope,
+} from "@/lib/workspace/load-scope";
+import {
+  screenLoadPlan,
+  type ScreenLoadPlan,
+} from "@/lib/workspace/screen-plan";
+import {
   isFieldTech,
   parseMembershipRole,
   type MembershipRole,
@@ -223,6 +235,101 @@ let state: WorkspaceState = { ...EMPTY };
 let bootPromise: Promise<void> | null = null;
 let realtimeChannel: RealtimeChannel | null = null;
 let supabaseRef: SupabaseClient | null = null;
+let invoicesComplete = false;
+let screenLoadKey: string | null = null;
+let screenLoadStatus: "idle" | "loading" | "ready" | "error" = "idle";
+let screenLoadError: string | null = null;
+let screenLoadToken = 0;
+let screenLoadSnapshot: {
+  key: string | null;
+  status: "idle" | "loading" | "ready" | "error";
+  error: string | null;
+} = { key: null, status: "idle", error: null };
+
+function refreshScreenLoadSnapshot() {
+  screenLoadSnapshot = {
+    key: screenLoadKey,
+    status: screenLoadStatus,
+    error: screenLoadError,
+  };
+}
+
+const SKIP_ROWS = Promise.resolve({ data: [] as Record<string, unknown>[], error: null });
+
+type FilterQuery = {
+  eq: (column: string, value: string) => FilterQuery;
+  in: (column: string, values: string[]) => FilterQuery;
+  gte: (column: string, value: string) => FilterQuery;
+  lte: (column: string, value: string) => FilterQuery;
+  or: (filters: string) => FilterQuery;
+  order: (column: string) => FilterQuery;
+  maybeSingle: () => PromiseLike<{ data: unknown; error: { message?: string } | null }>;
+} & PromiseLike<{ data: unknown; error: { message?: string } | null }>;
+
+function asRows(data: unknown): Record<string, unknown>[] {
+  if (!data) return [];
+  if (Array.isArray(data)) return data as Record<string, unknown>[];
+  return [data as Record<string, unknown>];
+}
+
+function applyIdScope(query: FilterQuery, scope: IdScope, customerColumn = "customer_id"): FilterQuery | null {
+  if (scope.kind === "none") return null;
+  if (scope.kind === "all") return query;
+  if (scope.kind === "id") return query.eq("id", scope.id);
+  if (scope.kind === "customer") return query.eq(customerColumn, scope.customerId);
+  if (!scope.ids.length) return null;
+  return query.in("id", scope.ids);
+}
+
+function applyJobScope(query: FilterQuery, scope: JobScope): FilterQuery | null {
+  if (scope.kind === "none") return null;
+  if (scope.kind === "all") return query;
+  if (scope.kind === "id") return query.eq("id", scope.id);
+  if (scope.kind === "ids") {
+    if (!scope.ids.length) return null;
+    return query.in("id", scope.ids);
+  }
+  if (scope.kind === "date") return query.eq("date", scope.date);
+  if (scope.kind === "date-or-on-demand") {
+    return query.or(`date.eq.${scope.date},on_demand.eq.true`);
+  }
+  if (scope.kind === "range") return query.gte("date", scope.from).lte("date", scope.to);
+  if (scope.kind === "customer") return query.eq("customer_id", scope.customerId);
+  return query.eq("overage_invoice_pending", "true");
+}
+
+function applyInvoiceScope(query: FilterQuery, scope: InvoiceScope): FilterQuery | null {
+  if (scope.kind === "none") return null;
+  if (scope.kind === "all") return query;
+  if (scope.kind === "id") return query.eq("id", scope.id);
+  if (scope.kind === "ids") {
+    if (!scope.ids.length) return null;
+    return query.in("id", scope.ids);
+  }
+  if (scope.kind === "customer") return query.eq("customer_id", scope.customerId);
+  if (scope.kind === "job") return query.eq("job_id", scope.jobId);
+  return query.eq("status", "draft");
+}
+
+async function runScopedSelect(
+  sb: SupabaseClient,
+  table: string,
+  orgId: string,
+  apply: (query: FilterQuery) => FilterQuery | null,
+  options?: { order?: string; maybeSingle?: boolean },
+): Promise<{ data: Record<string, unknown>[]; error: { message?: string } | null }> {
+  let query = sb.from(table).select("*").eq("organization_id", orgId) as unknown as FilterQuery;
+  const next = apply(query);
+  if (!next) return { data: [], error: null };
+  query = next;
+  if (options?.order) query = query.order(options.order);
+  if (options?.maybeSingle) {
+    const result = await query.maybeSingle();
+    return { data: asRows(result.data), error: result.error };
+  }
+  const result = await query;
+  return { data: asRows(result.data), error: result.error };
+}
 
 const MIGRATE_FLAG = "proflow.supabase.migrated.v1";
 const LOCAL_PREVIEW_KEY = "proflow.localPreview.session.v1";
@@ -305,6 +412,37 @@ function client(): SupabaseClient {
   return supabaseRef;
 }
 
+/** Test hook: drive workspace reads through a fake Supabase client. */
+export function setWorkspaceClientForTests(next: SupabaseClient | null) {
+  supabaseRef = next;
+}
+
+export function workspaceInvoicesComplete(): boolean {
+  return invoicesComplete || !state.orgId;
+}
+
+export function getScreenLoadState(): {
+  key: string | null;
+  status: "idle" | "loading" | "ready" | "error";
+  error: string | null;
+} {
+  return screenLoadSnapshot;
+}
+
+const SERVER_SCREEN_LOAD_STATE = {
+  key: null,
+  status: "idle" as const,
+  error: null,
+};
+
+export function getServerScreenLoadState(): {
+  key: string | null;
+  status: "idle" | "loading" | "ready" | "error";
+  error: string | null;
+} {
+  return SERVER_SCREEN_LOAD_STATE;
+}
+
 async function loadMembershipRole(
   orgId: string,
   userId: string,
@@ -333,8 +471,29 @@ async function loadTeamMemberRows(sb: SupabaseClient, orgId: string) {
     .eq("organization_id", orgId);
 }
 
-async function loadDomain(orgId: string) {
+async function loadDomain(orgId: string, scope: DomainLoadScope = fullDomainScope()) {
   const sb = client();
+  const customerIdsForChildren =
+    scope.customers.kind === "id"
+      ? [scope.customers.id]
+      : scope.customers.kind === "ids"
+        ? scope.customers.ids
+        : scope.customers.kind === "customer"
+          ? [scope.customers.customerId]
+          : null;
+  const childCustomerFilter = (query: FilterQuery) => {
+    if (!scope.sites && !scope.notes && !scope.agreements && scope.customers.kind === "none") {
+      return null;
+    }
+    if (scope.customers.kind === "all") return query;
+    if (customerIdsForChildren) {
+      if (!customerIdsForChildren.length) return null;
+      return query.in("customer_id", customerIdsForChildren);
+    }
+    return query;
+  };
+
+  const quoteScope: IdScope | { kind: "job"; jobId: string } = scope.quotes;
   const [
     customersRes,
     sitesRes,
@@ -353,24 +512,72 @@ async function loadDomain(orgId: string) {
     assessmentsRes,
     orgRes,
   ] = await Promise.all([
-    sb.from("customers").select("*").eq("organization_id", orgId),
-    sb.from("sites").select("*").eq("organization_id", orgId).order("sort_index"),
-    sb.from("customer_notes").select("*").eq("organization_id", orgId),
-    sb.from("service_agreements").select("*").eq("organization_id", orgId),
-    loadTeamMemberRows(sb, orgId),
-    sb.from("crews").select("*").eq("organization_id", orgId),
-    sb.from("jobs").select("*").eq("organization_id", orgId),
-    sb.from("quotes").select("*").eq("organization_id", orgId),
-    sb.from("quote_office_approvals").select("*").eq("organization_id", orgId),
-    sb.from("invoices").select("*").eq("organization_id", orgId),
-    sb.from("credit_memos").select("*").eq("organization_id", orgId),
-    sb.from("credit_memo_staff").select("*").eq("organization_id", orgId),
-    sb.rpc("org_quickbooks_connected", { p_org: orgId }),
-    sb.from("payments").select("*").eq("organization_id", orgId),
-    sb.from("assessments").select("*").eq("organization_id", orgId),
-    sb.from("organizations").select("id,name,slug,settings,seeded_at").eq("id", orgId).maybeSingle(),
+    runScopedSelect(sb, "customers", orgId, (query) => applyIdScope(query, scope.customers), {
+      maybeSingle: scope.customers.kind === "id",
+    }),
+    scope.sites
+      ? runScopedSelect(sb, "sites", orgId, childCustomerFilter, { order: "sort_index" })
+      : SKIP_ROWS,
+    scope.notes
+      ? runScopedSelect(sb, "customer_notes", orgId, childCustomerFilter)
+      : SKIP_ROWS,
+    scope.agreements
+      ? runScopedSelect(sb, "service_agreements", orgId, childCustomerFilter)
+      : SKIP_ROWS,
+    scope.members ? loadTeamMemberRows(sb, orgId) : SKIP_ROWS,
+    scope.crews
+      ? sb.from("crews").select("*").eq("organization_id", orgId)
+      : SKIP_ROWS,
+    runScopedSelect(sb, "jobs", orgId, (query) => applyJobScope(query, scope.jobs), {
+      maybeSingle: scope.jobs.kind === "id",
+    }),
+    runScopedSelect(sb, "quotes", orgId, (query) => {
+      if (quoteScope.kind === "job") return query.eq("job_id", quoteScope.jobId);
+      return applyIdScope(query, quoteScope);
+    }, { maybeSingle: quoteScope.kind === "id" }),
+    scope.quotes.kind === "none"
+      ? SKIP_ROWS
+      : runScopedSelect(sb, "quote_office_approvals", orgId, (query) => {
+          if (scope.quotes.kind === "id") return query.eq("quote_id", scope.quotes.id);
+          return query;
+        }),
+    runScopedSelect(sb, "invoices", orgId, (query) => applyInvoiceScope(query, scope.invoices), {
+      maybeSingle: scope.invoices.kind === "id",
+    }),
+    scope.creditMemos
+      ? sb.from("credit_memos").select("*").eq("organization_id", orgId)
+      : SKIP_ROWS,
+    scope.creditMemos
+      ? sb.from("credit_memo_staff").select("*").eq("organization_id", orgId)
+      : SKIP_ROWS,
+    scope.invoices.kind === "none" && !scope.creditMemos
+      ? Promise.resolve({ data: false, error: null })
+      : sb.rpc("org_quickbooks_connected", { p_org: orgId }),
+    scope.payments
+      ? runScopedSelect(sb, "payments", orgId, (query) => {
+          if (scope.invoices.kind === "id") return query.eq("invoice_id", scope.invoices.id);
+          return query;
+        })
+      : SKIP_ROWS,
+    runScopedSelect(sb, "assessments", orgId, (query) => applyIdScope(query, scope.assessments), {
+      maybeSingle: scope.assessments.kind === "id",
+    }),
+    scope.organization
+      ? sb.from("organizations").select("id,name,slug,settings,seeded_at").eq("id", orgId).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
   ]);
-  const staff = await loadStaffMaps(sb, orgId);
+  const loadedCustomerIds = customersRes.data.map((row) => String(row.id));
+  const loadedSiteIds = sitesRes.data.map((row) => String(row.id));
+  const loadedJobIds = jobsRes.data.map((row) => String(row.id));
+  const loadedQuoteIds = quotesRes.data.map((row) => String(row.id));
+  const loadedInvoiceIds = invoicesRes.data.map((row) => String(row.id));
+  const staff = await loadStaffMaps(sb, orgId, {
+    customers: scope.customers.kind === "none" ? "none" : scope.customers.kind === "all" ? "all" : loadedCustomerIds,
+    sites: scope.sites ? (scope.customers.kind === "all" ? "all" : loadedSiteIds) : "none",
+    quotes: scope.quotes.kind === "none" ? "none" : scope.quotes.kind === "all" ? "all" : loadedQuoteIds,
+    jobs: scope.jobs.kind === "none" ? "none" : scope.jobs.kind === "all" ? "all" : loadedJobIds,
+    invoices: scope.invoices.kind === "none" ? "none" : scope.invoices.kind === "all" ? "all" : loadedInvoiceIds,
+  });
 
   const agreementsMissing =
     Boolean(agreementsRes.error) &&
@@ -915,6 +1122,17 @@ export type EnsureWorkspaceOptions = {
   requireJoin?: boolean;
 };
 
+async function orgHasNoShopRows(orgId: string): Promise<boolean> {
+  const sb = client();
+  const [customers, jobs, members] = await Promise.all([
+    sb.from("customers").select("id", { count: "exact", head: true }).eq("organization_id", orgId),
+    sb.from("jobs").select("id", { count: "exact", head: true }).eq("organization_id", orgId),
+    sb.from("team_members").select("id", { count: "exact", head: true }).eq("organization_id", orgId),
+  ]);
+  if (customers.error || jobs.error || members.error) return false;
+  return (customers.count ?? 0) === 0 && (jobs.count ?? 0) === 0 && (members.count ?? 0) === 0;
+}
+
 async function markSeededEmpty(orgId: string) {
   const { error } = await client()
     .from("organizations")
@@ -1372,7 +1590,7 @@ export async function ensureWorkspace(
           | undefined;
         if (link?.organization_id && link.customer_id) {
           const organizationIdPortal = String(link.organization_id);
-          const domain = await loadDomain(organizationIdPortal);
+          const domain = await loadDomain(organizationIdPortal, emptyDomainScope());
           if (typeof window !== "undefined") {
             window.localStorage.setItem(
               "proflow.portal.customerId",
@@ -1391,19 +1609,20 @@ export async function ensureWorkspace(
             membershipRole: null,
             portalOnly: true,
             supportActive: false,
-            customers: domain.customers,
+            customers: [],
             members: [],
             crews: [],
-            jobs: overlayVisitOfflineJobs(domain.jobs),
-            quotes: domain.quotes,
-            invoices: domain.invoices,
-            creditMemos: domain.creditMemos,
-            quickBooksConnected: domain.quickBooksConnected,
-            payments: domain.payments,
-            assessments: domain.assessments,
-            settings: domain.settings,
-          });
-          attachRealtime(organizationIdPortal);
+            jobs: [],
+            quotes: [],
+            invoices: [],
+            creditMemos: [],
+            quickBooksConnected: false,
+            payments: [],
+            assessments: [],
+        settings: domain.settings,
+      });
+      invoicesComplete = false;
+      attachRealtime(organizationIdPortal);
           emitWorkspaceReady();
           return;
         }
@@ -1436,14 +1655,10 @@ export async function ensureWorkspace(
         ? Promise.resolve("admin" as MembershipRole)
         : loadMembershipRole(organizationId, user.id);
 
-      let domain = await loadDomain(organizationId);
+      let domain = await loadDomain(organizationId, emptyDomainScope());
       const membershipRole = await membershipRolePromise;
-      const empty =
-        domain.customers.length === 0 &&
-        domain.jobs.length === 0 &&
-        domain.members.length === 0;
+      const empty = !domain.seededAt && (await orgHasNoShopRows(organizationId));
 
-      let deferDayOfDensify = false;
       if (empty && !domain.seededAt) {
         // Full Edwards HVAC demo world only for named demo org slugs.
         // Other tenants get empty Postgres truth — no fixed cus-chen PKs.
@@ -1453,10 +1668,7 @@ export async function ensureWorkspace(
         } else {
           await markSeededEmpty(organizationId);
         }
-        domain = await loadDomain(organizationId);
-      } else if (domain.jobs.length > 0 && isDemoSeedOrgSlug(domain.orgSlug)) {
-        // Densify after ready — do not block customer deep links.
-        deferDayOfDensify = true;
+        domain = await loadDomain(organizationId, emptyDomainScope());
       }
 
       // Jobber-style first-run: only brand-new owner orgs (not join/invite).
@@ -1514,18 +1726,19 @@ export async function ensureWorkspace(
         membershipRole,
         portalOnly: false,
         supportActive,
-        customers: domain.customers,
-        members: hidePayRowsForTechnician(domain.members, membershipRole),
-        crews: domain.crews,
-        jobs: overlayVisitOfflineJobs(domain.jobs),
-        quotes: domain.quotes,
-        invoices: domain.invoices,
-        creditMemos: domain.creditMemos,
-        quickBooksConnected: domain.quickBooksConnected,
-        payments: domain.payments,
-        assessments: domain.assessments,
+        customers: [],
+        members: [],
+        crews: [],
+        jobs: overlayVisitOfflineJobs([]),
+        quotes: [],
+        invoices: [],
+        creditMemos: [],
+        quickBooksConnected: false,
+        payments: [],
+        assessments: [],
         settings: domain.settings,
       });
+      invoicesComplete = false;
       attachRealtime(organizationId);
       cacheTechVisitJobs(state.jobs);
       rememberTechWorkspace();
@@ -1535,9 +1748,6 @@ export async function ensureWorkspace(
       startVisitOfflineSync();
       void flushVisitOfflineQueue();
       emitWorkspaceReady();
-      if (deferDayOfDensify) {
-        queueDayOfBoardDensify(organizationId, domain.jobs);
-      }
     } catch (error) {
       if (hasVisitOfflineCache() && bootVisitOfflineCache()) {
         return;
@@ -1552,6 +1762,271 @@ export async function ensureWorkspace(
 
   await bootPromise;
   return state;
+}
+
+function mergeById<T extends { id: string }>(
+  current: T[],
+  incoming: T[],
+  replace: boolean,
+): T[] {
+  if (replace) return incoming;
+  const map = new Map(current.map((item) => [item.id, item]));
+  for (const item of incoming) map.set(item.id, item);
+  return [...map.values()];
+}
+
+function relatedCustomerIds(domain: {
+  jobs: Job[];
+  quotes: Quote[];
+  invoices: Invoice[];
+  assessments: Assessment[];
+}): string[] {
+  const ids = new Set<string>();
+  for (const job of domain.jobs) if (job.customerId) ids.add(job.customerId);
+  for (const quote of domain.quotes) if (quote.customerId) ids.add(quote.customerId);
+  for (const invoice of domain.invoices) {
+    if (invoice.customerId) ids.add(invoice.customerId);
+  }
+  for (const assessment of domain.assessments) {
+    if (assessment.customerId) ids.add(assessment.customerId);
+  }
+  return [...ids];
+}
+
+function applyLoadedDomain(
+  domain: Awaited<ReturnType<typeof loadDomain>>,
+  plan: ScreenLoadPlan,
+) {
+  const replace = plan.replace;
+  setState({
+    customers: domain.customers.length || replace.customers
+      ? mergeById(state.customers, domain.customers, Boolean(replace.customers))
+      : state.customers,
+    members: domain.members.length || replace.members
+      ? hidePayRowsForTechnician(
+          mergeById(state.members, domain.members, Boolean(replace.members)),
+          state.membershipRole,
+        )
+      : state.members,
+    crews: domain.crews.length || replace.crews
+      ? mergeById(state.crews, domain.crews, Boolean(replace.crews))
+      : state.crews,
+    jobs: domain.jobs.length || replace.jobs
+      ? overlayVisitOfflineJobs(
+          mergeById(state.jobs, domain.jobs, Boolean(replace.jobs)),
+        )
+      : state.jobs,
+    quotes: domain.quotes.length || replace.quotes
+      ? mergeById(state.quotes, domain.quotes, Boolean(replace.quotes))
+      : state.quotes,
+    invoices: domain.invoices.length || replace.invoices
+      ? mergeById(state.invoices, domain.invoices, Boolean(replace.invoices))
+      : state.invoices,
+    creditMemos: domain.creditMemos.length || replace.creditMemos
+      ? mergeById(state.creditMemos, domain.creditMemos, Boolean(replace.creditMemos))
+      : state.creditMemos,
+    payments: domain.payments.length || replace.payments
+      ? mergeById(
+          state.payments.map((payment) => ({ ...payment, id: payment.id })),
+          domain.payments,
+          Boolean(replace.payments),
+        )
+      : state.payments,
+    assessments: domain.assessments.length || replace.assessments
+      ? mergeById(state.assessments, domain.assessments, Boolean(replace.assessments))
+      : state.assessments,
+    quickBooksConnected: domain.quickBooksConnected || state.quickBooksConnected,
+    settings: domain.settings ?? state.settings,
+    orgName: domain.orgName || state.orgName,
+    orgSlug: domain.orgSlug || state.orgSlug,
+  });
+  if (plan.invoicesComplete) invoicesComplete = true;
+}
+
+/**
+ * Load the rows the current screen shows. Sign-in itself does not call this.
+ * Local preview already holds the demo snapshot.
+ */
+export async function loadScreenData(
+  pathname: string,
+  search = "",
+): Promise<void> {
+  await ensureWorkspace();
+  if (!state.ready) return;
+  if (!state.orgId) {
+    screenLoadKey = `${pathname}?${search}`;
+    screenLoadStatus = "ready";
+    screenLoadError = null;
+    refreshScreenLoadSnapshot();
+    emitWorkspaceChange();
+    return;
+  }
+
+  const portalCustomerId =
+    typeof window !== "undefined"
+      ? window.localStorage.getItem("proflow.portal.customerId")
+      : null;
+  const plan = screenLoadPlan(pathname, search, {
+    portalOnly: state.portalOnly,
+    portalCustomerId,
+  });
+  if (!plan) {
+    screenLoadKey = `${pathname}?${search}`;
+    screenLoadStatus = "ready";
+    screenLoadError = null;
+    refreshScreenLoadSnapshot();
+    emitWorkspaceChange();
+    return;
+  }
+
+  const token = ++screenLoadToken;
+  screenLoadKey = plan.key;
+  screenLoadStatus = "loading";
+  screenLoadError = null;
+  refreshScreenLoadSnapshot();
+  emitWorkspaceChange();
+
+  try {
+    const domain = await loadDomain(state.orgId, plan.scope);
+    if (token !== screenLoadToken) return;
+    applyLoadedDomain(domain, plan);
+
+    const missingCustomerIds = relatedCustomerIds(domain).filter(
+      (id) => !state.customers.some((customer) => customer.id === id),
+    );
+    if (plan.scope.customers.kind !== "all" && missingCustomerIds.length) {
+      const related = await loadDomain(state.orgId, {
+        ...emptyDomainScope(),
+        customers: { kind: "ids", ids: missingCustomerIds },
+        sites: true,
+        notes: true,
+        agreements: pathname.startsWith("/customers/"),
+      });
+      if (token !== screenLoadToken) return;
+      applyLoadedDomain(related, { ...plan, replace: {} });
+    }
+
+    if (plan.scope.jobs.kind === "id" && domain.jobs[0]) {
+      const job = domain.jobs[0];
+      const quoteIds = job.partsQuoteId ? [job.partsQuoteId] : [];
+      const quoteRes = await client()
+        .from("quotes")
+        .select("*")
+        .eq("organization_id", state.orgId)
+        .or(`job_id.eq.${job.id},converted_job_id.eq.${job.id}`);
+      if (quoteRes.error) throw quoteRes.error;
+      const quoteRows = [...asRows(quoteRes.data)];
+      if (quoteIds.length) {
+        const extra = await loadDomain(state.orgId, {
+          ...emptyDomainScope(),
+          quotes: { kind: "ids", ids: quoteIds },
+        });
+        applyLoadedDomain(extra, { ...plan, replace: {} });
+      }
+      if (quoteRows.length) {
+        const mapped = await loadDomain(state.orgId, {
+          ...emptyDomainScope(),
+          quotes: {
+            kind: "ids",
+            ids: quoteRows.map((row) => String(row.id)),
+          },
+        });
+        if (token !== screenLoadToken) return;
+        applyLoadedDomain(mapped, { ...plan, replace: {} });
+      }
+    }
+
+    if (
+      plan.scope.jobs.kind !== "none" &&
+      plan.scope.invoices.kind === "none" &&
+      domain.jobs.length
+    ) {
+      const invoices = await loadDomain(state.orgId, {
+        ...emptyDomainScope(),
+        invoices: { kind: "ids", ids: domain.jobs.map((job) => job.invoiceId).filter((id): id is string => Boolean(id)) },
+        creditMemos: true,
+      });
+      if (token !== screenLoadToken) return;
+      applyLoadedDomain(invoices, { ...plan, replace: {} });
+    }
+
+    if (isDemoSeedOrgSlug(state.orgSlug) && state.jobs.length) {
+      queueDayOfBoardDensify(state.orgId, state.jobs);
+    }
+    cacheTechVisitJobs(state.jobs);
+    rememberTechWorkspace();
+    screenLoadStatus = "ready";
+    screenLoadError = null;
+    refreshScreenLoadSnapshot();
+    emitWorkspaceChange();
+  } catch (error) {
+    if (token !== screenLoadToken) return;
+    screenLoadStatus = "error";
+    screenLoadError =
+      error instanceof Error ? error.message : "Could not load this screen";
+    refreshScreenLoadSnapshot();
+    emitWorkspaceChange();
+  }
+}
+
+/** Test helper: load one job the way a detail page does. */
+export async function loadJobDetailForTests(jobId: string): Promise<void> {
+  await loadScreenData(`/schedule/${jobId}`);
+}
+
+let officeAgreementRowsOrg: string | null = null;
+
+/** Dispatch modal needs today's jobs, customers, and the roster. */
+export async function loadDispatchPickerRows(): Promise<void> {
+  if (!state.orgId) return;
+  const domain = await loadDomain(state.orgId, {
+    ...emptyDomainScope(),
+    customers: { kind: "all" },
+    sites: true,
+    members: true,
+    crews: true,
+    jobs: { kind: "date-or-on-demand", date: todayIsoDate() },
+  });
+  applyLoadedDomain(domain, {
+    key: screenLoadKey ?? "dispatch-picker",
+    scope: emptyDomainScope(),
+    replace: {},
+    invoicesComplete: false,
+  });
+}
+
+/** Office expiry and overage drafts need agreements and pending jobs, not the whole shop. */
+export async function loadOfficeAgreementRows(): Promise<void> {
+  if (!state.orgId || state.portalOnly) return;
+  if (officeAgreementRowsOrg === state.orgId) return;
+  officeAgreementRowsOrg = state.orgId;
+  const agreements = await loadDomain(state.orgId, {
+    ...emptyDomainScope(),
+    agreements: true,
+    jobs: { kind: "overage-pending" },
+  });
+  applyLoadedDomain(agreements, {
+    key: "office-agreements",
+    scope: emptyDomainScope(),
+    replace: {},
+    invoicesComplete: false,
+  });
+  const customerIds = relatedCustomerIds(agreements);
+  if (customerIds.length) {
+    const customers = await loadDomain(state.orgId, {
+      ...emptyDomainScope(),
+      customers: { kind: "ids", ids: customerIds },
+      sites: true,
+      notes: true,
+      agreements: true,
+    });
+    applyLoadedDomain(customers, {
+      key: "office-agreements",
+      scope: emptyDomainScope(),
+      replace: {},
+      invoicesComplete: false,
+    });
+  }
 }
 
 /**
@@ -1579,6 +2054,12 @@ export function resetWorkspace() {
   });
   visitOfflineBootedFromCache = false;
   visitOfflineNeedsReload = false;
+  invoicesComplete = false;
+  officeAgreementRowsOrg = null;
+  screenLoadKey = null;
+  screenLoadStatus = "idle";
+  screenLoadError = null;
+  refreshScreenLoadSnapshot();
   state = { ...EMPTY };
   bootPromise = null;
   emitWorkspaceChange();
@@ -2537,7 +3018,17 @@ export async function workspaceRetryPaymentQuickBooksPush(
  */
 export async function workspaceReloadAfterQuickBooksSync(): Promise<void> {
   if (!state.orgId) return;
-  const domain = await loadDomain(state.orgId);
+  const domain = await loadDomain(state.orgId, {
+    ...emptyDomainScope(),
+    customers: { kind: "all" },
+    sites: true,
+    notes: true,
+    agreements: true,
+    invoices: { kind: "all" },
+    creditMemos: true,
+    payments: true,
+  });
+  invoicesComplete = true;
   setState(
     {
       customers: domain.customers,

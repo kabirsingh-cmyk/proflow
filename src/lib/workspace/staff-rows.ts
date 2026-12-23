@@ -27,9 +27,34 @@ function indexBy(rows: Row[] | null, key: string): Map<string, Row> {
   return map;
 }
 
+const EMPTY_STAFF = Promise.resolve({ data: [] as Row[], error: null });
+
+async function staffQuery(
+  sb: SupabaseClient,
+  table: "customer_staff" | "site_staff" | "quote_staff" | "job_staff" | "invoice_staff",
+  orgId: string,
+  key: string,
+  ids: string[] | "all" | "none",
+) {
+  if (ids === "none") return EMPTY_STAFF;
+  let query = sb.from(table).select("*").eq("organization_id", orgId);
+  if (ids !== "all") {
+    if (!ids.length) return EMPTY_STAFF;
+    query = query.in(key, ids);
+  }
+  return query;
+}
+
 export async function loadStaffMaps(
   sb: SupabaseClient,
   orgId: string,
+  scope: {
+    customers?: string[] | "all" | "none";
+    sites?: string[] | "all" | "none";
+    quotes?: string[] | "all" | "none";
+    jobs?: string[] | "all" | "none";
+    invoices?: string[] | "all" | "none";
+  } = {},
 ): Promise<{
   customers: Map<string, Row>;
   sites: Map<string, Row>;
@@ -37,12 +62,17 @@ export async function loadStaffMaps(
   jobs: Map<string, Row>;
   invoices: Map<string, Row>;
 }> {
+  const customersScope = scope.customers ?? "all";
+  const sitesScope = scope.sites ?? "all";
+  const quotesScope = scope.quotes ?? "all";
+  const jobsScope = scope.jobs ?? "all";
+  const invoicesScope = scope.invoices ?? "all";
   const [customers, sites, quotes, jobs, invoices] = await Promise.all([
-    sb.from("customer_staff").select("*").eq("organization_id", orgId),
-    sb.from("site_staff").select("*").eq("organization_id", orgId),
-    sb.from("quote_staff").select("*").eq("organization_id", orgId),
-    sb.from("job_staff").select("*").eq("organization_id", orgId),
-    sb.from("invoice_staff").select("*").eq("organization_id", orgId),
+    staffQuery(sb, "customer_staff", orgId, "customer_id", customersScope),
+    staffQuery(sb, "site_staff", orgId, "site_id", sitesScope),
+    staffQuery(sb, "quote_staff", orgId, "quote_id", quotesScope),
+    staffQuery(sb, "job_staff", orgId, "job_id", jobsScope),
+    staffQuery(sb, "invoice_staff", orgId, "invoice_id", invoicesScope),
   ]);
   const firstError =
     customers.error || sites.error || quotes.error || jobs.error || invoices.error;
