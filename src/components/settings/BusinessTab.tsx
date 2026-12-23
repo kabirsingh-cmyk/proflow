@@ -559,6 +559,9 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
   const [quoteDraft, setQuoteDraft] = useState<string | null>(null);
   const quoteTerms = quoteDraft ?? settings.quoteTerms;
   const [contactSlugDraft, setContactSlugDraft] = useState<string | null>(null);
+  const [contactSlugError, setContactSlugError] = useState<string | null>(null);
+  const formOrigin =
+    typeof window === "undefined" ? "" : window.location.origin;
   const contactSlug = contactSlugDraft ?? settings.contactFormSlug;
   const [buttonColorDraft, setButtonColorDraft] = useState<string | null>(null);
   const buttonColor = buttonColorDraft ?? settings.contactFormButtonColor;
@@ -571,6 +574,28 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
   function flash(message: string) {
     setToast(message);
     window.setTimeout(() => setToast(null), 2200);
+  }
+
+  async function checkContactFormSlug(
+    slug: string,
+  ): Promise<{ ok: true } | { ok: false; error: string }> {
+    try {
+      const response = await fetch("/api/contact-form/slug", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug }),
+      });
+      const body = (await response.json()) as { ok?: boolean; error?: string };
+      if (!response.ok || !body.ok) {
+        return {
+          ok: false,
+          error: body.error || "That web address is already taken.",
+        };
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "Could not check that address." };
+    }
   }
 
   function saveBusiness() {
@@ -930,20 +955,33 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
             <span className="slug-prefix">/f/</span>
             <TextInput
               value={contactSlug}
-              onChange={(value) =>
-                setContactSlugDraft(value.toLowerCase().replace(/[^a-z0-9-]/g, ""))
-              }
+              onChange={(value) => {
+                setContactSlugError(null);
+                setContactSlugDraft(value.toLowerCase().replace(/[^a-z0-9-]/g, ""));
+              }}
             />
           </div>
+          {contactSlugError ? <p className="form-error">{contactSlugError}</p> : null}
         </Field>
         <div className="inline-actions">
           <button
             type="button"
             className="btn btn-ghost"
             onClick={() => {
-              saveSettings({ contactFormSlug: contactSlug || settings.contactFormSlug });
-              setContactSlugDraft(null);
-              flash("Form URL saved");
+              void (async () => {
+                const nextSlug = contactSlug || settings.contactFormSlug;
+                if (settings.contactFormEnabled) {
+                  const allowed = await checkContactFormSlug(nextSlug);
+                  if (!allowed.ok) {
+                    setContactSlugError(allowed.error);
+                    return;
+                  }
+                }
+                saveSettings({ contactFormSlug: nextSlug });
+                setContactSlugDraft(null);
+                setContactSlugError(null);
+                flash("Form URL saved");
+              })();
             }}
           >
             Save URL
@@ -958,15 +996,27 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
           }
           checked={settings.contactFormEnabled}
           onChange={(contactFormEnabled) => {
-            if (contactFormEnabled && !contactSlug.trim()) {
-              flash("Choose a form URL first");
-              return;
-            }
-            saveSettings({
-              contactFormEnabled,
-              contactFormSlug: contactSlug || settings.contactFormSlug,
-            });
-            flash(contactFormEnabled ? "Your form is on" : "Your form is off");
+            void (async () => {
+              if (contactFormEnabled && !contactSlug.trim()) {
+                flash("Choose a form URL first");
+                return;
+              }
+              if (contactFormEnabled) {
+                const allowed = await checkContactFormSlug(
+                  contactSlug || settings.contactFormSlug,
+                );
+                if (!allowed.ok) {
+                  setContactSlugError(allowed.error);
+                  return;
+                }
+              }
+              saveSettings({
+                contactFormEnabled,
+                contactFormSlug: contactSlug || settings.contactFormSlug,
+              });
+              setContactSlugError(null);
+              flash(contactFormEnabled ? "Your form is on" : "Your form is off");
+            })();
           }}
         />
         {settings.contactFormEnabled ? (
@@ -985,7 +1035,7 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
             <Field label="Shareable link">
               <div className="inline-add">
                 <TextInput
-                  value={`https://proflow.app/f/${settings.contactFormSlug}`}
+                  value={`${formOrigin}/f/${settings.contactFormSlug}`}
                   onChange={() => undefined}
                   disabled
                 />
@@ -993,7 +1043,7 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
                   type="button"
                   className="btn btn-ghost"
                   onClick={async () => {
-                    const link = `https://proflow.app/f/${settings.contactFormSlug}`;
+                    const link = `${window.location.origin}/f/${settings.contactFormSlug}`;
                     await navigator.clipboard.writeText(link);
                     flash("Copied");
                   }}
@@ -1028,7 +1078,7 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
             <Field label="Embed code">
               <TextArea
                 rows={3}
-                value={`<iframe src="https://proflow.app/f/${settings.contactFormSlug}" title="Request service"></iframe>`}
+                value={`<iframe src="${formOrigin}/f/${settings.contactFormSlug}" title="Request service"></iframe>`}
                 onChange={() => undefined}
               />
             </Field>
@@ -1037,7 +1087,7 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
               className="btn btn-ghost"
               onClick={async () => {
                 await navigator.clipboard.writeText(
-                  `<iframe src="https://proflow.app/f/${settings.contactFormSlug}" title="Request service"></iframe>`,
+                  `<iframe src="${window.location.origin}/f/${settings.contactFormSlug}" title="Request service"></iframe>`,
                 );
                 flash("Copied");
               }}

@@ -2,6 +2,7 @@
 
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import { DEFAULT_ASSESSMENTS, type Assessment } from "@/lib/assessments";
+import { DEFAULT_REQUESTS, type ServiceRequest } from "@/lib/requests";
 import { invoicesWithAppliedCredits, type CreditMemo } from "@/lib/credit-memos";
 import { invoiceSaveErrorMessage } from "@/lib/retention";
 import {
@@ -105,6 +106,8 @@ import {
 import {
   assessmentFromRow,
   assessmentToRow,
+  requestFromRow,
+  requestToRow,
   crewFromRow,
   crewToRow,
   agreementFromRow,
@@ -206,6 +209,7 @@ export type WorkspaceState = {
   /** Payments received against invoices (office members only; RLS). */
   payments: InvoicePayment[];
   assessments: Assessment[];
+  requests: ServiceRequest[];
   settings: WorkspaceSettings;
   updatedAt: string | null;
   /** Invoice save problem to show the office (conflict, permission, error). */
@@ -234,6 +238,7 @@ const EMPTY: WorkspaceState = {
   quickBooksConnected: false,
   payments: [],
   assessments: [],
+  requests: [],
   settings: UNREADY_SETTINGS,
   updatedAt: null,
   saveNotice: null,
@@ -432,6 +437,7 @@ const LOCAL_ROW_COLLECTIONS = [
   "creditMemos",
   "payments",
   "assessments",
+  "requests",
 ] as const;
 
 function rowKey(collection: string, id: string) {
@@ -625,6 +631,7 @@ async function loadDomain(orgId: string, scope: DomainLoadScope = fullDomainScop
     quickBooksRes,
     paymentsRes,
     assessmentsRes,
+    requestsRes,
     orgRes,
   ] = await Promise.all([
     runScopedSelect(sb, "customers", orgId, (query) => applyIdScope(query, scope.customers), {
@@ -677,6 +684,9 @@ async function loadDomain(orgId: string, scope: DomainLoadScope = fullDomainScop
     runScopedSelect(sb, "assessments", orgId, (query) => applyIdScope(query, scope.assessments), {
       maybeSingle: scope.assessments.kind === "id",
     }),
+    runScopedSelect(sb, "requests", orgId, (query) => applyIdScope(query, scope.requests), {
+      maybeSingle: scope.requests.kind === "id",
+    }),
     scope.organization
       ? sb.from("organizations").select("id,name,slug,settings,seeded_at").eq("id", orgId).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
@@ -699,6 +709,11 @@ async function loadDomain(orgId: string, scope: DomainLoadScope = fullDomainScop
     /service_agreements|schema cache|does not exist/i.test(
       agreementsRes.error?.message || "",
     );
+  const requestsMissing =
+    Boolean(requestsRes.error) &&
+    /requests|schema cache|does not exist/i.test(
+      requestsRes.error?.message || "",
+    );
 
   const firstError =
     customersRes.error ||
@@ -714,6 +729,7 @@ async function loadDomain(orgId: string, scope: DomainLoadScope = fullDomainScop
     creditMemosRes.error ||
     paymentsRes.error ||
     assessmentsRes.error ||
+    (requestsMissing ? null : requestsRes.error) ||
     orgRes.error;
   if (firstError) throw firstError;
 
@@ -849,6 +865,11 @@ async function loadDomain(orgId: string, scope: DomainLoadScope = fullDomainScop
     assessments: (assessmentsRes.data ?? []).map((row) =>
       assessmentFromRow(row as Record<string, unknown>),
     ),
+    requests: requestsMissing
+      ? []
+      : (requestsRes.data ?? []).map((row) =>
+          requestFromRow(row as Record<string, unknown>),
+        ),
     orgName: orgRow?.name ?? "Jobsflow",
     orgSlug: orgRow?.slug ?? null,
     settings: settingsFromJson(orgRow?.settings),
@@ -878,6 +899,7 @@ function gatherSeedOrMigrate(): {
   quotes: Quote[];
   invoices: Invoice[];
   assessments: Assessment[];
+  requests: ServiceRequest[];
   settings: WorkspaceSettings;
   fromLocal: boolean;
 } {
@@ -943,6 +965,7 @@ function gatherSeedOrMigrate(): {
         assessments: assessmentsLocal?.assessments?.length
           ? assessmentsLocal.assessments
           : DEFAULT_ASSESSMENTS,
+        requests: DEFAULT_REQUESTS,
         settings: { ...DEFAULT_SETTINGS, ...settingsLocal },
         fromLocal: true,
       };
@@ -957,6 +980,7 @@ function gatherSeedOrMigrate(): {
     quotes: DEFAULT_QUOTES,
     invoices: DEFAULT_INVOICES,
     assessments: DEFAULT_ASSESSMENTS,
+    requests: DEFAULT_REQUESTS,
     settings: DEFAULT_SETTINGS,
     fromLocal: false,
   };
@@ -1037,6 +1061,24 @@ async function persistSeed(
             seed.assessments.map((a) => assessmentToRow(a, orgId)),
             { onConflict: "id" },
           )
+      : null,
+    seed.requests.length
+      ? sb
+          .from("requests")
+          .upsert(
+            seed.requests.map((request) => requestToRow(request, orgId)),
+            { onConflict: "id" },
+          )
+          .then((result) => {
+            // Hosted DBs without the requests migration still boot.
+            if (
+              result.error &&
+              /requests|schema cache|does not exist/i.test(result.error.message)
+            ) {
+              return { error: null };
+            }
+            return result;
+          })
       : null,
     sb
       .from("organizations")
@@ -1475,6 +1517,7 @@ function activateLocalPreview(error: string | null = null) {
         : DEFAULT_INVOICES,
     payments: keep ? state.payments : DEFAULT_PAYMENTS,
     assessments: keep ? state.assessments : DEFAULT_ASSESSMENTS,
+    requests: keep ? state.requests : DEFAULT_REQUESTS,
     settings: keep
       ? state.settings
       : saved?.settings
@@ -1780,6 +1823,7 @@ export async function ensureWorkspace(
             quickBooksConnected: false,
             payments: [],
             assessments: [],
+            requests: [],
         settings: domain.settings,
       });
       invoicesComplete = false;
@@ -1897,6 +1941,7 @@ export async function ensureWorkspace(
         quickBooksConnected: false,
         payments: [],
         assessments: [],
+        requests: [],
         settings: domain.settings,
       });
       invoicesComplete = false;
@@ -2036,6 +2081,7 @@ function writeAffectsScope(write: PendingRowWrite, scope: DomainLoadScope): bool
     if (row.collection === "quotes") return scope.quotes.kind !== "none";
     if (row.collection === "invoices") return scope.invoices.kind !== "none";
     if (row.collection === "assessments") return scope.assessments.kind !== "none";
+    if (row.collection === "requests") return scope.requests.kind !== "none";
     if (row.collection === "members") return scope.members;
     if (row.collection === "crews") return scope.crews;
     if (row.collection === "payments") return scope.payments;
@@ -2290,6 +2336,15 @@ function applyLoadedDomain(
             loadClock,
           )
         : state.assessments,
+      requests: domain.requests.length || replace.requests
+        ? mergeLoadedRows(
+            "requests",
+            state.requests,
+            domain.requests,
+            Boolean(replace.requests),
+            loadClock,
+          )
+        : state.requests,
       quickBooksConnected: domain.quickBooksConnected || state.quickBooksConnected,
       settings: domain.settings ?? state.settings,
       orgName: domain.orgName || state.orgName,
@@ -4173,6 +4228,22 @@ export function workspaceUpsertAssessment(assessment: Assessment) {
       .upsert(assessmentToRow(assessment, orgId), { onConflict: "id" });
     if (error) throw error;
   }, [{ collection: "assessments", id: assessment.id }]);
+}
+
+export function workspaceUpsertRequest(request: ServiceRequest) {
+  const requests = [...state.requests];
+  const index = requests.findIndex((item) => item.id === request.id);
+  if (index >= 0) requests[index] = request;
+  else requests.push(request);
+  setState({ requests }, "requests");
+  if (!state.orgId) return;
+  const orgId = state.orgId;
+  queue(async () => {
+    const { error } = await client()
+      .from("requests")
+      .upsert(requestToRow(request, orgId), { onConflict: "id" });
+    if (error) throw error;
+  }, [{ collection: "requests", id: request.id }]);
 }
 
 export function workspaceDeleteAssessment(assessmentId: string) {

@@ -4,7 +4,7 @@
 
 ## What is the contact form?
 
-The contact form is a branded **Request service** page you can share anywhere — link it from your social media bio, print a QR code on your truck or a flyer, or drop the link into an email. Customers pick the services they want, choose a day that suits them, add photos of the job, and send it. Their request lands in Jobsflow automatically as a new **lead** with an assessment ready for you to price.
+The contact form is a branded **Request service** page you can share anywhere — link it from your social media bio, print a QR code on your truck or a flyer, or drop the link into an email. A submit creates or matches the customer and stores a request on the Requests page. It does not create an assessment. An assessment is an optional visit you schedule from the request.
 
 The form lives at its own web address (for example `yoursite.com/f/your-business`) and shows your business name and logo. Visitors don't need a Jobsflow account — anyone with the link can reach out to you.
 
@@ -247,16 +247,13 @@ If you've turned the form **off**, anyone who visits the link sees a short "Form
 
 ## What happens to a request
 
-Every request lands in Jobsflow on its own, ready for you to work:
+Every request lands on the Requests page, ready for you to work:
 
-* **The person.** Jobsflow checks the phone number they typed against the customers you already have — archived ones included — so someone who has used you before doesn't turn into a second record. No match, and a new customer is created with the **Lead** status.
-* **The property.** An address that matches one of that customer's existing properties exactly attaches to it; anything else becomes a new property.
-* **An assessment** opens on your [Assessments](/help/customers/assessments) screen in the **New** group. It's named after the services they checked (up to three, then *+ N more*), or **Contact form request** if they didn't check any. It carries the services they asked for, their preferred day, their words, any photos sorted by service, the time it arrived, and the address exactly as they typed it. That's where you ask for more photos, book a look, or price the work.
-* If they checked the text-message consent box, that agreement is recorded with the date for your records, and the lead's contact preference starts out as **Prefers text** — a starting point you can change or clear from the customer's page at any time. See [Contact preference](/help/customers/customer-history#contact-preference).
-* You get an email letting you know the request came in through your form. It lists what they asked for, their preferred day, and how many photos they sent.
-* If you text customers through Jobsflow, they get the **Request received** text with a link back to their request.
-* **Sent the same request twice?** If the same phone number sends an identical request within 10 minutes, Jobsflow keeps the first one and adds any new photos to it — no second lead, email, text or update.
-* An [update](/help/getting-started/updates) appears behind the bell for everyone on your team whose role lets them see customers and leads — **New contact** for somebody new, **New request** when the phone number matched a customer you already had. Tapping it opens their page and marks the update read for you at the same time. If push notifications are switched on for your phone, the same message arrives there too.
+* **The person.** Jobsflow checks the phone number, then the email, against the customers you already have so someone who has used you before doesn't turn into a second record. No match, and a new customer is created with the **Lead** status.
+* **The property.** An address that matches one of that customer's existing properties attaches to it; anything else becomes a new property.
+* **The request** stays on Requests. Convert it to a quote or a job, or archive it. Request details stay on the request as reference and are not copied into quote or job line items.
+* **An assessment** is optional. Schedule it from the request when you need to visit the property before quoting. A form submit does not create one.
+* A submit does not send email or SMS.
 
 ### Their words sit at the top of their page
 

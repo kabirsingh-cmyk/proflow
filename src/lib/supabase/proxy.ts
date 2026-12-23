@@ -60,6 +60,9 @@ function isPublicPath(pathname: string): boolean {
   ) {
     return true;
   }
+  if (pathname === "/f" || pathname.startsWith("/f/") || pathname.startsWith("/api/f/")) {
+    return true;
+  }
   if (
     pathname.startsWith("/api/assessments/") &&
     pathname.endsWith("/photo-link")

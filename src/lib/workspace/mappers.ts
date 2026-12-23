@@ -1,4 +1,5 @@
 import type { Assessment } from "@/lib/assessments";
+import type { RequestHistoryEntry, RequestLifecycle, ServiceRequest } from "@/lib/requests";
 import { migrateCustomFieldValues } from "@/lib/custom-fields";
 import type { Customer, CustomerNote, Site } from "@/lib/customers";
 import {
@@ -1070,6 +1071,77 @@ export function assessmentToRow(
     quote_id: assessment.quoteId,
     created_at: assessment.createdAt,
     updated_at: assessment.updatedAt,
+  };
+}
+
+function requestLifecycle(raw: unknown): RequestLifecycle {
+  if (
+    raw === "needs_approval" ||
+    raw === "converted" ||
+    raw === "archived"
+  ) {
+    return raw;
+  }
+  return "open";
+}
+
+function requestHistory(raw: unknown): RequestHistoryEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const row = item as Record<string, unknown>;
+    if (typeof row.text !== "string") return [];
+    return [{ at: str(row.at), text: row.text }];
+  });
+}
+
+export function requestFromRow(row: Row): ServiceRequest {
+  return {
+    id: str(row.id),
+    customerId: str(row.customer_id),
+    siteId: str(row.site_id),
+    title: str(row.title),
+    details: str(row.details),
+    availability: str(row.availability, "Any time"),
+    referralSource: str(row.referral_source),
+    requestedOn: dateStr(row.requested_on) ?? str(row.requested_on).slice(0, 10),
+    lifecycle: requestLifecycle(row.lifecycle),
+    assessmentId: typeof row.assessment_id === "string" ? row.assessment_id : null,
+    quoteId: typeof row.quote_id === "string" ? row.quote_id : null,
+    jobId: typeof row.job_id === "string" ? row.job_id : null,
+    convertedAt: iso(row.converted_at),
+    archivedAt: iso(row.archived_at),
+    source: row.source === "contact_form" ? "contact_form" : "manual",
+    history: requestHistory(row.history),
+    createdAt: str(row.created_at, new Date().toISOString()),
+    updatedAt: str(row.updated_at, new Date().toISOString()),
+  };
+}
+
+export function requestToRow(
+  request: ServiceRequest,
+  organizationId: string,
+): Row {
+  return {
+    id: request.id,
+    organization_id: organizationId,
+    customer_id: request.customerId,
+    site_id: request.siteId,
+    title: request.title,
+    details: request.details,
+    availability: request.availability,
+    referral_source: request.referralSource,
+    requested_on: request.requestedOn,
+    lifecycle: request.lifecycle,
+    assessment_id: request.assessmentId,
+    quote_id: request.quoteId,
+    job_id: request.jobId,
+    converted_at: request.convertedAt,
+    archived_at: request.archivedAt,
+    source: request.source,
+    history: request.history,
+    created_at: request.createdAt,
+    updated_at: request.updatedAt,
   };
 }
 

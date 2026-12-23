@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { RequestReference } from "@/components/requests/RequestReference";
 import { SiteEditorDialog } from "@/components/customers/SiteEditorDialog";
 import { SitePickerList } from "@/components/customers/SitePickerList";
 import {
@@ -18,16 +19,32 @@ import {
   type Customer,
   type Site,
 } from "@/lib/customers";
-import { createDraftQuote } from "@/lib/quotes";
+import { createDraftQuote, upsertQuote } from "@/lib/quotes";
+import {
+  convertRequestToQuote,
+  getRequest,
+  requestAlreadyConverted,
+  requestPrivateNote,
+  getRequestsSnapshot,
+  getServerRequestsSnapshot,
+  subscribeRequests,
+} from "@/lib/requests";
 
 const STEPS = ["Customer", "Property"] as const;
 
 export function QuoteWizard() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestId = searchParams.get("requestId");
   const customersState = useSyncExternalStore(
     subscribeCustomers,
     getCustomersSnapshot,
     getServerCustomersSnapshot,
+  );
+  useSyncExternalStore(
+    subscribeRequests,
+    getRequestsSnapshot,
+    getServerRequestsSnapshot,
   );
   const hydrated = useSyncExternalStore(
     () => () => undefined,
@@ -35,10 +52,22 @@ export function QuoteWizard() {
     () => false,
   );
 
-  const [step, setStep] = useState(0);
+  const sourceRequest = requestId ? getRequest(requestId) : undefined;
+  const [step, setStep] = useState(sourceRequest ? 1 : 0);
   const [customerQuery, setCustomerQuery] = useState("");
-  const [customerId, setCustomerId] = useState<string | null>(null);
-  const [siteId, setSiteId] = useState<string | null>(null);
+  const [customerId, setCustomerId] = useState<string | null>(
+    sourceRequest?.customerId || null,
+  );
+  const [siteId, setSiteId] = useState<string | null>(sourceRequest?.siteId || null);
+  const [appliedRequestId, setAppliedRequestId] = useState(
+    sourceRequest ? requestId : null,
+  );
+  if (requestId && sourceRequest && appliedRequestId !== requestId) {
+    setAppliedRequestId(requestId);
+    setCustomerId(sourceRequest.customerId);
+    setSiteId(sourceRequest.siteId || null);
+    setStep(1);
+  }
   const [siteDialogOpen, setSiteDialogOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -89,6 +118,15 @@ export function QuoteWizard() {
       customerId,
       siteId: nextSiteId,
     });
+    const request = requestId ? getRequest(requestId) : undefined;
+    if (request && !requestAlreadyConverted(request)) {
+      upsertQuote({
+        ...draft,
+        title: request.title || draft.title,
+        privateNotes: requestPrivateNote(request),
+      });
+      convertRequestToQuote(request, draft.id);
+    }
     setSaving(false);
     router.push(`/quotes/${draft.id}`);
   }
@@ -105,6 +143,28 @@ export function QuoteWizard() {
     setSiteDialogOpen(false);
     setError(null);
     openDraft(site.id);
+  }
+
+  if (sourceRequest && requestAlreadyConverted(sourceRequest)) {
+    const href = sourceRequest.quoteId
+      ? `/quotes/${sourceRequest.quoteId}`
+      : sourceRequest.jobId
+        ? `/schedule/${sourceRequest.jobId}`
+        : `/requests/${sourceRequest.id}`;
+    return (
+      <div className="profile-page settings-page">
+        <p>
+          This request is already converted or archived.{" "}
+          <Link href={href} className="text-link">
+            {sourceRequest.quoteId
+              ? "Open the quote"
+              : sourceRequest.jobId
+                ? "Open the job"
+                : "Open the request"}
+          </Link>
+        </p>
+      </div>
+    );
   }
 
   return (
@@ -247,6 +307,18 @@ export function QuoteWizard() {
             <p className="field-hint">
               Picking a property creates the draft and opens the quote editor.
             </p>
+            {requestId && siteId ? (
+              <div className="form-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={saving}
+                  onClick={() => openDraft(siteId)}
+                >
+                  Use this property
+                </button>
+              </div>
+            ) : null}
           </>
         ) : null}
 
@@ -268,6 +340,8 @@ export function QuoteWizard() {
           </div>
         ) : null}
       </section>
+
+      {requestId ? <RequestReference requestId={requestId} /> : null}
 
       {selectedCustomer ? (
         <SiteEditorDialog
