@@ -518,6 +518,11 @@ function client(): SupabaseClient {
   return supabaseRef;
 }
 
+/** The signed-in browser client, for stores that keep their own tables. */
+export function workspaceClient(): SupabaseClient {
+  return client();
+}
+
 /** Test hook: drive workspace reads through a fake Supabase client. */
 export function setWorkspaceClientForTests(next: SupabaseClient | null) {
   supabaseRef = next;
@@ -4250,6 +4255,21 @@ export async function workspaceCreateInvoice(
   else invoices.unshift(saved);
   setState({ invoices }, "invoices");
   return { ok: true, invoice: saved, created: Boolean(payload.created) };
+}
+
+/** Every invoice on a job, read fresh so one made elsewhere is not missed. */
+export async function loadInvoicesForJob(jobId: string): Promise<Invoice[]> {
+  if (!state.orgId) {
+    return state.invoices.filter((invoice) => invoice.jobId === jobId);
+  }
+  await workspaceWritesSettled();
+  const { data, error } = await client()
+    .from("invoices")
+    .select("*")
+    .eq("organization_id", state.orgId)
+    .eq("job_id", jobId);
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((row) => invoiceFromRow(row as Record<string, unknown>));
 }
 
 async function reloadInvoicePayments(invoiceId: string) {

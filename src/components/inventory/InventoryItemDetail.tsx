@@ -11,14 +11,12 @@ import {
   getInventorySyncError,
   getServerInventorySnapshot,
   isInventoryHydratedForOrg,
-  marginPercent,
   movementLabel,
   qtyAt,
   receiveStock,
   subscribeInventory,
   supplierById,
   totalQty,
-  upsertItem,
   warehouseLocation,
 } from "@/lib/inventory";
 import { InventoryMoveSheet } from "@/components/inventory/InventoryMoveSheet";
@@ -30,12 +28,19 @@ import {
 } from "@/lib/settings";
 import {
   ensurePriceBookHydrated,
-  formatPriceBookMoney,
+  partPriceLabel,
   getPriceBookSnapshot,
+  getPriceBookSyncError,
   getServerPriceBookSnapshot,
+  isPriceBookHydratedForOrg,
   subscribePriceBook,
 } from "@/lib/price-book";
-import { canSeeLinkedPriceBookPrice, pricesDiffer } from "@/lib/items-page";
+import { savePart } from "@/lib/item-catalog";
+import {
+  marginPercent,
+  partCostCents,
+  partPriceCents,
+} from "@/lib/item-pricing";
 import { CatalogLoadStatus } from "@/components/workspace/CatalogLoadStatus";
 import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -91,27 +96,23 @@ export function InventoryItemDetail({ itemId }: Props) {
   const [editingCosts, setEditingCosts] = useState(false);
   /** When true, cost changes do not overwrite sell this edit session. */
   const [priceManual, setPriceManual] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     void ensureInventoryHydrated();
-    if (
-      !workspace.ready ||
-      !workspace.membershipRole ||
-      !canSeeLinkedPriceBookPrice(workspace.membershipRole)
-    ) {
-      return;
-    }
     void ensurePriceBookHydrated();
-  }, [workspace.ready, workspace.orgId, workspace.membershipRole]);
+  }, [workspace.ready, workspace.orgId]);
 
   const needsOrgCatalog = Boolean(workspace.orgId) && isSupabaseConfigured();
   const catalogReady =
     workspace.ready &&
     (!needsOrgCatalog ||
-      (workspace.orgId != null && isInventoryHydratedForOrg(workspace.orgId)));
+      (workspace.orgId != null &&
+        isInventoryHydratedForOrg(workspace.orgId) &&
+        isPriceBookHydratedForOrg(workspace.orgId)));
   const catalogSyncError =
     workspace.ready && needsOrgCatalog && !catalogReady
-      ? getInventorySyncError()
+      ? getInventorySyncError() || getPriceBookSyncError()
       : null;
   const item = catalogReady
     ? state.items.find((i) => i.id === itemId)
@@ -121,14 +122,19 @@ export function InventoryItemDetail({ itemId }: Props) {
   const [supplierId, setSupplierId] = useState("");
   const [supplierSku, setSupplierSku] = useState("");
   const [barcode, setBarcode] = useState("");
+  const priceCents = partPriceCents(priceBook.items, itemId);
   const [syncedItem, setSyncedItem] = useState<typeof item>(undefined);
+  const [syncedPrice, setSyncedPrice] = useState(priceCents);
   const [syncedCatalogReady, setSyncedCatalogReady] = useState(false);
 
-  if (catalogReady && item && (item !== syncedItem || catalogReady !== syncedCatalogReady)) {
+  if (catalogReady && item && (item !== syncedItem ||
+      priceCents !== syncedPrice ||
+      catalogReady !== syncedCatalogReady)) {
     setSyncedItem(item);
+    setSyncedPrice(priceCents);
     setSyncedCatalogReady(catalogReady);
     setCostInput(centsToInput(item.lastCostCents || item.costCents));
-    setPriceInput(centsToInput(item.priceCents));
+    setPriceInput(priceCents == null ? "" : centsToInput(priceCents));
     setSupplierId(item.supplierId ?? "");
     setSupplierSku(item.supplierSku);
     setBarcode(item.barcode);
@@ -236,8 +242,8 @@ export function InventoryItemDetail({ itemId }: Props) {
   const low = item.reorderAt > 0 && onHand <= item.reorderAt;
   const wh = warehouseLocation(state);
   const supplier = supplierById(state, item.supplierId);
-  const margin = marginPercent(item);
-  const lastCost = item.lastCostCents || item.costCents;
+  const lastCost = partCostCents(item);
+  const margin = marginPercent(priceCents, lastCost);
 
   return (
     <div
@@ -295,28 +301,13 @@ export function InventoryItemDetail({ itemId }: Props) {
         </div>
         <div className="panel settings-panel">
           <p className="field-label">Sell</p>
-          <p className="summary-value">{formatMoney(item.priceCents)}</p>
-          {canSeeLinkedPriceBookPrice(workspace.membershipRole)
-            ? (() => {
-                const linked = priceBook.items.find(
-                  (book) => book.inventoryItemId === item.id && !book.archived,
-                );
-                if (!linked) return null;
-                const differ = pricesDiffer(linked.unitCents, item.priceCents);
-                return (
-                  <p className="field-hint">
-                    Price book {formatPriceBookMoney(linked.unitCents)}
-                    {differ
-                      ? " · Prices differ. Quotes and invoices use the price-book price."
-                      : ""}
-                  </p>
-                );
-              })()
-            : null}
+          <p className="summary-value">
+            {partPriceLabel(priceBook.items, item.id)}
+          </p>
         </div>
         <div className="panel settings-panel">
           <p className="field-label">Last cost</p>
-          <p className="summary-value">{formatMoney(lastCost)}</p>
+          <p className="summary-value">{lastCost == null ? "—" : formatMoney(lastCost)}</p>
         </div>
         <div className="panel settings-panel">
           <p className="field-label">Margin</p>
@@ -367,7 +358,7 @@ export function InventoryItemDetail({ itemId }: Props) {
               <div>
                 <dt>Last receive cost</dt>
                 <dd>
-                  {formatMoney(lastCost)}
+                  {lastCost == null ? "—" : formatMoney(lastCost)}
                   {item.lastReceivedAt ? (
                     <span className="field-hint">
                       {" "}
@@ -475,18 +466,19 @@ export function InventoryItemDetail({ itemId }: Props) {
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => {
+                disabled={saving}
+                onClick={async () => {
                   const costCents = moneyToCents(costInput);
-                  const priceCents = moneyToCents(priceInput);
-                  const result = upsertItem({
+                  setSaving(true);
+                  const result = await savePart({
                     id: item.id,
                     supplierId: supplierId || null,
                     supplierSku,
                     barcode: barcode.trim(),
                     costCents,
                     lastCostCents: costCents,
-                    priceCents,
-                  });
+                  }, moneyToCents(priceInput));
+                  setSaving(false);
                   if (!result.ok) {
                     flash(result.reason);
                     return;

@@ -36,6 +36,13 @@ import {
   subscribeWorkspace,
 } from "@/lib/workspace/store";
 import { createEntityId, isDemoSeedOrgSlug } from "@/lib/ids";
+import { bookItemForPart, partPriceCents } from "@/lib/item-pricing";
+import { getPriceBookSnapshot } from "@/lib/price-book";
+
+/** Price book price of a part. 0 means no price yet: the office sets it. */
+function sellPriceCents(partId: string): number {
+  return partPriceCents(getPriceBookSnapshot().items, partId) ?? 0;
+}
 
 export type PartsRequestStatus =
   | "draft"
@@ -479,7 +486,7 @@ export function createPartsRequest(opts: {
       freeTextName: item ? "" : freeText,
       skuSnapshot: item?.sku ?? "",
       qty: Math.max(1, input.qty || 1),
-      unitPriceCents: item?.priceCents ?? 0,
+      unitPriceCents: item ? sellPriceCents(item.id) : 0,
       status: "needed" as const,
       fulfillMode: "none" as const,
       partnerName: "",
@@ -633,7 +640,7 @@ export function appendPartsRequestLines(opts: {
       freeTextName: item ? "" : freeText,
       skuSnapshot: item?.sku ?? "",
       qty: Math.max(1, input.qty || 1),
-      unitPriceCents: item?.priceCents ?? 0,
+      unitPriceCents: item ? sellPriceCents(item.id) : 0,
       status: "needed",
       fulfillMode: "none",
       partnerName: "",
@@ -701,7 +708,7 @@ export function linkPartsRequestLineToItem(opts: {
   const unit =
     typeof opts.unitPriceCents === "number" && opts.unitPriceCents >= 0
       ? Math.round(opts.unitPriceCents)
-      : item.priceCents;
+      : sellPriceCents(item.id);
   const updatedLine: PartsRequestLine = {
     ...line,
     itemId: item.id,
@@ -754,7 +761,7 @@ export function ensureQuoteForRequest(
         : `Parts — ${line.freeTextName || "Unmatched part"}`;
       const unit =
         line.unitPriceCents ||
-        item?.priceCents ||
+        (item ? sellPriceCents(item.id) : 0) ||
         0;
       return {
         id: createServiceId(),
@@ -765,7 +772,9 @@ export function ensureQuoteForRequest(
         quantity: line.qty,
         unitCents: unit,
         scheduleNote: "Return visit after approval",
-        priceBookItemId: null,
+        priceBookItemId: item
+          ? (bookItemForPart(getPriceBookSnapshot().items, item.id)?.id ?? null)
+          : null,
         itemType: "material" as const,
         optional: false,
       };
@@ -789,7 +798,7 @@ export function ensureQuoteForRequest(
   });
 
   upsertQuote(
-    appendActivity(quote, "Drafted from parts request at inventory sell prices"),
+    appendActivity(quote, "Drafted from parts request at price book prices"),
   );
   return { ok: true, quote };
 }

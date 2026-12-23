@@ -12,6 +12,13 @@ import {
   subscribePriceBook,
   type PriceBookItem,
 } from "@/lib/price-book";
+import {
+  ensureInventoryHydrated,
+  getInventorySnapshot,
+  getServerInventorySnapshot,
+  subscribeInventory,
+} from "@/lib/inventory";
+import { bookItemSku } from "@/lib/item-pricing";
 
 type Props = {
   open: boolean;
@@ -31,6 +38,11 @@ export function PriceBookPicker({
     getPriceBookSnapshot,
     getServerPriceBookSnapshot,
   );
+  const inventory = useSyncExternalStore(
+    subscribeInventory,
+    getInventorySnapshot,
+    getServerInventorySnapshot,
+  );
   const [query, setQuery] = useState("");
   const [wasOpen, setWasOpen] = useState(false);
 
@@ -38,6 +50,7 @@ export function PriceBookPicker({
     setWasOpen(true);
     setQuery("");
     void ensurePriceBookHydrated();
+    void ensureInventoryHydrated();
   } else if (!open && wasOpen) {
     setWasOpen(false);
   }
@@ -50,9 +63,15 @@ export function PriceBookPicker({
       (row) =>
         row.name.toLowerCase().includes(q) ||
         row.category.toLowerCase().includes(q) ||
+        bookItemSku(
+          row,
+          inventory.items.find((part) => part.id === row.inventoryItemId),
+        )
+          .toLowerCase()
+          .includes(q) ||
         row.description.toLowerCase().includes(q),
     );
-  }, [state, query]);
+  }, [state, query, inventory.items]);
 
   if (!open) return null;
 

@@ -124,16 +124,3 @@ export function inventorySectionForItemsTab(
   if (tab === "stock") return "catalog";
   return tab;
 }
-
-export function pricesDiffer(
-  priceBookCents: number,
-  inventorySellCents: number,
-): boolean {
-  return priceBookCents !== inventorySellCents;
-}
-
-export function canSeeLinkedPriceBookPrice(
-  role: MembershipRole | null | undefined,
-): boolean {
-  return can(role, "nav.priceBook");
-}

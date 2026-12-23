@@ -2,14 +2,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   canSeeItemsNav,
-  canSeeLinkedPriceBookPrice,
   inventoryRedirect,
   itemsHrefForRole,
   itemsTabsForRole,
   parseItemsTab,
   partsRequestsToItems,
   priceBookRedirect,
-  pricesDiffer,
 } from "./items-page.ts";
 
 describe("items redirects", () => {
@@ -68,17 +66,5 @@ describe("items tabs by role", () => {
     assert.ok(tabs.includes("locations"));
     assert.ok(tabs.includes("counts"));
     assert.ok(tabs.includes("ledger"));
-  });
-
-  it("flags a sell price that does not match the price book", () => {
-    assert.equal(pricesDiffer(1800, 1800), false);
-    assert.equal(pricesDiffer(1800, 2000), true);
-  });
-
-  it("shows linked price-book prices only to roles that can open the price book", () => {
-    for (const role of ["owner", "admin", "office"] as const) {
-      assert.equal(canSeeLinkedPriceBookPrice(role), true, role);
-    }
-    assert.equal(canSeeLinkedPriceBookPrice("tech"), false);
   });
 });

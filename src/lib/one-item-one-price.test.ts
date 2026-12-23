@@ -1,0 +1,370 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { register } from "node:module";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { Window } from "happy-dom";
+import { consumePartsOnJob, ensureInventoryHydrated } from "./inventory.ts";
+import { createOrOpenInvoiceForJob, getInvoicesSnapshot, upsertInvoice } from "./invoices.ts";
+import { saveBookItem, savePart } from "./item-catalog.ts";
+import { loadUnbilledPartLines } from "./job-parts-billing.ts";
+import {
+  duplicatePriceBookItem,
+  emptyPriceBookItem,
+  ensurePriceBookHydrated,
+  getPriceBookSnapshot,
+  invalidatePriceBookHydration,
+} from "./price-book.ts";
+import {
+  ensureWorkspace,
+  loadScreenData,
+  resetWorkspace,
+  setWorkspaceClientForTests,
+  workspaceWritesSettled,
+} from "./workspace/store.ts";
+
+register(new URL("../../scripts/test-next-hooks.mjs", import.meta.url));
+
+type Row = Record<string, unknown>;
+/** A new shop per test: the stock store loads each shop only once. */
+let ORG = "";
+let shopCount = 0;
+const today = new Date().toISOString().slice(0, 10);
+
+let browserWindow: (Window & { happyDOM: { close: () => Promise<void> } }) | null = null;
+
+function installBrowser() {
+  browserWindow = new Window({ url: "http://localhost/schedule" });
+  const scope = globalThis as typeof globalThis & Record<string, unknown>;
+  for (const key of [
+    "document", "Event", "CustomEvent", "localStorage", "sessionStorage", "HTMLElement", "Node",
+  ] as const) {
+    scope[key] = browserWindow[key];
+  }
+  scope.window = browserWindow;
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: browserWindow.navigator,
+  });
+  scope.fetch = async () =>
+    new Response(JSON.stringify({ pastDue: false, readOnly: false }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+}
+
+function createShop() {
+  const tables: Record<string, Row[]> = {
+    customers: [
+      {
+        id: "cus-1", organization_id: ORG, company_name: "Chen HVAC",
+        customer_type: "commercial", first_name: "Li", last_name: "Chen",
+        labor_rate_cents: 10000,
+      },
+    ],
+    jobs: [
+      {
+        id: "job-1", organization_id: ORG, kind: "job", title: "No cooling",
+        customer_id: "cus-1", date: today, status: "scheduled",
+        price_book_lines: [], charges: [], price_cents: 9500, billing_type: "flat_rate",
+      },
+    ],
+    inventory_locations: [
+      { id: "truck", organization_id: ORG, location_type: "truck", name: "Truck 1", active: true },
+    ],
+    inventory_items: [
+      { id: "cap", organization_id: ORG, sku: "CAP-45", name: "Capacitor", cost_cents: 1400, last_cost_cents: 1400, price_cents: 1, active: true },
+      { id: "con", organization_id: ORG, sku: "CNT-40", name: "Contactor", cost_cents: 1800, last_cost_cents: 1800, price_cents: 1, active: true },
+    ],
+    inventory_balances: [
+      { organization_id: ORG, location_id: "truck", item_id: "cap", qty: 10 },
+      { organization_id: ORG, location_id: "truck", item_id: "con", qty: 10 },
+    ],
+    price_book_items: [
+      { id: "pbi-inv-cap", organization_id: ORG, name: "Capacitor", unit_cents: 3800, item_type: "material", inventory_item_id: "cap", archived: false },
+      { id: "pbi-inv-con", organization_id: ORG, name: "Contactor", unit_cents: 4500, item_type: "material", inventory_item_id: "con", archived: false },
+      { id: "tune", organization_id: ORG, name: "Tune-up", unit_cents: 9900, item_type: "labor", sku: "TU-1", archived: false },
+    ],
+  };
+  const failing = new Set<string>();
+  const writes: Array<{ table: string; rows: Row[] }> = [];
+  const rowsOf = (table: string) => (tables[table] ??= []);
+
+  function put(table: string, payload: Row | Row[]) {
+    const incoming = Array.isArray(payload) ? payload : [payload];
+    writes.push({ table, rows: incoming });
+    for (const row of incoming) {
+      const found = rowsOf(table).find((old) =>
+        row.id ? old.id === row.id : old.item_id === row.item_id && old.location_id === row.location_id,
+      );
+      if (found) Object.assign(found, row);
+      else rowsOf(table).push({ ...row });
+    }
+  }
+
+  function from(table: string) {
+    const filters: Array<(row: Row) => boolean> = [];
+    let single = false;
+    let write: Row | Row[] | null = null;
+    let patch: Row | null = null;
+    const builder: Record<string, unknown> = {};
+    const chain = () => builder;
+    for (const name of ["select", "gte", "lte", "or", "order", "limit", "neq", "is", "not", "range"]) {
+      builder[name] = chain;
+    }
+    builder.eq = (column: string, value: unknown) => {
+      filters.push((row) => String(row[column] ?? "") === String(value));
+      return builder;
+    };
+    builder.in = (column: string, values: unknown[]) => {
+      filters.push((row) => values.map(String).includes(String(row[column] ?? "")));
+      return builder;
+    };
+    builder.upsert = (payload: Row | Row[]) => ((write = payload), builder);
+    builder.insert = (payload: Row | Row[]) => ((write = payload), builder);
+    builder.update = (payload: Row) => ((patch = payload), builder);
+    const execute = () => {
+      if (failing.has(table)) return { data: null, error: { message: `${table} failed` } };
+      if (write) {
+        put(table, write);
+        return { data: null, error: null };
+      }
+      if (table === "organization_members") {
+        return { data: { organization_id: ORG, role: "owner" }, error: null };
+      }
+      if (table === "organizations") {
+        return {
+          data: {
+            id: ORG, name: "Review Shop", slug: "review-shop",
+            settings: { businessName: "Review Shop" }, seeded_at: "2026-12-01T00:00:00.000Z",
+          },
+          error: null,
+        };
+      }
+      const found = rowsOf(table).filter((row) => filters.every((match) => match(row)));
+      if (patch && !found.length && table.endsWith("_staff")) found.push({});
+      if (patch) for (const row of found) Object.assign(row, patch);
+      if (single) return { data: found[0] ?? null, error: null };
+      return { data: found.map((row) => ({ ...row })), error: null };
+    };
+    builder.maybeSingle = async () => ((single = true), execute());
+    builder.single = builder.maybeSingle;
+    builder.then = (
+      resolve: (value: unknown) => unknown,
+      reject?: (reason: unknown) => unknown,
+    ) => Promise.resolve(execute()).then(resolve, reject);
+    return builder;
+  }
+
+  const client = {
+    auth: {
+      getSession: async () => ({
+        data: { session: { user: { id: "user-review", email: "office@review.test", user_metadata: {} } } },
+        error: null,
+      }),
+    },
+    rpc: async (name: string, args: Row) => {
+      if (name === "create_invoice") {
+        const invoice = { ...(args.p_invoice as Row), organization_id: ORG, number: 101, version: 1 };
+        rowsOf("invoices").push(invoice);
+        return { data: { invoice, created: true }, error: null };
+      }
+      if (name === "save_invoice_with_retention") {
+        const row = rowsOf("invoices").find((item) => item.id === args.p_id)!;
+        Object.assign(row, args.p_patch as Row, { version: Number(row.version) + 1 });
+        return { data: { ...row }, error: null };
+      }
+      if (name === "god_active_support_session") return { data: [], error: null };
+      if (name === "org_quickbooks_connected") return { data: false, error: null };
+      return { data: null, error: null };
+    },
+    from,
+    channel: () => {
+      const channel = { on: () => channel, subscribe: () => channel };
+      return channel;
+    },
+    removeChannel: async () => undefined,
+  };
+  return { tables, failing, writes, client };
+}
+
+type Shop = ReturnType<typeof createShop>;
+
+/** A tech on another phone records a part: only the database knows. */
+function techUses(shop: Shop, id: string, itemId: string, qty: number) {
+  (shop.tables.inventory_movements ??= []).push({
+    id, organization_id: ORG, movement_type: "consume", item_id: itemId,
+    from_location_id: "truck", qty, job_id: "job-1", created_at: `2026-12-23T10:00:00.000Z`,
+  });
+}
+
+const partLines = (row: { lineItems: Array<{ inventoryMovementId?: string | null; quantity: number; unitCents: number }> }) =>
+  row.lineItems
+    .filter((line) => line.inventoryMovementId)
+    .map((line) => [line.inventoryMovementId, line.quantity, line.unitCents]);
+
+describe("one item, one price", () => {
+  const env = { ...process.env };
+  let shop: Shop;
+
+  beforeEach(async () => {
+    installBrowser();
+    ORG = `org-${(shopCount += 1)}`;
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-test-key";
+    resetWorkspace();
+    invalidatePriceBookHydration();
+    shop = createShop();
+    setWorkspaceClientForTests(shop.client as never);
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/schedule");
+    await Promise.all([ensurePriceBookHydrated(), ensureInventoryHydrated()]);
+  });
+
+  afterEach(async () => {
+    await workspaceWritesSettled();
+    resetWorkspace();
+    setWorkspaceClientForTests(null);
+    await browserWindow?.happyDOM.close();
+    browserWindow = null;
+    for (const key of ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY"]) {
+      if (env[key] === undefined) delete process.env[key];
+      else process.env[key] = env[key];
+    }
+  });
+
+  const book = (id: string) => getPriceBookSnapshot().items.find((row) => row.id === id)!;
+  const saved = (id: string) => shop.tables.price_book_items.find((row) => row.id === id)!;
+
+  it("changes the price book when a part's price is edited, and writes no stock price", async () => {
+    const result = await savePart({ id: "cap", costCents: 1500, lastCostCents: 1500 }, 4100);
+    assert.equal(result.ok, true);
+    assert.equal(book("pbi-inv-cap").unitCents, 4100);
+    assert.equal(saved("pbi-inv-cap").unit_cents, 4100);
+    const stock = shop.writes.filter((write) => write.table === "inventory_items");
+    assert.equal(stock.length, 1);
+    assert.equal("price_cents" in stock[0].rows[0], false);
+  });
+
+  it("creates the price book item with a new part, and says so when the price fails", async () => {
+    const ok = await savePart({ sku: "FLT-1", name: "Filter" }, 1800);
+    assert.ok(ok.ok);
+    assert.equal(saved(`pbi-inv-${ok.item.id}`).unit_cents, 1800);
+
+    shop.failing.add("price_book_items");
+    const half = await savePart({ sku: "FLT-2", name: "Filter 2" }, 1900);
+    assert.equal(half.ok, false);
+    assert.match(half.ok ? "" : half.reason, /was saved, but its price wasn't/);
+  });
+
+  it("saves only the edited item, so another person's change survives", async () => {
+    saved("tune").unit_cents = 12000; // someone else, after this page loaded
+    const result = await saveBookItem({ ...book("pbi-inv-con"), unitCents: 4700 });
+    assert.equal(result.ok, true);
+    assert.equal(saved("pbi-inv-con").unit_cents, 4700);
+    assert.equal(saved("tune").unit_cents, 12000);
+  });
+
+  it("keeps the old price on screen when a save fails", async () => {
+    shop.failing.add("price_book_items");
+    const result = await saveBookItem({ ...book("tune"), unitCents: 1 });
+    assert.deepEqual(result, { ok: false, reason: "price_book_items failed" });
+    assert.equal(book("tune").unitCents, 9900);
+  });
+
+  it("refuses a second item for a part and a SKU already in use", async () => {
+    const twice = await saveBookItem({ ...emptyPriceBookItem(), name: "Cap again", inventoryItemId: "cap" });
+    assert.match(twice.ok ? "" : twice.reason, /already linked to “Capacitor”/);
+    const sku = await saveBookItem({ ...emptyPriceBookItem(), name: "Other", sku: "cap-45" });
+    assert.match(sku.ok ? "" : sku.reason, /already used by “Capacitor”/);
+    const part = await savePart({ sku: "tu-1", name: "Part" }, 100);
+    assert.match(part.ok ? "" : part.reason, /already used by price book item “Tune-up”/);
+  });
+
+  it("does not copy the part link when duplicating", async () => {
+    const copy = await duplicatePriceBookItem("pbi-inv-cap");
+    assert.ok(copy.ok);
+    assert.equal(copy.item.inventoryItemId, null);
+  });
+
+  it("bills parts a tech recorded elsewhere once, at today's price", async () => {
+    techUses(shop, "mov-1", "cap", 2);
+    techUses(shop, "mov-2", "con", 1);
+    saved("pbi-inv-cap").unit_cents = 4000; // changed since this page loaded
+    const first = await createOrOpenInvoiceForJob("job-1");
+    assert.ok(first.ok, first.reason);
+    assert.deepEqual(partLines(first.invoice), [["mov-1", 2, 4000], ["mov-2", 1, 4500]]);
+    assert.ok(first.invoice.lineItems.some((line) => line.unitCents === 9500));
+
+    const again = await createOrOpenInvoiceForJob("job-1");
+    assert.equal(again.created, false);
+    assert.equal(partLines(again.invoice).length, 2);
+    assert.equal(shop.tables.invoices.length, 1);
+    assert.deepEqual(await loadUnbilledPartLines("job-1"), []);
+  });
+
+  it("does not put back a part line the office deleted, but reports it", async () => {
+    techUses(shop, "mov-1", "cap", 1);
+    const { invoice } = await createOrOpenInvoiceForJob("job-1");
+    upsertInvoice({
+      ...invoice,
+      lineItems: invoice.lineItems.filter((line) => !line.inventoryMovementId),
+    });
+    const again = await createOrOpenInvoiceForJob("job-1");
+    assert.deepEqual(partLines(again.invoice), []);
+    assert.equal((await loadUnbilledPartLines("job-1")).length, 1);
+  });
+
+  it("adds just-used parts to a draft and leaves a sent invoice alone", async () => {
+    await createOrOpenInvoiceForJob("job-1");
+    const use = () => {
+      const result = consumePartsOnJob({
+        jobId: "job-1", locationId: "truck", lines: [{ itemId: "cap", qty: 1 }],
+      });
+      assert.ok(result.ok);
+      return result.movementIds;
+    };
+    const draft = await createOrOpenInvoiceForJob("job-1", { justUsedMovementIds: use() });
+    assert.equal(partLines(draft.invoice).length, 1);
+    await workspaceWritesSettled();
+
+    const current = getInvoicesSnapshot().invoices.find((row) => row.id === draft.invoice.id)!;
+    upsertInvoice({ ...current, status: "sent" });
+    const sent = await createOrOpenInvoiceForJob("job-1", { justUsedMovementIds: use() });
+    assert.equal(partLines(sent.invoice).length, 1);
+    assert.equal((await loadUnbilledPartLines("job-1")).length, 1);
+  });
+
+  it("creates no invoice when parts or prices can't be loaded", async () => {
+    techUses(shop, "mov-1", "cap", 1);
+    for (const table of ["inventory_movements", "price_book_items"]) {
+      shop.failing.add(table);
+      const result = await createOrOpenInvoiceForJob("job-1");
+      assert.equal(result.ok, false);
+      assert.match(result.reason ?? "", /Couldn't load the parts/);
+      shop.failing.delete(table);
+    }
+    assert.equal(shop.tables.invoices?.length ?? 0, 0);
+  });
+
+  it("puts an unpriced part on the invoice at $0 for the office to price", async () => {
+    saved("pbi-inv-cap").unit_cents = 0;
+    techUses(shop, "mov-1", "cap", 1);
+    const { invoice } = await createOrOpenInvoiceForJob("job-1");
+    assert.deepEqual(partLines(invoice), [["mov-1", 1, 0]]);
+  });
+});
+
+describe("one item, one price migration", () => {
+  const sql = readFileSync(
+    new URL("../../supabase/migrations/20270123010000_one_item_one_price.sql", import.meta.url),
+    "utf8",
+  );
+  it("is safe to run twice and gives each part one row", () => {
+    assert.match(sql, /add column if not exists sku/);
+    assert.match(sql, /'pbi-inv-' \|\| i\.id/);
+    assert.match(sql, /where not exists[\s\S]*p\.inventory_item_id = i\.id/);
+    assert.match(sql, /on conflict \(id\) do nothing/);
+    assert.match(sql, /create unique index if not exists price_book_items_one_per_part_idx/);
+    assert.doesNotMatch(sql, /drop (table|column)/i);
+  });
+});

@@ -421,7 +421,7 @@ export function InvoiceForm({
                 <input
                   className="field-control"
                   inputMode="decimal"
-                  placeholder="0.00"
+                  placeholder={line.inventoryMovementId ? "Needs price" : "0.00"}
                   value={moneyInputValue(line.unitCents)}
                   onChange={(event) =>
                     updateLine(line.id, {
