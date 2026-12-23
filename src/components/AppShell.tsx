@@ -10,7 +10,6 @@ import { SupportEnterBanner } from "@/components/support/SupportEnterBanner";
 import { ScreenDataGate } from "@/components/workspace/ScreenDataGate";
 import { DispatchModal } from "@/components/schedule/DispatchModal";
 import { IntentChooser } from "@/components/schedule/IntentChooser";
-import { AskJobsFlow } from "@/components/ask/AskJobsFlow";
 import { QuickCreate } from "@/components/schedule/QuickCreate";
 import {
   can,
@@ -607,18 +606,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         </button>
       </div>
 
-      <button
-        type="button"
-        className="sidebar-search"
-        onClick={() => {
-          window.dispatchEvent(new Event("jobsflow:ask-open"));
-          setNavOpen(false);
-        }}
-      >
-        <NavGlyph name="search" />
-        <span className="sidebar-search-label">Search or jump to ⌘K</span>
-      </button>
-
       <nav className="nav" aria-label="Primary">
         <div className="nav-primary">{primaryItems.map(renderItem)}</div>
 
@@ -899,7 +886,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                   : "Exceptions"}
               </Link>
             ) : null}
-            <AskJobsFlow />
           </div>
         </header>
         <main className="content">
