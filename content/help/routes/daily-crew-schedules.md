@@ -23,7 +23,7 @@ The toolbar under the pulse controls what the board shows:
 * **Cancelled & rescheduled** shows or hides cancelled and rescheduled visits.
 * **Search** finds a job, customer, or site.
 * **Crew** and **Tech** narrow the board to one crew or one person.
-* **Filters** opens status and type chips: Scheduled, En route, Working, Paused, Done, Cancelled, Rescheduled, Unassigned, On demand, High priority, Overdue, Commercial, and Residential. The button shows how many chips are on, and the chips stay open while any are selected.
+* **Status** opens a dropdown: Scheduled, En route, Working, Paused, Done, Cancelled, Rescheduled, Unassigned, On demand, High priority, Overdue, Commercial, and Residential. Pick one or more, or clear the selection to show every status.
 
 ### The day board
 

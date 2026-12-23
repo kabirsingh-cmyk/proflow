@@ -11,8 +11,10 @@ import {
   getDashboardInsightsState,
   getScreenLoadState,
   getWorkspaceState,
+  loadDashboardInsights,
   loadScreenData,
   resetWorkspace,
+  setDashboardInsightsLoadedAtForTests,
   setWorkspaceClientForTests,
   workspaceReplaceJobs,
   workspaceWritesSettled,
@@ -81,8 +83,10 @@ function matches(row: Row, filters: QueryCall["filters"]) {
 
 function createDelayedShop(options: {
   role?: string;
+  orgId?: string;
   portalOnly?: boolean;
   hangWrites?: boolean;
+  failFullJobs?: boolean;
   requestMs?: number;
   tables: Record<string, Row[]>;
 }) {
@@ -155,7 +159,7 @@ function createDelayedShop(options: {
         }
         return {
           data: {
-            organization_id: "org-review",
+            organization_id: options.orgId ?? "org-review",
             role: options.role ?? "owner",
           },
           error: null,
@@ -164,7 +168,7 @@ function createDelayedShop(options: {
       if (table === "organizations") {
         return {
           data: {
-            id: "org-review",
+            id: options.orgId ?? "org-review",
             name: "Review Shop",
             slug: "review-shop",
             settings: {
@@ -178,6 +182,14 @@ function createDelayedShop(options: {
         };
       }
       const rows = rowsFor(table);
+      if (
+        options.failFullJobs &&
+        table === "jobs" &&
+        call.action === "select" &&
+        !call.filters.some(([op, column]) => op === "eq" && column === "date")
+      ) {
+        return { data: null, error: { message: "insights load failed" } };
+      }
       if (call.action === "select") {
         let found = rows.filter((row) => matches(row, call.filters));
         const orFilter = call.filters.find(([op]) => op === "or")?.[2] ?? "";
@@ -1337,6 +1349,259 @@ describe("workspace load races and gated routes", () => {
     assert.equal(
       getWorkspaceState().jobs.some((job) => job.id === "job-later"),
       true,
+    );
+  });
+
+  it("clears Insights ready on a shop switch and loads the new shop", async () => {
+    const today = todayIsoDate();
+    const options = {
+      orgId: "org-review",
+      tables: {
+        customers: [customerRow()],
+        sites: [siteRow()],
+        jobs: [
+          {
+            id: "job-today",
+            organization_id: "org-review",
+            kind: "job",
+            title: "Today visit",
+            customer_id: "cus-1",
+            date: today,
+            status: "scheduled",
+          },
+          {
+            id: "job-later",
+            organization_id: "org-review",
+            kind: "job",
+            title: "Later visit",
+            customer_id: "cus-1",
+            date: "2026-12-10",
+            status: "scheduled",
+          },
+        ],
+        invoices: [],
+        payments: [],
+        quotes: [],
+        assessments: [],
+        team_members: [],
+        team_members_visible: [],
+        crews: [],
+      } as Record<string, Row[]>,
+    };
+    const shop = createDelayedShop(options);
+    setWorkspaceClientForTests(shop.client as never);
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/");
+    await dashboardInsightsSettled();
+    assert.equal(getDashboardInsightsState().status, "ready");
+
+    options.orgId = "org-other";
+    options.tables.jobs = [
+      {
+        id: "job-other-today",
+        organization_id: "org-other",
+        kind: "job",
+        title: "Other today",
+        customer_id: "cus-1",
+        date: today,
+        status: "scheduled",
+      },
+      {
+        id: "job-other-later",
+        organization_id: "org-other",
+        kind: "job",
+        title: "Other later",
+        customer_id: "cus-1",
+        date: "2026-12-10",
+        status: "scheduled",
+      },
+    ];
+    await ensureWorkspace({ force: true, preferOrgId: "org-other" });
+    assert.notEqual(getDashboardInsightsState().status, "ready");
+    await loadScreenData("/");
+    await dashboardInsightsSettled();
+    assert.equal(getWorkspaceState().orgId, "org-other");
+    assert.equal(getDashboardInsightsState().status, "ready");
+    assert.equal(
+      getWorkspaceState().jobs.some((job) => job.id === "job-other-later"),
+      true,
+    );
+    assert.equal(
+      getWorkspaceState().jobs.some((job) => job.id === "job-later"),
+      false,
+    );
+  });
+
+  it("ends ready after an Insights failure, retry, and tab switch", async () => {
+    const today = todayIsoDate();
+    const options = {
+      failFullJobs: true,
+      requestMs: 60,
+      tables: {
+        customers: [customerRow()],
+        sites: [siteRow()],
+        jobs: [
+          {
+            id: "job-today",
+            organization_id: "org-review",
+            kind: "job",
+            title: "Today visit",
+            customer_id: "cus-1",
+            date: today,
+            status: "scheduled",
+          },
+          {
+            id: "job-later",
+            organization_id: "org-review",
+            kind: "job",
+            title: "Later visit",
+            customer_id: "cus-1",
+            date: "2026-12-10",
+            status: "scheduled",
+          },
+        ],
+        invoices: [],
+        payments: [],
+        quotes: [],
+        assessments: [],
+        team_members: [],
+        team_members_visible: [],
+        crews: [],
+      },
+    };
+    const shop = createDelayedShop(options);
+    setWorkspaceClientForTests(shop.client as never);
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/");
+    await dashboardInsightsSettled();
+    assert.equal(getDashboardInsightsState().status, "error");
+    options.failFullJobs = false;
+    const retry = loadDashboardInsights();
+    await loadScreenData("/", "tab=margins");
+    await retry;
+    await dashboardInsightsSettled();
+    assert.equal(getDashboardInsightsState().status, "ready");
+    assert.equal(
+      getWorkspaceState().jobs.some((job) => job.id === "job-later"),
+      true,
+    );
+  });
+
+  it("refreshes stale Insights after returning without hiding the current rows", async () => {
+    const today = todayIsoDate();
+    const shop = createDelayedShop({
+      requestMs: 60,
+      tables: {
+        customers: [customerRow()],
+        sites: [siteRow()],
+        customer_notes: [],
+        service_agreements: [],
+        jobs: [
+          {
+            id: "job-today",
+            organization_id: "org-review",
+            kind: "job",
+            title: "Today visit",
+            customer_id: "cus-1",
+            date: today,
+            status: "scheduled",
+          },
+          {
+            id: "job-later",
+            organization_id: "org-review",
+            kind: "job",
+            title: "Later visit",
+            customer_id: "cus-1",
+            date: "2026-12-10",
+            status: "scheduled",
+          },
+        ],
+        invoices: [],
+        payments: [],
+        quotes: [],
+        assessments: [],
+        team_members: [],
+        team_members_visible: [],
+        crews: [],
+      },
+    });
+    setWorkspaceClientForTests(shop.client as never);
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/");
+    await dashboardInsightsSettled();
+    const later = shop.tables.jobs.find((job) => job.id === "job-later");
+    assert.ok(later);
+    later.title = "Changed elsewhere";
+    setDashboardInsightsLoadedAtForTests(Date.now() - 5 * 60 * 1000 - 1);
+    await loadScreenData("/customers");
+    await loadScreenData("/");
+    assert.equal(getDashboardInsightsState().status, "ready");
+    assert.equal(
+      getWorkspaceState().jobs.find((job) => job.id === "job-later")?.title,
+      "Later visit",
+    );
+    await dashboardInsightsSettled();
+    assert.equal(getDashboardInsightsState().status, "ready");
+    assert.equal(
+      getWorkspaceState().jobs.find((job) => job.id === "job-later")?.title,
+      "Changed elsewhere",
+    );
+  });
+
+  it("keeps the previous Insights rows when a stale refresh fails", async () => {
+    const today = todayIsoDate();
+    const options = {
+      requestMs: 40,
+      failFullJobs: false,
+      tables: {
+        customers: [customerRow()],
+        sites: [siteRow()],
+        customer_notes: [],
+        service_agreements: [],
+        jobs: [
+          {
+            id: "job-today",
+            organization_id: "org-review",
+            kind: "job",
+            title: "Today visit",
+            customer_id: "cus-1",
+            date: today,
+            status: "scheduled",
+          },
+          {
+            id: "job-later",
+            organization_id: "org-review",
+            kind: "job",
+            title: "Later visit",
+            customer_id: "cus-1",
+            date: "2026-12-10",
+            status: "scheduled",
+          },
+        ],
+        invoices: [],
+        payments: [],
+        quotes: [],
+        assessments: [],
+        team_members: [],
+        team_members_visible: [],
+        crews: [],
+      },
+    };
+    const shop = createDelayedShop(options);
+    setWorkspaceClientForTests(shop.client as never);
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/");
+    await dashboardInsightsSettled();
+    options.failFullJobs = true;
+    setDashboardInsightsLoadedAtForTests(Date.now() - 5 * 60 * 1000 - 1);
+    await loadScreenData("/customers");
+    await loadScreenData("/");
+    assert.equal(getDashboardInsightsState().status, "ready");
+    await dashboardInsightsSettled();
+    assert.equal(getDashboardInsightsState().status, "ready");
+    assert.equal(
+      getWorkspaceState().jobs.find((job) => job.id === "job-later")?.title,
+      "Later visit",
     );
   });
 });

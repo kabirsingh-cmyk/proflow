@@ -254,16 +254,23 @@ type DashboardInsightsStatus = "idle" | "loading" | "ready" | "error";
 let dashboardInsightsStatus: DashboardInsightsStatus = "idle";
 let dashboardInsightsError: string | null = null;
 let dashboardInsightsToken = 0;
+let dashboardInsightsScreenToken = 0;
+let dashboardInsightsOrgId: string | null = null;
+let dashboardInsightsLoadedAt = 0;
 let dashboardInsightsPromise: Promise<void> | null = null;
+const DASHBOARD_INSIGHTS_STALE_MS = 5 * 60 * 1000;
 let dashboardInsightsSnapshot: {
   status: DashboardInsightsStatus;
   error: string | null;
 } = { status: "idle", error: null };
 
 function refreshDashboardInsightsSnapshot() {
+  const staleOrg =
+    dashboardInsightsStatus === "ready" &&
+    dashboardInsightsOrgId !== state.orgId;
   dashboardInsightsSnapshot = {
-    status: dashboardInsightsStatus,
-    error: dashboardInsightsError,
+    status: staleOrg ? "idle" : dashboardInsightsStatus,
+    error: staleOrg ? null : dashboardInsightsError,
   };
 }
 
@@ -1554,6 +1561,9 @@ export async function ensureWorkspace(
     }
     state = { ...EMPTY, loading: true };
     bootPromise = null;
+    resetDashboardInsightsLoad();
+  } else if (options.preferOrgId && options.preferOrgId !== state.orgId) {
+    resetDashboardInsightsLoad();
   }
 
   if (
@@ -2295,6 +2305,7 @@ export async function loadScreenData(
   pathname: string,
   search = "",
 ): Promise<void> {
+  const previousScreenKey = screenLoadKey;
   await ensureWorkspace();
   if (!state.ready) return;
   if (!state.orgId) {
@@ -2512,7 +2523,7 @@ export async function loadScreenData(
     screenLoadError = null;
     refreshScreenLoadSnapshot();
     emitWorkspaceChange();
-    if (pathname === "/") maybeStartDashboardInsights(token);
+    if (pathname === "/") maybeStartDashboardInsights(token, previousScreenKey);
   } catch (error) {
     if (token !== screenLoadToken) return;
     if (restoreCachedVisitRows()) {
@@ -2520,7 +2531,7 @@ export async function loadScreenData(
       screenLoadError = null;
       refreshScreenLoadSnapshot();
       emitWorkspaceChange();
-      if (pathname === "/") maybeStartDashboardInsights(token);
+      if (pathname === "/") maybeStartDashboardInsights(token, previousScreenKey);
       return;
     }
     screenLoadStatus = "error";
@@ -2535,14 +2546,47 @@ function dashboardInsightsStillCurrent(token: number, insightsToken: number) {
   return token === screenLoadToken && insightsToken === dashboardInsightsToken;
 }
 
-function maybeStartDashboardInsights(token: number) {
+function insightsReadyForCurrentOrg() {
+  return (
+    dashboardInsightsStatus === "ready" &&
+    dashboardInsightsOrgId === state.orgId
+  );
+}
+
+function resetDashboardInsightsLoad() {
+  dashboardInsightsStatus = "idle";
+  dashboardInsightsError = null;
+  dashboardInsightsToken += 1;
+  dashboardInsightsScreenToken = 0;
+  dashboardInsightsOrgId = null;
+  dashboardInsightsLoadedAt = 0;
+  dashboardInsightsPromise = null;
+  refreshDashboardInsightsSnapshot();
+}
+
+function returnedToDashboard(previousKey: string | null) {
+  return !previousKey || !previousKey.startsWith("/?");
+}
+
+function maybeStartDashboardInsights(
+  token: number,
+  previousKey: string | null,
+) {
   if (token !== screenLoadToken) return;
   if (!state.orgId) return;
   if (!can(state.membershipRole, "nav.insights")) return;
-  if (dashboardInsightsStatus === "ready") return;
+  if (insightsReadyForCurrentOrg()) {
+    const stale =
+      dashboardInsightsLoadedAt > 0 &&
+      Date.now() - dashboardInsightsLoadedAt > DASHBOARD_INSIGHTS_STALE_MS;
+    if (returnedToDashboard(previousKey) && stale) {
+      void refreshDashboardInsights();
+    }
+    return;
+  }
   if (
     dashboardInsightsStatus === "loading" &&
-    dashboardInsightsToken === token &&
+    dashboardInsightsScreenToken === token &&
     dashboardInsightsPromise
   ) {
     return;
@@ -2550,14 +2594,53 @@ function maybeStartDashboardInsights(token: number) {
   void loadDashboardInsights();
 }
 
+async function runDashboardInsightsLoad(
+  token: number,
+  insightsToken: number,
+  keepReadyOnFailure: boolean,
+) {
+  try {
+    const plan = dashboardInsightsPlan();
+    const loadClock = await beginStoreLoad(plan.scope);
+    if (!dashboardInsightsStillCurrent(token, insightsToken)) return;
+    const orgId = state.orgId;
+    if (!orgId) return;
+    const domain = await loadDomain(orgId, plan.scope);
+    if (!dashboardInsightsStillCurrent(token, insightsToken)) return;
+    if (state.orgId !== orgId) return;
+    applyLoadedDomain(domain, plan, plan.scope, loadClock);
+    if (!dashboardInsightsStillCurrent(token, insightsToken)) return;
+    dashboardInsightsStatus = "ready";
+    dashboardInsightsError = null;
+    dashboardInsightsOrgId = orgId;
+    dashboardInsightsLoadedAt = Date.now();
+    refreshDashboardInsightsSnapshot();
+    emitWorkspaceChange();
+  } catch (error) {
+    if (!dashboardInsightsStillCurrent(token, insightsToken)) return;
+    if (keepReadyOnFailure && insightsReadyForCurrentOrg()) {
+      dashboardInsightsError =
+        error instanceof Error ? error.message : "Could not load insights";
+      refreshDashboardInsightsSnapshot();
+      emitWorkspaceChange();
+      return;
+    }
+    dashboardInsightsStatus = "error";
+    dashboardInsightsError =
+      error instanceof Error ? error.message : "Could not load insights";
+    refreshDashboardInsightsSnapshot();
+    emitWorkspaceChange();
+  }
+}
+
 /** Full Insights rows for office roles. Does not block the Today section. */
 export async function loadDashboardInsights(): Promise<void> {
   if (!state.orgId) return;
   if (!can(state.membershipRole, "nav.insights")) return;
-  if (dashboardInsightsStatus === "ready") return;
+  if (insightsReadyForCurrentOrg()) return;
   if (
     dashboardInsightsStatus === "loading" &&
-    dashboardInsightsToken === screenLoadToken &&
+    dashboardInsightsScreenToken === screenLoadToken &&
     dashboardInsightsPromise
   ) {
     await dashboardInsightsPromise;
@@ -2566,36 +2649,37 @@ export async function loadDashboardInsights(): Promise<void> {
 
   const token = screenLoadToken;
   const insightsToken = ++dashboardInsightsToken;
+  dashboardInsightsScreenToken = token;
   dashboardInsightsStatus = "loading";
   dashboardInsightsError = null;
   refreshDashboardInsightsSnapshot();
   emitWorkspaceChange();
 
-  const run = (async () => {
-    try {
-      const plan = dashboardInsightsPlan();
-      const loadClock = await beginStoreLoad(plan.scope);
-      if (!dashboardInsightsStillCurrent(token, insightsToken)) return;
-      const domain = await loadDomain(state.orgId!, plan.scope);
-      if (!dashboardInsightsStillCurrent(token, insightsToken)) return;
-      applyLoadedDomain(domain, plan, plan.scope, loadClock);
-      if (!dashboardInsightsStillCurrent(token, insightsToken)) return;
-      dashboardInsightsStatus = "ready";
-      dashboardInsightsError = null;
-      refreshDashboardInsightsSnapshot();
-      emitWorkspaceChange();
-    } catch (error) {
-      if (!dashboardInsightsStillCurrent(token, insightsToken)) return;
-      dashboardInsightsStatus = "error";
-      dashboardInsightsError =
-        error instanceof Error ? error.message : "Could not load insights";
-      refreshDashboardInsightsSnapshot();
-      emitWorkspaceChange();
-    }
-  })();
-
+  const run = runDashboardInsightsLoad(token, insightsToken, false);
   dashboardInsightsPromise = run;
   await run;
+}
+
+async function refreshDashboardInsights(): Promise<void> {
+  if (!state.orgId || !insightsReadyForCurrentOrg()) return;
+  if (
+    dashboardInsightsPromise &&
+    dashboardInsightsScreenToken === screenLoadToken
+  ) {
+    await dashboardInsightsPromise;
+    return;
+  }
+  const token = screenLoadToken;
+  const insightsToken = ++dashboardInsightsToken;
+  dashboardInsightsScreenToken = token;
+  const run = runDashboardInsightsLoad(token, insightsToken, true);
+  dashboardInsightsPromise = run;
+  await run;
+}
+
+/** Test hook: pretend the Insights rows were loaded at this time. */
+export function setDashboardInsightsLoadedAtForTests(loadedAt: number) {
+  dashboardInsightsLoadedAt = loadedAt;
 }
 
 /** Test helper: load one job the way a detail page does. */
@@ -2854,10 +2938,7 @@ function resetWorkspaceMemory() {
   screenLoadStatus = "idle";
   screenLoadError = null;
   screenLoadToken += 1;
-  dashboardInsightsStatus = "idle";
-  dashboardInsightsError = null;
-  dashboardInsightsToken += 1;
-  dashboardInsightsPromise = null;
+  resetDashboardInsightsLoad();
   refreshScreenLoadSnapshot();
   refreshDashboardInsightsSnapshot();
   state = { ...EMPTY };
