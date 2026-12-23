@@ -313,13 +313,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     },
     {
       kind: "link",
-      href: "/jobs?view=list",
-      label: "Jobs",
-      capability: "nav.jobs",
-      match: (path) => path === "/jobs" && onJobsList,
-    },
-    {
-      kind: "link",
       href: "/jobs?view=day",
       label: "Schedule",
       capability: "nav.schedule",
@@ -336,6 +329,13 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     },
     {
       kind: "link",
+      href: "/requests",
+      label: "Requests",
+      capability: "nav.sales",
+      match: (path) => path.startsWith("/requests"),
+    },
+    {
+      kind: "link",
       href: "/sales",
       label: "Quotes",
       capability: "nav.sales",
@@ -346,10 +346,24 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     },
     {
       kind: "link",
+      href: "/jobs?view=list",
+      label: "Jobs",
+      capability: "nav.jobs",
+      match: (path) => path === "/jobs" && onJobsList,
+    },
+    {
+      kind: "link",
       href: "/invoices",
       label: "Invoices",
       capability: "nav.invoices",
       match: (path) => path.startsWith("/invoices"),
+    },
+    {
+      kind: "link",
+      href: "/payments",
+      label: "Payments",
+      capability: "nav.invoices",
+      match: (path) => path.startsWith("/payments"),
     },
   ];
 
@@ -385,7 +399,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
   const primaryItems = primaryItemsAll
     .filter((item) =>
-      item.kind === "link" && item.href === "/sales"
+      item.kind === "link" &&
+      (item.href === "/sales" || item.href === "/requests")
         ? canSeeSalesNav(role)
         : item.kind === "link" && item.label === "Jobs"
           ? can(role, "nav.jobs")
@@ -489,6 +504,10 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               ? onJobsList
                 ? "Jobs"
                 : "Schedule"
+              : pathname.startsWith("/requests")
+                ? "Requests"
+              : pathname.startsWith("/payments")
+                ? "Payments"
               : pathname.startsWith("/sales")
                 ? "Quotes"
                 : pathname.startsWith("/assessments")

@@ -19,11 +19,13 @@ The left rail keeps day-to-day work objects **always on**, and parks the rest un
 **Always on** (office roles; field roles see a thinner set):
 
 * **Dashboard** — today’s pulse, invoices ready to send, today’s stops, shop insights, and the exception count ([learn more](/help/getting-started/homebase))
-* **Jobs** — the visit list ([learn more](/help/routes/daily-crew-schedules))
 * **Schedule** — day, week, and month calendars, with the jobs list under the calendar ([learn more](/help/routes/daily-crew-schedules))
 * **Customers** — your customer list ([learn more](/help/customers/adding-customers))
+* **Requests** — incoming contact-form requests, with a link to the lead and the assessment ([learn more](/help/customers/contact-form))
 * **Quotes** — assessments and quotes, as a list or a board ([learn more](/help/customers/managing-quotes))
+* **Jobs** — the visit list ([learn more](/help/routes/daily-crew-schedules))
 * **Invoices** — create, send, and track AR ([learn more](/help/billing/invoices))
+* **Payments** — payments recorded against invoices ([learn more](/help/billing/tracking-payments))
 
 **Operations** (the rest of the everyday screens):
 

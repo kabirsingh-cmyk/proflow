@@ -322,6 +322,31 @@ export function screenLoadPlan(
     };
   }
 
+  if (pathname === "/requests") {
+    const scope = withCustomers(emptyDomainScope());
+    scope.assessments = { kind: "all" };
+    scope.notes = true;
+    return {
+      key,
+      scope,
+      replace: { customers: true, assessments: true },
+      invoicesComplete: false,
+    };
+  }
+
+  if (pathname === "/payments") {
+    return {
+      key,
+      scope: {
+        ...withCustomers(emptyDomainScope()),
+        invoices: { kind: "all" },
+        payments: true,
+      },
+      replace: { customers: true, invoices: true, payments: true },
+      invoicesComplete: true,
+    };
+  }
+
   if (pathname === "/sales" || pathname === "/quotes" || pathname === "/assessments") {
     const type = params.get("type");
     const scope = withCustomers(emptyDomainScope());
