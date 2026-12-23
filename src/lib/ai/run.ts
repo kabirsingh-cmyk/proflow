@@ -10,7 +10,11 @@ import {
   type OpenAiMessage,
   type OpenAiTool,
 } from "@/lib/ai/openai";
-import { costMicrosForUsage } from "@/lib/ai/pricing";
+import {
+  assertOpenAiSpendAllowed,
+  recordOpenAiSpendMicros,
+} from "@/lib/ai/openai-spend-cap";
+import { costMicrosForUsage, estimateChatUsage } from "@/lib/ai/pricing";
 import { insertAiRun, type AiRunStatus } from "@/lib/ai/runs";
 
 export type RunAiOk = {
@@ -29,6 +33,7 @@ export type RunAiOk = {
 export type RunAiErr = {
   ok: false;
   reason: string;
+  error?: string;
   status?: AiRunStatus;
   latencyMs: number;
   aiRunId: string | null;
@@ -41,6 +46,26 @@ function classifyProviderError(reason: string): AiRunStatus {
   if (r.includes("timeout") || r.includes("aborted")) return "timeout";
   if (r.includes("refus") || r.includes("content_policy")) return "refused";
   return "provider_error";
+}
+
+function usageTokens(usage?: {
+  prompt_tokens?: number;
+  completion_tokens?: number;
+}): { inputTokens: number; outputTokens: number } | null {
+  const input = usage?.prompt_tokens;
+  const output = usage?.completion_tokens;
+  if (
+    typeof input === "number" &&
+    Number.isFinite(input) &&
+    typeof output === "number" &&
+    Number.isFinite(output)
+  ) {
+    return {
+      inputTokens: Math.max(0, Math.trunc(input)),
+      outputTokens: Math.max(0, Math.trunc(output)),
+    };
+  }
+  return null;
 }
 
 /**
@@ -72,6 +97,19 @@ export async function runAi(opts: {
   const model =
     opts.model?.trim() || getAiModelForFeature(opts.feature);
   const started = Date.now();
+  const orgId = opts.organizationId?.trim() || null;
+
+  const gate = await assertOpenAiSpendAllowed(orgId);
+  if (!gate.ok) {
+    return {
+      ok: false,
+      reason: gate.reason,
+      error: gate.error,
+      latencyMs: Date.now() - started,
+      aiRunId: null,
+    };
+  }
+
   const chat = await openAiChat({
     messages: opts.messages,
     tools: opts.tools,
@@ -82,7 +120,6 @@ export async function runAi(opts: {
     timeoutMs: opts.timeoutMs,
   });
   const latencyMs = Date.now() - started;
-  const orgId = opts.organizationId?.trim() || null;
 
   if (!chat.ok) {
     const status = classifyProviderError(chat.reason);
@@ -116,6 +153,29 @@ export async function runAi(opts: {
     };
   }
 
+  const reported = usageTokens(chat.usage);
+  const estimated = reported
+    ? null
+    : estimateChatUsage({
+        model: chat.model,
+        messages: opts.messages,
+        imageCount: opts.imageCount,
+      });
+  const inputTokens = reported?.inputTokens ?? estimated?.prompt_tokens ?? 0;
+  const outputTokens =
+    reported?.outputTokens ?? estimated?.completion_tokens ?? 0;
+  const costMicros = costMicrosForUsage({
+    model: chat.model,
+    inputTokens,
+    outputTokens,
+    audioSeconds: opts.audioSeconds,
+  });
+  await recordOpenAiSpendMicros({
+    organizationId: gate.organizationId,
+    periodMonth: gate.periodMonth,
+    costMicros,
+  });
+
   const json = parseMessageJson(chat.message);
   const requireJson = opts.requireJson ?? Boolean(opts.jsonSchema);
   if (requireJson && !json) {
@@ -128,16 +188,11 @@ export async function runAi(opts: {
           model: chat.model,
           entity_type: opts.entityType ?? null,
           entity_id: opts.entityId ?? null,
-          input_tokens: chat.usage?.prompt_tokens ?? null,
-          output_tokens: chat.usage?.completion_tokens ?? null,
+          input_tokens: inputTokens,
+          output_tokens: outputTokens,
           audio_seconds: opts.audioSeconds ?? null,
           image_count: opts.imageCount ?? null,
-          cost_micros: costMicrosForUsage({
-            model: chat.model,
-            inputTokens: chat.usage?.prompt_tokens,
-            outputTokens: chat.usage?.completion_tokens,
-            audioSeconds: opts.audioSeconds,
-          }),
+          cost_micros: costMicros,
           latency_ms: latencyMs,
           status: "schema_fail",
           error: "unparseable_json",
@@ -159,13 +214,6 @@ export async function runAi(opts: {
     };
   }
 
-  const costMicros = costMicrosForUsage({
-    model: chat.model,
-    inputTokens: chat.usage?.prompt_tokens,
-    outputTokens: chat.usage?.completion_tokens,
-    audioSeconds: opts.audioSeconds,
-  });
-
   const aiRunId = orgId
     ? await insertAiRun({
         organization_id: orgId,
@@ -175,8 +223,8 @@ export async function runAi(opts: {
         model: chat.model,
         entity_type: opts.entityType ?? null,
         entity_id: opts.entityId ?? null,
-        input_tokens: chat.usage?.prompt_tokens ?? null,
-        output_tokens: chat.usage?.completion_tokens ?? null,
+        input_tokens: inputTokens,
+        output_tokens: outputTokens,
         audio_seconds: opts.audioSeconds ?? null,
         image_count: opts.imageCount ?? null,
         cost_micros: costMicros,

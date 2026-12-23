@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { enforceOpenAiRateLimit } from "@/lib/api-rate-limit";
+import { openAiSpendBlockStatus } from "@/lib/ai/openai-spend-cap";
 import { isOpenAiConfigured } from "@/lib/ai/env";
 import { runAskJobsFlow, type AskChatMessage } from "@/lib/ai/ask-jobsflow";
 import {
@@ -164,11 +165,12 @@ export async function POST(request: Request) {
 
   if (!result.ok) {
     const status =
-      result.reason === "openai_key_missing"
+      openAiSpendBlockStatus(result.reason) ??
+      (result.reason === "openai_key_missing"
         ? 503
         : result.reason === "empty_message"
           ? 400
-          : 422;
+          : 422);
     return NextResponse.json(
       {
         ok: false,

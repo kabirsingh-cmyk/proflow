@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { enforceOpenAiRateLimit } from "@/lib/api-rate-limit";
+import { openAiRouteFailure } from "@/lib/ai/openai-spend-cap";
 import {
   DATA_PLATE_PROMPT_VERSION,
   draftDataPlate,
@@ -277,18 +278,21 @@ export async function POST(request: Request) {
   });
 
   if (!drafted.ok) {
+    const mapped = openAiRouteFailure(
+      drafted.reason,
+      drafted.reason === "empty_plate_fields"
+        ? "Could not read manufacturer, model, or serial from this photo"
+        : drafted.reason,
+    );
     return NextResponse.json(
       {
         ok: false,
         reason: drafted.reason,
-        error:
-          drafted.reason === "empty_plate_fields"
-            ? "Could not read manufacturer, model, or serial from this photo"
-            : drafted.reason,
+        error: mapped.error,
         aiRunId: drafted.aiRunId,
         sourcePhotoPath: null,
       },
-      { status: 422 },
+      { status: mapped.status },
     );
   }
 

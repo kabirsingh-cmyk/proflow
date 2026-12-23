@@ -3,7 +3,14 @@
  * Cost from audio duration (gpt-transcribe is priced per minute).
  */
 
-import { costMicrosForUsage } from "@/lib/ai/pricing";
+import {
+  assertOpenAiSpendAllowed,
+  recordOpenAiSpendMicros,
+} from "@/lib/ai/openai-spend-cap";
+import {
+  costMicrosForUsage,
+  estimateTranscribeSeconds,
+} from "@/lib/ai/pricing";
 import { openAiTranscribe } from "@/lib/ai/openai";
 import { insertAiRun, type AiRunStatus } from "@/lib/ai/runs";
 
@@ -22,6 +29,7 @@ export type RunAiTranscribeResult =
   | {
       ok: false;
       reason: string;
+      error?: string;
       status?: AiRunStatus;
       latencyMs: number;
       aiRunId: string | null;
@@ -32,6 +40,27 @@ function classifyError(reason: string): AiRunStatus {
   if (r.includes("timeout") || r.includes("aborted")) return "timeout";
   if (r.includes("refus") || r.includes("content_policy")) return "refused";
   return "provider_error";
+}
+
+function transcribeUsagePresent(result: {
+  audioSeconds: number | null;
+  usage?: { seconds?: number; input_tokens?: number; output_tokens?: number };
+}): boolean {
+  if (
+    typeof result.usage?.seconds === "number" &&
+    Number.isFinite(result.usage.seconds)
+  ) {
+    return true;
+  }
+  if (
+    typeof result.usage?.input_tokens === "number" &&
+    Number.isFinite(result.usage.input_tokens)
+  ) {
+    return true;
+  }
+  return (
+    typeof result.audioSeconds === "number" && Number.isFinite(result.audioSeconds)
+  );
 }
 
 /**
@@ -50,6 +79,19 @@ export async function runAiTranscribe(opts: {
   timeoutMs?: number;
 }): Promise<RunAiTranscribeResult> {
   const started = Date.now();
+  const orgId = opts.organizationId?.trim() || null;
+
+  const gate = await assertOpenAiSpendAllowed(orgId);
+  if (!gate.ok) {
+    return {
+      ok: false,
+      reason: gate.reason,
+      error: gate.error,
+      latencyMs: Date.now() - started,
+      aiRunId: null,
+    };
+  }
+
   const result = await openAiTranscribe({
     file: opts.file,
     filename: opts.filename,
@@ -59,7 +101,6 @@ export async function runAiTranscribe(opts: {
     audioSeconds: opts.audioSeconds,
   });
   const latencyMs = Date.now() - started;
-  const orgId = opts.organizationId?.trim() || null;
 
   if (!result.ok) {
     const status = classifyError(result.reason);
@@ -96,10 +137,20 @@ export async function runAiTranscribe(opts: {
     };
   }
 
-  const audioSeconds = result.audioSeconds;
+  const usedEstimate = !transcribeUsagePresent(result);
+  const audioSeconds = usedEstimate
+    ? estimateTranscribeSeconds(opts.audioSeconds)
+    : result.audioSeconds;
   const costMicros = costMicrosForUsage({
     model: result.model,
+    inputTokens: result.usage?.input_tokens,
+    outputTokens: result.usage?.output_tokens,
     audioSeconds,
+  });
+  await recordOpenAiSpendMicros({
+    organizationId: gate.organizationId,
+    periodMonth: gate.periodMonth,
+    costMicros,
   });
 
   const aiRunId = orgId
@@ -111,8 +162,8 @@ export async function runAiTranscribe(opts: {
         model: result.model,
         entity_type: opts.entityType ?? null,
         entity_id: opts.entityId ?? null,
-        input_tokens: null,
-        output_tokens: null,
+        input_tokens: result.usage?.input_tokens ?? null,
+        output_tokens: result.usage?.output_tokens ?? null,
         audio_seconds: audioSeconds,
         image_count: null,
         cost_micros: costMicros,
@@ -121,6 +172,7 @@ export async function runAiTranscribe(opts: {
         error: null,
         output: {
           textChars: result.text.length,
+          estimatedCost: usedEstimate,
           // Do not store full transcript (may contain customer PII).
         },
         created_by: opts.createdBy ?? null,

@@ -43,7 +43,11 @@ export type OpenAiChatResult =
       ok: true;
       message: OpenAiMessage;
       model: string;
-      usage?: { prompt_tokens?: number; completion_tokens?: number };
+      usage?: {
+        prompt_tokens?: number;
+        completion_tokens?: number;
+        prompt_tokens_details?: { cached_tokens?: number };
+      };
     }
   | { ok: false; reason: string; status?: number };
 
@@ -112,7 +116,11 @@ export async function openAiChat(opts: {
     error?: { message?: string };
     choices?: Array<{ message?: OpenAiMessage }>;
     model?: string;
-    usage?: { prompt_tokens?: number; completion_tokens?: number };
+    usage?: {
+      prompt_tokens?: number;
+      completion_tokens?: number;
+      prompt_tokens_details?: { cached_tokens?: number };
+    };
   } | null;
 
   if (!res.ok) {
@@ -145,6 +153,11 @@ export type OpenAiTranscribeResult =
       model: string;
       /** Best-effort duration from the client; OpenAI may not return seconds. */
       audioSeconds: number | null;
+      usage?: {
+        seconds?: number;
+        input_tokens?: number;
+        output_tokens?: number;
+      };
     }
   | { ok: false; reason: string; status?: number };
 
@@ -195,6 +208,12 @@ export async function openAiTranscribe(opts: {
   const json = (await res.json().catch(() => null)) as {
     error?: { message?: string };
     text?: string;
+    duration?: number;
+    usage?: {
+      seconds?: number;
+      input_tokens?: number;
+      output_tokens?: number;
+    };
   } | null;
 
   if (!res.ok) {
@@ -210,14 +229,23 @@ export async function openAiTranscribe(opts: {
     return { ok: false, reason: "openai_empty_transcript" };
   }
 
+  const usageSeconds =
+    typeof json?.usage?.seconds === "number" && Number.isFinite(json.usage.seconds)
+      ? Math.max(0, json.usage.seconds)
+      : typeof json?.duration === "number" && Number.isFinite(json.duration)
+        ? Math.max(0, json.duration)
+        : null;
+  const clientSeconds =
+    typeof opts.audioSeconds === "number" && Number.isFinite(opts.audioSeconds)
+      ? Math.max(0, opts.audioSeconds)
+      : null;
+
   return {
     ok: true,
     text,
     model,
-    audioSeconds:
-      typeof opts.audioSeconds === "number" && Number.isFinite(opts.audioSeconds)
-        ? Math.max(0, opts.audioSeconds)
-        : null,
+    audioSeconds: usageSeconds ?? clientSeconds,
+    usage: json?.usage,
   };
 }
 

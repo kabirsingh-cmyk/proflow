@@ -19,6 +19,10 @@ import {
   type AskToolTrace,
 } from "@/lib/ai/ask-jobsflow/types";
 import type { OpenAiMessage } from "@/lib/ai/openai";
+import {
+  isOpenAiSpendBlockReason,
+  openAiSpendBlockError,
+} from "@/lib/ai/openai-spend-cap";
 import { runAi } from "@/lib/ai/run";
 import { todayIsoDate } from "@/lib/invoices";
 import { capAskMessages } from "@/lib/ai/ask-limits";
@@ -138,7 +142,7 @@ export async function runAskJobsFlow(opts: {
       return {
         ok: false,
         reason: chat.reason,
-        error: chat.reason,
+        error: chat.error || openAiSpendBlockError(chat.reason) || chat.reason,
         aiRunIds,
         latencyMs: Date.now() - started,
       };
@@ -248,6 +252,14 @@ export async function runAskJobsFlow(opts: {
     if (wrap.ok) {
       model = wrap.model;
       finalAnswer = contentText(wrap.message);
+    } else if (isOpenAiSpendBlockReason(wrap.reason)) {
+      return {
+        ok: false,
+        reason: wrap.reason,
+        error: wrap.error || openAiSpendBlockError(wrap.reason) || wrap.reason,
+        aiRunIds,
+        latencyMs: Date.now() - started,
+      };
     } else {
       finalAnswer =
         toolsUsed.map((t) => `${t.name}: ${t.summary}`).join("\n") ||

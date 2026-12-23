@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { enforceOpenAiRateLimit } from "@/lib/api-rate-limit";
+import { openAiRouteFailure } from "@/lib/ai/openai-spend-cap";
 import { getOrGenerateCustomerMemory } from "@/lib/ai/customer-memory";
 import {
   parseMembershipRole,
@@ -108,23 +109,29 @@ export async function POST(request: Request) {
   });
 
   if (!result.ok) {
-    const status =
+    const fallbackStatus =
       result.reason === "customer_not_found"
         ? 404
         : result.reason === "openai_key_missing"
           ? 503
           : 422;
+    const fallbackError =
+      result.reason === "openai_key_missing"
+        ? "OPENAI_API_KEY is not configured"
+        : result.reason;
+    const mapped = openAiRouteFailure(
+      result.reason,
+      fallbackError,
+      fallbackStatus,
+    );
     return NextResponse.json(
       {
         ok: false,
         reason: result.reason,
-        error:
-          result.reason === "openai_key_missing"
-            ? "OPENAI_API_KEY is not configured"
-            : result.reason,
+        error: mapped.error,
         aiRunId: result.aiRunId,
       },
-      { status },
+      { status: mapped.status },
     );
   }
 
