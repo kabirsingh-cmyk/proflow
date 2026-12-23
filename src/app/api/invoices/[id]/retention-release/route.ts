@@ -4,7 +4,7 @@ import { requireOfficeForOrg } from "@/lib/credit-memo-office";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { invoiceSaveErrorMessage } from "@/lib/retention";
-import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody } from "@/lib/json-body";
 
 type Row = Record<string, unknown>;
 

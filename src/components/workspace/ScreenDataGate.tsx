@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   getScreenLoadState,
   getServerScreenLoadState,
@@ -26,7 +26,7 @@ export function ScreenDataGate({ children }: { children: React.ReactNode }) {
     getScreenLoadState,
     getServerScreenLoadState,
   );
-  const readyPathname = useRef<string | null>(null);
+  const [readyPathname, setReadyPathname] = useState<string | null>(null);
 
   useEffect(() => {
     if (!workspace.ready) return;
@@ -37,11 +37,13 @@ export function ScreenDataGate({ children }: { children: React.ReactNode }) {
 
   const expectedKey = `${pathname}?${search}`;
   const queryOnlyReload =
-    readyPathname.current === pathname &&
+    readyPathname === pathname &&
     (screen.status === "loading" || screen.key !== expectedKey);
 
   if (screen.status === "ready" && screen.key === expectedKey) {
-    readyPathname.current = pathname;
+    if (readyPathname !== pathname) {
+      setReadyPathname(pathname);
+    }
     return children;
   }
 

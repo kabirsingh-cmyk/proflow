@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { enforceGoogleRateLimit } from "@/lib/api-rate-limit";
 import { computeLiveEta } from "@/lib/google/routes";
-import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody } from "@/lib/json-body";
 
 type EtaBody = {
   lat?: unknown;

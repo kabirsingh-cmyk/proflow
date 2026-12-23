@@ -77,7 +77,8 @@ export async function syncPartsTransferProposals(
       entityId: null,
     });
     if (!result) continue;
-    let { proposal, created } = result;
+    let proposal = result.proposal;
+    const created = result.created;
     if (!created && proposal.shortReason !== s.shortReason) {
       const patched = await patchBackofficeProposal(proposal.id, {
         shortReason: s.shortReason,

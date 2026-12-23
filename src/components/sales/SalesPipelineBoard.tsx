@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  useEffect,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -90,10 +89,12 @@ export function SalesPipelineBoard({
     null,
   );
   const [toast, setToast] = useState<string | null>(null);
+  const [syncedBoardParam, setSyncedBoardParam] = useState(boardParam);
 
-  useEffect(() => {
+  if (boardParam !== syncedBoardParam) {
+    setSyncedBoardParam(boardParam);
     setFilter(boardFromSearch(boardParam));
-  }, [boardParam]);
+  }
 
   function selectFilter(next: PipelineBoardFilter) {
     setFilter(next);

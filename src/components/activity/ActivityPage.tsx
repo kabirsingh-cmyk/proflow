@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   clearFlowEventLog,
@@ -81,13 +82,23 @@ const KIND_FILTERS: Array<FlowEventKind | "all"> = [
   "backoffice.proposal.expired",
 ];
 
+function kindFromSearch(raw: string | null): FlowEventKind | "all" {
+  if (raw && KIND_FILTERS.includes(raw as FlowEventKind)) {
+    return raw as FlowEventKind;
+  }
+  return "all";
+}
+
 export function ActivityPage() {
+  const searchParams = useSearchParams();
   const events = useSyncExternalStore(
     subscribeFlowEventLog,
     getFlowEventLog,
     getServerFlowEventLog,
   );
-  const [kindFilter, setKindFilter] = useState<FlowEventKind | "all">("all");
+  const [kindFilter, setKindFilter] = useState<FlowEventKind | "all">(() =>
+    kindFromSearch(searchParams.get("kind")),
+  );
   const [entityFilter, setEntityFilter] = useState<FlowEntityType | "all">(
     "all",
   );
@@ -96,15 +107,6 @@ export function ActivityPage() {
 
   useEffect(() => {
     void ensureFlowEventsHydrated();
-  }, []);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const kind = params.get("kind");
-    if (kind && KIND_FILTERS.includes(kind as FlowEventKind)) {
-      setKindFilter(kind as FlowEventKind);
-    }
   }, []);
 
   function flash(message: string) {

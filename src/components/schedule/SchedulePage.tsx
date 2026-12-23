@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import {
-  useEffect,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -177,16 +176,20 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
   const [intentOpen, setIntentOpen] = useState(false);
   const [intentDate, setIntentDate] = useState<string | undefined>(undefined);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [syncedUrlView, setSyncedUrlView] = useState(urlView);
+  const [syncedUrlDate, setSyncedUrlDate] = useState(urlDate);
 
-  useEffect(() => {
+  if (urlView !== syncedUrlView) {
+    setSyncedUrlView(urlView);
     setViewState(urlView);
-  }, [urlView]);
+  }
 
-  useEffect(() => {
+  if (urlDate !== syncedUrlDate) {
+    setSyncedUrlDate(urlDate);
     if (urlDate && /^\d{4}-\d{2}-\d{2}$/.test(urlDate)) {
       setFocusDateState(urlDate);
     }
-  }, [urlDate]);
+  }
 
   function syncUrl(
     nextView: ScheduleView,

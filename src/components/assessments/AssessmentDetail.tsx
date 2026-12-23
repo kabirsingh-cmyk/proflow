@@ -92,10 +92,16 @@ export function AssessmentDetail({ assessmentId }: Props) {
     [customer, assessment?.siteId],
   );
 
+  const customerPhotos = assessment?.customerPhotos;
+  const shouldClearCustomerPhotos =
+    !isSupabaseConfigured() || (customerPhotos ?? []).length === 0;
+  if (shouldClearCustomerPhotos && Object.keys(customerPhotoUrls).length > 0) {
+    setCustomerPhotoUrls({});
+  }
+
   useEffect(() => {
-    const photos = assessment?.customerPhotos ?? [];
+    const photos = customerPhotos ?? [];
     if (!isSupabaseConfigured() || photos.length === 0) {
-      setCustomerPhotoUrls({});
       return;
     }
     let cancelled = false;
@@ -119,7 +125,7 @@ export function AssessmentDetail({ assessmentId }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [assessment?.customerPhotos]);
+  }, [customerPhotos]);
 
   function flash(message: string) {
     setToast(message);

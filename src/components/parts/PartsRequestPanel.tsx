@@ -115,19 +115,29 @@ export function PartsRequestPanel({
   const [selectedVisit, setSelectedVisit] = useState(
     () => job.currentVisitIndex || 1,
   );
+  const [notesSyncKey, setNotesSyncKey] = useState(
+    `${job.id}:${job.diagnoseNotes || ""}`,
+  );
+  const [visitSyncKey, setVisitSyncKey] = useState(
+    `${job.id}:${job.currentVisitIndex || 1}`,
+  );
 
   useEffect(() => {
     ensurePartsDemoSeeds();
     void ensurePartsRequestsHydrated();
   }, []);
 
-  useEffect(() => {
+  const nextNotesSyncKey = `${job.id}:${job.diagnoseNotes || ""}`;
+  if (nextNotesSyncKey !== notesSyncKey) {
+    setNotesSyncKey(nextNotesSyncKey);
     setProblemNotes(job.diagnoseNotes || "");
-  }, [job.id, job.diagnoseNotes]);
+  }
 
-  useEffect(() => {
+  const nextVisitSyncKey = `${job.id}:${job.currentVisitIndex || 1}`;
+  if (nextVisitSyncKey !== visitSyncKey) {
+    setVisitSyncKey(nextVisitSyncKey);
     setSelectedVisit(job.currentVisitIndex || 1);
-  }, [job.id, job.currentVisitIndex]);
+  }
 
   const request = requestForJob(parts, job.id);
   const lines = request ? linesForRequest(parts, request.id) : [];

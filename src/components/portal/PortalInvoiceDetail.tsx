@@ -62,13 +62,15 @@ export function PortalInvoiceDetail() {
       ) ?? null)
     : null;
 
+  const invoicePayStatus = invoice ? effectiveStatus(invoice) : null;
+  const cardPayEligible =
+    invoicePayStatus === "sent" || invoicePayStatus === "overdue";
+  if (!cardPayEligible && cardAvailable) {
+    setCardAvailable(false);
+  }
+
   useEffect(() => {
-    if (!invoice) return;
-    const status = effectiveStatus(invoice);
-    if (status !== "sent" && status !== "overdue") {
-      setCardAvailable(false);
-      return;
-    }
+    if (!invoice || !cardPayEligible) return;
     let cancelled = false;
     void fetch(`/api/portal/invoices/${encodeURIComponent(invoice.id)}/checkout`, {
       cache: "no-store",
@@ -83,7 +85,7 @@ export function PortalInvoiceDetail() {
     return () => {
       cancelled = true;
     };
-  }, [invoice]);
+  }, [invoice, cardPayEligible]);
 
   if (!workspace.ready) {
     return (

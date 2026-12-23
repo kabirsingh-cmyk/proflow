@@ -71,7 +71,6 @@ export function emitFlowEvent(input: EmitFlowInput): EmitFlowResult {
   }
 
   if (typeof window !== "undefined" && process.env.NODE_ENV !== "production") {
-    // eslint-disable-next-line no-console
     console.info("[flow]", {
       kind: finalEvent.kind,
       entityId: finalEvent.entityId,

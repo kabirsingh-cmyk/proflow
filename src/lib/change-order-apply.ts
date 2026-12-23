@@ -429,7 +429,6 @@ export async function applyApprovedChangeOrder(
   }
 
   if (plan.action === "create_separate") {
-    const total = changeOrderTotalCents(quote);
     const label = formatChangeOrderNumber(quote.changeOrderNumber ?? 0);
     const draft = emptyInvoice({
       customerId: quote.customerId || job.customerId || "",

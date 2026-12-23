@@ -40,10 +40,12 @@ export function SmsDeliveryFailures({ entityType, entityId }: Props) {
   const role = useMembershipRole();
   const office = isOfficeOrAbove(role);
   const [failures, setFailures] = useState<Failure[] | null>(null);
+  if (!office && failures !== null) {
+    setFailures(null);
+  }
 
   useEffect(() => {
     if (!office) {
-      setFailures([]);
       return;
     }
     let cancelled = false;

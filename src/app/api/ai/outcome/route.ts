@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { insertAiOutcome } from "@/lib/ai/runs";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody } from "@/lib/json-body";
 
 /**
  * Record what the office did with an AI draft (ai_outcomes): accepted,

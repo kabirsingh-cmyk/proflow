@@ -6,7 +6,7 @@ import {
 } from "@/lib/backoffice/run-sweeps";
 import { cronBearerAuthorized, readCronSecret } from "@/lib/cron-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody } from "@/lib/json-body";
 
 /**
  * Shared Exception rulebook cron — Render worker POSTs here with

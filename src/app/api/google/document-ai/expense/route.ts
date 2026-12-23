@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { enforceGoogleRateLimit } from "@/lib/api-rate-limit";
 import { parseExpenseReceipt } from "@/lib/google/document-ai";
 import { isDocumentAiConfigured } from "@/lib/google/document-ai-env";
-import { LARGE_JSON_BODY_MAX_BYTES, isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
+import { LARGE_JSON_BODY_MAX_BYTES, isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody } from "@/lib/json-body";
 
 type Body = {
   contentBase64?: string;

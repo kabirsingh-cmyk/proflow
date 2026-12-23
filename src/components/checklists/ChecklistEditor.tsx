@@ -71,18 +71,22 @@ export function ChecklistEditor({ templateId }: Props) {
   );
   const [toast, setToast] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(isNew);
+  const [loadedTemplateId, setLoadedTemplateId] = useState(templateId ?? "new");
 
   useEffect(() => {
     void ensureChecklistsHydrated();
   }, [workspace.ready, workspace.orgId]);
 
-  useEffect(() => {
+  const editorKey = isNew ? "new" : (templateId ?? "new");
+  if (editorKey !== loadedTemplateId) {
+    setLoadedTemplateId(editorKey);
     if (isNew) {
       setDraft(emptyTemplate());
       setLoaded(true);
-      return;
+    } else {
+      setLoaded(false);
     }
-    if (!hydrated || !catalogReady || loaded) return;
+  } else if (!isNew && hydrated && catalogReady && !loaded) {
     const found = getTemplate(state, templateId);
     if (found) {
       setDraft({
@@ -91,7 +95,7 @@ export function ChecklistEditor({ templateId }: Props) {
       });
       setLoaded(true);
     }
-  }, [isNew, templateId, hydrated, catalogReady, loaded, state]);
+  }
 
   function flash(message: string) {
     setToast(message);

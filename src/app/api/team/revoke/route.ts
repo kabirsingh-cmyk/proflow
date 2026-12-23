@@ -6,7 +6,7 @@ import {
 } from "@/lib/billing/scope";
 import { createClient } from "@/lib/supabase/server";
 import { inviteRevokeOrgMatches } from "@/lib/team-remove";
-import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 /** Revoke an open invite, then re-sync seats on the server. */
 export async function POST(request: NextRequest) {

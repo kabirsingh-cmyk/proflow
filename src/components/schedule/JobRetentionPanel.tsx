@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -77,20 +77,25 @@ export function JobRetentionPanel({
     draft?.retentionReleaseCents != null ? (draft.retentionReleaseCents / 100).toFixed(2) : "",
   );
   const [note, setNote] = useState(draft?.memo ?? "");
+  const [syncedRetentionBps, setSyncedRetentionBps] = useState(job.retentionBps);
+  const [syncedDraft, setSyncedDraft] = useState(draft);
 
-  useEffect(() => {
+  if (job.retentionBps !== syncedRetentionBps) {
+    setSyncedRetentionBps(job.retentionBps);
     setPercent(String((job.retentionBps ?? 0) / 100));
-  }, [job.retentionBps]);
+  }
 
-  useEffect(() => {
-    if (!draft) return;
+  if (draft && draft !== syncedDraft) {
+    setSyncedDraft(draft);
     setBasis(draft.retentionReleaseBasis === "fixed" ? "fixed" : "percent");
     setBasisPercent(String((draft.retentionReleaseBps ?? 10000) / 100));
     setBasisFixed(
       draft.retentionReleaseCents != null ? (draft.retentionReleaseCents / 100).toFixed(2) : "",
     );
     setNote(draft.memo ?? "");
-  }, [draft]);
+  } else if (!draft && syncedDraft) {
+    setSyncedDraft(null);
+  }
 
   async function save() {
     const parsed = Number.parseFloat(percent);

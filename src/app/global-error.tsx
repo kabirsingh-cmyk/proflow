@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect } from "react";
 
 export default function GlobalError({
@@ -44,9 +45,9 @@ export default function GlobalError({
             >
               Try again
             </button>
-            <a href="/" style={{ alignSelf: "center", color: "#2557D6" }}>
+            <Link href="/" style={{ alignSelf: "center", color: "#2557D6" }}>
               Home
-            </a>
+            </Link>
           </p>
         </main>
       </body>
