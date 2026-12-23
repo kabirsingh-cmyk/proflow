@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
+import { ClickableRow } from "@/components/ClickableRow";
 import {
   formatInvoiceDate,
   formatMoney,
@@ -249,7 +250,11 @@ export function InvoicePaymentsPanel({
                 />
               </li>
             ) : (
-              <li key={payment.id}>
+              <ClickableRow
+                as="li"
+                key={payment.id}
+                href={`/payments/${payment.id}`}
+              >
                 <strong>
                   <Link href={`/payments/${payment.id}`} className="text-link">
                     {invoicePaymentMethodLabel(payment.method)}
@@ -304,7 +309,7 @@ export function InvoicePaymentsPanel({
                     </button>
                   </span>
                 )}
-              </li>
+              </ClickableRow>
             ),
           )}
         </ul>

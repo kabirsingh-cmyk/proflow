@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ClickableRow } from "@/components/ClickableRow";
 import {
   generateUpcomingVisits,
   isRecurringCadence,
@@ -296,7 +297,11 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
           {upcoming.length > 0 ? (
             <ul className="recurring-upcoming-list">
               {upcoming.slice(0, 12).map((visit) => (
-                <li key={visit.id}>
+                <ClickableRow
+                  as="li"
+                  key={visit.id}
+                  href={`/schedule/${visit.id}`}
+                >
                   <Link href={`/schedule/${visit.id}`} className="text-link">
                     {formatDayShort(visit.date)} · {formatTime(visit.startTime)}
                   </Link>
@@ -304,7 +309,7 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
                     {STATUS_LABELS[visit.status]}
                     {visit.id === job.id ? " · this visit" : ""}
                   </span>
-                </li>
+                </ClickableRow>
               ))}
             </ul>
           ) : (

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { ClickableRow } from "@/components/ClickableRow";
 import { ColdStartPriceBook } from "@/components/price-book/ColdStartPriceBook";
 import {
   ensureInventoryHydrated,
@@ -204,7 +205,12 @@ export function PriceBookPage() {
         ) : (
           <ul className="checklists-library price-book-library">
             {items.map((row) => (
-              <li key={row.id} className="checklists-library-card price-book-card">
+              <ClickableRow
+                as="li"
+                key={row.id}
+                href={`/price-book/${row.id}`}
+                className="checklists-library-card price-book-card"
+              >
                 <div className="checklists-library-main">
                   <div className="checklists-library-top">
                     <Link
@@ -296,7 +302,7 @@ export function PriceBookPage() {
                     </button>
                   )}
                 </div>
-              </li>
+              </ClickableRow>
             ))}
           </ul>
         )}

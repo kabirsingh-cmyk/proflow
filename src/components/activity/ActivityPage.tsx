@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { ClickableRow } from "@/components/ClickableRow";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   clearFlowEventLog,
@@ -228,8 +229,10 @@ export function ActivityPage() {
           {filtered.map((event, index) => {
             const href = entityHref(event);
             return (
-              <li
+              <ClickableRow
+                as="li"
                 key={event.id}
+                href={href}
                 className="activity-item"
                 style={{ animationDelay: `${Math.min(index, 12) * 40}ms` }}
               >
@@ -267,7 +270,7 @@ export function ActivityPage() {
                     </>
                   ) : null}
                 </p>
-              </li>
+              </ClickableRow>
             );
           })}
         </ul>

@@ -1,5 +1,6 @@
 "use client";
 
+import { ClickableRow } from "@/components/ClickableRow";
 import {
   STATUS_LABELS,
   endTime,
@@ -66,18 +67,16 @@ export function JobsBoardList({
             </thead>
             <tbody>
               {jobs.map((job) => (
-                <tr
+                <ClickableRow
+                  as="tr"
                   key={job.id}
                   draggable={canEdit}
                   className={`jobs-index-row ${statusTone(job.status)}${selectedId === job.id ? " is-selected" : ""}`}
+                  onOpen={() => onOpenJob(job.id)}
                   onDragStart={(event) => {
                     event.dataTransfer.setData("text/proflow-job-id", job.id);
                     event.dataTransfer.setData("text/plain", job.id);
                     event.dataTransfer.effectAllowed = "move";
-                  }}
-                  onClick={(event) => {
-                    if ((event.target as HTMLElement).closest("select")) return;
-                    onOpenJob(job.id);
                   }}
                 >
                   <td>{whenLabel(job)}</td>
@@ -115,7 +114,7 @@ export function JobsBoardList({
                       ))}
                     </select>
                   </td>
-                </tr>
+                </ClickableRow>
               ))}
             </tbody>
           </table>

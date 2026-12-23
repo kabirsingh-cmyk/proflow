@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { GodTenantSummary } from "@/lib/god/admin";
 import { enterSupportAction } from "@/lib/god/actions";
+import { ClickableRow } from "@/components/ClickableRow";
 
 function formatWhen(iso: string) {
   if (!iso) return "—";
@@ -69,7 +70,7 @@ export function TenantDirectory({ tenants }: { tenants: GodTenantSummary[] }) {
               </tr>
             ) : (
               tenants.map((t) => (
-                <tr key={t.id}>
+                <ClickableRow as="tr" key={t.id} href={`/god/tenants/${t.id}`}>
                   <td>
                     <Link href={`/god/tenants/${t.id}`} className="god-tenant-name">
                       {t.name}
@@ -92,7 +93,7 @@ export function TenantDirectory({ tenants }: { tenants: GodTenantSummary[] }) {
                       </button>
                     </form>
                   </td>
-                </tr>
+                </ClickableRow>
               ))
             )}
           </tbody>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { ClickableRow } from "@/components/ClickableRow";
 import { InvoiceLetterhead } from "@/components/invoices/InvoiceLetterhead";
 import {
   displayName,
@@ -425,7 +426,8 @@ export function BatchInvoicesPage() {
                 ).length;
                 return (
                   <li key={invoice.id}>
-                    <div
+                    <ClickableRow
+                      href={`/invoices/${invoice.id}`}
                       className={`batch-invoice-row${delivery.ready ? "" : " is-blocked"}${checked ? " is-checked" : ""}`}
                     >
                       <label className="batch-check">
@@ -477,7 +479,7 @@ export function BatchInvoicesPage() {
                           Due {formatInvoiceDate(invoice.dueDate)}
                         </span>
                       </div>
-                    </div>
+                    </ClickableRow>
                   </li>
                 );
               })}

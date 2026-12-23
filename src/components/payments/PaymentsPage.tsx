@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
+import { ClickableRow } from "@/components/ClickableRow";
 import {
   getCustomersSnapshot,
   getServerCustomersSnapshot,
@@ -36,7 +36,6 @@ import {
 } from "@/lib/workspace/store";
 
 export function PaymentsPage() {
-  const router = useRouter();
   const workspace = useSyncExternalStore(
     subscribeWorkspace,
     getWorkspaceState,
@@ -270,10 +269,11 @@ export function PaymentsPage() {
               </thead>
               <tbody>
                 {visible.map((row) => (
-                  <tr
+                  <ClickableRow
+                    as="tr"
                     key={row.id}
+                    href={`/payments/${row.id}`}
                     className="payment-list-row"
-                    onClick={() => router.push(`/payments/${row.id}`)}
                   >
                     <td>
                       <Link
@@ -304,7 +304,7 @@ export function PaymentsPage() {
                         {row.invoiceLabel}
                       </Link>
                     </td>
-                  </tr>
+                  </ClickableRow>
                 ))}
               </tbody>
             </table>

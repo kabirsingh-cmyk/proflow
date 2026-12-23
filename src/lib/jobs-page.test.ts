@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   canSeeJobListPrice,
@@ -87,5 +88,20 @@ describe("jobs views by role", () => {
       "list",
     );
     assert.equal(parseJobsView("day", views, "from=2026-12-01"), "day");
+  });
+
+  it("opens a jobs list row to the same visit the title opens", () => {
+    const list = readFileSync(
+      new URL("../components/schedule/JobsList.tsx", import.meta.url),
+      "utf8",
+    );
+    const board = readFileSync(
+      new URL("../components/schedule/JobsBoardList.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(list, /ClickableRow/);
+    assert.match(list, /href=\{`\/schedule\/\$\{job\.id\}`\}/);
+    assert.match(board, /ClickableRow/);
+    assert.match(board, /onOpen=\{\(\) => onOpenJob\(job\.id\)\}/);
   });
 });

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCan, useMembershipRole } from "@/components/auth/RoleGate";
+import { ClickableRow } from "@/components/ClickableRow";
 import { StatusFilterDropdown } from "@/components/schedule/StatusFilterDropdown";
 import { canSeeJobListPrice } from "@/lib/jobs-page";
 import {
@@ -381,7 +382,11 @@ function JobIndexRow({
   const billingType = (job.billingType ||
     "time_and_materials") as JobBillingType;
   return (
-    <tr className={`jobs-index-row ${statusTone(job.status)}`}>
+    <ClickableRow
+      as="tr"
+      href={`/schedule/${job.id}`}
+      className={`jobs-index-row ${statusTone(job.status)}`}
+    >
       <td>
         {formatDayShort(job.date)} · {formatTime(job.startTime)} ·{" "}
         {formatDuration(job.durationMinutes)}
@@ -441,6 +446,6 @@ function JobIndexRow({
           </Link>
         </span>
       </td>
-    </tr>
+    </ClickableRow>
   );
 }
