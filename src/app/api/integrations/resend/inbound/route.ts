@@ -6,6 +6,12 @@ import {
 import { processInboundReceived } from "@/lib/inbound/process";
 import { verifyResendWebhook } from "@/lib/inbound/verify-webhook";
 import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  WEBHOOK_JSON_BODY_MAX_BYTES,
+  isJsonBodyTooLarge,
+  jsonBodyTooLargePayload,
+  readRequestTextCapped,
+} from "@/lib/json-body";
 
 /**
  * Resend inbound webhook (`email.received`).
@@ -44,7 +50,15 @@ export async function POST(request: NextRequest) {
     );
   }
   const secret = getResendWebhookSecret()!;
-  const body = await request.text();
+  let body = "";
+  try {
+    body = await readRequestTextCapped(request, WEBHOOK_JSON_BODY_MAX_BYTES);
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
+    throw error;
+  }
   const valid = verifyResendWebhook(
     body,
     {

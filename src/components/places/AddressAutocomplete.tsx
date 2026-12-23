@@ -152,6 +152,8 @@ export function AddressAutocomplete({
       event.preventDefault();
       void pickSuggestion(suggestions[activeIndex]!);
     } else if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
       setOpen(false);
     }
   }

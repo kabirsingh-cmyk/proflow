@@ -4,6 +4,7 @@ import { requireOfficeForOrg } from "@/lib/credit-memo-office";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { invoiceSaveErrorMessage } from "@/lib/retention";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 type Row = Record<string, unknown>;
 
@@ -48,7 +49,7 @@ export async function PATCH(
   let cents: number | null = null;
   let note: string | null = null;
   try {
-    const body = (await request.json()) as {
+    const body = (await readJsonBody(request)) as {
       basis?: unknown;
       bps?: unknown;
       cents?: unknown;
@@ -62,7 +63,10 @@ export async function PATCH(
       cents = typeof body.cents === "number" ? body.cents : Number(body.cents);
     }
     if (typeof body.note === "string") note = body.note;
-  } catch {
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
     return reply(400, { ok: false, message: "Release basis is required" });
   }
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { enforceGoogleRateLimit } from "@/lib/api-rate-limit";
 import { parseExpenseReceipt } from "@/lib/google/document-ai";
 import { isDocumentAiConfigured } from "@/lib/google/document-ai-env";
+import { LARGE_JSON_BODY_MAX_BYTES, isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 type Body = {
   contentBase64?: string;
@@ -15,8 +16,11 @@ export async function POST(request: Request) {
 
   let body: Body = {};
   try {
-    body = (await request.json()) as Body;
-  } catch {
+    body = (await readJsonBody(request, LARGE_JSON_BODY_MAX_BYTES)) as Body;
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
     return NextResponse.json({ ok: false, error: "Invalid JSON" }, { status: 400 });
   }
 

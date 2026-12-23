@@ -41,6 +41,7 @@ import { toTwilioE164 } from "@/lib/twilio/phone";
 import { getRequestOrigin } from "@/lib/supabase/origin";
 import { sendTrackedTwilioSms } from "@/lib/twilio/delivery";
 import { twilioFailureMessage } from "@/lib/twilio/send";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 import {
   customerFromRows,
   invoiceFromRow,
@@ -373,8 +374,11 @@ export async function POST(request: Request) {
 
   let raw: Record<string, unknown> = {};
   try {
-    raw = (await request.json()) as Record<string, unknown>;
-  } catch {
+    raw = (await readJsonBody(request)) as Record<string, unknown>;
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
     return fail(400, "invalid_json", "Invalid JSON");
   }
 

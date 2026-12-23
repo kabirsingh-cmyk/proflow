@@ -24,17 +24,34 @@ import { billingAppUrl } from "@/lib/billing/urls";
 import { getStripe } from "@/lib/stripe/client";
 import { isStripeConfigured } from "@/lib/stripe/env";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 /**
  * Create a Stripe Checkout Session for Jobsflow SaaS billing.
  * Platform account only — never pass stripeAccount.
  */
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => ({}))) as {
+  let body: {
     orgId?: string;
     plan?: string;
     interval?: string;
   };
+  try {
+    body = (await readJsonBodyOrEmpty(request)) as {
+    orgId?: string;
+    plan?: string;
+    interval?: string;
+  };
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
+    body = {} as {
+    orgId?: string;
+    plan?: string;
+    interval?: string;
+  };
+  }
   const resolved = await resolveBillingScope(
     body.orgId || billingOrgHint(request),
   );

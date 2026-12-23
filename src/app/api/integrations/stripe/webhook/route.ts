@@ -18,6 +18,12 @@ import {
 
 warnStripeWebhookSecrets();
 import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  WEBHOOK_JSON_BODY_MAX_BYTES,
+  isJsonBodyTooLarge,
+  jsonBodyTooLargePayload,
+  readRequestTextCapped,
+} from "@/lib/json-body";
 
 /**
  * Stripe webhooks for Connect account status, Checkout payment success,
@@ -43,7 +49,15 @@ export async function POST(request: NextRequest) {
   }
 
   // Raw body only — constructEvent needs the exact bytes Stripe signed.
-  const body = await request.text();
+  let body = "";
+  try {
+    body = await readRequestTextCapped(request, WEBHOOK_JSON_BODY_MAX_BYTES);
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
+    throw error;
+  }
   const signature = request.headers.get("stripe-signature");
   if (!signature) {
     return NextResponse.json({ ok: false, error: "Missing signature" }, { status: 400 });

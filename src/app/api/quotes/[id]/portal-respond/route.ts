@@ -8,6 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { quoteFromRow } from "@/lib/workspace/mappers";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 type Row = Record<string, unknown>;
 
@@ -50,8 +51,11 @@ export async function POST(
 
   let body: Record<string, unknown> = {};
   try {
-    body = (await request.json()) as Record<string, unknown>;
-  } catch {
+    body = (await readJsonBody(request)) as Record<string, unknown>;
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
     return reply(400, {
       ok: false,
       reason: "invalid_json",

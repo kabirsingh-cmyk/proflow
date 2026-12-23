@@ -4,6 +4,11 @@ import { requireOfficeForOrg } from "@/lib/credit-memo-office";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { invoiceSaveErrorMessage, parseRetentionIssueDate } from "@/lib/retention";
+import {
+  isJsonBodyTooLarge,
+  jsonBodyTooLargePayload,
+  readRequestTextCapped,
+} from "@/lib/json-body";
 
 type Row = Record<string, unknown>;
 
@@ -47,7 +52,15 @@ export async function POST(
   if (!gate.ok) return gate.response;
 
   let issueDate: string | null = null;
-  const raw = await request.text();
+  let raw = "";
+  try {
+    raw = await readRequestTextCapped(request);
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
+    throw error;
+  }
   if (raw.trim()) {
     try {
       const body = JSON.parse(raw) as { issueDate?: unknown };

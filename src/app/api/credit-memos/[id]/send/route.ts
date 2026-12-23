@@ -12,6 +12,7 @@ import { isResendKeyPresent } from "@/lib/resend/env";
 import { sendResendEmail } from "@/lib/resend/send";
 import { mockNotifyProvider } from "@/lib/notify/providers/mock";
 import { createEntityId } from "@/lib/ids";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 type Row = Record<string, unknown>;
 
@@ -30,8 +31,11 @@ export async function POST(
   const { id } = await context.params;
   // Ignore any address the caller might send. The customer record is the only recipient.
   try {
-    await request.json();
-  } catch {
+    await readJsonBody(request);
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
     // No body is fine.
   }
 

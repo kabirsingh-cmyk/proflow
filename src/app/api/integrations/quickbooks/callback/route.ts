@@ -6,6 +6,7 @@ import {
   resolveQuickBooksScope,
 } from "@/lib/quickbooks/connection";
 import { exchangeAuthorizationCode } from "@/lib/quickbooks/oauth";
+import { quickBooksCallbackErrorCode } from "@/lib/quickbooks/oauth-error";
 
 function back(request: NextRequest, key: "error" | "connected", value: string) {
   const dest = new URL("/integrations/quickbooks", request.url);
@@ -16,7 +17,7 @@ function back(request: NextRequest, key: "error" | "connected", value: string) {
 export async function GET(request: NextRequest) {
   const url = request.nextUrl;
   const error = url.searchParams.get("error");
-  if (error) return back(request, "error", error);
+  if (error) return back(request, "error", quickBooksCallbackErrorCode(error));
 
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
@@ -48,11 +49,9 @@ export async function GET(request: NextRequest) {
     if (companyName) bundle = { ...bundle, companyName };
     await replaceConnection(resolved.scope, bundle);
     return back(request, "connected", "live");
-  } catch (err) {
-    return back(
-      request,
-      "error",
-      err instanceof Error ? err.message : "token_exchange_failed",
-    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "token_exchange_failed";
+    console.error("[quickbooks callback]", message);
+    return back(request, "error", "token_exchange_failed");
   }
 }

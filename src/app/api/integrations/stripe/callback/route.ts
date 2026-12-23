@@ -6,6 +6,7 @@ import {
   resolveStripeScope,
   upsertStripeConnection,
 } from "@/lib/stripe/connection";
+import { enforceStripeRateLimit } from "@/lib/api-rate-limit";
 
 function back(request: NextRequest, stripe: string, extra?: Record<string, string>) {
   const dest = new URL("/profile", request.url);
@@ -24,6 +25,9 @@ function back(request: NextRequest, stripe: string, extra?: Record<string, strin
  * Stripe, then sends the user back to Payments settings.
  */
 export async function GET(request: NextRequest) {
+  const limited = await enforceStripeRateLimit();
+  if (limited) return limited;
+
   const orgId = request.nextUrl.searchParams.get("org");
   const resolved = await resolveStripeScope(orgId);
   if (!resolved.ok) return back(request, "error", { reason: resolved.code });

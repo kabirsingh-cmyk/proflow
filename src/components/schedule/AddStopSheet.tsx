@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { isDialogEscapeKey } from "@/lib/dialog-escape";
 import { AddressAutocomplete } from "@/components/places/AddressAutocomplete";
 import {
   displayName,
@@ -58,6 +59,16 @@ export function AddStopSheet({
   const [duration, setDuration] = useState(30);
   const [startTime, setStartTime] = useState("12:00");
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!isDialogEscapeKey(event) || event.defaultPrevented) return;
+      event.preventDefault();
+      onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
   const customerById = useMemo(
     () => new Map(customers.customers.map((c) => [c.id, c])),

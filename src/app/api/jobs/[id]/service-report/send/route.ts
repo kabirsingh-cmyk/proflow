@@ -25,6 +25,7 @@ import {
   settingsFromJson,
 } from "@/lib/workspace/mappers";
 import type { Job } from "@/lib/schedule";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 type Row = Record<string, unknown>;
 
@@ -85,7 +86,7 @@ export async function POST(
   const { id } = await context.params;
   let channel: "email" | "sms" = "email";
   try {
-    const body = (await request.json()) as { channel?: unknown };
+    const body = (await readJsonBody(request)) as { channel?: unknown };
     if (body.channel === "sms") channel = "sms";
     else if (body.channel !== undefined && body.channel !== "email") {
       return reply(400, {
@@ -94,7 +95,10 @@ export async function POST(
         message: "Unknown channel",
       });
     }
-  } catch {
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
     // No body → email.
   }
 

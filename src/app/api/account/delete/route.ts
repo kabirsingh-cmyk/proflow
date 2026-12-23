@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createEphemeralAuthClient } from "@/lib/supabase/ephemeral";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 type Body = {
   confirm?: unknown;
@@ -35,8 +36,11 @@ export async function POST(request: Request) {
 
   let body: Body = {};
   try {
-    body = (await request.json()) as Body;
-  } catch {
+    body = (await readJsonBody(request)) as Body;
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
     body = {};
   }
   if (body.confirm !== "DELETE") {

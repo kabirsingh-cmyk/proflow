@@ -6,6 +6,7 @@ import {
 } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 /**
  * Record ai_outcomes for invoice.reply_triage Confirm / Dismiss.
@@ -36,8 +37,11 @@ export async function POST(request: Request) {
 
   let body: Body = {};
   try {
-    body = (await request.json()) as Body;
-  } catch {
+    body = (await readJsonBody(request)) as Body;
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
     return NextResponse.json({ ok: false, error: "Invalid JSON" }, { status: 400 });
   }
 

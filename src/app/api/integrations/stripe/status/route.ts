@@ -9,8 +9,12 @@ import {
 } from "@/lib/stripe/connection";
 import { missingStripeEnvKeys } from "@/lib/stripe/env";
 import { scopeErrorJson, scopeForRequest } from "@/lib/stripe/request";
+import { enforceStripeRateLimit } from "@/lib/api-rate-limit";
 
 export async function GET(request: NextRequest) {
+  const limited = await enforceStripeRateLimit();
+  if (limited) return limited;
+
   const resolved = await scopeForRequest(request);
   if (!resolved.ok) return scopeErrorJson(resolved);
 

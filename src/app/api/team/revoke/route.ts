@@ -6,14 +6,31 @@ import {
 } from "@/lib/billing/scope";
 import { createClient } from "@/lib/supabase/server";
 import { inviteRevokeOrgMatches } from "@/lib/team-remove";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 /** Revoke an open invite, then re-sync seats on the server. */
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => ({}))) as {
+  let body: {
     orgId?: string;
     teamMemberId?: string;
     email?: string;
   };
+  try {
+    body = (await readJsonBodyOrEmpty(request)) as {
+    orgId?: string;
+    teamMemberId?: string;
+    email?: string;
+  };
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
+    body = {} as {
+    orgId?: string;
+    teamMemberId?: string;
+    email?: string;
+  };
+  }
   const scope = await resolveMemberBillingScope(
     body.orgId || billingOrgHint(request),
   );

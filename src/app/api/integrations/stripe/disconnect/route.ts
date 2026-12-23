@@ -4,6 +4,12 @@ import {
   resolveStripeScope,
 } from "@/lib/stripe/connection";
 import { orgHintFrom, scopeErrorJson } from "@/lib/stripe/request";
+import { enforceStripeRateLimit } from "@/lib/api-rate-limit";
+import {
+  isJsonBodyTooLarge,
+  jsonBodyTooLargePayload,
+  readJsonBodyOrEmpty,
+} from "@/lib/json-body";
 
 /**
  * POST: drop the local Connect link for this org.
@@ -11,7 +17,18 @@ import { orgHintFrom, scopeErrorJson } from "@/lib/stripe/request";
  * onboarding later). Platform keys stay on Vercel.
  */
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => ({}))) as { orgId?: string };
+  const limited = await enforceStripeRateLimit();
+  if (limited) return limited;
+
+  let body: { orgId?: string } = {};
+  try {
+    body = (await readJsonBodyOrEmpty(request)) as { orgId?: string };
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
+    body = {};
+  }
   const resolved = await resolveStripeScope(
     body.orgId || orgHintFrom(request),
   );

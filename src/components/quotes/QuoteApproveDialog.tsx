@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { isDialogEscapeKey } from "@/lib/dialog-escape";
 import {
   formatMoney,
   quoteApprovalTotalCents,
@@ -53,6 +54,16 @@ export function QuoteApproveDialog({
     () => new Set(),
   );
   const [agreed, setAgreed] = useState(false);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!isDialogEscapeKey(event)) return;
+      event.preventDefault();
+      onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
   const displayQuote = useMemo(() => {
     if (hasTiers && selectedTier) {

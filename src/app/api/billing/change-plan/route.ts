@@ -28,6 +28,7 @@ import {
 import { getStripe } from "@/lib/stripe/client";
 import { isStripeConfigured } from "@/lib/stripe/env";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 function lookupKeyOf(price: string | { lookup_key?: string | null }): string | null {
   if (typeof price === "string") return null;
@@ -40,11 +41,27 @@ function lookupKeyOf(price: string | { lookup_key?: string | null }): string | n
  * stays for cancel, cards, and invoices.
  */
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => ({}))) as {
+  let body: {
     orgId?: string;
     plan?: string;
     interval?: string;
   };
+  try {
+    body = (await readJsonBodyOrEmpty(request)) as {
+    orgId?: string;
+    plan?: string;
+    interval?: string;
+  };
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
+    body = {} as {
+    orgId?: string;
+    plan?: string;
+    interval?: string;
+  };
+  }
   const resolved = await resolveBillingScope(
     body.orgId || billingOrgHint(request),
   );

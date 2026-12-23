@@ -7,13 +7,30 @@ import {
   missingStripeEnvKeys,
 } from "@/lib/stripe/env";
 import { orgHintFrom, scopeErrorJson } from "@/lib/stripe/request";
+import { enforceStripeRateLimit } from "@/lib/api-rate-limit";
+import {
+  isJsonBodyTooLarge,
+  jsonBodyTooLargePayload,
+  readJsonBodyOrEmpty,
+} from "@/lib/json-body";
 
 /**
  * POST: create (or resume) Standard Connect onboarding Account Link.
  * Returns { url } for the browser to open Stripe-hosted onboarding.
  */
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => ({}))) as { orgId?: string };
+  const limited = await enforceStripeRateLimit();
+  if (limited) return limited;
+
+  let body: { orgId?: string } = {};
+  try {
+    body = (await readJsonBodyOrEmpty(request)) as { orgId?: string };
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
+    body = {};
+  }
   const resolved = await resolveStripeScope(
     body.orgId || orgHintFrom(request),
   );

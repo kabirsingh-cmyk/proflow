@@ -13,6 +13,7 @@ import {
 } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
 
@@ -183,8 +184,11 @@ export async function POST(request: Request) {
   } else {
     let body: JsonBody = {};
     try {
-      body = (await request.json()) as JsonBody;
-    } catch {
+      body = (await readJsonBody(request)) as JsonBody;
+    } catch (error) {
+      if (isJsonBodyTooLarge(error)) {
+        return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+      }
       body = {};
     }
     organizationId =

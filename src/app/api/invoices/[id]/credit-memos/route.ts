@@ -7,6 +7,7 @@ import {
   type CreditMemoLine,
 } from "@/lib/credit-memos";
 import { createEntityId } from "@/lib/ids";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 type Row = Record<string, unknown>;
 
@@ -77,8 +78,11 @@ export async function POST(
 
   let body: Row = {};
   try {
-    body = (await request.json()) as Row;
-  } catch {
+    body = (await readJsonBody(request)) as Row;
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
     body = {};
   }
   const lines = parseLines(body.lineItems ?? body.line_items);

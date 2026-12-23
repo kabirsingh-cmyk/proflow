@@ -3,6 +3,7 @@ import {
   consumeRateLimit,
   GOOGLE_RATE_LIMIT,
   OPENAI_RATE_LIMIT,
+  STRIPE_RATE_LIMIT,
 } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -15,7 +16,7 @@ async function signedInUserId(): Promise<string | null> {
 }
 
 async function enforce(
-  family: "google" | "openai",
+  family: "google" | "openai" | "stripe",
   limit: { limit: number; windowMs: number },
 ): Promise<NextResponse | null> {
   const userId = await signedInUserId();
@@ -50,4 +51,8 @@ export function enforceGoogleRateLimit() {
 
 export function enforceOpenAiRateLimit() {
   return enforce("openai", OPENAI_RATE_LIMIT);
+}
+
+export function enforceStripeRateLimit() {
+  return enforce("stripe", STRIPE_RATE_LIMIT);
 }

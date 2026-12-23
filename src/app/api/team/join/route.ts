@@ -3,6 +3,7 @@ import { joinRequestError } from "@/lib/auth/join-gate";
 import { syncSeatsAfterMembershipChange } from "@/lib/billing/seats";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 /**
  * Accept a workspace invite, then re-sync subscription seats on the server.
@@ -16,11 +17,27 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const body = (await request.json().catch(() => ({}))) as {
+  let body: {
     inviteToken?: string;
     joinSlug?: string;
     joinRole?: string | null;
   };
+  try {
+    body = (await readJsonBodyOrEmpty(request)) as {
+    inviteToken?: string;
+    joinSlug?: string;
+    joinRole?: string | null;
+  };
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
+    body = {} as {
+    inviteToken?: string;
+    joinSlug?: string;
+    joinRole?: string | null;
+  };
+  }
 
   const sb = await createClient();
   const { data: userData } = await sb.auth.getUser();

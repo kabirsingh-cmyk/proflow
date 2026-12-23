@@ -5,7 +5,12 @@ import {
   userHasBillingWriteAccess,
 } from "@/lib/billing/gate";
 import { isBillingReadMethod } from "@/lib/billing/gate-paths";
-import { getSupabaseAnonKey, getSupabaseUrl } from "@/lib/supabase/env";
+import {
+  assertRequiredSupabaseEnv,
+  getSupabaseAnonKey,
+  getSupabaseUrl,
+  shouldSkipAuthForMissingSupabase,
+} from "@/lib/supabase/env";
 
 const PUBLIC_PREFIXES = [
   "/login",
@@ -69,9 +74,23 @@ function isPublicPath(pathname: string): boolean {
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
 
+  assertRequiredSupabaseEnv();
+
   const url = getSupabaseUrl();
   const key = getSupabaseAnonKey();
   if (!url || !key) {
+    if (shouldSkipAuthForMissingSupabase()) {
+      return supabaseResponse;
+    }
+    const pathname = request.nextUrl.pathname;
+    if (!isPublicPath(pathname)) {
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = "/login";
+      const nextPath = `${pathname}${request.nextUrl.search}`;
+      redirectUrl.search = "";
+      redirectUrl.searchParams.set("next", nextPath);
+      return NextResponse.redirect(redirectUrl);
+    }
     return supabaseResponse;
   }
 

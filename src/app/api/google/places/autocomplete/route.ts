@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { enforceGoogleRateLimit } from "@/lib/api-rate-limit";
 import { autocompleteAddresses } from "@/lib/google/places";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 export async function POST(request: Request) {
   const limited = await enforceGoogleRateLimit();
@@ -8,8 +9,11 @@ export async function POST(request: Request) {
 
   let body: { input?: string; query?: string } = {};
   try {
-    body = (await request.json()) as typeof body;
-  } catch {
+    body = (await readJsonBody(request)) as typeof body;
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
     return NextResponse.json({ ok: false, error: "Invalid JSON" }, { status: 400 });
   }
 

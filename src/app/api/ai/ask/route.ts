@@ -9,6 +9,13 @@ import {
 } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { capAskMessages } from "@/lib/ai/ask-limits";
+import {
+  ASK_JSON_BODY_MAX_BYTES,
+  isJsonBodyTooLarge,
+  jsonBodyTooLargePayload,
+  readJsonBody,
+} from "@/lib/json-body";
 
 type Body = {
   organizationId?: unknown;
@@ -59,8 +66,11 @@ export async function POST(request: Request) {
 
   let body: Body = {};
   try {
-    body = (await request.json()) as Body;
-  } catch {
+    body = (await readJsonBody(request, ASK_JSON_BODY_MAX_BYTES)) as Body;
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
     body = {};
   }
 
@@ -71,7 +81,7 @@ export async function POST(request: Request) {
       ? body.timeZone.trim()
       : "";
 
-  const messages: AskChatMessage[] = [];
+  const rawMessages: AskChatMessage[] = [];
   if (Array.isArray(body.messages)) {
     for (const raw of body.messages) {
       if (!raw || typeof raw !== "object") continue;
@@ -82,17 +92,18 @@ export async function POST(request: Request) {
         typeof content === "string" &&
         content.trim()
       ) {
-        messages.push({ role, content: content.trim().slice(0, 8000) });
+        rawMessages.push({ role, content: content.trim() });
       }
     }
   }
   if (
     typeof body.message === "string" &&
     body.message.trim() &&
-    !messages.some((m) => m.role === "user" && m.content === body.message)
+    !rawMessages.some((m) => m.role === "user" && m.content === body.message)
   ) {
-    messages.push({ role: "user", content: body.message.trim().slice(0, 8000) });
+    rawMessages.push({ role: "user", content: body.message.trim() });
   }
+  const messages = capAskMessages(rawMessages);
 
   if (!messages.length) {
     return NextResponse.json(

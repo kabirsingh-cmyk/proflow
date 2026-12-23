@@ -20,6 +20,7 @@ import {
 } from "@/lib/auth/security";
 import { createClient } from "@/lib/supabase/client";
 import { saveSettings } from "@/lib/settings";
+import { clearAppLocalStorage } from "@/lib/auth/clear-app-storage";
 
 type FactorInfo = {
   id: string;
@@ -770,6 +771,7 @@ export function DeleteAccountCard({
       } catch {
         /* account already gone */
       }
+      clearAppLocalStorage();
       flash("Account deleted");
       router.replace("/login");
       router.refresh();

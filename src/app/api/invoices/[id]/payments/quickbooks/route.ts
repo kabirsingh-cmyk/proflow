@@ -3,6 +3,7 @@ import { requestOrgSync, syncOrgQuickBooks } from "@/lib/quickbooks/org-sync";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody, readJsonBodyOrEmpty } from "@/lib/json-body";
 
 export type InvoicePaymentsQuickBooksResponse = {
   ok: boolean;
@@ -33,9 +34,12 @@ export async function POST(
   const { id } = await context.params;
   let retryPaymentId: string | null = null;
   try {
-    const body = (await request.json()) as { retryPaymentId?: unknown };
+    const body = (await readJsonBody(request)) as { retryPaymentId?: unknown };
     if (typeof body.retryPaymentId === "string") retryPaymentId = body.retryPaymentId;
-  } catch {
+  } catch (error) {
+    if (isJsonBodyTooLarge(error)) {
+      return NextResponse.json(jsonBodyTooLargePayload(), { status: 413 });
+    }
     // No body.
   }
 

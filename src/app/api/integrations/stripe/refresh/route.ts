@@ -5,6 +5,7 @@ import { resolveStripeScope } from "@/lib/stripe/connection";
 import { isStripeConfigured } from "@/lib/stripe/env";
 import { orgHintFrom } from "@/lib/stripe/request";
 import { getStripeAppUrl } from "@/lib/stripe/urls";
+import { enforceStripeRateLimit } from "@/lib/api-rate-limit";
 
 function paymentsErrorRedirect(request: NextRequest, reason: string) {
   const dest = new URL("/profile", getStripeAppUrl(request.nextUrl.origin));
@@ -19,6 +20,9 @@ function paymentsErrorRedirect(request: NextRequest, reason: string) {
  * sends the signed-in shop here so we can mint a new link and redirect.
  */
 export async function GET(request: NextRequest) {
+  const limited = await enforceStripeRateLimit();
+  if (limited) return limited;
+
   const resolved = await resolveStripeScope(orgHintFrom(request));
   if (!resolved.ok) {
     if (resolved.code === "not_signed_in") {
