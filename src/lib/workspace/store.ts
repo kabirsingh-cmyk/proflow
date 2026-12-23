@@ -3472,6 +3472,25 @@ export async function workspaceWritesSettled(): Promise<void> {
   await Promise.all([...invoiceSaveChains.values(), ...pendingSideWrites]);
 }
 
+export function workspaceDeleteCustomer(customerId: string) {
+  setState(
+    {
+      customers: state.customers.filter((customer) => customer.id !== customerId),
+    },
+    "customers",
+  );
+  if (!state.orgId) return;
+  const orgId = state.orgId;
+  queue(async () => {
+    const { error } = await client()
+      .from("customers")
+      .delete()
+      .eq("id", customerId)
+      .eq("organization_id", orgId);
+    if (error) throw error;
+  }, [{ collection: "customers", id: customerId }]);
+}
+
 export function workspaceUpsertCustomer(customer: Customer) {
   const previous = state.customers.find((item) => item.id === customer.id);
   const customers = [...state.customers];

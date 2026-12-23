@@ -118,7 +118,7 @@ export function SalesPipelineBoard({
       assessments: assessmentState.assessments,
       quotes: quoteState.quotes,
       customers: customerState.customers,
-      filter,
+      filter: "quotes",
     });
     const q = query.trim().toLowerCase();
     if (!q) return all;
@@ -133,7 +133,6 @@ export function SalesPipelineBoard({
     assessmentState.assessments,
     quoteState.quotes,
     customerState.customers,
-    filter,
     query,
   ]);
 
@@ -213,9 +212,6 @@ export function SalesPipelineBoard({
           <h1 className="page-title">Pipeline board</h1>
         </div>
         <div className="hero-actions">
-          <Link href="/assessments/new" className="btn btn-ghost">
-            New assessment
-          </Link>
           <Link href="/quotes/new" className="btn btn-primary">
             New quote
           </Link>
@@ -227,10 +223,6 @@ export function SalesPipelineBoard({
         className="summary-grid summary-grid-dense sales-pipeline-summary"
         aria-label="Pipeline snapshot"
       >
-        <div className="panel settings-panel">
-          <p className="field-label">Open assessments</p>
-          <p className="summary-value">{summary.openAssessments}</p>
-        </div>
         <div className="panel settings-panel">
           <p className="field-label">Open quotes</p>
           <p className="summary-value">{summary.openQuotes}</p>

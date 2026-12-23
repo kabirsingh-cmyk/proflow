@@ -43,21 +43,21 @@ export function quotesListRedirect(search: SearchInput = ""): string {
   return salesRedirect(search, "quotes");
 }
 
-/** Old assessments list, with the original query string kept beside the Quotes list. */
+/** Old assessments list now opens Requests, filtered to assessments. */
 export function assessmentsListRedirect(search: SearchInput = ""): string {
-  return salesRedirect(search, "assessments");
+  const params = new URLSearchParams();
+  appendSearch(params, search);
+  params.delete("type");
+  params.delete("layout");
+  params.set("kind", "assessment");
+  const query = params.toString();
+  return query ? `/requests?${query}` : "/requests?kind=assessment";
 }
 
 export function salesTypesForRole(
   role: MembershipRole | null | undefined,
 ): SalesType[] {
-  const assessments = can(role, "nav.assessments");
-  const quotes = can(role, "nav.quotes");
-  const types: SalesType[] = [];
-  if (assessments && quotes) types.push("all");
-  if (assessments) types.push("assessments");
-  if (quotes) types.push("quotes");
-  return types;
+  return can(role, "nav.quotes") ? ["quotes"] : [];
 }
 
 export function canSeeSalesNav(
@@ -74,13 +74,7 @@ export function salesHrefForRole(
   role: MembershipRole | null | undefined,
 ): string {
   const types = salesTypesForRole(role);
-  if (types.includes("all") || types.length === 0) return "/sales";
-  if (types.includes("quotes") && !types.includes("assessments")) {
-    return "/sales?type=quotes";
-  }
-  if (types.includes("assessments") && !types.includes("quotes")) {
-    return "/sales?type=assessments";
-  }
+  if (types.includes("quotes")) return "/sales?type=quotes&layout=list";
   return "/sales";
 }
 

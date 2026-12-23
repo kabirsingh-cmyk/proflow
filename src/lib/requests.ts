@@ -37,6 +37,8 @@ function requestToday(): string {
 
 export type RequestLifecycle = "open" | "needs_approval" | "converted" | "archived";
 
+export type RequestKind = "service" | "assessment";
+
 export type RequestStatus =
   | "new"
   | "needs_approval"
@@ -44,7 +46,7 @@ export type RequestStatus =
   | "today"
   | "upcoming"
   | "overdue"
-  | "assessment_complete"
+  | "assessment"
   | "converted"
   | "archived";
 
@@ -63,6 +65,8 @@ export type ServiceRequest = {
   referralSource: string;
   requestedOn: string;
   lifecycle: RequestLifecycle;
+  /** Assessment is a kind of request. A linked assessment also marks the kind. */
+  kind: RequestKind;
   assessmentId: string | null;
   quoteId: string | null;
   jobId: string | null;
@@ -86,7 +90,7 @@ export const REQUEST_STATUSES: { id: RequestStatus; label: string }[] = [
   { id: "today", label: "Today" },
   { id: "upcoming", label: "Upcoming" },
   { id: "overdue", label: "Overdue" },
-  { id: "assessment_complete", label: "Assessment complete" },
+  { id: "assessment", label: "Assessment" },
   { id: "converted", label: "Converted" },
   { id: "archived", label: "Archived" },
 ];
@@ -163,6 +167,7 @@ export function emptyRequest(partial?: Partial<ServiceRequest>): ServiceRequest 
     referralSource: "Phone",
     requestedOn: today,
     lifecycle: "open",
+    kind: "service",
     assessmentId: null,
     quoteId: null,
     jobId: null,
@@ -174,6 +179,29 @@ export function emptyRequest(partial?: Partial<ServiceRequest>): ServiceRequest 
     updatedAt: now,
     ...partial,
   };
+}
+
+/** A new assessment is also an assessment request when none is linked yet. */
+export function linkAssessmentRequest(assessment: Assessment): ServiceRequest {
+  const existing = getRequestsSnapshot().requests.find(
+    (request) => request.assessmentId === assessment.id,
+  );
+  if (existing) return existing;
+  const next = emptyRequest({
+    customerId: assessment.customerId,
+    siteId: assessment.siteId,
+    title:
+      assessment.notes.trim() ||
+      assessment.photoQuestion.trim() ||
+      "Assessment",
+    details: assessment.notes,
+    kind: "assessment",
+    assessmentId: assessment.id,
+    requestedOn: assessment.createdAt.slice(0, 10),
+    history: [{ at: assessment.createdAt.slice(0, 10), text: "Assessment" }],
+  });
+  upsertRequest(next);
+  return next;
 }
 
 export function upsertRequest(request: ServiceRequest): RequestsState {
@@ -234,8 +262,11 @@ export function requestDisplayStatus(
   if (request.lifecycle === "archived") return "archived";
   if (request.lifecycle === "converted") return "converted";
   if (request.lifecycle === "needs_approval") return "needs_approval";
+  if (request.kind === "assessment" && (!assessment || assessment.status === "cancelled")) {
+    return "assessment";
+  }
   if (!assessment || assessment.status === "cancelled") return "new";
-  if (assessment.status === "completed") return "assessment_complete";
+  if (assessment.status === "completed") return "assessment";
   const visitDate = assessment.visitDate;
   if (!visitDate) return "unscheduled";
   if (visitDate === today) return "today";
@@ -294,6 +325,42 @@ export function createdOn(request: ServiceRequest): string {
   return shopDateFromIso(request.createdAt);
 }
 
+export function requestIsAssessment(request: ServiceRequest): boolean {
+  return request.kind === "assessment" || Boolean(request.assessmentId);
+}
+
+/** Assessments stored without a request still appear as assessment requests. */
+export function requestsWithAssessments(
+  requests: ServiceRequest[],
+  assessments: Assessment[],
+): ServiceRequest[] {
+  const linked = new Set(
+    requests
+      .map((request) => request.assessmentId)
+      .filter((id): id is string => Boolean(id)),
+  );
+  const extras = assessments
+    .filter((assessment) => !linked.has(assessment.id))
+    .map((assessment) =>
+      emptyRequest({
+        id: `req-from-${assessment.id}`,
+        customerId: assessment.customerId,
+        siteId: assessment.siteId,
+        title: assessment.notes.trim() || assessment.photoQuestion.trim() || "Assessment",
+        details: assessment.notes,
+        kind: "assessment",
+        assessmentId: assessment.id,
+        requestedOn: assessment.createdAt.slice(0, 10),
+        createdAt: assessment.createdAt,
+        updatedAt: assessment.updatedAt,
+        history: [{ at: assessment.createdAt.slice(0, 10), text: "Assessment" }],
+      }),
+    );
+  return [...requests, ...extras].map((request) =>
+    requestIsAssessment(request) ? { ...request, kind: "assessment" } : request,
+  );
+}
+
 export function filterRequests(
   requests: ServiceRequest[],
   assessments: Assessment[],
@@ -302,10 +369,16 @@ export function filterRequests(
   today: string,
   customFrom = "",
   customTo = "",
+  scope: { customerId?: string; siteId?: string; kind?: RequestKind | "all" } = {},
 ): ServiceRequest[] {
   const bounds = requestDateBounds(dateFilter, today, customFrom, customTo);
   const byId = new Map(assessments.map((item) => [item.id, item]));
   return requests.filter((request) => {
+    if (scope.customerId && request.customerId !== scope.customerId) return false;
+    if (scope.siteId && request.siteId !== scope.siteId) return false;
+    if (scope.kind && scope.kind !== "all" && request.kind !== scope.kind) {
+      return false;
+    }
     const status = requestDisplayStatus(
       request,
       request.assessmentId ? byId.get(request.assessmentId) : null,
@@ -482,6 +555,7 @@ export function scheduleRequestAssessment(input: {
   const next = appendHistory(
     {
       ...request,
+      kind: "assessment",
       assessmentId: assessment.id,
     },
     input.later

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
+import { useSearchParams } from "next/navigation";
 import { ClickableRow } from "@/components/ClickableRow";
 import {
   displayName,
@@ -20,6 +21,7 @@ import {
 import {
   REQUEST_STATUSES,
   filterRequests,
+  requestsWithAssessments,
   getRequestsSnapshot,
   getServerRequestsSnapshot,
   requestDisplayStatus,
@@ -36,6 +38,11 @@ import { formatDayShort, todayIsoDate } from "@/lib/schedule";
 type SortKey = "client" | "request" | "requested" | "status";
 
 export function RequestsPage() {
+  const searchParams = useSearchParams();
+  const customerFilter = searchParams.get("customer") ?? "";
+  const siteFilter = searchParams.get("site") ?? "";
+  const kindFilter = searchParams.get("kind") === "assessment" ? "assessment" : "all";
+  const statusFromQuery = searchParams.get("status");
   const requestsState = useSyncExternalStore(
     subscribeRequests,
     getRequestsSnapshot,
@@ -57,7 +64,11 @@ export function RequestsPage() {
     () => false,
   );
   const today = todayIsoDate();
-  const [statusFilter, setStatusFilter] = useState<RequestStatus | "all">("all");
+  const [statusFilter, setStatusFilter] = useState<RequestStatus | "all">(() =>
+    REQUEST_STATUSES.some((item) => item.id === statusFromQuery)
+      ? (statusFromQuery as RequestStatus)
+      : "all",
+  );
   const [dateFilter, setDateFilter] = useState<DateFilter>("all");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
@@ -76,23 +87,36 @@ export function RequestsPage() {
     [assessmentsState.assessments],
   );
 
-  const overview = requestOverviewCounts(
+  const requestRows = requestsWithAssessments(
     requestsState.requests,
+    assessmentsState.assessments,
+  );
+  const overview = requestOverviewCounts(
+    requestRows,
     assessmentsState.assessments,
     today,
   );
   const metrics = requestMetrics(requestsState.requests, today);
   const filtered =
-    statusFilter !== "all" || dateFilter !== "all";
+    statusFilter !== "all" ||
+    dateFilter !== "all" ||
+    Boolean(customerFilter) ||
+    Boolean(siteFilter) ||
+    kindFilter !== "all";
 
   const rows = filterRequests(
-    requestsState.requests,
+    requestRows,
     assessmentsState.assessments,
     statusFilter,
     dateFilter,
     today,
     customFrom,
     customTo,
+    {
+      customerId: customerFilter || undefined,
+      siteId: siteFilter || undefined,
+      kind: kindFilter,
+    },
   )
     .slice()
     .sort((a, b) => {
@@ -149,6 +173,8 @@ export function RequestsPage() {
           <h1 className="page-title">Requests</h1>
           <p className="page-summary">
             Inbox for requests created in Jobsflow or submitted by a client.
+            {customerFilter ? " Filtered to this customer." : ""}
+            {kindFilter === "assessment" ? " Assessments only." : ""}
           </p>
         </div>
         <div className="hero-actions">
@@ -304,7 +330,11 @@ export function RequestsPage() {
                   <ClickableRow
                     as="tr"
                     key={request.id}
-                    href={`/requests/${request.id}`}
+                    href={
+                      request.id.startsWith("req-from-") && request.assessmentId
+                        ? `/assessments/${request.assessmentId}`
+                        : `/requests/${request.id}`
+                    }
                     className="ledger-row-link"
                   >
                     <td>

@@ -145,6 +145,7 @@ export function planContactFormSubmit(
     referralSource: "Contact form",
     requestedOn: today,
     lifecycle: "open",
+    kind: "service",
     assessmentId: null,
     quoteId: null,
     jobId: null,

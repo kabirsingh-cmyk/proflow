@@ -10,6 +10,10 @@ import {
   siteLabel,
   subscribeCustomers,
 } from "@/lib/customers";
+import {
+  customerInvoiceTerms,
+  invoiceBillToCustomer,
+} from "@/lib/customer-profile";
 import { PriceBookPicker } from "@/components/price-book/PriceBookPicker";
 import {
   createInvoiceRecord,
@@ -116,10 +120,22 @@ export function InvoiceForm({
     const customer = activeCustomers.find((item) => item.id === customerId);
     const billingSite =
       customer?.sites.find((site) => site.isBilling) ?? customer?.sites[0] ?? null;
+    const terms = customer
+      ? customerInvoiceTerms(
+          customer,
+          customerState.customers,
+          settings.paymentTerms,
+          settings.customDueDays,
+        )
+      : {
+          terms: settings.paymentTerms,
+          customDueDays: settings.customDueDays,
+        };
     setDraft((current) => ({
       ...current,
       customerId,
       siteId: billingSite?.id ?? null,
+      dueDate: dueDateFromTerms(current.issueDate, terms.terms, terms.customDueDays),
     }));
   }
 
@@ -174,12 +190,19 @@ export function InvoiceForm({
   }
 
   function applyDefaultDueDate() {
+    const terms = selectedCustomer
+      ? customerInvoiceTerms(
+          selectedCustomer,
+          customerState.customers,
+          settings.paymentTerms,
+          settings.customDueDays,
+        )
+      : {
+          terms: settings.paymentTerms,
+          customDueDays: settings.customDueDays,
+        };
     patch({
-      dueDate: dueDateFromTerms(
-        draft.issueDate,
-        settings.paymentTerms,
-        settings.customDueDays,
-      ),
+      dueDate: dueDateFromTerms(draft.issueDate, terms.terms, terms.customDueDays),
     });
   }
 
@@ -296,6 +319,17 @@ export function InvoiceForm({
                 </option>
               ))}
             </select>
+            {selectedCustomer?.billToParent && selectedCustomer.parentCustomerId ? (
+              <span className="field-hint">
+                Billed to{" "}
+                {displayName(
+                  invoiceBillToCustomer(
+                    selectedCustomer,
+                    customerState.customers,
+                  ),
+                )}
+              </span>
+            ) : null}
           </label>
 
           <label className="field">
@@ -341,7 +375,23 @@ export function InvoiceForm({
                 className="btn btn-ghost"
                 onClick={applyDefaultDueDate}
               >
-                Use {termsLabel(settings.paymentTerms, settings.customDueDays)}
+                Use{" "}
+                {selectedCustomer
+                  ? termsLabel(
+                      customerInvoiceTerms(
+                        selectedCustomer,
+                        customerState.customers,
+                        settings.paymentTerms,
+                        settings.customDueDays,
+                      ).terms,
+                      customerInvoiceTerms(
+                        selectedCustomer,
+                        customerState.customers,
+                        settings.paymentTerms,
+                        settings.customDueDays,
+                      ).customDueDays,
+                    )
+                  : termsLabel(settings.paymentTerms, settings.customDueDays)}
               </button>
             </div>
           </label>

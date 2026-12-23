@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
+import { useSearchParams } from "next/navigation";
 import { ClickableRow } from "@/components/ClickableRow";
 import {
   getCustomersSnapshot,
   getServerCustomersSnapshot,
   subscribeCustomers,
 } from "@/lib/customers";
+import { billedCustomerIds } from "@/lib/customer-profile";
 import {
   formatInvoiceDate,
   formatMoney,
@@ -51,9 +53,25 @@ export function PaymentsPage() {
     getCustomersSnapshot,
     getServerCustomersSnapshot,
   );
-  const [filters, setFilters] = useState<PaymentListFilters>(() =>
-    defaultPaymentListFilters(),
-  );
+  const searchParams = useSearchParams();
+  const [filters, setFilters] = useState<PaymentListFilters>(() => {
+    const next = defaultPaymentListFilters();
+    const method = searchParams.get("method");
+    const date = searchParams.get("date");
+    return {
+      ...next,
+      customerId: searchParams.get("customer") ?? "",
+      customerIds: [],
+      method:
+        method && PAYMENT_METHOD_FILTERS.some((item) => item.value === method)
+          ? (method as PaymentMethodFilter)
+          : "all",
+      date:
+        date && PAYMENT_DATE_FILTERS.some((item) => item.value === date)
+          ? (date as PaymentDateFilter)
+          : "all",
+    };
+  });
 
   const rows = useMemo(
     () =>
@@ -64,10 +82,17 @@ export function PaymentsPage() {
       ),
     [workspace.payments, invoices.invoices, customers.customers],
   );
-  const visible = useMemo(
-    () => filterPaymentRows(rows, filters),
-    [rows, filters],
-  );
+  const visible = useMemo(() => {
+    const customer = customers.customers.find(
+      (item) => item.id === filters.customerId,
+    );
+    const customerIds = customer
+      ? [...billedCustomerIds(customer, customers.customers)]
+      : filters.customerId
+        ? [filters.customerId]
+        : [];
+    return filterPaymentRows(rows, { ...filters, customerIds });
+  }, [rows, filters, customers.customers]);
   const metrics = useMemo(
     () => paymentListMetrics(invoices.invoices, workspace.payments),
     [invoices.invoices, workspace.payments],
@@ -123,6 +148,7 @@ export function PaymentsPage() {
             Collected payments ·{" "}
             <strong>{formatMoney(collectedCents)}</strong> · {visible.length}{" "}
             payment{visible.length === 1 ? "" : "s"}
+            {filters.customerId ? " · Filtered to this customer." : ""}
           </p>
         </div>
       </section>

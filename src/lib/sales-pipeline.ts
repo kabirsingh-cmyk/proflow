@@ -247,15 +247,10 @@ export function buildPipelineCards(input: {
 }): PipelineCard[] {
   const { assessments, quotes, customers, filter, today } = input;
   const cards: PipelineCard[] = [];
-  if (filter !== "quotes") {
-    for (const assessment of assessments) {
-      cards.push(assessmentToCard(assessment, customers));
-    }
-  }
-  if (filter !== "assessments") {
-    for (const quote of quotes) {
-      cards.push(quoteToCard(quote, customers, today));
-    }
+  void filter;
+  void assessments;
+  for (const quote of quotes) {
+    cards.push(quoteToCard(quote, customers, today));
   }
   return cards.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }

@@ -1,6 +1,7 @@
 import type { CustomFieldValues } from "@/lib/custom-fields";
 import type { ServiceAgreement } from "@/lib/service-agreements-core";
 import { createEntityId } from "@/lib/ids";
+import type { PaymentTerms } from "@/lib/settings";
 import {
   getWorkspaceState,
   subscribeWorkspace,
@@ -72,6 +73,22 @@ export type CustomerNote = {
   siteId: string | null;
 };
 
+export type AdditionalContact = {
+  id: string;
+  name: string;
+  role: string;
+  phone: string;
+  email: string;
+};
+
+/** Display-only card. Jobsflow does not charge from this record. */
+export type CardOnFile = {
+  brand: string;
+  last4: string;
+  expMonth: number;
+  expYear: number;
+};
+
 export type Customer = {
   id: string;
   companyName: string;
@@ -106,6 +123,15 @@ export type Customer = {
   notesLoaded?: boolean;
   /** False when this copy was loaded without agreements. Empty is not the same. */
   agreementsLoaded?: boolean;
+  extraPhones?: string[];
+  extraEmails?: string[];
+  additionalContacts?: AdditionalContact[];
+  /** Null or absent uses the shop payment terms. */
+  paymentTerms?: PaymentTerms | null;
+  customDueDays?: number | null;
+  parentCustomerId?: string | null;
+  billToParent?: boolean;
+  cardOnFile?: CardOnFile | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -462,6 +488,24 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
         siteId: null,
       },
     ],
+    extraPhones: ["(415) 555-0199"],
+    extraEmails: ["billing@harborviewpm.com"],
+    additionalContacts: [
+      {
+        id: "ctc-chen-1",
+        name: "Alex Ruiz",
+        role: "Building engineer",
+        phone: "(415) 555-0177",
+        email: "alex.ruiz@harborviewpm.com",
+      },
+    ],
+    paymentTerms: "net_15",
+    cardOnFile: {
+      brand: "Visa",
+      last4: "4242",
+      expMonth: 12,
+      expYear: 2028,
+    },
     createdAt: "2026-10-12T16:00:00.000Z",
     updatedAt: seedNow,
   },
@@ -620,6 +664,8 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
         siteId: null,
       },
     ],
+    parentCustomerId: "cus-chen",
+    billToParent: true,
     createdAt: "2026-11-28T21:00:00.000Z",
     updatedAt: seedNow,
   },
@@ -756,9 +802,45 @@ export function emptyCustomer(industries: string[] = []): Customer {
     sites: [],
     notes: [],
     agreements: [],
+    extraPhones: [],
+    extraEmails: [],
+    additionalContacts: [],
+    paymentTerms: null,
+    customDueDays: null,
+    parentCustomerId: null,
+    billToParent: false,
+    cardOnFile: null,
     createdAt: now,
     updatedAt: now,
   };
+}
+
+export function customerPhones(customer: Customer): string[] {
+  return [customer.phone, ...(customer.extraPhones ?? [])]
+    .map((value) => value.trim())
+    .filter(Boolean);
+}
+
+export function customerEmails(customer: Customer): string[] {
+  return [customer.email, ...(customer.extraEmails ?? [])]
+    .map((value) => value.trim())
+    .filter(Boolean);
+}
+
+export function billingCustomerId(
+  customer: Customer,
+  customers: Customer[],
+): string {
+  if (!customer.billToParent || !customer.parentCustomerId) return customer.id;
+  const parent = customers.find((item) => item.id === customer.parentCustomerId);
+  return parent ? parent.id : customer.id;
+}
+
+export function childCustomers(
+  customers: Customer[],
+  parentId: string,
+): Customer[] {
+  return customers.filter((customer) => customer.parentCustomerId === parentId);
 }
 
 export type StatusFilter =
