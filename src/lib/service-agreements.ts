@@ -29,6 +29,7 @@ import {
 } from "@/lib/service-agreements-core";
 import {
   getWorkspaceState,
+  loadVisitAgreementContext,
   workspaceUpsertServiceAgreement,
 } from "@/lib/workspace/store";
 
@@ -499,6 +500,7 @@ async function recheckLaterOverageVisits(job: Job): Promise<void> {
 export async function maybeDraftOverageInvoiceForVisit(
   jobId: string,
 ): Promise<{ drafted: boolean; invoiceId: string | null; reason?: string; queued?: boolean }> {
+  await loadVisitAgreementContext(jobId);
   const job = getScheduleSnapshot().jobs.find((item) => item.id === jobId);
   if (!job || job.kind !== "job" || job.status !== "done") {
     return { drafted: false, invoiceId: null };
@@ -520,6 +522,7 @@ export async function drainOverageInvoiceQueue(): Promise<number> {
       (job) => job.overageInvoicePending && job.kind === "job" && job.status === "done",
     );
     for (const job of pending) {
+      await loadVisitAgreementContext(job.id);
       if (liveInvoiceExists(job)) {
         upsertJob({ ...job, overageInvoicePending: false }, { skipFlow: true });
         continue;

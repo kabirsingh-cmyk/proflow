@@ -1,7 +1,6 @@
 "use client";
 
-import { Suspense, useEffect } from "react";
-import { ScreenDataGate } from "@/components/workspace/ScreenDataGate";
+import { useEffect } from "react";
 import {
   ensureWorkspace,
   getWorkspaceState,
@@ -13,14 +12,18 @@ import {
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const runOfficeAgreementWork = () => {
-      void loadOfficeAgreementRows().then(() =>
-        import("@/lib/service-agreements").then(
-          ({ syncExpiredServiceAgreements, drainOverageInvoiceQueue }) => {
-            syncExpiredServiceAgreements();
-            void drainOverageInvoiceQueue();
-          },
-        ),
-      );
+      void loadOfficeAgreementRows()
+        .then(() =>
+          import("@/lib/service-agreements").then(
+            ({ syncExpiredServiceAgreements, drainOverageInvoiceQueue }) => {
+              syncExpiredServiceAgreements();
+              void drainOverageInvoiceQueue();
+            },
+          ),
+        )
+        .catch(() => {
+          // A failed agreement load stays retryable on the next workspace change.
+        });
     };
     void ensureWorkspace().then(runOfficeAgreementWork);
     let timer: number | undefined;
@@ -36,9 +39,5 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  return (
-    <Suspense fallback={children}>
-      <ScreenDataGate>{children}</ScreenDataGate>
-    </Suspense>
-  );
+  return children;
 }

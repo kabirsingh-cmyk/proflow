@@ -314,7 +314,7 @@ export function screenLoadPlan(
     return {
       key,
       scope: {
-        ...withCustomers(emptyDomainScope()),
+        ...withTeam(withCustomers(emptyDomainScope())),
         quotes: { kind: "id", id: decodeURIComponent(quoteDetail[1]) },
         jobs: { kind: "all" },
       },

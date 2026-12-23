@@ -13,7 +13,11 @@ export async function resolve(specifier, context, nextResolve) {
       try {
         return await nextResolve(pathToFileURL(`${target}.tsx`).href, context);
       } catch {
-        return nextResolve(pathToFileURL(target).href, context);
+        try {
+          return await nextResolve(pathToFileURL(`${target}/index.ts`).href, context);
+        } catch {
+          return nextResolve(pathToFileURL(target).href, context);
+        }
       }
     }
   }

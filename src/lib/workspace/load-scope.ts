@@ -16,7 +16,8 @@ export type JobScope =
   | { kind: "date-or-on-demand"; date: string }
   | { kind: "range"; from: string; to: string }
   | { kind: "customer"; customerId: string }
-  | { kind: "overage-pending" };
+  | { kind: "overage-pending" }
+  | { kind: "series"; seriesIds: string[] };
 
 export type InvoiceScope =
   | { kind: "none" }

@@ -7,6 +7,7 @@ import { AccessDenied } from "@/components/auth/AccessDenied";
 import { glyphForNavItem, NavGlyph } from "@/components/nav/NavGlyph";
 import { PastDueBanner } from "@/components/billing/PastDueBanner";
 import { SupportEnterBanner } from "@/components/support/SupportEnterBanner";
+import { ScreenDataGate } from "@/components/workspace/ScreenDataGate";
 import { DispatchModal } from "@/components/schedule/DispatchModal";
 import { IntentChooser } from "@/components/schedule/IntentChooser";
 import { AskJobsFlow } from "@/components/ask/AskJobsFlow";
@@ -899,7 +900,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           {deniedCapability ? (
             <AccessDenied capability={deniedCapability} role={role} />
           ) : (
-            children
+            <ScreenDataGate>{children}</ScreenDataGate>
           )}
         </main>
       </div>

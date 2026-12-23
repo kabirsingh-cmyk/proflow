@@ -295,6 +295,11 @@ function applyJobScope(query: FilterQuery, scope: JobScope): FilterQuery | null 
   }
   if (scope.kind === "range") return query.gte("date", scope.from).lte("date", scope.to);
   if (scope.kind === "customer") return query.eq("customer_id", scope.customerId);
+  if (scope.kind === "series") {
+    if (!scope.seriesIds.length) return null;
+    const ids = scope.seriesIds.join(",");
+    return query.or(`series_id.in.(${ids}),id.in.(${ids})`);
+  }
   return query.eq("overage_invoice_pending", "true");
 }
 
@@ -1248,8 +1253,17 @@ function techCacheAssignment(): { memberId: string | null; crewIds: string[] } {
   };
 }
 
+function mergeCachedRows<T extends { id: string }>(live: T[], cached: T[] | undefined): T[] {
+  if (!cached?.length) return live;
+  if (!live.length) return cached;
+  const byId = new Map(cached.map((row) => [row.id, row]));
+  for (const row of live) byId.set(row.id, row);
+  return [...byId.values()];
+}
+
 function rememberTechWorkspace() {
   if (!state.orgId || !state.userId || !isFieldTech(state.membershipRole)) return;
+  const cached = readVisitOfflineWorkspace();
   saveVisitOfflineWorkspace({
     orgId: state.orgId,
     userId: state.userId,
@@ -1257,16 +1271,45 @@ function rememberTechWorkspace() {
     orgSlug: state.orgSlug,
     userEmail: state.userEmail,
     membershipRole: state.membershipRole,
-    customers: state.customers,
-    members: state.members,
-    crews: state.crews,
+    customers: mergeCachedRows(state.customers, cached?.customers),
+    members: mergeCachedRows(state.members, cached?.members),
+    crews: mergeCachedRows(state.crews, cached?.crews),
     settings: state.settings,
   });
 }
 
 function cacheTechVisitJobs(jobs: Job[]) {
   if (!isFieldTech(state.membershipRole)) return;
-  cacheTodayVisitJobs(jobs, todayIsoDate(), techCacheAssignment());
+  const assigned = techCacheAssignment();
+  // Without the roster, caching every visit would keep other techs' jobs.
+  if (!assigned.memberId) return;
+  cacheTodayVisitJobs(jobs, todayIsoDate(), assigned);
+}
+
+function restoreCachedVisitRows() {
+  const snapshot = readVisitOfflineWorkspace();
+  const cachedJobs = listCachedVisitJobs();
+  if (!snapshot && !cachedJobs.length) return false;
+  const jobsById = new Map(state.jobs.map((job) => [job.id, job]));
+  for (const job of cachedJobs) {
+    if (!jobsById.has(job.id)) jobsById.set(job.id, job);
+  }
+  setState({
+    customers: snapshot
+      ? mergeCachedRows(state.customers, snapshot.customers)
+      : state.customers,
+    members: snapshot
+      ? mergeCachedRows(state.members, snapshot.members)
+      : state.members,
+    crews: snapshot ? mergeCachedRows(state.crews, snapshot.crews) : state.crews,
+    jobs: overlayVisitOfflineJobs([...jobsById.values()]),
+    settings: snapshot?.settings ?? state.settings,
+  });
+  return true;
+}
+
+function screenUsesVisitCache(): boolean {
+  return browserIsOffline() || visitOfflineBootedFromCache;
 }
 
 function settleVisitJob(job: Job) {
@@ -1793,14 +1836,38 @@ function relatedCustomerIds(domain: {
   return [...ids];
 }
 
+function preserveUnloadedCustomerChildren(
+  previous: Customer[],
+  incoming: Customer[],
+  scope: DomainLoadScope,
+): Customer[] {
+  const prior = new Map(previous.map((customer) => [customer.id, customer]));
+  return incoming.map((customer) => {
+    const before = prior.get(customer.id);
+    if (!before) return customer;
+    return {
+      ...customer,
+      sites: scope.sites ? customer.sites : before.sites,
+      notes: scope.notes ? customer.notes : before.notes,
+      agreements: scope.agreements ? customer.agreements : before.agreements,
+    };
+  });
+}
+
 function applyLoadedDomain(
   domain: Awaited<ReturnType<typeof loadDomain>>,
   plan: ScreenLoadPlan,
+  scope: DomainLoadScope = plan.scope,
 ) {
   const replace = plan.replace;
+  const incomingCustomers = preserveUnloadedCustomerChildren(
+    state.customers,
+    domain.customers,
+    scope,
+  );
   setState({
-    customers: domain.customers.length || replace.customers
-      ? mergeById(state.customers, domain.customers, Boolean(replace.customers))
+    customers: incomingCustomers.length || replace.customers
+      ? mergeById(state.customers, incomingCustomers, Boolean(replace.customers))
       : state.customers,
     members: domain.members.length || replace.members
       ? hidePayRowsForTechnician(
@@ -1886,7 +1953,25 @@ export async function loadScreenData(
   refreshScreenLoadSnapshot();
   emitWorkspaceChange();
 
+  if (screenUsesVisitCache() && restoreCachedVisitRows()) {
+    screenLoadStatus = "ready";
+    screenLoadError = null;
+    refreshScreenLoadSnapshot();
+    emitWorkspaceChange();
+    return;
+  }
+
   try {
+    if (isFieldTech(state.membershipRole) && !state.members.length) {
+      const rosterScope: DomainLoadScope = {
+        ...emptyDomainScope(),
+        members: true,
+        crews: true,
+      };
+      const roster = await loadDomain(state.orgId, rosterScope);
+      if (token !== screenLoadToken) return;
+      applyLoadedDomain(roster, { ...plan, replace: {} }, rosterScope);
+    }
     const domain = await loadDomain(state.orgId, plan.scope);
     if (token !== screenLoadToken) return;
     applyLoadedDomain(domain, plan);
@@ -1895,15 +1980,16 @@ export async function loadScreenData(
       (id) => !state.customers.some((customer) => customer.id === id),
     );
     if (plan.scope.customers.kind !== "all" && missingCustomerIds.length) {
-      const related = await loadDomain(state.orgId, {
+      const relatedScope: DomainLoadScope = {
         ...emptyDomainScope(),
         customers: { kind: "ids", ids: missingCustomerIds },
         sites: true,
         notes: true,
         agreements: pathname.startsWith("/customers/"),
-      });
+      };
+      const related = await loadDomain(state.orgId, relatedScope);
       if (token !== screenLoadToken) return;
-      applyLoadedDomain(related, { ...plan, replace: {} });
+      applyLoadedDomain(related, { ...plan, replace: {} }, relatedScope);
     }
 
     if (plan.scope.jobs.kind === "id" && domain.jobs[0]) {
@@ -1917,22 +2003,24 @@ export async function loadScreenData(
       if (quoteRes.error) throw quoteRes.error;
       const quoteRows = [...asRows(quoteRes.data)];
       if (quoteIds.length) {
-        const extra = await loadDomain(state.orgId, {
+        const extraScope: DomainLoadScope = {
           ...emptyDomainScope(),
           quotes: { kind: "ids", ids: quoteIds },
-        });
-        applyLoadedDomain(extra, { ...plan, replace: {} });
+        };
+        const extra = await loadDomain(state.orgId, extraScope);
+        applyLoadedDomain(extra, { ...plan, replace: {} }, extraScope);
       }
       if (quoteRows.length) {
-        const mapped = await loadDomain(state.orgId, {
+        const mappedScope: DomainLoadScope = {
           ...emptyDomainScope(),
           quotes: {
             kind: "ids",
             ids: quoteRows.map((row) => String(row.id)),
           },
-        });
+        };
+        const mapped = await loadDomain(state.orgId, mappedScope);
         if (token !== screenLoadToken) return;
-        applyLoadedDomain(mapped, { ...plan, replace: {} });
+        applyLoadedDomain(mapped, { ...plan, replace: {} }, mappedScope);
       }
     }
 
@@ -1941,13 +2029,14 @@ export async function loadScreenData(
       plan.scope.invoices.kind === "none" &&
       domain.jobs.length
     ) {
-      const invoices = await loadDomain(state.orgId, {
+      const invoiceScope: DomainLoadScope = {
         ...emptyDomainScope(),
         invoices: { kind: "ids", ids: domain.jobs.map((job) => job.invoiceId).filter((id): id is string => Boolean(id)) },
         creditMemos: true,
-      });
+      };
+      const invoices = await loadDomain(state.orgId, invoiceScope);
       if (token !== screenLoadToken) return;
-      applyLoadedDomain(invoices, { ...plan, replace: {} });
+      applyLoadedDomain(invoices, { ...plan, replace: {} }, invoiceScope);
     }
 
     if (isDemoSeedOrgSlug(state.orgSlug) && state.jobs.length) {
@@ -1961,6 +2050,13 @@ export async function loadScreenData(
     emitWorkspaceChange();
   } catch (error) {
     if (token !== screenLoadToken) return;
+    if (restoreCachedVisitRows()) {
+      screenLoadStatus = "ready";
+      screenLoadError = null;
+      refreshScreenLoadSnapshot();
+      emitWorkspaceChange();
+      return;
+    }
     screenLoadStatus = "error";
     screenLoadError =
       error instanceof Error ? error.message : "Could not load this screen";
@@ -1979,54 +2075,191 @@ let officeAgreementRowsOrg: string | null = null;
 /** Dispatch modal needs today's jobs, customers, and the roster. */
 export async function loadDispatchPickerRows(): Promise<void> {
   if (!state.orgId) return;
-  const domain = await loadDomain(state.orgId, {
+  const scope: DomainLoadScope = {
     ...emptyDomainScope(),
     customers: { kind: "all" },
     sites: true,
     members: true,
     crews: true,
     jobs: { kind: "date-or-on-demand", date: todayIsoDate() },
-  });
-  applyLoadedDomain(domain, {
-    key: screenLoadKey ?? "dispatch-picker",
-    scope: emptyDomainScope(),
-    replace: {},
-    invoicesComplete: false,
-  });
+  };
+  const domain = await loadDomain(state.orgId, scope);
+  applyLoadedDomain(
+    domain,
+    {
+      key: screenLoadKey ?? "dispatch-picker",
+      scope,
+      replace: {},
+      invoicesComplete: false,
+    },
+    scope,
+  );
 }
 
 /** Office expiry and overage drafts need agreements and pending jobs, not the whole shop. */
 export async function loadOfficeAgreementRows(): Promise<void> {
   if (!state.orgId || state.portalOnly) return;
   if (officeAgreementRowsOrg === state.orgId) return;
-  officeAgreementRowsOrg = state.orgId;
-  const agreements = await loadDomain(state.orgId, {
-    ...emptyDomainScope(),
-    agreements: true,
-    jobs: { kind: "overage-pending" },
-  });
-  applyLoadedDomain(agreements, {
-    key: "office-agreements",
-    scope: emptyDomainScope(),
-    replace: {},
-    invoicesComplete: false,
-  });
-  const customerIds = relatedCustomerIds(agreements);
+  const orgId = state.orgId;
+  const agreementRes = await client()
+    .from("service_agreements")
+    .select("customer_id, series_id")
+    .eq("organization_id", orgId);
+  if (agreementRes.error) {
+    if (!missingServiceAgreementsTable(agreementRes.error.message)) {
+      throw agreementRes.error;
+    }
+  }
+  const agreementRows = agreementRes.error ? [] : asRows(agreementRes.data);
+  const customerIds = [
+    ...new Set(
+      agreementRows
+        .map((row) => (typeof row.customer_id === "string" ? row.customer_id : ""))
+        .filter(Boolean),
+    ),
+  ];
+  const seriesIds = [
+    ...new Set(
+      agreementRows
+        .map((row) => (typeof row.series_id === "string" ? row.series_id : ""))
+        .filter(Boolean),
+    ),
+  ];
+
   if (customerIds.length) {
-    const customers = await loadDomain(state.orgId, {
+    const customerScope: DomainLoadScope = {
       ...emptyDomainScope(),
       customers: { kind: "ids", ids: customerIds },
       sites: true,
       notes: true,
       agreements: true,
-    });
-    applyLoadedDomain(customers, {
+    };
+    const customers = await loadDomain(orgId, customerScope);
+    applyLoadedDomain(
+      customers,
+      {
+        key: "office-agreements",
+        scope: customerScope,
+        replace: {},
+        invoicesComplete: false,
+      },
+      customerScope,
+    );
+  }
+
+  const jobScope: DomainLoadScope = {
+    ...emptyDomainScope(),
+    jobs: seriesIds.length
+      ? { kind: "series", seriesIds }
+      : { kind: "overage-pending" },
+  };
+  const seriesJobs = await loadDomain(orgId, jobScope);
+  applyLoadedDomain(
+    seriesJobs,
+    {
       key: "office-agreements",
-      scope: emptyDomainScope(),
+      scope: jobScope,
       replace: {},
       invoicesComplete: false,
-    });
+    },
+    jobScope,
+  );
+
+  if (seriesIds.length) {
+    const pendingScope: DomainLoadScope = {
+      ...emptyDomainScope(),
+      jobs: { kind: "overage-pending" },
+    };
+    const pending = await loadDomain(orgId, pendingScope);
+    applyLoadedDomain(
+      pending,
+      {
+        key: "office-agreements",
+        scope: pendingScope,
+        replace: {},
+        invoicesComplete: false,
+      },
+      pendingScope,
+    );
   }
+
+  officeAgreementRowsOrg = orgId;
+}
+
+/** Load the customer agreement and every visit in the series before an overage check. */
+export async function loadVisitAgreementContext(jobId: string): Promise<void> {
+  if (!state.orgId) return;
+  let job = state.jobs.find((item) => item.id === jobId) ?? null;
+  if (!job) {
+    const jobScope: DomainLoadScope = {
+      ...emptyDomainScope(),
+      jobs: { kind: "id", id: jobId },
+    };
+    const loaded = await loadDomain(state.orgId, jobScope);
+    applyLoadedDomain(
+      loaded,
+      {
+        key: "visit-agreement",
+        scope: jobScope,
+        replace: {},
+        invoicesComplete: false,
+      },
+      jobScope,
+    );
+    job = state.jobs.find((item) => item.id === jobId) ?? null;
+  }
+  if (!job) return;
+
+  if (job.customerId) {
+    const customerScope: DomainLoadScope = {
+      ...emptyDomainScope(),
+      customers: { kind: "id", id: job.customerId },
+      sites: true,
+      notes: true,
+      agreements: true,
+    };
+    const customer = await loadDomain(state.orgId, customerScope);
+    applyLoadedDomain(
+      customer,
+      {
+        key: "visit-agreement",
+        scope: customerScope,
+        replace: {},
+        invoicesComplete: false,
+      },
+      customerScope,
+    );
+  }
+
+  const seriesId =
+    job.seriesId ||
+    (job.recurrence === "weekly" ||
+    job.recurrence === "biweekly" ||
+    job.recurrence === "monthly"
+      ? job.id
+      : null);
+  if (!seriesId) return;
+  const seriesScope: DomainLoadScope = {
+    ...emptyDomainScope(),
+    jobs: { kind: "series", seriesIds: [seriesId] },
+    invoices: { kind: "customer", customerId: job.customerId || "" },
+    creditMemos: true,
+  };
+  if (!job.customerId) {
+    seriesScope.invoices = { kind: "none" };
+    seriesScope.creditMemos = false;
+  }
+  const series = await loadDomain(state.orgId, seriesScope);
+  applyLoadedDomain(
+    series,
+    {
+      key: "visit-agreement",
+      scope: seriesScope,
+      replace: {},
+      invoicesComplete: false,
+    },
+    seriesScope,
+  );
 }
 
 /**
@@ -2042,18 +2275,14 @@ export function setWorkspaceStateForTests(patch: Partial<WorkspaceState>) {
   emitWorkspaceChange();
 }
 
-export function resetWorkspace() {
+function resetWorkspaceMemory() {
   if (realtimeChannel) {
     void client().removeChannel(realtimeChannel);
     realtimeChannel = null;
   }
-  void clearVisitOfflineCache();
-  void clearVisitOfflineServiceWorker();
-  void import("@/lib/inventory").then(({ clearInventoryOfflineQueue }) => {
-    clearInventoryOfflineQueue();
-  });
   visitOfflineBootedFromCache = false;
   visitOfflineNeedsReload = false;
+  visitOfflineSyncStarted = false;
   invoicesComplete = false;
   officeAgreementRowsOrg = null;
   screenLoadKey = null;
@@ -2065,7 +2294,21 @@ export function resetWorkspace() {
   emitWorkspaceChange();
 }
 
-async function persistCustomer(customer: Customer) {
+export function resetWorkspace() {
+  void clearVisitOfflineCache();
+  void clearVisitOfflineServiceWorker();
+  void import("@/lib/inventory").then(({ clearInventoryOfflineQueue }) => {
+    clearInventoryOfflineQueue();
+  });
+  resetWorkspaceMemory();
+}
+
+/** Test hook: drop in-memory workspace state and keep the visit cache. */
+export function resetWorkspaceSessionForTests() {
+  resetWorkspaceMemory();
+}
+
+async function persistCustomer(customer: Customer, previous?: Customer) {
   const orgId = requireOrg();
   const sb = client();
   const { error: cErr } = await sb
@@ -2074,12 +2317,6 @@ async function persistCustomer(customer: Customer) {
   if (cErr) throw cErr;
   await updateCustomerStaff(sb, customer, orgId);
 
-  const { error: delSites } = await sb
-    .from("sites")
-    .delete()
-    .eq("customer_id", customer.id)
-    .eq("organization_id", orgId);
-  if (delSites) throw delSites;
   if (customer.sites.length) {
     const { error } = await sb.from("sites").upsert(
       customer.sites.map((site, index) =>
@@ -2090,13 +2327,19 @@ async function persistCustomer(customer: Customer) {
     if (error) throw error;
     await updateSiteStaff(sb, customer.sites, orgId);
   }
+  const removedSiteIds = (previous?.sites ?? [])
+    .filter((site) => !customer.sites.some((item) => item.id === site.id))
+    .map((site) => site.id);
+  if (removedSiteIds.length) {
+    const { error } = await sb
+      .from("sites")
+      .delete()
+      .eq("organization_id", orgId)
+      .eq("customer_id", customer.id)
+      .in("id", removedSiteIds);
+    if (error) throw error;
+  }
 
-  const { error: delNotes } = await sb
-    .from("customer_notes")
-    .delete()
-    .eq("customer_id", customer.id)
-    .eq("organization_id", orgId);
-  if (delNotes) throw delNotes;
   if (customer.notes.length) {
     const { error } = await sb.from("customer_notes").upsert(
       customer.notes.map((note) => noteToRow(note, customer.id, orgId)),
@@ -2104,6 +2347,75 @@ async function persistCustomer(customer: Customer) {
     );
     if (error) throw error;
   }
+  const removedNoteIds = (previous?.notes ?? [])
+    .filter((note) => !customer.notes.some((item) => item.id === note.id))
+    .map((note) => note.id);
+  if (removedNoteIds.length) {
+    const { error } = await sb
+      .from("customer_notes")
+      .delete()
+      .eq("organization_id", orgId)
+      .eq("customer_id", customer.id)
+      .in("id", removedNoteIds);
+    if (error) throw error;
+  }
+}
+
+/** Update one customer's unpaid balance without rewriting notes or sites. */
+export async function workspaceSetCustomerUnpaidCents(
+  customerId: string,
+  unpaidCents: number,
+): Promise<void> {
+  const current = state.customers.find((customer) => customer.id === customerId);
+  if (current && current.unpaidCents !== unpaidCents) {
+    setState(
+      {
+        customers: state.customers.map((customer) =>
+          customer.id === customerId
+            ? { ...customer, unpaidCents, updatedAt: new Date().toISOString() }
+            : customer,
+        ),
+      },
+      "customers",
+    );
+  }
+  if (!state.orgId) return;
+  const orgId = state.orgId;
+  const { error } = await client()
+    .from("customers")
+    .update({
+      unpaid_cents: unpaidCents,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", customerId)
+    .eq("organization_id", orgId);
+  if (error) throw error;
+}
+
+/** Read every invoice for one customer so the unpaid balance can be recomputed. */
+export async function loadCustomerInvoicesForBalance(
+  customerId: string,
+): Promise<Invoice[]> {
+  if (!state.orgId) {
+    return state.invoices.filter((invoice) => invoice.customerId === customerId);
+  }
+  const scope: DomainLoadScope = {
+    ...emptyDomainScope(),
+    invoices: { kind: "customer", customerId },
+    creditMemos: true,
+  };
+  const domain = await loadDomain(state.orgId, scope);
+  applyLoadedDomain(
+    domain,
+    {
+      key: "customer-balance",
+      scope,
+      replace: {},
+      invoicesComplete: false,
+    },
+    scope,
+  );
+  return domain.invoices.filter((invoice) => invoice.customerId === customerId);
 }
 
 function missingServiceAgreementsTable(message: string | undefined): boolean {
@@ -2160,8 +2472,10 @@ function syncBillingSeats(orgId: string) {
   });
 }
 
+let workspaceWriteTail: Promise<void> = Promise.resolve();
+
 function queue(task: () => Promise<void>) {
-  void task().catch((error) => {
+  workspaceWriteTail = workspaceWriteTail.then(task).catch((error) => {
     console.error("[proflow workspace]", error);
     setState({
       error: error instanceof Error ? error.message : "Save failed",
@@ -2169,21 +2483,29 @@ function queue(task: () => Promise<void>) {
   });
 }
 
+/** Wait until queued workspace writes and invoice saves have landed. */
+export async function workspaceWritesSettled(): Promise<void> {
+  await workspaceWriteTail;
+  await Promise.all([...invoiceSaveChains.values()]);
+}
+
 export function workspaceUpsertCustomer(customer: Customer) {
+  const previous = state.customers.find((item) => item.id === customer.id);
   const customers = [...state.customers];
   const index = customers.findIndex((item) => item.id === customer.id);
   if (index >= 0) customers[index] = customer;
   else customers.unshift(customer);
   setState({ customers }, "customers");
-  if (state.orgId) queue(() => persistCustomer(customer));
+  if (state.orgId) queue(() => persistCustomer(customer, previous));
 }
 
 export function workspaceReplaceCustomers(customers: Customer[]) {
+  const previousById = new Map(state.customers.map((customer) => [customer.id, customer]));
   setState({ customers }, "customers");
   if (!state.orgId) return;
   queue(async () => {
     for (const customer of customers) {
-      await persistCustomer(customer);
+      await persistCustomer(customer, previousById.get(customer.id));
     }
   });
 }

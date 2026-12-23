@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import {
   getScreenLoadState,
   getServerScreenLoadState,
@@ -26,6 +26,7 @@ export function ScreenDataGate({ children }: { children: React.ReactNode }) {
     getScreenLoadState,
     getServerScreenLoadState,
   );
+  const readyPathname = useRef<string | null>(null);
 
   useEffect(() => {
     if (!workspace.ready) return;
@@ -35,9 +36,17 @@ export function ScreenDataGate({ children }: { children: React.ReactNode }) {
   if (!workspace.ready) return children;
 
   const expectedKey = `${pathname}?${search}`;
-  if (screen.status === "loading" && screen.key === expectedKey) {
-    return <p className="body-copy">Loading…</p>;
+  const queryOnlyReload =
+    readyPathname.current === pathname &&
+    (screen.status === "loading" || screen.key !== expectedKey);
+
+  if (screen.status === "ready" && screen.key === expectedKey) {
+    readyPathname.current = pathname;
+    return children;
   }
+
+  if (queryOnlyReload) return children;
+
   if (screen.status === "error" && screen.key === expectedKey) {
     return (
       <div className="empty-state">
@@ -55,8 +64,6 @@ export function ScreenDataGate({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
-  if (screen.key !== expectedKey || screen.status !== "ready") {
-    return <p className="body-copy">Loading…</p>;
-  }
-  return children;
+
+  return <p className="body-copy">Loading…</p>;
 }
