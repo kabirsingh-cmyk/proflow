@@ -6724,6 +6724,40 @@ textarea.field-control {
   color: var(--ink);
 }
 
+.auth-password-field {
+  position: relative;
+}
+
+.auth-form .auth-password-field input {
+  padding-right: 2.7rem;
+}
+
+.auth-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 0.3rem;
+  display: grid;
+  place-items: center;
+  width: 2.15rem;
+  height: 2.15rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-soft);
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+.auth-password-toggle:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.auth-password-toggle:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
 .auth-info {
   margin: 0;
   color: var(--ink-soft, var(--neutral-ink));
