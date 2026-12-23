@@ -242,7 +242,12 @@ export function filterPaymentRows(
     ]
       .join(" ")
       .toLowerCase();
-    return hay.includes(query);
+    const compactQuery = query.replace(/[$,]/g, "");
+    const compactHay = hay.replace(/[$,]/g, "");
+    return (
+      hay.includes(query) ||
+      (compactQuery.length > 0 && compactHay.includes(compactQuery))
+    );
   });
 
   const dir = filters.sortDir === "asc" ? 1 : -1;
@@ -283,28 +288,46 @@ export type PaymentListMetrics = {
   recentPaidCount: number;
 };
 
-/** Invoice payment time and on-time rate from this shop's invoices. */
+function invoicePaidDate(
+  invoice: Invoice,
+  payments: InvoicePayment[],
+): string | null {
+  const received = payments
+    .filter((payment) => payment.invoiceId === invoice.id && payment.receivedOn)
+    .map((payment) => payment.receivedOn)
+    .sort();
+  if (received.length) return received[received.length - 1] ?? null;
+  return invoice.paidAt ? dateFromTimestamp(invoice.paidAt) : null;
+}
+
+/** Invoice payment time and on-time rate from this shop's invoices and payments. */
 export function paymentListMetrics(
   invoices: Invoice[],
+  payments: InvoicePayment[],
   today = todayIsoDate(),
 ): PaymentListMetrics {
-  const paid = invoices.filter(
-    (invoice) =>
-      invoice.status === "paid" && invoice.sentAt && invoice.paidAt,
-  );
-  const timed = paid
+  const timed = invoices
+    .filter((invoice) => invoice.status === "paid")
     .map((invoice) => {
-      const sent = dateFromTimestamp(invoice.sentAt!);
-      const paidOn = dateFromTimestamp(invoice.paidAt!);
-      if (!sent || !paidOn) return null;
-      return { sent, paidOn, dueDate: invoice.dueDate };
+      const paidOn = invoicePaidDate(invoice, payments);
+      if (!paidOn || !invoice.issueDate) return null;
+      return {
+        issueDate: invoice.issueDate,
+        paidOn,
+        dueDate: invoice.dueDate,
+      };
     })
-    .filter((row): row is { sent: string; paidOn: string; dueDate: string } =>
-      Boolean(row),
+    .filter(
+      (
+        row,
+      ): row is { issueDate: string; paidOn: string; dueDate: string } =>
+        Boolean(row),
     );
   const paymentTimeDays = timed.length
-    ? timed.reduce((sum, row) => sum + daysBetween(row.sent, row.paidOn), 0) /
-      timed.length
+    ? timed.reduce(
+        (sum, row) => sum + Math.max(0, daysBetween(row.issueDate, row.paidOn)),
+        0,
+      ) / timed.length
     : 0;
   const windowStart = addDays(today, -59);
   const recent = timed.filter((row) => row.paidOn >= windowStart);

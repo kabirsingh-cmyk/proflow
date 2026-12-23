@@ -155,6 +155,22 @@ describe("payments list", () => {
       byDateSearch.map((row) => row.id),
       ["pay-317-card"],
     );
+    const byPlainAmount = filterPaymentRows(rows, {
+      ...defaultPaymentListFilters("2026-12-23"),
+      query: "1002.68",
+    });
+    const byGroupedAmount = filterPaymentRows(rows, {
+      ...defaultPaymentListFilters("2026-12-23"),
+      query: "1,002.68",
+    });
+    assert.deepEqual(
+      byPlainAmount.map((row) => row.id),
+      ["pay-317-card"],
+    );
+    assert.deepEqual(
+      byGroupedAmount.map((row) => row.id),
+      ["pay-317-card"],
+    );
     const byStatus = filterPaymentRows(rows, {
       ...defaultPaymentListFilters("2026-12-23"),
       status: "Succeeded",
@@ -209,8 +225,33 @@ describe("payments list", () => {
   });
 
   it("computes invoice payment time from paid invoices", () => {
-    const metrics = paymentListMetrics([shopInvoice], "2026-12-23");
+    const metrics = paymentListMetrics([shopInvoice], [shopPayment], "2026-12-23");
     assert.equal(metrics.paidCount, 1);
+    assert.equal(metrics.paymentTimeDays, 2);
+  });
+
+  it("counts a QuickBooks invoice on time from its payment date, not paidAt", () => {
+    const qbInvoice = invoice({
+      id: "qb-inv-317",
+      sentAt: null,
+      paidAt: "2026-11-20T18:00:00.000Z",
+      dueDate: "2026-11-12",
+      issueDate: "2026-11-05",
+    });
+    const qbPayment = payment({
+      id: "pay-qb-317",
+      invoiceId: "qb-inv-317",
+      receivedOn: "2026-11-10",
+      source: "quickbooks",
+    });
+    const metrics = paymentListMetrics(
+      [qbInvoice],
+      [qbPayment],
+      "2026-12-23",
+    );
+    assert.equal(metrics.paidCount, 1);
+    assert.equal(metrics.recentPaidCount, 1);
+    assert.equal(metrics.onTimePct, 100);
     assert.equal(metrics.paymentTimeDays, 5);
   });
 });

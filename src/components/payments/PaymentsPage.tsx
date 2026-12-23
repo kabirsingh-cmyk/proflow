@@ -70,8 +70,8 @@ export function PaymentsPage() {
     [rows, filters],
   );
   const metrics = useMemo(
-    () => paymentListMetrics(invoices.invoices),
-    [invoices.invoices],
+    () => paymentListMetrics(invoices.invoices, workspace.payments),
+    [invoices.invoices, workspace.payments],
   );
   const collectedCents = visible.reduce((sum, row) => sum + row.amountCents, 0);
 
@@ -137,8 +137,8 @@ export function PaymentsPage() {
               : "—"}
           </div>
           <div className="payments-metric-hint">
-            Average time from sent to paid for {metrics.paidCount} paid invoice
-            {metrics.paidCount === 1 ? "" : "s"}.
+            Average time from invoice date to paid for {metrics.paidCount} paid
+            invoice{metrics.paidCount === 1 ? "" : "s"}.
           </div>
         </div>
         <div className="payments-metric">
