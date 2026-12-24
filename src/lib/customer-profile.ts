@@ -167,10 +167,22 @@ export function canDeleteCustomer(input: {
   customerId: string;
   jobs: Array<{ customerId?: string | null }>;
   invoices: Array<{ customerId: string }>;
+  quotes: Array<{ customerId?: string | null }>;
+  assessments: Array<{ customerId?: string | null }>;
   customers: Customer[];
 }): boolean {
   if (input.jobs.some((job) => job.customerId === input.customerId)) return false;
   if (input.invoices.some((invoice) => invoice.customerId === input.customerId)) {
+    return false;
+  }
+  if (input.quotes.some((quote) => quote.customerId === input.customerId)) {
+    return false;
+  }
+  if (
+    input.assessments.some(
+      (assessment) => assessment.customerId === input.customerId,
+    )
+  ) {
     return false;
   }
   if (childCustomers(input.customers, input.customerId).length > 0) return false;
@@ -435,8 +447,7 @@ export function parentAccountLabel(
   if (!customer.parentCustomerId) return null;
   const parent = customers.find((item) => item.id === customer.parentCustomerId);
   if (!parent) return "Parent account";
-  const billed = customer.billToParent ? " · billed to parent" : "";
-  return `${displayName(parent)}${billed}`;
+  return displayName(parent);
 }
 
 export function invoiceBillToCustomer(

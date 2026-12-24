@@ -10,10 +10,7 @@ import {
   siteLabel,
   subscribeCustomers,
 } from "@/lib/customers";
-import {
-  customerInvoiceTerms,
-  invoiceBillToCustomer,
-} from "@/lib/customer-profile";
+import { customerInvoiceTerms } from "@/lib/customer-profile";
 import { PriceBookPicker } from "@/components/price-book/PriceBookPicker";
 import {
   createInvoiceRecord,
@@ -319,17 +316,6 @@ export function InvoiceForm({
                 </option>
               ))}
             </select>
-            {selectedCustomer?.billToParent && selectedCustomer.parentCustomerId ? (
-              <span className="field-hint">
-                Billed to{" "}
-                {displayName(
-                  invoiceBillToCustomer(
-                    selectedCustomer,
-                    customerState.customers,
-                  ),
-                )}
-              </span>
-            ) : null}
           </label>
 
           <label className="field">

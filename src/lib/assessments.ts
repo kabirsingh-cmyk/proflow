@@ -24,7 +24,9 @@ import {
   getWorkspaceState,
   subscribeWorkspace,
   workspaceDeleteAssessment,
+  workspaceDeleteRequest,
   workspaceUpsertAssessment,
+  workspaceUpsertRequest,
 } from "@/lib/workspace/store";
 import { createEntityId } from "@/lib/ids";
 
@@ -222,7 +224,25 @@ export function upsertAssessment(assessment: Assessment): AssessmentsState {
   return getAssessmentsSnapshot();
 }
 
+/** Requests created by linking this assessment start with that history line. */
+function requestCreatedForAssessment(history: Array<{ text: string }>): boolean {
+  return history[0]?.text === "Assessment";
+}
+
 export function deleteAssessment(id: string): AssessmentsState {
+  for (const request of getWorkspaceState().requests) {
+    if (request.assessmentId !== id) continue;
+    if (requestCreatedForAssessment(request.history)) {
+      workspaceDeleteRequest(request.id);
+      continue;
+    }
+    workspaceUpsertRequest({
+      ...request,
+      assessmentId: null,
+      kind: "service",
+      updatedAt: new Date().toISOString(),
+    });
+  }
   workspaceDeleteAssessment(id);
   return getAssessmentsSnapshot();
 }

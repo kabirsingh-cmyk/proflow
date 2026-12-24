@@ -665,7 +665,7 @@ export const DEFAULT_CUSTOMERS: Customer[] = [
       },
     ],
     parentCustomerId: "cus-chen",
-    billToParent: true,
+    billToParent: false,
     createdAt: "2026-11-28T21:00:00.000Z",
     updatedAt: seedNow,
   },

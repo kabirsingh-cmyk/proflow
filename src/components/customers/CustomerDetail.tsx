@@ -167,6 +167,8 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
       customerId: customer.id,
       jobs: schedule.jobs,
       invoices: invoicesState.invoices,
+      quotes: quotesState.quotes,
+      assessments: assessmentsState.assessments,
       customers: state.customers,
     });
   const editingSite =
@@ -333,6 +335,11 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
               type="button"
               className="btn btn-ghost"
               onClick={() => {
+                const name = displayName(customer);
+                const confirmed = window.confirm(
+                  `Delete ${name}? Their sites, notes, equipment, agreements and requests are deleted too. This can't be undone.`,
+                );
+                if (!confirmed) return;
                 workspaceDeleteCustomer(customer.id);
                 router.push("/customers");
               }}
@@ -569,7 +576,6 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
               <div key={child.id} className="stack-item">
                 <Link href={`/customers/${child.id}`} className="text-link">
                   {displayName(child)}
-                  {child.billToParent ? " · billed here" : ""}
                 </Link>
               </div>
             ))}

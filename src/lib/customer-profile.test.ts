@@ -149,6 +149,8 @@ describe("customer profile lists", () => {
         customerId: "cus-new",
         jobs: [],
         invoices: [],
+        quotes: [],
+        assessments: [],
         customers: [],
       }),
       true,
@@ -158,9 +160,47 @@ describe("customer profile lists", () => {
         customerId: "cus-chen",
         jobs: [{ customerId: "cus-chen" }],
         invoices: [],
+        quotes: [],
+        assessments: [],
         customers: DEFAULT_CUSTOMERS,
       }),
       false,
+    );
+  });
+
+  it("blocks delete when the customer has a quote or an assessment", () => {
+    assert.equal(
+      canDeleteCustomer({
+        customerId: "cus-new",
+        jobs: [],
+        invoices: [],
+        quotes: [{ customerId: "cus-new" }],
+        assessments: [],
+        customers: [],
+      }),
+      false,
+    );
+    assert.equal(
+      canDeleteCustomer({
+        customerId: "cus-new",
+        jobs: [],
+        invoices: [],
+        quotes: [],
+        assessments: [{ customerId: "cus-new" }],
+        customers: [],
+      }),
+      false,
+    );
+    assert.equal(
+      canDeleteCustomer({
+        customerId: "cus-new",
+        jobs: [],
+        invoices: [],
+        quotes: [{ customerId: "cus-other" }],
+        assessments: [{ customerId: "cus-other" }],
+        customers: [],
+      }),
+      true,
     );
   });
 

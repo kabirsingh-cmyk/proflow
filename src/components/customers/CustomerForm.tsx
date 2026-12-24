@@ -73,6 +73,12 @@ export function CustomerForm({
   const [laborRateText, setLaborRateText] = useState(
     initial?.laborRateCents != null ? String(initial.laborRateCents / 100) : "",
   );
+  const [extraPhonesText, setExtraPhonesText] = useState(
+    (initial?.extraPhones ?? []).join(", "),
+  );
+  const [extraEmailsText, setExtraEmailsText] = useState(
+    (initial?.extraEmails ?? []).join(", "),
+  );
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const [editorOpen, setEditorOpen] = useState(false);
@@ -203,10 +209,12 @@ export function CustomerForm({
         lastName: draft.lastName.trim(),
         phone: formatPhone(draft.phone),
         email: draft.email.trim(),
-        extraPhones: (draft.extraPhones ?? [])
-          .map((value) => formatPhone(value))
+        extraPhones: extraPhonesText
+          .split(",")
+          .map((value) => formatPhone(value.trim()))
           .filter(Boolean),
-        extraEmails: (draft.extraEmails ?? [])
+        extraEmails: extraEmailsText
+          .split(",")
           .map((value) => value.trim())
           .filter(Boolean),
         additionalContacts: (draft.additionalContacts ?? [])
@@ -222,7 +230,7 @@ export function CustomerForm({
               contact.name || contact.phone || contact.email || contact.role,
           ),
         parentCustomerId: draft.parentCustomerId || null,
-        billToParent: Boolean(draft.parentCustomerId && draft.billToParent),
+        billToParent: false,
         cardOnFile:
           draft.cardOnFile?.last4 && draft.cardOnFile.last4.replace(/\D/g, "").length === 4
             ? {
@@ -384,32 +392,18 @@ export function CustomerForm({
           <span className="field-label">More phones</span>
           <input
             className="field-control"
-            value={(draft.extraPhones ?? []).join(", ")}
+            value={extraPhonesText}
             placeholder="Separate extra numbers with commas"
-            onChange={(event) =>
-              setDraft((current) => ({
-                ...current,
-                extraPhones: event.target.value
-                  .split(",")
-                  .map((value) => value.trim()),
-              }))
-            }
+            onChange={(event) => setExtraPhonesText(event.target.value)}
           />
         </label>
         <label className="field">
           <span className="field-label">More emails</span>
           <input
             className="field-control"
-            value={(draft.extraEmails ?? []).join(", ")}
+            value={extraEmailsText}
             placeholder="Separate extra emails with commas"
-            onChange={(event) =>
-              setDraft((current) => ({
-                ...current,
-                extraEmails: event.target.value
-                  .split(",")
-                  .map((value) => value.trim()),
-              }))
-            }
+            onChange={(event) => setExtraEmailsText(event.target.value)}
           />
         </label>
         <div className="field">
@@ -553,9 +547,6 @@ export function CustomerForm({
                 setDraft((current) => ({
                   ...current,
                   parentCustomerId: event.target.value || null,
-                  billToParent: event.target.value
-                    ? current.billToParent
-                    : false,
                 }))
               }
             >
@@ -569,24 +560,6 @@ export function CustomerForm({
                 ))}
             </select>
           </label>
-          {draft.parentCustomerId ? (
-            <label className="field">
-              <span className="field-label">Bill the parent</span>
-              <select
-                className="field-control"
-                value={draft.billToParent ? "yes" : "no"}
-                onChange={(event) =>
-                  setDraft((current) => ({
-                    ...current,
-                    billToParent: event.target.value === "yes",
-                  }))
-                }
-              >
-                <option value="no">Bill this customer</option>
-                <option value="yes">Bill the parent</option>
-              </select>
-            </label>
-          ) : null}
         </div>
         <div className="field-grid-2">
           <label className="field">

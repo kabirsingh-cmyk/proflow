@@ -1026,15 +1026,25 @@ export async function createOrOpenInvoiceForJob(
       reason: LABOR_RATE_MISSING_REASON,
     };
   }
+  const customer = getCustomersSnapshot().customers.find(
+    (item) => item.id === job.customerId,
+  );
+  const settings = getSettingsSnapshot();
+  const terms = customer?.paymentTerms ?? settings.paymentTerms;
+  const customDueDays = customer?.customDueDays ?? settings.customDueDays;
+  const base = emptyInvoice({
+    customerId: job.customerId,
+    siteId: job.siteId,
+    jobId: job.id,
+    lineItems: buildInvoiceLinesFromJob(job, laborRateCents ?? 0),
+    notes: privateNotes,
+    memo: job.customerReportNotes || "",
+  });
   const draft = withPartLines(
-    emptyInvoice({
-      customerId: job.customerId,
-      siteId: job.siteId,
-      jobId: job.id,
-      lineItems: buildInvoiceLinesFromJob(job, laborRateCents ?? 0),
-      notes: privateNotes,
-      memo: job.customerReportNotes || "",
-    }),
+    {
+      ...base,
+      dueDate: dueDateFromTerms(base.issueDate, terms, customDueDays),
+    },
     partLines,
   );
   const result = await createInvoiceRecord(draft);
