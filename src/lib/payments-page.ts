@@ -54,6 +54,8 @@ export type PaymentListFilters = {
   customStart: string;
   customEnd: string;
   query: string;
+  customerId: string;
+  customerIds: string[];
   sortKey: PaymentSortKey;
   sortDir: "asc" | "desc";
 };
@@ -227,6 +229,13 @@ export function filterPaymentRows(
   const next = rows.filter((row) => {
     if (filters.status !== "all" && row.status !== filters.status) return false;
     if (filters.method !== "all" && row.method !== filters.method) return false;
+    if (filters.customerIds.length > 0) {
+      if (!row.customerId || !filters.customerIds.includes(row.customerId)) {
+        return false;
+      }
+    } else if (filters.customerId && row.customerId !== filters.customerId) {
+      return false;
+    }
     if (!paymentInDateRange(row.receivedOn, filters, today)) return false;
     if (!query) return true;
     const hay = [
@@ -358,6 +367,8 @@ export function defaultPaymentListFilters(
     customStart: `${today.slice(0, 8)}01`,
     customEnd: today,
     query: "",
+    customerId: "",
+    customerIds: [],
     sortKey: "receivedOn",
     sortDir: "desc",
   };

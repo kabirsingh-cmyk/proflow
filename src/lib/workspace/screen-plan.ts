@@ -340,10 +340,16 @@ export function screenLoadPlan(
 
   const customerDetail = pathname.match(/^\/customers\/([^/]+)(?:\/edit)?$/);
   if (customerDetail) {
+    const scope = detailCustomer(decodeURIComponent(customerDetail[1]));
+    scope.customers = { kind: "all" };
+    scope.requests = { kind: "all" };
+    scope.assessments = { kind: "all" };
+    scope.invoices = { kind: "all" };
+    scope.payments = true;
     return {
       key,
-      scope: detailCustomer(decodeURIComponent(customerDetail[1])),
-      replace: {},
+      scope,
+      replace: { customers: true, requests: true },
       invoicesComplete: false,
     };
   }
@@ -384,23 +390,14 @@ export function screenLoadPlan(
   }
 
   if (pathname === "/sales" || pathname === "/quotes" || pathname === "/assessments") {
-    const type = params.get("type");
     const scope = withCustomers(emptyDomainScope());
-    if (type === "assessments") {
-      scope.assessments = { kind: "all" };
-    } else if (type === "quotes") {
-      scope.quotes = { kind: "all" };
-    } else {
-      scope.quotes = { kind: "all" };
-      scope.assessments = { kind: "all" };
-    }
+    scope.quotes = { kind: "all" };
     return {
       key,
       scope,
       replace: {
         customers: true,
-        quotes: scope.quotes.kind === "all",
-        assessments: scope.assessments.kind === "all",
+        quotes: true,
       },
       invoicesComplete: false,
     };
@@ -445,6 +442,7 @@ export function screenLoadPlan(
       scope: {
         ...withCustomers(emptyDomainScope()),
         assessments: { kind: "id", id: decodeURIComponent(assessmentDetail[1]) },
+        requests: { kind: "all" },
       },
       replace: {},
       invoicesComplete: false,

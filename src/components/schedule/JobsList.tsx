@@ -110,6 +110,8 @@ export function JobsList() {
   const [crewId, setCrewId] = useState(searchParams.get("crew") ?? "");
   const [dateFrom, setDateFrom] = useState(searchParams.get("from") ?? "");
   const [dateTo, setDateTo] = useState(searchParams.get("to") ?? "");
+  const customerFilter = searchParams.get("customer") ?? "";
+  const siteFilter = searchParams.get("site") ?? "";
   const [showGhosts, setShowGhosts] = useState(false);
 
   const customerById = useMemo(
@@ -128,10 +130,14 @@ export function JobsList() {
       crewId: crewId || null,
       customers: customers.customers,
       showCancelledRescheduled: showGhosts,
-    }).filter((job) => job.kind !== "stop");
+    }).filter((job) => job.kind !== "stop" && job.kind !== "assessment");
 
     if (dateFrom) list = list.filter((job) => job.date >= dateFrom);
     if (dateTo) list = list.filter((job) => job.date <= dateTo);
+    if (customerFilter) {
+      list = list.filter((job) => job.customerId === customerFilter);
+    }
+    if (siteFilter) list = list.filter((job) => job.siteId === siteFilter);
 
     return list.sort((a, b) => {
       if (a.date !== b.date) return a.date.localeCompare(b.date);
@@ -146,6 +152,8 @@ export function JobsList() {
     showGhosts,
     dateFrom,
     dateTo,
+    customerFilter,
+    siteFilter,
   ]);
 
   const summary = useMemo(() => {
@@ -169,7 +177,9 @@ export function JobsList() {
     Boolean(searchParams.get("to")) ||
     Boolean(searchParams.get("status")) ||
     searchParams.get("unassigned") === "1" ||
-    Boolean(searchParams.get("crew"));
+    Boolean(searchParams.get("crew")) ||
+    Boolean(searchParams.get("customer")) ||
+    Boolean(searchParams.get("site"));
 
   const insightsFilterSummary = [
     dateFrom || dateTo
@@ -187,6 +197,14 @@ export function JobsList() {
     crewId
       ? `crew ${team.crews.find((crew) => crew.id === crewId)?.name ?? crewId}`
       : null,
+    customerFilter
+      ? `customer ${
+          customerById.get(customerFilter)
+            ? displayName(customerById.get(customerFilter)!)
+            : customerFilter
+        }`
+      : null,
+    siteFilter ? `site ${siteFilter}` : null,
   ]
     .filter(Boolean)
     .join(" · ");

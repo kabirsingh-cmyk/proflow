@@ -965,6 +965,20 @@ async function withJustUsedParts(
 
 export { liveInvoiceForJob } from "@/lib/invoice-job-reuse";
 
+/** Due date from the customer's own payment terms, else the shop's. */
+export function customerDueDate(customerId: string, issueDate: string): string {
+  const customer = getCustomersSnapshot().customers.find(
+    (item) => item.id === customerId,
+  );
+  const settings = getSettingsSnapshot();
+  const terms = customer?.paymentTerms ?? settings.paymentTerms;
+  const customDueDays =
+    customer?.paymentTerms === "custom"
+      ? (customer.customDueDays ?? settings.customDueDays)
+      : settings.customDueDays;
+  return dueDateFromTerms(issueDate, terms, customDueDays);
+}
+
 /**
  * After visit Complete (or reopen): find the linked invoice or draft one from
  * job billing mode (flat book/fixed vs T&M labor) + visit charges, linked to
@@ -1069,15 +1083,19 @@ export async function createOrOpenInvoiceForJob(
         "Couldn't load the parts used on this job, so no invoice was created. Try again.",
     };
   }
+  const base = emptyInvoice({
+    customerId: job.customerId,
+    siteId: job.siteId,
+    jobId: job.id,
+    lineItems: jobLines,
+    notes: privateNotes,
+    memo: job.customerReportNotes || "",
+  });
   const draft = withPartLines(
-    emptyInvoice({
-      customerId: job.customerId,
-      siteId: job.siteId,
-      jobId: job.id,
-      lineItems: jobLines,
-      notes: privateNotes,
-      memo: job.customerReportNotes || "",
-    }),
+    {
+      ...base,
+      dueDate: customerDueDate(job.customerId, base.issueDate),
+    },
     partLines,
   );
   const result = await createInvoiceRecord(draft);

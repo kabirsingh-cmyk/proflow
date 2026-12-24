@@ -3478,6 +3478,25 @@ export async function workspaceWritesSettled(): Promise<void> {
   await Promise.all([...invoiceSaveChains.values(), ...pendingSideWrites]);
 }
 
+export function workspaceDeleteCustomer(customerId: string) {
+  setState(
+    {
+      customers: state.customers.filter((customer) => customer.id !== customerId),
+    },
+    "customers",
+  );
+  if (!state.orgId) return;
+  const orgId = state.orgId;
+  queue(async () => {
+    const { error } = await client()
+      .from("customers")
+      .delete()
+      .eq("id", customerId)
+      .eq("organization_id", orgId);
+    if (error) throw error;
+  }, [{ collection: "customers", id: customerId }]);
+}
+
 export function workspaceUpsertCustomer(customer: Customer) {
   const previous = state.customers.find((item) => item.id === customer.id);
   const customers = [...state.customers];
@@ -4502,6 +4521,25 @@ export function workspaceUpsertRequest(request: ServiceRequest) {
       .upsert(requestToRow(request, orgId), { onConflict: "id" });
     if (error) throw error;
   }, [{ collection: "requests", id: request.id }]);
+}
+
+export function workspaceDeleteRequest(requestId: string) {
+  setState(
+    {
+      requests: state.requests.filter((request) => request.id !== requestId),
+    },
+    "requests",
+  );
+  if (!state.orgId) return;
+  const orgId = state.orgId;
+  queue(async () => {
+    const { error } = await client()
+      .from("requests")
+      .delete()
+      .eq("id", requestId)
+      .eq("organization_id", orgId);
+    if (error) throw error;
+  }, [{ collection: "requests", id: requestId }]);
 }
 
 export function workspaceDeleteAssessment(assessmentId: string) {

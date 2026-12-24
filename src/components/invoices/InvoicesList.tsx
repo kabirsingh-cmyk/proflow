@@ -18,6 +18,7 @@ import {
   siteLabel,
   subscribeCustomers,
 } from "@/lib/customers";
+import { invoiceMatchesCustomerFilter } from "@/lib/customer-profile";
 import {
   arAgingSummary,
   arSummary,
@@ -102,6 +103,7 @@ export function InvoicesList() {
   const issueFrom = searchParams.get("from") ?? "";
   const issueTo = searchParams.get("to") ?? "";
   const customerFilter = searchParams.get("customer") ?? "";
+  const siteFilter = searchParams.get("site") ?? "";
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<InvoiceSortKey>("newest");
   const [filters, setFilters] = useState<InvoiceStatusFilter[]>(() =>
@@ -146,7 +148,16 @@ export function InvoicesList() {
       list = list.filter((invoice) => invoice.issueDate <= issueTo);
     }
     if (customerFilter) {
-      list = list.filter((invoice) => invoice.customerId === customerFilter);
+      list = list.filter((invoice) =>
+        invoiceMatchesCustomerFilter(
+          invoice.customerId,
+          customerFilter,
+          customerState.customers,
+        ),
+      );
+    }
+    if (siteFilter) {
+      list = list.filter((invoice) => invoice.siteId === siteFilter);
     }
     return list;
   }, [
@@ -158,6 +169,7 @@ export function InvoicesList() {
     issueFrom,
     issueTo,
     customerFilter,
+    siteFilter,
   ]);
 
   const customerById = useMemo(
@@ -281,6 +293,7 @@ export function InvoicesList() {
     Boolean(issueFrom) ||
     Boolean(issueTo) ||
     Boolean(customerFilter) ||
+    Boolean(siteFilter) ||
     Boolean(searchParams.get("status"));
 
   const customerFilterName = customerFilter

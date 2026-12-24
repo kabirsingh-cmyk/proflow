@@ -400,7 +400,7 @@ describe("one item, one price", () => {
 
 describe("one item, one price migration", () => {
   const sql = readFileSync(
-    new URL("../../supabase/migrations/20270123010000_one_item_one_price.sql", import.meta.url),
+    new URL("../../supabase/migrations/20270123020000_one_item_one_price.sql", import.meta.url),
     "utf8",
   );
   it("is safe to run twice and gives each part one row", () => {

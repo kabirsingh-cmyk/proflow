@@ -121,6 +121,16 @@ describe("payments list", () => {
       [shopInvoice],
       [ortiz],
     );
+    const byCustomer = filterPaymentRows(rows, {
+      ...defaultPaymentListFilters("2026-12-23"),
+      customerId: "cus-ortiz",
+    });
+    assert.equal(byCustomer.length, 2);
+    const byOtherCustomer = filterPaymentRows(rows, {
+      ...defaultPaymentListFilters("2026-12-23"),
+      customerId: "cus-chen",
+    });
+    assert.equal(byOtherCustomer.length, 0);
     const byMethod = filterPaymentRows(rows, {
       ...defaultPaymentListFilters("2026-12-23"),
       method: "card",

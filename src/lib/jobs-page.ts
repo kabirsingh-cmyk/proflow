@@ -10,7 +10,15 @@ const JOBS_VIEWS: JobsView[] = ["list", "day", "week", "month", "dispatch"];
 /** Calendar tabs stay on Schedule. List is its own nav item. Dispatch stays hidden. */
 export const SCHEDULE_VIEW_TABS: readonly JobsView[] = ["day", "week", "month"];
 export const HIDDEN_JOBS_VIEW_TABS: readonly JobsView[] = ["list", "dispatch"];
-const LIST_FILTER_KEYS = ["from", "to", "status", "unassigned", "crew"] as const;
+const LIST_FILTER_KEYS = [
+  "from",
+  "to",
+  "status",
+  "unassigned",
+  "crew",
+  "customer",
+  "site",
+] as const;
 
 function appendSearch(params: URLSearchParams, search: SearchInput) {
   const source =

@@ -7,9 +7,13 @@ import { TagsEditor } from "@/components/customers/TagsEditor";
 import { AddressAutocomplete } from "@/components/places/AddressAutocomplete";
 import type { ResolvedAddress } from "@/lib/google/places";
 import {
+  createId,
+  displayName,
   emptyCustomer,
   emptySite,
   formatPhone,
+  getCustomersSnapshot,
+  getServerCustomersSnapshot,
   mergeSuggestedTags,
   normalizeSiteRoles,
   reorderSites,
@@ -19,8 +23,10 @@ import {
   siteAddress,
   siteKindLabel,
   siteTitle,
+  subscribeCustomers,
   suggestedTagsFor,
   upsertCustomer,
+  type AdditionalContact,
   type ContactPreference,
   type Customer,
   type CustomerType,
@@ -31,6 +37,7 @@ import {
   getServerSettingsSnapshot,
   getSettingsSnapshot,
   subscribeSettings,
+  type PaymentTerms,
 } from "@/lib/settings";
 
 export function CustomerForm({
@@ -46,6 +53,11 @@ export function CustomerForm({
     getSettingsSnapshot,
     getServerSettingsSnapshot,
   );
+  const customersState = useSyncExternalStore(
+    subscribeCustomers,
+    getCustomersSnapshot,
+    getServerCustomersSnapshot,
+  );
   const industries = settings.industries;
   const shopLaborRateCents = settings.laborRateCents;
 
@@ -60,6 +72,12 @@ export function CustomerForm({
   /** Labor rate override as typed, in dollars ("" = use the shop rate). */
   const [laborRateText, setLaborRateText] = useState(
     initial?.laborRateCents != null ? String(initial.laborRateCents / 100) : "",
+  );
+  const [extraPhonesText, setExtraPhonesText] = useState(
+    (initial?.extraPhones ?? []).join(", "),
+  );
+  const [extraEmailsText, setExtraEmailsText] = useState(
+    (initial?.extraEmails ?? []).join(", "),
   );
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -191,6 +209,37 @@ export function CustomerForm({
         lastName: draft.lastName.trim(),
         phone: formatPhone(draft.phone),
         email: draft.email.trim(),
+        extraPhones: extraPhonesText
+          .split(",")
+          .map((value) => formatPhone(value.trim()))
+          .filter(Boolean),
+        extraEmails: extraEmailsText
+          .split(",")
+          .map((value) => value.trim())
+          .filter(Boolean),
+        additionalContacts: (draft.additionalContacts ?? [])
+          .map((contact) => ({
+            ...contact,
+            name: contact.name.trim(),
+            role: contact.role.trim(),
+            phone: formatPhone(contact.phone),
+            email: contact.email.trim(),
+          }))
+          .filter(
+            (contact) =>
+              contact.name || contact.phone || contact.email || contact.role,
+          ),
+        parentCustomerId: draft.parentCustomerId || null,
+        billToParent: false,
+        cardOnFile:
+          draft.cardOnFile?.last4 && draft.cardOnFile.last4.replace(/\D/g, "").length === 4
+            ? {
+                brand: draft.cardOnFile.brand.trim() || "Card",
+                last4: draft.cardOnFile.last4.replace(/\D/g, "").slice(-4),
+                expMonth: draft.cardOnFile.expMonth,
+                expYear: draft.cardOnFile.expYear,
+              }
+            : null,
         tags: draft.tags,
         laborRateCents,
         updatedAt: now,
@@ -334,6 +383,220 @@ export function CustomerForm({
                 setDraft((current) => ({
                   ...current,
                   email: event.target.value,
+                }))
+              }
+            />
+          </label>
+        </div>
+        <label className="field">
+          <span className="field-label">More phones</span>
+          <input
+            className="field-control"
+            value={extraPhonesText}
+            placeholder="Separate extra numbers with commas"
+            onChange={(event) => setExtraPhonesText(event.target.value)}
+          />
+        </label>
+        <label className="field">
+          <span className="field-label">More emails</span>
+          <input
+            className="field-control"
+            value={extraEmailsText}
+            placeholder="Separate extra emails with commas"
+            onChange={(event) => setExtraEmailsText(event.target.value)}
+          />
+        </label>
+        <div className="field">
+          <span className="field-label">Additional contacts</span>
+          {(draft.additionalContacts ?? []).map((contact, index) => (
+            <div key={contact.id} className="field-grid-2">
+              <input
+                className="field-control"
+                placeholder="Name"
+                value={contact.name}
+                onChange={(event) =>
+                  setDraft((current) => ({
+                    ...current,
+                    additionalContacts: (current.additionalContacts ?? []).map(
+                      (item, itemIndex) =>
+                        itemIndex === index
+                          ? { ...item, name: event.target.value }
+                          : item,
+                    ),
+                  }))
+                }
+              />
+              <input
+                className="field-control"
+                placeholder="Role"
+                value={contact.role}
+                onChange={(event) =>
+                  setDraft((current) => ({
+                    ...current,
+                    additionalContacts: (current.additionalContacts ?? []).map(
+                      (item, itemIndex) =>
+                        itemIndex === index
+                          ? { ...item, role: event.target.value }
+                          : item,
+                    ),
+                  }))
+                }
+              />
+              <input
+                className="field-control"
+                placeholder="Phone"
+                value={contact.phone}
+                onChange={(event) =>
+                  setDraft((current) => ({
+                    ...current,
+                    additionalContacts: (current.additionalContacts ?? []).map(
+                      (item, itemIndex) =>
+                        itemIndex === index
+                          ? { ...item, phone: event.target.value }
+                          : item,
+                    ),
+                  }))
+                }
+              />
+              <input
+                className="field-control"
+                placeholder="Email"
+                value={contact.email}
+                onChange={(event) =>
+                  setDraft((current) => ({
+                    ...current,
+                    additionalContacts: (current.additionalContacts ?? []).map(
+                      (item, itemIndex) =>
+                        itemIndex === index
+                          ? { ...item, email: event.target.value }
+                          : item,
+                    ),
+                  }))
+                }
+              />
+            </div>
+          ))}
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() =>
+              setDraft((current) => ({
+                ...current,
+                additionalContacts: [
+                  ...(current.additionalContacts ?? []),
+                  {
+                    id: createId("ctc"),
+                    name: "",
+                    role: "",
+                    phone: "",
+                    email: "",
+                  } satisfies AdditionalContact,
+                ],
+              }))
+            }
+          >
+            Add contact
+          </button>
+        </div>
+        <div className="field-grid-2">
+          <label className="field">
+            <span className="field-label">Payment terms</span>
+            <select
+              className="field-control"
+              value={draft.paymentTerms ?? ""}
+              onChange={(event) =>
+                setDraft((current) => ({
+                  ...current,
+                  paymentTerms: (event.target.value || null) as PaymentTerms | null,
+                }))
+              }
+            >
+              <option value="">Same as shop</option>
+              <option value="upon_receipt">Upon receipt</option>
+              <option value="net_7">Net 7</option>
+              <option value="net_15">Net 15</option>
+              <option value="net_30">Net 30</option>
+              <option value="custom">Custom</option>
+            </select>
+          </label>
+          {draft.paymentTerms === "custom" ? (
+            <label className="field">
+              <span className="field-label">Custom due days</span>
+              <input
+                className="field-control"
+                type="number"
+                min="0"
+                value={draft.customDueDays ?? ""}
+                onChange={(event) =>
+                  setDraft((current) => ({
+                    ...current,
+                    customDueDays: event.target.value
+                      ? Number(event.target.value)
+                      : null,
+                  }))
+                }
+              />
+            </label>
+          ) : null}
+          <label className="field">
+            <span className="field-label">Parent account</span>
+            <select
+              className="field-control"
+              value={draft.parentCustomerId ?? ""}
+              onChange={(event) =>
+                setDraft((current) => ({
+                  ...current,
+                  parentCustomerId: event.target.value || null,
+                }))
+              }
+            >
+              <option value="">None</option>
+              {customersState.customers
+                .filter((customer) => customer.id !== draft.id && !customer.archived)
+                .map((customer) => (
+                  <option key={customer.id} value={customer.id}>
+                    {displayName(customer)}
+                  </option>
+                ))}
+            </select>
+          </label>
+        </div>
+        <div className="field-grid-2">
+          <label className="field">
+            <span className="field-label">Card on file</span>
+            <input
+              className="field-control"
+              placeholder="Brand"
+              value={draft.cardOnFile?.brand ?? ""}
+              onChange={(event) =>
+                setDraft((current) => ({
+                  ...current,
+                  cardOnFile: {
+                    brand: event.target.value,
+                    last4: current.cardOnFile?.last4 ?? "",
+                    expMonth: current.cardOnFile?.expMonth ?? 0,
+                    expYear: current.cardOnFile?.expYear ?? 0,
+                  },
+                }))
+              }
+            />
+          </label>
+          <label className="field">
+            <span className="field-label">Last 4</span>
+            <input
+              className="field-control"
+              inputMode="numeric"
+              maxLength={4}
+              value={draft.cardOnFile?.last4 ?? ""}
+              onChange={(event) =>
+                setDraft((current) => ({
+                  ...current,
+                  cardOnFile: {
+                    brand: current.cardOnFile?.brand ?? "",
+                    last4: event.target.value,
+                    expMonth: current.cardOnFile?.expMonth ?? 0,
+                    expYear: current.cardOnFile?.expYear ?? 0,
+                  },
                 }))
               }
             />

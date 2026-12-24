@@ -6,6 +6,7 @@ import { partsInvoiceIdPrefix } from "@/lib/invoice-job-reuse";
 import {
   createInvoiceRecord,
   createLineId,
+  customerDueDate,
   emptyInvoice,
   formatInvoiceNumber,
   type CreateOrOpenInvoiceResult,
@@ -103,14 +104,16 @@ export async function createPartsInvoice(
   } catch {
     return stop("Couldn't load the parts. Try again.");
   }
-  return createInvoiceRecord(
-    emptyInvoice({
-      id,
-      customerId: source.customerId,
-      siteId: source.siteId,
-      taxRateBps: source.taxRateBps,
-      lineItems: lines,
-      memo: `Parts used on the job billed on invoice ${formatInvoiceNumber(source.number)}`,
-    }),
-  );
+  const draft = emptyInvoice({
+    id,
+    customerId: source.customerId,
+    siteId: source.siteId,
+    taxRateBps: source.taxRateBps,
+    lineItems: lines,
+    memo: `Parts used on the job billed on invoice ${formatInvoiceNumber(source.number)}`,
+  });
+  return createInvoiceRecord({
+    ...draft,
+    dueDate: customerDueDate(source.customerId, draft.issueDate),
+  });
 }
