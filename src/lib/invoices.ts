@@ -17,10 +17,7 @@ import {
 
 import { balanceAfterCredits } from "@/lib/credit-memo-math";
 import { customerInvoiceTerms } from "@/lib/customer-profile";
-import {
-  invoiceRevenueCents as revenueCentsFromLines,
-  isSystemRetentionLine,
-} from "@/lib/retention";
+import { invoiceRevenueCents as revenueCentsFromLines } from "@/lib/retention";
 import { liveInvoiceForJob } from "@/lib/invoice-job-reuse";
 import { loadUnbilledPartLines, missingPartsReason } from "@/lib/job-parts-billing";
 import {
@@ -261,10 +258,6 @@ export function invoiceTotalCents(
  */
 export function invoiceRevenueCents(invoice: Pick<Invoice, "lineItems">): number {
   return revenueCentsFromLines(invoice);
-}
-
-export function invoiceWorkLines(invoice: Pick<Invoice, "lineItems">): InvoiceLineItem[] {
-  return invoice.lineItems.filter((line) => !isSystemRetentionLine(line));
 }
 
 /** Payments recorded against the invoice so far (cents). */

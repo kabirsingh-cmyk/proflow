@@ -3379,49 +3379,6 @@ export function filterJobs(
   return result.sort(compareJobs);
 }
 
-export function jobsByCrew(
-  jobs: Job[],
-  crews: Crew[],
-): { crew: Crew | null; jobs: Job[] }[] {
-  const byCrew = new Map<string | null, Job[]>();
-  for (const job of jobs) {
-    const key = job.crewId;
-    const list = byCrew.get(key) || [];
-    list.push(job);
-    byCrew.set(key, list);
-  }
-  const columns: { crew: Crew | null; jobs: Job[] }[] = crews.map((crew) => ({
-    crew,
-    jobs: (byCrew.get(crew.id) || []).sort(compareJobs),
-  }));
-  const unassigned = (byCrew.get(null) || []).sort(compareJobs);
-  if (unassigned.length) {
-    columns.push({ crew: null, jobs: unassigned });
-  }
-  // Include orphan crew ids as unnamed columns
-  for (const [crewId, list] of byCrew) {
-    if (crewId && !crews.some((c) => c.id === crewId)) {
-      columns.push({
-        crew: {
-          id: crewId,
-          name: "Unknown crew",
-          color: "#94a3b8",
-          startLocation: "",
-          endLocation: "",
-          workStart: "08:00",
-          workEnd: "17:00",
-          workDays: [1, 2, 3, 4, 5],
-          memberIds: [],
-          createdAt: seedAt,
-          updatedAt: seedAt,
-        },
-        jobs: list.sort(compareJobs),
-      });
-    }
-  }
-  return columns;
-}
-
 export function nextSortOrderForDate(date: string, jobs?: Job[]): number {
   const list = (jobs || readStorage().jobs).filter((job) => job.date === date);
   if (!list.length) return 10;

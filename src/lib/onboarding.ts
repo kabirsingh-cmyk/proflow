@@ -12,7 +12,6 @@ import {
   type Job,
 } from "@/lib/schedule";
 import {
-  blankWorkspaceSettings,
   getSettingsSnapshot,
   saveSettings,
   type WorkspaceSettings,
@@ -187,19 +186,6 @@ export function createFirstCustomerAndJob(input: {
 export function dayBoardPath(): string {
   const tz = getSettingsSnapshot().timezone;
   return `/jobs?view=day&date=${todayIsoDate(tz)}`;
-}
-
-export function initialBlankSettingsForOrg(input: {
-  businessName: string;
-  ownerName?: string;
-  ownerEmail?: string;
-}): WorkspaceSettings {
-  return blankWorkspaceSettings({
-    businessName: input.businessName.trim() || "Jobsflow workspace",
-    ownerName: input.ownerName?.trim() || "",
-    ownerEmail: input.ownerEmail?.trim() || "",
-    onboardingComplete: false,
-  });
 }
 
 /** True when this session should land in the wizard after auth. */

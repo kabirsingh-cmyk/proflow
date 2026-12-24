@@ -992,8 +992,7 @@ select {
   gap: 1rem;
 }
 
-.settings-tabs,
-.schedule-view-toggle {
+.settings-tabs {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 0;
@@ -1508,16 +1507,6 @@ select {
 .status-archived {
   background: var(--neutral-bg);
   color: var(--neutral-ink);
-}
-
-.status-import {
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-  color: var(--ink-soft);
-}
-
-.status-sites {
-  background: color-mix(in srgb, var(--ink) 10%, transparent);
-  color: var(--ink);
 }
 
 .status-commercial {
@@ -2625,12 +2614,6 @@ textarea.field-control {
   margin-bottom: 1rem;
 }
 
-.schedule-view-toggle {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 0;
-}
-
 .schedule-date-nav {
   display: flex;
   flex-wrap: wrap;
@@ -2988,12 +2971,6 @@ textarea.field-control {
 
 .form-actions {
   margin-top: 0.35rem;
-}
-
-.status-actions {
-  margin-top: 1.1rem;
-  padding-top: 0.85rem;
-  border-top: 1px solid var(--line);
 }
 
 .empty-column {
@@ -4805,10 +4782,6 @@ textarea.field-control {
   padding: 0.5rem 0 0.25rem;
 }
 
-.empty-copy {
-  margin: 0 0 0.35rem;
-}
-
 .mono-link {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: var(--fs-sm);
@@ -5635,18 +5608,6 @@ textarea.field-control {
   }
 }
 
-@keyframes onsite-pulse {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 0.85;
-  }
-  50% {
-    transform: scale(1.12);
-    opacity: 1;
-  }
-}
-
 .visit-cta-main {
   flex: 1;
   min-width: 12rem;
@@ -6163,18 +6124,6 @@ textarea.field-control {
 .home-meter-label {
   font-size: var(--fs-xs);
   color: color-mix(in srgb, var(--on-dark-ink) 68%, transparent);
-}
-
-@keyframes home-glow {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 0.75;
-  }
-  50% {
-    transform: scale(1.08);
-    opacity: 1;
-  }
 }
 
 @media (max-width: 960px) {
@@ -9734,15 +9683,6 @@ a.auth-link-btn {
   background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
 
-@keyframes job-cost-glow {
-  from {
-    box-shadow: 0 0 0 color-mix(in srgb, var(--primary-ink) 0%, transparent);
-  }
-  to {
-    box-shadow: 0 8px 24px color-mix(in srgb, var(--link) 12%, transparent);
-  }
-}
-
 .job-cost-margin-label {
   margin: 0;
   font-size: var(--fs-sm);
@@ -13232,15 +13172,6 @@ summary:focus-visible,
   white-space: normal;
 }
 
-.schedule-page-header .schedule-view-toggle {
-  flex: 0 0 auto;
-}
-
-.schedule-page-header .settings-tab {
-  padding: 0 10px;
-  font-size: var(--fs-base);
-}
-
 .schedule-page .schedule-day-pulse {
   margin-bottom: 0.75rem;
   padding: 0.85rem 1rem;
@@ -13259,11 +13190,6 @@ summary:focus-visible,
 
   .schedule-page .hero-band.schedule-page-header > .schedule-page-heading {
     width: 100%;
-  }
-
-  .schedule-page .schedule-page-header .schedule-view-toggle {
-    width: 100%;
-    justify-content: flex-start;
   }
 
   .schedule-page .schedule-page-header .hero-actions {

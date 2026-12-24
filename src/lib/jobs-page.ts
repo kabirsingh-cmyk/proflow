@@ -121,10 +121,6 @@ export function jobHref(jobId: string): string {
   return `/jobs/${encodeURIComponent(jobId)}`;
 }
 
-export function jobEditHref(jobId: string): string {
-  return `${jobHref(jobId)}/edit`;
-}
-
 export function scheduleHrefForRole(
   role: MembershipRole | null | undefined,
   view: string | null | undefined = "day",

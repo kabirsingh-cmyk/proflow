@@ -176,7 +176,3 @@ export function minutesFromHhmm(hhmm: string): number {
 export function snapQuarterHour(totalMinutes: number): number {
   return Math.round(totalMinutes / 15) * 15;
 }
-
-export function clampDuration(minutes: number): number {
-  return Math.max(15, Math.round(minutes));
-}

@@ -7,7 +7,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCan } from "@/components/auth/RoleGate";
 import {
   isMessagingNotApproved,
@@ -131,7 +131,6 @@ const FILTER_OPTIONS: { value: ScheduleFilter; label: string }[] = [
 export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
   const router = useRouter();
   const canCompleteInvoice = useCan("action.completeVisitInvoice");
-  const pathname = usePathname();
   const searchParams = useSearchParams();
   const boardPath = "/jobs";
   const schedule = useSyncExternalStore(
@@ -499,26 +498,6 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
           <h1 className="page-title">Schedule</h1>
           <p className="page-summary">{headline}</p>
         </div>
-        {pathname === "/jobs" ? null : (
-        <div className="schedule-view-toggle" role="tablist" aria-label="View">
-          {(["month", "week", "day", "dispatch"] as ScheduleView[]).map((id) => (
-            <button
-              key={id}
-              type="button"
-              className={`settings-tab${view === id ? " is-active" : ""}`}
-              onClick={() => setView(id)}
-            >
-              {id === "month"
-                ? "Month"
-                : id === "week"
-                  ? "Week"
-                  : id === "day"
-                    ? "Day"
-                    : "Dispatch board"}
-            </button>
-          ))}
-        </div>
-        )}
         <div className="hero-actions">
           {canCreateJobs ? (
             <button

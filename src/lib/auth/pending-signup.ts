@@ -23,25 +23,6 @@ export function parseJoinMembershipRole(
   return raw === "office" ? "office" : "tech";
 }
 
-export function stashJoinSlug(slug: string | null) {
-  if (typeof window === "undefined") return;
-  const trimmed = slug?.trim().toLowerCase() || "";
-  if (trimmed) {
-    window.localStorage.setItem(JOIN_SLUG_KEY, trimmed);
-  } else {
-    window.localStorage.removeItem(JOIN_SLUG_KEY);
-  }
-}
-
-export function stashJoinRole(role: JoinMembershipRole | null) {
-  if (typeof window === "undefined") return;
-  if (role === "office" || role === "tech") {
-    window.localStorage.setItem(JOIN_ROLE_KEY, role);
-  } else {
-    window.localStorage.removeItem(JOIN_ROLE_KEY);
-  }
-}
-
 export function readJoinRole(): JoinMembershipRole {
   if (typeof window === "undefined") return "tech";
   return parseJoinMembershipRole(window.localStorage.getItem(JOIN_ROLE_KEY));

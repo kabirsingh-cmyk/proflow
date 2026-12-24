@@ -253,7 +253,6 @@ let state: WorkspaceState = { ...EMPTY };
 let bootPromise: Promise<void> | null = null;
 let realtimeChannel: RealtimeChannel | null = null;
 let supabaseRef: SupabaseClient | null = null;
-let invoicesComplete = false;
 let screenLoadKey: string | null = null;
 let screenLoadStatus: "idle" | "loading" | "ready" | "error" = "idle";
 let screenLoadError: string | null = null;
@@ -531,10 +530,6 @@ export function workspaceClient(): SupabaseClient {
 /** Test hook: drive workspace reads through a fake Supabase client. */
 export function setWorkspaceClientForTests(next: SupabaseClient | null) {
   supabaseRef = next;
-}
-
-export function workspaceInvoicesComplete(): boolean {
-  return invoicesComplete || !state.orgId;
 }
 
 export function getScreenLoadState(): {
@@ -2032,7 +2027,6 @@ export async function ensureWorkspace(
             requests: [],
         settings: domain.settings,
       });
-      invoicesComplete = false;
       attachRealtime(organizationIdPortal);
           emitWorkspaceReady();
           return;
@@ -2153,7 +2147,6 @@ export async function ensureWorkspace(
         requests: [],
         settings: domain.settings,
       });
-      invoicesComplete = false;
       attachRealtime(organizationId);
       cacheTechVisitJobs(state.jobs);
       rememberTechWorkspace();
@@ -2566,7 +2559,6 @@ function applyLoadedDomain(
   } finally {
     applyingLoadedRows = false;
   }
-  if (plan.invoicesComplete) invoicesComplete = true;
 }
 
 /**
@@ -3302,7 +3294,6 @@ function resetWorkspaceMemory() {
   visitOfflineBootedFromCache = false;
   visitOfflineNeedsReload = false;
   visitOfflineSyncStarted = false;
-  invoicesComplete = false;
   paneAvailabilityToken += 1;
   paneAvailabilitySnapshot = { key: null, status: "idle", error: null };
   officeAgreementRowsOrg = null;

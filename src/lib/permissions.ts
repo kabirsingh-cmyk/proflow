@@ -160,10 +160,6 @@ export function isOfficeOrAbove(role: MembershipRole | null | undefined): boolea
   return role === "owner" || role === "admin" || role === "office" || !role;
 }
 
-export function isAdminOrOwner(role: MembershipRole | null | undefined): boolean {
-  return role === "owner" || role === "admin" || !role;
-}
-
 export function isFieldTech(role: MembershipRole | null | undefined): boolean {
   return role === "tech";
 }

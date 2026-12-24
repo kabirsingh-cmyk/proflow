@@ -627,68 +627,6 @@ export function requiredChecklistBlockers(
   return blockers;
 }
 
-export function migrateAttachedChecklists(raw: unknown): JobChecklistAttachment[] {
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .map((entry) => {
-      if (!entry || typeof entry !== "object") return null;
-      const row = entry as Record<string, unknown>;
-      const items = Array.isArray(row.items)
-        ? row.items
-            .map((item, index) => {
-              if (!item || typeof item !== "object") return null;
-              const it = item as Record<string, unknown>;
-              const type =
-                it.type === "checkbox" ||
-                it.type === "number" ||
-                it.type === "short_text"
-                  ? it.type
-                  : null;
-              if (!type) return null;
-              const label = typeof it.label === "string" ? it.label : "";
-              if (!label) return null;
-              return {
-                id:
-                  typeof it.id === "string" && it.id
-                    ? it.id
-                    : createChecklistItemId(),
-                label,
-                type,
-                required: Boolean(it.required),
-                unit: typeof it.unit === "string" ? it.unit : "",
-                sortOrder:
-                  typeof it.sortOrder === "number" ? it.sortOrder : index,
-                checked: Boolean(it.checked),
-                numberValue:
-                  typeof it.numberValue === "number"
-                    ? it.numberValue
-                    : it.numberValue === null
-                      ? null
-                      : null,
-                textValue: typeof it.textValue === "string" ? it.textValue : "",
-              } satisfies JobChecklistAnswerItem;
-            })
-            .filter((item): item is JobChecklistAnswerItem => Boolean(item))
-        : [];
-      return {
-        id:
-          typeof row.id === "string" && row.id
-            ? row.id
-            : createAttachmentId(),
-        templateId:
-          typeof row.templateId === "string" ? row.templateId : "",
-        templateName:
-          typeof row.templateName === "string"
-            ? row.templateName
-            : "Checklist",
-        items,
-        attachedAt:
-          typeof row.attachedAt === "string" ? row.attachedAt : nowIso(),
-      } satisfies JobChecklistAttachment;
-    })
-    .filter((att): att is JobChecklistAttachment => Boolean(att));
-}
-
 /* —— Remote sync — Postgres is source of truth when org is online —— */
 
 type TemplateRow = {

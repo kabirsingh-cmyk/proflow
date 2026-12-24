@@ -8,10 +8,8 @@ import {
   type Assessment,
 } from "@/lib/assessments";
 import {
-  displayName,
   getCustomersSnapshot,
   upsertCustomer,
-  type Customer,
 } from "@/lib/customers";
 import { createEntityId } from "@/lib/ids";
 import {
@@ -694,13 +692,3 @@ export const DEFAULT_REQUESTS: ServiceRequest[] = [
     updatedAt: "2026-12-23T16:00:00.000Z",
   }),
 ];
-
-export function requestCustomer(request: ServiceRequest): Customer | undefined {
-  return getCustomersSnapshot().customers.find(
-    (customer) => customer.id === request.customerId,
-  );
-}
-
-export function requestClientLabel(customer: Customer | undefined): string {
-  return customer ? displayName(customer) : "Unknown customer";
-}

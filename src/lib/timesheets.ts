@@ -17,11 +17,7 @@ import {
   getScheduleSnapshot,
   type Job,
 } from "@/lib/schedule";
-import {
-  getInventorySnapshot,
-  type InventoryItem,
-  type InventoryMovement,
-} from "@/lib/inventory";
+import { getInventorySnapshot } from "@/lib/inventory";
 import { expensesCostCentsForJob } from "@/lib/expenses";
 import {
   getTeamSnapshot,
@@ -843,10 +839,6 @@ export function entriesForJob(jobId: string): TimesheetEntry[] {
   return readLocal().entries.filter((entry) => entry.jobId === jobId);
 }
 
-export function entriesForMember(memberId: string): TimesheetEntry[] {
-  return readLocal().entries.filter((entry) => entry.memberId === memberId);
-}
-
 export function partsCostForJob(jobId: string): number {
   const inv = getInventorySnapshot();
   const byItem = new Map(inv.items.map((item) => [item.id, item]));
@@ -860,28 +852,6 @@ export function partsCostForJob(jobId: string): number {
       const cost = item?.costCents ?? 0;
       return sum + Math.round(movement.qty * cost);
     }, 0);
-}
-
-export function partsCostBreakdown(jobId: string): {
-  movement: InventoryMovement;
-  item: InventoryItem | null;
-  costCents: number;
-}[] {
-  const inv = getInventorySnapshot();
-  const byItem = new Map(inv.items.map((item) => [item.id, item]));
-  return inv.movements
-    .filter(
-      (movement) =>
-        movement.movementType === "consume" && movement.jobId === jobId,
-    )
-    .map((movement) => {
-      const item = byItem.get(movement.itemId) ?? null;
-      return {
-        movement,
-        item,
-        costCents: Math.round(movement.qty * (item?.costCents ?? 0)),
-      };
-    });
 }
 
 export function computeJobCosting(jobId: string): JobCosting {

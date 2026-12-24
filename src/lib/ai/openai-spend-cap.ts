@@ -61,14 +61,6 @@ export function utcCalendarMonth(now: Date = openaiSpendNow()): string {
   return `${year}-${month}-01`;
 }
 
-export function isOpenAiSpendBlockReason(reason: string): boolean {
-  return (
-    reason === OPENAI_SPEND_CAP_REASON ||
-    reason === OPENAI_SPEND_UNAVAILABLE_REASON ||
-    reason === OPENAI_SPEND_ORG_REQUIRED_REASON
-  );
-}
-
 export function openAiSpendBlockError(reason: string): string | null {
   if (reason === OPENAI_SPEND_CAP_REASON) return OPENAI_SPEND_CAP_ERROR;
   if (reason === OPENAI_SPEND_UNAVAILABLE_REASON) {

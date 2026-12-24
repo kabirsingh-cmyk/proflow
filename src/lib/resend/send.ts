@@ -1,7 +1,6 @@
 import {
   getResendApiKey,
   getResendFromEmail,
-  isResendKeyPresent,
 } from "@/lib/resend/env";
 import { buildResendFromAddress } from "@/lib/resend/from";
 
@@ -144,23 +143,4 @@ export async function sendResendEmail(
       error: message,
     };
   }
-}
-
-export function assertServerResendReady(): ResendSendResult | null {
-  if (!isResendKeyPresent()) {
-    return {
-      ok: false,
-      reason: "provider_not_configured",
-      error: "Resend is not configured (missing API key)",
-    };
-  }
-  if (!getResendFromEmail()) {
-    return {
-      ok: false,
-      reason: "missing_from_email",
-      error:
-        "Resend API key is set but RESEND_FROM_EMAIL is missing — cannot send",
-    };
-  }
-  return null;
 }

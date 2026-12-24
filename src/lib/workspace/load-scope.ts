@@ -107,21 +107,3 @@ export function fullDomainScope(): DomainLoadScope {
     organization: true,
   };
 }
-
-export function scopeLoadsNoDomainRows(scope: DomainLoadScope): boolean {
-  return (
-    scope.customers.kind === "none" &&
-    !scope.sites &&
-    !scope.notes &&
-    !scope.agreements &&
-    !scope.members &&
-    !scope.crews &&
-    scope.jobs.kind === "none" &&
-    scope.quotes.kind === "none" &&
-    scope.invoices.kind === "none" &&
-    !scope.creditMemos &&
-    !scope.payments &&
-    scope.assessments.kind === "none" &&
-    scope.requests.kind === "none"
-  );
-}

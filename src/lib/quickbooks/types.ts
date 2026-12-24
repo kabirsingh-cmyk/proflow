@@ -46,9 +46,3 @@ export type QuickBooksSyncPayload = {
   paymentsComplete: boolean;
   syncedAt: string;
 };
-
-export type QuickBooksSyncError = {
-  ok: false;
-  error: string;
-  code?: string;
-};

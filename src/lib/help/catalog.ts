@@ -12,10 +12,6 @@ import type {
 
 const catalog = catalogJson as HelpCatalog;
 
-export function getHelpCatalog(): HelpCatalog {
-  return catalog;
-}
-
 export function getHelpSections(): HelpSection[] {
   return catalog.sections;
 }
@@ -100,16 +96,6 @@ export function loadHelpArticle(slug: string): HelpArticle | null {
     html,
     toc,
   };
-}
-
-export function searchHelpArticles(query: string) {
-  const q = query.trim().toLowerCase();
-  if (!q) return catalog.articles;
-
-  return catalog.articles.filter((article) => {
-    const hay = `${article.title} ${article.description} ${article.slug}`.toLowerCase();
-    return hay.includes(q) || q.split(/\s+/).every((part) => hay.includes(part));
-  });
 }
 
 export function getAdjacentArticles(slug: string) {
