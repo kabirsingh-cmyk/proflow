@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { ClickableRow } from "@/components/ClickableRow";
 import { InvoiceLetterhead } from "@/components/invoices/InvoiceLetterhead";
 import {
@@ -24,6 +24,7 @@ import {
   invoiceSubtotalCents,
   invoiceTaxCents,
   invoiceTotalCents,
+  lineNeedsPrice,
   lineSubtotalCents,
   readyToInvoiceList,
   readyToInvoiceSummary,
@@ -38,16 +39,20 @@ import {
   getSettingsSnapshot,
   subscribeSettings,
 } from "@/lib/settings";
+import { missingPartsReason } from "@/lib/job-parts-billing";
 import { useCan } from "@/components/auth/RoleGate";
 
 function defaultSelectedIds(
   invoices: Invoice[],
   customers: Map<string, Customer>,
+  holds: Record<string, string>,
 ): Set<string> {
   const next = new Set<string>();
   for (const invoice of invoices) {
     const delivery = invoiceDeliveryInfo(customers.get(invoice.customerId));
-    if (delivery.ready) next.add(invoice.id);
+    if (delivery.ready && !holds[invoice.id] && !invoice.lineItems.some(lineNeedsPrice)) {
+      next.add(invoice.id);
+    }
   }
   return next;
 }
@@ -98,7 +103,26 @@ export function BatchInvoicesPage() {
   const toastTimerRef = useRef<number | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const selectedIds = selected ?? defaultSelectedIds(queue, customerById);
+  const [holds, setHolds] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all(
+      queue.map(async (invoice) => {
+        if (invoice.lineItems.some(lineNeedsPrice)) return [invoice.id, "Needs price"] as const;
+        return [invoice.id, await missingPartsReason(invoice)] as const;
+      }),
+    ).then((rows) => {
+      if (cancelled) return;
+      const next: Record<string, string> = {};
+      for (const [id, reason] of rows) if (reason) next[id] = reason;
+      setHolds(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [queue]);
+
+  const selectedIds = selected ?? defaultSelectedIds(queue, customerById, holds);
 
   const selectedInvoices = useMemo(
     () => queue.filter((invoice) => selectedIds.has(invoice.id)),
@@ -114,10 +138,13 @@ export function BatchInvoicesPage() {
   );
   const selectable = useMemo(
     () =>
-      queue.filter((invoice) =>
-        invoiceDeliveryInfo(customerById.get(invoice.customerId)).ready,
+      queue.filter(
+        (invoice) =>
+          invoiceDeliveryInfo(customerById.get(invoice.customerId)).ready &&
+          !holds[invoice.id] &&
+          !invoice.lineItems.some(lineNeedsPrice),
       ),
-    [queue, customerById],
+    [queue, customerById, holds],
   );
 
   const channelCounts = useMemo(() => {
@@ -152,7 +179,7 @@ export function BatchInvoicesPage() {
   function toggle(id: string, ready: boolean) {
     if (!ready) return;
     setSelected((current) => {
-      const base = current ?? defaultSelectedIds(queue, customerById);
+      const base = current ?? defaultSelectedIds(queue, customerById, holds);
       const next = new Set(base);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -420,7 +447,9 @@ export function BatchInvoicesPage() {
                   (item) => item.id === invoice.siteId,
                 );
                 const delivery = invoiceDeliveryInfo(customer);
-                const checked = selectedIds.has(invoice.id);
+                const hold = holds[invoice.id] ?? (invoice.lineItems.some(lineNeedsPrice) ? "Needs price" : null);
+                const canSelect = delivery.ready && !hold;
+                const checked = selectedIds.has(invoice.id) && canSelect;
                 const lineCount = invoice.lineItems.filter(
                   (line) => line.description.trim() || line.unitCents !== 0,
                 ).length;
@@ -428,14 +457,14 @@ export function BatchInvoicesPage() {
                   <li key={invoice.id}>
                     <ClickableRow
                       href={`/invoices/${invoice.id}`}
-                      className={`batch-invoice-row${delivery.ready ? "" : " is-blocked"}${checked ? " is-checked" : ""}`}
+                      className={`batch-invoice-row${canSelect ? "" : " is-blocked"}${checked ? " is-checked" : ""}`}
                     >
                       <label className="batch-check">
                         <input
                           type="checkbox"
-                          checked={checked && delivery.ready}
-                          disabled={!delivery.ready}
-                          onChange={() => toggle(invoice.id, delivery.ready)}
+                          checked={checked}
+                          disabled={!canSelect}
+                          onChange={() => toggle(invoice.id, canSelect)}
                           aria-label={`Select ${formatInvoiceNumber(invoice.number)}`}
                         />
                       </label>
@@ -450,10 +479,12 @@ export function BatchInvoicesPage() {
                           <span className="status-badge status-invoice-draft">
                             {statusLabel("draft")}
                           </span>
-                          <span className="batch-channel-chip">
-                            {delivery.ready
-                              ? delivery.label
-                              : delivery.reason ?? "Not send-ready"}
+                          <span className={`batch-channel-chip${canSelect ? "" : " is-blocked"}`}>
+                            {hold
+                              ? hold
+                              : delivery.ready
+                                ? delivery.label
+                                : delivery.reason ?? "Not send-ready"}
                           </span>
                         </div>
                         <p className="customer-meta">

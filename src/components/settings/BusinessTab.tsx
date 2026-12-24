@@ -22,6 +22,12 @@ import { useCan } from "@/components/auth/RoleGate";
 import { NotifyPanel } from "@/components/settings/NotifyPanel";
 import { downloadCustomerBookCsv } from "@/lib/customer-book-export";
 import { getCustomersSnapshot } from "@/lib/customers";
+import {
+  getInvoicesSnapshot,
+  getServerInvoicesSnapshot,
+  nextInvoiceNumberToShow,
+  subscribeInvoices,
+} from "@/lib/invoices";
 import { loadCustomerBookJobs } from "@/lib/workspace/store";
 import { INDUSTRIES, LICENSE_SUGGESTIONS, type Industry } from "@/lib/industries";
 import {
@@ -551,7 +557,18 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
     details: "",
   });
   const [invoiceDraft, setInvoiceDraft] = useState<InvoiceFields | null>(null);
-  const invoice = invoiceDraft ?? invoiceFromSettings(settings);
+  const invoiceState = useSyncExternalStore(
+    subscribeInvoices,
+    getInvoicesSnapshot,
+    getServerInvoicesSnapshot,
+  );
+  const invoice = invoiceDraft ?? {
+    ...invoiceFromSettings(settings),
+    nextInvoiceNumber: nextInvoiceNumberToShow(
+      settings.nextInvoiceNumber,
+      invoiceState.invoices,
+    ),
+  };
   /** Labor rate as typed, in dollars ("" = not set). */
   const [laborRateDraft, setLaborRateDraft] = useState<string | null>(null);
   const laborRateText =

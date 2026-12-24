@@ -1241,6 +1241,15 @@ export function allocateInvoiceNumber(): number {
   return number;
 }
 
+/** The number the next invoice will actually get, even if the setting lags. */
+export function nextInvoiceNumberToShow(
+  settingsNumber: number,
+  invoices: Array<{ number: number }>,
+): number {
+  const highest = invoices.reduce((max, invoice) => Math.max(max, invoice.number), 0);
+  return Math.max(settingsNumber || 1, highest + 1);
+}
+
 export function markInvoiceSent(
   invoice: Invoice,
   via: InvoiceSendChannel = "email",
@@ -1431,7 +1440,9 @@ export function readyToInvoiceSummary(
   customers: Customer[],
   today = todayIsoDate(),
 ) {
-  const ready = readyToInvoiceList(invoices, customers, today);
+  const ready = readyToInvoiceList(invoices, customers, today).filter(
+    (invoice) => !invoice.lineItems.some(lineNeedsPrice),
+  );
   const customerIds = new Set(ready.map((invoice) => invoice.customerId));
   const totalCents = ready.reduce(
     (sum, invoice) => sum + invoiceTotalCents(invoice),

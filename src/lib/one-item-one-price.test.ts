@@ -426,6 +426,12 @@ describe("one item, one price", () => {
     assert.match(part.ok ? "" : part.reason, /already used by price book item “Tune-up”/);
   });
 
+  it("shows the next invoice number past ones already issued", async () => {
+    const { nextInvoiceNumberToShow } = await import("./invoices.ts");
+    assert.equal(nextInvoiceNumberToShow(321, [{ number: 322 }, { number: 326 }]), 327);
+    assert.equal(nextInvoiceNumberToShow(400, [{ number: 326 }]), 400);
+  });
+
   it("refuses to archive the price book item that prices a stock part", async () => {
     const result = await archivePriceBookItem("pbi-inv-cap");
     assert.equal(result.ok, false);

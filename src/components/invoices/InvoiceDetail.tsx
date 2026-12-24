@@ -365,11 +365,13 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
             </span>
             {status === "draft" || status === "sent" || status === "overdue" ? (
               <span
-                className={`batch-channel-chip${delivery.ready ? "" : " is-blocked"}`}
+                className={`batch-channel-chip${delivery.ready && !currentInvoice.lineItems.some(lineNeedsPrice) ? "" : " is-blocked"}`}
               >
-                {delivery.ready
-                  ? `Send-ready ${delivery.label}`
-                  : delivery.reason ?? "Not send-ready"}
+                {currentInvoice.lineItems.some(lineNeedsPrice)
+                  ? "Needs price"
+                  : delivery.ready
+                    ? `Send-ready ${delivery.label}`
+                    : delivery.reason ?? "Not send-ready"}
               </span>
             ) : null}
           </h1>

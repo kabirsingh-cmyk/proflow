@@ -65,6 +65,7 @@ import {
   getServerInvoicesSnapshot,
   invoiceRevenueCents,
   invoiceTotalCents,
+  lineNeedsPrice,
   parseMoneyInput,
   subscribeInvoices,
 } from "@/lib/invoices";
@@ -1763,6 +1764,9 @@ export function JobDetail({ jobId }: Props) {
                         >
                           {invoiceStatusLabel(effectiveStatus(linkedInvoice))}
                         </span>
+                        {linkedInvoice.lineItems.some(lineNeedsPrice) ? (
+                          <span className="batch-channel-chip is-blocked">Needs price</span>
+                        ) : null}
                       </dd>
                     </div>
                     <div>
