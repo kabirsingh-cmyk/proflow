@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { register } from "node:module";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { after, afterEach, beforeEach, describe, it } from "node:test";
 import { Window } from "happy-dom";
+import { emptyCustomer } from "./customers.ts";
 import { consumePartsOnJob, ensureInventoryHydrated } from "./inventory.ts";
 import {
   createOrOpenInvoiceForJob,
   getInvoicesSnapshot,
+  sendInvoiceBatch,
   upsertInvoice,
 } from "./invoices.ts";
 import { saveBookItem, savePart } from "./item-catalog.ts";
@@ -213,6 +215,11 @@ const partLines = (row: { lineItems: Array<{ inventoryMovementId?: string | null
     .filter((line) => line.inventoryMovementId)
     .map((line) => [line.inventoryMovementId, line.quantity, line.unitCents]);
 
+after(() => {
+  // Modules the invoice code imports in the background can keep this process alive.
+  setImmediate(() => process.exit(process.exitCode ?? 0));
+});
+
 describe("one item, one price", () => {
   const env = { ...process.env };
   let shop: Shop;
@@ -376,6 +383,16 @@ describe("one item, one price", () => {
     shop.failing.add("inventory_movements");
     assert.match((await missingPartsReason(invoice)) ?? "", /Couldn't check/);
     assert.equal(await missingPartsReason({ ...invoice, jobId: null }), null);
+  });
+
+  it("holds a draft back from batch send while a part isn't billed", async () => {
+    const { invoice } = await createOrOpenInvoiceForJob("job-1");
+    techUses(shop, "mov-1", "cap", 1);
+    const result = await sendInvoiceBatch([invoice.id], [
+      { ...emptyCustomer(), id: "cus-1", email: "li@chen.test", phone: "4155550100" },
+    ]);
+    assert.equal(result.sent.length, 0);
+    assert.match(JSON.stringify(result.skipped), /1 part used on the job not billed/);
   });
 
   it("creates no invoice when parts or prices can't be loaded", async () => {
