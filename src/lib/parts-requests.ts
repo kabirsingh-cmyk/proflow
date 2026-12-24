@@ -37,7 +37,7 @@ import {
 } from "@/lib/workspace/store";
 import { createEntityId, isDemoSeedOrgSlug } from "@/lib/ids";
 import { bookItemForPart, partPriceCents } from "@/lib/item-pricing";
-import { isFieldTech } from "@/lib/permissions";
+import { isFieldTech, type MembershipRole } from "@/lib/permissions";
 import { getPriceBookSnapshot } from "@/lib/price-book";
 
 /** Price book price of a part. 0 means no price yet: the office sets it. */
@@ -1205,7 +1205,7 @@ export function markRequestFulfilledOnReturn(jobId: string): MutationResult {
     lines: nextLines,
   };
   writeLocal(next);
-  queuePersistRemote(next, { requests: [nextRequest], lines: nextLines.filter((l) => l.requestId === request.id) });
+  trackSync(persistFulfilled(nextRequest));
   setWorkOrderPhase(jobId, "completed");
   return { ok: true, state: next, request: nextRequest };
 }
@@ -1327,14 +1327,19 @@ function lineFromRow(row: Row): PartsRequestLine {
   };
 }
 
-function requestToRow(r: PartsRequest, orgId: string): Row {
+export function requestToRow(
+  r: PartsRequest,
+  orgId: string,
+  role: MembershipRole | null,
+): Row {
   return {
     id: r.id,
     organization_id: orgId,
     job_id: r.jobId,
     status: r.status,
     problem_notes: r.problemNotes,
-    quote_id: r.quoteId,
+    // The office drafts the quote, so a tech's old copy must not clear the link.
+    ...(isFieldTech(role) ? {} : { quote_id: r.quoteId }),
     requested_by_name: r.requestedByName,
     requested_by_role: r.requestedByRole,
     submitted_at: r.submittedAt,
@@ -1408,7 +1413,7 @@ async function persistRemote(
   const lines = patch?.lines ?? state.lines;
   if (requests.length) {
     const { error } = await sb.from("parts_requests").upsert(
-      requests.map((r) => requestToRow(r, orgId)),
+      requests.map((r) => requestToRow(r, orgId, ws.membershipRole)),
       { onConflict: "id" },
     );
     if (error) throw error;
@@ -1423,11 +1428,43 @@ async function persistRemote(
   lastSyncError = null;
 }
 
+/**
+ * Saves only that the parts were used. This device may hold an old copy, so
+ * the office's item match, supplier and order notes are left alone.
+ */
+async function persistFulfilled(request: PartsRequest) {
+  const { orgId } = getWorkspaceState();
+  if (!orgId || !isSupabaseConfigured()) return;
+  const sb = createClient();
+  const { error } = await sb
+    .from("parts_requests")
+    .update({
+      status: request.status,
+      fulfilled_at: request.fulfilledAt,
+      updated_at: request.updatedAt,
+    })
+    .eq("id", request.id)
+    .eq("organization_id", orgId);
+  if (error) throw error;
+  const { error: lineError } = await sb
+    .from("parts_request_lines")
+    .update({ status: "consumed", updated_at: request.updatedAt })
+    .eq("request_id", request.id)
+    .eq("organization_id", orgId)
+    .neq("status", "cancelled");
+  if (lineError) throw lineError;
+  lastSyncError = null;
+}
+
 function queuePersistRemote(
   state: PartsRequestsState,
   patch?: { requests?: PartsRequest[]; lines?: PartsRequestLine[] },
 ) {
-  void persistRemote(state, patch).catch((err) => {
+  trackSync(persistRemote(state, patch));
+}
+
+function trackSync(work: Promise<void>) {
+  void work.catch((err) => {
     lastSyncError =
       err instanceof Error ? err.message : "Parts requests sync failed";
     if (typeof window !== "undefined") {

@@ -1021,9 +1021,8 @@ export function convertQuoteToJob(
       : undefined;
   const lineNotes = quote.services
     .map((service) => {
-      const amount = formatMoney(serviceSubtotalCents(service));
       const note = service.scheduleNote ? ` · ${service.scheduleNote}` : "";
-      return `${service.name || "Service"}: ${amount}${note}`;
+      return `${service.name || "Service"}${note}`;
     })
     .join("\n");
 
@@ -1056,8 +1055,8 @@ export function convertQuoteToJob(
         itemType: service.itemType || "labor",
       })),
     notes: quote.customerMessage,
+    // Techs read these notes, so no prices and none of the quote's private notes.
     internalNotes: [
-      quote.privateNotes,
       `From ${formatQuoteNumber(quote.number)}`,
       `Billing: ${billingType === "flat_rate" ? "flat rate" : "time & materials"}`,
       lineNotes,

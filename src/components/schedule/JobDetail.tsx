@@ -65,6 +65,7 @@ import {
   getServerInvoicesSnapshot,
   invoiceRevenueCents,
   invoiceTotalCents,
+  parseMoneyInput,
   subscribeInvoices,
 } from "@/lib/invoices";
 import { retentionPercentLabel } from "@/lib/retention";
@@ -930,6 +931,19 @@ export function JobDetail({ jobId }: Props) {
     updateVisitFields(job.id, { charges: [...(job.charges || []), charge] });
   }
 
+  function setChargePrice(charge: VisitCharge) {
+    if (!job) return;
+    const amountCents = parseMoneyInput(
+      window.prompt(`Price for ${charge.label} (USD)`) ?? "",
+    );
+    if (!amountCents) return;
+    updateVisitFields(job.id, {
+      charges: job.charges.map((row) =>
+        row.id === charge.id ? { ...row, amountCents } : row,
+      ),
+    });
+  }
+
   async function addPhotoStub(which: "before" | "after", file?: File | null) {
     if (!job) return;
     try {
@@ -1389,9 +1403,19 @@ export function JobDetail({ jobId }: Props) {
                 {canSeePrices ? (
                   <strong>
                     {charge.kind === "discount" ? "−" : ""}
-                    {charge.amountCents === 0
-                      ? "Needs price"
-                      : formatMoney(charge.amountCents)}
+                    {charge.amountCents !== 0 ? (
+                      formatMoney(charge.amountCents)
+                    ) : linkedInvoice ? (
+                      "Needs price"
+                    ) : (
+                      <button
+                        type="button"
+                        className="text-link"
+                        onClick={() => setChargePrice(charge)}
+                      >
+                        Set price
+                      </button>
+                    )}
                   </strong>
                 ) : null}
               </li>

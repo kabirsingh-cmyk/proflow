@@ -62,7 +62,7 @@ import {
   TEAM_MEMBER_PUBLIC_COLUMNS,
 } from "@/lib/team-pay";
 import { persistTeamMembers } from "@/lib/workspace/team-member-persist";
-import { readTable } from "@/lib/workspace/price-free";
+import { readTable, techJobRow } from "@/lib/workspace/price-free";
 import {
   bindVisitOfflineScope,
   browserIsOffline,
@@ -3912,7 +3912,10 @@ async function persistJobRow(job: Job, orgId: string) {
   const row = jobToRow(job, orgId);
   if (isFieldTech(state.membershipRole)) {
     // Saves the visit work only. Postgres prices any charge the tech added.
-    const { error } = await sb.rpc("save_tech_visit", { p_org: orgId, p_job: row });
+    const { error } = await sb.rpc("save_tech_visit", {
+      p_org: orgId,
+      p_job: techJobRow(row),
+    });
     if (error) throw error;
     await updateJobStaff(sb, job, orgId);
     return;

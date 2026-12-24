@@ -7,12 +7,16 @@ import { emptyCustomer } from "./customers.ts";
 import { consumePartsOnJob, ensureInventoryHydrated, getInventorySnapshot, getRefusedPartsMessage, qtyAt } from "./inventory.ts";
 import {
   addPartLinesToDraft,
+  buildInvoiceLinesFromJob,
   createOrOpenInvoiceForJob,
   dueDateFromTerms,
   getInvoicesSnapshot,
+  lineNeedsPrice,
   sendInvoiceBatch,
   upsertInvoice,
 } from "./invoices.ts";
+import { createPartsRequest, markRequestFulfilledOnReturn } from "./parts-requests.ts";
+import { getJob } from "./schedule.ts";
 import { deliverInvoiceSend } from "./invoice-send.ts";
 import { saveBookItem, savePart } from "./item-catalog.ts";
 import { typedLineLooksLikePart } from "./job-part-lines.ts";
@@ -556,9 +560,60 @@ describe("one item, one price", () => {
     saved("pbi-inv-cap").unit_cents = 0;
     techUses(shop, "mov-1", "cap", 1);
     const { invoice } = await createOrOpenInvoiceForJob("job-1");
-    assert.match((await missingPartsReason(invoice)) ?? "", /1 part has no price/);
+    assert.match((await missingPartsReason(invoice)) ?? "", /1 line has no price/);
     // A separate parts invoice has no job link and needs the same check.
     assert.match((await missingPartsReason({ ...invoice, jobId: null })) ?? "", /no price/);
+  });
+
+  it("finishing a return visit leaves the office's work on the parts alone", async () => {
+    const calls: Array<{ method?: string; url: string; body: string }> = [];
+    globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
+      calls.push({ method: init?.method, url: String(url), body: String(init?.body ?? "") });
+      return new Response("[]", { headers: { "content-type": "application/json" } });
+    }) as typeof fetch;
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+    const made = createPartsRequest({
+      jobId: "job-1",
+      problemNotes: "Bad capacitor",
+      lines: [{ itemId: null, freeTextName: "Some capacitor", qty: 1 }],
+    });
+    assert.ok(made.ok);
+    await settle();
+    calls.length = 0;
+    markRequestFulfilledOnReturn("job-1");
+    await settle();
+    const saves = calls.filter((call) => call.url.includes("/parts_request"));
+    assert.deepEqual(
+      saves.map((call) => [call.method, Object.keys(JSON.parse(call.body)).sort()]),
+      [
+        ["PATCH", ["fulfilled_at", "status", "updated_at"]],
+        ["PATCH", ["status", "updated_at"]],
+      ],
+    );
+    assert.match(saves[1].url, /status=neq\.cancelled/);
+  });
+
+  it("holds back a list send while a job charge has no price", async () => {
+    const [unpriced, priced, discount] = buildInvoiceLinesFromJob(
+      {
+        ...getJob("job-1")!,
+        billingType: "flat_rate",
+        priceCents: null,
+        priceBookLines: [],
+        charges: [
+          { id: "c1", label: "Ladder rental", kind: "charge", amountCents: 0 },
+          { id: "c2", label: "Trip fee", kind: "charge", amountCents: 5000 },
+          { id: "c3", label: "Goodwill", kind: "discount", amountCents: 0 },
+        ],
+      },
+      10000,
+    );
+    assert.deepEqual([unpriced, priced, discount].map(lineNeedsPrice), [true, false, false]);
+    const { invoice } = await createOrOpenInvoiceForJob("job-1");
+    const held = { ...invoice, jobId: null, lineItems: [unpriced, priced] };
+    assert.match((await missingPartsReason(held)) ?? "", /1 line has no price/);
+    const fixed = { ...held, lineItems: [{ ...unpriced, unitCents: 4000 }, priced] };
+    assert.equal(await missingPartsReason(fixed), null);
   });
 
   it("warns when a change order bills a part that was already billed as used", async () => {
