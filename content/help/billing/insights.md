@@ -10,14 +10,14 @@ Numbers come from jobs, invoices, and timesheets already in Jobsflow — not a b
 
 ## Pick a period
 
-Use **This week** or **This month** at the top. Each figure compares with the prior period of the same length. The week follows the same pay-week boundaries as the pay period on **Time & expenses**.
+Use **This week** or **This month** at the top. Each figure compares with the same days of the week or month before, so a Wednesday compares Monday to Wednesday with Monday to Wednesday. The week follows the same pay-week boundaries as the pay period on **Time & expenses**.
 
 **Overview** is the shop pulse. **Job margins** is its own tab, with the same job cost numbers that used to live on Timesheets. The old `/timesheets?tab=jobs` address opens `/?tab=margins` and scrolls to Job margins. Switching between Overview and Job margins keeps Dashboard on screen.
 
 ## What you see
 
 * **Jobs completed** — visits marked done in the period, with a daily sparkline
-* **Invoiced** — invoice totals issued in the period (tax in)
+* **Invoiced** — invoices issued in the period, before tax. Drafts don't count until you send them
 * **Outstanding AR** — open unpaid invoices right now (not period-scoped)
 * **Board mix** — done / live / scheduled visits dated in the period, plus unassigned callouts
 * **Attention** — AR aging buckets and overdue/open invoices; jobs to watch (unassigned, live, high priority)
@@ -31,7 +31,7 @@ Tap a metric, board row, aging bucket, or attention line to open the **Jobs** li
 | From Insights | Lands on |
 | - | - |
 | Jobs completed | Jobs · done · period dates |
-| Invoiced | Invoices · issued in period |
+| Invoiced | Invoices · unpaid and paid · issued in period |
 | Outstanding AR / Unpaid | Invoices · unpaid |
 | Board Done / Live / Scheduled | Jobs · matching status · period dates |
 | Unassigned | Jobs · unassigned · period dates |

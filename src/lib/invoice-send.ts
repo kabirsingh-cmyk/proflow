@@ -20,7 +20,11 @@ import { twilioFailureMessage } from "@/lib/twilio/send";
 import { portalDeepLink } from "@/lib/portal-invite";
 import { getSettingsSnapshot } from "@/lib/settings";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { getWorkspaceState, workspaceShowInvoice } from "@/lib/workspace/store";
+import {
+  getWorkspaceState,
+  workspaceShowInvoice,
+  workspaceWritesSettled,
+} from "@/lib/workspace/store";
 
 export type InvoiceSendResult = {
   ok: boolean;
@@ -81,6 +85,8 @@ async function sendInvoiceOnServer(
   draftOnly = false,
 ): Promise<InvoiceSendResult> {
   let data: InvoiceSendResponse;
+  // The server sends what is saved, so a part just added must be saved first.
+  await workspaceWritesSettled();
   try {
     const response = await fetch(
       `/api/invoices/${encodeURIComponent(invoice.id)}/send`,

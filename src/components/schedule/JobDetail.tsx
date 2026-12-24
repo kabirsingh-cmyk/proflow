@@ -429,6 +429,9 @@ export function JobDetail({ jobId }: Props) {
     [schedule.jobs, jobId],
   );
   const jobRef = useRef(job);
+  const completingRef = useRef(false);
+  const [completing, setCompleting] = useState(false);
+  const [partsUsedCount, setPartsUsedCount] = useState(0);
 
   const customer = useMemo(
     () =>
@@ -675,6 +678,19 @@ export function JobDetail({ jobId }: Props) {
     });
   }
 
+  /** A second click while the report emails would use and bill the parts twice. */
+  async function completeOnce() {
+    if (completingRef.current) return;
+    completingRef.current = true;
+    setCompleting(true);
+    try {
+      await confirmComplete();
+    } finally {
+      completingRef.current = false;
+      setCompleting(false);
+    }
+  }
+
   async function confirmComplete() {
     if (!job) return;
 
@@ -711,6 +727,7 @@ export function JobDetail({ jobId }: Props) {
         return;
       }
       justUsedMovementIds = consume.movementIds;
+      setPartsUsedCount((count) => count + 1);
     }
 
     const isReturnRepair =
@@ -1385,7 +1402,11 @@ export function JobDetail({ jobId }: Props) {
       </section>
 
       {canInvoiceMoney && linkedInvoice ? (
-        <UnbilledPartsNotice invoice={linkedInvoice} onFlash={flash} />
+        <UnbilledPartsNotice
+          key={partsUsedCount}
+          invoice={linkedInvoice}
+          onFlash={flash}
+        />
       ) : null}
 
       {canSeePrices && job.kind === "job" ? (
@@ -2068,7 +2089,8 @@ export function JobDetail({ jobId }: Props) {
             <button
               type="button"
               className="btn btn-primary visit-cta-main"
-              onClick={confirmComplete}
+              disabled={completing}
+              onClick={() => void completeOnce()}
             >
               {canCompleteInvoice &&
               canInvoice &&

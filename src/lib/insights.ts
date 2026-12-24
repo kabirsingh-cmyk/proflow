@@ -13,7 +13,6 @@ import {
   getInvoicesSnapshot,
   invoiceBalanceCents,
   invoiceRevenueCents,
-  invoiceTotalCents,
   type Invoice,
   type InvoiceStatus,
 } from "@/lib/invoices";
@@ -290,11 +289,15 @@ export function insightsPeriodFor(
     : monthPeriodContaining(asOf, asOf);
 }
 
-/** Prior period of equal length ending the day before current.start. */
-export function priorInsightsPeriod(period: InsightsPeriod): InsightsPeriod {
+/** The same days of the week or month before, up to as-of. */
+export function priorInsightsPeriod(
+  period: InsightsPeriod,
+  asOf = todayIsoDate(),
+): InsightsPeriod {
   if (period.kind === "week") {
-    const priorEnd = shiftIsoDays(period.start, -1);
-    return weekPeriodContaining(priorEnd);
+    const start = shiftIsoDays(period.start, -7);
+    const end = shiftIsoDays(asOf < period.end ? asOf : period.end, -7);
+    return { kind: "week", start, end, label: formatPeriodLabel(start, end, "week") };
   }
   const startParts = parseDateParts(period.start);
   const prevMonthDate = new Date(Date.UTC(startParts.y, startParts.m - 2, 1));
@@ -371,11 +374,16 @@ function countJobsCompleted(jobs: Job[], period: InsightsPeriod): number {
   ).length;
 }
 
+/** Drafts haven't been billed yet, and void invoices were taken back. */
+function isIssued(inv: Invoice): boolean {
+  return inv.status !== "draft" && inv.status !== "void";
+}
+
 function sumInvoicedCents(invoices: Invoice[], period: InsightsPeriod): number {
   return invoices
     .filter(
       (inv) =>
-        inv.status !== "void" &&
+        isIssued(inv) &&
         inv.issueDate >= period.start &&
         inv.issueDate <= period.end,
     )
@@ -445,6 +453,7 @@ function utilization(
   entries: TimesheetEntry[],
   members: TeamMember[],
   period: InsightsPeriod,
+  capacityPeriod = period,
 ): {
   pct: number;
   hoursLogged: number;
@@ -453,7 +462,7 @@ function utilization(
 } {
   const activeTechs = members.filter(isActiveFieldTech).length;
   const hoursLogged = Math.round(hoursInPeriod(entries, period) * 100) / 100;
-  const capacity = capacityHours(activeTechs, period);
+  const capacity = capacityHours(activeTechs, capacityPeriod);
   const pct =
     capacity > 0
       ? Math.round((hoursLogged / capacity) * 1000) / 10
@@ -481,7 +490,7 @@ function buildSparkline(
     completedByDay.set(day, (completedByDay.get(day) ?? 0) + 1);
   }
   for (const inv of invoices) {
-    if (inv.status === "void") continue;
+    if (!isIssued(inv)) continue;
     if (inv.issueDate < period.start || inv.issueDate > period.end) continue;
     invoicedByDay.set(
       inv.issueDate,
@@ -570,7 +579,7 @@ function topCustomersInvoiced(
   const { customers } = getCustomersSnapshot();
   const byCustomer = new Map<string, number>();
   for (const inv of invoices) {
-    if (inv.status === "void") continue;
+    if (!isIssued(inv)) continue;
     if (inv.issueDate < period.start || inv.issueDate > period.end) continue;
     byCustomer.set(
       inv.customerId,
@@ -652,7 +661,7 @@ function arAgingBuckets(
   };
   for (const inv of invoices) {
     if (inv.status !== "sent" && inv.status !== "overdue") continue;
-    const cents = invoiceTotalCents(inv);
+    const cents = invoiceBalanceCents(inv);
     const past = inv.dueDate < asOf;
     const age = past ? ageDays(inv.dueDate, asOf) : 0;
     let id: InsightsArBucket["id"] = "current";
@@ -688,7 +697,7 @@ function attentionInvoices(
         customerName: customer ? displayName(customer) : inv.customerId,
         status,
         dueDate: inv.dueDate,
-        cents: invoiceTotalCents(inv),
+        cents: invoiceBalanceCents(inv),
         ageDays: age,
         href: `/invoices/${encodeURIComponent(inv.id)}`,
       };
@@ -776,7 +785,7 @@ export function computeInsightsSnapshot(
   asOf = todayIsoDate(),
 ): InsightsSnapshot {
   const period = insightsPeriodFor(kind, asOf);
-  const priorPeriod = priorInsightsPeriod(period);
+  const priorPeriod = priorInsightsPeriod(period, asOf);
   const { jobs } = getScheduleSnapshot();
   const { invoices } = getInvoicesSnapshot();
   const { entries } = getTimesheetsSnapshot();
@@ -790,7 +799,13 @@ export function computeInsightsSnapshot(
   const marginNow = blendedMargin(jobs, period);
   const marginPrior = blendedMargin(jobs, priorPeriod);
   const utilNow = utilization(entries, members, period);
-  const utilPrior = utilization(entries, members, priorPeriod);
+  // Both weeks are measured against a full week of hours, so the change is fair.
+  const utilPrior = utilization(
+    entries,
+    members,
+    priorPeriod,
+    kind === "week" ? period : priorPeriod,
+  );
 
   return {
     period,
@@ -826,7 +841,7 @@ export function computeInsightsSnapshot(
     techUtilization: techUtilizationRows(entries, members, period),
     drill: {
       jobsCompleted: `/jobs?view=list&from=${period.start}&to=${period.end}&status=done`,
-      invoiced: `/invoices?from=${period.start}&to=${period.end}`,
+      invoiced: `/invoices?status=unpaid,paid&from=${period.start}&to=${period.end}`,
       ar: `/invoices?status=unpaid`,
       board: `/jobs?view=list&from=${period.start}&to=${period.end}`,
       boardDone: `/jobs?view=list&from=${period.start}&to=${period.end}&status=done`,

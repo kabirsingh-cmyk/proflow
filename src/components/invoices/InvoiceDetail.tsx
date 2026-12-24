@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { BilledTwiceNotice } from "@/components/invoices/BilledTwiceNotice";
 import { InvoiceCredits } from "@/components/invoices/InvoiceCredits";
 import { InvoiceLetterhead } from "@/components/invoices/InvoiceLetterhead";
 import { UnbilledPartsNotice } from "@/components/invoices/UnbilledPartsNotice";
@@ -468,6 +469,7 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
       />
 
       <UnbilledPartsNotice invoice={currentInvoice} onFlash={flash} />
+      <BilledTwiceNotice invoice={currentInvoice} />
 
       <section className="summary-grid summary-grid-dense invoice-meta-grid no-print">
         <div className="panel settings-panel">
