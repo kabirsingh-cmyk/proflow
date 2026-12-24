@@ -2,7 +2,16 @@
 
 import { loadPartsUsedOnJob } from "@/lib/inventory";
 import { partPriceCents, bookItemForPart } from "@/lib/item-pricing";
-import { createLineId, type InvoiceLineItem } from "@/lib/invoices";
+import { partsInvoiceIdPrefix } from "@/lib/invoice-job-reuse";
+import {
+  createInvoiceRecord,
+  createLineId,
+  emptyInvoice,
+  formatInvoiceNumber,
+  type CreateOrOpenInvoiceResult,
+  type Invoice,
+  type InvoiceLineItem,
+} from "@/lib/invoices";
 import { unbilledParts } from "@/lib/job-part-lines";
 import { loadBookItemsForParts } from "@/lib/price-book";
 import { loadInvoicesForJob } from "@/lib/workspace/store";
@@ -36,5 +45,72 @@ export async function loadUnbilledPartLines(
         inventoryMovementId: part.movementId,
       };
     },
+  );
+}
+
+/** The job whose parts belong on this invoice, if any. */
+export function partsJobId(invoice: Invoice): string | null {
+  return invoice.status === "void" ||
+    invoice.changeOrderId ||
+    invoice.isRetentionRelease
+    ? null
+    : invoice.jobId;
+}
+
+/**
+ * Why a draft shouldn't go out from a list, where nobody sees the parts notice.
+ * The invoice's own page can still send it.
+ */
+export async function missingPartsReason(invoice: Invoice): Promise<string | null> {
+  const jobId = partsJobId(invoice);
+  if (!jobId) return null;
+  try {
+    const { length } = await loadUnbilledPartLines(jobId);
+    if (!length) return null;
+    return `${length} ${length === 1 ? "part" : "parts"} used on the job not billed. Open the invoice to add or send it.`;
+  } catch {
+    return "Couldn't check for parts used on the job. Try again.";
+  }
+}
+
+/**
+ * Bill leftover parts on their own draft, when the job's invoice was already
+ * sent or paid. The id comes from the first part use, so two people doing this
+ * at once can't both create one: the second insert is refused.
+ */
+export async function createPartsInvoice(
+  source: Invoice,
+): Promise<CreateOrOpenInvoiceResult> {
+  const stop = (reason: string): CreateOrOpenInvoiceResult => ({
+    invoice: source,
+    created: false,
+    ok: false,
+    reason,
+  });
+  const jobId = partsJobId(source);
+  if (!jobId) return stop("This invoice has no job.");
+  let lines: InvoiceLineItem[];
+  let id: string;
+  try {
+    lines = await loadUnbilledPartLines(jobId);
+    if (!lines.length) return stop("Already billed");
+    id = `${partsInvoiceIdPrefix(jobId)}${lines[0].inventoryMovementId}`;
+    // Taken when an earlier parts invoice was voided or had this line removed.
+    const taken = (await loadInvoicesForJob(jobId)).filter((invoice) =>
+      invoice.id.startsWith(id),
+    ).length;
+    if (taken) id = `${id}-${taken}`;
+  } catch {
+    return stop("Couldn't load the parts. Try again.");
+  }
+  return createInvoiceRecord(
+    emptyInvoice({
+      id,
+      customerId: source.customerId,
+      siteId: source.siteId,
+      taxRateBps: source.taxRateBps,
+      lineItems: lines,
+      memo: `Parts used on the job billed on invoice ${formatInvoiceNumber(source.number)}`,
+    }),
   );
 }

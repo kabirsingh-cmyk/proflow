@@ -21,7 +21,7 @@ import {
   isSystemRetentionLine,
 } from "@/lib/retention";
 import { liveInvoiceForJob } from "@/lib/invoice-job-reuse";
-import { loadUnbilledPartLines } from "@/lib/job-parts-billing";
+import { loadUnbilledPartLines, missingPartsReason } from "@/lib/job-parts-billing";
 import {
   getWorkspaceState,
   subscribeWorkspace,
@@ -1431,6 +1431,16 @@ export async function sendInvoiceBatch(
         invoiceId: id,
         number: invoice.number,
         reason: delivery.reason ?? "No phone or email on file — still a draft",
+      });
+      continue;
+    }
+
+    const missingParts = await missingPartsReason(invoice);
+    if (missingParts) {
+      skipped.push({
+        invoiceId: id,
+        number: invoice.number,
+        reason: missingParts,
       });
       continue;
     }

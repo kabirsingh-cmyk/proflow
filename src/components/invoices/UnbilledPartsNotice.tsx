@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   addPartLinesToDraft,
@@ -7,9 +8,13 @@ import {
   type Invoice,
   type InvoiceLineItem,
 } from "@/lib/invoices";
-import { loadUnbilledPartLines } from "@/lib/job-parts-billing";
+import {
+  createPartsInvoice,
+  loadUnbilledPartLines,
+  partsJobId,
+} from "@/lib/job-parts-billing";
 
-/** Tells the office when parts used on the job are not on its invoice. */
+/** Tells the office when parts used on the job are not billed. */
 export function UnbilledPartsNotice({
   invoice,
   onFlash,
@@ -17,15 +22,11 @@ export function UnbilledPartsNotice({
   invoice: Invoice;
   onFlash: (message: string) => void;
 }) {
+  const router = useRouter();
   const [lines, setLines] = useState<InvoiceLineItem[]>([]);
   const [failed, setFailed] = useState(false);
   const [adding, setAdding] = useState(false);
-  const jobId =
-    invoice.status === "void" ||
-    invoice.changeOrderId ||
-    invoice.isRetentionRelease
-      ? null
-      : invoice.jobId;
+  const jobId = partsJobId(invoice);
 
   useEffect(() => {
     let cancelled = false;
@@ -59,6 +60,14 @@ export function UnbilledPartsNotice({
     }
   }
 
+  async function billSeparately() {
+    setAdding(true);
+    const result = await createPartsInvoice(invoice);
+    setAdding(false);
+    if (result.ok) router.push(`/invoices/${result.invoice.id}`);
+    else onFlash(result.reason ?? "Invoice didn't save.");
+  }
+
   if (failed) {
     return (
       <p className="module-sync-error no-print" role="status">
@@ -71,7 +80,7 @@ export function UnbilledPartsNotice({
   return (
     <p className="module-sync-error no-print" role="status">
       {lines.length} {one ? "part" : "parts"} used on this job{" "}
-      {one ? "isn't" : "aren't"} on this invoice.{" "}
+      {one ? "isn't" : "aren't"} billed yet.{" "}
       {canAddPartLines(invoice) ? (
         <button
           type="button"
@@ -82,7 +91,18 @@ export function UnbilledPartsNotice({
           {one ? "Add part" : "Add parts"}
         </button>
       ) : (
-        `This invoice is already ${invoice.status === "draft" ? "partly paid" : invoice.status}, so ${one ? "it wasn't" : "they weren't"} added.`
+        <>
+          The job&apos;s invoice is already{" "}
+          {invoice.status === "draft" ? "partly paid" : invoice.status}.{" "}
+          <button
+            type="button"
+            className="btn btn-ghost btn-tiny"
+            disabled={adding}
+            onClick={() => void billSeparately()}
+          >
+            New invoice for {one ? "part" : "parts"}
+          </button>
+        </>
       )}
     </p>
   );

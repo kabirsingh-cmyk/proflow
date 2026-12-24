@@ -84,6 +84,7 @@ import {
   JobPartsPicker,
   type JobPartsDraft,
 } from "@/components/inventory/JobPartsPicker";
+import { UnbilledPartsNotice } from "@/components/invoices/UnbilledPartsNotice";
 import { PartsRequestPanel } from "@/components/parts/PartsRequestPanel";
 import { JobExpensesPanel } from "@/components/expenses/JobExpensesPanel";
 import { JobEquipmentPanel } from "@/components/schedule/JobEquipmentPanel";
@@ -1371,6 +1372,10 @@ export function JobDetail({ jobId }: Props) {
           </p>
         ) : null}
       </section>
+
+      {canInvoiceMoney && linkedInvoice ? (
+        <UnbilledPartsNotice invoice={linkedInvoice} onFlash={flash} />
+      ) : null}
 
       {job.kind === "job" ? (
         <JobChangeOrders

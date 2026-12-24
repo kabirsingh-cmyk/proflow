@@ -4,9 +4,13 @@ import { register } from "node:module";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { Window } from "happy-dom";
 import { consumePartsOnJob, ensureInventoryHydrated } from "./inventory.ts";
-import { createOrOpenInvoiceForJob, getInvoicesSnapshot, upsertInvoice } from "./invoices.ts";
+import {
+  createOrOpenInvoiceForJob,
+  getInvoicesSnapshot,
+  upsertInvoice,
+} from "./invoices.ts";
 import { saveBookItem, savePart } from "./item-catalog.ts";
-import { loadUnbilledPartLines } from "./job-parts-billing.ts";
+import { createPartsInvoice, loadUnbilledPartLines, missingPartsReason } from "./job-parts-billing.ts";
 import {
   duplicatePriceBookItem,
   emptyPriceBookItem,
@@ -119,6 +123,10 @@ function createShop() {
       filters.push((row) => values.map(String).includes(String(row[column] ?? "")));
       return builder;
     };
+    builder.like = (column: string, pattern: string) => {
+      filters.push((row) => String(row[column] ?? "").startsWith(pattern.replace(/%$/, "")));
+      return builder;
+    };
     builder.upsert = (payload: Row | Row[]) => ((write = payload), builder);
     builder.insert = (payload: Row | Row[]) => ((write = payload), builder);
     builder.update = (payload: Row) => ((patch = payload), builder);
@@ -165,6 +173,9 @@ function createShop() {
     rpc: async (name: string, args: Row) => {
       if (name === "create_invoice") {
         const invoice = { ...(args.p_invoice as Row), organization_id: ORG, number: 101, version: 1 };
+        if (rowsOf("invoices").some((row) => row.id === invoice.id)) {
+          return { data: null, error: { message: "duplicate key" } };
+        }
         rowsOf("invoices").push(invoice);
         return { data: { invoice, created: true }, error: null };
       }
@@ -332,6 +343,39 @@ describe("one item, one price", () => {
     const sent = await createOrOpenInvoiceForJob("job-1", { justUsedMovementIds: use() });
     assert.equal(partLines(sent.invoice).length, 1);
     assert.equal((await loadUnbilledPartLines("job-1")).length, 1);
+  });
+
+  it("bills parts used after the job was invoiced on one separate invoice", async () => {
+    const { invoice } = await createOrOpenInvoiceForJob("job-1");
+    upsertInvoice({ ...invoice, status: "paid" });
+    await workspaceWritesSettled();
+    techUses(shop, "mov-1", "cap", 2);
+    const paid = getInvoicesSnapshot().invoices.find((row) => row.id === invoice.id)!;
+
+    const both = await Promise.all([createPartsInvoice(paid), createPartsInvoice(paid)]);
+    assert.deepEqual(both.map((row) => row.ok).sort(), [false, true]);
+    const parts = both.find((row) => row.ok)!.invoice;
+    assert.equal(parts.jobId, null);
+    assert.equal(parts.customerId, "cus-1");
+    assert.deepEqual(partLines(parts), [["mov-1", 2, 3800]]);
+    assert.deepEqual(await loadUnbilledPartLines("job-1"), []);
+    assert.equal((await createPartsInvoice(paid)).reason, "Already billed");
+
+    // Voiding it frees the part to be billed again.
+    shop.tables.invoices.find((row) => row.id === parts.id)!.status = "void";
+    const again = await createPartsInvoice(paid);
+    assert.ok(again.ok, again.reason);
+    assert.notEqual(again.invoice.id, parts.id);
+  });
+
+  it("says why a draft with an unbilled part shouldn't go out from a list", async () => {
+    const { invoice } = await createOrOpenInvoiceForJob("job-1");
+    assert.equal(await missingPartsReason(invoice), null);
+    techUses(shop, "mov-1", "cap", 1);
+    assert.match((await missingPartsReason(invoice)) ?? "", /^1 part used on the job not billed/);
+    shop.failing.add("inventory_movements");
+    assert.match((await missingPartsReason(invoice)) ?? "", /Couldn't check/);
+    assert.equal(await missingPartsReason({ ...invoice, jobId: null }), null);
   });
 
   it("creates no invoice when parts or prices can't be loaded", async () => {
