@@ -15,6 +15,7 @@ import {
 } from "./invoices.ts";
 import { deliverInvoiceSend } from "./invoice-send.ts";
 import { saveBookItem, savePart } from "./item-catalog.ts";
+import { typedLineLooksLikePart } from "./job-part-lines.ts";
 import { createPartsInvoice, loadPartsBilledTwice, loadUnbilledPartLines, missingPartsReason } from "./job-parts-billing.ts";
 import {
   duplicatePriceBookItem,
@@ -507,6 +508,55 @@ describe("one item, one price", () => {
     techUses(shop, "mov-2", "cap", 1);
     assert.deepEqual(await loadPartsBilledTwice(separate), []);
     assert.equal(await missingPartsReason(separate), null);
+  });
+
+  it("warns about a change order part typed by hand", async () => {
+    techUses(shop, "mov-1", "cap", 1);
+    const { invoice } = await createOrOpenInvoiceForJob("job-1");
+    const typed = (description: string) => ({
+      ...invoice,
+      lineItems: [...invoice.lineItems, {
+        id: "line-co-1", description, quantity: 1, unitCents: 5000,
+        priceBookItemId: null, changeOrderId: "co-1",
+      }],
+    });
+    for (const text of ["CO-1: capacitors", "CO-1: Replace capacitor — found on site", "CO-1: Part cap-45"]) {
+      upsertInvoice(typed(text));
+      assert.deepEqual(await loadPartsBilledTwice(typed(text)), ["Capacitor"], text);
+    }
+    for (const text of ["CO-1: Contactor", "CO-1: Labor to replace capacitor", "CO-1: 45"]) {
+      upsertInvoice(typed(text));
+      assert.deepEqual(await loadPartsBilledTwice(typed(text)), [], text);
+    }
+  });
+
+  it("matches the ways people type a part's name", () => {
+    const cap = { id: "c", name: "45/5 µF dual run capacitor", sku: "HVAC-CAP-45" };
+    const filter = { id: "f", name: "16×25×1 air filter", sku: "HVAC-FLT-16" };
+    for (const text of ["Capacitor", "45/5 uF capacitor", "Replace dual run capacitor", "hvac-cap-45"]) {
+      assert.ok(typedLineLooksLikePart(`CO-1: ${text}`, cap), text);
+    }
+    assert.ok(typedLineLooksLikePart("CO-1: 16x25x1 filters", filter));
+    for (const text of ["HVAC", "HVAC repair", "40A contactor", "Install", "Labor, dual run capacitor"]) {
+      assert.ok(!typedLineLooksLikePart(`CO-1: ${text}`, cap), text);
+    }
+  });
+
+  it("warns on a parts invoice when the change order was already sent", async () => {
+    const { invoice } = await createOrOpenInvoiceForJob("job-1");
+    const sent = {
+      ...invoice, status: "sent" as const,
+      lineItems: [...invoice.lineItems, {
+        id: "line-co-1", description: "CO-1: capacitor", quantity: 1, unitCents: 5000,
+        priceBookItemId: null, changeOrderId: "co-1",
+      }],
+    };
+    upsertInvoice(sent);
+    techUses(shop, "mov-1", "cap", 1);
+    const parts = await createPartsInvoice(sent);
+    assert.ok(parts.ok, parts.reason);
+    assert.deepEqual(await loadPartsBilledTwice(parts.invoice), ["Capacitor"]);
+    assert.match((await missingPartsReason(parts.invoice)) ?? "", /may be billed twice/);
   });
 
   it("does not warn about a change order part nobody has used yet", async () => {

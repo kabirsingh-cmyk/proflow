@@ -10,6 +10,7 @@ type Movement = {
 };
 
 type BilledLine = {
+  description?: string;
   quantity: number;
   unitCents: number;
   priceBookItemId?: string | null;
@@ -78,9 +79,48 @@ export function unbilledParts(
   return out;
 }
 
+type PartName = { id: string; name: string; sku: string };
+
+const FILLER_WORDS = new Set(
+  "a an the of for and to new add added additional extra replace replaced replacement install installed part".split(" "),
+);
+
+function words(text: string): string[] {
+  return text
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/\u03bc/g, "u") // µF typed as uF
+    .replace(/(\d)\s*[x×]\s*(?=\d)/g, "$1 ") // 16×25 typed as 16x25
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .map((word) => (word.length > 3 ? word.replace(/s$/, "") : word));
+}
+
 /**
- * Parts on this invoice's change orders that were also billed as used on the
- * job, where more were billed than used. `jobLines` is every line on the job's
+ * Whether a hand-typed line looks like this part: it contains the part's full
+ * name or SKU, or everything typed is in the part's name ("Replace capacitor").
+ * A guess from wording, so only use it to warn, never to skip billing.
+ */
+export function typedLineLooksLikePart(description: string, part: PartName): boolean {
+  const text = description.replace(/^CO-\d+:?\s*/, "");
+  const all = words(text);
+  if (all.some((word) => /^labou?r$/.test(word))) return false;
+  const full = ` ${all.join(" ")} `;
+  const name = words(part.name);
+  const sku = words(part.sku);
+  if ([name, sku].some((want) => want.join("").length > 2 && full.includes(` ${want.join(" ")} `))) {
+    return true;
+  }
+  const typed = words(text.split(" — ")[0]).filter((word) => !FILLER_WORDS.has(word));
+  return (
+    typed.some((word) => /\p{L}{3}/u.test(word)) &&
+    typed.every((word) => name.includes(word))
+  );
+}
+
+/**
+ * Parts on this invoice billed both as used on the job and on a change order,
+ * where more were billed than used. `jobLines` is every line on the job's
  * non-void invoices. Returns part ids.
  */
 export function partsBilledTwice(
@@ -89,27 +129,38 @@ export function partsBilledTwice(
   invoiceLines: BilledLine[],
   jobLines: BilledLine[],
   bookItems: BookLink[],
+  parts: PartName[],
 ): string[] {
   const used = movements.filter(
     (row) => row.movementType === "consume" && row.jobId === jobId,
   );
   const billedQty = (lines: BilledLine[]) =>
-    lines.reduce((sum, line) => sum + Math.max(0, line.unitCents < 0 ? 0 : line.quantity), 0);
-  return bookItems.flatMap((book) => {
-    const partId = book.inventoryItemId;
-    if (!partId) return [];
-    const isBookLine = (line: BilledLine) =>
-      !line.inventoryMovementId && line.priceBookItemId === book.id;
-    if (!invoiceLines.some((line) => line.changeOrderId && line.unitCents >= 0 && isBookLine(line))) {
-      return [];
-    }
+    lines.reduce((sum, line) => sum + (line.unitCents < 0 ? 0 : Math.max(0, line.quantity)), 0);
+  return [...new Set(used.map((row) => row.itemId))].filter((partId) => {
+    const part = parts.find((row) => row.id === partId);
+    const bookIds = bookItems
+      .filter((row) => row.inventoryItemId === partId)
+      .map((row) => row.id);
     const uses = used.filter((row) => row.itemId === partId);
-    const asUsed = billedQty(
-      jobLines.filter((line) => uses.some((row) => row.id === line.inventoryMovementId)),
-    );
+    const isUsedLine = (line: BilledLine) =>
+      uses.some((row) => row.id === line.inventoryMovementId);
+    const isOtherLine = (line: BilledLine) => {
+      if (line.inventoryMovementId || line.unitCents < 0) return false;
+      if (line.priceBookItemId) return bookIds.includes(line.priceBookItemId);
+      return Boolean(
+        line.changeOrderId && part && typedLineLooksLikePart(line.description ?? "", part),
+      );
+    };
+    const isChangeOrderLine = (line: BilledLine) =>
+      Boolean(line.changeOrderId) && isOtherLine(line);
+    if (
+      !invoiceLines.some((line) => isUsedLine(line) || isChangeOrderLine(line)) ||
+      !jobLines.some(isChangeOrderLine)
+    ) {
+      return false;
+    }
+    const asUsed = billedQty(jobLines.filter(isUsedLine));
     const usedQty = uses.reduce((sum, row) => sum + row.qty, 0);
-    return asUsed > 0 && asUsed + billedQty(jobLines.filter(isBookLine)) > usedQty
-      ? [partId]
-      : [];
+    return asUsed > 0 && asUsed + billedQty(jobLines.filter(isOtherLine)) > usedQty;
   });
 }
