@@ -8,8 +8,11 @@ import {
   confirmationNextPath,
   confirmationResendUrl,
   EXISTING_ACCOUNT_SIGNUP_MESSAGE,
+  EMAIL_CONFIRMED_SIGNIN_MESSAGE,
   inviteTokenFromNextPath,
   loginPathAfterConfirmFailure,
+  loginPathAfterEmailConfirmed,
+  parseConfirmHash,
   resolveInviteToken,
   safeInternalPath,
 } from "./signup-outcome.ts";
@@ -112,6 +115,22 @@ describe("confirmation redirects", () => {
       loginPathAfterConfirmFailure("/signup?invite=abc123"),
       "/login?error=confirm&invite=abc123&next=%2Fsignup%3Finvite%3Dabc123",
     );
+  });
+
+  it("sends a success hash to sign-in with the confirmed message and invite", () => {
+    assert.deepEqual(parseConfirmHash("#access_token=tok&type=signup"), {
+      kind: "success",
+    });
+    assert.deepEqual(
+      parseConfirmHash(
+        "#error=access_denied&error_description=Email+link+is+invalid+or+has+expired",
+      ),
+      { kind: "error", message: "That confirmation link expired. Resend the confirmation email." },
+    );
+    const path = loginPathAfterEmailConfirmed("/signup?invite=abc123");
+    assert.match(path, /^\/login\?/);
+    assert.match(decodeURIComponent(path), new RegExp(EMAIL_CONFIRMED_SIGNIN_MESSAGE));
+    assert.match(path, /invite=abc123/);
   });
 });
 

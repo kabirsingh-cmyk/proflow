@@ -1,23 +1,67 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import {
+  authPathWithInvite,
+  clearBrowserHash,
+  CONFIRM_LINK_EXPIRED_MESSAGE,
+  inviteTokenFromNextPath,
   loginPathAfterConfirmFailure,
+  loginPathAfterEmailConfirmed,
+  parseConfirmHash,
   safeInternalPath,
 } from "@/lib/auth/signup-outcome";
 import { createClient } from "@/lib/supabase/client";
+
+/** Survives Strict Mode remounts after the URL hash is cleared. */
+let rememberedConfirmHash = "";
+
+function currentConfirmHash() {
+  if (typeof window === "undefined") return rememberedConfirmHash;
+  const live = window.location.hash;
+  if (live && live !== "#") {
+    rememberedConfirmHash = live;
+    return live;
+  }
+  return rememberedConfirmHash;
+}
 
 function AuthConfirmInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const next = safeInternalPath(searchParams.get("next"));
+  const invite = inviteTokenFromNextPath(next);
   const [message, setMessage] = useState("Finishing email confirmation…");
+  const [expired, setExpired] = useState(false);
+  const handledHash = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
+        if (handledHash.current) return;
+        const hashOutcome = parseConfirmHash(currentConfirmHash());
+        if (hashOutcome.kind === "success") {
+          // @supabase/ssr forces PKCE, which rejects implicit hash tokens.
+          // Clearing the hash can re-run this effect; do not fall through
+          // to the no-session confirm-failure redirect after that.
+          handledHash.current = true;
+          clearBrowserHash();
+          router.replace(loginPathAfterEmailConfirmed(next));
+          return;
+        }
+        if (hashOutcome.kind === "error") {
+          handledHash.current = true;
+          clearBrowserHash();
+          if (!cancelled) {
+            setExpired(true);
+            setMessage(CONFIRM_LINK_EXPIRED_MESSAGE);
+          }
+          return;
+        }
+
         const supabase = createClient();
         const code = searchParams.get("code");
         if (code) {
@@ -29,7 +73,6 @@ function AuthConfirmInner() {
             return;
           }
         }
-        // Browser client also reads implicit tokens from the URL hash.
         const { data, error } = await supabase.auth.getSession();
         if (cancelled) return;
         if (error || !data.session) {
@@ -66,8 +109,17 @@ function AuthConfirmInner() {
           </span>
           <span className="brand-word">Jobsflow</span>
         </p>
-        <h1 className="auth-title">Confirming your email</h1>
+        <h1 className="auth-title">
+          {expired ? "Confirmation link expired" : "Confirming your email"}
+        </h1>
         <p className="auth-copy">{message}</p>
+        {expired ? (
+          <p className="auth-switch">
+            <Link href={authPathWithInvite("/signup", invite)}>
+              Resend confirmation email
+            </Link>
+          </p>
+        ) : null}
       </div>
     </div>
   );

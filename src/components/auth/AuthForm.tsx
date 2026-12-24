@@ -19,6 +19,7 @@ import {
   confirmationResendUrl,
   EXISTING_ACCOUNT_INVITE_SIGNUP_MESSAGE,
   EXISTING_ACCOUNT_SIGNUP_MESSAGE,
+  EMAIL_CONFIRMED_SIGNIN_MESSAGE,
   RESEND_CONFIRMATION_MESSAGE,
   resolveInviteToken,
 } from "@/lib/auth/signup-outcome";
@@ -26,7 +27,11 @@ import { INVITE_REQUIRED_ERROR } from "@/lib/auth/join-gate";
 import { shouldEnterOnboardingAfterAuth } from "@/lib/onboarding";
 import { createClient } from "@/lib/supabase/client";
 import { resolveAuthRedirectOrigin } from "@/lib/supabase/origin";
-import { ensureWorkspace, resetWorkspace } from "@/lib/workspace/store";
+import {
+  ensureWorkspace,
+  resetWorkspace,
+  takeInviteAcceptError,
+} from "@/lib/workspace/store";
 import { clearAppLocalStorage } from "@/lib/auth/clear-app-storage";
 
 type MfaPending = {
@@ -176,6 +181,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const inviteHint = resolveInviteToken(inviteFromUrl, null);
   const authErrorFromUrl = searchParams.get("error") === "auth";
   const confirmErrorFromUrl = searchParams.get("error") === "confirm";
+  const confirmedInfoFromUrl = searchParams.get("info")?.trim() || "";
   const [channel, setChannel] = useState<Channel>("email");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -197,13 +203,22 @@ export function AuthForm({ mode }: { mode: Mode }) {
         ? "Sign-in link expired or failed. Try signing in again."
         : null,
   );
-  const [info, setInfo] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(
+    confirmedInfoFromUrl === EMAIL_CONFIRMED_SIGNIN_MESSAGE
+      ? EMAIL_CONFIRMED_SIGNIN_MESSAGE
+      : null,
+  );
   const [busy, setBusy] = useState(false);
   const [mfaPending, setMfaPending] = useState<MfaPending | null>(null);
   const inviteJoinStarted = useRef(false);
 
   useEffect(() => {
-    const token = resolveInviteToken(inviteFromUrl, readInviteToken());
+    // Plain /login must not pick up someone else's leftover invite.
+    // Signup still keeps a stashed token for confirmation handoff.
+    const token =
+      mode === "login"
+        ? inviteFromUrl || null
+        : resolveInviteToken(inviteFromUrl, readInviteToken());
     if (!token) return;
     let cancelled = false;
     (async () => {
@@ -250,7 +265,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
     return () => {
       cancelled = true;
     };
-  }, [inviteFromUrl]);
+  }, [inviteFromUrl, mode]);
 
   function safeNextPath() {
     const nextPath = searchParams.get("next");
@@ -260,6 +275,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
   }
 
   function currentInviteToken() {
+    if (mode === "login") {
+      return inviteFromUrl || inviteToken || null;
+    }
     return resolveInviteToken(inviteToken, readInviteToken());
   }
 
@@ -297,8 +315,13 @@ export function AuthForm({ mode }: { mode: Mode }) {
       preferJoinRole: role,
       requireJoin: Boolean(joinedExisting),
     });
+    const inviteError = takeInviteAcceptError();
     if (workspace.error) {
       throw new Error(workspace.error);
+    }
+    if (inviteFromUrl && inviteError) {
+      setError(humanizeAuthError(inviteError));
+      return;
     }
     const nextPath = safeNextPath();
     const enterOnboarding =
@@ -329,7 +352,10 @@ export function AuthForm({ mode }: { mode: Mode }) {
   }
 
   useEffect(() => {
-    const token = resolveInviteToken(inviteFromUrl, readInviteToken());
+    const token =
+      mode === "login"
+        ? inviteFromUrl || null
+        : resolveInviteToken(inviteFromUrl, readInviteToken());
     if (!token || inviteJoinStarted.current) return;
     inviteJoinStarted.current = true;
     (async () => {
@@ -359,7 +385,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
     // Accept a pending invite once this browser already has a session,
     // including after a confirmation link lands on the signup page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inviteFromUrl]);
+  }, [inviteFromUrl, mode]);
 
   async function validateJoinIfNeeded() {
     if (mode !== "signup" || currentInviteToken() || !joinFromUrl) return;

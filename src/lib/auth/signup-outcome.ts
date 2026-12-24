@@ -45,6 +45,12 @@ export const RESEND_CONFIRMATION_MESSAGE =
 export const CONFIRM_LINK_SIGNIN_MESSAGE =
   "That confirmation link could not finish signing you in. If the email is already confirmed, sign in with your password.";
 
+export const EMAIL_CONFIRMED_SIGNIN_MESSAGE =
+  "Email confirmed. Sign in to continue.";
+
+export const CONFIRM_LINK_EXPIRED_MESSAGE =
+  "That confirmation link expired. Resend the confirmation email.";
+
 /** Keep an invite on Sign in / Create account links so the token survives the switch. */
 export function authPathWithInvite(
   path: "/login" | "/signup",
@@ -118,4 +124,46 @@ export function loginPathAfterConfirmFailure(next: string): string {
   if (invite) params.set("invite", invite);
   if (safeNext !== "/") params.set("next", safeNext);
   return `/login?${params.toString()}`;
+}
+
+export type ConfirmHashOutcome =
+  | { kind: "none" }
+  | { kind: "success" }
+  | { kind: "error"; message: string };
+
+/** Read a resent-confirmation hash without creating a session from it. */
+export function parseConfirmHash(
+  hash: string | null | undefined,
+): ConfirmHashOutcome {
+  const raw = hash?.startsWith("#") ? hash.slice(1) : hash?.trim() || "";
+  if (!raw) return { kind: "none" };
+  const params = new URLSearchParams(raw);
+  if (params.get("access_token")?.trim()) return { kind: "success" };
+  if (
+    params.get("error")?.trim() ||
+    params.get("error_code")?.trim() ||
+    params.get("error_description")?.trim()
+  ) {
+    return { kind: "error", message: CONFIRM_LINK_EXPIRED_MESSAGE };
+  }
+  return { kind: "none" };
+}
+
+/** Hash tokens are not a PKCE session. Send the confirmed user to sign in. */
+export function loginPathAfterEmailConfirmed(next: string): string {
+  const safeNext = safeInternalPath(next);
+  const invite = inviteTokenFromNextPath(safeNext);
+  const query = [
+    `info=${encodeURIComponent(EMAIL_CONFIRMED_SIGNIN_MESSAGE)}`,
+  ];
+  if (invite) query.push(`invite=${encodeURIComponent(invite)}`);
+  if (safeNext !== "/") query.push(`next=${encodeURIComponent(safeNext)}`);
+  return `/login?${query.join("&")}`;
+}
+
+export function clearBrowserHash() {
+  if (typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  url.hash = "";
+  window.history.replaceState(window.history.state, "", url.toString());
 }
