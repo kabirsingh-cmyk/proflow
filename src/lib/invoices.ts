@@ -1031,7 +1031,10 @@ export async function createOrOpenInvoiceForJob(
   );
   const settings = getSettingsSnapshot();
   const terms = customer?.paymentTerms ?? settings.paymentTerms;
-  const customDueDays = customer?.customDueDays ?? settings.customDueDays;
+  const customDueDays =
+    customer?.paymentTerms === "custom"
+      ? (customer.customDueDays ?? settings.customDueDays)
+      : settings.customDueDays;
   const base = emptyInvoice({
     customerId: job.customerId,
     siteId: job.siteId,

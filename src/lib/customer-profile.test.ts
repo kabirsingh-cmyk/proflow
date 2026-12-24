@@ -216,6 +216,29 @@ describe("customer profile lists", () => {
     );
   });
 
+  it("uses shop custom days unless the customer terms are custom", () => {
+    const shopTermsCustomer = {
+      ...emptyCustomer(),
+      id: "cus-shop",
+      paymentTerms: null,
+      customDueDays: 12,
+    };
+    assert.deepEqual(
+      customerInvoiceTerms(shopTermsCustomer, [shopTermsCustomer], "net_7", 45),
+      { terms: "net_7", customDueDays: 45 },
+    );
+    const customCustomer = {
+      ...emptyCustomer(),
+      id: "cus-custom",
+      paymentTerms: "custom" as const,
+      customDueDays: 12,
+    };
+    assert.deepEqual(
+      customerInvoiceTerms(customCustomer, [customCustomer], "net_7", 45),
+      { terms: "custom", customDueDays: 12 },
+    );
+  });
+
   it("opens More on the shop list filtered to this customer", () => {
     const filters = {
       status: "sent",

@@ -442,6 +442,7 @@ export function screenLoadPlan(
       scope: {
         ...withCustomers(emptyDomainScope()),
         assessments: { kind: "id", id: decodeURIComponent(assessmentDetail[1]) },
+        requests: { kind: "all" },
       },
       replace: {},
       invoicesComplete: false,

@@ -31,6 +31,7 @@ function memoryStorage() {
 function installReadyWorkspace(input: {
   paymentTerms: PaymentTerms | null;
   shopTerms: PaymentTerms;
+  customDueDays?: number | null;
 }) {
   const listeners = new EventTarget();
   const scope = globalThis as typeof globalThis & {
@@ -61,6 +62,7 @@ function installReadyWorkspace(input: {
         id: "cus-terms",
         companyName: "Terms Co",
         paymentTerms: input.paymentTerms,
+        customDueDays: input.customDueDays ?? null,
       },
     ],
     settings: {
@@ -112,6 +114,20 @@ describe("invoice created from a job", () => {
     assert.equal(
       result.invoice.dueDate,
       addDaysIso(result.invoice.issueDate, 30),
+    );
+  });
+
+  it("ignores leftover custom days when the customer is on shop terms", async () => {
+    installReadyWorkspace({
+      paymentTerms: null,
+      shopTerms: "net_7",
+      customDueDays: 12,
+    });
+    const result = await createOrOpenInvoiceForJob("job-terms");
+    assert.equal(result.ok, true);
+    assert.equal(
+      result.invoice.dueDate,
+      addDaysIso(result.invoice.issueDate, 7),
     );
   });
 });

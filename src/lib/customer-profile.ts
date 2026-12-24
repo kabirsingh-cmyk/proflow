@@ -124,9 +124,13 @@ export function customerInvoiceTerms(
 ): { terms: PaymentTerms; customDueDays: number } {
   const billed = invoiceBillToCustomer(customer, customers);
   const source = billed.paymentTerms ? billed : customer;
+  const terms = source.paymentTerms ?? shopTerms;
   return {
-    terms: source.paymentTerms ?? shopTerms,
-    customDueDays: source.customDueDays ?? shopDueDays,
+    terms,
+    customDueDays:
+      source.paymentTerms === "custom"
+        ? (source.customDueDays ?? shopDueDays)
+        : shopDueDays,
   };
 }
 
