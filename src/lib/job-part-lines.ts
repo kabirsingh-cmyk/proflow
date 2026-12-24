@@ -14,6 +14,7 @@ type BilledLine = {
   unitCents: number;
   priceBookItemId?: string | null;
   inventoryMovementId?: string | null;
+  changeOrderId?: string | null;
 };
 
 type BookLink = { id: string; inventoryItemId: string | null };
@@ -75,4 +76,40 @@ export function unbilledParts(
     }
   }
   return out;
+}
+
+/**
+ * Parts on this invoice's change orders that were also billed as used on the
+ * job, where more were billed than used. `jobLines` is every line on the job's
+ * non-void invoices. Returns part ids.
+ */
+export function partsBilledTwice(
+  jobId: string,
+  movements: Movement[],
+  invoiceLines: BilledLine[],
+  jobLines: BilledLine[],
+  bookItems: BookLink[],
+): string[] {
+  const used = movements.filter(
+    (row) => row.movementType === "consume" && row.jobId === jobId,
+  );
+  const billedQty = (lines: BilledLine[]) =>
+    lines.reduce((sum, line) => sum + Math.max(0, line.unitCents < 0 ? 0 : line.quantity), 0);
+  return bookItems.flatMap((book) => {
+    const partId = book.inventoryItemId;
+    if (!partId) return [];
+    const isBookLine = (line: BilledLine) =>
+      !line.inventoryMovementId && line.priceBookItemId === book.id;
+    if (!invoiceLines.some((line) => line.changeOrderId && line.unitCents >= 0 && isBookLine(line))) {
+      return [];
+    }
+    const uses = used.filter((row) => row.itemId === partId);
+    const asUsed = billedQty(
+      jobLines.filter((line) => uses.some((row) => row.id === line.inventoryMovementId)),
+    );
+    const usedQty = uses.reduce((sum, row) => sum + row.qty, 0);
+    return asUsed > 0 && asUsed + billedQty(jobLines.filter(isBookLine)) > usedQty
+      ? [partId]
+      : [];
+  });
 }
