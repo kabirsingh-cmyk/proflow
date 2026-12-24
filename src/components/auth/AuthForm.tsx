@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MfaChallengePanel } from "@/components/auth/MfaChallengePanel";
 import {
   normalizePhone,
@@ -14,7 +14,12 @@ import {
   authPathWithInvite,
   classifySignupResult,
   CONFIRM_EMAIL_SIGNUP_MESSAGE,
+  CONFIRM_LINK_SIGNIN_MESSAGE,
+  confirmationCallbackUrl,
+  confirmationResendUrl,
+  EXISTING_ACCOUNT_INVITE_SIGNUP_MESSAGE,
   EXISTING_ACCOUNT_SIGNUP_MESSAGE,
+  RESEND_CONFIRMATION_MESSAGE,
   resolveInviteToken,
 } from "@/lib/auth/signup-outcome";
 import { INVITE_REQUIRED_ERROR } from "@/lib/auth/join-gate";
@@ -71,7 +76,14 @@ function humanizeAuthError(message: string): string {
     return "That account already belongs to another workspace. Use a different email for this invite.";
   }
   if (lower.includes("email not confirmed")) {
-    return "This account still needs email confirmation. Check your inbox, or sign up again and resend the confirmation email.";
+    return "This account still needs email confirmation. Check your inbox, or resend the confirmation email.";
+  }
+  if (
+    lower.includes("rate limit") ||
+    lower.includes("over_email_send_rate_limit") ||
+    lower.includes("only request this after")
+  ) {
+    return "Too many emails just now. Wait a minute and try again.";
   }
   if (lower.includes("token") && (lower.includes("expired") || lower.includes("invalid"))) {
     return "That code is invalid or expired. Request a new one.";
@@ -163,6 +175,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const inviteFromUrl = searchParams.get("invite")?.trim() || "";
   const inviteHint = resolveInviteToken(inviteFromUrl, null);
   const authErrorFromUrl = searchParams.get("error") === "auth";
+  const confirmErrorFromUrl = searchParams.get("error") === "confirm";
   const [channel, setChannel] = useState<Channel>("email");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -176,14 +189,18 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [confirmPending, setConfirmPending] = useState(false);
   const [inviteOrgName, setInviteOrgName] = useState<string | null>(null);
   const [inviteRole, setInviteRole] = useState<string | null>(null);
+  const [needsConfirmResend, setNeedsConfirmResend] = useState(false);
   const [error, setError] = useState<string | null>(
-    authErrorFromUrl
-      ? "Sign-in link expired or failed. Try signing in again."
-      : null,
+    confirmErrorFromUrl
+      ? CONFIRM_LINK_SIGNIN_MESSAGE
+      : authErrorFromUrl
+        ? "Sign-in link expired or failed. Try signing in again."
+        : null,
   );
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [mfaPending, setMfaPending] = useState<MfaPending | null>(null);
+  const inviteJoinStarted = useRef(false);
 
   useEffect(() => {
     const token = resolveInviteToken(inviteFromUrl, readInviteToken());
@@ -311,6 +328,39 @@ export function AuthForm({ mode }: { mode: Mode }) {
     );
   }
 
+  useEffect(() => {
+    const token = resolveInviteToken(inviteFromUrl, readInviteToken());
+    if (!token || inviteJoinStarted.current) return;
+    inviteJoinStarted.current = true;
+    (async () => {
+      try {
+        const supabase = createClient();
+        const { data } = await supabase.auth.getSession();
+        if (!data.session) {
+          inviteJoinStarted.current = false;
+          return;
+        }
+        setBusy(true);
+        await continueOrChallengeMfa({
+          joinSlug: null,
+          inviteToken: token,
+          joinRole: null,
+        });
+      } catch (err) {
+        setError(
+          humanizeAuthError(
+            err instanceof Error ? err.message : "Could not accept invite",
+          ),
+        );
+      } finally {
+        setBusy(false);
+      }
+    })();
+    // Accept a pending invite once this browser already has a session,
+    // including after a confirmation link lands on the signup page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inviteFromUrl]);
+
   async function validateJoinIfNeeded() {
     if (mode !== "signup" || currentInviteToken() || !joinFromUrl) return;
     throw new Error(INVITE_REQUIRED_ERROR);
@@ -332,14 +382,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
 
       if (mode === "signup") {
         const origin = resolveAuthRedirectOrigin(window.location.origin);
-        const confirmNext = token
-          ? `/signup?invite=${encodeURIComponent(token)}`
-          : "/";
         const { data: signData, error: signError } = await supabase.auth.signUp({
           email: email.trim(),
           password,
           options: {
-            emailRedirectTo: `${origin}/auth/callback?next=${encodeURIComponent(confirmNext)}`,
+            emailRedirectTo: confirmationCallbackUrl(origin, token),
             data: {
               full_name: fullName.trim(),
               business_name: businessName.trim() || "Jobsflow workspace",
@@ -357,7 +404,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
         });
         if (outcome.kind === "existing_account") {
           setConfirmPending(false);
-          setError(EXISTING_ACCOUNT_SIGNUP_MESSAGE);
+          setError(
+            token
+              ? EXISTING_ACCOUNT_INVITE_SIGNUP_MESSAGE
+              : EXISTING_ACCOUNT_SIGNUP_MESSAGE,
+          );
           return;
         }
         if (outcome.kind === "confirm_email") {
@@ -370,7 +421,12 @@ export function AuthForm({ mode }: { mode: Mode }) {
           email: email.trim(),
           password,
         });
-        if (signError) throw signError;
+        if (signError) {
+          if (signError.message.toLowerCase().includes("email not confirmed")) {
+            setNeedsConfirmResend(true);
+          }
+          throw signError;
+        }
       }
 
       await continueOrChallengeMfa({
@@ -401,19 +457,17 @@ export function AuthForm({ mode }: { mode: Mode }) {
       const supabase = createClient();
       const token = currentInviteToken();
       const origin = resolveAuthRedirectOrigin(window.location.origin);
-      const confirmNext = token
-        ? `/signup?invite=${encodeURIComponent(token)}`
-        : "/";
       const { error: resendError } = await supabase.auth.resend({
         type: "signup",
         email: to,
         options: {
-          emailRedirectTo: `${origin}/auth/callback?next=${encodeURIComponent(confirmNext)}`,
+          emailRedirectTo: confirmationResendUrl(origin, token),
         },
       });
       if (resendError) throw resendError;
       setConfirmPending(true);
-      setInfo("Confirmation email resent. Check your inbox.");
+      setNeedsConfirmResend(true);
+      setInfo(RESEND_CONFIRMATION_MESSAGE);
     } catch (err) {
       setError(
         humanizeAuthError(
@@ -742,14 +796,16 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   ? "Sign in"
                   : "Create account"}
             </button>
-            {mode === "signup" && confirmPending ? (
+            {mode === "signup" || needsConfirmResend || confirmPending ? (
               <button
                 type="button"
                 className="auth-text-btn"
                 disabled={busy}
                 onClick={() => void onResendConfirmation()}
               >
-                Resend confirmation email
+                {confirmPending
+                  ? "Didn't get the email? Resend confirmation"
+                  : "Resend confirmation email"}
               </button>
             ) : null}
           </form>

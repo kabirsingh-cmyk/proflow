@@ -4,8 +4,14 @@ import {
   authPathWithInvite,
   classifySignupResult,
   CONFIRM_EMAIL_SIGNUP_MESSAGE,
+  confirmationCallbackUrl,
+  confirmationNextPath,
+  confirmationResendUrl,
   EXISTING_ACCOUNT_SIGNUP_MESSAGE,
+  inviteTokenFromNextPath,
+  loginPathAfterConfirmFailure,
   resolveInviteToken,
+  safeInternalPath,
 } from "./signup-outcome.ts";
 
 describe("classifySignupResult", () => {
@@ -45,16 +51,23 @@ describe("classifySignupResult", () => {
       { kind: "confirm_email" },
     );
     assert.match(CONFIRM_EMAIL_SIGNUP_MESSAGE, /confirmation link/i);
+    assert.match(CONFIRM_EMAIL_SIGNUP_MESSAGE, /resend/i);
   });
 
-  it("treats a missing user or identities list as an existing account", () => {
+  it("does not treat a missing identities list as an existing account", () => {
+    assert.deepEqual(
+      classifySignupResult({
+        session: null,
+        user: { identities: null },
+      }),
+      { kind: "confirm_email" },
+    );
+  });
+
+  it("treats a missing user as an existing account", () => {
     assert.deepEqual(classifySignupResult({ session: null, user: null }), {
       kind: "existing_account",
     });
-    assert.deepEqual(
-      classifySignupResult({ session: null, user: { identities: null } }),
-      { kind: "existing_account" },
-    );
   });
 });
 
@@ -68,5 +81,53 @@ describe("invite handoff", () => {
     assert.equal(resolveInviteToken("", "stashed-token"), "stashed-token");
     assert.equal(resolveInviteToken("from-url", "stashed-token"), "from-url");
     assert.equal(resolveInviteToken(null, null), null);
+  });
+});
+
+describe("confirmation redirects", () => {
+  it("sends confirmation links through the auth callback and keeps the invite", () => {
+    assert.equal(confirmationNextPath(null), "/");
+    assert.equal(
+      confirmationNextPath("invite token"),
+      "/signup?invite=invite%20token",
+    );
+    assert.equal(
+      confirmationCallbackUrl("https://www.jobsflow.io", "abc"),
+      "https://www.jobsflow.io/auth/callback?next=%2Fsignup%3Finvite%3Dabc",
+    );
+    assert.equal(
+      confirmationResendUrl("https://www.jobsflow.io", "abc"),
+      "https://www.jobsflow.io/auth/confirm?next=%2Fsignup%3Finvite%3Dabc",
+    );
+  });
+
+  it("rejects open redirects and keeps the invite after a failed confirm", () => {
+    assert.equal(safeInternalPath("https://evil.example"), "/");
+    assert.equal(safeInternalPath("//evil.example"), "/");
+    assert.equal(
+      inviteTokenFromNextPath("/signup?invite=abc123"),
+      "abc123",
+    );
+    assert.equal(
+      loginPathAfterConfirmFailure("/signup?invite=abc123"),
+      "/login?error=confirm&invite=abc123&next=%2Fsignup%3Finvite%3Dabc123",
+    );
+  });
+});
+
+describe("signup resend affordance", () => {
+  it("keeps resend available on the signup form", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const source = await readFile(
+      new URL("../../components/auth/AuthForm.tsx", import.meta.url),
+      "utf8",
+    );
+    // Old UI hid resend until this page session had just created a pending account.
+    assert.match(source, /Resend confirmation email/);
+    assert.match(source, /Didn't get the email\? Resend confirmation/);
+    assert.match(
+      source,
+      /mode === "signup" \|\| needsConfirmResend \|\| confirmPending/,
+    );
   });
 });
