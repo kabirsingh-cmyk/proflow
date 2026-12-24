@@ -1907,9 +1907,8 @@ export function receivePurchaseOrder(opts: {
       countId: null,
       purchaseOrderId: po.id,
       actorName: opts.actorName || "Ops",
-      note:
-        opts.note?.trim() ||
-        `PO ${po.poNumber} receive @ ${formatMoney(line.unitCostCents)}`,
+      // Techs read this note. The cost stays on the purchase order.
+      note: opts.note?.trim() || `PO ${po.poNumber} received`,
       shortageReason: "",
       createdAt: stamp,
     });

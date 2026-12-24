@@ -38,6 +38,7 @@ import {
   invoiceSubtotalCents,
   invoiceTaxCents,
   invoiceTotalCents,
+  lineNeedsPrice,
   lineSubtotalCents,
   statusLabel,
   subscribeInvoices,
@@ -566,7 +567,7 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                     <tr key={line.id}>
                       <td>
                         {line.description || "—"}
-                        {line.inventoryMovementId && line.unitCents === 0 ? (
+                        {lineNeedsPrice(line) ? (
                           <strong className="no-print"> · Needs price</strong>
                         ) : null}
                       </td>

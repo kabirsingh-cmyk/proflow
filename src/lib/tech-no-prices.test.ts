@@ -8,10 +8,16 @@ import {
   isFieldTech,
   MEMBERSHIP_ROLES,
 } from "./permissions.ts";
-import { createPartsRequest, draftQuoteForRequest } from "./parts-requests.ts";
-import { quoteTotalCents } from "./quotes.ts";
+import {
+  createPartsRequest,
+  draftQuoteForRequest,
+  requestToRow,
+} from "./parts-requests.ts";
+import { getInventorySnapshot, receivePurchaseOrder } from "./inventory.ts";
+import { convertQuoteToJob, emptyQuote, quoteTotalCents } from "./quotes.ts";
 import { getJob, upsertJob } from "./schedule.ts";
 import { jobFromRow } from "./workspace/mappers.ts";
+import { techJobRow } from "./workspace/price-free.ts";
 import { readTable } from "./workspace/price-free.ts";
 import {
   getWorkspaceState,
@@ -181,8 +187,71 @@ describe("parts requests", () => {
     assert.ok(quoteTotalCents(quote) > 0);
   });
 
+  it("saved by a tech leave the office's quote link alone", () => {
+    const request = requestAs("tech", "job-tech-stale");
+    assert.ok(!("quote_id" in requestToRow(request, "org-1", "tech")));
+    assert.ok("quote_id" in requestToRow(request, "org-1", "office"));
+    const row = { id: "job-1", status: "done", parts_quote_id: null };
+    assert.deepEqual(techJobRow(row), { id: "job-1", status: "done" });
+  });
+
   it("from the office are quoted straight away", () => {
     assert.ok(requestAs("office", "job-office-request").quoteId);
+  });
+});
+
+describe("text techs can read", () => {
+  before(() => {
+    const saved = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => void saved.set(key, value),
+      removeItem: (key: string) => void saved.delete(key),
+    };
+    Object.assign(globalThis, {
+      window: Object.assign(new EventTarget(), {
+        localStorage: storage,
+        sessionStorage: storage,
+      }),
+    });
+  });
+  after(() => {
+    Reflect.deleteProperty(globalThis, "window");
+  });
+  afterEach(() => resetWorkspaceSessionForTests());
+
+  it("has no price or private quote note on a job made from a quote", () => {
+    setWorkspaceStateForTests({ ready: true, membershipRole: "office" });
+    const quote = emptyQuote({ privateNotes: "Thin margin, hold at 4,123" });
+    quote.services = [
+      {
+        ...quote.services[0],
+        id: "s1",
+        name: "New condenser",
+        quantity: 1,
+        unitCents: 412300,
+        scheduleNote: "Two techs",
+      },
+    ];
+    const { internalNotes } = convertQuoteToJob(quote).job;
+    assert.match(internalNotes, /New condenser · Two techs/);
+    assert.doesNotMatch(internalNotes, /\$|4,123|margin/);
+  });
+
+  it("has no supplier cost on stock received from a purchase order", () => {
+    setWorkspaceStateForTests({ ready: true, membershipRole: "office" });
+    const po = getInventorySnapshot().purchaseOrders.find(
+      (row) => row.status === "ordered" || row.status === "partial",
+    );
+    assert.ok(po);
+    const line = po.lines.find((row) => row.qtyReceived < row.qtyOrdered);
+    assert.ok(line);
+    const result = receivePurchaseOrder({
+      poId: po.id,
+      lines: [{ itemId: line.itemId, qty: 1, unitCostCents: 9100 }],
+    });
+    assert.ok(result.ok);
+    assert.equal(getInventorySnapshot().movements[0].note, `PO ${po.poNumber} received`);
   });
 });
 

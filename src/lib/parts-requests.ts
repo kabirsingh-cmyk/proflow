@@ -37,7 +37,7 @@ import {
 } from "@/lib/workspace/store";
 import { createEntityId, isDemoSeedOrgSlug } from "@/lib/ids";
 import { bookItemForPart, partPriceCents } from "@/lib/item-pricing";
-import { isFieldTech } from "@/lib/permissions";
+import { isFieldTech, type MembershipRole } from "@/lib/permissions";
 import { getPriceBookSnapshot } from "@/lib/price-book";
 
 /** Price book price of a part. 0 means no price yet: the office sets it. */
@@ -1327,14 +1327,19 @@ function lineFromRow(row: Row): PartsRequestLine {
   };
 }
 
-function requestToRow(r: PartsRequest, orgId: string): Row {
+export function requestToRow(
+  r: PartsRequest,
+  orgId: string,
+  role: MembershipRole | null,
+): Row {
   return {
     id: r.id,
     organization_id: orgId,
     job_id: r.jobId,
     status: r.status,
     problem_notes: r.problemNotes,
-    quote_id: r.quoteId,
+    // The office drafts the quote, so a tech's old copy must not clear the link.
+    ...(isFieldTech(role) ? {} : { quote_id: r.quoteId }),
     requested_by_name: r.requestedByName,
     requested_by_role: r.requestedByRole,
     submitted_at: r.submittedAt,
@@ -1408,7 +1413,7 @@ async function persistRemote(
   const lines = patch?.lines ?? state.lines;
   if (requests.length) {
     const { error } = await sb.from("parts_requests").upsert(
-      requests.map((r) => requestToRow(r, orgId)),
+      requests.map((r) => requestToRow(r, orgId, ws.membershipRole)),
       { onConflict: "id" },
     );
     if (error) throw error;

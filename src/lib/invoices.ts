@@ -68,6 +68,8 @@ export type InvoiceLineItem = {
   changeOrderId?: string | null;
   /** The recorded use of a stock part that this line bills. */
   inventoryMovementId?: string | null;
+  /** From a job charge added without a price, as techs do. */
+  needsPrice?: boolean;
   /** Sub-heading such as "Change order CO-1". Not billed. */
   heading?: boolean;
   /** System line: percent of the job invoice withheld until completion. */
@@ -216,6 +218,14 @@ export function emptyLineItem(): InvoiceLineItem {
 
 export function formatInvoiceNumber(number: number): string {
   return `#${String(number).padStart(5, "0")}`;
+}
+
+/** A recorded part or a job charge that nobody has priced yet. */
+export function lineNeedsPrice(line: InvoiceLineItem): boolean {
+  return (
+    line.unitCents === 0 &&
+    Boolean(line.inventoryMovementId || line.needsPrice)
+  );
 }
 
 export function lineSubtotalCents(line: InvoiceLineItem): number {
@@ -888,6 +898,7 @@ export function buildInvoiceLinesFromJob(
         quantity: 1,
         unitCents: Math.abs(charge.amountCents),
         priceBookItemId: charge.priceBookItemId || null,
+        ...(charge.amountCents === 0 ? { needsPrice: true } : {}),
       });
     }
   }

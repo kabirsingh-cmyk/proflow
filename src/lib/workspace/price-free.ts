@@ -15,6 +15,16 @@ const TABLES_WITH_MONEY = new Set([
   "timesheet_entries",
 ]);
 
+/**
+ * A tech's phone can hold an old copy of the job, and the office drafts the
+ * parts quote. Postgres keeps the saved value of anything left out.
+ */
+export function techJobRow(row: Record<string, unknown>): Record<string, unknown> {
+  const kept = { ...row };
+  delete kept.parts_quote_id;
+  return kept;
+}
+
 export function readTable(
   table: string,
   role: MembershipRole | null | undefined,

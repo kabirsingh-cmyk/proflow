@@ -7,12 +7,15 @@ import { emptyCustomer } from "./customers.ts";
 import { consumePartsOnJob, ensureInventoryHydrated, getInventorySnapshot, getRefusedPartsMessage, qtyAt } from "./inventory.ts";
 import {
   addPartLinesToDraft,
+  buildInvoiceLinesFromJob,
   createOrOpenInvoiceForJob,
   dueDateFromTerms,
   getInvoicesSnapshot,
+  lineNeedsPrice,
   sendInvoiceBatch,
   upsertInvoice,
 } from "./invoices.ts";
+import { getJob } from "./schedule.ts";
 import { deliverInvoiceSend } from "./invoice-send.ts";
 import { saveBookItem, savePart } from "./item-catalog.ts";
 import { typedLineLooksLikePart } from "./job-part-lines.ts";
@@ -556,9 +559,32 @@ describe("one item, one price", () => {
     saved("pbi-inv-cap").unit_cents = 0;
     techUses(shop, "mov-1", "cap", 1);
     const { invoice } = await createOrOpenInvoiceForJob("job-1");
-    assert.match((await missingPartsReason(invoice)) ?? "", /1 part has no price/);
+    assert.match((await missingPartsReason(invoice)) ?? "", /1 line has no price/);
     // A separate parts invoice has no job link and needs the same check.
     assert.match((await missingPartsReason({ ...invoice, jobId: null })) ?? "", /no price/);
+  });
+
+  it("holds back a list send while a job charge has no price", async () => {
+    const [unpriced, priced, discount] = buildInvoiceLinesFromJob(
+      {
+        ...getJob("job-1")!,
+        billingType: "flat_rate",
+        priceCents: null,
+        priceBookLines: [],
+        charges: [
+          { id: "c1", label: "Ladder rental", kind: "charge", amountCents: 0 },
+          { id: "c2", label: "Trip fee", kind: "charge", amountCents: 5000 },
+          { id: "c3", label: "Goodwill", kind: "discount", amountCents: 0 },
+        ],
+      },
+      10000,
+    );
+    assert.deepEqual([unpriced, priced, discount].map(lineNeedsPrice), [true, false, false]);
+    const { invoice } = await createOrOpenInvoiceForJob("job-1");
+    const held = { ...invoice, jobId: null, lineItems: [unpriced, priced] };
+    assert.match((await missingPartsReason(held)) ?? "", /1 line has no price/);
+    const fixed = { ...held, lineItems: [{ ...unpriced, unitCents: 4000 }, priced] };
+    assert.equal(await missingPartsReason(fixed), null);
   });
 
   it("warns when a change order bills a part that was already billed as used", async () => {
