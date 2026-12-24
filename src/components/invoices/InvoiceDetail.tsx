@@ -224,6 +224,15 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
   }
 
   function sendVia(channel: InvoiceSendChannel) {
+    const unpriced = currentInvoice.lineItems.filter(lineNeedsPrice).length;
+    if (unpriced) {
+      flash(
+        unpriced === 1
+          ? "Price the part marked Needs price before sending."
+          : `Price the ${unpriced} parts marked Needs price before sending.`,
+      );
+      return;
+    }
     startTransition(() => {
       void deliverInvoiceSend({
         invoice: currentInvoice,

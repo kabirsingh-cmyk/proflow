@@ -62,7 +62,9 @@ import {
 import {
   ensurePriceBookHydrated,
   getPriceBookSnapshot,
+  getPriceBookSyncError,
   getServerPriceBookSnapshot,
+  isPriceBookHydratedForOrg,
   subscribePriceBook,
   partPriceLabel,
 } from "@/lib/price-book";
@@ -143,6 +145,12 @@ export function InventoryPage() {
   }
 
   const syncError = hydrated ? getInventorySyncError() : null;
+  const priceBookError = hydrated && canSeePrices ? getPriceBookSyncError() : null;
+  const pricesReady =
+    !canSeePrices ||
+    !workspace.orgId ||
+    !isSupabaseConfigured() ||
+    isPriceBookHydratedForOrg(workspace.orgId);
   const partsLoaded =
     workspace.ready &&
     (!workspace.orgId ||
@@ -319,6 +327,11 @@ export function InventoryPage() {
           Couldn&apos;t sync inventory: {syncError}
         </p>
       ) : null}
+      {priceBookError ? (
+        <p className="module-sync-error" role="status">
+          Couldn&apos;t load prices: {priceBookError}
+        </p>
+      ) : null}
 
       {tab === "parts" ? <PartsShopQueue embedded /> : null}
 
@@ -454,7 +467,9 @@ export function InventoryPage() {
                             </td>
                           ) : null}
                           <td className="num is-wide-only">
-                            {partPriceLabel(priceBook.items, row.id)}
+                            {pricesReady
+                              ? partPriceLabel(priceBook.items, row.id)
+                              : "—"}
                           </td>
                           <td className="num is-wide-only">
                             {margin == null ? "—" : `${margin}%`}

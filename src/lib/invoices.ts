@@ -21,15 +21,17 @@ import {
   invoiceRevenueCents as revenueCentsFromLines,
   isSystemRetentionLine,
 } from "@/lib/retention";
-import { liveInvoiceForJob } from "@/lib/invoice-job-reuse";
+import { liveInvoiceForJob, partsInvoiceIdPrefix } from "@/lib/invoice-job-reuse";
 import { loadUnbilledPartLines, missingPartsReason } from "@/lib/job-parts-billing";
 import {
   getWorkspaceState,
   subscribeWorkspace,
   loadCustomerInvoicesForBalance,
+  loadInvoicesForJob,
   workspaceCreateInvoice,
   workspaceDeleteInvoice,
   workspaceSetCustomerUnpaidCents,
+  workspaceShowInvoice,
   workspaceUpsertInvoice,
   workspaceVoidInvoice,
   workspaceWritesSettled,
@@ -941,15 +943,26 @@ function withPartLines(
   };
 }
 
+/** The job whose parts this invoice bills, including a separate parts invoice. */
+function jobIdForInvoiceParts(invoice: Invoice): string | null {
+  if (invoice.jobId) return invoice.jobId;
+  for (const { inventoryMovementId } of invoice.lineItems) {
+    const end = inventoryMovementId ? invoice.id.lastIndexOf(`-${inventoryMovementId}`) : -1;
+    const jobId = invoice.id.slice(partsInvoiceIdPrefix("").length - 1, end);
+    if (end > 0 && invoice.id.startsWith(partsInvoiceIdPrefix(jobId))) return jobId;
+  }
+  return null;
+}
+
 /** Only an unpaid draft takes more parts. Anything later is left alone. */
 export function canAddPartLines(invoice: Invoice): boolean {
   return invoice.status === "draft" && invoicePaidCents(invoice) === 0;
 }
 
-export function addPartLinesToDraft(
+export async function addPartLinesToDraft(
   invoice: Invoice,
   partLines: InvoiceLineItem[],
-): Invoice {
+): Promise<Invoice> {
   // It may have been edited or sent while the parts were loading.
   const current =
     getInvoicesSnapshot().invoices.find((row) => row.id === invoice.id) ?? invoice;
@@ -958,7 +971,33 @@ export function addPartLinesToDraft(
   if (!lines.length || !canAddPartLines(current)) return current;
   const updated = withPartLines(current, lines);
   upsertInvoice(updated);
-  return updated;
+  await workspaceWritesSettled();
+  const jobId = jobIdForInvoiceParts(updated);
+  if (!getWorkspaceState().orgId || !jobId) {
+    return (
+      getInvoicesSnapshot().invoices.find((row) => row.id === updated.id) ?? updated
+    );
+  }
+  // A refused save leaves the parts on screen even though the database kept
+  // the previous invoice. Read the saved row before calling the add done.
+  let saved: Invoice | undefined;
+  try {
+    saved = (await loadInvoicesForJob(jobId)).find((row) => row.id === updated.id);
+  } catch {
+    workspaceShowInvoice(current);
+    return current;
+  }
+  if (!saved) {
+    workspaceShowInvoice(current);
+    return current;
+  }
+  const landed = lines.every((line) =>
+    saved.lineItems.some(
+      (row) => row.inventoryMovementId === line.inventoryMovementId,
+    ),
+  );
+  if (!landed) workspaceShowInvoice(saved);
+  return saved;
 }
 
 /** An existing draft gets the parts just used on this visit, nothing older. */
@@ -970,7 +1009,7 @@ async function withJustUsedParts(
   if (!movementIds?.length || !canAddPartLines(invoice)) return invoice;
   try {
     const lines = await loadUnbilledPartLines(jobId);
-    return addPartLinesToDraft(
+    return await addPartLinesToDraft(
       invoice,
       lines.filter((line) => movementIds.includes(line.inventoryMovementId ?? "")),
     );

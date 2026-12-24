@@ -13,20 +13,26 @@ import {
   loadUnbilledPartLines,
   partsJobId,
 } from "@/lib/job-parts-billing";
+import { subscribeInventory } from "@/lib/inventory";
 
 /** Tells the office when parts used on the job are not billed. */
 export function UnbilledPartsNotice({
   invoice,
+  jobId: jobIdProp,
   onFlash,
 }: {
-  invoice: Invoice;
+  invoice?: Invoice | null;
+  jobId?: string;
   onFlash: (message: string) => void;
 }) {
   const router = useRouter();
   const [lines, setLines] = useState<InvoiceLineItem[]>([]);
   const [failed, setFailed] = useState(false);
   const [adding, setAdding] = useState(false);
-  const jobId = partsJobId(invoice);
+  const [stockTick, setStockTick] = useState(0);
+  const jobId = invoice ? partsJobId(invoice) : (jobIdProp ?? null);
+
+  useEffect(() => subscribeInventory(() => setStockTick((tick) => tick + 1)), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -43,22 +49,30 @@ export function UnbilledPartsNotice({
     return () => {
       cancelled = true;
     };
-  }, [jobId, invoice.lineItems]);
+  }, [jobId, invoice?.lineItems, stockTick]);
 
   async function add() {
-    if (!jobId) return;
+    if (!jobId || !invoice) return;
     setAdding(true);
     try {
       // Check again: someone may have billed them since this page loaded.
       const fresh = await loadUnbilledPartLines(jobId);
-      const updated = addPartLinesToDraft(invoice, fresh);
+      const updated = await addPartLinesToDraft(invoice, fresh);
+      const added = fresh.some((line) =>
+        updated.lineItems.some(
+          (row) => row.inventoryMovementId === line.inventoryMovementId,
+        ),
+      );
       onFlash(
         !fresh.length
           ? "Already billed"
-          : canAddPartLines(updated)
+          : added
             ? "Parts added to the invoice"
-            : "The invoice was just sent or paid, so the parts weren't added",
+            : canAddPartLines(updated)
+              ? "Parts didn't save. Try again."
+              : "The invoice was just sent or paid, so the parts weren't added",
       );
+      setStockTick((tick) => tick + 1);
     } catch {
       onFlash("Couldn't load the parts. Try again.");
     } finally {
@@ -67,6 +81,7 @@ export function UnbilledPartsNotice({
   }
 
   async function billSeparately() {
+    if (!invoice) return;
     setAdding(true);
     const result = await createPartsInvoice(invoice);
     setAdding(false);
@@ -83,6 +98,15 @@ export function UnbilledPartsNotice({
   }
   if (!lines.length) return null;
   const one = lines.length === 1;
+  if (!invoice) {
+    return (
+      <p className="module-sync-error no-print" role="status">
+        {lines.length} {one ? "part" : "parts"} used on this job{" "}
+        {one ? "isn't" : "aren't"} billed yet. Create the invoice to add{" "}
+        {one ? "it" : "them"}.
+      </p>
+    );
+  }
   return (
     <p className="module-sync-error no-print" role="status">
       {lines.length} {one ? "part" : "parts"} used on this job{" "}
