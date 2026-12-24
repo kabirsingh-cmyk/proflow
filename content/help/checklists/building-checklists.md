@@ -4,7 +4,7 @@
 
 ## Creating a checklist
 
-From the **Checklists** library (open **Business** in the sidebar, then **Checklists**), tap **New checklist** to open the builder. The builder is designed mobile-first, so it works the same on your phone in the field as it does on a desktop.
+From the **Checklists** library (under **Operations** in the sidebar), tap **New checklist** to open the builder. The builder is designed mobile-first, so it works the same on your phone in the field as it does on a desktop.
 
 ![Empty checklist builder](https://mintcdn.com/lawnstarter/Bi0DbH_MN6HaBPwf/images/proflow/checklist-builder/01-empty-state.png?fit=max&auto=format&n=Bi0DbH_MN6HaBPwf&q=85&s=5f2a12180f4dde2f00dcdd4be4652a48)
 

@@ -42,6 +42,7 @@ import { InventoryPoSheet } from "@/components/inventory/InventoryPoSheet";
 import { InventorySuggestionsPanel } from "@/components/inventory/InventorySuggestionsPanel";
 import { SkuScanField } from "@/components/inventory/SkuScanField";
 import { PartsShopQueue } from "@/components/parts/PartsShopQueue";
+import { inventoryHref } from "@/lib/inventory-page";
 import {
   inventoryTabsForRole,
   type InventoryTab,
@@ -115,10 +116,7 @@ export function InventoryPage({
   }, [workspace.ready, workspace.orgId]);
 
   function selectTab(next: InventoryTab) {
-    const params = new URLSearchParams(searchParams.toString());
-    const tabName = next === "catalog" ? "stock" : next;
-    params.set("tab", tabName);
-    router.replace(`/items?${params.toString()}`);
+    router.replace(inventoryHref(next, searchParams.toString()));
   }
 
   const syncError = hydrated ? getInventorySyncError() : null;

@@ -552,7 +552,6 @@ export function screenLoadPlan(
   }
 
   if (
-    pathname.startsWith("/items") ||
     pathname.startsWith("/inventory") ||
     pathname.startsWith("/parts-requests") ||
     pathname.startsWith("/price-book")
