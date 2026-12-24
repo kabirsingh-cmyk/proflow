@@ -214,3 +214,13 @@ describe("server routes techs can call", () => {
     assert.match(migration, /create table (if not exists )?public\.customer_memory_tech/);
   });
 });
+
+it("the office keeps permission to run the lock that create_invoice needs", () => {
+  const sql = readFileSync(
+    new URL("../../supabase/migrations/20270124010000_tech_no_prices.sql", import.meta.url),
+    "utf8",
+  );
+  assert.doesNotMatch(sql, /revoke all on function public\.lock_job_retention/);
+  const lock = sql.slice(sql.indexOf("function public.lock_job_retention"));
+  assert.match(lock.slice(0, lock.indexOf("$$;")), /current_user_price_org_ids/);
+});

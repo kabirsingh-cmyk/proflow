@@ -145,7 +145,7 @@ begin
   begin
     perform public.lock_job_retention('tnp-job');
     raise exception 'FAIL tech can call lock_job_retention';
-  exception when insufficient_privilege then null;
+  exception when no_data_found then null;
   end;
   reset role;
   raise notice 'PASS tech reads work details and no money';
@@ -249,6 +249,17 @@ begin
     if not found then raise exception 'FAIL % cannot save a job', v_role; end if;
     update public.timesheet_entries set notes = 'ok' where id = 'tnp-ts';
     if not found then raise exception 'FAIL % cannot save hours', v_role; end if;
+    -- create_invoice runs as the caller, so it breaks if the office loses a helper.
+    begin
+      perform public.create_invoice(jsonb_build_object(
+        'id', 'tnp-new-inv', 'organization_id', (select org from ids),
+        'customer_id', 'tnp-cus', 'job_id', 'tnp-job-other', 'status', 'draft',
+        'issue_date', current_date, 'due_date', current_date, 'line_items', '[]'::jsonb));
+      if not exists (select 1 from public.invoices where id = 'tnp-new-inv')
+      then raise exception 'FAIL % created no invoice', v_role; end if;
+      raise exception using errcode = 'TNP01';
+    exception when sqlstate 'TNP01' then null; -- undo the test invoice
+    end;
     reset role;
     raise notice 'PASS % still reads and writes money', v_role;
   end loop;

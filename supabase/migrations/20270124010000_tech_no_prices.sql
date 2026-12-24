@@ -355,8 +355,39 @@ create policy invoice_pdfs_select on storage.objects
 -- Functions that handed money to any member
 -- ---------------------------------------------------------------------------
 
--- Returns the whole job row. Only other server functions need it.
-revoke all on function public.lock_job_retention(text) from public, anon, authenticated;
+-- Returns the whole job row, so it answers only people who may see prices.
+-- create_invoice and save_invoice_with_retention call it as the signed-in
+-- user, so the office must keep permission to run it.
+create or replace function public.lock_job_retention(p_job_id text)
+returns public.jobs
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_job public.jobs;
+  v_role text := coalesce(auth.role(), '');
+begin
+  if p_job_id is null or p_job_id = '' then
+    raise exception 'job id is required' using errcode = '22023';
+  end if;
+
+  select * into v_job
+  from public.jobs
+  where id = p_job_id
+  for update;
+
+  if not found then
+    raise exception 'Job not found' using errcode = 'P0002';
+  end if;
+  if v_role <> 'service_role'
+    and v_job.organization_id not in (select public.current_user_price_org_ids())
+  then
+    raise exception 'Job not found' using errcode = 'P0002';
+  end if;
+  return v_job;
+end;
+$$;
 
 create or replace function public.invoice_issued_credit_cents(p_invoice_id text)
 returns integer
