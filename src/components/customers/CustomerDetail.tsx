@@ -9,10 +9,14 @@ import { CustomerCreditMemos } from "@/components/customers/CustomerCreditMemos"
 import { CustomerAgreementsPanel } from "@/components/customers/CustomerAgreementsPanel";
 import { CustomerEquipmentPanel } from "@/components/customers/CustomerEquipmentPanel";
 import { CustomerMemoryPanel } from "@/components/customers/CustomerMemoryPanel";
+import { CustomerProfileRecords } from "@/components/customers/CustomerProfileRecords";
 import { PortalInvitePanel } from "@/components/customers/PortalInvitePanel";
 import {
   archiveCustomer,
+  childCustomers,
   createId,
+  customerEmails,
+  customerPhones,
   displayName,
   formatMoney,
   formatShortDate,
@@ -33,13 +37,37 @@ import {
   type Site,
 } from "@/lib/customers";
 import {
-  STATUS_LABELS,
-  compareJobs,
-  formatDayShort,
-  formatTime,
-  isGhostStatus,
-  statusTone,
-  todayIsoDate,
+  canDeleteCustomer,
+  parentAccountLabel,
+  profileBalanceCents,
+} from "@/lib/customer-profile";
+import {
+  getAssessmentsSnapshot,
+  getServerAssessmentsSnapshot,
+  subscribeAssessments,
+} from "@/lib/assessments";
+import {
+  getInvoicesSnapshot,
+  getServerInvoicesSnapshot,
+  subscribeInvoices,
+  termsLabel,
+} from "@/lib/invoices";
+import {
+  getQuotesSnapshot,
+  getServerQuotesSnapshot,
+  subscribeQuotes,
+} from "@/lib/quotes";
+import {
+  getRequestsSnapshot,
+  getServerRequestsSnapshot,
+  subscribeRequests,
+} from "@/lib/requests";
+import {
+  getSettingsSnapshot,
+  getServerSettingsSnapshot,
+  subscribeSettings,
+} from "@/lib/settings";
+import {
   getScheduleSnapshot,
   getServerScheduleSnapshot,
   subscribeSchedule,
@@ -48,9 +76,12 @@ import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus"
 import {
   getWorkspaceState,
   subscribeWorkspace,
+  workspaceDeleteCustomer,
 } from "@/lib/workspace/store";
+import { useRouter } from "next/navigation";
 
 export function CustomerDetail({ customerId }: { customerId: string }) {
+  const router = useRouter();
   const workspace = useSyncExternalStore(
     subscribeWorkspace,
     getWorkspaceState,
@@ -66,27 +97,35 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
     getScheduleSnapshot,
     getServerScheduleSnapshot,
   );
+  const requestsState = useSyncExternalStore(
+    subscribeRequests,
+    getRequestsSnapshot,
+    getServerRequestsSnapshot,
+  );
+  const assessmentsState = useSyncExternalStore(
+    subscribeAssessments,
+    getAssessmentsSnapshot,
+    getServerAssessmentsSnapshot,
+  );
+  const quotesState = useSyncExternalStore(
+    subscribeQuotes,
+    getQuotesSnapshot,
+    getServerQuotesSnapshot,
+  );
+  const invoicesState = useSyncExternalStore(
+    subscribeInvoices,
+    getInvoicesSnapshot,
+    getServerInvoicesSnapshot,
+  );
+  const settings = useSyncExternalStore(
+    subscribeSettings,
+    getSettingsSnapshot,
+    getServerSettingsSnapshot,
+  );
   const customer = useMemo(
     () => state.customers.find((item) => item.id === customerId) ?? null,
     [state.customers, customerId],
   );
-  const upcomingJobs = useMemo(() => {
-    const today = todayIsoDate();
-    return schedule.jobs
-      .filter(
-        (job) =>
-          job.customerId === customerId &&
-          !isGhostStatus(job.status) &&
-          job.status !== "done" &&
-          job.date >= today,
-      )
-      .sort((a, b) =>
-        a.date === b.date
-          ? compareJobs(a, b)
-          : a.date.localeCompare(b.date),
-      )
-      .slice(0, 5);
-  }, [schedule.jobs, customerId]);
   const [noteBody, setNoteBody] = useState("");
   const [toast, setToast] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -122,6 +161,16 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
   }
 
   const status = statusOf(customer);
+  const showDelete =
+    canArchive &&
+    canDeleteCustomer({
+      customerId: customer.id,
+      jobs: schedule.jobs,
+      invoices: invoicesState.invoices,
+      quotes: quotesState.quotes,
+      assessments: assessmentsState.assessments,
+      customers: state.customers,
+    });
   const editingSite =
     editingSiteId == null
       ? null
@@ -231,12 +280,28 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
             </span>
           </h1>
           <p className="page-summary">
-            {customer.phone || "No phone"} · {customer.email || "No email"} · Invoices{" "}
+            {customerPhones(customer).join(" · ") || "No phone"} ·{" "}
+            {customerEmails(customer).join(" · ") || "No email"} · Invoices{" "}
             {customer.deliveryPreference === "email" ? "by email" : "by text"}
             {customer.sites.length > 0
               ? ` · ${customer.sites.length} site${customer.sites.length === 1 ? "" : "s"}`
               : ""}
           </p>
+          {parentAccountLabel(customer, state.customers) ? (
+            <p className="page-summary">
+              Parent account ·{" "}
+              {customer.parentCustomerId ? (
+                <Link
+                  href={`/customers/${customer.parentCustomerId}`}
+                  className="text-link"
+                >
+                  {parentAccountLabel(customer, state.customers)}
+                </Link>
+              ) : (
+                parentAccountLabel(customer, state.customers)
+              )}
+            </p>
+          ) : null}
           {customer.tags.length > 0 ? (
             <div className="chip-row detail-tags">
               {customer.tags.map((tag) => (
@@ -264,11 +329,29 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
             >
               {customer.archived ? "Unarchive" : "Archive"}
             </button>
-          ) : (
+          ) : null}
+          {showDelete ? (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => {
+                const name = displayName(customer);
+                const confirmed = window.confirm(
+                  `Delete ${name}? Their sites, notes, equipment, agreements and requests are deleted too. This can't be undone.`,
+                );
+                if (!confirmed) return;
+                workspaceDeleteCustomer(customer.id);
+                router.push("/customers");
+              }}
+            >
+              Delete
+            </button>
+          ) : null}
+          {!canArchive ? (
             <span className="edit-pill" title="Office and above can archive customers">
               View only
             </span>
-          )}
+          ) : null}
         </div>
       </section>
 
@@ -292,9 +375,24 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
           <div>
             <p className="field-label">Balance</p>
             <p className="summary-value">
-              {customer.unpaidCents > 0
-                ? `Unpaid ${formatMoney(customer.unpaidCents)}`
-                : "Nothing unpaid"}
+              <Link
+                href={`/invoices?customer=${encodeURIComponent(customer.id)}`}
+                className="text-link"
+              >
+                {profileBalanceCents(
+                  invoicesState.invoices,
+                  customer,
+                  state.customers,
+                ) > 0
+                  ? `Unpaid ${formatMoney(
+                      profileBalanceCents(
+                        invoicesState.invoices,
+                        customer,
+                        state.customers,
+                      ),
+                    )}`
+                  : "Nothing unpaid"}
+              </Link>
             </p>
           </div>
         ) : null}
@@ -306,6 +404,19 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
           <p className="field-label">Last visit</p>
           <p className="summary-value">{formatShortDate(customer.lastVisitAt)}</p>
         </div>
+        {canSeeMoney ? (
+          <div>
+            <p className="field-label">Payment terms</p>
+            <p className="summary-value">
+              {customer.paymentTerms
+                ? termsLabel(
+                    customer.paymentTerms,
+                    customer.customDueDays ?? settings.customDueDays,
+                  )
+                : `Same as shop · ${termsLabel(settings.paymentTerms, settings.customDueDays)}`}
+            </p>
+          </div>
+        ) : null}
         <div>
           <p className="field-label">Sites</p>
           <p className="summary-value">
@@ -429,13 +540,88 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
         )}
       </section>
 
+      <section className="panel settings-panel">
+        <div className="panel-head">
+          <div>
+            <h2>Contacts</h2>
+            <p>Phones, emails, and additional contacts on this customer.</p>
+          </div>
+        </div>
+        <p className="body-copy">
+          {customerPhones(customer).join(" · ") || "No phone"}
+          {" · "}
+          {customerEmails(customer).join(" · ") || "No email"}
+        </p>
+        {(customer.additionalContacts ?? []).length === 0 ? (
+          <p className="body-copy">No additional contacts.</p>
+        ) : (
+          <div className="stack-list">
+            {(customer.additionalContacts ?? []).map((contact) => (
+              <div key={contact.id} className="stack-item">
+                <div>
+                  <p className="link-title">{contact.name || "Contact"}</p>
+                  <p className="link-sub">
+                    {[contact.role, contact.phone, contact.email]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {childCustomers(state.customers, customer.id).length > 0 ? (
+          <div className="stack-list">
+            {childCustomers(state.customers, customer.id).map((child) => (
+              <div key={child.id} className="stack-item">
+                <Link href={`/customers/${child.id}`} className="text-link">
+                  {displayName(child)}
+                </Link>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </section>
+
+      {canSeeMoney ? (
+        <section className="panel settings-panel">
+          <div className="panel-head">
+            <div>
+              <h2>Card on file</h2>
+              <p>A place to show the card. Charging waits.</p>
+            </div>
+          </div>
+          {customer.cardOnFile ? (
+            <p className="summary-value">
+              {customer.cardOnFile.brand} ···· {customer.cardOnFile.last4}
+              {customer.cardOnFile.expMonth && customer.cardOnFile.expYear
+                ? ` · ${String(customer.cardOnFile.expMonth).padStart(2, "0")}/${customer.cardOnFile.expYear}`
+                : ""}
+            </p>
+          ) : (
+            <p className="body-copy">No card on file.</p>
+          )}
+        </section>
+      ) : null}
+
+      <CustomerProfileRecords
+        customer={customer}
+        customers={state.customers}
+        requests={requestsState.requests}
+        assessments={assessmentsState.assessments}
+        quotes={quotesState.quotes}
+        jobs={schedule.jobs}
+        invoices={invoicesState.invoices}
+        payments={workspace.payments}
+      />
+
       <CustomerEquipmentPanel
         customerId={customer.id}
         sites={customer.sites}
         onToast={flash}
       />
 
-      <CustomerCreditMemos customerId={customer.id} />
+      {canSeeMoney ? <CustomerCreditMemos customerId={customer.id} /> : null}
 
       <CustomerAgreementsPanel
         customer={customer}
@@ -503,92 +689,6 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
             ))
           )}
         </div>
-      </section>
-
-      <section className="panel settings-panel">
-        <div className="panel-head panel-head-spread">
-          <div>
-            <h2>Assessments</h2>
-            <p>Visit the property first — photos or on-site — before pricing.</p>
-          </div>
-          <Link href={`/assessments/new`} className="btn btn-ghost">
-            + Visit property
-          </Link>
-        </div>
-        <p className="body-copy">
-          Assessments attach to a site above.{" "}
-          <Link href="/sales?type=assessments&layout=list" className="text-link">
-            Open assessments
-          </Link>{" "}
-          to find Waiting on customer vs Visit scheduled.
-        </p>
-      </section>
-
-      <section className="panel settings-panel">
-        <div className="panel-head panel-head-spread">
-          <div>
-            <h2>Services</h2>
-            <p>Service history lands with the catalog + jobs MVP.</p>
-          </div>
-          <Link href="/jobs/new" className="btn btn-ghost">
-            + Add service
-          </Link>
-        </div>
-        <p className="body-copy">
-          {customer.hasJob
-            ? "This customer is Active because at least one job exists (stub flag)."
-            : "Still a Lead — no job on record yet."}
-        </p>
-      </section>
-
-      <section className="panel settings-panel">
-        <div className="panel-head panel-head-spread">
-          <div>
-            <h2>Visits</h2>
-            <p>Upcoming scheduled work — open into visit execution.</p>
-          </div>
-          <Link href="/jobs?view=list" className="btn btn-ghost">
-            All jobs
-          </Link>
-        </div>
-        <div className="summary-grid">
-          <div>
-            <p className="field-label">Next visit</p>
-            <p className="summary-value">
-              {upcomingJobs[0]
-                ? `${formatDayShort(upcomingJobs[0].date)} · ${formatTime(upcomingJobs[0].startTime)}`
-                : formatShortDate(customer.nextVisitAt)}
-            </p>
-          </div>
-          <div>
-            <p className="field-label">Last completed</p>
-            <p className="summary-value">{formatShortDate(customer.lastVisitAt)}</p>
-          </div>
-        </div>
-        {upcomingJobs.length ? (
-          <ul className="customer-upcoming-jobs">
-            {upcomingJobs.map((job) => (
-              <li key={job.id}>
-                <Link href={`/jobs/${job.id}`} className="customer-upcoming-link">
-                  <span>
-                    <strong>
-                      {job.kind === "assessment" ? "Assessment" : job.title}
-                    </strong>
-                    <small>
-                      {formatDayShort(job.date)} · {formatTime(job.startTime)}
-                      {job.service ? ` · ${job.service}` : ""}
-                    </small>
-                  </span>
-                  <span className={`job-status ${statusTone(job.status)}`}>
-                    {STATUS_LABELS[job.status]}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="body-copy">No upcoming visits on the schedule.</p>
-        )}
       </section>
 
       <SiteEditorDialog

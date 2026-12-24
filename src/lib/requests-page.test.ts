@@ -157,6 +157,47 @@ describe("requests page", () => {
     );
   });
 
+  it("treats a completed assessment as the assessment status", () => {
+    const request = emptyRequest({
+      id: "req-asm",
+      kind: "assessment",
+      assessmentId: "asm-1",
+    });
+    assert.equal(
+      requestDisplayStatus(
+        request,
+        emptyAssessment({ id: "asm-1", status: "completed" }),
+        "2026-12-23",
+      ),
+      "assessment",
+    );
+  });
+
+  it("filters by customer and site", () => {
+    const rows = [
+      emptyRequest({
+        id: "req-chen",
+        customerId: "cus-chen",
+        siteId: "site-chen-1",
+        createdAt: "2026-12-22T12:00:00.000Z",
+      }),
+      emptyRequest({
+        id: "req-ortiz",
+        customerId: "cus-ortiz",
+        siteId: "site-ortiz-1",
+        createdAt: "2026-12-22T12:00:00.000Z",
+      }),
+    ];
+    const filtered = filterRequests(rows, [], "all", "all", "2026-12-23", "", "", {
+      customerId: "cus-chen",
+      siteId: "site-chen-1",
+    });
+    assert.deepEqual(
+      filtered.map((row) => row.id),
+      ["req-chen"],
+    );
+  });
+
   it("filters by status and created date", () => {
     const rows = [
       emptyRequest({
@@ -274,7 +315,7 @@ describe("requests page", () => {
       "utf8",
     );
     assert.match(page, /ClickableRow/);
-    assert.match(page, /href=\{`\/requests\/\$\{request\.id\}`\}/);
+    assert.match(page, /`\/requests\/\$\{request\.id\}`/);
     assert.match(page, /\/customers\/\$\{customer\.id\}/);
   });
 

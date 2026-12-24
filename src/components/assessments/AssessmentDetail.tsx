@@ -150,7 +150,7 @@ export function AssessmentDetail({ assessmentId }: Props) {
           <p className="body-copy">
             It may have been removed from this workspace.
           </p>
-          <Link href="/sales?type=assessments&layout=list" className="btn btn-primary">
+          <Link href="/requests?kind=assessment" className="btn btn-primary">
             Back to assessments
           </Link>
         </section>
@@ -167,8 +167,8 @@ export function AssessmentDetail({ assessmentId }: Props) {
       <section className="hero-band">
         <div>
           <p className="section-kicker">
-            <Link href="/sales?type=assessments&layout=list" className="text-link">
-              Quotes
+            <Link href="/requests?kind=assessment" className="text-link">
+              Requests
             </Link>
           </p>
           <h1 className="page-title">
@@ -392,7 +392,7 @@ export function AssessmentDetail({ assessmentId }: Props) {
             className="btn btn-ghost"
             onClick={() => {
               deleteAssessment(assessment.id);
-              router.push("/sales?type=assessments&layout=list");
+              router.push("/requests?kind=assessment");
             }}
           >
             Delete

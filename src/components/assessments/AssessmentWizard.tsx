@@ -11,6 +11,7 @@ import {
   VISIT_DURATIONS,
   type Assessment,
 } from "@/lib/assessments";
+import { linkAssessmentRequest } from "@/lib/requests";
 import { SitePickerList } from "@/components/customers/SitePickerList";
 import {
   displayName,
@@ -139,12 +140,14 @@ export function AssessmentWizard({ defaultDate }: Props) {
       return;
     }
     setSaving(true);
-    upsertAssessment({
+    const saved = {
       ...draft,
-      method: "photos",
-      status: "draft",
+      method: "photos" as const,
+      status: "draft" as const,
       photoQuestion: PHOTO_HINTS[0],
-    });
+    };
+    upsertAssessment(saved);
+    linkAssessmentRequest(saved);
     setSaving(false);
     router.push(`/assessments/${draft.id}/ask-for-photos`);
   }
@@ -169,6 +172,7 @@ export function AssessmentWizard({ defaultDate }: Props) {
       startTime,
       durationMinutes,
     });
+    linkAssessmentRequest(booked);
     setSaving(false);
     setOnsiteOpen(false);
     router.push(`/assessments/${booked.id}?booked=1`);
@@ -181,7 +185,7 @@ export function AssessmentWizard({ defaultDate }: Props) {
           <h1 className="page-title">New assessment</h1>
         </div>
         <div className="hero-actions">
-          <Link href="/sales?type=assessments&layout=list" className="btn btn-ghost">
+          <Link href="/requests?kind=assessment" className="btn btn-ghost">
             Assessments
           </Link>
           <Link href="/jobs?view=day" className="btn btn-ghost">

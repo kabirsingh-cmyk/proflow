@@ -18,11 +18,8 @@ describe("sales list redirects", () => {
     );
   });
 
-  it("sends the old assessments list to the Sales assessments list", () => {
-    assert.equal(
-      assessmentsListRedirect(),
-      "/sales?type=assessments&layout=list",
-    );
+  it("sends the old assessments list to Requests, filtered to assessments", () => {
+    assert.equal(assessmentsListRedirect(), "/requests?kind=assessment");
   });
 
   it("keeps the original query string", () => {
@@ -32,7 +29,7 @@ describe("sales list redirects", () => {
     );
     assert.equal(
       assessmentsListRedirect({ filter: "waiting", tag: ["a", "b"] }),
-      "/sales?filter=waiting&tag=a&tag=b&type=assessments&layout=list",
+      "/requests?filter=waiting&tag=a&tag=b&kind=assessment",
     );
   });
 
@@ -47,13 +44,13 @@ describe("sales list redirects", () => {
 describe("sales types by role", () => {
   it("shows every sales type to owner, admin, and office", () => {
     for (const role of ["owner", "admin", "office"] as const) {
-      assert.deepEqual(salesTypesForRole(role), [
-        "all",
-        "assessments",
-        "quotes",
-      ]);
+      assert.deepEqual(salesTypesForRole(role), ["quotes"]);
       assert.equal(canSeeSalesNav(role), true, role);
-      assert.equal(salesHrefForRole(role), "/sales", role);
+      assert.equal(
+        salesHrefForRole(role),
+        "/sales?type=quotes&layout=list",
+        role,
+      );
     }
   });
 
@@ -63,8 +60,9 @@ describe("sales types by role", () => {
   });
 
   it("falls back to a type the role can open", () => {
-    assert.equal(parseSalesType("quotes", ["assessments"]), "assessments");
-    assert.equal(parseSalesType("nope", ["all", "quotes"]), "all");
+    assert.equal(parseSalesType("quotes", ["quotes"]), "quotes");
+    assert.equal(parseSalesType("assessments", ["quotes"]), "quotes");
+    assert.equal(parseSalesType("nope", ["quotes"]), "quotes");
     assert.equal(parseSalesLayout("board"), "board");
     assert.equal(parseSalesLayout(null), "list");
   });

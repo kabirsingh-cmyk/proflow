@@ -3,10 +3,13 @@ import type { RequestHistoryEntry, RequestLifecycle, ServiceRequest } from "@/li
 import { migrateCustomFieldValues } from "@/lib/custom-fields";
 import {
   alignCustomerTypeTags,
+  type AdditionalContact,
+  type CardOnFile,
   type Customer,
   type CustomerNote,
   type Site,
 } from "@/lib/customers";
+import type { PaymentTerms } from "@/lib/settings";
 import {
   migrateServiceAgreement,
   type ServiceAgreement,
@@ -106,8 +109,111 @@ export function customerFromRows(
     sites,
     notes,
     agreements,
+    ...customerProfileFromStaff(row.profile),
     createdAt: str(row.created_at, new Date().toISOString()),
     updatedAt: str(row.updated_at, new Date().toISOString()),
+  };
+}
+
+function paymentTermsOf(raw: unknown): PaymentTerms | null {
+  if (
+    raw === "upon_receipt" ||
+    raw === "net_7" ||
+    raw === "net_15" ||
+    raw === "net_30" ||
+    raw === "custom"
+  ) {
+    return raw;
+  }
+  return null;
+}
+
+function stringList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function additionalContactsOf(raw: unknown): AdditionalContact[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const row = item as Record<string, unknown>;
+    if (typeof row.id !== "string" || !row.id) return [];
+    return [
+      {
+        id: row.id,
+        name: str(row.name),
+        role: str(row.role),
+        phone: str(row.phone),
+        email: str(row.email),
+      },
+    ];
+  });
+}
+
+function cardOnFileOf(raw: unknown): CardOnFile | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as Record<string, unknown>;
+  const last4 = str(row.last4).replace(/\D/g, "").slice(-4);
+  if (last4.length !== 4) return null;
+  return {
+    brand: str(row.brand, "Card"),
+    last4,
+    expMonth: num(row.expMonth, num(row.exp_month, 0)),
+    expYear: num(row.expYear, num(row.exp_year, 0)),
+  };
+}
+
+export function customerProfileFromStaff(raw: unknown): Pick<
+  Customer,
+  | "extraPhones"
+  | "extraEmails"
+  | "additionalContacts"
+  | "paymentTerms"
+  | "customDueDays"
+  | "parentCustomerId"
+  | "billToParent"
+  | "cardOnFile"
+> {
+  const profile =
+    raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  return {
+    extraPhones: stringList(profile.extraPhones ?? profile.extra_phones),
+    extraEmails: stringList(profile.extraEmails ?? profile.extra_emails),
+    additionalContacts: additionalContactsOf(
+      profile.additionalContacts ?? profile.additional_contacts,
+    ),
+    paymentTerms: paymentTermsOf(profile.paymentTerms ?? profile.payment_terms),
+    customDueDays:
+      typeof profile.customDueDays === "number"
+        ? profile.customDueDays
+        : typeof profile.custom_due_days === "number"
+          ? profile.custom_due_days
+          : null,
+    parentCustomerId:
+      typeof profile.parentCustomerId === "string"
+        ? profile.parentCustomerId
+        : typeof profile.parent_customer_id === "string"
+          ? profile.parent_customer_id
+          : null,
+    billToParent: bool(profile.billToParent ?? profile.bill_to_parent),
+    cardOnFile: cardOnFileOf(profile.cardOnFile ?? profile.card_on_file),
+  };
+}
+
+export function customerProfileToStaff(customer: Customer): Record<string, unknown> {
+  return {
+    extraPhones: customer.extraPhones ?? [],
+    extraEmails: customer.extraEmails ?? [],
+    additionalContacts: customer.additionalContacts ?? [],
+    paymentTerms: customer.paymentTerms ?? null,
+    customDueDays: customer.customDueDays ?? null,
+    parentCustomerId: customer.parentCustomerId ?? null,
+    billToParent: customer.billToParent === true,
+    cardOnFile: customer.cardOnFile ?? null,
   };
 }
 
@@ -189,6 +295,7 @@ export function customerStaffToRow(
     organization_id: organizationId,
     tags: customer.tags,
     custom_field_values: customer.customFieldValues ?? {},
+    profile: customerProfileToStaff(customer),
     updated_at: new Date().toISOString(),
   };
 }
@@ -199,6 +306,7 @@ export function mergeCustomerStaff(row: Row, staff: Row | null | undefined): Row
     ...row,
     tags: staff.tags,
     custom_field_values: staff.custom_field_values,
+    profile: staff.profile,
   };
 }
 
@@ -1120,6 +1228,10 @@ export function requestFromRow(row: Row): ServiceRequest {
     referralSource: str(row.referral_source),
     requestedOn: dateStr(row.requested_on) ?? str(row.requested_on).slice(0, 10),
     lifecycle: requestLifecycle(row.lifecycle),
+    kind:
+      row.kind === "assessment" || typeof row.assessment_id === "string"
+        ? "assessment"
+        : "service",
     assessmentId: typeof row.assessment_id === "string" ? row.assessment_id : null,
     quoteId: typeof row.quote_id === "string" ? row.quote_id : null,
     jobId: typeof row.job_id === "string" ? row.job_id : null,
@@ -1147,6 +1259,7 @@ export function requestToRow(
     referral_source: request.referralSource,
     requested_on: request.requestedOn,
     lifecycle: request.lifecycle,
+    kind: request.kind === "assessment" || request.assessmentId ? "assessment" : "service",
     assessment_id: request.assessmentId,
     quote_id: request.quoteId,
     job_id: request.jobId,

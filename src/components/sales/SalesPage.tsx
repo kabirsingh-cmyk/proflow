@@ -6,11 +6,6 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { SalesList, salesListSummary } from "@/components/sales/SalesList";
 import { SalesPipelineBoard } from "@/components/sales/SalesPipelineBoard";
 import {
-  getAssessmentsSnapshot,
-  getServerAssessmentsSnapshot,
-  subscribeAssessments,
-} from "@/lib/assessments";
-import {
   getCustomersSnapshot,
   getServerCustomersSnapshot,
   subscribeCustomers,
@@ -49,11 +44,6 @@ export function SalesPage() {
     getQuotesSnapshot,
     getServerQuotesSnapshot,
   );
-  const assessmentState = useSyncExternalStore(
-    subscribeAssessments,
-    getAssessmentsSnapshot,
-    getServerAssessmentsSnapshot,
-  );
   const customerState = useSyncExternalStore(
     subscribeCustomers,
     getCustomersSnapshot,
@@ -79,6 +69,10 @@ export function SalesPage() {
   const type = parseSalesType(requestedType, allowedTypes);
 
   useEffect(() => {
+    if (searchParams.get("type") === "assessments") {
+      router.replace("/requests?kind=assessment");
+      return;
+    }
     if (!canSeeSalesNav(role) || allowedTypes.length === 0) return;
     const params = new URLSearchParams(searchParams.toString());
     let changed = false;
@@ -116,9 +110,8 @@ export function SalesPage() {
       salesListSummary({
         type,
         quotes: quoteState.quotes,
-        assessments: assessmentState.assessments,
       }),
-    [assessmentState.assessments, quoteState.quotes, type],
+    [quoteState.quotes, type],
   );
 
   if (!canSeeSalesNav(role)) return null;
@@ -133,11 +126,6 @@ export function SalesPage() {
           <p className="page-summary">{summary}</p>
         </div>
         <div className="hero-actions">
-          {allowedTypes.includes("assessments") ? (
-            <Link href="/assessments/new" className="btn btn-ghost">
-              New assessment
-            </Link>
-          ) : null}
           {allowedTypes.includes("quotes") ? (
             <Link href="/quotes/new" className="btn btn-primary">
               New quote
@@ -189,7 +177,6 @@ export function SalesPage() {
         <SalesList
           type={type}
           quotes={quoteState.quotes}
-          assessments={assessmentState.assessments}
           customers={customerState.customers}
         />
       )}
