@@ -1,8 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useSyncExternalStore } from "react";
-import { useCan } from "@/components/auth/RoleGate";
+import { useMemo, useSyncExternalStore, type ReactNode } from "react";
+import {
+  getAssessmentsSnapshot,
+  getServerAssessmentsSnapshot,
+  subscribeAssessments,
+} from "@/lib/assessments";
+import {
+  getBackofficeProposals,
+  getServerBackofficeProposals,
+  subscribeBackofficeProposals,
+} from "@/lib/backoffice";
 import {
   displayName,
   getCustomersSnapshot,
@@ -10,202 +19,384 @@ import {
   subscribeCustomers,
 } from "@/lib/customers";
 import {
+  moneyNow,
+  needsYouNow,
+  stopIsLate,
+  stopsByTech,
+} from "@/lib/dashboard-today";
+import {
   formatMoney,
   getInvoicesSnapshot,
   getServerInvoicesSnapshot,
-  readyToInvoiceSummary,
   subscribeInvoices,
 } from "@/lib/invoices";
 import {
-  compareJobs,
-  daySummary,
-  filterJobs,
+  getQuotesSnapshot,
+  getServerQuotesSnapshot,
+  subscribeQuotes,
+} from "@/lib/quotes";
+import {
+  createdOn,
+  filterRequests,
+  getRequestsSnapshot,
+  getServerRequestsSnapshot,
+  requestsWithAssessments,
+  subscribeRequests,
+} from "@/lib/requests";
+import {
+  STATUS_LABELS,
   formatTime,
-  isGhostStatus,
-  todayIsoDate,
   getScheduleSnapshot,
   getServerScheduleSnapshot,
+  isAnytimeJob,
   subscribeSchedule,
+  todayIsoDate,
+  type Job,
 } from "@/lib/schedule";
+import { minutesNowInScheduleTz } from "@/lib/schedule-blocks";
 import {
-  getBackofficeProposals,
-  getServerBackofficeProposals,
-  subscribeBackofficeProposals,
-} from "@/lib/backoffice";
+  getServerTeamSnapshot,
+  getTeamSnapshot,
+  memberDisplayName,
+  subscribeTeam,
+} from "@/lib/team";
 import {
   getServerWorkspaceState,
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
 
-const STOP_LIMIT = 6;
+function subscribeMinute(onChange: () => void) {
+  const timer = window.setInterval(onChange, 30_000);
+  return () => window.clearInterval(timer);
+}
 
-export function HomeDashboard() {
+export function HomeDashboard({
+  showShop,
+  shopStatus,
+}: {
+  /** Office roles also see Needs you now and Money. */
+  showShop: boolean;
+  /** Loading or error message until the shop's rows are in. */
+  shopStatus: ReactNode;
+}) {
+  return (
+    <div className="dash-today">
+      {showShop ? (shopStatus ?? <ShopBlocks />) : null}
+      <TodaysStops />
+    </div>
+  );
+}
+
+function ShopBlocks() {
   const workspace = useSyncExternalStore(
     subscribeWorkspace,
     getWorkspaceState,
     getServerWorkspaceState,
   );
-  const schedule = useSyncExternalStore(
+  const { jobs } = useSyncExternalStore(
     subscribeSchedule,
     getScheduleSnapshot,
     getServerScheduleSnapshot,
   );
-  const customers = useSyncExternalStore(
+  const { customers } = useSyncExternalStore(
     subscribeCustomers,
     getCustomersSnapshot,
     getServerCustomersSnapshot,
   );
-  const invoices = useSyncExternalStore(
+  const { invoices } = useSyncExternalStore(
     subscribeInvoices,
     getInvoicesSnapshot,
     getServerInvoicesSnapshot,
+  );
+  const { quotes } = useSyncExternalStore(
+    subscribeQuotes,
+    getQuotesSnapshot,
+    getServerQuotesSnapshot,
+  );
+  const { requests } = useSyncExternalStore(
+    subscribeRequests,
+    getRequestsSnapshot,
+    getServerRequestsSnapshot,
+  );
+  const { assessments } = useSyncExternalStore(
+    subscribeAssessments,
+    getAssessmentsSnapshot,
+    getServerAssessmentsSnapshot,
   );
   const proposals = useSyncExternalStore(
     subscribeBackofficeProposals,
     getBackofficeProposals,
     getServerBackofficeProposals,
   );
-  const canInvoice = useCan("nav.invoices");
-  const canInsights = useCan("nav.insights");
+  const { orgId, payments } = workspace;
   const today = todayIsoDate();
 
-  const dayJobs = useMemo(
+  const suggestionCount = proposals.filter(
+    (proposal) =>
+      proposal.status === "pending" &&
+      (orgId ? !proposal.orgId || proposal.orgId === orgId : !proposal.orgId),
+  ).length;
+  const needs = useMemo(
     () =>
-      filterJobs(schedule.jobs, {
-        date: today,
-        customers: customers.customers,
-        showCancelledRescheduled: false,
-      }).filter((job) => !isGhostStatus(job.status)),
-    [schedule.jobs, today, customers.customers],
+      needsYouNow({
+        jobs,
+        invoices,
+        customers,
+        quotes,
+        newRequestDates: filterRequests(
+          requestsWithAssessments(requests, assessments),
+          assessments,
+          "new",
+          "all",
+          today,
+        ).map(createdOn),
+        suggestionCount,
+        today,
+      }),
+    [jobs, invoices, customers, quotes, requests, assessments, suggestionCount, today],
   );
-  const summary = useMemo(() => daySummary(dayJobs), [dayJobs]);
-  const pulse = {
-    total: summary.total,
-    live: summary.live + summary.enRoute,
-    done: summary.done,
-    unassigned: summary.unassigned,
-  };
-  const readyInvoice = useMemo(
-    () => readyToInvoiceSummary(invoices.invoices, customers.customers),
-    [invoices.invoices, customers.customers],
+  const money = useMemo(
+    () => moneyNow({ invoices, payments, jobs, today }),
+    [invoices, payments, jobs, today],
   );
-  const customerById = useMemo(
-    () => new Map(customers.customers.map((customer) => [customer.id, customer])),
-    [customers.customers],
-  );
-  const stops = useMemo(
-    () => [...dayJobs].sort(compareJobs).slice(0, STOP_LIMIT),
-    [dayJobs],
-  );
-  const exceptionCount = canInsights
-    ? proposals.filter((proposal) => {
-        if (proposal.status !== "pending") return false;
-        if (workspace.orgId && proposal.orgId && proposal.orgId !== workspace.orgId) {
-          return false;
-        }
-        if (!workspace.orgId && proposal.orgId) return false;
-        return true;
-      }).length
-    : 0;
 
   return (
-    <div className="profile-page settings-page home-dashboard">
-      <header className="page-hero">
-        <div>
-          <h1 className="page-title">Dashboard</h1>
-          <p className="page-summary">Today at a glance.</p>
-        </div>
-        <div className="hero-actions">
-          <Link href="/jobs?view=day" className="btn btn-primary">
-            Open Schedule
-          </Link>
-        </div>
-      </header>
-
-      <div className="home-pulse" aria-label="Today's pulse">
-        <div className="home-pulse-meters">
-          <div className="home-meter">
-            <span className="home-meter-value">{pulse.total}</span>
-            <span className="home-meter-label">Today</span>
-          </div>
-          <div className="home-meter is-live">
-            <span className="home-meter-value">{pulse.live}</span>
-            <span className="home-meter-label">Live</span>
-          </div>
-          <div className="home-meter">
-            <span className="home-meter-value">{pulse.done}</span>
-            <span className="home-meter-label">Done</span>
-          </div>
-          <div className="home-meter is-warn">
-            <span className="home-meter-value">{pulse.unassigned}</span>
-            <span className="home-meter-label">Unassigned</span>
-          </div>
-        </div>
-      </div>
-
-      {canInvoice && readyInvoice.draftCount > 0 ? (
-        <Link href="/invoices/batch" className="home-ready-invoice panel">
-          <div>
-            <p className="section-kicker">Ready to Invoice</p>
-            <p className="home-ready-total">
-              {formatMoney(readyInvoice.totalCents)}
-              <span>
-                · {readyInvoice.draftCount} draft
-                {readyInvoice.draftCount === 1 ? "" : "s"} ·{" "}
-                {readyInvoice.customerCount} customer
-                {readyInvoice.customerCount === 1 ? "" : "s"}
-              </span>
-            </p>
-          </div>
-          <span className="btn btn-primary btn-tiny">Review and send</span>
-        </Link>
-      ) : null}
-
-      {canInsights ? (
-        <Link href="/#exception-desk" className="panel settings-panel home-exception-count">
-          <p className="section-kicker">Exceptions</p>
-          <p className="summary-value">{exceptionCount}</p>
-          <p className="field-hint">
-            {exceptionCount === 1 ? "1 item needs a look" : `${exceptionCount} items need a look`}
-          </p>
-        </Link>
-      ) : null}
-
-      <section className="panel settings-panel" aria-label="Today's stops">
-        <div className="home-stops-head">
-          <h2 className="section-title">Today&apos;s stops</h2>
-          <Link href="/jobs?view=day" className="text-link">
-            Schedule
-          </Link>
-        </div>
-        {stops.length === 0 ? (
-          <p className="field-hint">No stops on the board today.</p>
-        ) : (
-          <ul className="home-stops-list">
-            {stops.map((job) => {
-              const customer = job.customerId
-                ? customerById.get(job.customerId)
-                : undefined;
-              const title =
-                job.kind === "assessment" ? "Assessment" : job.title;
-              return (
-                <li key={job.id}>
-                  <Link href={`/jobs/${job.id}`} className="home-stop-link">
-                    <span className="inventory-mono">
-                      {job.startTime ? formatTime(job.startTime) : "Anytime"}
+    <div className="dash-top">
+      <section aria-labelledby="dash-needs">
+        <h2 id="dash-needs" className="dash-heading">
+          Needs you now
+        </h2>
+        <div className="dash-card">
+          {needs.length === 0 ? (
+            <p className="dash-empty">Nothing is waiting on you.</p>
+          ) : (
+            <ul className="dash-list">
+              {needs.map((row) => (
+                <li key={row.id}>
+                  <Link
+                    href={row.href}
+                    className={`dash-need${
+                      row.id === "overdue-invoices" ? " is-danger" : ""
+                    }`}
+                  >
+                    <span className="dash-need-count">{row.count}</span>
+                    <span className="dash-row-text">
+                      <span className="dash-row-title">{row.title}</span>
+                      <span className="dash-row-detail">{row.detail}</span>
                     </span>
-                    <span>
-                      {title}
-                      {customer ? ` · ${displayName(customer)}` : ""}
+                    {row.cents != null ? (
+                      <span className="dash-need-money">
+                        {formatMoney(row.cents)}
+                      </span>
+                    ) : null}
+                    <span className="dash-chevron" aria-hidden="true">
+                      ›
                     </span>
                   </Link>
                 </li>
-              );
-            })}
-          </ul>
-        )}
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+
+      <section aria-labelledby="dash-money">
+        <h2 id="dash-money" className="dash-heading">
+          Money
+        </h2>
+        <div className="dash-card dash-money">
+          <MoneyRow
+            href="/invoices?status=unpaid"
+            title="Owed to you"
+            detail={`${money.owedCount} unpaid invoice${money.owedCount === 1 ? "" : "s"}`}
+            cents={money.owedCents}
+          />
+          <MoneyRow
+            href="/invoices?status=overdue"
+            title="Overdue"
+            detail={
+              money.overdueCount
+                ? `${money.overdueCount} of those ${money.owedCount}`
+                : "Nothing overdue"
+            }
+            cents={money.overdueCents}
+            danger={money.overdueCents > 0}
+          />
+          <MoneyRow
+            href="/payments?date=this_week"
+            title="Collected this week"
+            detail={`${money.collectedCount} payment${money.collectedCount === 1 ? "" : "s"} since Monday`}
+            cents={money.collectedCents}
+          />
+          <MoneyRow
+            title="Retention still to bill"
+            detail="Due when jobs complete"
+            cents={money.retentionCents}
+          />
+        </div>
       </section>
     </div>
+  );
+}
+
+function MoneyRow({
+  href,
+  title,
+  detail,
+  cents,
+  danger = false,
+}: {
+  href?: string;
+  title: string;
+  detail: string;
+  cents: number;
+  danger?: boolean;
+}) {
+  const className = `dash-money-row${danger ? " is-danger" : ""}`;
+  const body = (
+    <>
+      <span className="dash-row-text">
+        <span className="dash-row-title">{title}</span>
+        <span className="dash-row-detail">{detail}</span>
+      </span>
+      <span className="dash-money-value">{formatMoney(cents)}</span>
+    </>
+  );
+  return href ? (
+    <Link href={href} className={className}>
+      {body}
+    </Link>
+  ) : (
+    <div className={className}>{body}</div>
+  );
+}
+
+function TodaysStops() {
+  const { ready } = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getServerWorkspaceState,
+  );
+  const { jobs } = useSyncExternalStore(
+    subscribeSchedule,
+    getScheduleSnapshot,
+    getServerScheduleSnapshot,
+  );
+  const { customers } = useSyncExternalStore(
+    subscribeCustomers,
+    getCustomersSnapshot,
+    getServerCustomersSnapshot,
+  );
+  const team = useSyncExternalStore(
+    subscribeTeam,
+    getTeamSnapshot,
+    getServerTeamSnapshot,
+  );
+  const nowMinutes = useSyncExternalStore(
+    subscribeMinute,
+    () => minutesNowInScheduleTz(),
+    () => 0,
+  );
+  const today = todayIsoDate();
+  const customerById = useMemo(
+    () => new Map(customers.map((customer) => [customer.id, customer])),
+    [customers],
+  );
+  const groups = useMemo(
+    () =>
+      stopsByTech(
+        jobs,
+        {
+          members: new Map(
+            team.members.map((member) => [member.id, memberDisplayName(member)]),
+          ),
+          crews: new Map(team.crews.map((crew) => [crew.id, crew.name])),
+        },
+        today,
+        nowMinutes,
+      ),
+    [jobs, team.members, team.crews, today, nowMinutes],
+  );
+  const total = groups.reduce((sum, group) => sum + group.stops.length, 0);
+  const done = groups.reduce((sum, group) => sum + group.doneCount, 0);
+
+  function stopStatus(job: Job): { label: string; tone: string } {
+    if (stopIsLate(job, today, nowMinutes)) return { label: "Late", tone: "danger" };
+    if (job.status === "done") return { label: "Done", tone: "success" };
+    if (job.status === "scheduled") {
+      return { label: STATUS_LABELS.scheduled, tone: "neutral" };
+    }
+    return { label: STATUS_LABELS[job.status], tone: "info" };
+  }
+
+  return (
+    <section aria-labelledby="dash-stops">
+      <div className="dash-stops-head">
+        <h2 id="dash-stops" className="dash-heading">
+          Today&apos;s stops
+        </h2>
+        {ready ? (
+          <span className="dash-row-detail">
+            {total} stop{total === 1 ? "" : "s"}, {done} done
+          </span>
+        ) : null}
+        <Link href="/jobs?view=day" className="text-link">
+          Open Schedule
+        </Link>
+      </div>
+      {groups.length === 0 ? (
+        <div className="dash-card">
+          <p className="dash-empty">
+            {ready ? "No stops on the board today." : "Loading stops…"}
+          </p>
+        </div>
+      ) : (
+        <div className="dash-stops">
+          {groups.map((group) => (
+            <div key={group.id || "none"} className="dash-card">
+              <div className="dash-stops-group">
+                <h3>{group.name}</h3>
+                <span className="dash-row-detail">
+                  {group.doneCount} of {group.stops.length} done
+                </span>
+              </div>
+              <ul className="dash-list">
+                {group.stops.map((job) => {
+                  const customer = job.customerId
+                    ? customerById.get(job.customerId)
+                    : undefined;
+                  const status = stopStatus(job);
+                  return (
+                    <li key={job.id}>
+                      <Link href={`/jobs/${job.id}`} className="dash-stop">
+                        <span className="dash-stop-time">
+                          {job.startTime && !isAnytimeJob(job)
+                            ? formatTime(job.startTime)
+                            : "Anytime"}
+                        </span>
+                        <span className="dash-row-text">
+                          <span className="dash-row-title">
+                            {job.kind === "assessment" ? "Assessment" : job.title}
+                          </span>
+                          {customer ? (
+                            <span className="dash-row-detail">
+                              {displayName(customer)}
+                            </span>
+                          ) : null}
+                        </span>
+                        <span className={`dash-pill is-${status.tone}`}>
+                          {status.label}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }

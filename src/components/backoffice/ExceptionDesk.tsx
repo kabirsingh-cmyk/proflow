@@ -364,16 +364,12 @@ function pendingForOrg(
     });
 }
 
-export function ExceptionDesk({ compact = false, onDecided }: Props) {
+/** Looks for new suggestions in stock, quotes, visits, and receipts as they change. */
+export function useSuggestionSync() {
   const workspace = useSyncExternalStore(
     subscribeWorkspace,
     getWorkspaceState,
     getWorkspaceState,
-  );
-  const proposals = useSyncExternalStore(
-    subscribeBackofficeProposals,
-    getBackofficeProposals,
-    getServerBackofficeProposals,
   );
   const inventory = useSyncExternalStore(
     subscribeInventory,
@@ -385,27 +381,11 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
     getScheduleSnapshot,
     getServerScheduleSnapshot,
   );
-  const invoices = useSyncExternalStore(
-    subscribeInvoices,
-    getInvoicesSnapshot,
-    getServerInvoicesSnapshot,
-  );
   const expenses = useSyncExternalStore(
     subscribeExpenses,
     getExpensesSnapshot,
     getServerExpensesSnapshot,
   );
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [showAll, setShowAll] = useState(false);
-  const [aiBusy, setAiBusy] = useState(false);
-  const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
-  const [aiModel, setAiModel] = useState<string | null>(null);
-  const [chaseEdits, setChaseEdits] = useState<
-    Record<string, { subject: string; body: string }>
-  >({});
-  const [expenseEdits, setExpenseEdits] = useState<
-    Record<string, { category: string; jobId: string }>
-  >({});
 
   useEffect(() => {
     void ensureInventoryHydrated().then(() => {
@@ -445,6 +425,40 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
     void syncExpenseCategorizeProposals({ limit: 6 });
     void syncExpenseJobCostGapProposals({ limit: 6 });
   }, [expenses]);
+}
+
+export function ExceptionDesk({ compact = false, onDecided }: Props) {
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getWorkspaceState,
+  );
+  const proposals = useSyncExternalStore(
+    subscribeBackofficeProposals,
+    getBackofficeProposals,
+    getServerBackofficeProposals,
+  );
+  const schedule = useSyncExternalStore(
+    subscribeSchedule,
+    getScheduleSnapshot,
+    getServerScheduleSnapshot,
+  );
+  const invoices = useSyncExternalStore(
+    subscribeInvoices,
+    getInvoicesSnapshot,
+    getServerInvoicesSnapshot,
+  );
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
+  const [aiModel, setAiModel] = useState<string | null>(null);
+  const [chaseEdits, setChaseEdits] = useState<
+    Record<string, { subject: string; body: string }>
+  >({});
+  const [expenseEdits, setExpenseEdits] = useState<
+    Record<string, { category: string; jobId: string }>
+  >({});
 
   useEffect(() => {
     let cancelled = false;

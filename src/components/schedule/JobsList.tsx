@@ -6,7 +6,13 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCan, useMembershipRole } from "@/components/auth/RoleGate";
 import { ClickableRow } from "@/components/ClickableRow";
 import { StatusFilterDropdown } from "@/components/schedule/StatusFilterDropdown";
+import { jobsNeedingInvoice } from "@/lib/dashboard-today";
 import { canSeeJobListPrice } from "@/lib/jobs-page";
+import {
+  getInvoicesSnapshot,
+  getServerInvoicesSnapshot,
+  subscribeInvoices,
+} from "@/lib/invoices";
 import {
   displayName,
   getCustomersSnapshot,
@@ -89,6 +95,11 @@ export function JobsList() {
     getTeamSnapshot,
     getServerTeamSnapshot,
   );
+  const invoices = useSyncExternalStore(
+    subscribeInvoices,
+    getInvoicesSnapshot,
+    getServerInvoicesSnapshot,
+  );
   const hydrated = useSyncExternalStore(
     () => () => undefined,
     () => true,
@@ -112,6 +123,8 @@ export function JobsList() {
   const [dateTo, setDateTo] = useState(searchParams.get("to") ?? "");
   const customerFilter = searchParams.get("customer") ?? "";
   const siteFilter = searchParams.get("site") ?? "";
+  const uninvoicedOnly =
+    useCan("nav.invoices") && searchParams.get("uninvoiced") === "1";
   const [showGhosts, setShowGhosts] = useState(false);
 
   const customerById = useMemo(
@@ -124,7 +137,10 @@ export function JobsList() {
   );
 
   const rows = useMemo(() => {
-    let list = filterJobs(schedule.jobs, {
+    const source = uninvoicedOnly
+      ? jobsNeedingInvoice(schedule.jobs, invoices.invoices)
+      : schedule.jobs;
+    let list = filterJobs(source, {
       query,
       filters,
       crewId: crewId || null,
@@ -145,6 +161,8 @@ export function JobsList() {
     });
   }, [
     schedule.jobs,
+    invoices.invoices,
+    uninvoicedOnly,
     query,
     filters,
     crewId,
@@ -179,9 +197,11 @@ export function JobsList() {
     searchParams.get("unassigned") === "1" ||
     Boolean(searchParams.get("crew")) ||
     Boolean(searchParams.get("customer")) ||
-    Boolean(searchParams.get("site"));
+    Boolean(searchParams.get("site")) ||
+    uninvoicedOnly;
 
   const insightsFilterSummary = [
+    uninvoicedOnly ? "finished, not invoiced" : null,
     dateFrom || dateTo
       ? `dates ${dateFrom || "…"}${dateTo ? ` → ${dateTo}` : ""}`
       : null,

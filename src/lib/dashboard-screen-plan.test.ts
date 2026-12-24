@@ -30,6 +30,16 @@ describe("dashboard screen load plans", () => {
     assert.equal(plan.scope.invoices.kind, "all");
     assert.equal(plan.scope.customers.kind, "all");
     assert.equal(plan.scope.payments, true);
+    assert.equal(plan.scope.quotes.kind, "all");
+    assert.equal(plan.scope.requests.kind, "all");
+    assert.equal(plan.scope.agreements, true);
     assert.equal(plan.invoicesComplete, true);
+  });
+
+  it("loads invoices for the not-invoiced jobs list only", () => {
+    const list = screenLoadPlan("/jobs", "view=list&uninvoiced=1");
+    assert.equal(list?.scope.invoices.kind, "all");
+    assert.equal(list?.scope.agreements, true);
+    assert.equal(screenLoadPlan("/jobs", "view=list")?.scope.invoices.kind, "none");
   });
 });

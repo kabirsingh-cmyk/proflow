@@ -9,6 +9,7 @@ import {
   siteTitle,
   type Customer,
 } from "@/lib/customers";
+import { QUIET_QUOTE_DAYS, quoteIsQuiet } from "@/lib/dashboard-today";
 import {
   effectiveStatus,
   filterQuotes,
@@ -19,6 +20,7 @@ import {
   quotePipelineSummary,
   quoteTotalCents,
   statusLabel,
+  todayIsoDate,
   type Quote,
   type QuoteSortKey,
   type QuoteStatusFilter,
@@ -150,6 +152,7 @@ export function SalesList({
   const customerFilter = searchParams.get("customer") ?? "";
   const siteFilter = searchParams.get("site") ?? "";
   const statusFromQuery = searchParams.get("status");
+  const quietOnly = searchParams.get("quiet") === "1";
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<QuoteSortKey>("newest");
   const [quoteFilters, setQuoteFilters] = useState<QuoteStatusFilter[]>(() => {
@@ -183,6 +186,10 @@ export function SalesList({
     }
     if (siteFilter) {
       visibleQuotes = visibleQuotes.filter((quote) => quote.siteId === siteFilter);
+    }
+    if (quietOnly) {
+      const today = todayIsoDate();
+      visibleQuotes = visibleQuotes.filter((quote) => quoteIsQuiet(quote, today));
     }
     for (const quote of visibleQuotes) {
       const customer = customerById.get(quote.customerId);
@@ -227,6 +234,7 @@ export function SalesList({
     customerFilter,
     customers,
     query,
+    quietOnly,
     quoteById,
     quoteFilters,
     quotes,
@@ -291,6 +299,14 @@ export function SalesList({
         </div>
         {customerFilter ? (
           <p className="body-copy">Filtered to this customer.</p>
+        ) : null}
+        {quietOnly ? (
+          <p className="body-copy">
+            Sent {QUIET_QUOTE_DAYS} or more days ago, no reply yet.{" "}
+            <Link href="/sales?type=quotes&layout=list&status=sent" className="text-link">
+              Show all sent quotes
+            </Link>
+          </p>
         ) : null}
       </div>
 

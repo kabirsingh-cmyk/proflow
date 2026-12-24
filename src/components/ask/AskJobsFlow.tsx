@@ -267,7 +267,7 @@ export function AskJobsFlow() {
                           {m.proposals.map((p) => (
                             <Link
                               key={p.id}
-                              href="/#exception-desk"
+                              href="/?tab=insights#exception-desk"
                               className="ask-jobsflow-proposal-chip"
                               onClick={() => setOpen(false)}
                             >

@@ -855,7 +855,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           <div className="topbar-trailing">
             {showExceptionNav ? (
               <Link
-                href="/#exception-desk"
+                href="/?tab=insights#exception-desk"
                 className={`exception-nav-link${
                   pendingExceptions > 0 ? " has-pending" : ""
                 }`}

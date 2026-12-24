@@ -46,7 +46,7 @@ function proposalHref(candidate: AiCandidate): string {
     const bookId = candidate.payload.priceBookItemId;
     if (typeof bookId === "string" && bookId) return `/price-book/${bookId}`;
   }
-  return "/insights#exception-desk";
+  return "/?tab=insights#exception-desk";
 }
 
 function candidateMatchesEntity(
@@ -217,7 +217,7 @@ export async function executeCreateProposal(opts: {
         proposalId: existing.id,
         status: existing.status,
       },
-      href: "/insights#exception-desk",
+      href: "/?tab=insights#exception-desk",
     };
   }
 
@@ -254,7 +254,7 @@ export async function executeCreateProposal(opts: {
         ok: false,
         summary: "Proposal already pending for this fingerprint",
         data: { error: "duplicate" },
-        href: "/insights#exception-desk",
+        href: "/?tab=insights#exception-desk",
       };
     }
     console.error("[ask-jobsflow] create_proposal insert failed", error);
@@ -294,7 +294,7 @@ export async function executeCreateProposal(opts: {
     id: String(row.id),
     type: match.type,
     reason: String(row.reason),
-    href: "/insights#exception-desk",
+    href: "/?tab=insights#exception-desk",
   };
 
   return {
@@ -306,10 +306,10 @@ export async function executeCreateProposal(opts: {
       skill: match.skill,
       fingerprint: match.fingerprint,
       entityHref: href,
-      exceptionDesk: "/insights#exception-desk",
+      exceptionDesk: "/?tab=insights#exception-desk",
     },
     proposal,
-    href: "/insights#exception-desk",
+    href: "/?tab=insights#exception-desk",
   };
 }
 
