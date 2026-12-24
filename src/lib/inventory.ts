@@ -1559,6 +1559,48 @@ export function consumePartsOnJob(opts: {
 }
 
 /**
+ * Wait until the parts just used are saved. Complete must not finish while
+ * that save is still in flight, or the office bills from a database that
+ * does not have the use yet.
+ */
+export async function waitForPartsSave(
+  jobId: string,
+  movementIds: string[] = [],
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const offline =
+    typeof navigator !== "undefined" && navigator.onLine === false;
+  if (offline) {
+    return {
+      ok: false,
+      reason: "Parts need a connection to save. Reconnect and complete again.",
+    };
+  }
+  for (let tries = 0; tries < 160; tries += 1) {
+    if (persistInFlight === 0) {
+      if (readInventoryPatches().length) {
+        await replayInventoryPatches().catch(() => undefined);
+      }
+      if (movementIds.some((id) => refusedMovementIds.has(id))) {
+        return {
+          ok: false,
+          reason:
+            getRefusedPartsMessage(jobId) ||
+            "Parts didn't save. Try completing again.",
+        };
+      }
+      if (persistInFlight === 0 && readInventoryPatches().length === 0) {
+        return { ok: true };
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return {
+    ok: false,
+    reason: getInventorySyncError() || "Parts didn't save. Try completing again.",
+  };
+}
+
+/**
  * Parts used on a job, read fresh: the office may have had stock open since
  * before the tech used them. Includes uses still waiting to sync from this
  * browser. Throws when they can't be loaded.
@@ -2549,11 +2591,16 @@ function isDuplicateWrite(error: { message?: string; code?: string } | null) {
   return error.code === "23505" || /duplicate|already exists/i.test(error.message || "");
 }
 
-/** Parts the database refused to save, by job, for this browser session. */
+/** Parts the database refused to save, by org and job, for this browser session. */
 const refusedParts = new Map<string, string[]>();
+const refusedMovementIds = new Set<string>();
+
+function refusedPartsKey(jobId: string): string {
+  return `${getWorkspaceState().orgId ?? ""}:${jobId}`;
+}
 
 export function getRefusedPartsMessage(jobId: string): string | null {
-  const parts = refusedParts.get(jobId);
+  const parts = refusedParts.get(refusedPartsKey(jobId));
   if (!parts?.length) return null;
   return `Not saved: ${parts.join(", ")}. Add it as a charge so the office can bill it.`;
 }
@@ -2572,8 +2619,10 @@ function rememberRefusedParts(patch?: InventoryPatch) {
     if (!movement.jobId) continue;
     const name =
       items.find((item) => item.id === movement.itemId)?.name || "a part";
-    refusedParts.set(movement.jobId, [
-      ...(refusedParts.get(movement.jobId) ?? []),
+    const key = refusedPartsKey(movement.jobId);
+    refusedMovementIds.add(movement.id);
+    refusedParts.set(key, [
+      ...(refusedParts.get(key) ?? []),
       `${name} × ${movement.qty}`,
     ]);
   }
@@ -2616,6 +2665,8 @@ async function replayQueued(): Promise<void> {
   if (refused) await reloadAfterRefusal();
 }
 
+let persistInFlight = 0;
+
 function queuePersistRemote(state: InventoryState, patch?: InventoryPatch) {
   const offline =
     typeof navigator !== "undefined" && navigator.onLine === false;
@@ -2624,6 +2675,7 @@ function queuePersistRemote(state: InventoryState, patch?: InventoryPatch) {
     markInventoryDirty();
     return;
   }
+  persistInFlight += 1;
   void persistRemote(state, patch)
     .then(() => {
       if (readInventoryPatches().length === 0) clearInventoryDirty();
@@ -2646,6 +2698,9 @@ function queuePersistRemote(state: InventoryState, patch?: InventoryPatch) {
           }, 1500);
         }
       }
+    })
+    .finally(() => {
+      persistInFlight -= 1;
     });
 }
 
