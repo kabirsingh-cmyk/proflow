@@ -822,6 +822,22 @@ export function truckForMember(
   );
 }
 
+/**
+ * The truck parts come from when a visit is completed. The office uses the
+ * assignee's. A tech uses their own: the database refuses any other location.
+ */
+export function truckForPartsUse(
+  state: InventoryState,
+  assigneeId: string | null | undefined,
+): InventoryLocation | undefined {
+  const ws = getWorkspaceState();
+  if (!isFieldTech(ws.membershipRole) || !ws.userId) {
+    return truckForMember(state, assigneeId);
+  }
+  const self = ws.members.find((member) => member.authUserId === ws.userId);
+  return truckForMember(state, self?.id);
+}
+
 export function searchItems(
   state: InventoryState,
   query: string,
@@ -1485,6 +1501,14 @@ export function consumePartsOnJob(opts: {
   }
   const locRow = state.locations.find((l) => l.id === opts.locationId);
   if (!locRow) return { ok: false, reason: "Location not found" };
+  const ws = getWorkspaceState();
+  if (
+    isFieldTech(ws.membershipRole) &&
+    ws.userId &&
+    truckForPartsUse(state, null)?.id !== opts.locationId
+  ) {
+    return { ok: false, reason: "You can only use parts from your own truck" };
+  }
 
   let balances = [...state.balances];
   const movements: InventoryMovement[] = [];
@@ -2526,15 +2550,71 @@ function isDuplicateWrite(error: { message?: string; code?: string } | null) {
   return error.code === "23505" || /duplicate|already exists/i.test(error.message || "");
 }
 
-async function replayInventoryPatches(): Promise<void> {
-  const patches = readInventoryPatches();
+/** Parts the database refused to save, by job, for this browser session. */
+const refusedParts = new Map<string, string[]>();
+
+export function getRefusedPartsMessage(jobId: string): string | null {
+  const parts = refusedParts.get(jobId);
+  if (!parts?.length) return null;
+  return `Not saved: ${parts.join(", ")}. Add it as a charge so the office can bill it.`;
+}
+
+/** A tech's save the database will never accept, so retrying can't help. */
+function isRefusedTechSave(err: unknown): boolean {
+  return (
+    isFieldTech(getWorkspaceState().membershipRole) &&
+    (err as { code?: string } | null)?.code === "42501"
+  );
+}
+
+function rememberRefusedParts(patch?: InventoryPatch) {
+  const { items } = readLocal();
+  for (const movement of patch?.movements ?? []) {
+    if (!movement.jobId) continue;
+    const name =
+      items.find((item) => item.id === movement.itemId)?.name || "a part";
+    refusedParts.set(movement.jobId, [
+      ...(refusedParts.get(movement.jobId) ?? []),
+      `${name} × ${movement.qty}`,
+    ]);
+  }
+}
+
+/** Undo the refused change on screen by reading the saved stock again. */
+async function reloadAfterRefusal() {
+  if (!readInventoryPatches().length) {
+    clearInventoryDirty();
+    hydratedFromRemote = false;
+    await ensureInventoryHydrated();
+  }
+  window.dispatchEvent(new Event(INVENTORY_CHANGE_EVENT));
+}
+
+let replaying: Promise<void> | null = null;
+
+function replayInventoryPatches(): Promise<void> {
+  replaying ??= replayQueued().finally(() => {
+    replaying = null;
+  });
+  return replaying;
+}
+
+async function replayQueued(): Promise<void> {
   const ws = getWorkspaceState();
   if (!ws.orgId || !isSupabaseConfigured()) return;
-  for (const patch of patches) {
-    await persistRemote(readLocal(), patch);
+  let refused = false;
+  for (let queue = readInventoryPatches(); queue.length; queue = readInventoryPatches()) {
+    try {
+      await persistRemote(readLocal(), queue[0]);
+    } catch (err) {
+      if (!isRefusedTechSave(err)) throw err;
+      rememberRefusedParts(queue[0]);
+      refused = true;
+    }
+    writeInventoryPatches(readInventoryPatches().slice(1));
   }
-  writeInventoryPatches([]);
   clearInventoryDirty();
+  if (refused) await reloadAfterRefusal();
 }
 
 function queuePersistRemote(state: InventoryState, patch?: InventoryPatch) {
@@ -2550,6 +2630,11 @@ function queuePersistRemote(state: InventoryState, patch?: InventoryPatch) {
       if (readInventoryPatches().length === 0) clearInventoryDirty();
     })
     .catch((err) => {
+      if (isRefusedTechSave(err)) {
+        rememberRefusedParts(patch);
+        void reloadAfterRefusal();
+        return;
+      }
       enqueueInventoryPatch(patch);
       markInventoryDirty();
       lastSyncError =

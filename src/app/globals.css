@@ -7809,6 +7809,12 @@ a.auth-link-btn {
   align-items: flex-start;
 }
 
+@media (max-width: 600px) {
+  .inventory-page .hero-band > div {
+    flex-wrap: wrap;
+  }
+}
+
 .inventory-warn-panel {
   outline: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
   background: color-mix(in srgb, var(--warn) 10%, var(--panel));

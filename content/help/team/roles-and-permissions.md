@@ -17,7 +17,7 @@ Jobsflow ships with five ready-to-use roles, plus the protected **Owner**. Each 
 | Role | Who it's for |
 | - | - |
 | **Crew Member (Limited)** | Probationary, subcontractor, or junior. Sees and completes their crew's work, sends the customer a service report for it, and can create leads, quotes, assessments, and jobs. No customer contact info, no money, no admin. |
-| **Crew Member (Standard)** | Everyday worker / field tech. Does the job end-to-end: create quotes and jobs, complete them, send an invoice, and record an in-person payment. Sees no prices, costs, or margins. |
+| **Crew Member (Standard)** | Everyday worker / field tech. Completes assigned visits, records parts and charges, and requests parts. The office creates the quotes, jobs, and invoices. Sees no prices, costs, or margins. |
 | **Crew Chief** | Senior lead for a single crew. Adds editing job and customer details, managing their crew, and destructive actions — scoped to their own crew. |
 | **Manager** | Acts and manages across all crews. Adds the full Money tab plus the service catalog and pricing. |
 | **Admin** | Everything except owner-only protections: business profile, payment settings, and team & permission management. |
