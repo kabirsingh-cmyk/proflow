@@ -57,24 +57,36 @@ export async function loadUnbilledPartLines(
   );
 }
 
+/** The job this invoice bills, read from the id of a parts invoice. */
+function billedJobId(invoice: Invoice): string | null {
+  if (invoice.jobId) return invoice.jobId;
+  for (const { inventoryMovementId } of invoice.lineItems) {
+    const end = inventoryMovementId ? invoice.id.lastIndexOf(`-${inventoryMovementId}`) : -1;
+    const jobId = invoice.id.slice(partsInvoiceIdPrefix("").length - 1, end);
+    if (end > 0 && invoice.id.startsWith(partsInvoiceIdPrefix(jobId))) return jobId;
+  }
+  return null;
+}
+
 /**
- * Names of parts on this draft's change orders that were already billed as
- * used on the job. The app can't tell whether the change order means another
- * one, so it only warns.
+ * Names of parts on this draft billed both as used on the job and on a change
+ * order. The app can't tell whether the change order means another one, so it
+ * only warns.
  */
 export async function loadPartsBilledTwice(invoice: Invoice): Promise<string[]> {
+  const jobId = billedJobId(invoice);
   if (
     invoice.status !== "draft" ||
-    !invoice.jobId ||
-    !invoice.lineItems.some((line) => line.changeOrderId && !line.heading)
+    !jobId ||
+    !invoice.lineItems.some((line) => line.changeOrderId || line.inventoryMovementId)
   ) {
     return [];
   }
-  const parts = await loadJobParts(invoice.jobId);
+  const parts = await loadJobParts(jobId);
   if (!parts) return [];
   const { movements, items, book, billed } = parts;
   return partsBilledTwice(
-    invoice.jobId, movements, invoice.lineItems, billed, book,
+    jobId, movements, invoice.lineItems, billed, book, items,
   ).map((id) => items.find((row) => row.id === id)?.name ?? "A part");
 }
 
