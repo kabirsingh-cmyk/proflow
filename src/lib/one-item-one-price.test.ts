@@ -22,6 +22,7 @@ import { saveBookItem, savePart } from "./item-catalog.ts";
 import { typedLineLooksLikePart } from "./job-part-lines.ts";
 import { createPartsInvoice, loadPartsBilledTwice, loadUnbilledPartLines, missingPartsReason } from "./job-parts-billing.ts";
 import {
+  archivePriceBookItem,
   duplicatePriceBookItem,
   emptyPriceBookItem,
   ensurePriceBookHydrated,
@@ -197,6 +198,9 @@ function createShop() {
         return { data: { invoice, created: true }, error: null };
       }
       if (name === "save_invoice_with_retention") {
+        if (failing.has("save_invoice_with_retention")) {
+          return { data: null, error: { message: "save_invoice_with_retention failed" } };
+        }
         const row = rowsOf("invoices").find((item) => item.id === args.p_id)!;
         Object.assign(row, args.p_patch as Row, { version: Number(row.version) + 1 });
         return { data: { ...row }, error: null };
@@ -422,6 +426,19 @@ describe("one item, one price", () => {
     assert.match(part.ok ? "" : part.reason, /already used by price book item “Tune-up”/);
   });
 
+  it("shows the next invoice number past ones already issued", async () => {
+    const { nextInvoiceNumberToShow } = await import("./invoices.ts");
+    assert.equal(nextInvoiceNumberToShow(321, [{ number: 322 }, { number: 326 }]), 327);
+    assert.equal(nextInvoiceNumberToShow(400, [{ number: 326 }]), 400);
+  });
+
+  it("refuses to archive the price book item that prices a stock part", async () => {
+    const result = await archivePriceBookItem("pbi-inv-cap");
+    assert.equal(result.ok, false);
+    assert.match(result.ok ? "" : result.reason, /selling price for a stock part/);
+    assert.equal(saved("pbi-inv-cap").archived, false);
+  });
+
   it("does not copy the part link when duplicating", async () => {
     const copy = await duplicatePriceBookItem("pbi-inv-cap");
     assert.ok(copy.ok);
@@ -499,6 +516,21 @@ describe("one item, one price", () => {
     assert.notEqual(again.invoice.id, parts.id);
   });
 
+  it("holds a parts invoice while another part used on the job is not billed", async () => {
+    const { invoice } = await createOrOpenInvoiceForJob("job-1");
+    upsertInvoice({ ...invoice, status: "paid" });
+    await workspaceWritesSettled();
+    techUses(shop, "mov-1", "cap", 1);
+    const paid = getInvoicesSnapshot().invoices.find((row) => row.id === invoice.id)!;
+    const created = await createPartsInvoice(paid);
+    assert.ok(created.ok, created.reason);
+    techUses(shop, "mov-2", "con", 1);
+    assert.match(
+      (await missingPartsReason(created.invoice)) ?? "",
+      /^1 part used on the job not billed/,
+    );
+  });
+
   it("says why a draft with an unbilled part shouldn't go out from a list", async () => {
     const { invoice } = await createOrOpenInvoiceForJob("job-1");
     assert.equal(await missingPartsReason(invoice), null);
@@ -525,9 +557,9 @@ describe("one item, one price", () => {
     const lines = await loadUnbilledPartLines("job-1");
     // Edited in this tab after the notice was clicked, before the parts came back.
     upsertInvoice({ ...opened, memo: "PO 4421" });
-    const added = addPartLinesToDraft(opened, lines);
+    const added = await addPartLinesToDraft(opened, lines);
     assert.equal(added.memo, "PO 4421");
-    assert.deepEqual(partLines(addPartLinesToDraft(opened, lines)), [["mov-1", 1, 3800]]);
+    assert.deepEqual(partLines(await addPartLinesToDraft(opened, lines)), [["mov-1", 1, 3800]]);
     await workspaceWritesSettled();
     assert.equal(shop.tables.invoices[0].memo, "PO 4421");
   });
@@ -537,7 +569,7 @@ describe("one item, one price", () => {
     techUses(shop, "mov-1", "cap", 1);
     const lines = await loadUnbilledPartLines("job-1");
     upsertInvoice({ ...opened, status: "sent" });
-    const after = addPartLinesToDraft(opened, lines);
+    const after = await addPartLinesToDraft(opened, lines);
     assert.equal(after.status, "sent");
     assert.deepEqual(partLines(after), []);
     await workspaceWritesSettled();
@@ -742,9 +774,13 @@ describe("one item, one price", () => {
     await loadScreenData("/schedule");
     let finishEmail = () => {};
     const emailing = new Promise<void>((resolve) => (finishEmail = resolve));
-    globalThis.fetch = (async () => {
-      await emailing;
-      return new Response(JSON.stringify({ ok: true, message: "Report sent" }));
+    const passFetch = globalThis.fetch;
+    globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
+      if (String(url).includes("/service-report/send")) {
+        await emailing;
+        return new Response(JSON.stringify({ ok: true, message: "Report sent" }));
+      }
+      return passFetch(url, init);
     }) as typeof fetch;
     const page = await openJobPage();
     try {
@@ -766,6 +802,22 @@ describe("one item, one price", () => {
     }
   });
 
+  it("does not report parts added when the invoice save fails", async () => {
+    const { invoice } = await createOrOpenInvoiceForJob("job-1");
+    techUses(shop, "mov-1", "cap", 1);
+    const lines = await loadUnbilledPartLines("job-1");
+    shop.failing.add("save_invoice_with_retention");
+    const after = await addPartLinesToDraft(invoice, lines);
+    shop.failing.delete("save_invoice_with_retention");
+    assert.deepEqual(partLines(after), []);
+    assert.equal(
+      (shop.tables.invoices[0].line_items as Array<{ inventoryMovementId?: string }>).some(
+        (line) => line.inventoryMovementId,
+      ),
+      false,
+    );
+  });
+
   it("shows the notice on the job page as soon as a part is used", async () => {
     Object.assign(shop.tables.jobs[0], { status: "in_progress", visit_billing_mode: "manual" });
     resetWorkspace();
@@ -781,6 +833,23 @@ describe("one item, one price", () => {
       await until(() => Boolean(page.host.querySelector(".visit-complete-modal .job-parts-line")), "part not picked");
       await page.click("Complete visit");
       await until(() => /1 part used on this job/.test(page.host.textContent ?? ""), "no notice");
+    } finally {
+      page.root.unmount();
+    }
+  });
+
+  it("shows unbilled parts on a job that has no invoice yet", async () => {
+    Object.assign(shop.tables.jobs[0], { status: "done", visit_billing_mode: "manual" });
+    techUses(shop, "mov-1", "cap", 1);
+    resetWorkspace();
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/jobs/job-1");
+    const page = await openJobPage();
+    try {
+      await until(
+        () => /1 part used on this job/.test(page.host.textContent ?? ""),
+        "no notice before an invoice exists",
+      );
     } finally {
       page.root.unmount();
     }

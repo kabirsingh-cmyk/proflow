@@ -65,6 +65,7 @@ import {
   getServerInvoicesSnapshot,
   invoiceRevenueCents,
   invoiceTotalCents,
+  lineNeedsPrice,
   parseMoneyInput,
   subscribeInvoices,
 } from "@/lib/invoices";
@@ -77,6 +78,7 @@ import {
 import {
   consumePartsOnJob,
   ensureInventoryHydrated,
+  waitForPartsSave,
   getInventorySnapshot,
   getRefusedPartsMessage,
   subscribeInventory,
@@ -438,6 +440,7 @@ export function JobDetail({ jobId }: Props) {
   );
   const jobRef = useRef(job);
   const completingRef = useRef(false);
+  const pendingPartMovementIds = useRef<string[]>([]);
   const [completing, setCompleting] = useState(false);
   const [partsUsedCount, setPartsUsedCount] = useState(0);
 
@@ -715,10 +718,29 @@ export function JobDetail({ jobId }: Props) {
     }
 
     let justUsedMovementIds: string[] | undefined;
+    const pendingIds = pendingPartMovementIds.current;
+    const pendingStillSaved =
+      pendingIds.length > 0 &&
+      pendingIds.every((id) =>
+        getInventorySnapshot().movements.some((row) => row.id === id),
+      );
 
-    if (partsDraft.lines.length) {
+    if (pendingStillSaved) {
+      // A previous complete used the parts, then the save check failed.
+      // Use them again only if that save was refused and the stock came back.
+      justUsedMovementIds = pendingIds;
+      const saved = await waitForPartsSave(job.id, pendingIds);
+      if (!saved.ok) {
+        flash(saved.reason);
+        return;
+      }
+    } else if (partsDraft.lines.length) {
       if (!partsDraft.locationId) {
         flash("Pick a parts location before completing.");
+        return;
+      }
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        flash("Parts need a connection to save. Reconnect and complete again.");
         return;
       }
       const consume = consumePartsOnJob({
@@ -736,7 +758,13 @@ export function JobDetail({ jobId }: Props) {
         return;
       }
       justUsedMovementIds = consume.movementIds;
+      pendingPartMovementIds.current = consume.movementIds;
       setPartsUsedCount((count) => count + 1);
+      const saved = await waitForPartsSave(job.id, consume.movementIds);
+      if (!saved.ok) {
+        flash(saved.reason);
+        return;
+      }
     }
 
     const isReturnRepair =
@@ -748,6 +776,7 @@ export function JobDetail({ jobId }: Props) {
       customerReportNotes: reportNotes,
       finalRepair: isReturnRepair,
     });
+    pendingPartMovementIds.current = [];
 
     if (isReturnRepair && job.partsRequestId) {
       markRequestFulfilledOnReturn(job.id);
@@ -1439,10 +1468,11 @@ export function JobDetail({ jobId }: Props) {
         </p>
       ) : null}
 
-      {canInvoiceMoney && linkedInvoice ? (
+      {canInvoiceMoney && job.kind === "job" ? (
         <UnbilledPartsNotice
           key={partsUsedCount}
           invoice={linkedInvoice}
+          jobId={job.id}
           onFlash={flash}
         />
       ) : null}
@@ -1734,6 +1764,9 @@ export function JobDetail({ jobId }: Props) {
                         >
                           {invoiceStatusLabel(effectiveStatus(linkedInvoice))}
                         </span>
+                        {linkedInvoice.lineItems.some(lineNeedsPrice) ? (
+                          <span className="batch-channel-chip is-blocked">Needs price</span>
+                        ) : null}
                       </dd>
                     </div>
                     <div>

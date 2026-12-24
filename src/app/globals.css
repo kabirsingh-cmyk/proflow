@@ -5797,7 +5797,7 @@ textarea.field-control {
   padding: 0.65rem 0.75rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--white) 65%, transparent);
+  background: var(--surface-sunk);
 }
 
 .voice-wrapup-actions {
@@ -5855,7 +5855,7 @@ textarea.field-control {
   padding: 0.75rem;
   border-radius: var(--radius-md);
   border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  background: var(--surface-sunk);
 }
 
 .visit-report-photo-grid {
@@ -6066,6 +6066,16 @@ textarea.field-control {
 
   .visit-detail-dl {
     grid-template-columns: 1fr;
+  }
+
+  .visit-modal-backdrop {
+    padding: 0.5rem;
+    align-items: stretch;
+  }
+
+  .visit-complete-modal {
+    width: 100%;
+    max-height: calc(100dvh - 1rem);
   }
 }
 
@@ -13422,6 +13432,15 @@ summary:focus-visible,
   padding: var(--sp-1);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+
+/* Complete visit and other visit sheets reuse .panel; keep them opaque over the flattened job page. */
+.visit-page .visit-complete-modal.panel {
+  padding: 1rem 1.1rem 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow-pop);
 }

@@ -592,6 +592,12 @@ async function setArchived(
   if (!(await priceBookReady())) return NOT_LOADED;
   const row = readLocal().items.find((item) => item.id === itemId);
   if (!row) return { ok: false, reason: "Item not found." };
+  if (archived && row.inventoryItemId) {
+    return {
+      ok: false,
+      reason: `“${row.name}” is the selling price for a stock part. Change that price on the part instead of archiving this item.`,
+    };
+  }
   return saveRow({ ...row, archived, updatedAt: nowIso() });
 }
 

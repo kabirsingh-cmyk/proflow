@@ -97,7 +97,7 @@ export function partsJobId(invoice: Invoice): string | null {
     invoice.changeOrderId ||
     invoice.isRetentionRelease
     ? null
-    : invoice.jobId;
+    : billedJobId(invoice);
 }
 
 /**

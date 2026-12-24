@@ -224,6 +224,15 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
   }
 
   function sendVia(channel: InvoiceSendChannel) {
+    const unpriced = currentInvoice.lineItems.filter(lineNeedsPrice).length;
+    if (unpriced) {
+      flash(
+        unpriced === 1
+          ? "Price the part marked Needs price before sending."
+          : `Price the ${unpriced} parts marked Needs price before sending.`,
+      );
+      return;
+    }
     startTransition(() => {
       void deliverInvoiceSend({
         invoice: currentInvoice,
@@ -356,11 +365,13 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
             </span>
             {status === "draft" || status === "sent" || status === "overdue" ? (
               <span
-                className={`batch-channel-chip${delivery.ready ? "" : " is-blocked"}`}
+                className={`batch-channel-chip${delivery.ready && !currentInvoice.lineItems.some(lineNeedsPrice) ? "" : " is-blocked"}`}
               >
-                {delivery.ready
-                  ? `Send-ready ${delivery.label}`
-                  : delivery.reason ?? "Not send-ready"}
+                {currentInvoice.lineItems.some(lineNeedsPrice)
+                  ? "Needs price"
+                  : delivery.ready
+                    ? `Send-ready ${delivery.label}`
+                    : delivery.reason ?? "Not send-ready"}
               </span>
             ) : null}
           </h1>

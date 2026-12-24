@@ -31,6 +31,7 @@ import {
   getServerInvoicesSnapshot,
   invoiceDeliveryInfo,
   invoiceStatusText,
+  lineNeedsPrice,
   invoiceTotalCents,
   readyToInvoiceSummary,
   subscribeInvoices,
@@ -573,11 +574,13 @@ export function InvoicesList() {
                       <td>
                         {showSend ? (
                           <span
-                            className={`batch-channel-chip${delivery.ready ? "" : " is-blocked"}`}
+                            className={`batch-channel-chip${delivery.ready && !invoice.lineItems.some(lineNeedsPrice) ? "" : " is-blocked"}`}
                           >
-                            {delivery.ready
-                              ? delivery.label
-                              : delivery.reason ?? "Not send-ready"}
+                            {invoice.lineItems.some(lineNeedsPrice)
+                              ? "Needs price"
+                              : delivery.ready
+                                ? delivery.label
+                                : delivery.reason ?? "Not send-ready"}
                           </span>
                         ) : (
                           "—"
