@@ -2619,6 +2619,28 @@ export async function loadScreenData(
       if (token !== screenLoadToken) return;
       applyLoadedDomain(related, { ...plan, replace: {} }, relatedScope, loadClock);
     }
+    // The parent account that pays sets the due date on new invoices.
+    const shownCustomerIds = new Set(relatedCustomerIds(domain));
+    const missingPayerIds = pathname.startsWith("/portal")
+      ? []
+      : state.customers.flatMap((customer) =>
+          shownCustomerIds.has(customer.id) &&
+          customer.billToParent &&
+          customer.parentCustomerId &&
+          !state.customers.some((item) => item.id === customer.parentCustomerId)
+            ? [customer.parentCustomerId]
+            : [],
+        );
+    if (plan.scope.customers.kind !== "all" && missingPayerIds.length) {
+      const payerScope: DomainLoadScope = {
+        ...emptyDomainScope(),
+        customers: { kind: "ids", ids: [...new Set(missingPayerIds)] },
+        sites: true,
+      };
+      const payers = await loadDomain(state.orgId, payerScope);
+      if (token !== screenLoadToken) return;
+      applyLoadedDomain(payers, { ...plan, replace: {} }, payerScope, loadClock);
+    }
 
     const portalCustomerIdForDetail = shownPortalCustomerId;
     if (

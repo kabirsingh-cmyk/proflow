@@ -16,6 +16,7 @@ import {
 } from "@/lib/settings";
 
 import { balanceAfterCredits } from "@/lib/credit-memo-math";
+import { customerInvoiceTerms } from "@/lib/customer-profile";
 import {
   invoiceRevenueCents as revenueCentsFromLines,
   isSystemRetentionLine,
@@ -938,8 +939,13 @@ export function addPartLinesToDraft(
   invoice: Invoice,
   partLines: InvoiceLineItem[],
 ): Invoice {
-  if (!partLines.length || !canAddPartLines(invoice)) return invoice;
-  const updated = withPartLines(invoice, partLines);
+  // It may have been edited or sent while the parts were loading.
+  const current =
+    getInvoicesSnapshot().invoices.find((row) => row.id === invoice.id) ?? invoice;
+  const billed = new Set(current.lineItems.map((line) => line.inventoryMovementId));
+  const lines = partLines.filter((line) => !billed.has(line.inventoryMovementId));
+  if (!lines.length || !canAddPartLines(current)) return current;
+  const updated = withPartLines(current, lines);
   upsertInvoice(updated);
   return updated;
 }
@@ -965,17 +971,19 @@ async function withJustUsedParts(
 
 export { liveInvoiceForJob } from "@/lib/invoice-job-reuse";
 
-/** Due date from the customer's own payment terms, else the shop's. */
+/** Due date from the terms of whoever pays the bill, else the shop's. */
 export function customerDueDate(customerId: string, issueDate: string): string {
-  const customer = getCustomersSnapshot().customers.find(
-    (item) => item.id === customerId,
-  );
+  const { customers } = getCustomersSnapshot();
+  const customer = customers.find((item) => item.id === customerId);
   const settings = getSettingsSnapshot();
-  const terms = customer?.paymentTerms ?? settings.paymentTerms;
-  const customDueDays =
-    customer?.paymentTerms === "custom"
-      ? (customer.customDueDays ?? settings.customDueDays)
-      : settings.customDueDays;
+  const { terms, customDueDays } = customer
+    ? customerInvoiceTerms(
+        customer,
+        customers,
+        settings.paymentTerms,
+        settings.customDueDays,
+      )
+    : { terms: settings.paymentTerms, customDueDays: settings.customDueDays };
   return dueDateFromTerms(issueDate, terms, customDueDays);
 }
 

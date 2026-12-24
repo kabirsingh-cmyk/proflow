@@ -4,13 +4,16 @@ import { register } from "node:module";
 import { after, afterEach, beforeEach, describe, it } from "node:test";
 import { Window } from "happy-dom";
 import { emptyCustomer } from "./customers.ts";
-import { consumePartsOnJob, ensureInventoryHydrated } from "./inventory.ts";
+import { consumePartsOnJob, ensureInventoryHydrated, getInventorySnapshot } from "./inventory.ts";
 import {
+  addPartLinesToDraft,
   createOrOpenInvoiceForJob,
+  dueDateFromTerms,
   getInvoicesSnapshot,
   sendInvoiceBatch,
   upsertInvoice,
 } from "./invoices.ts";
+import { deliverInvoiceSend } from "./invoice-send.ts";
 import { saveBookItem, savePart } from "./item-catalog.ts";
 import { createPartsInvoice, loadUnbilledPartLines, missingPartsReason } from "./job-parts-billing.ts";
 import {
@@ -29,6 +32,7 @@ import {
 } from "./workspace/store.ts";
 
 register(new URL("../../scripts/test-next-hooks.mjs", import.meta.url));
+register(new URL("../../scripts/tsx-hooks.mjs", import.meta.url));
 
 type Row = Record<string, unknown>;
 /** A new shop per test: the stock store loads each shop only once. */
@@ -215,6 +219,38 @@ const partLines = (row: { lineItems: Array<{ inventoryMovementId?: string | null
     .filter((line) => line.inventoryMovementId)
     .map((line) => [line.inventoryMovementId, line.quantity, line.unitCents]);
 
+/** Renders the real job page on job-1. */
+async function openJobPage() {
+  const scope = globalThis as typeof globalThis & Record<string, unknown>;
+  scope.requestAnimationFrame = (run: FrameRequestCallback) => setTimeout(() => run(Date.now()), 0);
+  scope.cancelAnimationFrame = (id: number) => clearTimeout(id);
+  const [React, { createRoot }, { JobDetail }] = await Promise.all([
+    import("react"),
+    import("react-dom/client"),
+    import("../components/schedule/JobDetail.tsx"),
+  ]);
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  root.render(React.createElement(JobDetail, { jobId: "job-1" }));
+  const button = (text: string) =>
+    // The dialog renders last, so prefer it over a match on the page behind it.
+    [...host.querySelectorAll("button")].findLast((row) => row.textContent?.includes(text));
+  const click = async (text: string) => {
+    await until(() => Boolean(button(text)), `no "${text}" button`);
+    button(text)!.click();
+  };
+  return { host, root, button, click };
+}
+
+async function until(done: () => boolean, message: string) {
+  for (let tries = 0; tries < 100; tries += 1) {
+    if (done()) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.fail(message);
+}
+
 after(() => {
   // Modules the invoice code imports in the background can keep this process alive.
   setImmediate(() => process.exit(process.exitCode ?? 0));
@@ -393,6 +429,127 @@ describe("one item, one price", () => {
     ]);
     assert.equal(result.sent.length, 0);
     assert.match(JSON.stringify(result.skipped), /1 part used on the job not billed/);
+  });
+
+  it("keeps edits made while the parts were loading, and adds each part once", async () => {
+    const { invoice: opened } = await createOrOpenInvoiceForJob("job-1");
+    techUses(shop, "mov-1", "cap", 1);
+    const lines = await loadUnbilledPartLines("job-1");
+    // Edited in this tab after the notice was clicked, before the parts came back.
+    upsertInvoice({ ...opened, memo: "PO 4421" });
+    const added = addPartLinesToDraft(opened, lines);
+    assert.equal(added.memo, "PO 4421");
+    assert.deepEqual(partLines(addPartLinesToDraft(opened, lines)), [["mov-1", 1, 3800]]);
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.invoices[0].memo, "PO 4421");
+  });
+
+  it("leaves an invoice alone that was sent while the parts were loading", async () => {
+    const { invoice: opened } = await createOrOpenInvoiceForJob("job-1");
+    techUses(shop, "mov-1", "cap", 1);
+    const lines = await loadUnbilledPartLines("job-1");
+    upsertInvoice({ ...opened, status: "sent" });
+    const after = addPartLinesToDraft(opened, lines);
+    assert.equal(after.status, "sent");
+    assert.deepEqual(partLines(after), []);
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.invoices[0].status, "sent");
+  });
+
+  it("sends an invoice only after its last change is saved", async () => {
+    const { invoice } = await createOrOpenInvoiceForJob("job-1");
+    let memoWhenSent: unknown;
+    globalThis.fetch = (async () => {
+      memoWhenSent = shop.tables.invoices[0].memo;
+      return new Response(JSON.stringify({ ok: true, message: "Sent", invoice: null }));
+    }) as typeof fetch;
+    upsertInvoice({ ...invoice, memo: "With parts" });
+    await deliverInvoiceSend({ invoice, customer: null, channel: "email" });
+    assert.equal(memoWhenSent, "With parts");
+  });
+
+  it("holds back a list send while a part has no price", async () => {
+    saved("pbi-inv-cap").unit_cents = 0;
+    techUses(shop, "mov-1", "cap", 1);
+    const { invoice } = await createOrOpenInvoiceForJob("job-1");
+    assert.match((await missingPartsReason(invoice)) ?? "", /1 part has no price/);
+    // A separate parts invoice has no job link and needs the same check.
+    assert.match((await missingPartsReason({ ...invoice, jobId: null })) ?? "", /no price/);
+  });
+
+  it("uses the parent account's payment terms when it pays the bill", async () => {
+    Object.assign(shop.tables.customers[0], {
+      profile: { parentCustomerId: "cus-hq", billToParent: true, paymentTerms: "upon_receipt" },
+    });
+    shop.tables.customers.push({
+      ...shop.tables.customers[0], id: "cus-hq", company_name: "Chen HQ",
+      profile: { paymentTerms: "net_30" },
+    });
+    // A refreshed job page loads only the job's own customer to begin with.
+    resetWorkspace();
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/jobs/job-1");
+    const { invoice } = await createOrOpenInvoiceForJob("job-1");
+    assert.equal(invoice.dueDate, dueDateFromTerms(invoice.issueDate, "net_30", 0));
+    upsertInvoice({ ...invoice, status: "paid" });
+    techUses(shop, "mov-1", "cap", 1);
+    const parts = await createPartsInvoice({ ...invoice, status: "paid" });
+    assert.ok(parts.ok, parts.reason);
+    assert.equal(parts.invoice.dueDate, dueDateFromTerms(parts.invoice.issueDate, "net_30", 0));
+  });
+
+  it("uses parts once when Complete is clicked twice while the report is emailing", async () => {
+    Object.assign(shop.tables.customers[0], { email: "li@chen.test" });
+    Object.assign(shop.tables.jobs[0], {
+      status: "in_progress", customer_report_notes: "Replaced capacitor",
+    });
+    resetWorkspace();
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/schedule");
+    let finishEmail = () => {};
+    const emailing = new Promise<void>((resolve) => (finishEmail = resolve));
+    globalThis.fetch = (async () => {
+      await emailing;
+      return new Response(JSON.stringify({ ok: true, message: "Report sent" }));
+    }) as typeof fetch;
+    const page = await openJobPage();
+    try {
+      await page.click("Complete visit");
+      await page.click("CAP-45");
+      await until(() => Boolean(page.host.querySelector(".visit-complete-modal .job-parts-line")), "part not picked");
+      await page.click("Complete & open invoice");
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      page.button("Complete & open invoice")?.click();
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      finishEmail();
+      await until(() => Boolean(shop.tables.invoices?.length), "no invoice");
+      await workspaceWritesSettled();
+      assert.equal(getInventorySnapshot().movements.filter((row) => row.jobId === "job-1").length, 1);
+      assert.equal(partLines(getInvoicesSnapshot().invoices[0]).length, 1);
+    } finally {
+      finishEmail();
+      page.root.unmount();
+    }
+  });
+
+  it("shows the notice on the job page as soon as a part is used", async () => {
+    Object.assign(shop.tables.jobs[0], { status: "in_progress", visit_billing_mode: "manual" });
+    resetWorkspace();
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/schedule");
+    const { invoice } = await createOrOpenInvoiceForJob("job-1");
+    upsertInvoice({ ...invoice, status: "sent" });
+    await workspaceWritesSettled();
+    const page = await openJobPage();
+    try {
+      await page.click("Complete visit");
+      await page.click("CAP-45");
+      await until(() => Boolean(page.host.querySelector(".visit-complete-modal .job-parts-line")), "part not picked");
+      await page.click("Complete visit");
+      await until(() => /1 part used on this job/.test(page.host.textContent ?? ""), "no notice");
+    } finally {
+      page.root.unmount();
+    }
   });
 
   it("creates no invoice when parts or prices can't be loaded", async () => {
