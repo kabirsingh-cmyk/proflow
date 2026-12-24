@@ -6,9 +6,17 @@ import { useEffect, useState } from "react";
 import { MfaChallengePanel } from "@/components/auth/MfaChallengePanel";
 import {
   normalizePhone,
+  readInviteToken,
   stashInviteToken,
   stashSignupMeta,
 } from "@/lib/auth/pending-signup";
+import {
+  authPathWithInvite,
+  classifySignupResult,
+  CONFIRM_EMAIL_SIGNUP_MESSAGE,
+  EXISTING_ACCOUNT_SIGNUP_MESSAGE,
+  resolveInviteToken,
+} from "@/lib/auth/signup-outcome";
 import { INVITE_REQUIRED_ERROR } from "@/lib/auth/join-gate";
 import { shouldEnterOnboardingAfterAuth } from "@/lib/onboarding";
 import { createClient } from "@/lib/supabase/client";
@@ -59,8 +67,11 @@ function humanizeAuthError(message: string): string {
   if (lower.includes("already registered") || lower.includes("already been registered")) {
     return "That email already has an account. Sign in instead.";
   }
+  if (lower.includes("already a member of another workspace")) {
+    return "That account already belongs to another workspace. Use a different email for this invite.";
+  }
   if (lower.includes("email not confirmed")) {
-    return "Email confirmation is still on in Supabase. Turn Confirm email OFF (Authentication → Providers → Email), then try again.";
+    return "This account still needs email confirmation. Check your inbox, or sign up again and resend the confirmation email.";
   }
   if (lower.includes("token") && (lower.includes("expired") || lower.includes("invalid"))) {
     return "That code is invalid or expired. Request a new one.";
@@ -150,6 +161,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const searchParams = useSearchParams();
   const joinFromUrl = searchParams.get("join")?.trim().toLowerCase() || "";
   const inviteFromUrl = searchParams.get("invite")?.trim() || "";
+  const inviteHint = resolveInviteToken(inviteFromUrl, null);
   const authErrorFromUrl = searchParams.get("error") === "auth";
   const [channel, setChannel] = useState<Channel>("email");
   const [email, setEmail] = useState("");
@@ -160,7 +172,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [otpSent, setOtpSent] = useState(false);
   const [businessName, setBusinessName] = useState("");
   const [fullName, setFullName] = useState("");
-  const [inviteToken, setInviteToken] = useState(inviteFromUrl);
+  const [inviteToken, setInviteToken] = useState(inviteHint ?? "");
+  const [confirmPending, setConfirmPending] = useState(false);
   const [inviteOrgName, setInviteOrgName] = useState<string | null>(null);
   const [inviteRole, setInviteRole] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(
@@ -173,14 +186,15 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [mfaPending, setMfaPending] = useState<MfaPending | null>(null);
 
   useEffect(() => {
-    if (!inviteFromUrl) return;
+    const token = resolveInviteToken(inviteFromUrl, readInviteToken());
+    if (!token) return;
     let cancelled = false;
     (async () => {
       try {
         const supabase = createClient();
         const { data, error: inviteError } = await supabase.rpc(
           "get_organization_invite",
-          { invite_token: inviteFromUrl },
+          { invite_token: token },
         );
         if (inviteError) throw inviteError;
         const row = Array.isArray(data) ? data[0] : data;
@@ -195,8 +209,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
           organization_slug?: string;
         };
         if (cancelled) return;
-        setInviteToken(inviteFromUrl);
-        stashInviteToken(inviteFromUrl);
+        setInviteToken(token);
+        stashInviteToken(token);
         if (invite.email) setEmail(invite.email);
         if (invite.full_name) setFullName(invite.full_name);
         if (invite.organization_name) setInviteOrgName(invite.organization_name);
@@ -204,7 +218,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
         setInfo(
           `You're invited to ${invite.organization_name ?? "a workspace"}${
             invite.membership_role ? ` as ${invite.membership_role}` : ""
-          }. Sign up with the invited email.`,
+          }. Use the invited email.`,
         );
       } catch (err) {
         if (!cancelled) {
@@ -228,22 +242,27 @@ export function AuthForm({ mode }: { mode: Mode }) {
       : "/";
   }
 
+  function currentInviteToken() {
+    return resolveInviteToken(inviteToken, readInviteToken());
+  }
+
   function preparePendingSignup() {
-    stashInviteToken(inviteToken || null);
+    const token = currentInviteToken();
+    stashInviteToken(token);
     if (mode === "signup") {
       stashSignupMeta({
         full_name: fullName.trim() || undefined,
-        business_name: inviteToken
+        business_name: token
           ? undefined
           : businessName.trim() || undefined,
-        require_join: Boolean(inviteToken),
+        require_join: Boolean(token),
       });
     } else {
       stashSignupMeta(null);
     }
     return {
       joinSlug: null,
-      inviteToken: inviteToken || null,
+      inviteToken: token,
       joinRole: null,
     };
   }
@@ -259,7 +278,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
       preferJoinSlug: joinSlug,
       preferInviteToken: token,
       preferJoinRole: role,
-      requireJoin: Boolean(joinedExisting && mode === "signup"),
+      requireJoin: Boolean(joinedExisting),
     });
     if (workspace.error) {
       throw new Error(workspace.error);
@@ -293,7 +312,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   }
 
   async function validateJoinIfNeeded() {
-    if (mode !== "signup" || inviteToken || !joinFromUrl) return;
+    if (mode !== "signup" || currentInviteToken() || !joinFromUrl) return;
     throw new Error(INVITE_REQUIRED_ERROR);
   }
 
@@ -312,11 +331,15 @@ export function AuthForm({ mode }: { mode: Mode }) {
       await validateJoinIfNeeded();
 
       if (mode === "signup") {
-        // Confirm email should be OFF in Supabase — session returns immediately.
+        const origin = resolveAuthRedirectOrigin(window.location.origin);
+        const confirmNext = token
+          ? `/signup?invite=${encodeURIComponent(token)}`
+          : "/";
         const { data: signData, error: signError } = await supabase.auth.signUp({
           email: email.trim(),
           password,
           options: {
+            emailRedirectTo: `${origin}/auth/callback?next=${encodeURIComponent(confirmNext)}`,
             data: {
               full_name: fullName.trim(),
               business_name: businessName.trim() || "Jobsflow workspace",
@@ -328,10 +351,18 @@ export function AuthForm({ mode }: { mode: Mode }) {
         });
         if (signError) throw signError;
 
-        if (!signData.session) {
-          setInfo(
-            "No session yet — Confirm email is still ON in Supabase. Turn it off under Authentication → Providers → Email, then sign up again (or confirm the email once).",
-          );
+        const outcome = classifySignupResult({
+          session: signData.session,
+          user: signData.user,
+        });
+        if (outcome.kind === "existing_account") {
+          setConfirmPending(false);
+          setError(EXISTING_ACCOUNT_SIGNUP_MESSAGE);
+          return;
+        }
+        if (outcome.kind === "confirm_email") {
+          setConfirmPending(true);
+          setInfo(CONFIRM_EMAIL_SIGNUP_MESSAGE);
           return;
         }
       } else {
@@ -351,6 +382,42 @@ export function AuthForm({ mode }: { mode: Mode }) {
       setError(
         humanizeAuthError(
           err instanceof Error ? err.message : "Authentication failed",
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onResendConfirmation() {
+    const to = email.trim();
+    if (!to) {
+      setError("Enter the email address that needs confirmation.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const supabase = createClient();
+      const token = currentInviteToken();
+      const origin = resolveAuthRedirectOrigin(window.location.origin);
+      const confirmNext = token
+        ? `/signup?invite=${encodeURIComponent(token)}`
+        : "/";
+      const { error: resendError } = await supabase.auth.resend({
+        type: "signup",
+        email: to,
+        options: {
+          emailRedirectTo: `${origin}/auth/callback?next=${encodeURIComponent(confirmNext)}`,
+        },
+      });
+      if (resendError) throw resendError;
+      setConfirmPending(true);
+      setInfo("Confirmation email resent. Check your inbox.");
+    } catch (err) {
+      setError(
+        humanizeAuthError(
+          err instanceof Error ? err.message : "Could not resend confirmation",
         ),
       );
     } finally {
@@ -535,7 +602,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
           {mfaPending
             ? "Password accepted — confirm the second factor to enter Jobsflow."
             : mode === "login"
-              ? "Email, phone, Google, or Microsoft — same org for your crew."
+              ? inviteToken
+                ? "Sign in with the invited email to join the shop."
+                : "Email, phone, Google, or Microsoft — same org for your crew."
               : inviteToken
                 ? "Create your account with the invited email to join the shop."
                 : "One org for your crew — multi-user from day one."}
@@ -673,6 +742,16 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   ? "Sign in"
                   : "Create account"}
             </button>
+            {mode === "signup" && confirmPending ? (
+              <button
+                type="button"
+                className="auth-text-btn"
+                disabled={busy}
+                onClick={() => void onResendConfirmation()}
+              >
+                Resend confirmation email
+              </button>
+            ) : null}
           </form>
         ) : otpSent ? (
           <form className="auth-form" onSubmit={onVerifyOtp}>
@@ -762,11 +841,17 @@ export function AuthForm({ mode }: { mode: Mode }) {
         <p className="auth-switch">
           {mode === "login" ? (
             <>
-              New here? <Link href="/signup">Create an account</Link>
+              New here?{" "}
+              <Link href={authPathWithInvite("/signup", inviteToken)}>
+                Create an account
+              </Link>
             </>
           ) : (
             <>
-              Already have an account? <Link href="/login">Sign in</Link>
+              Already have an account?{" "}
+              <Link href={authPathWithInvite("/login", inviteToken)}>
+                Sign in
+              </Link>
             </>
           )}
         </p>
