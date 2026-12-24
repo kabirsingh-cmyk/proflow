@@ -37,7 +37,8 @@ export function BilledTwiceNotice({ invoice }: { invoice: Invoice }) {
   return (
     <p className="module-sync-error no-print" role="status">
       {parts.join(", ")} may be billed twice: once as used on the job and once on
-      a change order. If it&apos;s the same part, remove the change order line
+      a change order. If it&apos;s the same part, remove the{" "}
+      {invoice.lineItems.some((line) => line.changeOrderId) ? "change order line" : "part"}{" "}
       from this invoice before sending.
     </p>
   );
