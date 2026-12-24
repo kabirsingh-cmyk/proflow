@@ -169,8 +169,13 @@ export async function updateSession(request: NextRequest) {
 
   // Recovery session lands here after /auth/callback — do not bounce to home.
   // /mfa stays reachable while AAL1→AAL2 is pending.
+  // A signed-in invite link must stay on the auth page so the client can accept it.
+  const inviteOnAuthPage =
+    Boolean(request.nextUrl.searchParams.get("invite")?.trim()) &&
+    (pathname === "/login" || pathname === "/signup");
   if (
     user &&
+    !inviteOnAuthPage &&
     (pathname === "/login" ||
       pathname === "/signup" ||
       pathname === "/forgot-password")
