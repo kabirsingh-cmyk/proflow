@@ -231,7 +231,7 @@ export function InventoryItemDetail({ itemId }: Props) {
     return (
       <div className="profile-page">
         <p className="empty-hint">Part not found.</p>
-        <Link href="/items?tab=stock" className="btn btn-ghost">
+        <Link href="/inventory" className="btn btn-ghost">
           ← Stock
         </Link>
       </div>
@@ -252,7 +252,7 @@ export function InventoryItemDetail({ itemId }: Props) {
       <section className="hero-band">
         <div>
           <p className="section-kicker">
-            <Link href="/items?tab=stock">Stock</Link> · {item.category || "Part"}
+            <Link href="/inventory">Stock</Link> · {item.category || "Part"}
           </p>
           <h1 className="page-title">{item.name}</h1>
           <p className="page-summary">

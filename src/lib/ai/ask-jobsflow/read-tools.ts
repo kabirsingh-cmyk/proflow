@@ -977,7 +977,7 @@ async function toolPriceBookSearch(
       returned: page.length,
       truncated: rows.length > limit,
     },
-    href: "/items",
+    href: "/price-book",
   };
 }
 

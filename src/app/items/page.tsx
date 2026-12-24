@@ -1,10 +1,10 @@
-import { Suspense } from "react";
-import { ItemsPage } from "@/components/items/ItemsPage";
+import { redirect } from "next/navigation";
+import { itemsRedirect } from "@/lib/inventory-page";
 
-export default function ItemsRoute() {
-  return (
-    <Suspense fallback={<div className="profile-page settings-page" />}>
-      <ItemsPage />
-    </Suspense>
-  );
+export default async function ItemsRoute({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  redirect(itemsRedirect(await searchParams));
 }

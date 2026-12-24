@@ -122,11 +122,13 @@ export function PriceBookPage() {
   }
 
   return (
-    <div className="price-book-page">
+    <div className="profile-page settings-page price-book-page">
       {toast ? <div className="toast">{toast}</div> : null}
 
       <header className="page-hero">
-        <div />
+        <div>
+          <h1 className="page-title">Price book</h1>
+        </div>
         <div className="hero-actions">
           <Link href="/price-book/new" className="btn btn-primary">
             New item

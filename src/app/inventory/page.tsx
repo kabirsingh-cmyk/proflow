@@ -1,10 +1,10 @@
-import { redirect } from "next/navigation";
-import { inventoryRedirect } from "@/lib/items-page";
+import { Suspense } from "react";
+import { InventoryHome } from "@/components/inventory/InventoryHome";
 
-export default async function InventoryRoute({
-  searchParams,
-}: {
-  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
-}) {
-  redirect(inventoryRedirect(await searchParams));
+export default function InventoryRoute() {
+  return (
+    <Suspense fallback={<div className="profile-page settings-page" />}>
+      <InventoryHome />
+    </Suspense>
+  );
 }

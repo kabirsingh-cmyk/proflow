@@ -29,7 +29,6 @@ import {
   subscribeNavPinned,
   writeNavPinned,
 } from "@/lib/nav-prefs";
-import { canSeeItemsNav, itemsHrefForRole } from "@/lib/items-page";
 import {
   capabilityForJobsView,
   jobsHrefForRole,
@@ -92,7 +91,8 @@ function pageHasCreateButton(pathname: string): boolean {
     pathname === "/customers" ||
     pathname === "/invoices" ||
     pathname === "/sales" ||
-    pathname === "/items" ||
+    pathname === "/inventory" ||
+    pathname === "/price-book" ||
     pathname === "/requests"
   );
 }
@@ -389,14 +389,21 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       items: [
         {
           kind: "link",
-          href: "/items",
-          label: "Items",
+          href: "/inventory",
+          label: "Inventory",
           capability: "nav.inventory",
-          match: (path) =>
-            path.startsWith("/items") ||
-            path.startsWith("/inventory") ||
-            path.startsWith("/price-book") ||
-            path.startsWith("/parts-requests"),
+        },
+        {
+          kind: "link",
+          href: "/price-book",
+          label: "Price book",
+          capability: "nav.priceBook",
+        },
+        {
+          kind: "link",
+          href: "/checklists",
+          label: "Checklists",
+          capability: "nav.checklists",
         },
         {
           kind: "link",
@@ -437,18 +444,14 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       ...group,
       items: group.items
         .filter((item) =>
-          item.kind === "link" && item.href === "/items"
-            ? canSeeItemsNav(role)
-            : item.kind === "link" && item.href === "/time"
-              ? canSeeTimeNav(role)
-              : can(role, item.capability),
+          item.kind === "link" && item.href === "/time"
+            ? canSeeTimeNav(role)
+            : can(role, item.capability),
         )
         .map((item) =>
-          item.kind === "link" && item.href === "/items"
-            ? { ...item, href: itemsHrefForRole(role) }
-            : item.kind === "link" && item.href === "/time"
-              ? { ...item, href: timeHrefForRole(role) }
-              : item,
+          item.kind === "link" && item.href === "/time"
+            ? { ...item, href: timeHrefForRole(role) }
+            : item,
         ),
     }))
     .filter((group) => group.items.length > 0);
@@ -458,7 +461,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   );
 
   const routeCapability = capabilityForPath(pathname);
-  const itemsTab = searchParams.get("tab");
   const timeTab = searchParams.get("tab");
   const deniedCapability: Capability | null =
     dispatchActive && !can(role, "nav.dispatch")
@@ -467,26 +469,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         ? can(role, capabilityForJobsView(jobsView))
           ? null
           : capabilityForJobsView(jobsView)
-      : pathname === "/items"
-        ? itemsTab === "parts"
-          ? can(role, "nav.parts")
-            ? null
-            : "nav.parts"
-          : itemsTab === "stock" ||
-              itemsTab === "orders" ||
-              itemsTab === "locations" ||
-              itemsTab === "counts" ||
-              itemsTab === "transfers" ||
-              itemsTab === "ledger" ||
-              itemsTab === "catalog"
-            ? can(role, "nav.inventory")
-              ? null
-              : "nav.inventory"
-            : can(role, "nav.priceBook")
-              ? null
-              : canSeeItemsNav(role)
-                ? null
-                : "nav.priceBook"
           : pathname === "/sales"
             ? canSeeSalesNav(role)
               ? null
@@ -535,8 +517,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                       ? "Ready to Invoice"
                       : pathname.startsWith("/invoices")
                         ? "Invoices"
-                          : pathname.startsWith("/items")
-                          ? "Items"
+                          : pathname.startsWith("/inventory")
+                          ? "Inventory"
                           : pathname.startsWith("/time")
                             ? "Time & expenses"
                             : pathname.startsWith("/checklists")
@@ -715,8 +697,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             className={`nav-item nav-item-button sidebar-settings-toggle${
               pathname.startsWith("/profile") ||
               pathname.startsWith("/help") ||
-              pathname.startsWith("/team") ||
-              pathname.startsWith("/checklists")
+              pathname.startsWith("/team")
                 ? " is-active"
                 : ""
             }`}
@@ -758,21 +739,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 >
                   <NavGlyph name="team" />
                   <span className="nav-item-label">Team</span>
-                </Link>
-              ) : null}
-              {can(role, "nav.checklists") ? (
-                <Link
-                  href="/checklists"
-                  className={`nav-item${pathname.startsWith("/checklists") ? " is-active" : ""}`}
-                  aria-current={pathname.startsWith("/checklists") ? "page" : undefined}
-                  title="Checklists"
-                  onClick={() => {
-                    setSettingsOpen(false);
-                    setNavOpen(false);
-                  }}
-                >
-                  <NavGlyph name="checklists" />
-                  <span className="nav-item-label">Checklists</span>
                 </Link>
               ) : null}
               {can(role, "nav.help") ? (
