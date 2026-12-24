@@ -1205,7 +1205,7 @@ export function markRequestFulfilledOnReturn(jobId: string): MutationResult {
     lines: nextLines,
   };
   writeLocal(next);
-  queuePersistRemote(next, { requests: [nextRequest], lines: nextLines.filter((l) => l.requestId === request.id) });
+  trackSync(persistFulfilled(nextRequest));
   setWorkOrderPhase(jobId, "completed");
   return { ok: true, state: next, request: nextRequest };
 }
@@ -1428,11 +1428,43 @@ async function persistRemote(
   lastSyncError = null;
 }
 
+/**
+ * Saves only that the parts were used. This device may hold an old copy, so
+ * the office's item match, supplier and order notes are left alone.
+ */
+async function persistFulfilled(request: PartsRequest) {
+  const { orgId } = getWorkspaceState();
+  if (!orgId || !isSupabaseConfigured()) return;
+  const sb = createClient();
+  const { error } = await sb
+    .from("parts_requests")
+    .update({
+      status: request.status,
+      fulfilled_at: request.fulfilledAt,
+      updated_at: request.updatedAt,
+    })
+    .eq("id", request.id)
+    .eq("organization_id", orgId);
+  if (error) throw error;
+  const { error: lineError } = await sb
+    .from("parts_request_lines")
+    .update({ status: "consumed", updated_at: request.updatedAt })
+    .eq("request_id", request.id)
+    .eq("organization_id", orgId)
+    .neq("status", "cancelled");
+  if (lineError) throw lineError;
+  lastSyncError = null;
+}
+
 function queuePersistRemote(
   state: PartsRequestsState,
   patch?: { requests?: PartsRequest[]; lines?: PartsRequestLine[] },
 ) {
-  void persistRemote(state, patch).catch((err) => {
+  trackSync(persistRemote(state, patch));
+}
+
+function trackSync(work: Promise<void>) {
+  void work.catch((err) => {
     lastSyncError =
       err instanceof Error ? err.message : "Parts requests sync failed";
     if (typeof window !== "undefined") {
