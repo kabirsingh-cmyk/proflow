@@ -4,7 +4,7 @@ import { register } from "node:module";
 import { after, afterEach, beforeEach, describe, it } from "node:test";
 import { Window } from "happy-dom";
 import { emptyCustomer } from "./customers.ts";
-import { consumePartsOnJob, ensureInventoryHydrated, getInventorySnapshot } from "./inventory.ts";
+import { consumePartsOnJob, ensureInventoryHydrated, getInventorySnapshot, getRefusedPartsMessage, qtyAt } from "./inventory.ts";
 import {
   addPartLinesToDraft,
   createOrOpenInvoiceForJob,
@@ -97,8 +97,11 @@ function createShop() {
     ],
   };
   const failing = new Set<string>();
+  /** Tables whose writes the database's access rules reject. */
+  const refusing = new Set<string>();
+  const login = { role: "owner" };
   const writes: Array<{ table: string; rows: Row[] }> = [];
-  const rowsOf = (table: string) => (tables[table] ??= []);
+  const rowsOf = (table: string) => (tables[table.replace(/_no_prices$/, "")] ??= []);
 
   function put(table: string, payload: Row | Row[]) {
     const incoming = Array.isArray(payload) ? payload : [payload];
@@ -139,14 +142,17 @@ function createShop() {
     builder.update = (payload: Row) => ((patch = payload), builder);
     const execute = () => {
       if (failing.has(table)) return { data: null, error: { message: `${table} failed` } };
+      if (write && refusing.has(table)) {
+        return { data: null, error: { code: "42501", message: "row-level security" } };
+      }
       if (write) {
         put(table, write);
         return { data: null, error: null };
       }
       if (table === "organization_members") {
-        return { data: { organization_id: ORG, role: "owner" }, error: null };
+        return { data: { organization_id: ORG, role: login.role }, error: null };
       }
-      if (table === "organizations") {
+      if (table === "organizations" || table === "organizations_no_prices") {
         return {
           data: {
             id: ORG, name: "Review Shop", slug: "review-shop",
@@ -202,7 +208,7 @@ function createShop() {
     },
     removeChannel: async () => undefined,
   };
-  return { tables, failing, writes, client };
+  return { tables, failing, refusing, login, writes, client };
 }
 
 type Shop = ReturnType<typeof createShop>;
@@ -289,6 +295,83 @@ describe("one item, one price", () => {
 
   const book = (id: string) => getPriceBookSnapshot().items.find((row) => row.id === id)!;
   const saved = (id: string) => shop.tables.price_book_items.find((row) => row.id === id)!;
+
+  /** Signs in again as the tech who drives "truck". The shop also has a warehouse. */
+  async function signInAsTech(truckOwner = "mem-tech") {
+    resetWorkspace();
+    invalidatePriceBookHydration();
+    ORG = `org-${(shopCount += 1)}`;
+    shop = createShop();
+    shop.login.role = "tech";
+    shop.tables.team_members_visible = [
+      { id: "mem-tech", organization_id: ORG, full_name: "Terry Tech", auth_user_id: "user-review" },
+    ];
+    shop.tables.jobs[0].assignee_id = "mem-tech";
+    shop.tables.inventory_locations[0].tech_member_id = truckOwner;
+    shop.tables.inventory_locations.push(
+      { id: "wh", organization_id: ORG, location_type: "warehouse", name: "Shop", active: true },
+    );
+    shop.tables.inventory_balances.push(
+      { organization_id: ORG, location_id: "wh", item_id: "cap", qty: 5 },
+    );
+    setWorkspaceClientForTests(shop.client as never);
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/schedule");
+    await Promise.all([ensurePriceBookHydrated(), ensureInventoryHydrated()]);
+  }
+  const use = (locationId: string, itemId = "cap") =>
+    consumePartsOnJob({ jobId: "job-1", locationId, lines: [{ itemId, qty: 1 }] });
+
+  it("lets a tech use parts from their own truck only", async () => {
+    await signInAsTech();
+    const shopStock = use("wh");
+    assert.match(shopStock.ok ? "" : shopStock.reason, /your own truck/);
+    assert.equal(use("truck").ok, true);
+    await until(() => shop.tables.inventory_movements?.length === 1, "part not saved");
+    assert.equal(getRefusedPartsMessage("job-1"), null);
+
+    await signInAsTech("mem-other");
+    assert.equal(use("truck").ok, false);
+  });
+
+  it("offers a tech only their truck, and says what to do without one", async () => {
+    await signInAsTech();
+    shop.tables.jobs[0].status = "in_progress";
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/schedule");
+    let page = await openJobPage();
+    await page.click("Complete visit");
+    await until(() => Boolean(page.host.querySelector(".job-parts-picker select")), "no picker");
+    assert.deepEqual(
+      [...page.host.querySelectorAll(".job-parts-picker option")].map((row) => row.textContent),
+      ["Truck 1 (your truck)"],
+    );
+    page.root.unmount();
+
+    await signInAsTech("mem-other");
+    shop.tables.jobs[0].status = "in_progress";
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/schedule");
+    page = await openJobPage();
+    await page.click("Complete visit");
+    await until(() => /add what you used as a charge/.test(page.host.textContent ?? ""), "no advice");
+    assert.equal(page.host.querySelector(".job-parts-picker select"), null);
+    page.root.unmount();
+  });
+
+  it("tells a tech when a part is refused, and still saves the next one", async () => {
+    await signInAsTech();
+    shop.refusing.add("inventory_balances");
+    assert.equal(use("truck").ok, true);
+    await until(() => Boolean(getRefusedPartsMessage("job-1")), "refusal not reported");
+    assert.match(getRefusedPartsMessage("job-1")!, /Not saved: Capacitor × 1\. Add it as a charge/);
+    await until(() => qtyAt(getInventorySnapshot(), "truck", "cap") === 10, "stock not put back");
+
+    shop.refusing.clear();
+    assert.equal(use("truck", "con").ok, true);
+    await until(() => shop.tables.inventory_movements?.length === 1, "next part not saved");
+    assert.equal(shop.tables.inventory_movements[0].item_id, "con");
+  });
 
   it("changes the price book when a part's price is edited, and writes no stock price", async () => {
     const result = await savePart({ id: "cap", costCents: 1500, lastCostCents: 1500 }, 4100);

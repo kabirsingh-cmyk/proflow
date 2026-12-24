@@ -8,7 +8,7 @@ import {
   qtyAt,
   searchItems,
   subscribeInventory,
-  truckForMember,
+  truckForPartsUse,
   warehouseLocation,
   type ConsumePartLine,
 } from "@/lib/inventory";
@@ -51,6 +51,7 @@ export function JobPartsPicker({
   jobInternalNotes,
 }: Props) {
   const canSeePrices = useCan("nav.priceBook");
+  const canUseAllStock = useCan("action.inventoryWarehouse");
   const state = useSyncExternalStore(
     subscribeInventory,
     getInventorySnapshot,
@@ -64,10 +65,11 @@ export function JobPartsPicker({
   const [query, setQuery] = useState("");
   const [dismissed, setDismissed] = useState<Set<string>>(() => new Set());
 
-  const truck = truckForMember(state, assigneeId);
+  const truck = truckForPartsUse(state, assigneeId);
   const warehouse = warehouseLocation(state);
-  const locationId =
-    value.locationId || truck?.id || warehouse?.id || state.locations[0]?.id || "";
+  const locationId = canUseAllStock
+    ? value.locationId || truck?.id || warehouse?.id || state.locations[0]?.id || ""
+    : truck?.id || "";
 
   const q = query.trim();
   const choices = !q
@@ -131,6 +133,19 @@ export function JobPartsPicker({
     });
   }
 
+  if (!canUseAllStock && !truck) {
+    return (
+      <div className="job-parts-picker">
+        <p className="section-kicker">Parts used</p>
+        <p className="field-hint">
+          You don&apos;t have a truck in Inventory yet, so you can&apos;t record
+          parts here. Go back and add what you used as a charge. The office sets
+          the price.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="job-parts-picker">
       <div className="job-parts-head">
@@ -149,11 +164,11 @@ export function JobPartsPicker({
           onChange={(e) => setLocation(e.target.value)}
         >
           {state.locations
-            .filter((l) => l.active)
+            .filter((l) => l.active && (canUseAllStock || l.id === truck?.id))
             .map((l) => (
               <option key={l.id} value={l.id}>
                 {l.name}
-                {truck?.id === l.id ? " (assignee truck)" : ""}
+                {truck?.id === l.id ? (canUseAllStock ? " (assignee truck)" : " (your truck)") : ""}
               </option>
             ))}
         </select>

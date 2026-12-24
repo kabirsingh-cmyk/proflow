@@ -77,7 +77,9 @@ import {
   consumePartsOnJob,
   ensureInventoryHydrated,
   getInventorySnapshot,
-  truckForMember,
+  getRefusedPartsMessage,
+  subscribeInventory,
+  truckForPartsUse,
 } from "@/lib/inventory";
 import {
   emptyPartsDraft,
@@ -408,6 +410,11 @@ export function JobDetail({ jobId }: Props) {
     getNotifySentLog,
     getServerNotifySentLog,
   );
+  const refusedParts = useSyncExternalStore(
+    subscribeInventory,
+    () => getRefusedPartsMessage(jobId),
+    () => null,
+  );
   const canSeePrices = useCan("nav.priceBook");
   const canInvoiceMoney = useCan("action.invoiceMoney");
   const canCompleteInvoice = useCan("action.completeVisitInvoice");
@@ -627,10 +634,11 @@ export function JobDetail({ jobId }: Props) {
       Boolean(email) && jobSupportsServiceReport(job),
     );
     const inv = getInventorySnapshot();
-    const truck = truckForMember(inv, job.assigneeId);
+    const truck = truckForPartsUse(inv, job.assigneeId);
     const draft = emptyPartsDraft(truck?.id || "");
     // Prefill consume lines from ready parts request on return visits.
     if (
+      (truck || workspaceRole !== "tech") &&
       job.partsRequestId &&
       ((job.currentVisitIndex || 1) > 1 ||
         job.workOrderPhase === "return_scheduled")
@@ -1400,6 +1408,12 @@ export function JobDetail({ jobId }: Props) {
           </p>
         ) : null}
       </section>
+
+      {refusedParts ? (
+        <p className="module-sync-error" role="alert">
+          {refusedParts}
+        </p>
+      ) : null}
 
       {canInvoiceMoney && linkedInvoice ? (
         <UnbilledPartsNotice
