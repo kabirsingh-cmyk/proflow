@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, type DragEvent } from "react";
+import { useCan } from "@/components/auth/RoleGate";
 import {
   formatDayHeading,
   formatTime,
@@ -64,6 +65,7 @@ export function WeekCalendar({
   onOpenDay,
   onAddJob,
 }: Props) {
+  const canSeePrices = useCan("nav.priceBook");
   const revenue = useMemo(() => weekRevenue(jobs), [jobs]);
   const today = todayIsoDate();
   const booked = useMemo(() => doubleBookedIds(jobs), [jobs]);
@@ -177,13 +179,16 @@ export function WeekCalendar({
       <div className="week-revenue panel settings-panel">
         <span className="rev-done">
           <strong>
-            {revenue.doneCount} done · {formatMoney(revenue.doneCents)}
+            {revenue.doneCount} done
+            {canSeePrices ? ` · ${formatMoney(revenue.doneCents)}` : ""}
           </strong>
         </span>
         <span className="rev-sched">
           <strong>
-            {revenue.scheduledCount} scheduled · {formatMoney(revenue.scheduledCents)}{" "}
-            projected
+            {revenue.scheduledCount} scheduled
+            {canSeePrices
+              ? ` · ${formatMoney(revenue.scheduledCents)} projected`
+              : ""}
           </strong>
         </span>
         {canEdit ? (

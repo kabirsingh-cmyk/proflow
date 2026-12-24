@@ -408,6 +408,7 @@ export function JobDetail({ jobId }: Props) {
     getNotifySentLog,
     getServerNotifySentLog,
   );
+  const canSeePrices = useCan("nav.priceBook");
   const canInvoiceMoney = useCan("action.invoiceMoney");
   const canCompleteInvoice = useCan("action.completeVisitInvoice");
   const canEditPriceBook = useCan("action.editPriceBook");
@@ -903,10 +904,12 @@ export function JobDetail({ jobId }: Props) {
       kind === "discount" ? "Discount label" : "Charge label",
     );
     if (!label?.trim()) return;
-    const amountRaw = window.prompt(
-      kind === "discount" ? "Discount amount (USD)" : "Charge amount (USD)",
-      "0",
-    );
+    const amountRaw = canSeePrices
+      ? window.prompt(
+          kind === "discount" ? "Discount amount (USD)" : "Charge amount (USD)",
+          "0",
+        )
+      : "0";
     const dollars = Number.parseFloat(amountRaw || "0");
     if (Number.isNaN(dollars)) return;
     const charge: VisitCharge = {
@@ -1343,7 +1346,7 @@ export function JobDetail({ jobId }: Props) {
         <header className="panel-head panel-head-spread">
           <div>
             <h2 className="panel-title">
-              {formatMoney(chargeTotal)} this visit
+              {canSeePrices ? `${formatMoney(chargeTotal)} this visit` : "Charges"}
             </h2>
           </div>
           <div className="panel-actions">
@@ -1354,13 +1357,15 @@ export function JobDetail({ jobId }: Props) {
             >
               + Add a charge
             </button>
-            <button
-              type="button"
-              className="text-link"
-              onClick={() => addCharge("discount")}
-            >
-              + Add discount
-            </button>
+            {canSeePrices ? (
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => addCharge("discount")}
+              >
+                + Add discount
+              </button>
+            ) : null}
           </div>
         </header>
         {(job.charges || []).length === 0 ? (
@@ -1373,17 +1378,23 @@ export function JobDetail({ jobId }: Props) {
                   {charge.kind === "discount" ? "− " : ""}
                   {charge.label}
                 </span>
-                <strong>
-                  {charge.kind === "discount" ? "−" : ""}
-                  {formatMoney(charge.amountCents)}
-                </strong>
+                {canSeePrices ? (
+                  <strong>
+                    {charge.kind === "discount" ? "−" : ""}
+                    {charge.amountCents === 0
+                      ? "Needs price"
+                      : formatMoney(charge.amountCents)}
+                  </strong>
+                ) : null}
               </li>
             ))}
           </ul>
         )}
         {!isDone ? (
           <p className="field-hint" style={{ marginTop: "0.65rem" }}>
-            {job.billingType === "flat_rate"
+            {!canSeePrices
+              ? "Add what you did. The office sets the price."
+              : job.billingType === "flat_rate"
               ? "Flat rate: invoice uses price book lines (not visit labor hours)."
               : "T&M: Completing drafts an invoice with on-site labor + these charges."}
           </p>
@@ -1398,7 +1409,7 @@ export function JobDetail({ jobId }: Props) {
         />
       ) : null}
 
-      {job.kind === "job" ? (
+      {canSeePrices && job.kind === "job" ? (
         <JobChangeOrders
           jobId={job.id}
           priceCents={job.priceCents}
@@ -1414,10 +1425,11 @@ export function JobDetail({ jobId }: Props) {
           <header className="panel-head panel-head-spread">
             <div>
               <h2 className="panel-title">
-                {formatPriceBookMoney(
-                  priceBookLinesTotalCents(job.priceBookLines || []),
-                )}{" "}
-                book
+                {canSeePrices
+                  ? `${formatPriceBookMoney(
+                      priceBookLinesTotalCents(job.priceBookLines || []),
+                    )} book`
+                  : "Work on this job"}
               </h2>
             </div>
             {canEditPriceBook && !isDone ? (
@@ -1489,7 +1501,9 @@ export function JobDetail({ jobId }: Props) {
                     </span>
                   </span>
                   <strong>
-                    {formatPriceBookMoney(priceBookLineSubtotalCents(line))}
+                    {canSeePrices
+                      ? formatPriceBookMoney(priceBookLineSubtotalCents(line))
+                      : null}
                     {canEditPriceBook && !isDone ? (
                       <button
                         type="button"
@@ -1845,7 +1859,9 @@ export function JobDetail({ jobId }: Props) {
             <div>
               <dt>Quote</dt>
               <dd>
-                {linkedQuote ? (
+                {linkedQuote && !canSeePrices ? (
+                  formatQuoteNumber(linkedQuote.number)
+                ) : linkedQuote ? (
                   <Link
                     href={`/quotes/${linkedQuote.id}`}
                     className="inline-link"
@@ -1861,7 +1877,7 @@ export function JobDetail({ jobId }: Props) {
               <dt>Billing</dt>
               <dd>
                 {BILLING_TYPE_LABELS[job.billingType || "time_and_materials"]}
-                {job.priceCents != null ? ` · ${formatMoney(job.priceCents)}` : ""}
+                {canSeePrices && job.priceCents != null ? ` · ${formatMoney(job.priceCents)}` : ""}
                 {` · ${VISIT_BILLING_MODE_LABELS[job.visitBillingMode || "per_visit"].replace(/^./, (letter) => letter.toLowerCase())}`}
               </dd>
             </div>

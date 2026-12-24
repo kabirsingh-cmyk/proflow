@@ -114,8 +114,9 @@ export async function POST(
   }
 
   // RLS limits this to jobs in the user's own orgs / assignments.
+  // Techs send reports too, and a report has no prices, so read none.
   const { data: jobRow, error: jobError } = await sb
-    .from("jobs")
+    .from("jobs_no_prices")
     .select("*")
     .eq("id", id)
     .maybeSingle();
@@ -162,7 +163,7 @@ export async function POST(
   }
 
   const { data: orgRow } = await sb
-    .from("organizations")
+    .from("organizations_no_prices")
     .select("name,settings")
     .eq("id", orgId)
     .maybeSingle();
@@ -198,7 +199,7 @@ export async function POST(
   let customer: Customer | null = null;
   if (job.customerId) {
     const { data: customerRow } = await sb
-      .from("customers")
+      .from("customers_no_prices")
       .select("*")
       .eq("id", job.customerId)
       .eq("organization_id", orgId)

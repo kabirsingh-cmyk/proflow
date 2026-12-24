@@ -24,6 +24,7 @@ export type VoiceVisitCharge = {
   amountCents: number;
   kind: "charge" | "discount";
   priceBookItemId: string | null;
+  quantity?: number;
 };
 
 export type VoiceWrapupDraft = {
@@ -125,6 +126,7 @@ function resolveCharges(
       amountCents: Math.round(Math.abs(item.unitCents) * qty),
       kind: "charge",
       priceBookItemId: item.id,
+      quantity: qty,
     });
   }
   return { charges, unmatchedIds };

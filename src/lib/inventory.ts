@@ -7,6 +7,7 @@ import {
   subscribeWorkspace,
   workspaceClient,
 } from "@/lib/workspace/store";
+import { readTable } from "@/lib/workspace/price-free";
 import { createEntityId, isDemoSeedOrgSlug, orgScopedSeedId } from "@/lib/ids";
 import { inventoryReplayWritesWholeCatalog } from "@/lib/inventory-replay";
 
@@ -1568,7 +1569,7 @@ export async function loadPartsUsedOnJob(jobId: string): Promise<{
   );
   if (!missing.length) return { movements, items: local.items };
   const parts = await sb
-    .from("inventory_items")
+    .from(readTable("inventory_items", getWorkspaceState().membershipRole))
     .select("*")
     .eq("organization_id", orgId)
     .in("id", missing);
@@ -2224,7 +2225,10 @@ async function loadRemote(orgId: string): Promise<InventoryState | null> {
     poRes,
   ] = await Promise.all([
     sb.from("inventory_locations").select("*").eq("organization_id", orgId),
-    sb.from("inventory_items").select("*").eq("organization_id", orgId),
+    sb
+      .from(readTable("inventory_items", getWorkspaceState().membershipRole))
+      .select("*")
+      .eq("organization_id", orgId),
     sb.from("inventory_balances").select("*").eq("organization_id", orgId),
     sb
       .from("inventory_movements")

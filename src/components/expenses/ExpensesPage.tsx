@@ -32,6 +32,7 @@ export function ExpensesPage() {
     () => false,
   );
   const canManage = useCan("action.expensesManage");
+  const canSeePrices = useCan("nav.priceBook");
   const [scanOpen, setScanOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -88,10 +89,12 @@ export function ExpensesPage() {
           <p className="field-label">Open expenses</p>
           <p className="summary-value">{hydrated ? rows.length : "—"}</p>
         </div>
-        <div className="summary-tile">
-          <p className="field-label">Total</p>
-          <p className="summary-value">{hydrated ? formatMoney(totalCents) : "—"}</p>
-        </div>
+        {canSeePrices ? (
+          <div className="summary-tile">
+            <p className="field-label">Total</p>
+            <p className="summary-value">{hydrated ? formatMoney(totalCents) : "—"}</p>
+          </div>
+        ) : null}
         <div className="summary-tile">
           <p className="field-label">Linked to jobs</p>
           <p className="summary-value">{hydrated ? linked : "—"}</p>
@@ -137,7 +140,7 @@ export function ExpensesPage() {
                 <tr>
                   <th>Date</th>
                   <th>Vendor</th>
-                  <th>Total</th>
+                  {canSeePrices ? <th>Total</th> : null}
                   <th>Job</th>
                   <th>Status</th>
                   <th>QBO</th>
@@ -150,6 +153,7 @@ export function ExpensesPage() {
                     key={expense.id}
                     expense={expense}
                     canManage={canManage}
+                    canSeePrices={canSeePrices}
                     onVoid={() => {
                       voidExpense(expense.id);
                       flash(`Voided ${expense.vendor}`);
@@ -171,7 +175,9 @@ export function ExpensesPage() {
         onClose={() => setScanOpen(false)}
         onSaved={(expense) =>
           flash(
-            `Saved ${expense.vendor} · ${formatMoney(expense.totalCents, expense.currency)}`,
+            canSeePrices
+              ? `Saved ${expense.vendor} · ${formatMoney(expense.totalCents, expense.currency)}`
+              : `Saved ${expense.vendor}`,
           )
         }
       />
@@ -184,11 +190,13 @@ export function ExpensesPage() {
 function ExpenseRow({
   expense,
   canManage,
+  canSeePrices,
   onVoid,
   onStubQbo,
 }: {
   expense: Expense;
   canManage: boolean;
+  canSeePrices: boolean;
   onVoid: () => void;
   onStubQbo: () => void;
 }) {
@@ -209,7 +217,9 @@ function ExpenseRow({
           ) : null}
         </div>
       </td>
-      <td>{formatMoney(expense.totalCents, expense.currency)}</td>
+      {canSeePrices ? (
+        <td>{formatMoney(expense.totalCents, expense.currency)}</td>
+      ) : null}
       <td>
         {job ? (
           <Link href={`/jobs/${job.id}`} className="text-link">

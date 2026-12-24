@@ -2,6 +2,7 @@
 
 import { FormEvent, useMemo, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useCan } from "@/components/auth/RoleGate";
 import { SiteEditorDialog } from "@/components/customers/SiteEditorDialog";
 import { TagsEditor } from "@/components/customers/TagsEditor";
 import { AddressAutocomplete } from "@/components/places/AddressAutocomplete";
@@ -47,6 +48,7 @@ export function CustomerForm({
   initial?: Customer;
   mode: "create" | "edit";
 }) {
+  const canSeePrices = useCan("nav.priceBook");
   const router = useRouter();
   const settings = useSyncExternalStore(
     subscribeSettings,
@@ -638,25 +640,27 @@ export function CustomerForm({
               <option value="email">By email</option>
             </select>
           </label>
-          <label className="field">
-            <span className="field-label">Labor rate ($/hr)</span>
-            <input
-              className="field-control"
-              type="number"
-              min="0"
-              step="0.01"
-              placeholder={
-                shopLaborRateCents != null
-                  ? `Shop rate: ${shopLaborRateCents / 100}`
-                  : "Shop rate not set"
-              }
-              value={laborRateText}
-              onChange={(event) => setLaborRateText(event.target.value)}
-            />
-            <span className="field-hint">
-              Leave blank to use the shop rate. Set it for contract or negotiated pricing.
-            </span>
-          </label>
+          {canSeePrices ? (
+            <label className="field">
+              <span className="field-label">Labor rate ($/hr)</span>
+              <input
+                className="field-control"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder={
+                  shopLaborRateCents != null
+                    ? `Shop rate: ${shopLaborRateCents / 100}`
+                    : "Shop rate not set"
+                }
+                value={laborRateText}
+                onChange={(event) => setLaborRateText(event.target.value)}
+              />
+              <span className="field-hint">
+                Leave blank to use the shop rate. Set it for contract or negotiated pricing.
+              </span>
+            </label>
+          ) : null}
         </div>
 
         <div className="field">

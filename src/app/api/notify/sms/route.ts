@@ -105,7 +105,7 @@ async function loadCustomer(
 ): Promise<Customer | null> {
   if (!customerId) return null;
   const { data } = await sb
-    .from("customers")
+    .from("customers_no_prices")
     .select("*")
     .eq("id", customerId)
     .eq("organization_id", orgId)
@@ -136,8 +136,9 @@ async function buildTrustedSms(input: {
   | { status: number; reason: string; error: string }
 > {
   const table = smsEntityTable(input.kind);
+  // Techs send the job texts, and those have no prices, so read none.
   const { data: entityRow, error: entityError } = await input.sb
-    .from(table)
+    .from(table === "jobs" ? "jobs_no_prices" : table)
     .select("*")
     .eq("id", input.entityId)
     .maybeSingle();
@@ -150,7 +151,7 @@ async function buildTrustedSms(input: {
 
   const orgId = String((entityRow as Row).organization_id);
   const { data: orgRow } = await input.sb
-    .from("organizations")
+    .from("organizations_no_prices")
     .select("name,settings")
     .eq("id", orgId)
     .maybeSingle();

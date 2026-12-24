@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
+import { useCan } from "@/components/auth/RoleGate";
 import {
   displayName,
   getCustomersSnapshot,
@@ -38,6 +39,7 @@ type Props = {
 type AssignMode = "crew" | "solo" | "later";
 
 export function DispatchModal({ onClose, onNewJob }: Props) {
+  const canSeePrices = useCan("nav.priceBook");
   const schedule = useSyncExternalStore(
     subscribeSchedule,
     getScheduleSnapshot,
@@ -492,7 +494,7 @@ export function DispatchModal({ onClose, onNewJob }: Props) {
                           {site ? ` · ${siteLabel(site)}` : ""}
                           {` · ${job.service}`}
                           {` · ${formatTime(job.startTime)}`}
-                          {job.priceCents != null
+                          {canSeePrices && job.priceCents != null
                             ? ` · ${formatMoney(job.priceCents)}`
                             : ""}
                         </p>

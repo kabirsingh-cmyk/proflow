@@ -87,6 +87,8 @@ export type VisitCharge = {
   kind: "charge" | "discount";
   /** When set, amount came from the shop price book (voice / book attach). */
   priceBookItemId: string | null;
+  /** Set on drafts so Postgres can price a tech's price book charge. */
+  quantity?: number;
 };
 
 /** Work-order lifecycle (same WO across diagnose → parts → return visits). */

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useSyncExternalStore } from "react";
+import { useCan } from "@/components/auth/RoleGate";
 import {
   getInventorySnapshot,
   getServerInventorySnapshot,
@@ -49,6 +50,7 @@ export function JobPartsPicker({
   jobNotes,
   jobInternalNotes,
 }: Props) {
+  const canSeePrices = useCan("nav.priceBook");
   const state = useSyncExternalStore(
     subscribeInventory,
     getInventorySnapshot,
@@ -221,7 +223,10 @@ export function JobPartsPicker({
                     <strong>{item.sku}</strong> {item.name}
                   </span>
                   <span className="field-hint">
-                    {available} ea here · {partPriceLabel(book.items, item.id)}
+                    {available} ea here
+                    {canSeePrices
+                      ? ` · ${partPriceLabel(book.items, item.id)}`
+                      : ""}
                   </span>
                 </button>
               </li>
@@ -244,8 +249,10 @@ export function JobPartsPicker({
                   <div>
                     <strong>{item?.sku}</strong> {item?.name}
                     <p className="field-hint">
-                      On hand here: {available} ea · sell{" "}
-                      {item ? partPriceLabel(book.items, item.id) : "—"}
+                      On hand here: {available} ea
+                      {canSeePrices
+                        ? ` · sell ${item ? partPriceLabel(book.items, item.id) : "—"}`
+                        : ""}
                     </p>
                   </div>
                   <button

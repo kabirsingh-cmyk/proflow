@@ -81,6 +81,7 @@ export function InventoryItemDetail({ itemId }: Props) {
     () => false,
   );
   const canWarehouse = useCan("action.inventoryWarehouse");
+  const canSeePrices = useCan("nav.priceBook");
   const settings = useSyncExternalStore(
     subscribeSettings,
     getSettingsSnapshot,
@@ -299,29 +300,35 @@ export function InventoryItemDetail({ itemId }: Props) {
           <p className="field-label">On hand</p>
           <p className="summary-value">{onHand}</p>
         </div>
-        <div className="panel settings-panel">
-          <p className="field-label">Sell</p>
-          <p className="summary-value">
-            {partPriceLabel(priceBook.items, item.id)}
-          </p>
-        </div>
-        <div className="panel settings-panel">
-          <p className="field-label">Last cost</p>
-          <p className="summary-value">{lastCost == null ? "—" : formatMoney(lastCost)}</p>
-        </div>
-        <div className="panel settings-panel">
-          <p className="field-label">Margin</p>
-          <p className="summary-value">
-            {margin == null ? "—" : `${margin}%`}
-          </p>
-        </div>
+        {canSeePrices ? (
+          <>
+            <div className="panel settings-panel">
+              <p className="field-label">Sell</p>
+              <p className="summary-value">
+                {partPriceLabel(priceBook.items, item.id)}
+              </p>
+            </div>
+            <div className="panel settings-panel">
+              <p className="field-label">Last cost</p>
+              <p className="summary-value">{lastCost == null ? "—" : formatMoney(lastCost)}</p>
+            </div>
+            <div className="panel settings-panel">
+              <p className="field-label">Margin</p>
+              <p className="summary-value">
+                {margin == null ? "—" : `${margin}%`}
+              </p>
+            </div>
+          </>
+        ) : null}
       </section>
 
       <div className="inventory-detail-grid">
         <section className="panel">
           <header className="panel-head">
             <div>
-              <h2 className="panel-title">Pricing truth</h2>
+              <h2 className="panel-title">
+                {canSeePrices ? "Pricing truth" : "Supplier"}
+              </h2>
             </div>
             {canWarehouse ? (
               <button
@@ -351,28 +358,32 @@ export function InventoryItemDetail({ itemId }: Props) {
                 <dt>Barcode</dt>
                 <dd className="inventory-mono">{item.barcode || "—"}</dd>
               </div>
-              <div>
-                <dt>Book cost</dt>
-                <dd>{formatMoney(item.costCents)}</dd>
-              </div>
-              <div>
-                <dt>Last receive cost</dt>
-                <dd>
-                  {lastCost == null ? "—" : formatMoney(lastCost)}
-                  {item.lastReceivedAt ? (
-                    <span className="field-hint">
-                      {" "}
-                      ·{" "}
-                      {new Date(item.lastReceivedAt).toLocaleString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                        hour: "numeric",
-                        minute: "2-digit",
-                      })}
-                    </span>
-                  ) : null}
-                </dd>
-              </div>
+              {canSeePrices ? (
+                <>
+                  <div>
+                    <dt>Book cost</dt>
+                    <dd>{formatMoney(item.costCents)}</dd>
+                  </div>
+                  <div>
+                    <dt>Last receive cost</dt>
+                    <dd>
+                      {lastCost == null ? "—" : formatMoney(lastCost)}
+                      {item.lastReceivedAt ? (
+                        <span className="field-hint">
+                          {" "}
+                          ·{" "}
+                          {new Date(item.lastReceivedAt).toLocaleString("en-US", {
+                            month: "short",
+                            day: "numeric",
+                            hour: "numeric",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                      ) : null}
+                    </dd>
+                  </div>
+                </>
+              ) : null}
               <div>
                 <dt>Reorder at</dt>
                 <dd>{item.reorderAt || "—"}</dd>
@@ -493,7 +504,7 @@ export function InventoryItemDetail({ itemId }: Props) {
             </div>
           )}
 
-          {relatedPos.length ? (
+          {canSeePrices && relatedPos.length ? (
             <div className="inventory-related-pos">
               <p className="section-kicker">On purchase orders</p>
               <ul className="inventory-history-list">

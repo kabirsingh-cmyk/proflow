@@ -14,7 +14,9 @@ import {
   CUSTOMER_MEMORY_PROMPT_VERSION,
 } from "@/lib/ai/customer-memory-types";
 import { createEntityId } from "@/lib/ids";
+import { isFieldTech, type MembershipRole } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { readTable } from "@/lib/workspace/price-free";
 
 export {
   CUSTOMER_MEMORY_FEATURE,
@@ -195,16 +197,15 @@ export async function loadCustomerMemoryContext(
   sb: SupabaseClient,
   organizationId: string,
   customerId: string,
+  role: MembershipRole | null = null,
 ): Promise<CustomerMemoryContext | null> {
   const orgId = organizationId.trim();
   const cusId = customerId.trim();
   if (!orgId || !cusId) return null;
 
   const { data: customer, error: cusErr } = await sb
-    .from("customers")
-    .select(
-      "id, company_name, first_name, last_name, customer_type, unpaid_cents, last_visit_at",
-    )
+    .from(readTable("customers", role))
+    .select("*")
     .eq("organization_id", orgId)
     .eq("id", cusId)
     .maybeSingle();
@@ -249,7 +250,7 @@ export async function loadCustomerMemoryContext(
       .eq("archived", false)
       .limit(MAX_EQUIPMENT),
     sb
-      .from("jobs")
+      .from(readTable("jobs", role))
       .select(
         "id, date, service, title, customer_report_notes, status, completed_at",
       )
@@ -362,14 +363,20 @@ type CacheRow = {
   generated_at: string;
 };
 
+/** The office summary can mention an unpaid balance, so techs get their own. */
+function cacheTable(role: MembershipRole | null): string {
+  return isFieldTech(role) ? "customer_memory_tech" : "customer_memory";
+}
+
 async function readCache(
   organizationId: string,
   customerId: string,
+  role: MembershipRole | null,
 ): Promise<CacheRow | null> {
   const admin = createAdminClient();
   if (!admin) return null;
   const { data, error } = await admin
-    .from("customer_memory")
+    .from(cacheTable(role))
     .select(
       "id, summary, source_fingerprint, prompt_version, model, ai_run_id, generated_at",
     )
@@ -393,13 +400,14 @@ async function writeCache(opts: {
   promptVersion: string;
   model: string;
   aiRunId: string | null;
+  role: MembershipRole | null;
 }): Promise<void> {
   const admin = createAdminClient();
   if (!admin) return;
-  const existing = await readCache(opts.organizationId, opts.customerId);
+  const existing = await readCache(opts.organizationId, opts.customerId, opts.role);
   const id = existing?.id ?? createEntityId("cmem");
   const now = new Date().toISOString();
-  const { error } = await admin.from("customer_memory").upsert(
+  const { error } = await admin.from(cacheTable(opts.role)).upsert(
     {
       id,
       organization_id: opts.organizationId,
@@ -495,11 +503,13 @@ export async function getOrGenerateCustomerMemory(opts: {
   customerId: string;
   createdBy?: string | null;
   force?: boolean;
+  role: MembershipRole | null;
 }): Promise<CustomerMemoryResult> {
   const ctx = await loadCustomerMemoryContext(
     opts.sb,
     opts.organizationId,
     opts.customerId,
+    opts.role,
   );
   if (!ctx) {
     return { ok: false, reason: "customer_not_found", aiRunId: null };
@@ -508,7 +518,11 @@ export async function getOrGenerateCustomerMemory(opts: {
   const fingerprint = fingerprintCustomerMemory(ctx);
   const nowMs = Date.now();
   const now = new Date(nowMs).toISOString();
-  const cached = await readCache(opts.organizationId, opts.customerId);
+  const cached = await readCache(
+    opts.organizationId,
+    opts.customerId,
+    opts.role,
+  );
 
   if (!opts.force) {
     if (
@@ -624,6 +638,7 @@ export async function getOrGenerateCustomerMemory(opts: {
     promptVersion: CUSTOMER_MEMORY_PROMPT_VERSION,
     model: result.model,
     aiRunId: result.aiRunId,
+    role: opts.role,
   });
 
   return {

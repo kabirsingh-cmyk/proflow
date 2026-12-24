@@ -81,8 +81,9 @@ async function loadOrg(
   sb: SupabaseClient,
   orgId: string,
 ): Promise<{ shop: string; settings: ReturnType<typeof settingsFromJson> } | { error: string }> {
+  // Techs send the job emails, and those have no prices, so read none.
   const { data: orgRow, error } = await sb
-    .from("organizations")
+    .from("organizations_no_prices")
     .select("name,settings")
     .eq("id", orgId)
     .maybeSingle();
@@ -98,7 +99,7 @@ async function loadCustomer(
 ): Promise<Customer | null | { error: string }> {
   if (!customerId) return null;
   const { data, error } = await sb
-    .from("customers")
+    .from("customers_no_prices")
     .select("*")
     .eq("id", customerId)
     .eq("organization_id", orgId)
@@ -167,7 +168,7 @@ async function resolveJobEmail(
   origin: string,
 ): Promise<TrustedEmailResult> {
   const { data: jobRow, error: jobError } = await sb
-    .from("jobs")
+    .from("jobs_no_prices")
     .select("*")
     .eq("id", request.entityId)
     .maybeSingle();

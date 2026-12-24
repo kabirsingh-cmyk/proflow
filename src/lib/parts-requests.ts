@@ -37,6 +37,7 @@ import {
 } from "@/lib/workspace/store";
 import { createEntityId, isDemoSeedOrgSlug } from "@/lib/ids";
 import { bookItemForPart, partPriceCents } from "@/lib/item-pricing";
+import { isFieldTech } from "@/lib/permissions";
 import { getPriceBookSnapshot } from "@/lib/price-book";
 
 /** Price book price of a part. 0 means no price yet: the office sets it. */
@@ -70,7 +71,6 @@ export type PartsRequestLine = {
   freeTextName: string;
   skuSnapshot: string;
   qty: number;
-  unitPriceCents: number;
   status: PartsLineStatus;
   fulfillMode: PartsFulfillMode;
   partnerName: string;
@@ -169,7 +169,6 @@ function cloneDefault(): PartsRequestsState {
         freeTextName: "",
         skuSnapshot: "HVAC-CAP-45",
         qty: 1,
-        unitPriceCents: 3800,
         status: "needed",
         fulfillMode: "none",
         partnerName: "",
@@ -186,7 +185,6 @@ function cloneDefault(): PartsRequestsState {
         freeTextName: "",
         skuSnapshot: "HVAC-CNT-40",
         qty: 1,
-        unitPriceCents: 4500,
         status: "needed",
         fulfillMode: "none",
         partnerName: "",
@@ -203,7 +201,6 @@ function cloneDefault(): PartsRequestsState {
         freeTextName: "OEM board jumper harness (unmatched)",
         skuSnapshot: "",
         qty: 1,
-        unitPriceCents: 0,
         status: "needed",
         fulfillMode: "none",
         partnerName: "",
@@ -486,7 +483,6 @@ export function createPartsRequest(opts: {
       freeTextName: item ? "" : freeText,
       skuSnapshot: item?.sku ?? "",
       qty: Math.max(1, input.qty || 1),
-      unitPriceCents: item ? sellPriceCents(item.id) : 0,
       status: "needed" as const,
       fulfillMode: "none" as const,
       partnerName: "",
@@ -530,34 +526,10 @@ export function createPartsRequest(opts: {
   writeLocal(next);
   queuePersistRemote(next, { requests: [request], lines });
 
-  // Always create quote at sell prices when submitting.
-  if (submit) {
-    const quoted = ensureQuoteForRequest(request, lines, job);
-    if (quoted.ok) {
-      const withQuote: PartsRequest = {
-        ...request,
-        quoteId: quoted.quote.id,
-        updatedAt: nowIso(),
-      };
-      const afterQuote: PartsRequestsState = {
-        ...readLocal(),
-        requests: readLocal().requests.map((r) =>
-          r.id === withQuote.id ? withQuote : r,
-        ),
-      };
-      writeLocal(afterQuote);
-      queuePersistRemote(afterQuote, { requests: [withQuote] });
-
-      const withVisits = ensureJobVisits(job);
-      upsertJob({
-        ...withVisits,
-        partsRequestId: withQuote.id,
-        partsQuoteId: quoted.quote.id,
-        diagnoseNotes: withQuote.problemNotes || withVisits.diagnoseNotes,
-        updatedAt: nowIso(),
-      });
-      return { ok: true, state: afterQuote, request: withQuote };
-    }
+  // Techs have no prices, so the office drafts the quote for their requests.
+  if (submit && !isFieldTech(getWorkspaceState().membershipRole)) {
+    const quoted = draftQuoteForRequest(request.id);
+    if (quoted.ok) return quoted;
   }
 
   const withVisits = ensureJobVisits(job);
@@ -569,6 +541,43 @@ export function createPartsRequest(opts: {
   });
 
   return { ok: true, state: next, request };
+}
+
+/** Draft the quote for a submitted request at price book prices. Office only. */
+export function draftQuoteForRequest(requestId: string): MutationResult {
+  const state = readLocal();
+  const request = state.requests.find((r) => r.id === requestId);
+  if (!request) return { ok: false, reason: "Request not found" };
+  const job = getJob(request.jobId);
+  if (!job) return { ok: false, reason: "Job not found" };
+  const quoted = ensureQuoteForRequest(
+    request,
+    linesForRequest(state, request.id),
+    job,
+  );
+  if (!quoted.ok) return quoted;
+
+  const withQuote: PartsRequest = {
+    ...request,
+    quoteId: quoted.quote.id,
+    updatedAt: nowIso(),
+  };
+  const next: PartsRequestsState = {
+    ...state,
+    requests: state.requests.map((r) => (r.id === withQuote.id ? withQuote : r)),
+  };
+  writeLocal(next);
+  queuePersistRemote(next, { requests: [withQuote] });
+
+  const withVisits = ensureJobVisits(job);
+  upsertJob({
+    ...withVisits,
+    partsRequestId: withQuote.id,
+    partsQuoteId: quoted.quote.id,
+    diagnoseNotes: withQuote.problemNotes || withVisits.diagnoseNotes,
+    updatedAt: nowIso(),
+  });
+  return { ok: true, state: next, request: withQuote };
 }
 
 /**
@@ -640,7 +649,6 @@ export function appendPartsRequestLines(opts: {
       freeTextName: item ? "" : freeText,
       skuSnapshot: item?.sku ?? "",
       qty: Math.max(1, input.qty || 1),
-      unitPriceCents: item ? sellPriceCents(item.id) : 0,
       status: "needed",
       fulfillMode: "none",
       partnerName: "",
@@ -676,13 +684,12 @@ export function appendPartsRequestLines(opts: {
 
 /**
  * Bind a free-text / unmatched line to a catalog item (after catalogize Confirm).
- * Clears freeTextName once linked; snapshots SKU + sell price.
+ * Clears freeTextName once linked; snapshots the SKU.
  */
 export function linkPartsRequestLineToItem(opts: {
   requestId: string;
   lineId: string;
   itemId: string;
-  unitPriceCents?: number;
 }): MutationResult {
   const state = readLocal();
   const request = state.requests.find((r) => r.id === opts.requestId);
@@ -705,16 +712,11 @@ export function linkPartsRequestLineToItem(opts: {
   if (!item) return { ok: false, reason: "Inventory item not found" };
 
   const now = nowIso();
-  const unit =
-    typeof opts.unitPriceCents === "number" && opts.unitPriceCents >= 0
-      ? Math.round(opts.unitPriceCents)
-      : sellPriceCents(item.id);
   const updatedLine: PartsRequestLine = {
     ...line,
     itemId: item.id,
     freeTextName: "",
     skuSnapshot: item.sku,
-    unitPriceCents: unit,
     updatedAt: now,
   };
   const nextRequest: PartsRequest = {
@@ -759,10 +761,7 @@ export function ensureQuoteForRequest(
       const name = item
         ? `Parts — ${item.name}`
         : `Parts — ${line.freeTextName || "Unmatched part"}`;
-      const unit =
-        line.unitPriceCents ||
-        (item ? sellPriceCents(item.id) : 0) ||
-        0;
+      const unit = item ? sellPriceCents(item.id) : 0;
       return {
         id: createServiceId(),
         name,
@@ -1299,7 +1298,6 @@ function lineFromRow(row: Row): PartsRequestLine {
     freeTextName: str(row.free_text_name),
     skuSnapshot: str(row.sku_snapshot),
     qty: num(row.qty, 1),
-    unitPriceCents: num(row.unit_price_cents),
     status: (
       [
         "needed",
@@ -1356,7 +1354,6 @@ function lineToRow(l: PartsRequestLine, orgId: string): Row {
     free_text_name: l.freeTextName,
     sku_snapshot: l.skuSnapshot,
     qty: l.qty,
-    unit_price_cents: l.unitPriceCents,
     status: l.status,
     fulfill_mode: l.fulfillMode,
     partner_name: l.partnerName,

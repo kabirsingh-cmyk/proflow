@@ -16,7 +16,14 @@ export function inventoryTabsForRole(
   role: MembershipRole | null | undefined,
 ): InventoryTab[] {
   const tabs: InventoryTab[] = [];
-  if (can(role, "nav.inventory")) tabs.push(...INVENTORY_STOCK_TABS);
+  if (can(role, "nav.inventory")) {
+    // Purchase orders are about cost, so techs don't get them.
+    tabs.push(
+      ...INVENTORY_STOCK_TABS.filter(
+        (tab) => tab !== "orders" || can(role, "nav.priceBook"),
+      ),
+    );
+  }
   if (can(role, "nav.parts")) tabs.push("parts");
   return tabs;
 }
