@@ -38,6 +38,7 @@ import {
   type InvoiceStatusFilter,
 } from "@/lib/invoices";
 import { deliverInvoiceSend } from "@/lib/invoice-send";
+import { missingPartsReason } from "@/lib/job-parts-billing";
 import { orgStillToBillCents } from "@/lib/retention";
 import {
   getServerQuickBooksMeta,
@@ -242,11 +243,18 @@ export function InvoicesList() {
       void (async () => {
         let sent = 0;
         let skipped = 0;
+        let partsReason = "";
         for (const invoice of draftSelected) {
           const customer = customerById.get(invoice.customerId) ?? null;
           const delivery = invoiceDeliveryInfo(customer);
           if (!delivery.ready || customer?.archived) {
             skipped += 1;
+            continue;
+          }
+          const missingParts = await missingPartsReason(invoice);
+          if (missingParts) {
+            skipped += 1;
+            partsReason ||= ` · ${formatInvoiceNumber(invoice.number)}: ${missingParts}`;
             continue;
           }
           const channel = delivery.channel === "text" ? "sms" : "email";
@@ -272,8 +280,10 @@ export function InvoicesList() {
         clearSelection();
         flash(
           sent
-            ? `Sent ${sent} draft${sent === 1 ? "" : "s"}${skipped ? ` · ${skipped} skipped` : ""}`
-            : "Nothing sent — drafts need phone or email.",
+            ? `Sent ${sent} draft${sent === 1 ? "" : "s"}${skipped ? ` · ${skipped} skipped` : ""}${partsReason}`
+            : partsReason
+              ? `Nothing sent${partsReason}`
+              : "Nothing sent — drafts need phone or email.",
         );
       })();
     });

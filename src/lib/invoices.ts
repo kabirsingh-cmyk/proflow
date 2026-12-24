@@ -21,6 +21,7 @@ import {
   isSystemRetentionLine,
 } from "@/lib/retention";
 import { liveInvoiceForJob } from "@/lib/invoice-job-reuse";
+import { loadUnbilledPartLines, missingPartsReason } from "@/lib/job-parts-billing";
 import {
   getWorkspaceState,
   subscribeWorkspace,
@@ -64,6 +65,8 @@ export type InvoiceLineItem = {
   priceBookItemId?: string | null;
   /** Set when this line came from an approved change order. */
   changeOrderId?: string | null;
+  /** The recorded use of a stock part that this line bills. */
+  inventoryMovementId?: string | null;
   /** Sub-heading such as "Change order CO-1". Not billed. */
   heading?: boolean;
   /** System line: percent of the job invoice withheld until completion. */
@@ -914,36 +917,78 @@ export type CreateOrOpenInvoiceResult = {
 
 function withPartLines(
   invoice: Invoice,
-  partLines?: InvoiceLineItem[],
+  partLines: InvoiceLineItem[],
 ): Invoice {
-  if (!partLines?.length) return invoice;
-  const cleaned = partLines
-    .filter((line) => line.quantity > 0)
-    .map((line) => ({
-      ...line,
-      id: line.id || createLineId(),
-    }));
-  if (!cleaned.length) return invoice;
+  if (!partLines.length) return invoice;
   return {
     ...invoice,
-    lineItems: [...invoice.lineItems, ...cleaned].filter(
+    lineItems: [...invoice.lineItems, ...partLines].filter(
       (line) => line.description.trim() || line.unitCents !== 0,
     ),
     updatedAt: new Date().toISOString(),
   };
 }
 
+/** Only an unpaid draft takes more parts. Anything later is left alone. */
+export function canAddPartLines(invoice: Invoice): boolean {
+  return invoice.status === "draft" && invoicePaidCents(invoice) === 0;
+}
+
+export function addPartLinesToDraft(
+  invoice: Invoice,
+  partLines: InvoiceLineItem[],
+): Invoice {
+  if (!partLines.length || !canAddPartLines(invoice)) return invoice;
+  const updated = withPartLines(invoice, partLines);
+  upsertInvoice(updated);
+  return updated;
+}
+
+/** An existing draft gets the parts just used on this visit, nothing older. */
+async function withJustUsedParts(
+  invoice: Invoice,
+  jobId: string,
+  movementIds: string[] | undefined,
+): Promise<Invoice> {
+  if (!movementIds?.length || !canAddPartLines(invoice)) return invoice;
+  try {
+    const lines = await loadUnbilledPartLines(jobId);
+    return addPartLinesToDraft(
+      invoice,
+      lines.filter((line) => movementIds.includes(line.inventoryMovementId ?? "")),
+    );
+  } catch {
+    // The invoice page checks again and offers to add them.
+    return invoice;
+  }
+}
+
 export { liveInvoiceForJob } from "@/lib/invoice-job-reuse";
+
+/** Due date from the customer's own payment terms, else the shop's. */
+export function customerDueDate(customerId: string, issueDate: string): string {
+  const customer = getCustomersSnapshot().customers.find(
+    (item) => item.id === customerId,
+  );
+  const settings = getSettingsSnapshot();
+  const terms = customer?.paymentTerms ?? settings.paymentTerms;
+  const customDueDays =
+    customer?.paymentTerms === "custom"
+      ? (customer.customDueDays ?? settings.customDueDays)
+      : settings.customDueDays;
+  return dueDateFromTerms(issueDate, terms, customDueDays);
+}
 
 /**
  * After visit Complete (or reopen): find the linked invoice or draft one from
  * job billing mode (flat book/fixed vs T&M labor) + visit charges, linked to
- * job + customer/site. Optional partLines (from inventory consume) are appended.
+ * job + customer/site. A new invoice also bills every part recorded on the job
+ * that no invoice bills yet; if those can't be loaded, no invoice is created.
  * A job that already has a live invoice gets that invoice back.
  */
 export async function createOrOpenInvoiceForJob(
   jobId: string,
-  opts?: { partLines?: InvoiceLineItem[] },
+  opts?: { justUsedMovementIds?: string[] },
 ): Promise<CreateOrOpenInvoiceResult> {
   const job = getJob(jobId);
   if (!job) {
@@ -980,19 +1025,18 @@ export async function createOrOpenInvoiceForJob(
   }
 
   const { invoices } = getInvoicesSnapshot();
-  const partLines = opts?.partLines;
 
   const existing = liveInvoiceForJob(invoices, job);
   if (existing) {
     if (job.invoiceId !== existing.id) {
       upsertJob({ ...job, invoiceId: existing.id });
     }
-    if (partLines?.length) {
-      const updated = withPartLines(existing, partLines);
-      upsertInvoice(updated);
-      return { invoice: updated, created: false, ok: true };
-    }
-    return { invoice: existing, created: false, ok: true };
+    const invoice = await withJustUsedParts(
+      existing,
+      jobId,
+      opts?.justUsedMovementIds,
+    );
+    return { invoice, created: false, ok: true };
   }
 
   const billingNote =
@@ -1026,27 +1070,31 @@ export async function createOrOpenInvoiceForJob(
       reason: LABOR_RATE_MISSING_REASON,
     };
   }
-  const customer = getCustomersSnapshot().customers.find(
-    (item) => item.id === job.customerId,
-  );
-  const settings = getSettingsSnapshot();
-  const terms = customer?.paymentTerms ?? settings.paymentTerms;
-  const customDueDays =
-    customer?.paymentTerms === "custom"
-      ? (customer.customDueDays ?? settings.customDueDays)
-      : settings.customDueDays;
+  const jobLines = buildInvoiceLinesFromJob(job, laborRateCents ?? 0);
+  let partLines: InvoiceLineItem[];
+  try {
+    partLines = await loadUnbilledPartLines(jobId, jobLines);
+  } catch {
+    return {
+      invoice: emptyInvoice(),
+      created: false,
+      ok: false,
+      reason:
+        "Couldn't load the parts used on this job, so no invoice was created. Try again.",
+    };
+  }
   const base = emptyInvoice({
     customerId: job.customerId,
     siteId: job.siteId,
     jobId: job.id,
-    lineItems: buildInvoiceLinesFromJob(job, laborRateCents ?? 0),
+    lineItems: jobLines,
     notes: privateNotes,
     memo: job.customerReportNotes || "",
   });
   const draft = withPartLines(
     {
       ...base,
-      dueDate: dueDateFromTerms(base.issueDate, terms, customDueDays),
+      dueDate: customerDueDate(job.customerId, base.issueDate),
     },
     partLines,
   );
@@ -1055,9 +1103,12 @@ export async function createOrOpenInvoiceForJob(
 
   let invoice = result.invoice;
   // Someone else invoiced this job first: the server handed back theirs.
-  if (!result.created && partLines?.length) {
-    invoice = withPartLines(invoice, partLines);
-    upsertInvoice(invoice);
+  if (!result.created) {
+    invoice = await withJustUsedParts(
+      invoice,
+      jobId,
+      opts?.justUsedMovementIds,
+    );
   }
   const latestJob = getJob(jobId);
   if (latestJob && latestJob.invoiceId !== invoice.id) {
@@ -1398,6 +1449,16 @@ export async function sendInvoiceBatch(
         invoiceId: id,
         number: invoice.number,
         reason: delivery.reason ?? "No phone or email on file — still a draft",
+      });
+      continue;
+    }
+
+    const missingParts = await missingPartsReason(invoice);
+    if (missingParts) {
+      skipped.push({
+        invoiceId: id,
+        number: invoice.number,
+        reason: missingParts,
       });
       continue;
     }

@@ -22,6 +22,7 @@ import {
   getPriceBookSnapshot,
   upsertPriceBookItem,
 } from "@/lib/price-book";
+import { bookItemForPart } from "@/lib/item-pricing";
 
 export type MarginDriftConfirmResult =
   | { ok: true; proposal: BackofficeProposal; message: string }
@@ -142,10 +143,16 @@ export async function confirmPriceMarginDriftProposal(
   const next = {
     ...item,
     unitCents: proposed,
-    inventoryItemId: payload.inventoryItemId || item.inventoryItemId || null,
+    // A SKU match can point at a part that already has its own item.
+    inventoryItemId:
+      item.inventoryItemId ||
+      (payload.inventoryItemId &&
+      !bookItemForPart(book.items, payload.inventoryItemId)
+        ? payload.inventoryItemId
+        : null),
     updatedAt: new Date().toISOString(),
   };
-  const saved = upsertPriceBookItem(next);
+  const saved = await upsertPriceBookItem(next);
   if (!saved.ok) {
     await patchBackofficeProposal(
       proposalId,

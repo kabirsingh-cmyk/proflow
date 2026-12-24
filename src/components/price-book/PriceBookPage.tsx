@@ -29,7 +29,7 @@ import {
   subscribePriceBook,
   type PriceBookItem,
 } from "@/lib/price-book";
-import { pricesDiffer } from "@/lib/items-page";
+import { bookItemCostCents, bookItemSku } from "@/lib/item-pricing";
 import {
   getServerSettingsSnapshot,
   getSettingsSnapshot,
@@ -68,14 +68,10 @@ export function PriceBookPage() {
   }, []);
 
   const targetBps = normalizeTargetMarginBps(settings.targetMarginBps);
-  const costByItemId = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const item of inventory.items) {
-      const cost = item.lastCostCents || item.costCents;
-      if (cost > 0) map.set(item.id, cost);
-    }
-    return map;
-  }, [inventory.items]);
+  const partById = useMemo(
+    () => new Map(inventory.items.map((part) => [part.id, part])),
+    [inventory.items],
+  );
 
   const syncError = hydrated ? getPriceBookSyncError() : null;
 
@@ -96,17 +92,19 @@ export function PriceBookPage() {
         row.name.toLowerCase().includes(q) ||
         row.description.toLowerCase().includes(q) ||
         row.category.toLowerCase().includes(q) ||
+        bookItemSku(row, partById.get(row.inventoryItemId ?? ""))
+          .toLowerCase()
+          .includes(q) ||
         ITEM_TYPE_LABELS[row.itemType].toLowerCase().includes(q),
     );
-  }, [state, query, showArchived, listTick]);
+  }, [state, query, showArchived, listTick, partById]);
 
-  function onDuplicate(row: PriceBookItem) {
-    const copy = duplicatePriceBookItem(row.id);
-    if (!copy) return;
-    flash(`Duplicated as “${copy.name}”.`);
+  async function onDuplicate(row: PriceBookItem) {
+    const result = await duplicatePriceBookItem(row.id);
+    flash(result.ok ? `Duplicated as “${result.item.name}”.` : result.reason);
   }
 
-  function onArchive(row: PriceBookItem) {
+  async function onArchive(row: PriceBookItem) {
     if (
       !window.confirm(
         `Archive “${row.name}”? It stays off new attaches until restored.`,
@@ -114,13 +112,13 @@ export function PriceBookPage() {
     ) {
       return;
     }
-    archivePriceBookItem(row.id);
-    flash("Item archived.");
+    const result = await archivePriceBookItem(row.id);
+    flash(result.ok ? "Item archived." : result.reason);
   }
 
-  function onRestore(row: PriceBookItem) {
-    restorePriceBookItem(row.id);
-    flash("Item restored.");
+  async function onRestore(row: PriceBookItem) {
+    const result = await restorePriceBookItem(row.id);
+    flash(result.ok ? "Item restored." : result.reason);
   }
 
   return (
@@ -156,7 +154,7 @@ export function PriceBookPage() {
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search name, category, type…"
+            placeholder="Search name, SKU, category…"
             aria-label="Search price book"
           />
           <div
@@ -227,43 +225,32 @@ export function PriceBookPage() {
                     </span>
                   </div>
                   <p className="checklists-item-meta">
-                    {formatPriceBookMoney(row.unitCents)}
+                    {row.unitCents > 0
+                      ? formatPriceBookMoney(row.unitCents)
+                      : "No price"}
                     {(() => {
-                      if (!row.inventoryItemId) return null;
-                      const stock = inventory.items.find(
-                        (item) => item.id === row.inventoryItemId,
-                      );
-                      if (!stock) return null;
-                      const cost = stock.lastCostCents || stock.costCents;
-                      const differ = pricesDiffer(row.unitCents, stock.priceCents);
+                      const part = partById.get(row.inventoryItemId ?? "");
+                      const sku = bookItemSku(row, part);
+                      const cost = bookItemCostCents(row, part);
+                      const bps = cost ? marginBps(row.unitCents, cost) : null;
+                      const below = bps != null && bps < targetBps;
                       return (
-                        <span>
-                          {` · Stock sell ${formatMoney(stock.priceCents)}`}
-                          {cost > 0 ? ` · Stock cost ${formatMoney(cost)}` : ""}
-                          {differ
-                            ? " · Prices differ. Quotes and invoices use the price-book price."
-                            : ""}
-                        </span>
-                      );
-                    })()}
-                    {(() => {
-                      if (!row.inventoryItemId) return null;
-                      const cost = costByItemId.get(row.inventoryItemId);
-                      if (!cost) return null;
-                      const bps = marginBps(row.unitCents, cost);
-                      if (bps == null) return null;
-                      const below = bps < targetBps;
-                      return (
-                        <span
-                          className={
-                            below
-                              ? "price-book-margin is-low"
-                              : "price-book-margin"
-                          }
-                        >
-                          {` · ${(bps / 100).toFixed(0)}% margin`}
-                          {below ? " (below target)" : ""}
-                        </span>
+                        <>
+                          {sku ? ` · ${sku}` : ""}
+                          {cost ? ` · Cost ${formatMoney(cost)}` : ""}
+                          {bps != null ? (
+                            <span
+                              className={
+                                below
+                                  ? "price-book-margin is-low"
+                                  : "price-book-margin"
+                              }
+                            >
+                              {` · ${(bps / 100).toFixed(0)}% margin`}
+                              {below ? " (below target)" : ""}
+                            </span>
+                          ) : null}
+                        </>
                       );
                     })()}
                     {row.category ? ` · ${row.category}` : ""}
@@ -280,7 +267,7 @@ export function PriceBookPage() {
                   <button
                     type="button"
                     className="btn btn-ghost btn-tiny"
-                    onClick={() => onDuplicate(row)}
+                    onClick={() => void onDuplicate(row)}
                   >
                     Duplicate
                   </button>
@@ -288,7 +275,7 @@ export function PriceBookPage() {
                     <button
                       type="button"
                       className="btn btn-ghost btn-tiny"
-                      onClick={() => onRestore(row)}
+                      onClick={() => void onRestore(row)}
                     >
                       Restore
                     </button>
@@ -296,7 +283,7 @@ export function PriceBookPage() {
                     <button
                       type="button"
                       className="btn btn-danger-ghost btn-tiny"
-                      onClick={() => onArchive(row)}
+                      onClick={() => void onArchive(row)}
                     >
                       Archive
                     </button>

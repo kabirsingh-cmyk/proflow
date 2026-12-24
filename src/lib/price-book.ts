@@ -1,12 +1,13 @@
 /** Flat-rate price book — fixed products & services catalog (Jobber-style). */
 
-import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createEntityId, isDemoSeedOrgSlug, orgScopedSeedId } from "@/lib/ids";
 import {
   getWorkspaceState,
   subscribeWorkspace,
+  workspaceClient,
 } from "@/lib/workspace/store";
+import { bookItemForPart, partPriceCents, partPriceItemId } from "@/lib/item-pricing";
 
 export type PriceBookItemType = "labor" | "material" | "other";
 
@@ -26,10 +27,11 @@ export type PriceBookItem = {
   isSeed: boolean;
   /** How the item was created (migration adds DB column). */
   source: PriceBookItemSource;
-  /**
-   * Optional inventory SKU for #6 margin drift (cost from last_cost / cost).
-   * Null when unlinked or migration not applied.
-   */
+  /** Own SKU. Blank when linked to a part: the part's SKU is used. */
+  sku: string;
+  /** Own cost. Null when not set, or when linked: the part's cost is used. */
+  costCents: number | null;
+  /** The stock part this row prices. At most one row per part. */
   inventoryItemId: string | null;
   archived: boolean;
   createdAt: string;
@@ -111,6 +113,8 @@ function item(
     | "archived"
     | "isSeed"
     | "source"
+    | "sku"
+    | "costCents"
     | "inventoryItemId"
   > & {
     isSeed?: boolean;
@@ -127,6 +131,8 @@ function item(
     ...partial,
     isSeed,
     source: partial.source ?? (isSeed ? "seed" : "manual"),
+    sku: "",
+    costCents: null,
     inventoryItemId: partial.inventoryItemId ?? null,
     archived: partial.archived ?? false,
     createdAt: t,
@@ -185,9 +191,40 @@ export const DEFAULT_PRICE_BOOK_ITEMS: PriceBookItem[] = [
   }),
 ];
 
+/** Prices for the demo stock parts. Never seeded into a real shop. */
+const DEMO_PART_PRICE_ITEMS: PriceBookItem[] = (
+  [
+    ["item-therm-wifi", "Wi‑Fi thermostat", "HVAC", 18900],
+    ["item-therm-std", "Standard thermostat", "HVAC", 7900],
+    ["item-filter-16", "16×25×1 air filter", "HVAC", 1800],
+    ["item-filter-20", "20×25×1 air filter", "HVAC", 2000],
+    ["item-contactor", "40A contactor", "HVAC", 4500],
+    ["item-capacitor", "45/5 µF dual run capacitor", "HVAC", 3800],
+    ["item-pvc-elbow", "¾″ PVC elbow 90°", "Plumbing", 350],
+    ["item-ball-valve", "¾″ ball valve", "Plumbing", 1800],
+    ["item-pex-coupling", "½″ PEX coupling", "Plumbing", 400],
+    ["item-wire-nuts", "Wire nut red (pack)", "Electrical", 650],
+    ["item-romex-stub", "Romex stub kit", "Electrical", 2800],
+    ["item-silicone", "White silicone tube", "General", 1200],
+  ] as const
+).map(([partId, name, category, unitCents]) =>
+  item({
+    id: partPriceItemId(partId),
+    name,
+    description: "",
+    category,
+    unitCents,
+    itemType: "material",
+    source: "import",
+    inventoryItemId: partId,
+  }),
+);
+
+const DEMO_ITEMS = [...DEFAULT_PRICE_BOOK_ITEMS, ...DEMO_PART_PRICE_ITEMS];
+
 function cloneDefault(): PriceBookState {
   return {
-    items: DEFAULT_PRICE_BOOK_ITEMS.map((row) => ({ ...row })),
+    items: DEMO_ITEMS.map((row) => ({ ...row })),
     updatedAt: null,
   };
 }
@@ -225,6 +262,7 @@ export function normalizePriceBookItem(raw: unknown): PriceBookItem | null {
         : 0;
   const isSeed = Boolean(row.isSeed ?? row.is_seed);
   const inventoryRaw = row.inventoryItemId ?? row.inventory_item_id;
+  const costRaw = row.costCents ?? row.cost_cents;
   return {
     id:
       typeof row.id === "string" && row.id
@@ -238,6 +276,9 @@ export function normalizePriceBookItem(raw: unknown): PriceBookItem | null {
     itemType: normalizeItemType(row.itemType ?? row.item_type),
     isSeed,
     source: normalizeItemSource(row.source, isSeed),
+    sku: typeof row.sku === "string" ? row.sku.trim() : "",
+    costCents:
+      typeof costRaw === "number" && costRaw >= 0 ? Math.round(costRaw) : null,
     inventoryItemId:
       typeof inventoryRaw === "string" && inventoryRaw.trim()
         ? inventoryRaw.trim()
@@ -333,7 +374,7 @@ function parseState(raw: string | null): PriceBookState {
     const byId = new Map(items.map((row) => [row.id, row]));
     // Only merge fixed demo PKs for local preview / named demo orgs.
     if (preferDemoFallback()) {
-      for (const seed of DEFAULT_PRICE_BOOK_ITEMS) {
+      for (const seed of DEMO_ITEMS) {
         if (!byId.has(seed.id)) byId.set(seed.id, { ...seed });
       }
     }
@@ -357,6 +398,15 @@ let hydratedOrgId: string | null = null;
 let hydratePromise: Promise<void> | null = null;
 let lastSyncError: string | null = null;
 
+export type PriceBookSaveResult =
+  | { ok: true; item: PriceBookItem }
+  | { ok: false; reason: string };
+
+function errorText(err: unknown, fallback: string): string {
+  const message = (err as { message?: unknown } | null)?.message;
+  return typeof message === "string" && message ? message : fallback;
+}
+
 export function getPriceBookSyncError(): string | null {
   return lastSyncError;
 }
@@ -378,7 +428,7 @@ function readLocal(): PriceBookState {
   return memoryState;
 }
 
-function writeLocal(next: PriceBookState, opts?: { skipRemote?: boolean }) {
+function writeLocal(next: PriceBookState) {
   memoryState = { ...next, updatedAt: nowIso() };
   if (typeof window !== "undefined") {
     const ws = getWorkspaceState();
@@ -389,13 +439,36 @@ function writeLocal(next: PriceBookState, opts?: { skipRemote?: boolean }) {
     window.localStorage.setItem(key, raw);
     emitPriceBook();
   }
-  if (!opts?.skipRemote) {
-    void persistRemote(memoryState).catch((err) => {
-      lastSyncError =
-        err instanceof Error ? err.message : "Price book sync failed";
-      emitPriceBook();
-    });
+}
+
+/**
+ * Save one row, then show it. Only this row is written, so two people editing
+ * different items never overwrite each other, and a failed save never appears
+ * on screen as saved.
+ */
+async function saveRow(row: PriceBookItem): Promise<PriceBookSaveResult> {
+  try {
+    await persistRemote(row);
+  } catch (err) {
+    const raw = errorText(err, "Price book didn't save");
+    return {
+      ok: false,
+      reason: /price_book_items_one_per_part_idx/.test(raw)
+        ? "That part already has a price book item."
+        : /price_book_items_org_sku_idx/.test(raw)
+          ? "Another item already uses that SKU."
+          : raw,
+    };
   }
+  const state = readLocal();
+  const known = state.items.some((item) => item.id === row.id);
+  writeLocal({
+    ...state,
+    items: known
+      ? state.items.map((item) => (item.id === row.id ? row : item))
+      : [...state.items, row],
+  });
+  return { ok: true, item: row };
 }
 
 export function getPriceBookSnapshot(): PriceBookState {
@@ -453,6 +526,8 @@ export function emptyPriceBookItem(): PriceBookItem {
     itemType: "labor",
     isSeed: false,
     source: "manual",
+    sku: "",
+    costCents: null,
     inventoryItemId: null,
     archived: false,
     createdAt: t,
@@ -460,86 +535,121 @@ export function emptyPriceBookItem(): PriceBookItem {
   };
 }
 
-export function upsertPriceBookItem(
+/** Wait for this shop's price book. False when it could not be loaded. */
+export async function priceBookReady(): Promise<boolean> {
+  await ensurePriceBookHydrated();
+  const { orgId } = getWorkspaceState();
+  return !orgId || !isSupabaseConfigured() || isPriceBookHydratedForOrg(orgId);
+}
+
+const NOT_LOADED = {
+  ok: false,
+  reason: "The price book hasn't loaded. Check your connection and try again.",
+} as const;
+
+/** Screens should call saveBookItem in item-catalog, which also checks part SKUs. */
+export async function upsertPriceBookItem(
   input: PriceBookItem,
-): { ok: true; item: PriceBookItem } | { ok: false; reason: string } {
+): Promise<PriceBookSaveResult> {
   const name = input.name.trim();
   if (!name) return { ok: false, reason: "Name is required." };
   if (!Number.isFinite(input.unitCents) || input.unitCents < 0) {
     return { ok: false, reason: "Unit price must be zero or more." };
   }
-  const itemType = normalizeItemType(input.itemType);
-  const state = readLocal();
-  const existing = state.items.find((row) => row.id === input.id);
-  const next: PriceBookItem = {
+  if (!(await priceBookReady())) return NOT_LOADED;
+  const { items } = readLocal();
+  const existing = items.find((row) => row.id === input.id);
+  const inventoryItemId = input.inventoryItemId || null;
+  if (inventoryItemId) {
+    const linked = bookItemForPart(items, inventoryItemId);
+    if (linked && linked.id !== input.id) {
+      return {
+        ok: false,
+        reason: `That part is already linked to “${linked.name}”${linked.archived ? " (archived)" : ""}. A part has one price book item.`,
+      };
+    }
+  }
+  return saveRow({
     ...input,
     name,
     description: input.description.trim(),
     category: input.category.trim(),
     unitCents: Math.round(input.unitCents),
-    itemType,
+    itemType: normalizeItemType(input.itemType),
     isSeed: existing?.isSeed ?? input.isSeed,
     source: existing?.source ?? input.source ?? "manual",
-    inventoryItemId:
-      input.inventoryItemId !== undefined
-        ? input.inventoryItemId
-        : (existing?.inventoryItemId ?? null),
+    // A linked item takes SKU and cost from its part.
+    sku: inventoryItemId ? "" : input.sku.trim(),
+    costCents: inventoryItemId ? null : input.costCents,
+    inventoryItemId,
     archived: existing?.archived ?? false,
     createdAt: existing?.createdAt ?? input.createdAt ?? nowIso(),
     updatedAt: nowIso(),
-  };
-  const items = existing
-    ? state.items.map((row) => (row.id === next.id ? next : row))
-    : [...state.items, next];
-  writeLocal({ ...state, items });
-  return { ok: true, item: next };
-}
-
-export function archivePriceBookItem(itemId: string): boolean {
-  const state = readLocal();
-  if (!state.items.some((row) => row.id === itemId)) return false;
-  writeLocal({
-    ...state,
-    items: state.items.map((row) =>
-      row.id === itemId
-        ? { ...row, archived: true, updatedAt: nowIso() }
-        : row,
-    ),
   });
-  return true;
 }
 
-export function restorePriceBookItem(itemId: string): boolean {
-  const state = readLocal();
-  if (!state.items.some((row) => row.id === itemId)) return false;
-  writeLocal({
-    ...state,
-    items: state.items.map((row) =>
-      row.id === itemId
-        ? { ...row, archived: false, updatedAt: nowIso() }
-        : row,
-    ),
-  });
-  return true;
+async function setArchived(
+  itemId: string,
+  archived: boolean,
+): Promise<PriceBookSaveResult> {
+  if (!(await priceBookReady())) return NOT_LOADED;
+  const row = readLocal().items.find((item) => item.id === itemId);
+  if (!row) return { ok: false, reason: "Item not found." };
+  return saveRow({ ...row, archived, updatedAt: nowIso() });
 }
 
-export function duplicatePriceBookItem(itemId: string): PriceBookItem | null {
-  const state = readLocal();
-  const source = state.items.find((row) => row.id === itemId);
-  if (!source) return null;
-  const copy: PriceBookItem = {
+export function archivePriceBookItem(
+  itemId: string,
+): Promise<PriceBookSaveResult> {
+  return setArchived(itemId, true);
+}
+
+export function restorePriceBookItem(
+  itemId: string,
+): Promise<PriceBookSaveResult> {
+  return setArchived(itemId, false);
+}
+
+export async function duplicatePriceBookItem(
+  itemId: string,
+): Promise<PriceBookSaveResult> {
+  if (!(await priceBookReady())) return NOT_LOADED;
+  const source = readLocal().items.find((row) => row.id === itemId);
+  if (!source) return { ok: false, reason: "Item not found." };
+  return saveRow({
     ...source,
     id: createPriceBookItemId(),
     name: `${source.name} (copy)`,
     isSeed: false,
     source: "manual",
-    inventoryItemId: source.inventoryItemId,
+    // The part and the SKU stay with the original.
+    sku: "",
+    inventoryItemId: null,
     archived: false,
     createdAt: nowIso(),
     updatedAt: nowIso(),
-  };
-  writeLocal({ ...state, items: [...state.items, copy] });
-  return copy;
+  });
+}
+
+/** Price book rows for these parts, read fresh so billing uses today's price. */
+export async function loadBookItemsForParts(
+  partIds: string[],
+): Promise<PriceBookItem[]> {
+  const { orgId } = getWorkspaceState();
+  if (!orgId || !isSupabaseConfigured()) {
+    return readLocal().items.filter(
+      (row) => row.inventoryItemId && partIds.includes(row.inventoryItemId),
+    );
+  }
+  const { data, error } = await workspaceClient()
+    .from("price_book_items")
+    .select("*")
+    .eq("organization_id", orgId)
+    .in("inventory_item_id", partIds);
+  if (error) throw new Error(error.message);
+  return (data ?? [])
+    .map((row) => itemFromRow(row as ItemRow))
+    .filter((row): row is PriceBookItem => Boolean(row));
 }
 
 export function snapshotJobLine(
@@ -567,6 +677,12 @@ export function priceBookLinesTotalCents(lines: JobPriceBookLine[]): number {
   return lines.reduce((sum, line) => sum + priceBookLineSubtotalCents(line), 0);
 }
 
+/** A part's selling price for display. Never shows a missing price as $0. */
+export function partPriceLabel(items: PriceBookItem[], partId: string): string {
+  const cents = partPriceCents(items, partId);
+  return cents == null ? "No price" : formatPriceBookMoney(cents);
+}
+
 export function formatPriceBookMoney(cents: number): string {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -586,6 +702,8 @@ type ItemRow = {
   item_type: string;
   is_seed: boolean;
   source?: string;
+  sku?: string;
+  cost_cents?: number | null;
   inventory_item_id?: string | null;
   archived: boolean;
   created_at: string;
@@ -603,6 +721,8 @@ function itemToRow(bookItem: PriceBookItem, organizationId: string): ItemRow {
     item_type: bookItem.itemType,
     is_seed: bookItem.isSeed,
     source: bookItem.source,
+    sku: bookItem.sku,
+    cost_cents: bookItem.costCents,
     inventory_item_id: bookItem.inventoryItemId,
     archived: bookItem.archived,
     created_at: bookItem.createdAt,
@@ -620,6 +740,8 @@ function itemFromRow(row: ItemRow): PriceBookItem | null {
     itemType: row.item_type,
     isSeed: row.is_seed,
     source: row.source,
+    sku: row.sku,
+    costCents: row.cost_cents,
     inventoryItemId: row.inventory_item_id ?? null,
     archived: row.archived,
     createdAt: row.created_at,
@@ -648,7 +770,7 @@ function stripMissingPriceBookColumns<T extends Record<string, unknown>>(
 }
 
 async function loadRemote(orgId: string): Promise<PriceBookState | null> {
-  const sb = createClient();
+  const sb = workspaceClient();
   const { data, error } = await sb
     .from("price_book_items")
     .select("*")
@@ -663,7 +785,7 @@ async function loadRemote(orgId: string): Promise<PriceBookState | null> {
 }
 
 async function seedRemote(orgId: string, orgSlug: string | null): Promise<PriceBookState> {
-  const sb = createClient();
+  const sb = workspaceClient();
   const items = DEFAULT_PRICE_BOOK_ITEMS.map((row) => ({
     ...row,
     id: orgScopedSeedId(row.id, orgId, orgSlug),
@@ -687,26 +809,12 @@ async function seedRemote(orgId: string, orgSlug: string | null): Promise<PriceB
   return { items, updatedAt: nowIso() };
 }
 
-async function persistRemote(state: PriceBookState): Promise<void> {
+async function persistRemote(bookItem: PriceBookItem): Promise<void> {
   const ws = getWorkspaceState();
   if (!ws.orgId || !isSupabaseConfigured()) return;
-  const sb = createClient();
-  const rows = state.items.map((row) => itemToRow(row, ws.orgId!));
-  let { error } = await sb
+  const { error } = await workspaceClient()
     .from("price_book_items")
-    .upsert(rows, { onConflict: "id" });
-  // Soft-fail if source / inventory_item_id migration not applied yet.
-  if (error) {
-    const stripped = stripMissingPriceBookColumns(
-      rows as unknown as Record<string, unknown>[],
-      error.message,
-    );
-    if (stripped) {
-      ({ error } = await sb
-        .from("price_book_items")
-        .upsert(stripped, { onConflict: "id" }));
-    }
-  }
+    .upsert(itemToRow(bookItem, ws.orgId), { onConflict: "id" });
   if (error) throw error;
   lastSyncError = null;
 }
@@ -735,7 +843,7 @@ export async function ensurePriceBookHydrated(): Promise<void> {
     try {
       const remote = await loadRemote(orgId);
       if (remote) {
-        writeLocal(remote, { skipRemote: true });
+        writeLocal(remote);
         hydratedFromRemote = true;
         hydratedOrgId = orgId;
         lastSyncError = null;
@@ -743,7 +851,7 @@ export async function ensurePriceBookHydrated(): Promise<void> {
       }
       // Starter catalog with org-scoped ids (not Greg world customers/jobs).
       const seeded = await seedRemote(orgId, orgSlug);
-      writeLocal(seeded, { skipRemote: true });
+      writeLocal(seeded);
       hydratedFromRemote = true;
       hydratedOrgId = orgId;
       lastSyncError = null;

@@ -17,7 +17,6 @@ import {
   getInventorySyncError,
   getServerInventorySnapshot,
   lowStockItems,
-  marginPercent,
   markPurchaseOrderOrdered,
   movementLabel,
   openPurchaseOrders,
@@ -53,12 +52,17 @@ import {
   subscribeWorkspace,
 } from "@/lib/workspace/store";
 import {
+  ensurePriceBookHydrated,
   getPriceBookSnapshot,
   getServerPriceBookSnapshot,
   subscribePriceBook,
-  formatPriceBookMoney,
+  partPriceLabel,
 } from "@/lib/price-book";
-import { canSeeLinkedPriceBookPrice, pricesDiffer } from "@/lib/items-page";
+import {
+  marginPercent,
+  partCostCents,
+  partPriceCents,
+} from "@/lib/item-pricing";
 
 export function InventoryPage({
   section,
@@ -107,15 +111,8 @@ export function InventoryPage({
 
   useEffect(() => {
     void ensureInventoryHydrated();
-    if (
-      !workspace.ready ||
-      !workspace.membershipRole ||
-      !canSeeLinkedPriceBookPrice(workspace.membershipRole)
-    ) {
-      return;
-    }
-    void import("@/lib/price-book").then((mod) => mod.ensurePriceBookHydrated());
-  }, [workspace.ready, workspace.membershipRole]);
+    void ensurePriceBookHydrated();
+  }, [workspace.ready, workspace.orgId]);
 
   function selectTab(next: InventoryTab) {
     const params = new URLSearchParams(searchParams.toString());
@@ -367,8 +364,11 @@ export function InventoryPage({
                   const onHand = totalQty(state, row.id);
                   const lowRow = row.reorderAt > 0 && onHand <= row.reorderAt;
                   const supplier = supplierById(state, row.supplierId);
-                  const margin = marginPercent(row);
-                  const lastCost = row.lastCostCents || row.costCents;
+                  const lastCost = partCostCents(row);
+                  const margin = marginPercent(
+                    partPriceCents(priceBook.items, row.id),
+                    lastCost,
+                  );
                   return (
                     <ClickableRow
                       as="tr"
@@ -395,33 +395,11 @@ export function InventoryPage({
                       </td>
                       <td className="num">{row.reorderAt || "—"}</td>
                       <td className="num">
-                        {formatMoney(row.priceCents)}
-                        {canSeeLinkedPriceBookPrice(workspace.membershipRole)
-                          ? (() => {
-                              const linked = priceBook.items.find(
-                                (book) =>
-                                  book.inventoryItemId === row.id &&
-                                  !book.archived,
-                              );
-                              if (!linked) return null;
-                              const differ = pricesDiffer(
-                                linked.unitCents,
-                                row.priceCents,
-                              );
-                              return (
-                                <span className="field-hint">
-                                  {` · Price book ${formatPriceBookMoney(linked.unitCents)}`}
-                                  {differ
-                                    ? " · Prices differ. Quotes and invoices use the price-book price."
-                                    : ""}
-                                </span>
-                              );
-                            })()
-                          : null}
+                        {partPriceLabel(priceBook.items, row.id)}
                       </td>
                       <td className="num">
                         <span className="inventory-mono">
-                          {formatMoney(lastCost)}
+                          {lastCost == null ? "—" : formatMoney(lastCost)}
                         </span>
                         {row.lastReceivedAt
                           ? ` · recv ${new Date(row.lastReceivedAt).toLocaleDateString(

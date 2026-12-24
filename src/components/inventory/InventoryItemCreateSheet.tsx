@@ -5,8 +5,8 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import {
   formatMoney,
   type InventorySupplier,
-  upsertItem,
 } from "@/lib/inventory";
+import { savePart } from "@/lib/item-catalog";
 import {
   getSettingsSnapshot,
   getServerSettingsSnapshot,
@@ -87,13 +87,13 @@ export function InventoryItemCreateSheet({
     setError(null);
   }
 
-  function submit() {
+  async function submit() {
     setSaving(true);
     setError(null);
     const costCents = moneyToCents(costInput);
     const priceCents = moneyToCents(priceInput);
     const reorder = Math.max(0, Math.floor(Number(reorderAt) || 0));
-    const result = upsertItem({
+    const result = await savePart({
       sku: sku.trim(),
       name: name.trim(),
       category: category.trim(),
@@ -102,22 +102,14 @@ export function InventoryItemCreateSheet({
       supplierSku: supplierSku.trim(),
       costCents,
       lastCostCents: costCents,
-      priceCents,
       reorderAt: reorder,
-    });
+    }, priceCents);
     setSaving(false);
     if (!result.ok) {
       setError(result.reason);
       return;
     }
-    const created = result.state.items.find(
-      (i) => i.sku.toLowerCase() === sku.trim().toLowerCase(),
-    );
-    if (!created) {
-      setError("Item created but could not be found");
-      return;
-    }
-    onCreated(created.id, created.sku);
+    onCreated(result.item.id, result.item.sku);
   }
 
   return (

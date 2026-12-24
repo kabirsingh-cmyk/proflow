@@ -1,11 +1,11 @@
 /** Inventory — multi-location ledger (warehouse + trucks), not a SKU spreadsheet. */
 
-import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { isFieldTech } from "@/lib/permissions";
 import {
   getWorkspaceState,
   subscribeWorkspace,
+  workspaceClient,
 } from "@/lib/workspace/store";
 import { createEntityId, isDemoSeedOrgSlug, orgScopedSeedId } from "@/lib/ids";
 import { inventoryReplayWritesWholeCatalog } from "@/lib/inventory-replay";
@@ -29,7 +29,6 @@ export type InventoryItem = {
   unit: "ea";
   category: string;
   costCents: number;
-  priceCents: number;
   reorderAt: number;
   supplierId: string | null;
   supplierSku: string;
@@ -332,7 +331,6 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     name: "Wi‑Fi thermostat",
     category: "HVAC",
     costCents: 8900,
-    priceCents: 18900,
     reorderAt: 4,
     supplierId: "sup-ferguson",
     supplierSku: "FER-T900",
@@ -345,7 +343,6 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     name: "Standard thermostat",
     category: "HVAC",
     costCents: 3200,
-    priceCents: 7900,
     reorderAt: 6,
     supplierId: "sup-ferguson",
     supplierSku: "FER-T100",
@@ -358,7 +355,6 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     name: "16×25×1 air filter",
     category: "HVAC",
     costCents: 450,
-    priceCents: 1800,
     reorderAt: 24,
     supplierId: "sup-supplyhouse",
     supplierSku: "SUP-F1625",
@@ -371,7 +367,6 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     name: "20×25×1 air filter",
     category: "HVAC",
     costCents: 520,
-    priceCents: 2000,
     reorderAt: 18,
     supplierId: "sup-supplyhouse",
     supplierSku: "SUP-F2025",
@@ -384,7 +379,6 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     name: "40A contactor",
     category: "HVAC",
     costCents: 1800,
-    priceCents: 4500,
     reorderAt: 6,
     supplierId: "sup-johnstone",
     supplierSku: "JOH-C40",
@@ -397,7 +391,6 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     name: "45/5 µF dual run capacitor",
     category: "HVAC",
     costCents: 1400,
-    priceCents: 3800,
     reorderAt: 8,
     supplierId: "sup-johnstone",
     supplierSku: "JOH-CAP45",
@@ -410,7 +403,6 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     name: "¾″ PVC elbow 90°",
     category: "Plumbing",
     costCents: 85,
-    priceCents: 350,
     reorderAt: 40,
     barcode: "BC-PLB-PVC-90",
   }),
@@ -420,7 +412,6 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     name: "¾″ ball valve",
     category: "Plumbing",
     costCents: 620,
-    priceCents: 1800,
     reorderAt: 12,
     barcode: "BC-PLB-BV-34",
   }),
@@ -430,7 +421,6 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     name: "½″ PEX coupling",
     category: "Plumbing",
     costCents: 95,
-    priceCents: 400,
     reorderAt: 50,
     barcode: "BC-PLB-PEX-C",
   }),
@@ -440,7 +430,6 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     name: "Wire nut red (pack)",
     category: "Electrical",
     costCents: 220,
-    priceCents: 650,
     reorderAt: 20,
     barcode: "BC-ELE-WN-R",
   }),
@@ -450,7 +439,6 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     name: "Romex stub kit",
     category: "Electrical",
     costCents: 1100,
-    priceCents: 2800,
     reorderAt: 8,
     barcode: "BC-ELE-RM-STUB",
   }),
@@ -460,7 +448,6 @@ export const DEFAULT_ITEMS: InventoryItem[] = [
     name: "White silicone tube",
     category: "General",
     costCents: 380,
-    priceCents: 1200,
     reorderAt: 15,
     barcode: "BC-GEN-SIL-W",
   }),
@@ -657,7 +644,6 @@ function normalizeItem(raw: Partial<InventoryItem> & { id: string }): InventoryI
     unit: "ea",
     category: raw.category ?? "",
     costCents,
-    priceCents: typeof raw.priceCents === "number" ? raw.priceCents : 0,
     reorderAt: typeof raw.reorderAt === "number" ? raw.reorderAt : 0,
     supplierId: raw.supplierId ?? null,
     supplierSku: raw.supplierSku ?? "",
@@ -1478,11 +1464,7 @@ export type ConsumeOnJobResult =
   | {
       ok: true;
       state: InventoryState;
-      invoiceLines: {
-        description: string;
-        quantity: number;
-        unitCents: number;
-      }[];
+      movementIds: string[];
     }
   | { ok: false; reason: string };
 
@@ -1505,11 +1487,6 @@ export function consumePartsOnJob(opts: {
 
   let balances = [...state.balances];
   const movements: InventoryMovement[] = [];
-  const invoiceLines: {
-    description: string;
-    quantity: number;
-    unitCents: number;
-  }[] = [];
 
   for (const line of opts.lines) {
     if (line.qty <= 0) {
@@ -1544,11 +1521,6 @@ export function consumePartsOnJob(opts: {
         available < line.qty ? (line.shortageReason || "").trim() : "",
       createdAt: nowIso(),
     });
-    invoiceLines.push({
-      description: `Parts — ${itemRow.name} (${itemRow.sku})`,
-      quantity: line.qty,
-      unitCents: itemRow.priceCents,
-    });
   }
 
   const next: InventoryState = {
@@ -1558,10 +1530,65 @@ export function consumePartsOnJob(opts: {
   };
   writeLocal(next);
   queuePersistRemote(next, { movements });
-  return { ok: true, state: next, invoiceLines };
+  return { ok: true, state: next, movementIds: movements.map((m) => m.id) };
 }
 
-export function upsertItem(partial: Partial<InventoryItem> & { id?: string }): MutationResult {
+/**
+ * Parts used on a job, read fresh: the office may have had stock open since
+ * before the tech used them. Includes uses still waiting to sync from this
+ * browser. Throws when they can't be loaded.
+ */
+export async function loadPartsUsedOnJob(jobId: string): Promise<{
+  movements: InventoryMovement[];
+  items: InventoryItem[];
+}> {
+  const local = readLocal();
+  const isUse = (m: InventoryMovement) =>
+    m.movementType === "consume" && m.jobId === jobId;
+  const { orgId } = getWorkspaceState();
+  if (!orgId || !isSupabaseConfigured()) {
+    return { movements: local.movements.filter(isUse), items: local.items };
+  }
+  const sb = workspaceClient();
+  const { data, error } = await sb
+    .from("inventory_movements")
+    .select("*")
+    .eq("organization_id", orgId)
+    .eq("movement_type", "consume")
+    .eq("job_id", jobId);
+  if (error) throw new Error(error.message);
+  const saved = (data ?? []).map((row) => movementFromRow(row as Row));
+  const savedIds = new Set(saved.map((m) => m.id));
+  const movements = [
+    ...saved,
+    ...local.movements.filter((m) => isUse(m) && !savedIds.has(m.id)),
+  ];
+  const missing = [...new Set(movements.map((m) => m.itemId))].filter(
+    (id) => !local.items.some((i) => i.id === id),
+  );
+  if (!missing.length) return { movements, items: local.items };
+  const parts = await sb
+    .from("inventory_items")
+    .select("*")
+    .eq("organization_id", orgId)
+    .in("id", missing);
+  if (parts.error) throw new Error(parts.error.message);
+  return {
+    movements,
+    items: [
+      ...local.items,
+      ...(parts.data ?? []).map((row) => itemFromRow(row as Row)),
+    ],
+  };
+}
+
+/**
+ * Save one part and wait for the database. Screens call savePart in
+ * item-catalog, which saves the part's price with it.
+ */
+export async function saveItem(
+  partial: Partial<InventoryItem>,
+): Promise<{ ok: true; item: InventoryItem } | { ok: false; reason: string }> {
   const state = readLocal();
   const existing = partial.id
     ? state.items.find((i) => i.id === partial.id)
@@ -1577,42 +1604,32 @@ export function upsertItem(partial: Partial<InventoryItem> & { id?: string }): M
     return { ok: false, reason: "SKU already exists" };
   }
 
-  const costCents = partial.costCents ?? existing?.costCents ?? 0;
-  const row: InventoryItem = {
+  const row = normalizeItem({
+    ...existing,
+    ...partial,
     id: existing?.id ?? createInventoryId("item"),
     sku,
     name,
-    unit: "ea",
-    category: partial.category ?? existing?.category ?? "",
-    costCents,
-    priceCents: partial.priceCents ?? existing?.priceCents ?? 0,
-    reorderAt: partial.reorderAt ?? existing?.reorderAt ?? 0,
-    supplierId:
-      partial.supplierId !== undefined
-        ? partial.supplierId
-        : (existing?.supplierId ?? null),
-    supplierSku: partial.supplierSku ?? existing?.supplierSku ?? "",
-    barcode: partial.barcode ?? existing?.barcode ?? "",
-    lastCostCents:
-      partial.lastCostCents ?? existing?.lastCostCents ?? costCents,
-    lastReceivedAt:
-      partial.lastReceivedAt !== undefined
-        ? partial.lastReceivedAt
-        : (existing?.lastReceivedAt ?? null),
-    active: partial.active ?? existing?.active ?? true,
-    createdAt: existing?.createdAt ?? nowIso(),
     updatedAt: nowIso(),
-  };
-
-  const next: InventoryState = {
-    ...state,
+  });
+  try {
+    await persistRemote(state, { items: [row] });
+  } catch (err) {
+    const message = (err as { message?: unknown } | null)?.message;
+    return {
+      ok: false,
+      reason:
+        typeof message === "string" && message ? message : "Part didn't save",
+    };
+  }
+  const latest = readLocal();
+  writeLocal({
+    ...latest,
     items: existing
-      ? state.items.map((i) => (i.id === row.id ? row : i))
-      : [row, ...state.items],
-  };
-  writeLocal(next);
-  queuePersistRemote(next, { items: [row] });
-  return { ok: true, state: next };
+      ? latest.items.map((i) => (i.id === row.id ? row : i))
+      : [row, ...latest.items],
+  });
+  return { ok: true, item: row };
 }
 
 export function upsertSupplier(
@@ -1928,12 +1945,6 @@ export function purchaseOrderOpenQty(po: InventoryPurchaseOrder): {
   return { ordered, received, remaining: ordered - received };
 }
 
-export function marginPercent(item: InventoryItem): number | null {
-  const cost = item.lastCostCents || item.costCents;
-  if (cost <= 0 || item.priceCents <= 0) return null;
-  return Math.round(((item.priceCents - cost) / item.priceCents) * 100);
-}
-
 export function poStatusLabel(status: PurchaseOrderStatus): string {
   switch (status) {
     case "draft":
@@ -1988,7 +1999,6 @@ function itemFromRow(row: Row): InventoryItem {
     unit: "ea",
     category: str(row.category),
     costCents,
-    priceCents: num(row.price_cents),
     reorderAt: num(row.reorder_at),
     supplierId: row.supplier_id ? str(row.supplier_id) : null,
     supplierSku: str(row.supplier_sku),
@@ -2069,7 +2079,6 @@ function itemToRow(i: InventoryItem, orgId: string): Row {
     unit: i.unit,
     category: i.category,
     cost_cents: i.costCents,
-    price_cents: i.priceCents,
     reorder_at: i.reorderAt,
     supplier_id: i.supplierId,
     supplier_sku: i.supplierSku,
@@ -2169,9 +2178,41 @@ function countToRow(c: InventoryCount, orgId: string): Row {
   };
 }
 
+function movementFromRow(row: Row): InventoryMovement {
+  const mt = str(row.movement_type);
+  return {
+    id: str(row.id),
+    movementType: (
+      [
+        "receive",
+        "transfer",
+        "adjust",
+        "consume",
+        "count_variance",
+      ] as MovementType[]
+    ).includes(mt as MovementType)
+      ? (mt as MovementType)
+      : "adjust",
+    itemId: str(row.item_id),
+    fromLocationId: row.from_location_id ? str(row.from_location_id) : null,
+    toLocationId: row.to_location_id ? str(row.to_location_id) : null,
+    qty: num(row.qty),
+    jobId: row.job_id ? str(row.job_id) : null,
+    transferId: row.transfer_id ? str(row.transfer_id) : null,
+    countId: row.count_id ? str(row.count_id) : null,
+    purchaseOrderId: row.purchase_order_id
+      ? str(row.purchase_order_id)
+      : null,
+    actorName: str(row.actor_name),
+    note: str(row.note),
+    shortageReason: str(row.shortage_reason),
+    createdAt: str(row.created_at, nowIso()),
+  };
+}
+
 async function loadRemote(orgId: string): Promise<InventoryState | null> {
   if (!isSupabaseConfigured()) return null;
-  const sb = createClient();
+  const sb = workspaceClient();
   const [
     locRes,
     itemRes,
@@ -2235,38 +2276,7 @@ async function loadRemote(orgId: string): Promise<InventoryState | null> {
       qty: num((r as Row).qty),
       updatedAt: str((r as Row).updated_at, nowIso()),
     })),
-    movements: (movRes.data ?? []).map((r) => {
-      const row = r as Row;
-      const mt = str(row.movement_type);
-      return {
-        id: str(row.id),
-        movementType: (
-          [
-            "receive",
-            "transfer",
-            "adjust",
-            "consume",
-            "count_variance",
-          ] as MovementType[]
-        ).includes(mt as MovementType)
-          ? (mt as MovementType)
-          : "adjust",
-        itemId: str(row.item_id),
-        fromLocationId: row.from_location_id ? str(row.from_location_id) : null,
-        toLocationId: row.to_location_id ? str(row.to_location_id) : null,
-        qty: num(row.qty),
-        jobId: row.job_id ? str(row.job_id) : null,
-        transferId: row.transfer_id ? str(row.transfer_id) : null,
-        countId: row.count_id ? str(row.count_id) : null,
-        purchaseOrderId: row.purchase_order_id
-          ? str(row.purchase_order_id)
-          : null,
-        actorName: str(row.actor_name),
-        note: str(row.note),
-        shortageReason: str(row.shortage_reason),
-        createdAt: str(row.created_at, nowIso()),
-      };
-    }),
+    movements: (movRes.data ?? []).map((r) => movementFromRow(r as Row)),
     transfers: (xferRes.data ?? []).map((r) => {
       const row = r as Row;
       const status = str(row.status);
@@ -2375,7 +2385,7 @@ function remapInventorySeed(orgId: string, orgSlug: string | null): InventorySta
 
 async function seedRemote(orgId: string, orgSlug: string | null): Promise<InventoryState> {
   if (!isSupabaseConfigured()) throw new Error("Supabase is not configured");
-  const sb = createClient();
+  const sb = workspaceClient();
   const seed = remapInventorySeed(orgId, orgSlug);
   // Order matters for FKs: suppliers → locations → items → rest.
   const suppliers = await sb.from("inventory_suppliers").upsert(
@@ -2565,7 +2575,7 @@ async function persistRemote(
   const ws = getWorkspaceState();
   if (!ws.orgId || !isSupabaseConfigured()) return;
   const orgId = ws.orgId;
-  const sb = createClient();
+  const sb = workspaceClient();
   // Techs cannot upsert catalog / warehouse rows — only truck balances +
   // consume movements (and transfer requests into their van).
   const fieldOnly = isFieldTech(ws.membershipRole);

@@ -25,9 +25,9 @@ import {
   ensureInventoryHydrated,
   getInventorySnapshot,
   isInventoryHydratedForOrg,
-  upsertItem,
   warehouseLocation,
 } from "@/lib/inventory";
+import { savePart } from "@/lib/item-catalog";
 import {
   ensurePartsRequestsHydrated,
   getPartsRequestsSnapshot,
@@ -477,28 +477,21 @@ export async function confirmPartsCatalogizeProposal(
   };
 
   try {
-    const itemResult = upsertItem({
+    const itemResult = await savePart({
       sku: payload.sku,
       name: payload.name,
       category: payload.category,
       costCents: payload.costCents,
-      priceCents: payload.priceCents,
       supplierId: payload.supplierId,
       supplierSku: payload.supplierSku,
       reorderAt: payload.reorderAt,
       lastCostCents: payload.costCents,
-    });
+    }, payload.priceCents);
     if (!itemResult.ok) {
       await rollback();
       return { ok: false, reason: itemResult.reason };
     }
-    const item = itemResult.state.items.find(
-      (i) => i.sku.toLowerCase() === payload.sku.toLowerCase(),
-    );
-    if (!item) {
-      await rollback();
-      return { ok: false, reason: "Created item not found after upsert" };
-    }
+    const { item } = itemResult;
 
     const link = linkPartsRequestLineToItem({
       requestId: payload.partsRequestId,

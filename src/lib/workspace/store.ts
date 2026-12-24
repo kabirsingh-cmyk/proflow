@@ -21,6 +21,7 @@ import {
   INVOICES_STORAGE_KEY,
   type Invoice,
 } from "@/lib/invoices";
+import { partsInvoiceIdPrefix } from "@/lib/invoice-job-reuse";
 import { DEFAULT_QUOTES, QUOTES_STORAGE_KEY, type Quote } from "@/lib/quotes";
 import type { ServiceAgreement } from "@/lib/service-agreements-core";
 import { paneAvailabilityRange } from "@/lib/job-pane-availability";
@@ -516,6 +517,11 @@ function requireOrg(): string {
 function client(): SupabaseClient {
   if (!supabaseRef) supabaseRef = createClient();
   return supabaseRef;
+}
+
+/** The signed-in browser client, for stores that keep their own tables. */
+export function workspaceClient(): SupabaseClient {
+  return client();
 }
 
 /** Test hook: drive workspace reads through a fake Supabase client. */
@@ -4269,6 +4275,31 @@ export async function workspaceCreateInvoice(
   else invoices.unshift(saved);
   setState({ invoices }, "invoices");
   return { ok: true, invoice: saved, created: Boolean(payload.created) };
+}
+
+/**
+ * Every invoice on a job, read fresh so one made elsewhere is not missed.
+ * Includes parts invoices, which carry the job in their id (partsInvoiceIdPrefix).
+ */
+export async function loadInvoicesForJob(jobId: string): Promise<Invoice[]> {
+  const partsPrefix = partsInvoiceIdPrefix(jobId);
+  if (!state.orgId) {
+    return state.invoices.filter(
+      (invoice) => invoice.jobId === jobId || invoice.id.startsWith(partsPrefix),
+    );
+  }
+  await workspaceWritesSettled();
+  const invoices = () =>
+    client().from("invoices").select("*").eq("organization_id", state.orgId);
+  const results = await Promise.all([
+    invoices().eq("job_id", jobId),
+    invoices().like("id", `${partsPrefix}%`),
+  ]);
+  const rows = results.flatMap(({ data, error }) => {
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  });
+  return rows.map((row) => invoiceFromRow(row as Record<string, unknown>));
 }
 
 async function reloadInvoicePayments(invoiceId: string) {

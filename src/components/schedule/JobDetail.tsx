@@ -55,7 +55,6 @@ import {
   VISIT_BILLING_MODE_LABELS,
 } from "@/lib/schedule";
 import {
-  createLineId,
   createOrOpenInvoiceForJob,
   formatInvoiceNumber,
   liveInvoiceForJob,
@@ -85,6 +84,7 @@ import {
   JobPartsPicker,
   type JobPartsDraft,
 } from "@/components/inventory/JobPartsPicker";
+import { UnbilledPartsNotice } from "@/components/invoices/UnbilledPartsNotice";
 import { PartsRequestPanel } from "@/components/parts/PartsRequestPanel";
 import { JobExpensesPanel } from "@/components/expenses/JobExpensesPanel";
 import { JobEquipmentPanel } from "@/components/schedule/JobEquipmentPanel";
@@ -688,9 +688,7 @@ export function JobDetail({ jobId }: Props) {
       return;
     }
 
-    let partLines:
-      | { id: string; description: string; quantity: number; unitCents: number }[]
-      | undefined;
+    let justUsedMovementIds: string[] | undefined;
 
     if (partsDraft.lines.length) {
       if (!partsDraft.locationId) {
@@ -711,12 +709,7 @@ export function JobDetail({ jobId }: Props) {
         flash(consume.reason);
         return;
       }
-      partLines = consume.invoiceLines.map((line) => ({
-        id: createLineId(),
-        description: line.description,
-        quantity: line.quantity,
-        unitCents: line.unitCents,
-      }));
+      justUsedMovementIds = consume.movementIds;
     }
 
     const isReturnRepair =
@@ -773,7 +766,9 @@ export function JobDetail({ jobId }: Props) {
       shouldAutoInvoiceOnComplete(job);
 
     if (autoInvoice) {
-      const result = await createOrOpenInvoiceForJob(job.id, { partLines });
+      const result = await createOrOpenInvoiceForJob(job.id, {
+        justUsedMovementIds,
+      });
       if (result.ok) {
         flash(
           [
@@ -798,7 +793,7 @@ export function JobDetail({ jobId }: Props) {
 
     flash(
       [
-        partLines?.length
+        justUsedMovementIds?.length
           ? canCompleteInvoice
             ? shouldAutoInvoiceOnComplete(job)
               ? "Visit completed · parts consumed."
@@ -1377,6 +1372,10 @@ export function JobDetail({ jobId }: Props) {
           </p>
         ) : null}
       </section>
+
+      {canInvoiceMoney && linkedInvoice ? (
+        <UnbilledPartsNotice invoice={linkedInvoice} onFlash={flash} />
+      ) : null}
 
       {job.kind === "job" ? (
         <JobChangeOrders

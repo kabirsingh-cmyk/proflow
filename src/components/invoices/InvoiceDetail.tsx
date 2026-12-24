@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { InvoiceCredits } from "@/components/invoices/InvoiceCredits";
 import { InvoiceLetterhead } from "@/components/invoices/InvoiceLetterhead";
+import { UnbilledPartsNotice } from "@/components/invoices/UnbilledPartsNotice";
 import { SmsDeliveryFailures } from "@/components/sms/SmsDeliveryFailures";
 import {
   canRecordPayment,
@@ -466,6 +467,8 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
         onFlash={flash}
       />
 
+      <UnbilledPartsNotice invoice={currentInvoice} onFlash={flash} />
+
       <section className="summary-grid summary-grid-dense invoice-meta-grid no-print">
         <div className="panel settings-panel">
           <p className="field-label">Issued</p>
@@ -559,7 +562,12 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                     </tr>
                   ) : (
                     <tr key={line.id}>
-                      <td>{line.description || "—"}</td>
+                      <td>
+                        {line.description || "—"}
+                        {line.inventoryMovementId && line.unitCents === 0 ? (
+                          <strong className="no-print"> · Needs price</strong>
+                        ) : null}
+                      </td>
                       <td>{line.quantity}</td>
                       <td>{formatMoney(line.unitCents)}</td>
                       <td>{formatMoney(lineSubtotalCents(line))}</td>

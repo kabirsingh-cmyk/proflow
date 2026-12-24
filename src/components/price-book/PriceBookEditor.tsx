@@ -19,10 +19,17 @@ import {
   isPriceBookHydratedForOrg,
   ITEM_TYPE_LABELS,
   subscribePriceBook,
-  upsertPriceBookItem,
   type PriceBookItem,
   type PriceBookItemType,
 } from "@/lib/price-book";
+import { saveBookItem } from "@/lib/item-catalog";
+import {
+  bookItemCostCents,
+  bookItemSku,
+  marginPercent,
+  markupPercent,
+  priceFromMarkup,
+} from "@/lib/item-pricing";
 import { moneyInputValue, parseMoneyInput } from "@/lib/invoices";
 import { CatalogLoadStatus } from "@/components/workspace/CatalogLoadStatus";
 import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
@@ -86,6 +93,19 @@ export function PriceBookEditor({ itemId }: Props) {
   const [draftSourceId, setDraftSourceId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  // What is being typed, until the field loses focus.
+  const [typing, setTyping] = useState<{
+    field: "price" | "cost" | "markup";
+    text: string;
+  } | null>(null);
+
+  const linkedPart = inventory.items.find(
+    (row) => row.id === draft.inventoryItemId,
+  );
+  const costCents = bookItemCostCents(draft, linkedPart);
+  const margin = marginPercent(draft.unitCents, costCents);
+  const markup = markupPercent(draft.unitCents, costCents);
 
   // Keep local draft in sync when the catalog item loads or route changes.
   if (isNew && draftSourceId !== "new") {
@@ -110,8 +130,10 @@ export function PriceBookEditor({ itemId }: Props) {
     window.setTimeout(() => setToast(null), 2400);
   }
 
-  function save() {
-    const result = upsertPriceBookItem(draft);
+  async function save() {
+    setSaving(true);
+    const result = await saveBookItem(draft);
+    setSaving(false);
     if (!result.ok) {
       setError(result.reason);
       return;
@@ -169,7 +191,7 @@ export function PriceBookEditor({ itemId }: Props) {
           <h1 className="page-title">{isNew ? "New item" : "Edit item"}</h1>
         </div>
         <div className="hero-actions">
-          <button type="button" className="btn btn-primary" onClick={save}>
+          <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void save()}>
             Save
           </button>
         </div>
@@ -223,13 +245,20 @@ export function PriceBookEditor({ itemId }: Props) {
             <input
               className="field-control"
               inputMode="decimal"
-              value={moneyInputValue(draft.unitCents)}
-              onChange={(event) =>
+              value={
+                typing?.field === "price"
+                  ? typing.text
+                  : moneyInputValue(draft.unitCents)
+              }
+              onChange={(event) => {
+                const text = event.target.value;
+                setTyping({ field: "price", text });
                 setDraft((prev) => ({
                   ...prev,
-                  unitCents: parseMoneyInput(event.target.value),
-                }))
-              }
+                  unitCents: parseMoneyInput(text),
+                }));
+              }}
+              onBlur={() => setTyping(null)}
             />
           </label>
           <label className="field">
@@ -253,8 +282,90 @@ export function PriceBookEditor({ itemId }: Props) {
           </label>
         </div>
 
+        <div className="form-grid-2">
+          <label className="field">
+            <span className="field-label">SKU (optional)</span>
+            <input
+              className="field-control"
+              value={bookItemSku(draft, linkedPart)}
+              readOnly={Boolean(draft.inventoryItemId)}
+              onChange={(event) =>
+                setDraft((prev) => ({ ...prev, sku: event.target.value }))
+              }
+            />
+          </label>
+          <label className="field">
+            <span className="field-label">Cost ($, optional)</span>
+            <input
+              className="field-control"
+              inputMode="decimal"
+              value={
+                typing?.field === "cost"
+                  ? typing.text
+                  : moneyInputValue(costCents ?? 0)
+              }
+              readOnly={Boolean(draft.inventoryItemId)}
+              onChange={(event) => {
+                const text = event.target.value;
+                setTyping({ field: "cost", text });
+                setDraft((prev) => ({
+                  ...prev,
+                  costCents: text.trim() ? parseMoneyInput(text) : null,
+                }));
+              }}
+              onBlur={() => setTyping(null)}
+            />
+          </label>
+        </div>
+        {draft.inventoryItemId ? (
+          <p className="field-hint">
+            SKU and cost come from the stock part.{" "}
+            <Link
+              href={`/inventory/${draft.inventoryItemId}`}
+              className="text-link"
+            >
+              Open part
+            </Link>
+          </p>
+        ) : null}
+
+        <div className="form-grid-2">
+          <label className="field">
+            <span className="field-label">Markup (%)</span>
+            <input
+              className="field-control"
+              inputMode="decimal"
+              disabled={!costCents}
+              placeholder={costCents ? "" : "Add a cost first"}
+              value={
+                typing?.field === "markup"
+                  ? typing.text
+                  : markup == null
+                    ? ""
+                    : String(markup)
+              }
+              onChange={(event) => {
+                const text = event.target.value;
+                setTyping({ field: "markup", text });
+                const percent = Number.parseFloat(text);
+                if (!costCents || !Number.isFinite(percent)) return;
+                setDraft((prev) => ({
+                  ...prev,
+                  unitCents: priceFromMarkup(costCents, percent),
+                }));
+              }}
+              onBlur={() => setTyping(null)}
+            />
+            <span className="field-hint">Sets the price from the cost.</span>
+          </label>
+          <div className="field">
+            <span className="field-label">Margin</span>
+            <p className="field-value">{margin == null ? "—" : `${margin}%`}</p>
+          </div>
+        </div>
+
         <label className="field">
-          <span className="field-label">Inventory cost link (optional)</span>
+          <span className="field-label">Stock part (optional)</span>
           <select
             className="field-control"
             value={draft.inventoryItemId ?? ""}
@@ -265,7 +376,7 @@ export function PriceBookEditor({ itemId }: Props) {
               }))
             }
           >
-            <option value="">No link — margin drift needs a SKU or receipt match</option>
+            <option value="">Not a stock part</option>
             {inventoryOptions.map((row) => (
               <option key={row.id} value={row.id}>
                 {row.sku} — {row.name}
@@ -273,15 +384,14 @@ export function PriceBookEditor({ itemId }: Props) {
             ))}
           </select>
           <span className="field-hint">
-            Links this book price to inventory last cost for Exception desk
-            margin-drift proposals.
+            This price is the part&apos;s selling price everywhere.
           </span>
         </label>
 
         {error ? <p className="form-error">{error}</p> : null}
 
         <div className="panel-actions" style={{ marginTop: "1rem" }}>
-          <button type="button" className="btn btn-primary" onClick={save}>
+          <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void save()}>
             Save item
           </button>
           <Link href="/items" className="btn btn-ghost">

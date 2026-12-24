@@ -57,6 +57,10 @@ import {
   DEFAULT_PRICE_BOOK_ITEMS,
   getPriceBookItem,
   getPriceBookSnapshot,
+  getServerPriceBookSnapshot,
+  partPriceLabel,
+  priceBookReady,
+  subscribePriceBook,
 } from "@/lib/price-book";
 import { createEntityId } from "@/lib/ids";
 
@@ -98,6 +102,11 @@ export function PartsRequestPanel({
     subscribeInventory,
     getInventorySnapshot,
     getServerInventorySnapshot,
+  );
+  const book = useSyncExternalStore(
+    subscribePriceBook,
+    getPriceBookSnapshot,
+    getServerPriceBookSnapshot,
   );
   const quotes = useSyncExternalStore(
     subscribeQuotes,
@@ -183,7 +192,11 @@ export function PartsRequestPanel({
     setFreeText("");
   }
 
-  function submitRequest() {
+  async function submitRequest() {
+    if (!(await priceBookReady())) {
+      onFlash("Prices haven't loaded. Check your connection and try again.");
+      return;
+    }
     const result = createPartsRequest({
       jobId: job.id,
       problemNotes,
@@ -455,7 +468,7 @@ export function PartsRequestPanel({
                       <span className="field-hint">
                         WH {available}
                         {truck ? ` · truck ${truckQty}` : ""} ea ·{" "}
-                        {formatMoney(item.priceCents)}
+                        {partPriceLabel(book.items, item.id)}
                       </span>
                     </button>
                   </li>
@@ -501,7 +514,7 @@ export function PartsRequestPanel({
                         <p className="field-hint">
                           Sell{" "}
                           {item
-                            ? formatMoney(item.priceCents)
+                            ? partPriceLabel(book.items, item.id)
                             : "TBD on quote"}
                         </p>
                       </div>
@@ -558,7 +571,7 @@ export function PartsRequestPanel({
               Submit parts request
             </button>
             <p className="field-hint">
-              Always drafts a quote at inventory sell prices. Tech + office can
+              Always drafts a quote at price book prices. Tech + office can
               submit.
             </p>
           </div>

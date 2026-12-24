@@ -2,7 +2,6 @@
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 import {
-  formatMoney,
   getInventorySnapshot,
   getServerInventorySnapshot,
   qtyAt,
@@ -12,6 +11,12 @@ import {
   warehouseLocation,
   type ConsumePartLine,
 } from "@/lib/inventory";
+import {
+  getPriceBookSnapshot,
+  getServerPriceBookSnapshot,
+  partPriceLabel,
+  subscribePriceBook,
+} from "@/lib/price-book";
 import { suggestPartsForJob } from "@/lib/inventory-suggestions";
 import { SkuScanField } from "@/components/inventory/SkuScanField";
 
@@ -48,6 +53,11 @@ export function JobPartsPicker({
     subscribeInventory,
     getInventorySnapshot,
     getServerInventorySnapshot,
+  );
+  const book = useSyncExternalStore(
+    subscribePriceBook,
+    getPriceBookSnapshot,
+    getServerPriceBookSnapshot,
   );
   const [query, setQuery] = useState("");
   const [dismissed, setDismissed] = useState<Set<string>>(() => new Set());
@@ -124,8 +134,8 @@ export function JobPartsPicker({
       <div className="job-parts-head">
         <p className="section-kicker">Parts used</p>
         <p className="field-hint">
-          Consume from truck on Complete — shortages need a reason. Lines auto-add
-          to the invoice.
+          Consume from truck on Complete — shortages need a reason. Parts are added
+          when the job is invoiced.
         </p>
       </div>
 
@@ -211,7 +221,7 @@ export function JobPartsPicker({
                     <strong>{item.sku}</strong> {item.name}
                   </span>
                   <span className="field-hint">
-                    {available} ea here · {formatMoney(item.priceCents)}
+                    {available} ea here · {partPriceLabel(book.items, item.id)}
                   </span>
                 </button>
               </li>
@@ -235,7 +245,7 @@ export function JobPartsPicker({
                     <strong>{item?.sku}</strong> {item?.name}
                     <p className="field-hint">
                       On hand here: {available} ea · sell{" "}
-                      {item ? formatMoney(item.priceCents) : "—"}
+                      {item ? partPriceLabel(book.items, item.id) : "—"}
                     </p>
                   </div>
                   <button
