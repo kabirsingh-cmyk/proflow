@@ -441,6 +441,10 @@ export function JobDetail({ jobId }: Props) {
   const jobRef = useRef(job);
   const completingRef = useRef(false);
   const pendingPartMovementIds = useRef<string[]>([]);
+  const pendingPartLines = useRef<{
+    locationId: string;
+    lines: Array<{ itemId: string; qty: number; shortageReason?: string }>;
+  } | null>(null);
   const [completing, setCompleting] = useState(false);
   const [partsUsedCount, setPartsUsedCount] = useState(0);
 
@@ -663,7 +667,25 @@ export function JobDetail({ jobId }: Props) {
         shortageReason: "",
       }));
     }
-    setPartsDraft(draft);
+    const pending = pendingPartLines.current;
+    const pendingStillSaved =
+      pendingPartMovementIds.current.length > 0 &&
+      pendingPartMovementIds.current.every((id) =>
+        getInventorySnapshot().movements.some((row) => row.id === id),
+      );
+    if (pending && pendingStillSaved) {
+      setPartsDraft({
+        locationId: pending.locationId,
+        lines: pending.lines.map((line, index) => ({
+          key: `pending-${line.itemId}-${index}`,
+          itemId: line.itemId,
+          qty: line.qty,
+          shortageReason: line.shortageReason || "",
+        })),
+      });
+    } else {
+      setPartsDraft(draft);
+    }
     setCompleteOpen(true);
     setMoreOpen(false);
   }
@@ -724,12 +746,79 @@ export function JobDetail({ jobId }: Props) {
       pendingIds.every((id) =>
         getInventorySnapshot().movements.some((row) => row.id === id),
       );
+    const offline =
+      typeof navigator !== "undefined" && navigator.onLine === false;
+    const qtyByItem = (
+      lines: Array<{ itemId: string; qty: number }>,
+    ): Map<string, number> => {
+      const qty = new Map<string, number>();
+      for (const line of lines) {
+        qty.set(line.itemId, (qty.get(line.itemId) ?? 0) + line.qty);
+      }
+      return qty;
+    };
 
     if (pendingStillSaved) {
       // A previous complete used the parts, then the save check failed.
       // Use them again only if that save was refused and the stock came back.
-      justUsedMovementIds = pendingIds;
-      const saved = await waitForPartsSave(job.id, pendingIds);
+      const pending = pendingPartLines.current;
+      if (pending) {
+        if (
+          partsDraft.locationId &&
+          pending.locationId &&
+          partsDraft.locationId !== pending.locationId
+        ) {
+          flash(
+            "The parts location changed after the first use. Put the original location back before completing.",
+          );
+          return;
+        }
+        const used = qtyByItem(pending.lines);
+        const now = qtyByItem(partsDraft.lines);
+        for (const [itemId, qty] of used) {
+          if ((now.get(itemId) ?? 0) < qty) {
+            flash(
+              "A part already used was removed or reduced. Put it back on the list before completing.",
+            );
+            return;
+          }
+        }
+        const added = [...now.entries()]
+          .map(([itemId, qty]) => ({
+            itemId,
+            qty: qty - (used.get(itemId) ?? 0),
+            shortageReason: partsDraft.lines.find((line) => line.itemId === itemId)
+              ?.shortageReason,
+          }))
+          .filter((line) => line.qty > 0);
+        if (added.length) {
+          const consume = consumePartsOnJob({
+            jobId: job.id,
+            locationId: pending.locationId || partsDraft.locationId,
+            lines: added,
+            actorName: assignee?.fullName || "Tech",
+          });
+          if (!consume.ok) {
+            flash(consume.reason);
+            return;
+          }
+          pendingPartMovementIds.current = [
+            ...pendingIds,
+            ...consume.movementIds,
+          ];
+          pendingPartLines.current = {
+            locationId: pending.locationId,
+            lines: partsDraft.lines.map((line) => ({
+              itemId: line.itemId,
+              qty: line.qty,
+              shortageReason: line.shortageReason,
+            })),
+          };
+          setPartsUsedCount((count) => count + 1);
+        }
+      }
+      justUsedMovementIds = pendingPartMovementIds.current;
+      const saved = await waitForPartsSave(job.id, pendingPartMovementIds.current);
       if (!saved.ok) {
         flash(saved.reason);
         return;
@@ -737,10 +826,6 @@ export function JobDetail({ jobId }: Props) {
     } else if (partsDraft.lines.length) {
       if (!partsDraft.locationId) {
         flash("Pick a parts location before completing.");
-        return;
-      }
-      if (typeof navigator !== "undefined" && navigator.onLine === false) {
-        flash("Parts need a connection to save. Reconnect and complete again.");
         return;
       }
       const consume = consumePartsOnJob({
@@ -759,6 +844,14 @@ export function JobDetail({ jobId }: Props) {
       }
       justUsedMovementIds = consume.movementIds;
       pendingPartMovementIds.current = consume.movementIds;
+      pendingPartLines.current = {
+        locationId: partsDraft.locationId,
+        lines: partsDraft.lines.map((line) => ({
+          itemId: line.itemId,
+          qty: line.qty,
+          shortageReason: line.shortageReason,
+        })),
+      };
       setPartsUsedCount((count) => count + 1);
       const saved = await waitForPartsSave(job.id, consume.movementIds);
       if (!saved.ok) {
@@ -777,6 +870,11 @@ export function JobDetail({ jobId }: Props) {
       finalRepair: isReturnRepair,
     });
     pendingPartMovementIds.current = [];
+    pendingPartLines.current = null;
+    const partsQueuedOffline = Boolean(offline && justUsedMovementIds?.length);
+    const offlinePartsNote = partsQueuedOffline
+      ? "Parts will save when you're back online."
+      : null;
 
     if (isReturnRepair && job.partsRequestId) {
       markRequestFulfilledOnReturn(job.id);
@@ -831,6 +929,7 @@ export function JobDetail({ jobId }: Props) {
             result.created
               ? `Visit done · invoice ${formatInvoiceNumber(result.invoice.number)} drafted`
               : `Visit done · opening ${formatInvoiceNumber(result.invoice.number)}`,
+            offlinePartsNote,
             reportMessage || null,
           ]
             .filter(Boolean)
@@ -840,7 +939,7 @@ export function JobDetail({ jobId }: Props) {
         return;
       }
       flash(
-        [result.reason || "Visit completed.", reportMessage || null]
+        [result.reason || "Visit completed.", offlinePartsNote, reportMessage || null]
           .filter(Boolean)
           .join(" · "),
       );
@@ -860,6 +959,7 @@ export function JobDetail({ jobId }: Props) {
               ? "Visit completed."
               : "Visit completed. Manual billing — open Invoice when ready."
             : "Visit completed. Office handles the invoice.",
+        offlinePartsNote,
         reportMessage || null,
       ]
         .filter(Boolean)

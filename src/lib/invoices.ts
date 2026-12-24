@@ -33,6 +33,7 @@ import {
   workspaceSetCustomerUnpaidCents,
   workspaceShowInvoice,
   workspaceUpsertInvoice,
+  workspaceClient,
   workspaceVoidInvoice,
   workspaceWritesSettled,
 } from "@/lib/workspace/store";
@@ -72,6 +73,8 @@ export type InvoiceLineItem = {
   inventoryMovementId?: string | null;
   /** From a job charge added without a price, as techs do. */
   needsPrice?: boolean;
+  /** Office marked this Needs price line as complimentary. Survives in line_items JSON. */
+  noCharge?: boolean;
   /** Sub-heading such as "Change order CO-1". Not billed. */
   heading?: boolean;
   /** System line: percent of the job invoice withheld until completion. */
@@ -224,10 +227,29 @@ export function formatInvoiceNumber(number: number): string {
 
 /** A recorded part or a job charge that nobody has priced yet. */
 export function lineNeedsPrice(line: InvoiceLineItem): boolean {
+  if (line.noCharge) return false;
   return (
     line.unitCents === 0 &&
     Boolean(line.inventoryMovementId || line.needsPrice)
   );
+}
+
+export function lineIsNoCharge(line: InvoiceLineItem): boolean {
+  return Boolean(line.noCharge) && line.unitCents === 0;
+}
+
+/** Mark a Needs price line as complimentary. Entering a price later clears this. */
+export function markLineNoCharge(line: InvoiceLineItem): InvoiceLineItem {
+  return { ...line, unitCents: 0, noCharge: true, needsPrice: false };
+}
+
+/** Drop No charge once a real price is entered. */
+export function clearNoChargeIfPriced(
+  line: InvoiceLineItem,
+  unitCents: number,
+): InvoiceLineItem {
+  if (unitCents === 0) return { ...line, unitCents };
+  return { ...line, unitCents, noCharge: false };
 }
 
 export function lineSubtotalCents(line: InvoiceLineItem): number {
@@ -1239,6 +1261,35 @@ export function allocateInvoiceNumber(): number {
   const number = Math.max(settings.nextInvoiceNumber || 1, highest + 1);
   saveSettings({ nextInvoiceNumber: number + 1 });
   return number;
+}
+
+/**
+ * Highest invoice number already issued. Selects only `number` (limit 1)
+ * so Settings can show the next number without loading every invoice.
+ */
+export async function loadHighestInvoiceNumber(): Promise<number> {
+  const localHighest = getInvoicesSnapshot().invoices.reduce(
+    (max, invoice) => Math.max(max, invoice.number),
+    0,
+  );
+  const { orgId } = getWorkspaceState();
+  if (!orgId) return localHighest;
+  try {
+    const { data, error } = await workspaceClient()
+      .from("invoices")
+      .select("number")
+      .eq("organization_id", orgId)
+      .order("number", { ascending: false })
+      .limit(1);
+    if (error) return localHighest;
+    const row = Array.isArray(data) ? data[0] : data;
+    const remote = Number(
+      row && typeof row === "object" && "number" in row ? row.number : 0,
+    );
+    return Math.max(localHighest, Number.isFinite(remote) ? remote : 0);
+  } catch {
+    return localHighest;
+  }
 }
 
 /** The number the next invoice will actually get, even if the setting lags. */

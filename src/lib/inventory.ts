@@ -1561,7 +1561,8 @@ export function consumePartsOnJob(opts: {
 /**
  * Wait until the parts just used are saved. Complete must not finish while
  * that save is still in flight, or the office bills from a database that
- * does not have the use yet.
+ * does not have the use yet. Offline, the uses stay queued and Complete
+ * can finish; they save when the tech is back online.
  */
 export async function waitForPartsSave(
   jobId: string,
@@ -1570,10 +1571,7 @@ export async function waitForPartsSave(
   const offline =
     typeof navigator !== "undefined" && navigator.onLine === false;
   if (offline) {
-    return {
-      ok: false,
-      reason: "Parts need a connection to save. Reconnect and complete again.",
-    };
+    return { ok: true };
   }
   for (let tries = 0; tries < 160; tries += 1) {
     if (persistInFlight === 0) {

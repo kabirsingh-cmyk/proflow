@@ -38,8 +38,10 @@ import {
   invoiceSubtotalCents,
   invoiceTaxCents,
   invoiceTotalCents,
+  lineIsNoCharge,
   lineNeedsPrice,
   lineSubtotalCents,
+  markLineNoCharge,
   statusLabel,
   subscribeInvoices,
   upsertInvoice,
@@ -581,10 +583,37 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                         {lineNeedsPrice(line) ? (
                           <strong className="no-print"> · Needs price</strong>
                         ) : null}
+                        {lineNeedsPrice(line) && currentInvoice.status === "draft" ? (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-tiny no-print"
+                            onClick={() =>
+                              upsertInvoice({
+                                ...currentInvoice,
+                                lineItems: currentInvoice.lineItems.map((row) =>
+                                  row.id === line.id ? markLineNoCharge(row) : row,
+                                ),
+                              })
+                            }
+                          >
+                            No charge
+                          </button>
+                        ) : null}
+                        {lineIsNoCharge(line) ? (
+                          <strong> · No charge</strong>
+                        ) : null}
                       </td>
                       <td>{line.quantity}</td>
-                      <td>{formatMoney(line.unitCents)}</td>
-                      <td>{formatMoney(lineSubtotalCents(line))}</td>
+                      <td>
+                        {lineIsNoCharge(line)
+                          ? "No charge"
+                          : formatMoney(line.unitCents)}
+                      </td>
+                      <td>
+                        {lineIsNoCharge(line)
+                          ? "No charge"
+                          : formatMoney(lineSubtotalCents(line))}
+                      </td>
                     </tr>
                   ),
                 )}

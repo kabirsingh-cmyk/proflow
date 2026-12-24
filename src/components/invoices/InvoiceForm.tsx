@@ -23,8 +23,11 @@ import {
   invoiceSubtotalCents,
   invoiceTaxCents,
   invoiceTotalCents,
+  clearNoChargeIfPriced,
+  lineIsNoCharge,
   lineNeedsPrice,
   lineSubtotalCents,
+  markLineNoCharge,
   moneyInputValue,
   parseTaxPercentInput,
   taxPercentInputValue,
@@ -458,21 +461,42 @@ export function InvoiceForm({
                 <input
                   className="field-control"
                   inputMode="decimal"
-                  placeholder={lineNeedsPrice(line) ? "Needs price" : "0.00"}
-                  value={moneyInputValue(line.unitCents)}
+                  placeholder={
+                    lineNeedsPrice(line)
+                      ? "Needs price"
+                      : lineIsNoCharge(line)
+                        ? "No charge"
+                        : "0.00"
+                  }
+                  value={lineIsNoCharge(line) ? "" : moneyInputValue(line.unitCents)}
                   onChange={(event) =>
-                    updateLine(line.id, {
-                      unitCents: parseSignedMoneyInput(event.target.value),
-                    })
+                    updateLine(
+                      line.id,
+                      clearNoChargeIfPriced(
+                        line,
+                        parseSignedMoneyInput(event.target.value),
+                      ),
+                    )
                   }
                 />
+                {lineNeedsPrice(line) ? (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-tiny"
+                    onClick={() => updateLine(line.id, markLineNoCharge(line))}
+                  >
+                    No charge
+                  </button>
+                ) : null}
               </label>
               <div className="field">
                 <span className="field-label">
                   {index === 0 ? "Amount" : "\u00a0"}
                 </span>
                 <div className="field-value invoice-line-amount">
-                  {formatMoney(lineSubtotalCents(line))}
+                  {lineIsNoCharge(line)
+                    ? "No charge"
+                    : formatMoney(lineSubtotalCents(line))}
                 </div>
               </div>
               <div className="field invoice-line-remove">
