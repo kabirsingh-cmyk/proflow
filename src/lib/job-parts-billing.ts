@@ -59,10 +59,17 @@ export function partsJobId(invoice: Invoice): string | null {
 }
 
 /**
- * Why a draft shouldn't go out from a list, where nobody sees the parts notice.
+ * Why a draft shouldn't go out from a list, where nobody sees the parts notice
+ * or a part marked "Needs price".
  * The invoice's own page can still send it.
  */
 export async function missingPartsReason(invoice: Invoice): Promise<string | null> {
+  const unpriced = invoice.lineItems.filter(
+    (line) => line.inventoryMovementId && line.unitCents === 0,
+  ).length;
+  if (unpriced) {
+    return `${unpriced} ${unpriced === 1 ? "part has" : "parts have"} no price. Open the invoice to price or send it.`;
+  }
   const jobId = partsJobId(invoice);
   if (!jobId) return null;
   try {

@@ -51,8 +51,14 @@ export function UnbilledPartsNotice({
     try {
       // Check again: someone may have billed them since this page loaded.
       const fresh = await loadUnbilledPartLines(jobId);
-      addPartLinesToDraft(invoice, fresh);
-      onFlash(fresh.length ? "Parts added to the invoice" : "Already billed");
+      const updated = addPartLinesToDraft(invoice, fresh);
+      onFlash(
+        !fresh.length
+          ? "Already billed"
+          : canAddPartLines(updated)
+            ? "Parts added to the invoice"
+            : "The invoice was just sent or paid, so the parts weren't added",
+      );
     } catch {
       onFlash("Couldn't load the parts. Try again.");
     } finally {
