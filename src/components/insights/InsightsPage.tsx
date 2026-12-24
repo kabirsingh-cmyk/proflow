@@ -355,7 +355,7 @@ export function InsightsPage({ embedded = false }: { embedded?: boolean } = {}) 
               <p className="insights-metric-hint">
                 {snapshot.invoicedCents.value === 0
                   ? "No invoices issued in this period"
-                  : "Issued in period · tax in · tap to filter"}
+                  : "Issued in period · before tax · tap to filter"}
               </p>
               <Delta
                 tone={invoicedTone}

@@ -14895,6 +14895,12 @@ summary:focus-visible,
   margin-bottom: 0.75rem;
 }
 
+@media (max-width: 960px) {
+  .home-dashboard .home-ready-invoice {
+    flex-wrap: wrap;
+  }
+}
+
 .home-stops-head {
   display: flex;
   align-items: baseline;

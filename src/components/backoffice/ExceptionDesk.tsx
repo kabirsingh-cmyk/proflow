@@ -396,6 +396,7 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
     getServerExpensesSnapshot,
   );
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
   const [aiModel, setAiModel] = useState<string | null>(null);
@@ -469,7 +470,7 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
     [proposals, workspace.orgId, invoices.invoices],
   );
 
-  const rows = compact ? pending.slice(0, 5) : pending;
+  const rows = compact && !showAll ? pending.slice(0, 5) : pending;
 
   function flash(message: string) {
     onDecided?.(message);
@@ -1027,10 +1028,15 @@ export function ExceptionDesk({ compact = false, onDecided }: Props) {
               {aiBusy ? "AI proposing…" : "Ask AI"}
             </button>
           ) : null}
-          {compact && pending.length > rows.length ? (
-            <Link href="/#exception-desk" className="text-link">
-              View all
-            </Link>
+          {compact && pending.length > 5 ? (
+            <button
+              type="button"
+              className="btn btn-ghost btn-tiny"
+              aria-expanded={showAll}
+              onClick={() => setShowAll((open) => !open)}
+            >
+              {showAll ? "Show less" : `View all ${pending.length}`}
+            </button>
           ) : (
             <Link
               href="/activity?kind=backoffice.proposal.created"
