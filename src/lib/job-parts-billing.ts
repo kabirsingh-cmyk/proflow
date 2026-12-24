@@ -13,9 +13,23 @@ import {
   type Invoice,
   type InvoiceLineItem,
 } from "@/lib/invoices";
-import { unbilledParts } from "@/lib/job-part-lines";
+import { partsBilledTwice, unbilledParts } from "@/lib/job-part-lines";
 import { loadBookItemsForParts } from "@/lib/price-book";
 import { loadInvoicesForJob } from "@/lib/workspace/store";
+
+/** Null when no parts were used. `billed` is every line on non-void invoices. */
+async function loadJobParts(jobId: string) {
+  const { movements, items } = await loadPartsUsedOnJob(jobId);
+  if (!movements.length) return null;
+  const [book, invoices] = await Promise.all([
+    loadBookItemsForParts([...new Set(movements.map((row) => row.itemId))]),
+    loadInvoicesForJob(jobId),
+  ]);
+  const billed = invoices
+    .filter((invoice) => invoice.status !== "void")
+    .flatMap((invoice) => invoice.lineItems);
+  return { movements, items, book, billed };
+}
 
 /**
  * `pendingLines` are lines of an invoice not saved yet. Throws when stock,
@@ -25,15 +39,9 @@ export async function loadUnbilledPartLines(
   jobId: string,
   pendingLines: InvoiceLineItem[] = [],
 ): Promise<InvoiceLineItem[]> {
-  const { movements, items } = await loadPartsUsedOnJob(jobId);
-  if (!movements.length) return [];
-  const [book, invoices] = await Promise.all([
-    loadBookItemsForParts([...new Set(movements.map((row) => row.itemId))]),
-    loadInvoicesForJob(jobId),
-  ]);
-  const billed = invoices
-    .filter((invoice) => invoice.status !== "void")
-    .flatMap((invoice) => invoice.lineItems);
+  const parts = await loadJobParts(jobId);
+  if (!parts) return [];
+  const { movements, items, book, billed } = parts;
   return unbilledParts(jobId, movements, [...billed, ...pendingLines], book).map(
     (part) => {
       const item = items.find((row) => row.id === part.itemId);
@@ -49,6 +57,27 @@ export async function loadUnbilledPartLines(
   );
 }
 
+/**
+ * Names of parts on this draft's change orders that were already billed as
+ * used on the job. The app can't tell whether the change order means another
+ * one, so it only warns.
+ */
+export async function loadPartsBilledTwice(invoice: Invoice): Promise<string[]> {
+  if (
+    invoice.status !== "draft" ||
+    !invoice.jobId ||
+    !invoice.lineItems.some((line) => line.changeOrderId && !line.heading)
+  ) {
+    return [];
+  }
+  const parts = await loadJobParts(invoice.jobId);
+  if (!parts) return [];
+  const { movements, items, book, billed } = parts;
+  return partsBilledTwice(
+    invoice.jobId, movements, invoice.lineItems, billed, book,
+  ).map((id) => items.find((row) => row.id === id)?.name ?? "A part");
+}
+
 /** The job whose parts belong on this invoice, if any. */
 export function partsJobId(invoice: Invoice): string | null {
   return invoice.status === "void" ||
@@ -59,8 +88,8 @@ export function partsJobId(invoice: Invoice): string | null {
 }
 
 /**
- * Why a draft shouldn't go out from a list, where nobody sees the parts notice
- * or a part marked "Needs price".
+ * Why a draft shouldn't go out from a list, where nobody sees the parts notice,
+ * a part marked "Needs price", or the billed-twice warning.
  * The invoice's own page can still send it.
  */
 export async function missingPartsReason(invoice: Invoice): Promise<string | null> {
@@ -71,8 +100,12 @@ export async function missingPartsReason(invoice: Invoice): Promise<string | nul
     return `${unpriced} ${unpriced === 1 ? "part has" : "parts have"} no price. Open the invoice to price or send it.`;
   }
   const jobId = partsJobId(invoice);
-  if (!jobId) return null;
   try {
+    const [twice] = await loadPartsBilledTwice(invoice);
+    if (twice) {
+      return `${twice} may be billed twice. Open the invoice to check or send it.`;
+    }
+    if (!jobId) return null;
     const { length } = await loadUnbilledPartLines(jobId);
     if (!length) return null;
     return `${length} ${length === 1 ? "part" : "parts"} used on the job not billed. Open the invoice to add or send it.`;

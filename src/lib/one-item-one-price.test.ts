@@ -15,7 +15,7 @@ import {
 } from "./invoices.ts";
 import { deliverInvoiceSend } from "./invoice-send.ts";
 import { saveBookItem, savePart } from "./item-catalog.ts";
-import { createPartsInvoice, loadUnbilledPartLines, missingPartsReason } from "./job-parts-billing.ts";
+import { createPartsInvoice, loadPartsBilledTwice, loadUnbilledPartLines, missingPartsReason } from "./job-parts-billing.ts";
 import {
   duplicatePriceBookItem,
   emptyPriceBookItem,
@@ -475,6 +475,52 @@ describe("one item, one price", () => {
     assert.match((await missingPartsReason(invoice)) ?? "", /1 part has no price/);
     // A separate parts invoice has no job link and needs the same check.
     assert.match((await missingPartsReason({ ...invoice, jobId: null })) ?? "", /no price/);
+  });
+
+  it("warns when a change order bills a part that was already billed as used", async () => {
+    techUses(shop, "mov-1", "cap", 1);
+    const { invoice } = await createOrOpenInvoiceForJob("job-1");
+    const coLine = {
+      id: "line-co-1", description: "CO-1 Capacitor", quantity: 1, unitCents: 3800,
+      priceBookItemId: "pbi-inv-cap", changeOrderId: "co-1",
+    };
+    assert.deepEqual(await loadPartsBilledTwice(invoice), []);
+    // Approved while the job invoice is a draft: the line lands on it.
+    const both = { ...invoice, lineItems: [...invoice.lineItems, coLine] };
+    upsertInvoice(both);
+    assert.deepEqual(await loadPartsBilledTwice(both), ["Capacitor"]);
+    assert.match((await missingPartsReason(both)) ?? "", /Capacitor may be billed twice/);
+    assert.deepEqual(await loadPartsBilledTwice({ ...both, status: "sent" }), []);
+
+    // Approved after it was sent: the line gets its own invoice.
+    upsertInvoice({ ...invoice, status: "sent" });
+    await workspaceWritesSettled();
+    const separate = { ...invoice, id: "inv-co-1", changeOrderId: "co-1", lineItems: [coLine] };
+    shop.tables.invoices.push({
+      ...shop.tables.invoices[0], id: "inv-co-1", change_order_id: "co-1",
+      status: "draft", line_items: [coLine],
+    });
+    assert.deepEqual(await loadPartsBilledTwice(separate), ["Capacitor"]);
+    assert.match((await missingPartsReason(separate)) ?? "", /may be billed twice/);
+
+    // A second capacitor really was used, so nothing is billed twice.
+    techUses(shop, "mov-2", "cap", 1);
+    assert.deepEqual(await loadPartsBilledTwice(separate), []);
+    assert.equal(await missingPartsReason(separate), null);
+  });
+
+  it("does not warn about a change order part nobody has used yet", async () => {
+    techUses(shop, "mov-1", "con", 1);
+    const { invoice } = await createOrOpenInvoiceForJob("job-1");
+    const next = {
+      ...invoice,
+      lineItems: [...invoice.lineItems, {
+        id: "line-co-1", description: "CO-1 Capacitor", quantity: 1, unitCents: 3800,
+        priceBookItemId: "pbi-inv-cap", changeOrderId: "co-1",
+      }],
+    };
+    upsertInvoice(next);
+    assert.deepEqual(await loadPartsBilledTwice(next), []);
   });
 
   it("uses the parent account's payment terms when it pays the bill", async () => {
