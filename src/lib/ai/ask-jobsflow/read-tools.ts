@@ -1362,7 +1362,7 @@ async function toolProposalsPending(
     const payload = (p.payload ?? {}) as Record<string, unknown>;
     const title =
       typeof payload.title === "string" ? payload.title : str(p.type);
-    let href = "/insights#exception-desk";
+    let href = "/?tab=insights#exception-desk";
     if (p.entity_type === "invoice" && p.entity_id) {
       href = `/invoices/${p.entity_id}`;
     } else if (p.entity_type === "quote" && p.entity_id) {
@@ -1391,6 +1391,6 @@ async function toolProposalsPending(
       proposals: rows,
       returned: rows.length,
     },
-    href: "/insights#exception-desk",
+    href: "/?tab=insights#exception-desk",
   };
 }

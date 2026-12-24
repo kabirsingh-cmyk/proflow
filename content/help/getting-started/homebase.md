@@ -1,39 +1,40 @@
 # Dashboard
 
-> Today's pulse, invoices ready to send, today's stops, and Insights for office roles
+> What needs you now, today's stops, your money, and an Insights tab for office roles
 
 ## Overview
 
-Dashboard is the page you land on after logging in. The top of the page is a short look at today: how the day is going, which draft invoices are ready, the first stops on the board, and how many exceptions are waiting. Office roles also see Insights below that, once those shop rows finish loading. The visit list lives on **Jobs**. The calendar lives on **Schedule**.
+Dashboard is the page you land on after logging in. Office roles see two tabs at the top: **Today** and **Insights**. Today opens first. Field techs see only today's stops, with no tabs.
 
-Click **Dashboard** in the sidebar to get here from anywhere. A plain `/` address opens this page. Old links that open a board view, such as `/?view=day`, go to **Schedule**. The old Insights address opens Dashboard and keeps the query and hash.
+Click **Dashboard** in the sidebar to get here from anywhere. A plain `/` address opens this page. Old links that open a board view, such as `/?view=day`, go to **Schedule**. The old Insights address opens the Insights tab.
 
-## The day pulse
+## Needs you now
 
-Four counters sit under the header, for today:
+A short list of work that is waiting, with money first. Tap a row to open the full list behind it. A row disappears when nothing is waiting.
 
-* **Today**: every stop on the day
-* **Live**: stops that are en route or in progress
-* **Done**: finished stops
-* **Unassigned**: stops with no crew or tech yet
+* **Overdue invoices**: sent invoices past their due date
+* **Finished jobs not invoiced**: done visits with a customer and no invoice. Visits covered by a service agreement aren't counted. The amount uses the price on each job
+* **Draft invoices to send**: opens [batch invoicing](/help/billing/sending-invoices-in-batch)
+* **Quotes with no reply**: sent 7 or more days ago and still open
+* **New requests**: requests nobody has handled yet
+* **Visits with no tech**: scheduled visits from today on with nobody assigned
+* **Past visits not closed out**: visits from earlier days that were never finished
+* **Suggestions to approve**: opens the Exception desk on the Insights tab
 
-Dashboard shows this Today section as soon as today's jobs and draft invoices load.
+## Money
 
-## Ready to Invoice
-
-If you can work with invoices and you have draft invoices waiting, a **Ready to Invoice** panel shows the total, how many drafts, and how many customers they cover. Tap **Review and send** to open [batch invoicing](/help/billing/sending-invoices-in-batch).
-
-Field techs don't see this panel.
+* **Owed to you**: everything unpaid on sent invoices
+* **Overdue**: the part of that past its due date
+* **Collected this week**: payments since Monday
+* **Retention still to bill**: money held back until jobs complete
 
 ## Today's stops
 
-Dashboard lists the first stops on today's board, in route order. Tap a stop to open the visit. Tap **Schedule** to open the day view.
+Today's visits, grouped by tech. Visits with no tech come first, then techs who are running late. Tap a stop to open the visit. Tap **Open Schedule** to open the calendar.
 
 ## Insights
 
-If your role can open Insights, Dashboard loads the shop pulse underneath Today. Until those rows arrive, that section says **Loading insights…**. If the load fails, tap **Try again**. Field techs do not see this section.
-
-Tap the exception count to open the Exception desk on Dashboard. See [Insights](/help/billing/insights).
+Tap **Insights** for how the shop is doing this week or month, and for job margins. See [Insights](/help/billing/insights). If the shop's numbers fail to load, tap **Try again**.
 
 ## Next steps
 

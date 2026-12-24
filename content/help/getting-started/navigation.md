@@ -18,7 +18,7 @@ The left rail keeps day-to-day work objects **always on**, and parks the rest un
 
 **Always on** (office roles; field roles see a thinner set):
 
-* **Dashboard** — today’s pulse, invoices ready to send, today’s stops, shop insights, and the exception count ([learn more](/help/getting-started/homebase))
+* **Dashboard** — what needs you now, today’s stops, your money, and an Insights tab ([learn more](/help/getting-started/homebase))
 * **Schedule** — day, week, and month calendars, with the jobs list under the calendar ([learn more](/help/routes/daily-crew-schedules))
 * **Customers** — your customer list ([learn more](/help/customers/adding-customers))
 * **Requests** — inbox for requests created in Jobsflow or submitted on the contact form. Open a request to schedule an assessment, convert it to a quote or job, or archive it ([learn more](/help/customers/contact-form))
@@ -36,11 +36,11 @@ The left rail keeps day-to-day work objects **always on**, and parks the rest un
 
 Open **Quotes**, then use **List** or **Board** and the **All**, **Assessments**, or **Quotes** filter. The old Quotes and Assessments addresses open that list. Activity is not in the nav; the Exception desk still links to it.
 
-The old Timesheets and Expenses addresses open **Time & expenses**. Job margins moved to **Dashboard**, on the **Job margins** tab.
+The old Timesheets and Expenses addresses open **Time & expenses**. Job margins moved to **Dashboard**, under **Insights**.
 
 The old Items address opens **Inventory**, or **Price book** if the link pointed at that tab, and the old Parts queue address opens **Parts requests** in **Inventory**. A stock item and its price book entry share one price, so quotes and invoices always use the price-book price.
 
-The old Schedule and Dispatch addresses open **Schedule**. A Dashboard link that includes a board view also opens **Schedule**. Plain **Dashboard** stays the today view, with Insights below it for office roles. The old Insights address opens **Dashboard**.
+The old Schedule and Dispatch addresses open **Schedule**. A Dashboard link that includes a board view also opens **Schedule**. Plain **Dashboard** opens the **Today** tab. The old Insights address opens the **Insights** tab.
 
 **Customer portal** is a button on the Customers page header. The old `/support/portal` address still opens it.
 

@@ -53,21 +53,29 @@ function withCustomers(scope: DomainLoadScope): DomainLoadScope {
   };
 }
 
-/** Full Insights rows. Loaded in the background after Dashboard's light plan. */
+/** Rows for Needs you now, Money, and Insights. Loaded in the background after Dashboard's light plan. */
 export function dashboardInsightsPlan(): ScreenLoadPlan {
   return {
     key: "dashboard-insights",
     scope: {
       ...withTeam(withCustomers(emptyDomainScope())),
+      agreements: true,
       jobs: { kind: "all" },
       invoices: { kind: "all" },
       creditMemos: true,
       payments: true,
+      quotes: { kind: "all" },
+      requests: { kind: "all" },
+      assessments: { kind: "all" },
     },
     replace: {
       customers: true,
       jobs: true,
       invoices: true,
+      payments: true,
+      quotes: true,
+      requests: true,
+      assessments: true,
       members: true,
       crews: true,
     },
@@ -226,7 +234,7 @@ export function screenLoadPlan(
     return {
       key,
       scope: {
-        ...emptyDomainScope(),
+        ...withTeam(emptyDomainScope()),
         jobs: { kind: "date", date: today },
         invoices: { kind: "drafts" },
         creditMemos: true,
@@ -260,6 +268,8 @@ export function screenLoadPlan(
     } else if (view === "month") {
       jobs = { kind: "range", ...monthVisibleRange(date) };
     }
+    // The "not invoiced" list needs every invoice and agreement to know what is left to bill.
+    const uninvoiced = view === "list" && params.get("uninvoiced") === "1";
     const selectedJobId = params.get("job");
     const boardShowsJobPane =
       view === "day" || view === "week" || view === "month";
@@ -267,9 +277,11 @@ export function screenLoadPlan(
       key,
       scope: {
         ...withTeam(withCustomers(emptyDomainScope())),
+        agreements: uninvoiced,
         jobs,
-        invoices:
-          selectedJobId && boardShowsJobPane
+        invoices: uninvoiced
+          ? { kind: "all" }
+          : selectedJobId && boardShowsJobPane
             ? { kind: "job", jobId: selectedJobId }
             : { kind: "none" },
         creditMemos: true,

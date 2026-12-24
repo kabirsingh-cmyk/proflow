@@ -364,7 +364,7 @@ export const ASK_ACTION_TOOLS: OpenAiTool[] = [
     function: {
       name: "suggest_navigate",
       description:
-        "Suggest an in-app path the user can open (e.g. /invoices/inv_…, /insights#exception-desk). Does not navigate automatically.",
+        "Suggest an in-app path the user can open (e.g. /invoices/inv_…, /?tab=insights#exception-desk). Does not navigate automatically.",
       parameters: {
         type: "object",
         additionalProperties: false,

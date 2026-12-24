@@ -21,6 +21,7 @@ import {
   type InvoicePayment,
   type InvoicePaymentMethod,
 } from "./payments";
+import { payPeriodContaining } from "./timesheets";
 
 /** Recorded payment rows are collected. Jobsflow does not store Jobber payout statuses. */
 export type PaymentListStatus = "Succeeded";
@@ -31,6 +32,7 @@ export type PaymentMethodFilter = "all" | InvoicePaymentMethod;
 
 export type PaymentDateFilter =
   | "all"
+  | "this_week"
   | "last_week"
   | "last_30_days"
   | "last_month"
@@ -94,6 +96,7 @@ export const PAYMENT_METHOD_FILTERS: { value: PaymentMethodFilter; label: string
 
 export const PAYMENT_DATE_FILTERS: { value: PaymentDateFilter; label: string }[] = [
   { value: "all", label: "All" },
+  { value: "this_week", label: "This week" },
   { value: "last_week", label: "Last week" },
   { value: "last_30_days", label: "Last 30 days" },
   { value: "last_month", label: "Last month" },
@@ -143,6 +146,9 @@ export function paymentInDateRange(
   today = todayIsoDate(),
 ): boolean {
   if (filters.date === "all") return true;
+  if (filters.date === "this_week") {
+    return receivedOn >= payPeriodContaining(today).start && receivedOn <= today;
+  }
   if (filters.date === "last_week") {
     return receivedOn >= addDays(today, -6) && receivedOn <= today;
   }

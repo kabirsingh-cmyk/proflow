@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useCan } from "@/components/auth/RoleGate";
+import { InvoicedCollectedChart } from "@/components/insights/InvoicedCollectedChart";
 import { JobMarginsPanel } from "@/components/timesheets/JobMarginsPanel";
+import { invoicedAndCollectedByMonth } from "@/lib/dashboard-today";
 import {
   computeInsightsSnapshot,
   deltaTone,
@@ -14,7 +16,6 @@ import {
   formatInsightsMoney,
   sparklinePoints,
   type InsightsPeriodKind,
-  type InsightsSnapshot,
   type InsightsSparkPoint,
 } from "@/lib/insights";
 import {
@@ -22,6 +23,7 @@ import {
   getServerTimesheetsSnapshot,
   getTimesheetsSnapshot,
   subscribeTimesheets,
+  todayIsoDate,
 } from "@/lib/timesheets";
 import { ExceptionDesk } from "@/components/backoffice/ExceptionDesk";
 import {
@@ -101,26 +103,6 @@ function Sparkline({
   );
 }
 
-function headlineFor(snapshot: InsightsSnapshot): string {
-  const jobs = snapshot.jobsCompleted.value;
-  const invoiced = snapshot.invoicedCents.value;
-  const attention =
-    snapshot.attentionInvoices.length + snapshot.attentionJobs.length;
-  if (attention > 0 && (jobs > 0 || invoiced > 0)) {
-    return `${jobs} done · ${formatInsightsMoney(invoiced)} invoiced · ${attention} need a look.`;
-  }
-  if (jobs === 0 && invoiced === 0) {
-    return "Quiet on completions — watch the board and open AR below.";
-  }
-  if (snapshot.outstandingArCents > 0 && jobs > 0) {
-    return `${jobs} jobs done · ${formatInsightsMoney(invoiced)} invoiced · AR still open.`;
-  }
-  if (jobs > 0) {
-    return `${jobs} jobs completed · ${formatInsightsMoney(invoiced)} on the books.`;
-  }
-  return `${formatInsightsMoney(invoiced)} invoiced this ${snapshot.period.kind}.`;
-}
-
 function reasonLabel(reason: "unassigned" | "live" | "high_priority"): string {
   switch (reason) {
     case "unassigned":
@@ -132,11 +114,8 @@ function reasonLabel(reason: "unassigned" | "live" | "high_priority"): string {
   }
 }
 
-export function InsightsPage({ embedded = false }: { embedded?: boolean } = {}) {
-  const router = useRouter();
-  const pathname = usePathname();
+export function InsightsPage() {
   const searchParams = useSearchParams();
-  const insightsPath = pathname === "/insights" ? "/" : pathname;
   const canViewMargins = useCan("action.viewJobMargins");
   const showMargins = canViewMargins && searchParams.get("tab") === "margins";
   const workspace = useSyncExternalStore(
@@ -170,6 +149,16 @@ export function InsightsPage({ embedded = false }: { embedded?: boolean } = {}) 
     return computeInsightsSnapshot(kind);
   }, [kind, workspace, timesheets, hydrated]);
 
+  const months = useMemo(
+    () =>
+      invoicedAndCollectedByMonth(
+        workspace.invoices,
+        workspace.payments,
+        todayIsoDate(),
+      ),
+    [workspace.invoices, workspace.payments],
+  );
+
   const jobsTone = snapshot
     ? deltaTone(snapshot.jobsCompleted.delta.absolute)
     : "flat";
@@ -193,20 +182,28 @@ export function InsightsPage({ embedded = false }: { embedded?: boolean } = {}) 
     snapshot.invoicedCents.value === 0;
 
   return (
-    <div className="profile-page settings-page insights-page">
-      <header className="page-hero insights-hero">
-        <div className="insights-hero-copy">
-          {embedded ? (
-            <h2 className="page-title">Insights</h2>
-          ) : (
-            <h1 className="page-title">Insights</h1>
-          )}
-          <p className="page-summary insights-lede">
-            {snapshot
-              ? headlineFor(snapshot)
-              : "Loading shop metrics from jobs, invoices, and timesheets…"}
-          </p>
-        </div>
+    <div className="insights-page">
+      <div className="insights-bar">
+        {canViewMargins ? (
+          <nav className="chip-row" aria-label="Insights">
+            <Link
+              href="/?tab=insights"
+              className={`chip${showMargins ? "" : " is-selected"}`}
+              aria-current={showMargins ? undefined : "page"}
+              scroll={false}
+            >
+              Overview
+            </Link>
+            <Link
+              href="/?tab=margins"
+              className={`chip${showMargins ? " is-selected" : ""}`}
+              aria-current={showMargins ? "page" : undefined}
+              scroll={false}
+            >
+              Job margins
+            </Link>
+          </nav>
+        ) : null}
         {showMargins ? null : (
           <div className="insights-period" role="group" aria-label="Period">
             <button
@@ -227,43 +224,7 @@ export function InsightsPage({ embedded = false }: { embedded?: boolean } = {}) 
             </button>
           </div>
         )}
-      </header>
-
-      {canViewMargins ? (
-        <div className="checklists-tabs" role="tablist" aria-label="Insights">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={!showMargins}
-            className={`chip${!showMargins ? " is-active" : ""}`}
-            onClick={() => {
-              const params = new URLSearchParams(searchParams.toString());
-              params.delete("tab");
-              const query = params.toString();
-              router.replace(query ? `${insightsPath}?${query}` : insightsPath, {
-                scroll: false,
-              });
-            }}
-          >
-            Overview
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={showMargins}
-            className={`chip${showMargins ? " is-active" : ""}`}
-            onClick={() => {
-              const params = new URLSearchParams(searchParams.toString());
-              params.set("tab", "margins");
-              router.replace(`${insightsPath}?${params.toString()}`, {
-                scroll: false,
-              });
-            }}
-          >
-            Job margins
-          </button>
-        </div>
-      ) : null}
+      </div>
 
       {showMargins ? (
         <div id="job-margins">
@@ -271,19 +232,6 @@ export function InsightsPage({ embedded = false }: { embedded?: boolean } = {}) 
         </div>
       ) : (
         <>
-      <ExceptionDesk
-        compact
-        onDecided={(message) => {
-          setDeskToast(message);
-          window.setTimeout(() => setDeskToast(null), 2800);
-        }}
-      />
-      {deskToast ? (
-        <p className="insights-desk-toast" role="status">
-          {deskToast}
-        </p>
-      ) : null}
-
       {snapshot ? (
         <>
           <p className="insights-period-label">
@@ -298,8 +246,8 @@ export function InsightsPage({ embedded = false }: { embedded?: boolean } = {}) 
             <div className="insights-quiet" role="status">
               <p className="insights-quiet-title">Quiet period so far</p>
               <p className="insights-quiet-copy">
-                No completions or invoices issued in this window yet. The board
-                and open AR below still show what needs a look.
+                No completions or invoices issued in this window yet. Unpaid
+                invoices and jobs to watch are still below.
               </p>
               <div className="insights-quiet-actions">
                 <Link href={snapshot.drill.board} className="insights-inline-link">
@@ -388,95 +336,12 @@ export function InsightsPage({ embedded = false }: { embedded?: boolean } = {}) 
             </div>
           </section>
 
-          <section className="insights-board" aria-label="Board mix">
-            <div className="insights-board-head">
-              <div>
-                <p className="insights-metric-label">Board this {kind}</p>
-                <p className="insights-board-total">
-                  {snapshot.board.total === 0
-                    ? "No visits dated in this period"
-                    : `${snapshot.board.total} visits on the calendar`}
-                </p>
-              </div>
-              <Link href={snapshot.drill.board} className="insights-inline-link">
-                Open jobs
-              </Link>
-            </div>
-            {snapshot.board.total === 0 ? (
-              <div className="insights-board-empty">
-                <p>
-                  Nothing scheduled in this window yet. Jump to the day board to
-                  place work, or widen to the month.
-                </p>
-                <div className="insights-quiet-actions">
-                  <Link href="/jobs?view=day" className="insights-inline-link">
-                    Day board
-                  </Link>
-                  {kind === "week" ? (
-                    <button
-                      type="button"
-                      className="insights-inline-link insights-inline-btn"
-                      onClick={() => setKind("month")}
-                    >
-                      Switch to month
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-            ) : (
-              <div className="insights-board-bars">
-                {(
-                  [
-                    ["done", snapshot.board.done, "Done", snapshot.drill.boardDone],
-                    ["live", snapshot.board.live, "Live", snapshot.drill.boardLive],
-                    [
-                      "scheduled",
-                      snapshot.board.scheduled,
-                      "Scheduled",
-                      snapshot.drill.boardScheduled,
-                    ],
-                  ] as const
-                ).map(([key, count, label, href]) => {
-                  const pct = Math.round((count / snapshot.board.total) * 100);
-                  return (
-                    <Link
-                      key={key}
-                      href={href}
-                      className="insights-board-row insights-board-row-link"
-                    >
-                      <span>{label}</span>
-                      <span className="insights-board-track">
-                        <span
-                          className={`insights-board-fill insights-board-fill-${key}`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </span>
-                      <span className="insights-board-count">{count}</span>
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
-            {snapshot.board.unassigned > 0 ? (
-              <p className="insights-board-note">
-                <Link href={snapshot.drill.unassigned}>
-                  {snapshot.board.unassigned} unassigned
-                </Link>{" "}
-                still need a crew.
-              </p>
-            ) : snapshot.board.total > 0 ? (
-              <p className="insights-board-note">Every open visit has a crew.</p>
-            ) : null}
-          </section>
-
-          <section className="insights-attention" aria-label="Needs attention">
-            <div className="insights-attention-col">
-              <div className="insights-attention-head">
-                <p className="insights-metric-label">AR aging</p>
-                <Link href={snapshot.drill.ar} className="insights-inline-link">
-                  Unpaid list
-                </Link>
-              </div>
+          <div className="insights-chart-row">
+            <InvoicedCollectedChart months={months} />
+            <section aria-labelledby="insights-aging-title">
+              <h2 id="insights-aging-title" className="dash-heading">
+                Unpaid by age
+              </h2>
               <ul className="insights-aging">
                 {snapshot.arAging.map((bucket) => (
                   <li key={bucket.id}>
@@ -489,6 +354,17 @@ export function InsightsPage({ embedded = false }: { embedded?: boolean } = {}) 
                   </li>
                 ))}
               </ul>
+            </section>
+          </div>
+
+          <section className="insights-attention" aria-label="Needs attention">
+            <div className="insights-attention-col">
+              <div className="insights-attention-head">
+                <p className="insights-metric-label">Unpaid invoices</p>
+                <Link href={snapshot.drill.ar} className="insights-inline-link">
+                  Unpaid list
+                </Link>
+              </div>
               <ul className="insights-attention-list">
                 {snapshot.attentionInvoices.length === 0 ? (
                   <li className="insights-empty-row">
@@ -723,6 +599,19 @@ export function InsightsPage({ embedded = false }: { embedded?: boolean } = {}) 
           Preparing period…
         </p>
       )}
+      <ExceptionDesk
+        compact
+        onDecided={(message) => {
+          setDeskToast(message);
+          window.setTimeout(() => setDeskToast(null), 2800);
+        }}
+      />
+      {deskToast ? (
+        <p className="insights-desk-toast" role="status">
+          {deskToast}
+        </p>
+      ) : null}
+
         </>
       )}
 

@@ -38,7 +38,7 @@
         {
           "slug": "getting-started/homebase",
           "title": "Home",
-          "description": "Today's pulse, invoices ready to send, today's stops, and exceptions"
+          "description": "What needs you now, today's stops, your money, and the Insights tab"
         },
         {
           "slug": "getting-started/navigation",
@@ -576,7 +576,7 @@
       "slug": "getting-started/homebase",
       "section": "getting-started",
       "title": "Home",
-      "description": "Today's pulse, invoices ready to send, today's stops, and exceptions",
+      "description": "What needs you now, today's stops, your money, and the Insights tab",
       "path": "content/help/getting-started/homebase.md"
     },
     {

@@ -68,14 +68,6 @@ export type InsightsSparkPoint = {
   invoicedCents: number;
 };
 
-export type InsightsStatusBreakdown = {
-  scheduled: number;
-  live: number;
-  done: number;
-  unassigned: number;
-  total: number;
-};
-
 export type InsightsNamedCount = {
   id: string;
   label: string;
@@ -143,7 +135,6 @@ export type InsightsSnapshot = {
     activeTechs: number;
   };
   sparkline: InsightsSparkPoint[];
-  board: InsightsStatusBreakdown;
   byCrew: InsightsNamedCount[];
   topCustomers: InsightsNamedCount[];
   topServices: InsightsNamedCount[];
@@ -156,9 +147,6 @@ export type InsightsSnapshot = {
     invoiced: string;
     ar: string;
     board: string;
-    boardDone: string;
-    boardLive: string;
-    boardScheduled: string;
     unassigned: string;
     timesheets: string;
     margins: string;
@@ -505,38 +493,6 @@ function buildSparkline(
   }));
 }
 
-function boardBreakdown(
-  jobs: Job[],
-  period: InsightsPeriod,
-): InsightsStatusBreakdown {
-  const inBoard = jobs.filter(
-    (job) =>
-      isServiceJob(job) &&
-      !isGhost(job.status) &&
-      job.date >= period.start &&
-      job.date <= period.end,
-  );
-  let scheduled = 0;
-  let live = 0;
-  let done = 0;
-  let unassigned = 0;
-  for (const job of inBoard) {
-    if (job.status === "done") done += 1;
-    else if (isLive(job.status)) live += 1;
-    else scheduled += 1;
-    if (!job.assigneeId && !job.crewId && job.status !== "done") {
-      unassigned += 1;
-    }
-  }
-  return {
-    scheduled,
-    live,
-    done,
-    unassigned,
-    total: inBoard.length,
-  };
-}
-
 function byCrewHours(
   entries: TimesheetEntry[],
   members: TeamMember[],
@@ -831,7 +787,6 @@ export function computeInsightsSnapshot(
       activeTechs: utilNow.activeTechs,
     },
     sparkline: buildSparkline(jobs, invoices, period),
-    board: boardBreakdown(jobs, period),
     byCrew: byCrewHours(entries, members, crews, period),
     topCustomers: topCustomersInvoiced(invoices, period),
     topServices: topServicesCompleted(jobs, period),
@@ -844,9 +799,6 @@ export function computeInsightsSnapshot(
       invoiced: `/invoices?status=unpaid,paid&from=${period.start}&to=${period.end}`,
       ar: `/invoices?status=unpaid`,
       board: `/jobs?view=list&from=${period.start}&to=${period.end}`,
-      boardDone: `/jobs?view=list&from=${period.start}&to=${period.end}&status=done`,
-      boardLive: `/jobs?view=list&from=${period.start}&to=${period.end}&status=en_route,in_progress,paused`,
-      boardScheduled: `/jobs?view=list&from=${period.start}&to=${period.end}&status=scheduled`,
       unassigned: `/jobs?view=list&from=${period.start}&to=${period.end}&unassigned=1`,
       timesheets: `/time`,
       margins: `/?tab=margins`,

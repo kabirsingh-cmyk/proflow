@@ -415,6 +415,14 @@ function visitIsOverage(job: Job): boolean {
   return isOverageVisit(earlierDone + 1, agreement.visitAllowance);
 }
 
+/** The visit counts toward an agreement's allowance, so it gets no invoice of its own. */
+export function agreementCoversVisit(job: Job): boolean {
+  const agreement = agreementForSeries(seriesIdForJob(job));
+  return Boolean(
+    agreement && visitDateInAgreementTerm(job.date, agreement) && !visitIsOverage(job),
+  );
+}
+
 function liveInvoiceExists(job: Job): boolean {
   if (job.invoiceId) return true;
   return getWorkspaceState().invoices.some(
