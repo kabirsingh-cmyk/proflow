@@ -2807,44 +2807,6 @@ export function daySummary(jobs: Job[]) {
   };
 }
 
-export function weekRevenue(jobs: Job[]) {
-  /** Money rollup is jobs only; Assessments stay $0 and out of projected. */
-  const countable = jobs.filter(
-    (job) => job.kind === "job" && !isGhostStatus(job.status),
-  );
-  const done = countable.filter((job) => job.status === "done");
-  const scheduled = countable.filter((job) => job.status !== "done");
-  const doneCents = done.reduce((sum, job) => sum + (job.priceCents || 0), 0);
-  const scheduledCents = scheduled.reduce(
-    (sum, job) => sum + (job.priceCents || 0),
-    0,
-  );
-  return {
-    doneCount: done.length,
-    scheduledCount: scheduled.length,
-    doneCents,
-    scheduledCents,
-    totalCents: doneCents + scheduledCents,
-  };
-}
-
-/** Latest active stop end time on a day (for “Planned finish”). */
-export function plannedFinishTime(jobs: Job[]): string | null {
-  const active = jobs.filter((job) => !isGhostStatus(job.status));
-  if (!active.length) return null;
-  let latest = -1;
-  let end = "";
-  for (const job of active) {
-    const finish = endTime(job.startTime, job.durationMinutes);
-    const mins = minutesFromMidnight(finish);
-    if (mins >= latest) {
-      latest = mins;
-      end = finish;
-    }
-  }
-  return end || null;
-}
-
 export type SuggestStartResult = {
   time: string;
   label: string;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { layoutWeekDay, doubleBookedIds, techToneIndex } from "./schedule-blocks.ts";
+import { doubleBookedIds, techToneIndex } from "./schedule-blocks.ts";
 import type { Job } from "./schedule.ts";
 
 function job(partial: Partial<Job> & Pick<Job, "id" | "startTime" | "durationMinutes">): Job {
@@ -28,28 +28,6 @@ function job(partial: Partial<Job> & Pick<Job, "id" | "startTime" | "durationMin
     ...partial,
   } as Job;
 }
-
-describe("layoutWeekDay", () => {
-  it("splits overlapping visits side by side", () => {
-    const layouts = layoutWeekDay([
-      job({ id: "a", startTime: "08:00", durationMinutes: 90 }),
-      job({ id: "b", startTime: "08:30", durationMinutes: 60, assigneeId: "mem-jordan" }),
-    ]);
-    assert.equal(layouts.length, 2);
-    assert.equal(layouts[0]?.widthPct, 50);
-    assert.equal(layouts[1]?.widthPct, 50);
-    assert.notEqual(layouts[0]?.leftPct, layouts[1]?.leftPct);
-  });
-
-  it("keeps a later visit full width when it does not overlap", () => {
-    const layouts = layoutWeekDay([
-      job({ id: "a", startTime: "08:00", durationMinutes: 60 }),
-      job({ id: "b", startTime: "10:00", durationMinutes: 60 }),
-    ]);
-    assert.equal(layouts[0]?.widthPct, 100);
-    assert.equal(layouts[1]?.widthPct, 100);
-  });
-});
 
 describe("doubleBookedIds", () => {
   it("marks the same tech when visits overlap", () => {

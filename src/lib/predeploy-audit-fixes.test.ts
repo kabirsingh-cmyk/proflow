@@ -11,10 +11,6 @@ import {
 } from "./auth/clear-app-storage.ts";
 import { isDialogEscapeKey } from "./dialog-escape.ts";
 import { markdownToHtml } from "./help/markdown.ts";
-import {
-  invoiceTaxTotalCents,
-  liveCollectibleTaxCentsIgnoringStoredTax,
-} from "./invoice-tax-total.ts";
 import { invoiceTotalCents } from "./invoices.ts";
 import {
   DEFAULT_JSON_BODY_MAX_BYTES,
@@ -454,21 +450,6 @@ describe("MAINT-02 invoice tax cents", () => {
       taxCents: 1050,
     };
     assert.equal(invoiceTotalCents(invoice), 22675);
-    assert.equal(
-      invoiceTaxTotalCents({
-        subtotalCents: 21625,
-        taxRateBps: 800,
-        taxCents: 1050,
-      }),
-      22675,
-    );
-    assert.notEqual(
-      liveCollectibleTaxCentsIgnoringStoredTax({
-        subtotalCents: 21625,
-        taxRateBps: 800,
-      }),
-      22675,
-    );
   });
 
   it("makes collectible cents use the three-argument tax total", () => {

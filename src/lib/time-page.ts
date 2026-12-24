@@ -95,9 +95,3 @@ export function parseTimeTab(
   }
   return allowed[0] ?? "time";
 }
-
-export function canSeeJobMarginsTab(
-  role: MembershipRole | null | undefined,
-): boolean {
-  return can(role, "nav.insights") && can(role, "action.viewJobMargins");
-}

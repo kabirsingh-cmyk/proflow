@@ -648,15 +648,6 @@ export function archiveRequest(request: ServiceRequest): ServiceRequest {
   return next;
 }
 
-/** Reference text for convert screens. Callers must not copy this into line items. */
-export function requestReferenceLines(request: ServiceRequest): string[] {
-  return [
-    request.title,
-    request.details,
-    request.availability ? `Availability: ${request.availability}` : "",
-  ].filter(Boolean);
-}
-
 const seedAt = "2026-12-19T18:00:00.000Z";
 
 export const DEFAULT_REQUESTS: ServiceRequest[] = [
