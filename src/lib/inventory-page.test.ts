@@ -9,8 +9,14 @@ import { can, capabilityForPath } from "./permissions.ts";
 
 describe("old Items addresses", () => {
   it("sends the price book tab to the price book page", () => {
-    assert.equal(itemsRedirect(), "/price-book");
     assert.equal(itemsRedirect("tab=price&q=filter"), "/price-book?q=filter");
+  });
+
+  it("opens bare Items on a page every role can see", () => {
+    assert.equal(itemsRedirect(), "/inventory");
+    for (const role of ["owner", "admin", "office", "tech"] as const) {
+      assert.equal(can(role, capabilityForPath(itemsRedirect())!), true, role);
+    }
   });
 
   it("sends every other tab to the same tab on Inventory", () => {

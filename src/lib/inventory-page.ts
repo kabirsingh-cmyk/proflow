@@ -49,16 +49,16 @@ export function parseInventoryTab(
   return allowed.includes(tab) ? tab : (allowed[0] ?? "catalog");
 }
 
-/** The old combined Items page: its default tab was the price book. */
+/** The old combined Items page. Bare /items opens Inventory, which every role can see. */
 export function itemsRedirect(search: SearchInput = ""): string {
   const params = toParams(search);
   const tab = params.get("tab");
-  if (!tab || tab === "price") {
+  if (tab === "price") {
     params.delete("tab");
     return withSearch("/price-book", params);
   }
   return inventoryHref(
-    INVENTORY_TABS.has(tab) ? (tab as InventoryTab) : "catalog",
+    INVENTORY_TABS.has(tab ?? "") ? (tab as InventoryTab) : "catalog",
     params,
   );
 }

@@ -57,7 +57,7 @@ Don't take photos on assessments? Turn the checklist off for your whole business
 
 **1. Open the checklist's menu**
 
-Go to **Business** in the sidebar, then **Checklists**, and tap **⋮** on the **Assessment photos** row.
+Open **Checklists** under **Operations** in the sidebar, and tap **⋮** on the **Assessment photos** row.
 
 ![The Assessment photos menu in the Checklists library](https://mintcdn.com/lawnstarter/Bi0DbH_MN6HaBPwf/images/proflow/checklists/20-assessment-photos-menu.png?fit=max&auto=format&n=Bi0DbH_MN6HaBPwf&q=85&s=9117cbf71cb7f81bd13919689ebd6ddb)
 
@@ -116,7 +116,7 @@ A Jobsflow checklist isn't limited to its own trade. If a checklist from another
 
 **1. Find the checklist**
 
-In **Business** → **Checklists**, switch the **Industry** box to the checklist's industry (or **All industries**) and tap the checklist. A checklist from a trade you don't work in shows *Not on any of your services yet.*
+In **Operations** → **Checklists**, switch the **Industry** box to the checklist's industry (or **All industries**) and tap the checklist. A checklist from a trade you don't work in shows *Not on any of your services yet.*
 
 ![A checklist from another industry, with Add to services](https://mintcdn.com/lawnstarter/zH3d2qNtcBfasuR8/images/proflow/system-checklist/04-another-industry-offers-add-to-services.png?fit=max&auto=format&n=zH3d2qNtcBfasuR8&q=85&s=4b62802d7c82824bb79fd72e8ed267bb)
 
@@ -150,7 +150,7 @@ If a Jobsflow checklist is close to what you need but not quite right — a ques
 
 **1. Open the Jobsflow checklist**
 
-Go to **Business** in the sidebar, then **Checklists**, and tap the Jobsflow checklist. It opens on its preview.
+Open **Checklists** under **Operations** in the sidebar, and tap the Jobsflow checklist. It opens on its preview.
 
 ![A Jobsflow checklist before making a copy](https://mintcdn.com/lawnstarter/lu5O9BfzLsizdwEn/images/proflow/fork-system-checklist/01-system-checklist-preview.png?fit=max&auto=format&n=lu5O9BfzLsizdwEn&q=85&s=859f3df98c1149e66343833aef7d2bfd)
 

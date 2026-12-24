@@ -40,7 +40,7 @@ export function InventoryHome() {
         </div>
       </header>
 
-      <div className="checklists-tabs" role="tablist" aria-label="Inventory">
+      <div className="chip-row" role="tablist" aria-label="Inventory">
         {inventoryTabsForRole(role).map((value) => (
           <button
             key={value}

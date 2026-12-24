@@ -38,7 +38,7 @@ Open **Quotes**, then use **List** or **Board** and the **All**, **Assessments**
 
 The old Timesheets and Expenses addresses open **Time & expenses**. Job margins moved to **Dashboard**, on the **Job margins** tab.
 
-The old Items address opens **Price book** or the matching **Inventory** tab, and the old Parts queue address opens **Parts requests** in **Inventory**. A stock item and its price book entry share one price, so quotes and invoices always use the price-book price.
+The old Items address opens **Inventory**, or **Price book** if the link pointed at that tab, and the old Parts queue address opens **Parts requests** in **Inventory**. A stock item and its price book entry share one price, so quotes and invoices always use the price-book price.
 
 The old Schedule and Dispatch addresses open **Schedule**. A Dashboard link that includes a board view also opens **Schedule**. Plain **Dashboard** stays the today view, with Insights below it for office roles. The old Insights address opens **Dashboard**.
 
