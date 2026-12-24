@@ -4,7 +4,9 @@ import {
   inventoryHref,
   itemsRedirect,
   parseInventoryTab,
+  stockItems,
 } from "./inventory-page.ts";
+import { DEFAULT_INVENTORY, type InventoryState } from "./inventory.ts";
 import { can, capabilityForPath } from "./permissions.ts";
 
 describe("old Items addresses", () => {
@@ -57,5 +59,55 @@ describe("who can open the split pages", () => {
     assert.equal(can("tech", capabilityForPath("/inventory")!), true);
     assert.equal(can("tech", capabilityForPath("/price-book")!), false);
     assert.equal(can("office", capabilityForPath("/price-book")!), true);
+  });
+});
+
+describe("stock list filters", () => {
+  const part = (id: string, reorderAt: number) =>
+    ({
+      id,
+      sku: id.toUpperCase(),
+      name: `Part ${id}`,
+      barcode: "",
+      supplierId: null,
+      supplierSku: "",
+      category: "",
+      reorderAt,
+      active: true,
+    }) as InventoryState["items"][number];
+  const state = {
+    ...DEFAULT_INVENTORY,
+    items: [part("a", 5), part("b", 5), part("c", 0)],
+    balances: [
+      { locationId: "wh", itemId: "a", qty: 2 },
+      { locationId: "wh", itemId: "b", qty: 4 },
+      { locationId: "van", itemId: "b", qty: 4 },
+      { locationId: "van", itemId: "c", qty: -1 },
+    ],
+  } as InventoryState;
+  const ids = (locationId: string, lowOnly = false, query = "") =>
+    stockItems(state, { query, locationId, lowOnly }).map((item) => item.id);
+
+  it("shows every part by default, including ones with none in stock", () => {
+    assert.deepEqual(ids("all"), ["a", "b", "c"]);
+  });
+
+  it("shows only what a location holds, including negative stock", () => {
+    assert.deepEqual(ids("wh"), ["a", "b"]);
+    assert.deepEqual(ids("van"), ["b", "c"]);
+  });
+
+  it("judges low stock on the shop-wide total, never on one location", () => {
+    assert.deepEqual(ids("all", true), ["a"]);
+    assert.deepEqual(ids("van", true), ["b", "c"]);
+  });
+
+  it("combines search with the filters", () => {
+    assert.deepEqual(ids("wh", false, "part b"), ["b"]);
+  });
+
+  it("opens stock for old links to the removed Locations tab", () => {
+    assert.equal(parseInventoryTab("locations", "owner"), "catalog");
+    assert.equal(itemsRedirect("tab=locations"), "/inventory");
   });
 });

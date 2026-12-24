@@ -29,7 +29,7 @@ The left rail keeps day-to-day work objects **always on**, and parks the rest un
 
 **Operations** (the rest of the everyday screens):
 
-* **Inventory** — stock, orders, locations, counts, transfers, and parts requests
+* **Inventory** — stock (filter by location), orders, parts requests, and activity: transfers, counts, and history
 * **Price book** — what you sell and what you charge for it. Office roles only
 * **Checklists** — steps and photos your crew completes on a visit ([learn more](/help/checklists/overview))
 * **Time & expenses** — time entries, the pay period, and receipts. Scan a receipt from the **Receipts** tab

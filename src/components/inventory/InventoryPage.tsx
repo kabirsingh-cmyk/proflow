@@ -16,33 +16,40 @@ import {
   getInventorySnapshot,
   getInventorySyncError,
   getServerInventorySnapshot,
+  isInventoryHydratedForOrg,
   lowStockItems,
   markPurchaseOrderOrdered,
   movementLabel,
   openPurchaseOrders,
   poStatusLabel,
   purchaseOrderOpenQty,
+  qtyAt,
   receivePurchaseOrder,
   receiveStock,
   requestTransfer,
-  searchItems,
   startCount,
   subscribeInventory,
   supplierById,
   totalQty,
   type InventoryItem,
-  type InventoryLocation,
   type InventoryPurchaseOrder,
 } from "@/lib/inventory";
 import { InventoryCountPanel } from "@/components/inventory/InventoryCountPanel";
 import { InventoryItemCreateSheet } from "@/components/inventory/InventoryItemCreateSheet";
+import { InventoryMoreMenu } from "@/components/inventory/InventoryMoreMenu";
 import { InventoryMoveSheet } from "@/components/inventory/InventoryMoveSheet";
 import { InventoryPoReceiveSheet } from "@/components/inventory/InventoryPoReceiveSheet";
 import { InventoryPoSheet } from "@/components/inventory/InventoryPoSheet";
 import { InventorySuggestionsPanel } from "@/components/inventory/InventorySuggestionsPanel";
 import { SkuScanField } from "@/components/inventory/SkuScanField";
 import { PartsShopQueue } from "@/components/parts/PartsShopQueue";
-import { inventoryHref } from "@/lib/inventory-page";
+import {
+  ACTIVITY_TABS,
+  inventoryHref,
+  isActivityTab,
+  parseInventoryTab,
+  stockItems,
+} from "@/lib/inventory-page";
 import {
   inventoryTabsForRole,
   type InventoryTab,
@@ -59,17 +66,27 @@ import {
   subscribePriceBook,
   partPriceLabel,
 } from "@/lib/price-book";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
   marginPercent,
   partCostCents,
   partPriceCents,
 } from "@/lib/item-pricing";
 
-export function InventoryPage({
-  section,
-}: {
-  section: InventoryTab;
-}) {
+const TOP_TABS: { tab: InventoryTab; label: string }[] = [
+  { tab: "catalog", label: "Stock" },
+  { tab: "orders", label: "Orders" },
+  { tab: "parts", label: "Parts requests" },
+  { tab: "transfers", label: "Activity" },
+];
+
+const ACTIVITY_LABELS: Partial<Record<InventoryTab, string>> = {
+  transfers: "Transfers",
+  counts: "Counts",
+  ledger: "History",
+};
+
+export function InventoryPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const workspace = useSyncExternalStore(
@@ -93,11 +110,14 @@ export function InventoryPage({
     () => false,
   );
   const allowedTabs = inventoryTabsForRole(workspace.membershipRole);
-  const tab: InventoryTab = allowedTabs.includes(section)
-    ? section
-    : (allowedTabs[0] ?? "catalog");
+  const tab = parseInventoryTab(
+    searchParams.get("tab"),
+    workspace.membershipRole,
+  );
   const [query, setQuery] = useState("");
   const [locationFilter, setLocationFilter] = useState<string>("all");
+  const [stockLocationId, setStockLocationId] = useState<string>("all");
+  const [lowOnly, setLowOnly] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [receiveOpen, setReceiveOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
@@ -109,6 +129,7 @@ export function InventoryPage({
   const [countLocationId, setCountLocationId] = useState<string | null>(null);
   const [shortageReason, setShortageReason] = useState("");
   const canWarehouse = useCan("action.inventoryWarehouse");
+  const canSeePrices = useCan("nav.priceBook");
 
   useEffect(() => {
     void ensureInventoryHydrated();
@@ -116,10 +137,17 @@ export function InventoryPage({
   }, [workspace.ready, workspace.orgId]);
 
   function selectTab(next: InventoryTab) {
-    router.replace(inventoryHref(next, searchParams.toString()));
+    router.replace(inventoryHref(next, searchParams.toString()), {
+      scroll: false,
+    });
   }
 
   const syncError = hydrated ? getInventorySyncError() : null;
+  const partsLoaded =
+    workspace.ready &&
+    (!workspace.orgId ||
+      !isSupabaseConfigured() ||
+      isInventoryHydratedForOrg(workspace.orgId));
 
   function flash(message: string) {
     setToast(message);
@@ -127,28 +155,20 @@ export function InventoryPage({
   }
 
   const low = useMemo(() => lowStockItems(state), [state]);
+  const stockLocations = state.locations.filter((l) => l.active);
+  const locationId = stockLocations.some((l) => l.id === stockLocationId)
+    ? stockLocationId
+    : "all";
+  const lowFilter = lowOnly && low.length > 0;
   const items = useMemo(
-    () => searchItems(state, query),
-    [state, query],
+    () => stockItems(state, { query, locationId, lowOnly: lowFilter }),
+    [state, query, locationId, lowFilter],
   );
   const openPos = useMemo(() => openPurchaseOrders(state), [state]);
 
   const openTransfers = state.transfers.filter((t) => t.status === "requested");
   const draftCounts = state.counts.filter((c) => c.status === "draft");
   const warehouse = state.locations.find((l) => l.locationType === "warehouse");
-
-  const locationRows = useMemo(() => {
-    return state.locations
-      .filter((l) => l.active)
-      .map((loc) => {
-        const lines = state.balances.filter(
-          (b) => b.locationId === loc.id && b.qty !== 0,
-        );
-        const skus = lines.length;
-        const units = lines.reduce((sum, b) => sum + b.qty, 0);
-        return { loc, skus, units };
-      });
-  }, [state]);
 
   const ledger = useMemo(() => {
     let rows = state.movements;
@@ -183,117 +203,126 @@ export function InventoryPage({
     return state.items.find((i) => i.id === id);
   }
 
+  function receiveNextOrder() {
+    selectTab("orders");
+    const next = openPos.find(
+      (p) => p.status === "ordered" || p.status === "partial",
+    );
+    if (next) setReceivePo(next);
+    else flash("No orders are waiting to be received");
+  }
+
+  const addPart = { label: "Add part", onSelect: () => setItemCreateOpen(true) };
+  const newOrder = { label: "New order", onSelect: () => setPoCreateOpen(true) };
+  const requestStock = {
+    label: "Request transfer",
+    onSelect: () => setTransferOpen(true),
+  };
+  const mainAction =
+    tab === "transfers" || (tab === "catalog" && !canWarehouse)
+      ? requestStock
+      : tab === "catalog"
+        ? addPart
+        : tab === "orders" && canWarehouse
+          ? newOrder
+          : null;
+  const moreActions = [
+    addPart,
+    newOrder,
+    { label: "Receive an order", onSelect: receiveNextOrder },
+    {
+      label: "Receive without an order",
+      onSelect: () => setReceiveOpen(true),
+    },
+    requestStock,
+    { label: "Count stock", onSelect: () => selectTab("counts") },
+  ].filter((action) => action !== mainAction);
+
+  const tabCounts: Partial<Record<InventoryTab, number>> = {
+    orders: openPos.length,
+    transfers: openTransfers.length + draftCounts.length,
+  };
+  const partCount = state.items.filter((i) => i.active).length;
+
   return (
-    <div className={`inventory-page ledger-list${hydrated ? " is-ready" : ""}`}>
-      <section className="hero-band">
+    <div
+      className={`profile-page settings-page inventory-page inventory-home ledger-list${hydrated ? " is-ready" : ""}`}
+    >
+      <header className="page-hero">
         <div>
+          <h1 className="page-title">Inventory</h1>
           <p className="page-summary">
-            <strong>{state.items.filter((i) => i.active).length}</strong> SKUs ·{" "}
-            <strong>{openPos.length}</strong> open POs ·{" "}
-            <strong>{openTransfers.length}</strong> transfers ·{" "}
-            <strong>{draftCounts.length}</strong> draft counts ·{" "}
-            <strong>{low.length}</strong> low stock
+            {partsLoaded || partCount
+              ? `${partCount} ${partCount === 1 ? "part" : "parts"}`
+              : ""}
+            {low.length ? ` · ${low.length} low` : ""}
           </p>
         </div>
         {tab === "parts" ? null : (
-        <div className="hero-actions">
-          {canWarehouse ? (
-            <>
+          <div className="hero-actions">
+            {canWarehouse ? <InventoryMoreMenu actions={moreActions} /> : null}
+            {mainAction ? (
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => {
-                  selectTab("catalog");
-                  setItemCreateOpen(true);
-                }}
+                onClick={mainAction.onSelect}
               >
-                Add item
+                {mainAction.label}
               </button>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => setPoCreateOpen(true)}
-              >
-                New PO
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => {
-                  selectTab("orders");
-                  const next = openPos.find(
-                    (p) => p.status === "ordered" || p.status === "partial",
-                  );
-                  if (next) setReceivePo(next);
-                }}
-              >
-                Receive PO
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => setReceiveOpen(true)}
-              >
-                Quick receive
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => selectTab("counts")}
-              >
-                Cycle counts
-                {draftCounts.length ? ` (${draftCounts.length})` : ""}
-              </button>
-            </>
-          ) : null}
-          <button
-            type="button"
-            className={canWarehouse ? "btn btn-ghost" : "btn btn-primary"}
-            onClick={() => setTransferOpen(true)}
-          >
-            Request transfer
-          </button>
-        </div>
+            ) : null}
+          </div>
         )}
-      </section>
+      </header>
+
+      <div className="inventory-nav" role="tablist" aria-label="Inventory">
+        {TOP_TABS.filter((top) => allowedTabs.includes(top.tab)).map((top) => {
+          const active =
+            top.tab === "transfers" ? isActivityTab(tab) : tab === top.tab;
+          const count = tabCounts[top.tab];
+          return (
+            <button
+              key={top.tab}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              className={`inventory-nav-tab${active ? " is-active" : ""}`}
+              onClick={() => selectTab(top.tab)}
+            >
+              {top.label}
+              {count ? (
+                <span className="inventory-nav-count">{count}</span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+
+      {isActivityTab(tab) ? (
+        <div className="chip-row" role="tablist" aria-label="Activity">
+          {ACTIVITY_TABS.map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={tab === value}
+              className={`chip${tab === value ? " is-selected" : ""}`}
+              onClick={() => selectTab(value)}
+            >
+              {ACTIVITY_LABELS[value]}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       {syncError ? (
         <p className="module-sync-error" role="status">
-          Sync failed — Postgres is source of truth: {syncError}
+          Couldn&apos;t sync inventory: {syncError}
         </p>
-      ) : null}
-
-      {tab === "parts" ? null : (
-      <InventorySuggestionsPanel
-        state={state}
-        onAccepted={flash}
-        onOpenTransfers={() => selectTab("transfers")}
-      />
-      )}
-
-      {tab !== "parts" && low.length ? (
-        <section className="panel inventory-low-band" aria-label="Low stock">
-          <p className="section-kicker">Reorder signal</p>
-          <div className="inventory-chip-row">
-            {low.slice(0, 8).map((item) => (
-              <Link
-                key={item.id}
-                href={`/inventory/${item.id}`}
-                className="inventory-chip is-warn"
-              >
-                <span className="inventory-chip-sku">{item.sku}</span>
-                <span>
-                  {totalQty(state, item.id)} / {item.reorderAt} ea
-                </span>
-              </Link>
-            ))}
-          </div>
-        </section>
       ) : null}
 
       {tab === "parts" ? <PartsShopQueue embedded /> : null}
 
-      {tab !== "parts" && (tab === "catalog" || tab === "ledger") && (
+      {tab === "catalog" || tab === "ledger" ? (
         <div className="inventory-toolbar ledger-filters">
           <SkuScanField
             className="inventory-search"
@@ -301,10 +330,36 @@ export function InventoryPage({
             value={query}
             onChange={setQuery}
             state={state}
-            placeholder="e.g. BC-HVAC-TH-WIFI, thermostat…"
-            hint="USB scanner types here + Enter. Tap Scan for camera."
+            placeholder="Search or scan a part"
             onResolved={(hit) => setQuery(hit.sku)}
           />
+          {tab === "catalog" && stockLocations.length > 1 ? (
+            <label className="field">
+              <span className="field-label">Location</span>
+              <select
+                className="field-control"
+                value={locationId}
+                onChange={(e) => setStockLocationId(e.target.value)}
+              >
+                <option value="all">All locations</option>
+                {stockLocations.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {tab === "catalog" && locationId === "all" && low.length ? (
+            <button
+              type="button"
+              className={`chip${lowFilter ? " is-selected" : ""}`}
+              aria-pressed={lowFilter}
+              onClick={() => setLowOnly((current) => !current)}
+            >
+              Low stock ({low.length})
+            </button>
+          ) : null}
           {tab === "ledger" ? (
             <label className="field">
               <span className="field-label">Location</span>
@@ -323,140 +378,113 @@ export function InventoryPage({
             </label>
           ) : null}
         </div>
-      )}
+      ) : null}
+
+      {tab === "catalog" || tab === "transfers" ? (
+        <InventorySuggestionsPanel
+          state={state}
+          onAccepted={flash}
+          onOpenTransfers={() => selectTab("transfers")}
+        />
+      ) : null}
 
       {tab === "catalog" ? (
         <section className="panel inventory-table-panel">
-          <header className="panel-head">
-            <div>
-              <h2 className="panel-title">Catalog</h2>
-            </div>
-            {canWarehouse ? (
-              <button
-                type="button"
-                className="btn btn-ghost btn-tiny"
-                onClick={() => setItemCreateOpen(true)}
-              >
-                Add item
-              </button>
-            ) : null}
-          </header>
-          <div className="inventory-table-wrap">
-            <table className="inventory-table inventory-table-dense">
+          {items.length ? (
+            <table className="inventory-table inventory-stock-table">
               <thead>
                 <tr>
-                  <th>SKU</th>
-                  <th>Name</th>
-                  <th>Barcode</th>
-                  <th>Supplier</th>
-                  <th>Supp. SKU</th>
+                  <th>Part</th>
                   <th className="num">On hand</th>
-                  <th className="num">Reorder</th>
-                  <th className="num">Sell</th>
-                  <th className="num">Last cost</th>
-                  <th className="num">Margin</th>
+                  {canSeePrices ? (
+                    <>
+                      {locationId === "all" ? (
+                        <th className="num is-wide-only">Reorder at</th>
+                      ) : null}
+                      <th className="num is-wide-only">Price</th>
+                      <th className="num is-wide-only">Margin</th>
+                    </>
+                  ) : null}
                 </tr>
               </thead>
               <tbody>
                 {items.map((row) => {
-                  const onHand = totalQty(state, row.id);
-                  const lowRow = row.reorderAt > 0 && onHand <= row.reorderAt;
-                  const supplier = supplierById(state, row.supplierId);
-                  const lastCost = partCostCents(row);
+                  const total = totalQty(state, row.id);
+                  const onHand =
+                    locationId === "all"
+                      ? total
+                      : qtyAt(state, locationId, row.id);
+                  const isLow =
+                    locationId === "all" &&
+                    row.reorderAt > 0 &&
+                    total <= row.reorderAt;
                   const margin = marginPercent(
                     partPriceCents(priceBook.items, row.id),
-                    lastCost,
+                    partCostCents(row),
                   );
                   return (
                     <ClickableRow
                       as="tr"
                       key={row.id}
                       href={`/inventory/${row.id}`}
-                      className={lowRow ? "is-warn-row" : undefined}
                     >
                       <td>
-                        <Link href={`/inventory/${row.id}`} className="inventory-sku-link">
-                          {row.sku}
+                        <Link
+                          href={`/inventory/${row.id}`}
+                          className="inventory-part-name"
+                        >
+                          {row.name}
                         </Link>
-                      </td>
-                      <td>
-                        <Link href={`/inventory/${row.id}`}>{row.name}</Link>
-                        {row.category ? ` · ${row.category}` : ""}
-                      </td>
-                      <td className="inventory-mono">{row.barcode || "—"}</td>
-                      <td>{supplier?.name ?? "—"}</td>
-                      <td className="inventory-mono">
-                        {row.supplierSku || "—"}
-                      </td>
-                      <td className="num">
-                        <strong>{onHand}</strong> ea
-                      </td>
-                      <td className="num">{row.reorderAt || "—"}</td>
-                      <td className="num">
-                        {partPriceLabel(priceBook.items, row.id)}
-                      </td>
-                      <td className="num">
-                        <span className="inventory-mono">
-                          {lastCost == null ? "—" : formatMoney(lastCost)}
+                        <span className="inventory-part-meta">
+                          {row.sku}
+                          {row.category ? ` · ${row.category}` : ""}
                         </span>
-                        {row.lastReceivedAt
-                          ? ` · recv ${new Date(row.lastReceivedAt).toLocaleDateString(
-                              "en-US",
-                              { month: "short", day: "numeric" },
-                            )}`
-                          : ""}
                       </td>
                       <td className="num">
-                        {margin == null ? "—" : `${margin}%`}
+                        {isLow ? (
+                          <span className="inventory-low-tag">Low</span>
+                        ) : null}
+                        <strong>{onHand}</strong>
                       </td>
+                      {canSeePrices ? (
+                        <>
+                          {locationId === "all" ? (
+                            <td className="num is-wide-only">
+                              {row.reorderAt || "—"}
+                            </td>
+                          ) : null}
+                          <td className="num is-wide-only">
+                            {partPriceLabel(priceBook.items, row.id)}
+                          </td>
+                          <td className="num is-wide-only">
+                            {margin == null ? "—" : `${margin}%`}
+                          </td>
+                        </>
+                      ) : null}
                     </ClickableRow>
                   );
                 })}
               </tbody>
             </table>
-          </div>
-          {!items.length ? (
+          ) : !partsLoaded && !partCount ? (
+            syncError ? null : <p className="body-copy">Loading parts…</p>
+          ) : (
             <div className="checklists-empty inventory-catalog-empty">
               <p className="empty-title">
-                {query.trim()
-                  ? "No parts match that search"
-                  : "No catalog items yet"}
+                {partCount ? "No parts match" : "No parts yet"}
               </p>
               <p className="field-hint">
-                {query.trim()
-                  ? "Try another SKU, name, or barcode — or add a new item."
-                  : "Add a SKU to the warehouse catalog, then receive stock or open a PO."}
+                {partCount
+                  ? "Try another search or location."
+                  : "Add the parts you keep in stock, then receive them or place an order."}
               </p>
-              {canWarehouse ? (
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => setItemCreateOpen(true)}
-                >
-                  Add item
-                </button>
-              ) : null}
             </div>
-          ) : null}
+          )}
         </section>
       ) : null}
 
       {tab === "orders" ? (
         <section className="panel inventory-table-panel">
-          <header className="panel-head">
-            <div>
-              <h2 className="panel-title">Purchase orders</h2>
-            </div>
-            {canWarehouse ? (
-              <button
-                type="button"
-                className="btn btn-ghost btn-tiny"
-                onClick={() => setPoCreateOpen(true)}
-              >
-                New PO
-              </button>
-            ) : null}
-          </header>
           {!state.purchaseOrders.length ? (
             <p className="empty-hint">
               No purchase orders yet
@@ -592,42 +620,10 @@ export function InventoryPage({
         </section>
       ) : null}
 
-      {tab === "locations" ? (
-        <div className="inventory-location-grid">
-          {locationRows.map(({ loc, skus, units }) => (
-            <LocationCard
-              key={loc.id}
-              loc={loc}
-              skus={skus}
-              units={units}
-              stateBalances={state.balances}
-              items={state.items}
-              onCount={
-                canWarehouse
-                  ? () => {
-                      const result = startCount({ locationId: loc.id });
-                      if (!result.ok) {
-                        flash(result.reason);
-                        return;
-                      }
-                      const draft = result.state.counts.find(
-                        (c) => c.locationId === loc.id && c.status === "draft",
-                      );
-                      setCountLocationId(draft?.id ?? null);
-                      flash(`Cycle count started for ${loc.name}`);
-                    }
-                  : undefined
-              }
-            />
-          ))}
-        </div>
-      ) : null}
-
       {tab === "counts" ? (
         <section className="panel inventory-table-panel">
           <header className="panel-head">
             <div>
-              <h2 className="panel-title">Cycle counts</h2>
               <p className="field-hint">
                 Count a location, scan to bump, then post variances to the
                 ledger — no silent qty edits.
@@ -654,10 +650,7 @@ export function InventoryPage({
                         flash(`Resumed draft count for ${loc.name}`);
                         return;
                       }
-                      const result = startCount({
-                        locationId: loc.id,
-                        countedByName: "Greg Edwards",
-                      });
+                      const result = startCount({ locationId: loc.id });
                       if (!result.ok) {
                         flash(result.reason);
                         return;
@@ -765,18 +758,6 @@ export function InventoryPage({
 
       {tab === "transfers" ? (
         <section className="panel inventory-table-panel">
-          <header className="panel-head">
-            <div>
-              <h2 className="panel-title">Transfer queue</h2>
-            </div>
-            <button
-              type="button"
-              className="btn btn-ghost btn-tiny"
-              onClick={() => setTransferOpen(true)}
-            >
-              New request
-            </button>
-          </header>
           {!state.transfers.length ? (
             <p className="empty-hint">
               No transfers yet — request warehouse → truck stock from here.
@@ -1075,59 +1056,5 @@ export function InventoryPage({
         </div>
       ) : null}
     </div>
-  );
-}
-
-function LocationCard({
-  loc,
-  skus,
-  units,
-  stateBalances,
-  items,
-  onCount,
-}: {
-  loc: InventoryLocation;
-  skus: number;
-  units: number;
-  stateBalances: ReturnType<typeof getInventorySnapshot>["balances"];
-  items: InventoryItem[];
-  onCount?: () => void;
-}) {
-  const top = stateBalances
-    .filter((b) => b.locationId === loc.id && b.qty > 0)
-    .sort((a, b) => b.qty - a.qty)
-    .slice(0, 5);
-
-  return (
-    <article className="panel inventory-location-card">
-      <header className="panel-head">
-        <div>
-          <h2 className="panel-title">{loc.name}</h2>
-        </div>
-        {onCount ? (
-          <button type="button" className="btn btn-ghost btn-tiny" onClick={onCount}>
-            Cycle count
-          </button>
-        ) : null}
-      </header>
-      <p className="field-hint">
-        {skus} SKUs · {units} units on hand
-        {loc.techMemberId ? ` · tech ${loc.techMemberId}` : ""}
-      </p>
-      <ul className="inventory-location-top">
-        {top.map((b) => {
-          const it = items.find((i) => i.id === b.itemId);
-          return (
-            <li key={`${b.locationId}-${b.itemId}`}>
-              <Link href={`/inventory/${b.itemId}`}>
-                <strong>{it?.sku}</strong> {it?.name}
-              </Link>
-              <span>{b.qty} ea</span>
-            </li>
-          );
-        })}
-        {!top.length ? <li className="field-hint">Empty — transfer stock in.</li> : null}
-      </ul>
-    </article>
   );
 }

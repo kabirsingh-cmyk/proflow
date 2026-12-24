@@ -1,3 +1,10 @@
+import {
+  lowStockItems,
+  qtyAt,
+  searchItems,
+  type InventoryItem,
+  type InventoryState,
+} from "./inventory";
 import { type MembershipRole } from "./permissions";
 import {
   INVENTORY_STOCK_TABS,
@@ -61,4 +68,28 @@ export function itemsRedirect(search: SearchInput = ""): string {
     INVENTORY_TABS.has(tab ?? "") ? (tab as InventoryTab) : "catalog",
     params,
   );
+}
+
+/** Tabs that live together under Activity. */
+export const ACTIVITY_TABS = ["transfers", "counts", "ledger"] as const;
+
+export function isActivityTab(tab: InventoryTab): boolean {
+  return (ACTIVITY_TABS as readonly string[]).includes(tab);
+}
+
+/**
+ * Parts on the Stock tab. A location shows only what is stocked there. Low
+ * stock compares the shop-wide total, so it applies to all locations only.
+ */
+export function stockItems(
+  state: InventoryState,
+  filters: { query: string; locationId: string; lowOnly: boolean },
+): InventoryItem[] {
+  const found = searchItems(state, filters.query);
+  if (filters.locationId !== "all") {
+    return found.filter((item) => qtyAt(state, filters.locationId, item.id) !== 0);
+  }
+  if (!filters.lowOnly) return found;
+  const low = new Set(lowStockItems(state).map((item) => item.id));
+  return found.filter((item) => low.has(item.id));
 }

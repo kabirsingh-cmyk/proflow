@@ -52,6 +52,7 @@ export function InventorySuggestionsPanel({
     getServerBackofficeProposals,
   );
   const [syncTick, setSyncTick] = useState(0);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     void syncPartsTransferProposals(state, { limit: 6 }).then(() =>
@@ -90,14 +91,26 @@ export function InventorySuggestionsPanel({
 
   return (
     <section className="inventory-suggest-band" aria-label="Transfer suggestions">
-      <header className="inventory-suggest-head">
-        <h2 className="panel-title">Transfer proposals</h2>
-        <p className="field-hint">
-          Heuristic restock ideas become pending proposals. Confirm creates a
-          transfer request only — nothing moves until someone fulfills. Same
-          queue as Exception desk on Insights.
-        </p>
-      </header>
+      <div className="inventory-suggest-bar">
+        <span>
+          {visible.length} van{" "}
+          {visible.length === 1 ? "restock" : "restocks"} suggested
+        </span>
+        <button
+          type="button"
+          className="btn btn-ghost btn-tiny"
+          aria-expanded={open}
+          onClick={() => setOpen((current) => !current)}
+        >
+          {open ? "Hide" : "Review"}
+        </button>
+      </div>
+      {open ? (
+      <>
+      <p className="field-hint">
+        Confirming creates a transfer request. Nothing moves until someone
+        fulfills it.
+      </p>
       <ul className="inventory-suggest-list">
         {visible.map((p) => {
           const s = p.payload as Partial<PartsTransferPayload>;
@@ -132,6 +145,8 @@ export function InventorySuggestionsPanel({
           );
         })}
       </ul>
+      </>
+      ) : null}
     </section>
   );
 }

@@ -4,7 +4,6 @@ import { can, type MembershipRole } from "./permissions";
 export const INVENTORY_STOCK_TABS = [
   "catalog",
   "orders",
-  "locations",
   "counts",
   "transfers",
   "ledger",
