@@ -301,7 +301,7 @@ describe("payments org isolation", () => {
     );
     assert.match(
       store,
-      /\.from\(table\)\.select\("\*"\)\.eq\("organization_id", orgId\)/,
+      /\.from\(readTable\(table, state\.membershipRole\)\)\s*\.select\("\*"\)\s*\.eq\("organization_id", orgId\)/,
     );
     const migration = readFileSync(
       new URL(

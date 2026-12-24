@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCan } from "@/components/auth/RoleGate";
 import {
-  formatMoney,
   getInventorySnapshot,
   getServerInventorySnapshot,
   qtyAt,
@@ -62,7 +62,8 @@ import {
   priceBookReady,
   subscribePriceBook,
 } from "@/lib/price-book";
-import { createEntityId } from "@/lib/ids";
+import { createEntityId, orgScopedSeedId } from "@/lib/ids";
+import { getWorkspaceState } from "@/lib/workspace/store";
 
 type DraftRow = DraftLineInput & { key: string };
 
@@ -93,6 +94,7 @@ export function PartsRequestPanel({
   onFlash,
   onInvoice,
 }: Props) {
+  const canSeePrices = useCan("nav.priceBook");
   const parts = useSyncExternalStore(
     subscribePartsRequests,
     getPartsRequestsSnapshot,
@@ -217,19 +219,33 @@ export function PartsRequestPanel({
     onFlash(
       result.request.quoteId
         ? "Parts request submitted · quote drafted at sell prices"
-        : "Parts request submitted",
+        : canSeePrices
+          ? "Parts request submitted"
+          : "Parts request submitted · the office drafts the quote",
     );
   }
 
   function ensureDiagnosticCharge(current: Job): Job {
-    if (current.charges.some((c) => c.kind === "charge" && c.amountCents > 0)) {
+    // Techs load charges without amounts, so any charge counts.
+    if (
+      current.charges.some(
+        (c) => c.kind === "charge" && (c.amountCents > 0 || !canSeePrices),
+      )
+    ) {
       return current;
     }
+    const { orgId, orgSlug } = getWorkspaceState();
     const book =
       getPriceBookItem(getPriceBookSnapshot(), "pbi-diagnostic") ||
-      DEFAULT_PRICE_BOOK_ITEMS.find((i) => i.id === "pbi-diagnostic");
+      (canSeePrices
+        ? DEFAULT_PRICE_BOOK_ITEMS.find((i) => i.id === "pbi-diagnostic")
+        : // Postgres prices a tech's charge, so it needs this shop's own row.
+          getPriceBookItem(
+            getPriceBookSnapshot(),
+            orgScopedSeedId("pbi-diagnostic", orgId ?? "", orgSlug),
+          ));
     const label = book?.name || "Diagnostic visit";
-    const amountCents = book?.unitCents ?? 9500;
+    const amountCents = canSeePrices ? (book?.unitCents ?? 9500) : 0;
     const description =
       book?.description ||
       "On-site diagnose — flat rate, waived if repair booked same trip.";
@@ -242,7 +258,7 @@ export function PartsRequestPanel({
           label,
           amountCents,
           kind: "charge",
-          priceBookItemId: "pbi-diagnostic",
+          priceBookItemId: canSeePrices ? "pbi-diagnostic" : (book?.id ?? null),
         },
       ],
       priceBookLines: current.priceBookLines.some(
@@ -284,6 +300,15 @@ export function PartsRequestPanel({
       customerReportNotes:
         "Diagnostic complete — parts ordered / running. Return visit to follow after approval.",
     });
+
+    if (!canSeePrices) {
+      onFlash(
+        billDiagnostic
+          ? "Visit 1 closed · WO parts running · the office bills the diagnostic."
+          : "Visit 1 closed · diagnostic deferred · WO stays parts running.",
+      );
+      return;
+    }
 
     if (billDiagnostic && working.customerId) {
       const result = await createOrOpenInvoiceForJob(working.id);
@@ -411,7 +436,7 @@ export function PartsRequestPanel({
           ) : (
             <p className="field-hint">No visit notes yet.</p>
           )}
-          {focusedVisit.invoiceId ? (
+          {!canSeePrices ? null : focusedVisit.invoiceId ? (
             <Link
               href={`/invoices/${focusedVisit.invoiceId}`}
               className="text-link"
@@ -467,8 +492,10 @@ export function PartsRequestPanel({
                       </span>
                       <span className="field-hint">
                         WH {available}
-                        {truck ? ` · truck ${truckQty}` : ""} ea ·{" "}
-                        {partPriceLabel(book.items, item.id)}
+                        {truck ? ` · truck ${truckQty}` : ""} ea
+                        {canSeePrices
+                          ? ` · ${partPriceLabel(book.items, item.id)}`
+                          : ""}
                       </span>
                     </button>
                   </li>
@@ -511,12 +538,14 @@ export function PartsRequestPanel({
                           {item?.sku || "Free text"}
                         </strong>{" "}
                         {item?.name || line.freeTextName}
-                        <p className="field-hint">
-                          Sell{" "}
-                          {item
-                            ? partPriceLabel(book.items, item.id)
-                            : "TBD on quote"}
-                        </p>
+                        {canSeePrices ? (
+                          <p className="field-hint">
+                            Sell{" "}
+                            {item
+                              ? partPriceLabel(book.items, item.id)
+                              : "TBD on quote"}
+                          </p>
+                        ) : null}
                       </div>
                       <button
                         type="button"
@@ -571,8 +600,9 @@ export function PartsRequestPanel({
               Submit parts request
             </button>
             <p className="field-hint">
-              Always drafts a quote at price book prices. Tech + office can
-              submit.
+              {canSeePrices
+                ? "Drafts a quote at price book prices. Tech + office can submit."
+                : "The office gets this request and drafts the quote."}
             </p>
           </div>
         </>
@@ -587,7 +617,9 @@ export function PartsRequestPanel({
             <span className="field-hint">
               by {request.requestedByName} ({request.requestedByRole})
             </span>
-            {quote ? (
+            {quote && !canSeePrices ? (
+              <span className="field-hint">Quote {quoteStatus}</span>
+            ) : quote ? (
               <Link href={`/quotes/${quote.id}`} className="text-link">
                 {formatQuoteNumber(quote.number)} · {quoteStatus}
                 <span className="parts-quote-badge"> Parts return</span>
@@ -604,7 +636,10 @@ export function PartsRequestPanel({
                   <div>
                     <strong>{lineDisplayName(line, inv.items)}</strong>
                     <p className="field-hint">
-                      {line.qty} ea · {formatMoney(line.unitPriceCents)} ·{" "}
+                      {line.qty} ea ·{" "}
+                      {canSeePrices && line.itemId
+                        ? `${partPriceLabel(book.items, line.itemId)} · `
+                        : ""}
                       {PARTS_LINE_STATUS_LABELS[line.status]}
                       {!line.itemId
                         ? " · unmatched"
@@ -636,7 +671,9 @@ export function PartsRequestPanel({
                   <span>
                     <strong>Bill diagnostic now</strong>
                     <span className="field-hint">
-                      Snaps price-book Diagnostic visit ($95) if no charge yet
+                      {canSeePrices
+                        ? "Snaps price-book Diagnostic visit if no charge yet"
+                        : "Adds the diagnostic visit for the office to bill"}
                     </span>
                   </span>
                 </label>
@@ -679,8 +716,10 @@ export function PartsRequestPanel({
                 <li className={gate.checks.quoteApproved ? "is-done" : ""}>
                   <span aria-hidden>{gate.checks.quoteApproved ? "✓" : "○"}</span>
                   <div className="parts-gate-check-body">
-                    <span>Quote approved at sell prices</span>
-                    {quote && !gate.checks.quoteApproved ? (
+                    <span>
+                      {canSeePrices ? "Quote approved at sell prices" : "Quote approved"}
+                    </span>
+                    {canSeePrices && quote && !gate.checks.quoteApproved ? (
                       <div className="parts-gate-check-actions">
                         <Link href={`/quotes/${quote.id}`} className="text-link">
                           {formatQuoteNumber(quote.number)} ({quoteStatus})
@@ -752,7 +791,9 @@ export function PartsRequestPanel({
           (job.currentVisitIndex || 1) > 1 ? (
             <p className="field-hint">
               Return Visit {job.currentVisitIndex} is on the board — Complete
-              consumes parts onto the invoice at sell price.
+              {canSeePrices
+                ? "consumes parts onto the invoice at sell price."
+                : "sends the parts used to the office for billing."}
             </p>
           ) : null}
         </>

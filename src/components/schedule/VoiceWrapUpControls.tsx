@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCan } from "@/components/auth/RoleGate";
 import {
   getWorkspaceState,
   subscribeWorkspace,
@@ -49,6 +50,7 @@ export function VoiceWrapUpControls({
   onFlash,
   onApply,
 }: Props) {
+  const canSeePrices = useCan("nav.priceBook");
   const workspace = useSyncExternalStore(
     subscribeWorkspace,
     getWorkspaceState,
@@ -447,7 +449,9 @@ export function VoiceWrapUpControls({
                       ) : null}
                     </span>
                   </label>
-                  <strong>{formatMoney(charge.amountCents)}</strong>
+                  {canSeePrices ? (
+                    <strong>{formatMoney(charge.amountCents)}</strong>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -457,10 +461,13 @@ export function VoiceWrapUpControls({
           {preview.unmatched.length ? (
             <div className="voice-wrapup-unmatched">
               <p className="field-hint">
-                Not in your price book — add a price to bill it, or leave
-                blank and it&apos;s noted as not billed:
+                {canSeePrices
+                  ? "Not in your price book — add a price to bill it, or leave blank and it’s noted as not billed:"
+                  : `Not in the price book — noted for the office: ${preview.unmatched
+                      .map((item) => item.label)
+                      .join(", ")}`}
               </p>
-              {preview.unmatched.map((item, index) => (
+              {!canSeePrices ? null : preview.unmatched.map((item, index) => (
                 <label
                   key={`${item.label}-${index}`}
                   className="field"

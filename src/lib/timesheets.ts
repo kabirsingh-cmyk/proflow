@@ -32,6 +32,7 @@ import {
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
+import { readTable } from "@/lib/workspace/price-free";
 import { createEntityId } from "@/lib/ids";
 import {
   flowEmitTimesheetCreated,
@@ -1315,7 +1316,7 @@ function entryFromRow(row: EntryRow): TimesheetEntry | null {
 async function loadRemote(orgId: string): Promise<TimesheetsState | null> {
   const sb = createClient();
   const { data, error } = await sb
-    .from("timesheet_entries")
+    .from(readTable("timesheet_entries", getWorkspaceState().membershipRole))
     .select("*")
     .eq("organization_id", orgId);
   if (error) throw error;
@@ -1331,10 +1332,14 @@ async function persistRemote(state: TimesheetsState): Promise<void> {
   const ws = getWorkspaceState();
   if (!ws.orgId || !isSupabaseConfigured()) return;
   const sb = createClient();
-  const { error } = await sb.from("timesheet_entries").upsert(
-    state.entries.map((entry) => entryToRow(entry, ws.orgId!)),
-    { onConflict: "id" },
-  );
+  const rows = state.entries.map((entry) => entryToRow(entry, ws.orgId!));
+  // For a tech, Postgres saves only their own hours and fills in the rates.
+  const { error } = isFieldTech(ws.membershipRole)
+    ? await sb.rpc("save_tech_timesheet_entries", {
+        p_org: ws.orgId,
+        p_entries: rows,
+      })
+    : await sb.from("timesheet_entries").upsert(rows, { onConflict: "id" });
   if (error) throw error;
   lastSyncError = null;
 }

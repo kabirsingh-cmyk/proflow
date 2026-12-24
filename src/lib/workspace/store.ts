@@ -62,6 +62,7 @@ import {
   TEAM_MEMBER_PUBLIC_COLUMNS,
 } from "@/lib/team-pay";
 import { persistTeamMembers } from "@/lib/workspace/team-member-persist";
+import { readTable } from "@/lib/workspace/price-free";
 import {
   bindVisitOfflineScope,
   browserIsOffline,
@@ -369,7 +370,10 @@ async function runScopedSelect(
   apply: (query: FilterQuery) => FilterQuery | null,
   options?: { order?: string; maybeSingle?: boolean },
 ): Promise<{ data: Record<string, unknown>[]; error: { message?: string } | null }> {
-  let query = sb.from(table).select("*").eq("organization_id", orgId) as unknown as FilterQuery;
+  let query = sb
+    .from(readTable(table, state.membershipRole))
+    .select("*")
+    .eq("organization_id", orgId) as unknown as FilterQuery;
   const next = apply(query);
   if (!next) return { data: [], error: null };
   query = next;
@@ -866,6 +870,16 @@ async function loadDomain(orgId: string, scope: DomainLoadScope = fullDomainScop
     settings?: unknown;
     seeded_at?: string | null;
   } | null;
+  if (!orgRow && scope.organization) {
+    // Techs read the shop without its rates and markups.
+    const techOrg = await sb
+      .from("organizations_no_prices")
+      .select("id,name,slug,settings,seeded_at")
+      .eq("id", orgId)
+      .maybeSingle();
+    if (techOrg.error) throw techOrg.error;
+    orgRow = techOrg.data as typeof orgRow;
+  }
   if (!orgRow) {
     const portalOrg = await sb.rpc("get_portal_organization", { p_org_id: orgId });
     if (portalOrg.error) throw portalOrg.error;
@@ -1289,7 +1303,98 @@ async function persistSeed(
   }
 }
 
+function applyRemoteJobRow(row: Record<string, unknown>) {
+  if (!row?.id) return;
+  const current = state.jobs.find((job) => job.id === row.id);
+  const next = jobFromRow(row);
+  // Realtime payloads are the jobs row only. Staff notes stay on job_staff.
+  if (current) {
+    next.internalNotes = current.internalNotes;
+    next.visitNotes = current.visitNotes;
+    next.diagnoseNotes = current.diagnoseNotes;
+    next.accessNotes = current.accessNotes;
+    next.activity = current.activity;
+    next.customFieldValues = current.customFieldValues;
+    next.visits = (next.visits ?? []).map((visit) => ({
+      ...visit,
+      notes:
+        current.visits?.find((item) => item.index === visit.index)?.notes ??
+        "",
+    }));
+  }
+  const held = readVisitOfflineRecord(next.id);
+  if (held?.pending) return;
+  const exists = state.jobs.some((job) => job.id === next.id);
+  setState(
+    {
+      jobs: exists
+        ? state.jobs.map((job) => (job.id === next.id ? next : job))
+        : [...state.jobs, next],
+    },
+    "jobs",
+  );
+}
+
+const TECH_JOB_POLL_MS = 20_000;
+/** Reread this far back, so a save that commits late is not missed. */
+const TECH_JOB_POLL_OVERLAP_MS = 10_000;
+let stopTechJobPoll: (() => void) | null = null;
+
+/**
+ * Live updates carry the whole jobs row, prices included, so Postgres sends
+ * techs only deletions. This asks for changed jobs without prices instead.
+ */
+function startTechJobPoll(orgId: string) {
+  let newest: string | null = null;
+  let running = false;
+  const applied = new Map<string, string>();
+
+  async function poll() {
+    if (running || document.visibilityState !== "visible" || browserIsOffline()) return;
+    running = true;
+    try {
+      const jobs = client()
+        .from(readTable("jobs", "tech"))
+        .select(newest ? "*" : "id, updated_at")
+        .eq("organization_id", orgId)
+        .order("updated_at", { ascending: false });
+      const { data, error } = newest
+        ? await jobs.gt(
+            "updated_at",
+            new Date(Date.parse(newest) - TECH_JOB_POLL_OVERLAP_MS).toISOString(),
+          )
+        : await jobs.limit(1);
+      if (error || state.orgId !== orgId) return;
+      const rows = asRows(data);
+      const first = newest === null;
+      newest = String(rows[0]?.updated_at ?? newest ?? new Date(0).toISOString());
+      if (first) return;
+      for (const row of rows) {
+        const id = String(row.id);
+        const updatedAt = String(row.updated_at);
+        if (applied.get(id) === updatedAt || rowSavePending("jobs", id)) continue;
+        applied.set(id, updatedAt);
+        applyRemoteJobRow(row);
+      }
+    } finally {
+      running = false;
+    }
+  }
+
+  const tick = () => void poll().catch(() => undefined);
+  const timer = window.setInterval(tick, TECH_JOB_POLL_MS);
+  document.addEventListener("visibilitychange", tick);
+  tick();
+  stopTechJobPoll = () => {
+    window.clearInterval(timer);
+    document.removeEventListener("visibilitychange", tick);
+    stopTechJobPoll = null;
+  };
+}
+
 function attachRealtime(orgId: string) {
+  stopTechJobPoll?.();
+  if (isFieldTech(state.membershipRole)) startTechJobPoll(orgId);
   if (realtimeChannel) {
     void client().removeChannel(realtimeChannel);
     realtimeChannel = null;
@@ -1314,36 +1419,7 @@ function attachRealtime(orgId: string) {
           );
           return;
         }
-        const row = payload.new as Record<string, unknown>;
-        if (!row?.id) return;
-        const current = state.jobs.find((job) => job.id === row.id);
-        const next = jobFromRow(row);
-        // Realtime payloads are the jobs row only. Staff notes stay on job_staff.
-        if (current) {
-          next.internalNotes = current.internalNotes;
-          next.visitNotes = current.visitNotes;
-          next.diagnoseNotes = current.diagnoseNotes;
-          next.accessNotes = current.accessNotes;
-          next.activity = current.activity;
-          next.customFieldValues = current.customFieldValues;
-          next.visits = (next.visits ?? []).map((visit) => ({
-            ...visit,
-            notes:
-              current.visits?.find((item) => item.index === visit.index)?.notes ??
-              "",
-          }));
-        }
-        const held = readVisitOfflineRecord(next.id);
-        if (held?.pending) return;
-        const exists = state.jobs.some((job) => job.id === next.id);
-        setState(
-          {
-            jobs: exists
-              ? state.jobs.map((job) => (job.id === next.id ? next : job))
-              : [...state.jobs, next],
-          },
-          "jobs",
-        );
+        applyRemoteJobRow(payload.new as Record<string, unknown>);
       },
     )
     .on(
@@ -1992,7 +2068,10 @@ export async function ensureWorkspace(
 
       let domain = await loadDomain(organizationId, emptyDomainScope());
       const membershipRole = await membershipRolePromise;
-      const empty = !domain.seededAt && (await orgHasNoShopRows(organizationId));
+      const empty =
+        !domain.seededAt &&
+        !isFieldTech(membershipRole) &&
+        (await orgHasNoShopRows(organizationId));
 
       if (empty && !domain.seededAt) {
         // Full Edwards HVAC demo world only for named demo org slugs.
@@ -2707,7 +2786,7 @@ export async function loadScreenData(
       const job = quoteJob;
       const quoteIds = job.partsQuoteId ? [job.partsQuoteId] : [];
       const quoteRes = await client()
-        .from("quotes")
+        .from(readTable("quotes", state.membershipRole))
         .select("*")
         .eq("organization_id", state.orgId)
         .or(`job_id.eq.${job.id},converted_job_id.eq.${job.id}`);
@@ -3193,6 +3272,7 @@ export function setWorkspaceStateForTests(patch: Partial<WorkspaceState>) {
 }
 
 function resetWorkspaceMemory() {
+  stopTechJobPoll?.();
   if (realtimeChannel) {
     void client().removeChannel(realtimeChannel);
     realtimeChannel = null;
@@ -3693,7 +3773,7 @@ async function flushVisitOfflineQueue() {
     try {
       const uploaded = await uploadPendingVisitPhotos(record.job, orgId);
       const { data, error } = await client()
-        .from("jobs")
+        .from(readTable("jobs", state.membershipRole))
         .select("*")
         .eq("id", uploaded.id)
         .eq("organization_id", orgId)
@@ -3722,7 +3802,7 @@ async function flushVisitOfflineQueue() {
           };
           await persistJobRow(flagged, orgId);
           const { data: written } = await client()
-            .from("jobs")
+            .from(readTable("jobs", state.membershipRole))
             .select("updated_at")
             .eq("id", flagged.id)
             .eq("organization_id", orgId)
@@ -3808,6 +3888,13 @@ async function uploadPendingVisitPhotos(job: Job, orgId: string): Promise<Job> {
 async function persistJobRow(job: Job, orgId: string) {
   const sb = client();
   const row = jobToRow(job, orgId);
+  if (isFieldTech(state.membershipRole)) {
+    // Saves the visit work only. Postgres prices any charge the tech added.
+    const { error } = await sb.rpc("save_tech_visit", { p_org: orgId, p_job: row });
+    if (error) throw error;
+    await updateJobStaff(sb, job, orgId);
+    return;
+  }
   const { data, error: updateError } = await sb
     .from("jobs")
     .update(row)

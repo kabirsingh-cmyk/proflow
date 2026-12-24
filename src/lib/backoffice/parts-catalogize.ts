@@ -497,7 +497,6 @@ export async function confirmPartsCatalogizeProposal(
       requestId: payload.partsRequestId,
       lineId: payload.lineId,
       itemId: item.id,
-      unitPriceCents: payload.priceCents,
     });
     if (!link.ok) {
       await rollback();

@@ -10,6 +10,7 @@ import type {
   FlowEventKind,
   FlowEventSource,
 } from "@/lib/flow/types";
+import { isFieldTech } from "@/lib/permissions";
 import { getWorkspaceState } from "@/lib/workspace/store";
 
 type FlowEventRow = {
@@ -97,6 +98,12 @@ export async function persistFlowEventRemote(
       },
       ws.orgId,
     );
+    if (isFieldTech(ws.membershipRole)) {
+      // Events can hold prices, so a tech can add one but not read it back.
+      const { error } = await sb.from("flow_events").insert(row);
+      patchFlowEvent(event.id, { remotePersisted: !error });
+      return !error;
+    }
     const { data, error } = await sb
       .from("flow_events")
       .insert(row)

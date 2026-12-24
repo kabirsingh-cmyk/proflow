@@ -1195,9 +1195,9 @@ describe("workspace load races and gated routes", () => {
     const shop = createDelayedShop({
       role: "tech",
       tables: {
-        customers: [customerRow()],
+        customers_no_prices: [customerRow()],
         sites: [siteRow()],
-        jobs: [
+        jobs_no_prices: [
           {
             id: "job-today",
             organization_id: "org-review",
@@ -1219,7 +1219,7 @@ describe("workspace load races and gated routes", () => {
         ],
         invoices: [],
         payments: [],
-        quotes: [],
+        quotes_no_prices: [],
         assessments: [],
         team_members: [],
         team_members_visible: [],
@@ -1239,11 +1239,27 @@ describe("workspace load races and gated routes", () => {
     assert.equal(
       shop.calls.some(
         (call) =>
-          call.table === "jobs" &&
+          call.table === "jobs_no_prices" &&
           call.action === "select" &&
+          call.select === "*" &&
           !call.filters.some(([op, column]) => op === "eq" && column === "date"),
       ),
       false,
+    );
+    const moneyTables = [
+      "customers",
+      "inventory_items",
+      "jobs",
+      "price_book_items",
+      "quotes",
+      "timesheet_entries",
+    ];
+    assert.deepEqual(
+      shop.calls
+        .filter((call) => call.action === "select")
+        .map((call) => call.table)
+        .filter((table) => moneyTables.includes(table)),
+      [],
     );
   });
 

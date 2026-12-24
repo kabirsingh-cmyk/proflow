@@ -27,7 +27,7 @@ type Body = {
 
 /**
  * Ask JobsFlow (#15+#17): org-scoped chat with fixed read tools + create_proposal.
- * Members can ask; only office+ can create proposals.
+ * Office and above only: the answers can hold prices.
  */
 export async function POST(request: Request) {
   if (!isSupabaseConfigured()) {
@@ -142,6 +142,14 @@ export async function POST(request: Request) {
       ? parsed.find((m) => m.organization_id === requestedOrg)
       : null) ?? parsed[0]!;
 
+  // Its tools read invoices, quotes and prices, which techs don't see.
+  if (!isOfficeOrAbove(pick.role)) {
+    return NextResponse.json(
+      { ok: false, reason: "forbidden", error: "Ask JobsFlow is for the office" },
+      { status: 403 },
+    );
+  }
+
   const { data: orgRow } = await sb
     .from("organizations")
     .select("settings")
@@ -159,7 +167,7 @@ export async function POST(request: Request) {
     organizationId: pick.organization_id,
     userId: user.id,
     messages,
-    canPropose: isOfficeOrAbove(pick.role),
+    canPropose: true,
     timeZone,
   });
 
@@ -192,6 +200,6 @@ export async function POST(request: Request) {
     navigations: result.navigations,
     aiRunIds: result.aiRunIds,
     latencyMs: result.latencyMs,
-    canPropose: isOfficeOrAbove(pick.role),
+    canPropose: true,
   });
 }

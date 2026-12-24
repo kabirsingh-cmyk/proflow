@@ -454,7 +454,7 @@ function JobIndexRow({
               Customer
             </Link>
           ) : null}
-          {job.invoiceId ? (
+          {showPrice && job.invoiceId ? (
             <Link href={`/invoices/${job.invoiceId}`} className="text-link">
               Invoice
             </Link>

@@ -106,6 +106,7 @@ export async function POST(request: Request) {
     customerId,
     createdBy: user.id,
     force,
+    role: pick.role,
   });
 
   if (!result.ok) {

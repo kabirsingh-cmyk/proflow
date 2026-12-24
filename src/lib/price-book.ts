@@ -7,6 +7,7 @@ import {
   subscribeWorkspace,
   workspaceClient,
 } from "@/lib/workspace/store";
+import { readTable } from "@/lib/workspace/price-free";
 import { bookItemForPart, partPriceCents, partPriceItemId } from "@/lib/item-pricing";
 
 export type PriceBookItemType = "labor" | "material" | "other";
@@ -642,7 +643,7 @@ export async function loadBookItemsForParts(
     );
   }
   const { data, error } = await workspaceClient()
-    .from("price_book_items")
+    .from(readTable("price_book_items", getWorkspaceState().membershipRole))
     .select("*")
     .eq("organization_id", orgId)
     .in("inventory_item_id", partIds);
@@ -772,7 +773,7 @@ function stripMissingPriceBookColumns<T extends Record<string, unknown>>(
 async function loadRemote(orgId: string): Promise<PriceBookState | null> {
   const sb = workspaceClient();
   const { data, error } = await sb
-    .from("price_book_items")
+    .from(readTable("price_book_items", getWorkspaceState().membershipRole))
     .select("*")
     .eq("organization_id", orgId);
   if (error) throw error;

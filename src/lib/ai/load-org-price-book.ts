@@ -7,17 +7,21 @@ import {
   normalizePriceBookItem,
   type PriceBookItem,
 } from "@/lib/price-book";
+import { isFieldTech, type MembershipRole } from "@/lib/permissions";
+import { readTable } from "@/lib/workspace/price-free";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 const ROW_CAP = 500;
 
 /**
  * Active (non-archived) price book items for `organizationId`.
- * Uses the caller's Supabase client (RLS applies for user JWT).
+ * Uses the caller's Supabase client (RLS applies for user JWT). Techs get the
+ * same items with every price at 0.
  */
 export async function loadOrgPriceBookItems(
   sb: SupabaseClient,
   organizationId: string,
+  role: MembershipRole | null = null,
 ): Promise<
   | { ok: true; items: PriceBookItem[] }
   | { ok: false; reason: string }
@@ -35,8 +39,8 @@ export async function loadOrgPriceBookItems(
     "id, name, description, category, unit_cents, item_type, is_seed, archived, created_at, updated_at";
 
   const primary = await sb
-    .from("price_book_items")
-    .select(withLink)
+    .from(readTable("price_book_items", role))
+    .select(isFieldTech(role) ? withLink.replace("unit_cents, ", "") : withLink)
     .eq("organization_id", orgId)
     .eq("archived", false)
     .order("name")

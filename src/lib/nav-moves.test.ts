@@ -17,4 +17,11 @@ describe("inventory tabs by role", () => {
       assert.equal(inventoryTabsForRole(role).includes("catalog"), true, role);
     }
   });
+
+  it("keeps purchase orders away from techs only", () => {
+    assert.equal(inventoryTabsForRole("tech").includes("orders"), false);
+    for (const role of ["owner", "admin", "office"] as const) {
+      assert.equal(inventoryTabsForRole(role).includes("orders"), true, role);
+    }
+  });
 });

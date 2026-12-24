@@ -661,7 +661,13 @@ export function jobFromRow(row: Row): Job {
       ? (row.attached_checklists as Job["attachedChecklists"])
       : [],
     customFieldValues: migrateCustomFieldValues(row.custom_field_values),
-    charges: Array.isArray(row.charges) ? (row.charges as Job["charges"]) : [],
+    // Techs read charges without amounts.
+    charges: Array.isArray(row.charges)
+      ? (row.charges as Job["charges"]).map((charge) => ({
+          ...charge,
+          amountCents: charge.amountCents ?? 0,
+        }))
+      : [],
     beforePhotos: Array.isArray(row.before_photos)
       ? (row.before_photos as Job["beforePhotos"])
       : [],

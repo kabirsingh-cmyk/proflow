@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCan } from "@/components/auth/RoleGate";
 import {
-  formatMoney,
   getInventorySnapshot,
   getServerInventorySnapshot,
   qtyAt,
@@ -12,6 +12,7 @@ import {
   warehouseLocation,
 } from "@/lib/inventory";
 import {
+  draftQuoteForRequest,
   ensurePartsDemoSeeds,
   ensurePartsRequestsHydrated,
   getPartsRequestsSnapshot,
@@ -44,6 +45,14 @@ import {
   subscribeQuotes,
   effectiveStatus,
 } from "@/lib/quotes";
+
+import {
+  getPriceBookSnapshot,
+  getServerPriceBookSnapshot,
+  partPriceLabel,
+  priceBookReady,
+  subscribePriceBook,
+} from "@/lib/price-book";
 
 type QueueTab = "all" | "submitted" | "in_shop" | "ready";
 
@@ -78,6 +87,12 @@ export function PartsShopQueue({ embedded = false }: { embedded?: boolean }) {
     getQuotesSnapshot,
     getServerQuotesSnapshot,
   );
+  const book = useSyncExternalStore(
+    subscribePriceBook,
+    getPriceBookSnapshot,
+    getServerPriceBookSnapshot,
+  );
+  const canSeePrices = useCan("nav.priceBook");
   const [toast, setToast] = useState<string | null>(null);
   const [partnerDraft, setPartnerDraft] = useState<Record<string, string>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -148,6 +163,15 @@ export function PartsShopQueue({ embedded = false }: { embedded?: boolean }) {
     });
     flash(result.ok ? "Pulled from warehouse" : result.reason);
     if (result.ok) recomputePartsReady(selected.id);
+  }
+
+  async function onDraftQuote(requestId: string) {
+    if (!(await priceBookReady())) {
+      flash("Prices haven't loaded. Check your connection and try again.");
+      return;
+    }
+    const result = draftQuoteForRequest(requestId);
+    flash(result.ok ? "Quote drafted at price book prices" : result.reason);
   }
 
   function onOrder(lineId: string) {
@@ -294,7 +318,7 @@ export function PartsShopQueue({ embedded = false }: { embedded?: boolean }) {
                       Open WO
                     </Link>
                   ) : null}
-                  {quote ? (
+                  {!canSeePrices ? null : quote ? (
                     <Link
                       href={`/quotes/${quote.id}`}
                       className="btn btn-ghost btn-tiny"
@@ -302,6 +326,14 @@ export function PartsShopQueue({ embedded = false }: { embedded?: boolean }) {
                       {formatQuoteNumber(quote.number)} ·{" "}
                       {effectiveStatus(quote)}
                     </Link>
+                  ) : !selected.quoteId ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-tiny"
+                      onClick={() => void onDraftQuote(selected.id)}
+                    >
+                      Draft quote
+                    </button>
                   ) : null}
                 </div>
               </header>
@@ -349,8 +381,10 @@ export function PartsShopQueue({ embedded = false }: { embedded?: boolean }) {
                             {lineDisplayName(line, inv.items)}
                           </strong>
                           <p className="field-hint">
-                            Need {line.qty} ea · sell{" "}
-                            {formatMoney(line.unitPriceCents)} ·{" "}
+                            Need {line.qty} ea ·{" "}
+                            {canSeePrices && line.itemId
+                              ? `sell ${partPriceLabel(book.items, line.itemId)} · `
+                              : ""}
                             {PARTS_LINE_STATUS_LABELS[line.status]}
                             {onHand != null ? ` · WH ${onHand}` : " · unmatched"}
                             {truckOnHand != null ? ` · truck ${truckOnHand}` : ""}

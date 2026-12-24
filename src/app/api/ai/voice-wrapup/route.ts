@@ -287,6 +287,7 @@ export async function POST(request: Request) {
   const bookLoad = await loadOrgPriceBookItems(
     sb,
     membership.organizationId,
+    membership.role,
   );
   if (!bookLoad.ok) {
     return NextResponse.json(

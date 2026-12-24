@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCan } from "@/components/auth/RoleGate";
 import {
   displayName,
   getCustomersSnapshot,
@@ -115,6 +116,7 @@ function JobRightNavForm({
   onClose: () => void;
   onStatusChange: (jobId: string, status: JobStatus) => void;
 }) {
+  const canSeePrices = useCan("nav.priceBook");
   const customersState = useSyncExternalStore(
     subscribeCustomers,
     getCustomersSnapshot,
@@ -856,36 +858,45 @@ function JobRightNavForm({
           <span>Quote</span>
           {linkedQuote ? (
             <strong>
-              <Link href={`/quotes/${linkedQuote.id}`} className="text-link">
-                {formatQuoteNumber(linkedQuote.number)}
-              </Link>
-              {` · ${quoteStatusLabel(linkedQuote.status)} · ${formatMoney(quoteTotalCents(linkedQuote))}`}
+              {canSeePrices ? (
+                <Link href={`/quotes/${linkedQuote.id}`} className="text-link">
+                  {formatQuoteNumber(linkedQuote.number)}
+                </Link>
+              ) : (
+                formatQuoteNumber(linkedQuote.number)
+              )}
+              {` · ${quoteStatusLabel(linkedQuote.status)}`}
+              {canSeePrices
+                ? ` · ${formatMoney(quoteTotalCents(linkedQuote))}`
+                : ""}
             </strong>
           ) : (
             <strong>—</strong>
           )}
         </div>
 
-        <div>
-          <span>Invoice</span>
-          {linkedInvoice ? (
-            <strong>
-              <Link href={`/invoices/${linkedInvoice.id}`} className="text-link">
-                {formatInvoiceNumber(linkedInvoice.number)}
-              </Link>
-              {` · ${invoiceStatusText(linkedInvoice, linkedInvoice.status)} · ${formatMoney(invoiceBalanceCents(linkedInvoice))} owed`}
-            </strong>
-          ) : (
-            <strong>No invoice yet</strong>
-          )}
-        </div>
+        {canSeePrices ? (
+          <div>
+            <span>Invoice</span>
+            {linkedInvoice ? (
+              <strong>
+                <Link href={`/invoices/${linkedInvoice.id}`} className="text-link">
+                  {formatInvoiceNumber(linkedInvoice.number)}
+                </Link>
+                {` · ${invoiceStatusText(linkedInvoice, linkedInvoice.status)} · ${formatMoney(invoiceBalanceCents(linkedInvoice))} owed`}
+              </strong>
+            ) : (
+              <strong>No invoice yet</strong>
+            )}
+          </div>
+        ) : null}
 
         <div>
           <span>Billing</span>
           <strong>
             {BILLING_TYPE_LABELS[draft.billingType] ||
               BILLING_TYPE_SHORT_LABELS[draft.billingType]}
-            {draft.priceCents != null
+            {canSeePrices && draft.priceCents != null
               ? ` · ${formatMoney(draft.priceCents)}`
               : ""}
             {` · ${VISIT_BILLING_MODE_LABELS[draft.visitBillingMode]}`}

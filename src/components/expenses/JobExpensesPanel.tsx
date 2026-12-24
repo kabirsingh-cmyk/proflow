@@ -20,6 +20,7 @@ type Props = {
 
 export function JobExpensesPanel({ jobId, compact }: Props) {
   const canSee = useCan("nav.expenses");
+  const canSeePrices = useCan("nav.priceBook");
   const state = useSyncExternalStore(
     subscribeExpenses,
     getExpensesSnapshot,
@@ -68,8 +69,8 @@ export function JobExpensesPanel({ jobId, compact }: Props) {
       ) : (
         <>
           <p className="job-cost-sub expenses-job-total">
-            {rows.length} receipt{rows.length === 1 ? "" : "s"} ·{" "}
-            {formatMoney(totalCents)}
+            {rows.length} receipt{rows.length === 1 ? "" : "s"}
+            {canSeePrices ? ` · ${formatMoney(totalCents)}` : ""}
           </p>
           <ul className="expenses-job-list">
             {rows.map((expense) => (
@@ -81,7 +82,9 @@ export function JobExpensesPanel({ jobId, compact }: Props) {
                     {expense.category ? ` · ${expense.category}` : ""}
                   </span>
                 </div>
-                <span>{formatMoney(expense.totalCents, expense.currency)}</span>
+                {canSeePrices ? (
+                  <span>{formatMoney(expense.totalCents, expense.currency)}</span>
+                ) : null}
               </li>
             ))}
           </ul>
