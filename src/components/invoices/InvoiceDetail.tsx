@@ -230,8 +230,8 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
     if (unpriced) {
       flash(
         unpriced === 1
-          ? "Price the part marked Needs price before sending."
-          : `Price the ${unpriced} parts marked Needs price before sending.`,
+          ? "Price the line marked Needs price, or mark it No charge, before sending."
+          : `Price the ${unpriced} lines marked Needs price, or mark them No charge, before sending.`,
       );
       return;
     }
