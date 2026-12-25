@@ -1979,7 +1979,7 @@ export async function ensureWorkspace(
           Boolean(options.requireJoin) || Boolean(pendingMeta?.require_join);
         clearStoredInviteToken();
         clearJoinRole();
-        await clearInviteTokenFromUserMetadata(sb, user);
+        await saveInviteTokenToUserMetadata(sb, user, null);
         organizationId = existingMembershipOrgId;
       }
 
@@ -1991,7 +1991,7 @@ export async function ensureWorkspace(
             (await readExistingMembershipOrgId(sb, user.id));
           if (memberOrgId) {
             clearStoredInviteToken();
-            await clearInviteTokenFromUserMetadata(sb, user);
+            await saveInviteTokenToUserMetadata(sb, user, null);
             lastInviteAcceptError = accepted.error;
             organizationId = memberOrgId;
             inviteToken = null;
@@ -1999,7 +1999,9 @@ export async function ensureWorkspace(
           } else {
             // Keep the invite. Without it, the next load would create a
             // workspace and make the invited person its owner.
+            // Saved on the account too, for sign-out and other devices.
             stashInviteToken(inviteToken);
+            await saveInviteTokenToUserMetadata(sb, user, inviteToken);
             throw new Error(accepted.error);
           }
         } else if (accepted.organizationId) {
@@ -2011,7 +2013,7 @@ export async function ensureWorkspace(
             window.localStorage.removeItem(JOIN_ROLE_KEY);
           }
           clearSignupMeta();
-          await clearInviteTokenFromUserMetadata(sb, user);
+          await saveInviteTokenToUserMetadata(sb, user, null);
         }
       } else if (!organizationId && joinSlug) {
         const joined = await joinWorkspaceOnServer({
@@ -3569,26 +3571,27 @@ function clearStoredInviteToken() {
   }
 }
 
-async function clearInviteTokenFromUserMetadata(
+async function saveInviteTokenToUserMetadata(
   sb: SupabaseClient,
   user: { user_metadata?: Record<string, unknown> | null },
+  token: string | null,
 ) {
   const current =
     typeof user.user_metadata?.invite_token === "string"
       ? user.user_metadata.invite_token.trim()
       : "";
-  if (!current) return;
+  if (current === (token ?? "")) return;
   try {
     const updateUser = sb.auth.updateUser?.bind(sb.auth);
     if (!updateUser) return;
     const { data, error } = await updateUser({
-      data: { invite_token: null },
+      data: { invite_token: token },
     });
     if (!error && data.user) {
       Object.assign(user, data.user);
     }
   } catch {
-    // A leftover metadata token must not block boot.
+    // Failing to update the account must not block boot.
   }
 }
 

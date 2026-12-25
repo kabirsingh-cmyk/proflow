@@ -764,6 +764,32 @@ describe("invite sign-in", () => {
     assert.match(reloaded.error ?? "", /revoked/i);
     assert.equal(reloaded.orgId, null);
     assert.equal(shop.bootstrapCalls.length, 0);
+
+    // Signing out clears this browser; another device never had the invite.
+    window.localStorage.clear();
+    resetWorkspace();
+    const otherDevice = await ensureWorkspace({ force: true });
+    assert.match(otherDevice.error ?? "", /revoked/i);
+    assert.equal(otherDevice.orgId, null);
+    assert.equal(shop.bootstrapCalls.length, 0);
+
+    // A fresh invite replaces the dead one everywhere.
+    shop.invites.push({
+      token: "invite-fresh",
+      email: "new@shop.test",
+      role: "tech",
+      orgId: "org-invite",
+      orgName: "Invite Shop",
+    });
+    resetWorkspace();
+    const joined = await ensureWorkspace({
+      force: true,
+      preferInviteToken: "invite-fresh",
+      requireJoin: true,
+    });
+    assert.equal(joined.error, null);
+    assert.equal(joined.membershipRole, "tech");
+    assert.equal(shop.users[0].user_metadata.invite_token, null);
   });
 
   it("joins a valid invite with the invited role", async () => {
