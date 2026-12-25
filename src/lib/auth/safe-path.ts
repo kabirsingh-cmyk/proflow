@@ -17,7 +17,11 @@ export function safeInternalPath(
   }
   const base = "https://internal.invalid";
   try {
-    return new URL(value, base).origin === base ? value : fallback;
+    const url = new URL(value, base);
+    // "/.//x" parses to the path "//x", which is another site when reused.
+    return url.origin === base && !url.pathname.startsWith("//")
+      ? value
+      : fallback;
   } catch {
     return fallback;
   }

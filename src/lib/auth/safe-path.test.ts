@@ -14,6 +14,8 @@ const OFF_SITE = [
   "/\n/evil.example",
   "/\r/evil.example",
   "//evil.example",
+  "/.//evil.example",
+  "/x/..//evil.example",
   "https://evil.example",
   "javascript:alert(1)",
 ];
