@@ -91,13 +91,14 @@ export async function POST(request: NextRequest) {
         return (data ?? []).map((row) => String(row.id));
       },
       membershipRole: async (userId) => {
-        if (!admin) return null;
-        const { data } = await admin
+        if (!admin) throw new Error("Could not check this member's role.");
+        const { data, error } = await admin
           .from("organization_members")
           .select("role")
           .eq("organization_id", scope.orgId)
           .eq("user_id", userId)
           .maybeSingle();
+        if (error) throw new Error(error.message);
         return typeof data?.role === "string" ? data.role : null;
       },
       deleteMembership: async (userId) => {
