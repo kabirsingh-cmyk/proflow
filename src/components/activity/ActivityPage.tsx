@@ -43,7 +43,7 @@ function entityHref(event: FlowEvent): string | null {
     case "assessment":
       return `/assessments/${encodeURIComponent(event.entityId)}`;
     case "timesheet":
-      return "/time";
+      return "/timesheets";
     case "proposal":
       return "/?tab=insights#exception-desk";
     default:

@@ -10,7 +10,7 @@ Numbers come from jobs, invoices, and timesheets already in Jobsflow — not a b
 
 ## Pick a period
 
-Use **This week** or **This month** at the top. Each figure compares with the same days of the week or month before, so a Wednesday compares Monday to Wednesday with Monday to Wednesday. The week follows the same pay-week boundaries as the pay period on **Time & expenses**.
+Use **This week** or **This month** at the top. Each figure compares with the same days of the week or month before, so a Wednesday compares Monday to Wednesday with Monday to Wednesday. The week follows the same pay-week boundaries as the pay period on **Timesheets**.
 
 **Overview** is the shop pulse. **Job margins** is its own view, with the same job cost numbers that used to live on Timesheets. The old `/timesheets?tab=jobs` address opens `/?tab=margins` and scrolls to Job margins. Switching between Overview and Job margins keeps Dashboard on screen.
 

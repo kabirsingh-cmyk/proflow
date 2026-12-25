@@ -15,6 +15,7 @@ import {
   formatOnSiteClock,
   getJob,
   getScheduleSnapshot,
+  onSiteElapsedMs,
   type Job,
 } from "@/lib/schedule";
 import { getInventorySnapshot } from "@/lib/inventory";
@@ -92,6 +93,8 @@ export type JobCosting = {
   entries: TimesheetEntry[];
   invoice: Invoice | null;
   missingCostRate: boolean;
+  /** True while the visit clock is still running — labor cost waits. */
+  laborHeld: boolean;
 };
 
 export type PayPeriod = {
@@ -155,6 +158,14 @@ export function formatHours(hours: number): string {
   if (!Number.isFinite(hours) || hours <= 0) return "0h";
   const rounded = Math.round(hours * 100) / 100;
   return `${rounded}h`;
+}
+
+/** Timesheet duration as `0h 00m`. */
+export function formatHoursMinutes(ms: number): string {
+  const totalMin = Math.max(0, Math.floor((Number(ms) || 0) / 60_000));
+  const hours = Math.floor(totalMin / 60);
+  const minutes = totalMin % 60;
+  return `${hours}h ${String(minutes).padStart(2, "0")}m`;
 }
 
 export function formatDurationClock(ms: number): string {
@@ -291,11 +302,22 @@ export function splitRegularAndOtHours(
 /** Team member linked to the signed-in Auth user (invite accept / roster link). */
 export function linkedTeamMemberId(): string | null {
   const ws = getWorkspaceState();
-  if (!ws.userId) return null;
-  const member = getTeamSnapshot().members.find(
-    (row) => row.authUserId === ws.userId,
-  );
-  return member?.id ?? null;
+  if (ws.userId) {
+    const member = getTeamSnapshot().members.find(
+      (row) => row.authUserId === ws.userId,
+    );
+    return member?.id ?? null;
+  }
+  // Local preview has no Auth user. Field-tech preview still needs a roster row.
+  if (!ws.orgId && isFieldTech(ws.membershipRole)) {
+    const members = getTeamSnapshot().members;
+    return (
+      members.find((member) => member.id === "mem-jordan")?.id ??
+      members.find((member) => member.status === "active")?.id ??
+      null
+    );
+  }
+  return null;
 }
 
 /** Entries a tech may act on in the client (own rows). Office+ sees all. */
@@ -336,13 +358,31 @@ function findMember(memberId: string | null | undefined): TeamMember | null {
   );
 }
 
-function entryFromJob(job: Job): TimesheetEntry | null {
-  if (job.kind === "stop" || job.kind === "assessment") return null;
-  const durationMs = Math.max(0, Math.round(job.onSiteAccumulatedMs || 0));
-  if (durationMs <= 0 && job.status !== "done") return null;
-  if (durationMs <= 0) return null;
+function visitClockIsOpen(job: Job): boolean {
+  return job.status === "in_progress" || job.status === "paused";
+}
 
-  const hours = laborHoursFromMs(durationMs);
+function visitDurationMs(job: Job, nowMs = Date.now()): number {
+  if (job.status === "in_progress") return onSiteElapsedMs(job, nowMs);
+  return Math.max(0, Math.round(job.onSiteAccumulatedMs || 0));
+}
+
+function visitEndedAt(job: Job): string | null {
+  if (job.status === "in_progress") return null;
+  if (job.status === "paused") return job.pausedAt;
+  return job.completedAt;
+}
+
+function entryFromJob(
+  job: Job,
+  existing?: TimesheetEntry | null,
+): TimesheetEntry | null {
+  if (job.kind === "stop" || job.kind === "assessment") return null;
+  const open = visitClockIsOpen(job);
+  const durationMs = visitDurationMs(job);
+  if (durationMs <= 0 && !open) return null;
+
+  const hours = durationMs > 0 ? laborHoursFromMs(durationMs) : 0;
   const member = findMember(job.assigneeId);
   const costRate = hourlyCostRateCents(member);
   const now = nowIso();
@@ -354,12 +394,12 @@ function entryFromJob(job: Job): TimesheetEntry | null {
     jobId: job.id,
     visitIndex,
     workDate: workDateFromJob(job),
-    startedAt: job.startedAt,
-    endedAt: job.completedAt,
+    startedAt: existing?.startedAt ?? job.startedAt,
+    endedAt: visitEndedAt(job),
     durationMs,
     hours,
     source: "visit",
-    status: job.status === "done" ? "draft" : "draft",
+    status: "draft",
     notes: job.service
       ? `On-site — ${job.service}`
       : `On-site — ${job.title || "Visit"}`,
@@ -368,6 +408,46 @@ function entryFromJob(job: Job): TimesheetEntry | null {
     createdAt: now,
     updatedAt: now,
   };
+}
+
+/** True when this visit-sourced row still has a running on-site clock. */
+export function visitTimerIsRunning(
+  entry: Pick<TimesheetEntry, "source" | "jobId" | "visitIndex"> | null | undefined,
+): boolean {
+  if (!entry || entry.source !== "visit" || !entry.jobId) return false;
+  const job = getJob(entry.jobId);
+  if (!job || job.status !== "in_progress") return false;
+  const visitIndex = job.currentVisitIndex || 1;
+  if (entry.visitIndex != null && entry.visitIndex !== visitIndex) return false;
+  return true;
+}
+
+/** Overlay live visit duration onto a running row without persisting ticks. */
+export function overlayLiveDuration(
+  entry: TimesheetEntry,
+  nowMs = Date.now(),
+): TimesheetEntry {
+  if (!visitTimerIsRunning(entry) || !entry.jobId) return entry;
+  const job = getJob(entry.jobId);
+  if (!job) return entry;
+  const durationMs = onSiteElapsedMs(job, nowMs);
+  return {
+    ...entry,
+    durationMs,
+    hours: durationMs > 0 ? laborHoursFromMs(durationMs) : 0,
+    endedAt: null,
+  };
+}
+
+export function withLiveDurations(
+  entries: TimesheetEntry[],
+  nowMs = Date.now(),
+): TimesheetEntry[] {
+  return entries.map((entry) => overlayLiveDuration(entry, nowMs));
+}
+
+export function laborCostHeldForEntry(entry: TimesheetEntry): boolean {
+  return visitTimerIsRunning(entry);
 }
 
 function cloneDefault(): TimesheetsState {
@@ -449,7 +529,6 @@ const SERVER_SNAPSHOT = cloneDefault();
 let hydratedFromRemote = false;
 let hydratedOrgId: string | null = null;
 let hydratePromise: Promise<void> | null = null;
-let backfillDone = false;
 
 function timesheetsStorageKey(orgId: string | null | undefined): string {
   return orgId ? `${TIMESHEETS_STORAGE_KEY}:${orgId}` : TIMESHEETS_STORAGE_KEY;
@@ -519,31 +598,29 @@ export function subscribeTimesheets(onStoreChange: () => void): () => void {
   };
 }
 
-/** Upsert a visit-sourced entry from a completed (or timed) job. Preserves approval. */
+/** Upsert a visit-sourced entry from a started, paused, or completed job. Preserves approval. */
 export function syncTimesheetFromJob(jobId: string): TimesheetEntry | null {
   const job = getJob(jobId);
   if (!job) return null;
-  const nextEntry = entryFromJob(job);
+  const state = readLocal();
+  const visitIndex = job.currentVisitIndex || 1;
+  const existing = state.entries.find(
+    (entry) => entry.id === `ts-visit-${job.id}-v${visitIndex}`,
+  );
+  if (existing?.status === "locked") return existing;
+  const nextEntry = entryFromJob(job, existing);
   if (!nextEntry) return null;
 
-  const state = readLocal();
-  const existing = state.entries.find((entry) => entry.id === nextEntry.id);
   const merged: TimesheetEntry = existing
     ? {
         ...nextEntry,
-        status: existing.status === "locked" ? "locked" : existing.status,
+        status: existing.status,
         notes: existing.source === "manual" ? existing.notes : nextEntry.notes,
         createdAt: existing.createdAt,
+        startedAt: existing.startedAt ?? nextEntry.startedAt,
         updatedAt: nowIso(),
-        // Keep approved rates if locked; otherwise refresh snapshots.
-        costRateCents:
-          existing.status === "locked"
-            ? existing.costRateCents
-            : nextEntry.costRateCents,
-        billRateCents:
-          existing.status === "locked"
-            ? existing.billRateCents
-            : nextEntry.billRateCents,
+        costRateCents: nextEntry.costRateCents,
+        billRateCents: nextEntry.billRateCents,
       }
     : nextEntry;
 
@@ -565,7 +642,7 @@ export function syncTimesheetFromCompletedJob(jobId: string): TimesheetEntry | n
   return syncTimesheetFromJob(jobId);
 }
 
-/** Backfill entries for done jobs that have on-site time but no timesheet yet. */
+/** Backfill visit rows for open clocks and done jobs that have on-site time. */
 export function backfillTimesheetsFromJobs(): number {
   const { jobs } = getScheduleSnapshot();
   const state = readLocal();
@@ -573,17 +650,22 @@ export function backfillTimesheetsFromJobs(): number {
   let added = 0;
 
   for (const job of jobs) {
-    if (job.status !== "done") continue;
-    if (!job.onSiteAccumulatedMs || job.onSiteAccumulatedMs <= 0) continue;
-    const draft = entryFromJob(job);
+    const open = visitClockIsOpen(job);
+    if (!open && job.status !== "done") continue;
+    if (!open && (!job.onSiteAccumulatedMs || job.onSiteAccumulatedMs <= 0)) {
+      continue;
+    }
+    const existingId = `ts-visit-${job.id}-v${job.currentVisitIndex || 1}`;
+    const existing = byId.get(existingId);
+    const draft = entryFromJob(job, existing);
     if (!draft) continue;
-    if (byId.has(draft.id)) {
-      const existing = byId.get(draft.id)!;
+    if (existing) {
       if (existing.status === "locked") continue;
       // Refresh duration/rates for unlocked entries.
       byId.set(draft.id, {
         ...draft,
         status: existing.status,
+        startedAt: existing.startedAt ?? draft.startedAt,
         createdAt: existing.createdAt,
         updatedAt: nowIso(),
       });
@@ -597,13 +679,11 @@ export function backfillTimesheetsFromJobs(): number {
     b.workDate.localeCompare(a.workDate) || b.updatedAt.localeCompare(a.updatedAt),
   );
   writeLocal({ ...state, entries });
-  backfillDone = true;
   return added;
 }
 
 export function ensureTimesheetsBackfilled(): void {
   if (typeof window === "undefined") return;
-  if (backfillDone && readLocal().entries.length > 0) return;
   backfillTimesheetsFromJobs();
 }
 
@@ -697,6 +777,12 @@ export function setTimesheetStatus(
   if (!existing) return false;
   if (existing.status === "locked" && status !== "locked") return false;
   if (existing.status === status) return true;
+  if (
+    (status === "submitted" || status === "approved" || status === "locked") &&
+    visitTimerIsRunning(existing)
+  ) {
+    return false;
+  }
 
   const role = getWorkspaceState().membershipRole;
   const linkedId = linkedTeamMemberId();
@@ -772,6 +858,7 @@ export function approveAllSubmitted(
   const entries = state.entries.map((entry) => {
     if (entry.status !== "submitted") return entry;
     if (idSet && !idSet.has(entry.id)) return entry;
+    if (visitTimerIsRunning(entry)) return entry;
     count += 1;
     const next = { ...entry, status: "approved" as const, updatedAt: nowIso() };
     flowEmitTimesheetStatus(next, "timesheet.approved");
@@ -797,6 +884,7 @@ export function lockApprovedInPeriod(
     if (entry.workDate < period.start || entry.workDate > period.end) {
       return entry;
     }
+    if (visitTimerIsRunning(entry)) return entry;
     count += 1;
     const next = { ...entry, status: "locked" as const, updatedAt: nowIso() };
     flowEmitTimesheetStatus(next, "timesheet.locked");
@@ -856,25 +944,35 @@ export function partsCostForJob(jobId: string): number {
 
 export function computeJobCosting(jobId: string): JobCosting {
   const job = getJob(jobId) ?? null;
-  const entries = entriesForJob(jobId);
+  const entries = withLiveDurations(entriesForJob(jobId));
+  const laborHeld = Boolean(job && job.status === "in_progress");
   // If no entries yet but job has on-site time, use live job clock for preview.
   let hours = entries.reduce((sum, entry) => sum + entry.hours, 0);
   let durationMs = entries.reduce((sum, entry) => sum + entry.durationMs, 0);
-  let laborCost = entries.reduce(
-    (sum, entry) => sum + laborCostCents(entry.hours, entry.costRateCents),
-    0,
-  );
+  let laborCost = entries.reduce((sum, entry) => {
+    if (laborCostHeldForEntry(entry)) return sum;
+    return sum + laborCostCents(entry.hours, entry.costRateCents);
+  }, 0);
   let missingCostRate = entries.some(
-    (entry) => entry.hours > 0 && (entry.costRateCents == null || entry.costRateCents <= 0),
+    (entry) =>
+      !laborCostHeldForEntry(entry) &&
+      entry.hours > 0 &&
+      (entry.costRateCents == null || entry.costRateCents <= 0),
   );
 
-  if (entries.length === 0 && job && (job.onSiteAccumulatedMs || 0) > 0) {
-    durationMs = job.onSiteAccumulatedMs || 0;
-    hours = laborHoursFromMs(durationMs);
-    const member = findMember(job.assigneeId);
-    const rate = hourlyCostRateCents(member);
-    laborCost = laborCostCents(hours, rate);
-    missingCostRate = hours > 0 && (rate == null || rate <= 0);
+  if (entries.length === 0 && job) {
+    const elapsed =
+      job.status === "in_progress"
+        ? onSiteElapsedMs(job)
+        : job.onSiteAccumulatedMs || 0;
+    if (elapsed > 0 || job.status === "in_progress" || job.status === "paused") {
+      durationMs = elapsed;
+      hours = elapsed > 0 ? laborHoursFromMs(elapsed) : 0;
+      const member = findMember(job.assigneeId);
+      const rate = hourlyCostRateCents(member);
+      laborCost = laborHeld ? 0 : laborCostCents(hours, rate);
+      missingCostRate = !laborHeld && hours > 0 && (rate == null || rate <= 0);
+    }
   }
 
   const partsCostCents = partsCostForJob(jobId);
@@ -923,6 +1021,7 @@ export function computeJobCosting(jobId: string): JobCosting {
     entries,
     invoice,
     missingCostRate,
+    laborHeld,
   };
 }
 
@@ -938,6 +1037,8 @@ export function listJobCostings(): JobCosting[] {
     if (job.kind === "stop" || job.kind === "assessment") continue;
     if (
       job.status === "done" ||
+      job.status === "in_progress" ||
+      job.status === "paused" ||
       (job.onSiteAccumulatedMs || 0) > 0 ||
       entryJobIds.has(job.id) ||
       job.invoiceId
@@ -952,6 +1053,7 @@ export function listJobCostings(): JobCosting[] {
     .filter(
       (row) =>
         row.hours > 0 ||
+        row.laborHeld ||
         row.billableCents > 0 ||
         row.partsCostCents > 0 ||
         row.expensesCostCents > 0 ||
@@ -975,17 +1077,17 @@ export type TimesheetRollup = {
 };
 
 export function rollupEntries(entries: TimesheetEntry[]): TimesheetRollup {
+  const live = withLiveDurations(entries);
   return {
-    hours: entries.reduce((sum, entry) => sum + entry.hours, 0),
-    laborCostCents: entries.reduce(
-      (sum, entry) => sum + laborCostCents(entry.hours, entry.costRateCents),
-      0,
-    ),
-    billableLaborCents: entries.reduce(
-      (sum, entry) =>
-        sum + billableLaborCents(entry.hours, entry.billRateCents),
-      0,
-    ),
+    hours: live.reduce((sum, entry) => sum + entry.hours, 0),
+    laborCostCents: live.reduce((sum, entry) => {
+      if (laborCostHeldForEntry(entry)) return sum;
+      return sum + laborCostCents(entry.hours, entry.costRateCents);
+    }, 0),
+    billableLaborCents: live.reduce((sum, entry) => {
+      if (laborCostHeldForEntry(entry)) return sum;
+      return sum + billableLaborCents(entry.hours, entry.billRateCents);
+    }, 0),
     entryCount: entries.length,
     draftCount: entries.filter((entry) => entry.status === "draft").length,
     submittedCount: entries.filter((entry) => entry.status === "submitted")
@@ -1010,7 +1112,7 @@ export function rollupPayPeriodByMember(
   entries: TimesheetEntry[],
   period: PayPeriod,
 ): MemberPeriodRollup[] {
-  const inPeriod = entriesInPayPeriod(entries, period);
+  const inPeriod = entriesInPayPeriod(withLiveDurations(entries), period);
   const byMember = new Map<string, TimesheetEntry[]>();
   for (const entry of inPeriod) {
     const key = entry.memberId || "__unassigned__";
@@ -1036,7 +1138,8 @@ export function rollupPayPeriodByMember(
     let missingCostRate = false;
     for (const entry of sorted) {
       const rate = entry.costRateCents;
-      if (entry.hours > 0 && (rate == null || rate <= 0)) {
+      const held = laborCostHeldForEntry(entry);
+      if (!held && entry.hours > 0 && (rate == null || rate <= 0)) {
         missingCostRate = true;
       }
       const start = accumulated;
@@ -1046,8 +1149,10 @@ export function rollupPayPeriodByMember(
         Math.min(end, WEEKLY_OT_THRESHOLD_HOURS) - start,
       );
       const otSlice = Math.max(0, entry.hours - regularSlice);
-      regularCostCents += laborCostCents(regularSlice, rate);
-      otCostCents += otLaborCostCents(otSlice, rate);
+      if (!held) {
+        regularCostCents += laborCostCents(regularSlice, rate);
+        otCostCents += otLaborCostCents(otSlice, rate);
+      }
       accumulated = end;
     }
 
@@ -1061,11 +1166,10 @@ export function rollupPayPeriodByMember(
       regularCostCents,
       otCostCents,
       totalCostCents: regularCostCents + otCostCents,
-      billableLaborCents: sorted.reduce(
-        (sum, entry) =>
-          sum + billableLaborCents(entry.hours, entry.billRateCents),
-        0,
-      ),
+      billableLaborCents: sorted.reduce((sum, entry) => {
+        if (laborCostHeldForEntry(entry)) return sum;
+        return sum + billableLaborCents(entry.hours, entry.billRateCents);
+      }, 0),
       entryCount: sorted.length,
       draftCount: sorted.filter((e) => e.status === "draft").length,
       submittedCount: sorted.filter((e) => e.status === "submitted").length,
@@ -1145,7 +1249,7 @@ export function downloadPayPeriodCsv(
   opts?: { includeCostRates?: boolean },
 ): void {
   if (typeof window === "undefined") return;
-  const csv = buildPayPeriodCsv(entries, period, opts);
+  const csv = buildPayPeriodCsv(withLiveDurations(entries), period, opts);
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");

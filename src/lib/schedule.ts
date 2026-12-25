@@ -2399,7 +2399,14 @@ export function startVisit(jobId: string): ScheduleState {
       flowEmitJobStatus(job, "in_progress"),
     );
   }
+  syncVisitTimesheet(jobId);
   return next;
+}
+
+function syncVisitTimesheet(jobId: string) {
+  void import("@/lib/timesheets")
+    .then(({ syncTimesheetFromJob }) => syncTimesheetFromJob(jobId))
+    .catch(() => undefined);
 }
 
 export function pauseVisit(jobId: string): ScheduleState {
@@ -2413,6 +2420,7 @@ export function pauseVisit(jobId: string): ScheduleState {
       }),
     );
   }
+  syncVisitTimesheet(jobId);
   return next;
 }
 
@@ -2441,6 +2449,7 @@ export function resumeVisit(jobId: string): ScheduleState {
       flowEmitJobStatus(job, "in_progress", { resumed: true }),
     );
   }
+  syncVisitTimesheet(jobId);
   return next;
 }
 
@@ -2504,11 +2513,7 @@ export function completeVisit(
     );
   }
   // Visit clock → timesheet entry for job costing (local ledger).
-  void import("@/lib/timesheets")
-    .then(({ syncTimesheetFromCompletedJob }) =>
-      syncTimesheetFromCompletedJob(jobId),
-    )
-    .catch(() => undefined);
+  syncVisitTimesheet(jobId);
   void import("@/lib/service-agreements")
     .then(({ maybeDraftOverageInvoiceForVisit }) =>
       maybeDraftOverageInvoiceForVisit(jobId),

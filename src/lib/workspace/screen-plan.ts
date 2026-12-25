@@ -513,7 +513,11 @@ export function screenLoadPlan(
     };
   }
 
-  if (pathname === "/time" || pathname === "/timesheets" || pathname === "/expenses") {
+  if (
+    pathname === "/time" ||
+    pathname === "/timesheets" ||
+    pathname === "/expenses"
+  ) {
     return {
       key,
       scope: {

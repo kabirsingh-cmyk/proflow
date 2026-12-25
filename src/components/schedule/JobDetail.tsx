@@ -1248,6 +1248,24 @@ export function JobDetail({ jobId }: Props) {
                 </button>
               </>
             ) : null}
+            {job.kind === "job" &&
+            (job.status === "scheduled" || job.status === "en_route") ? (
+              <p className="job-cost-sub">
+                Start writes a Visit entry on Timesheets. Hours follow the clock
+                while it runs.
+              </p>
+            ) : null}
+            {isWorking ? (
+              <p className="job-cost-sub">
+                Timesheets · Visit · {job.title} · running
+              </p>
+            ) : null}
+            {isPaused ? (
+              <p className="job-cost-sub">
+                Submit and approve are open. Resume continues the same Visit
+                entry.
+              </p>
+            ) : null}
             {isEnRoute ? (
               <button type="button" className="btn btn-primary" onClick={onStart}>
                 Start
