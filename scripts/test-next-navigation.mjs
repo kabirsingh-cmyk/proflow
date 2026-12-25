@@ -16,8 +16,16 @@ export function useParams() {
 
 export function useRouter() {
   return {
-    replace() {},
-    push() {},
+    replace(path) {
+      const list = globalThis.__jobsflowTestNavReplaces ?? [];
+      list.push(String(path ?? ""));
+      globalThis.__jobsflowTestNavReplaces = list;
+    },
+    push(path) {
+      const list = globalThis.__jobsflowTestNavPushes ?? [];
+      list.push(String(path ?? ""));
+      globalThis.__jobsflowTestNavPushes = list;
+    },
     refresh() {},
     prefetch() {},
     back() {},

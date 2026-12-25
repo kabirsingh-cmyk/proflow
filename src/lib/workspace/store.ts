@@ -52,6 +52,7 @@ import {
   readInviteToken,
   readJoinRole,
   readSignupMeta,
+  stashInviteToken,
   type JoinMembershipRole,
 } from "@/lib/auth/pending-signup";
 import { isDemoSeedOrgSlug } from "@/lib/ids";
@@ -251,6 +252,14 @@ const EMPTY: WorkspaceState = {
 
 let state: WorkspaceState = { ...EMPTY };
 let bootPromise: Promise<void> | null = null;
+let lastInviteAcceptError: string | null = null;
+
+/** Invite accept failure from the last boot, if a member still loaded their workspace. */
+export function takeInviteAcceptError(): string | null {
+  const value = lastInviteAcceptError;
+  lastInviteAcceptError = null;
+  return value;
+}
 let realtimeChannel: RealtimeChannel | null = null;
 let supabaseRef: SupabaseClient | null = null;
 let screenLoadKey: string | null = null;
@@ -1880,8 +1889,9 @@ export async function ensureWorkspace(
         typeof window !== "undefined"
           ? window.localStorage.getItem(JOIN_SLUG_KEY)
           : null;
-      const inviteToken =
-        (options.preferInviteToken?.trim() || null) ||
+      const explicitInvite = options.preferInviteToken?.trim() || null;
+      let inviteToken =
+        explicitInvite ||
         readInviteToken() ||
         metaInvite;
       const joinSlug =
@@ -1895,20 +1905,23 @@ export async function ensureWorkspace(
         options.preferJoinRole ||
         (typeof window !== "undefined" ? readJoinRole() : null) ||
         metaJoinRole;
-      const requireJoin =
+      let requireJoin =
         Boolean(options.requireJoin) ||
         Boolean(pendingMeta?.require_join) ||
         Boolean(inviteToken);
 
       let organizationId: string | null = null;
       let supportActive = false;
+      lastInviteAcceptError = null;
 
       // Common cold path: support RPC + first membership in parallel.
-      // Invite/join still win after support when present.
+      // Invite/join still win after support when present. Membership is
+      // also loaded before a leftover invite so a used token cannot
+      // block an existing member on the next full load.
       const needsJoinOrInvite = Boolean(inviteToken || joinSlug);
       const supportPromise = sb.rpc("god_active_support_session");
       const membershipPromise =
-        !needsJoinOrInvite && !options.preferOrgId
+        (!needsJoinOrInvite || Boolean(inviteToken)) && !options.preferOrgId
           ? sb
               .from("organization_members")
               .select("organization_id")
@@ -1930,21 +1943,72 @@ export async function ensureWorkspace(
         organizationId = options.preferOrgId;
       }
 
+      let existingMembershipOrgId: string | null = null;
+      let membershipLoaded = false;
+      if (inviteToken) {
+        if (membershipPromise) {
+          const { data: existingMembership } = await membershipPromise;
+          existingMembershipOrgId = existingMembership?.organization_id
+            ? String(existingMembership.organization_id)
+            : null;
+        } else {
+          existingMembershipOrgId = await readExistingMembershipOrgId(
+            sb,
+            user.id,
+          );
+        }
+        membershipLoaded = true;
+      }
+
+      // Leftover metadata/localStorage tokens are ignored once the user
+      // already belongs to a workspace. An explicit invite URL still tries
+      // to accept, then falls back to that membership if accept fails.
+      if (
+        !organizationId &&
+        inviteToken &&
+        existingMembershipOrgId &&
+        !explicitInvite
+      ) {
+        inviteToken = null;
+        requireJoin =
+          Boolean(options.requireJoin) || Boolean(pendingMeta?.require_join);
+        clearStoredInviteToken();
+        clearJoinRole();
+        await saveInviteTokenToUserMetadata(sb, user, null);
+        organizationId = existingMembershipOrgId;
+      }
+
       if (!organizationId && inviteToken) {
         const accepted = await joinWorkspaceOnServer({ inviteToken });
         if (accepted.error) {
-          throw new Error(accepted.error);
-        }
-        if (accepted.organizationId) {
+          const memberOrgId =
+            existingMembershipOrgId ||
+            (await readExistingMembershipOrgId(sb, user.id));
+          if (memberOrgId) {
+            clearStoredInviteToken();
+            await saveInviteTokenToUserMetadata(sb, user, null);
+            lastInviteAcceptError = accepted.error;
+            organizationId = memberOrgId;
+            inviteToken = null;
+            requireJoin = false;
+          } else {
+            // Keep the invite. Without it, the next load would create a
+            // workspace and make the invited person its owner.
+            // Saved on the account too, for sign-out and other devices.
+            stashInviteToken(inviteToken);
+            await saveInviteTokenToUserMetadata(sb, user, inviteToken);
+            throw new Error(accepted.error);
+          }
+        } else if (accepted.organizationId) {
           organizationId = accepted.organizationId;
-          clearInviteToken();
+          clearStoredInviteToken();
           clearJoinRole();
           if (typeof window !== "undefined") {
-            window.localStorage.removeItem(INVITE_TOKEN_KEY);
             window.localStorage.removeItem(JOIN_SLUG_KEY);
             window.localStorage.removeItem(JOIN_ROLE_KEY);
           }
           clearSignupMeta();
+          await saveInviteTokenToUserMetadata(sb, user, null);
         }
       } else if (!organizationId && joinSlug) {
         const joined = await joinWorkspaceOnServer({
@@ -1968,17 +2032,21 @@ export async function ensureWorkspace(
         }
       }
       if (!organizationId) {
-        const { data: existingMembership } = membershipPromise
-          ? await membershipPromise
-          : await sb
-              .from("organization_members")
-              .select("organization_id")
-              .eq("user_id", user.id)
-              .order("created_at", { ascending: true })
-              .limit(1)
-              .maybeSingle();
-        if (existingMembership?.organization_id) {
-          organizationId = String(existingMembership.organization_id);
+        if (membershipLoaded) {
+          organizationId = existingMembershipOrgId;
+        } else {
+          const { data: existingMembership } = membershipPromise
+            ? await membershipPromise
+            : await sb
+                .from("organization_members")
+                .select("organization_id")
+                .eq("user_id", user.id)
+                .order("created_at", { ascending: true })
+                .limit(1)
+                .maybeSingle();
+          if (existingMembership?.organization_id) {
+            organizationId = String(existingMembership.organization_id);
+          }
         }
       }
 
@@ -3485,6 +3553,51 @@ export function workspaceUpsertServiceAgreement(agreement: ServiceAgreement) {
       .upsert(agreementToRow(agreement, orgId), { onConflict: "id" });
     if (error && !missingServiceAgreementsTable(error.message)) throw error;
   });
+}
+
+function clearStoredInviteToken() {
+  clearInviteToken();
+  if (typeof window !== "undefined") {
+    window.localStorage.removeItem(INVITE_TOKEN_KEY);
+  }
+}
+
+async function saveInviteTokenToUserMetadata(
+  sb: SupabaseClient,
+  user: { user_metadata?: Record<string, unknown> | null },
+  token: string | null,
+) {
+  const current =
+    typeof user.user_metadata?.invite_token === "string"
+      ? user.user_metadata.invite_token.trim()
+      : "";
+  if (current === (token ?? "")) return;
+  try {
+    const updateUser = sb.auth.updateUser?.bind(sb.auth);
+    if (!updateUser) return;
+    const { data, error } = await updateUser({
+      data: { invite_token: token },
+    });
+    if (!error && data.user) {
+      Object.assign(user, data.user);
+    }
+  } catch {
+    // Failing to update the account must not block boot.
+  }
+}
+
+async function readExistingMembershipOrgId(
+  sb: SupabaseClient,
+  userId: string,
+): Promise<string | null> {
+  const { data } = await sb
+    .from("organization_members")
+    .select("organization_id")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  return data?.organization_id ? String(data.organization_id) : null;
 }
 
 async function joinWorkspaceOnServer(input: {
