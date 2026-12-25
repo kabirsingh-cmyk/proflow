@@ -8,6 +8,8 @@ Jobsflow uses Stripe to process credit card payments from your customers. Once c
 
 ## Connect your Stripe account
 
+Only the owner or an admin can connect or disconnect Stripe. Office staff can see the status.
+
 **1. Access settings**
 
 Click **Business** in the sidebar, then **Payments**. The page is headed **Billing settings**, and the **Credit Card Processing via Stripe** card sits in the **Payment settings** group, just under the **See all the ways you can get paid** row.

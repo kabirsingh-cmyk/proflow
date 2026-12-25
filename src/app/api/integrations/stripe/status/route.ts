@@ -1,11 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getStripe } from "@/lib/stripe/client";
 import {
-  accountFields,
+  assertStripeAccountOwner,
   connectionMeta,
   localStripeMeta,
   readStripeConnection,
-  upsertStripeConnection,
+  requireStripeAdminClient,
+  updateStripeConnectionFromAccount,
 } from "@/lib/stripe/connection";
 import { missingStripeEnvKeys } from "@/lib/stripe/env";
 import { scopeErrorJson, scopeForRequest } from "@/lib/stripe/request";
@@ -34,10 +35,17 @@ export async function GET(request: NextRequest) {
     if (stripe && row?.stripe_account_id && resolved.scope.kind === "org") {
       try {
         const account = await stripe.accounts.retrieve(row.stripe_account_id);
-        row = await upsertStripeConnection(
-          resolved.scope,
-          account.id,
-          accountFields(account),
+        assertStripeAccountOwner(
+          account,
+          resolved.scope.orgId,
+          row.stripe_account_id,
+        );
+        // Flags only: matches on the saved account id and never changes it.
+        row = await updateStripeConnectionFromAccount(
+          requireStripeAdminClient(),
+          resolved.scope.orgId,
+          account,
+          resolved.scope.sb,
         );
       } catch (err) {
         console.warn(

@@ -33,6 +33,7 @@ export async function POST(request: NextRequest) {
   }
   const resolved = await resolveStripeScope(
     body.orgId || orgHintFrom(request),
+    "manage",
   );
   if (!resolved.ok) return scopeErrorJson(resolved);
 

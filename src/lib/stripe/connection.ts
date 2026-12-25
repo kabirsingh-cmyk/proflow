@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
@@ -32,9 +33,13 @@ const UUID_RE =
 /**
  * Resolve the signed-in user's org and verify they may manage money
  * integrations. `orgHint` comes from the client's active workspace.
+ * "manage" is for changing the Connect link: owner or admin only, and not while
+ * the workspace is read only. These routes skip the billing gate and save with
+ * the service role, so this is the only place that check happens.
  */
 export async function resolveStripeScope(
   orgHint?: string | null,
+  access: "view" | "manage" = "view",
 ): Promise<ScopeResult> {
   if (!isSupabaseConfigured()) {
     return { ok: true, scope: { kind: "local" } };
@@ -75,8 +80,9 @@ export async function resolveStripeScope(
     };
   }
 
+  const manage = access === "manage";
   const { data: allowed, error } = await sb.rpc(
-    "current_user_is_office_or_above",
+    manage ? "current_user_is_org_admin" : "current_user_is_office_or_above",
     { p_org: orgId },
   );
   if (error || allowed !== true) {
@@ -84,8 +90,25 @@ export async function resolveStripeScope(
       ok: false,
       status: 403,
       code: "forbidden",
-      error: "Only owners, admins, or office can manage Stripe.",
+      error: manage
+        ? "Only an owner or admin can connect or disconnect Stripe."
+        : "Only owners, admins, or office can manage Stripe.",
     };
+  }
+
+  if (manage) {
+    const { data: writable, error: billingError } = await sb.rpc(
+      "workspace_billing_allows_access",
+      { p_org: orgId },
+    );
+    if (billingError || writable !== true) {
+      return {
+        ok: false,
+        status: 403,
+        code: "billing_read_only",
+        error: "This workspace is read only until billing is fixed.",
+      };
+    }
   }
 
   return {
@@ -166,6 +189,27 @@ export function accountFields(account: Stripe.Account) {
   };
 }
 
+/** Only the server writes stripe_connections. Check the role before calling. */
+export function requireStripeAdminClient(): SupabaseClient {
+  const admin = createAdminClient();
+  if (!admin) throw new Error("Server is missing service role for Stripe.");
+  return admin;
+}
+
+/**
+ * Refuse a connected account that was made for another workspace. Older
+ * accounts carry no workspace id, so those pass only as the saved account.
+ */
+export function assertStripeAccountOwner(
+  account: Stripe.Account,
+  orgId: string,
+  savedAccountId: string,
+): void {
+  const owner = account.metadata?.jobsflow_org_id;
+  if (owner ? owner === orgId : account.id === savedAccountId) return;
+  throw new Error("This Stripe account belongs to another workspace.");
+}
+
 export async function upsertStripeConnection(
   scope: Extract<StripeScope, { kind: "org" }>,
   accountId: string,
@@ -178,7 +222,7 @@ export async function upsertStripeConnection(
     connected_by: scope.userId,
     updated_at: new Date().toISOString(),
   };
-  const { data, error } = await scope.sb
+  const { data, error } = await requireStripeAdminClient()
     .from("stripe_connections")
     .upsert(payload, { onConflict: "organization_id" })
     .select("*")
@@ -194,6 +238,7 @@ export async function updateStripeConnectionFromAccount(
   sb: SupabaseClient,
   organizationId: string,
   account: Stripe.Account,
+  settingsSb: SupabaseClient = sb,
 ): Promise<StripeConnectionRow | null> {
   const fields = accountFields(account);
   const { data, error } = await sb
@@ -206,7 +251,7 @@ export async function updateStripeConnectionFromAccount(
   if (error) throw new Error(error.message);
   const row = asRow((data as Record<string, unknown> | null) ?? null);
   if (row) {
-    await syncSettingsStripeFlag(sb, organizationId, row.charges_enabled);
+    await syncSettingsStripeFlag(settingsSb, organizationId, row.charges_enabled);
   }
   return row;
 }
@@ -214,7 +259,7 @@ export async function updateStripeConnectionFromAccount(
 export async function deleteStripeConnection(
   scope: Extract<StripeScope, { kind: "org" }>,
 ): Promise<void> {
-  const { error } = await scope.sb
+  const { error } = await requireStripeAdminClient()
     .from("stripe_connections")
     .delete()
     .eq("organization_id", scope.orgId);
