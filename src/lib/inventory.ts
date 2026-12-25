@@ -1561,7 +1561,8 @@ export function consumePartsOnJob(opts: {
 /**
  * Wait until the parts just used are saved. Complete must not finish while
  * that save is still in flight, or the office bills from a database that
- * does not have the use yet.
+ * does not have the use yet. Offline, the uses stay queued and Complete
+ * can finish; they save when the tech is back online.
  */
 export async function waitForPartsSave(
   jobId: string,
@@ -1570,10 +1571,7 @@ export async function waitForPartsSave(
   const offline =
     typeof navigator !== "undefined" && navigator.onLine === false;
   if (offline) {
-    return {
-      ok: false,
-      reason: "Parts need a connection to save. Reconnect and complete again.",
-    };
+    return { ok: true };
   }
   for (let tries = 0; tries < 160; tries += 1) {
     if (persistInFlight === 0) {
@@ -2605,6 +2603,13 @@ export function getRefusedPartsMessage(jobId: string): string | null {
   return `Not saved: ${parts.join(", ")}. Add it as a charge so the office can bill it.`;
 }
 
+/** Which of these part uses still count: on this device and not refused. */
+export function partUsesStillCounted(movementIds: string[]): InventoryMovement[] {
+  return readLocal().movements.filter(
+    (row) => movementIds.includes(row.id) && !refusedMovementIds.has(row.id),
+  );
+}
+
 /** A tech's save the database will never accept, so retrying can't help. */
 function isRefusedTechSave(err: unknown): boolean {
   return (
@@ -2628,9 +2633,15 @@ function rememberRefusedParts(patch?: InventoryPatch) {
   }
 }
 
-/** Undo the refused change on screen by reading the saved stock again. */
+let reloadOwed = false;
+
+/**
+ * Undo the refused change on screen by reading the saved stock again.
+ * Other saves may still be queued; then it waits until they are through.
+ */
 async function reloadAfterRefusal() {
-  if (!readInventoryPatches().length) {
+  reloadOwed = readInventoryPatches().length > 0;
+  if (!reloadOwed) {
     clearInventoryDirty();
     hydratedFromRemote = false;
     await ensureInventoryHydrated();
@@ -2662,7 +2673,7 @@ async function replayQueued(): Promise<void> {
     writeInventoryPatches(readInventoryPatches().slice(1));
   }
   clearInventoryDirty();
-  if (refused) await reloadAfterRefusal();
+  if (refused || reloadOwed) await reloadAfterRefusal();
 }
 
 let persistInFlight = 0;

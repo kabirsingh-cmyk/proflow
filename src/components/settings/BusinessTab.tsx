@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import {
+  useEffect,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -25,6 +26,7 @@ import { getCustomersSnapshot } from "@/lib/customers";
 import {
   getInvoicesSnapshot,
   getServerInvoicesSnapshot,
+  loadHighestInvoiceNumber,
   nextInvoiceNumberToShow,
   subscribeInvoices,
 } from "@/lib/invoices";
@@ -557,17 +559,33 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
     details: "",
   });
   const [invoiceDraft, setInvoiceDraft] = useState<InvoiceFields | null>(null);
+  const [nextNumberEdited, setNextNumberEdited] = useState(false);
+  const [highestIssued, setHighestIssued] = useState<number | null>(null);
   const invoiceState = useSyncExternalStore(
     subscribeInvoices,
     getInvoicesSnapshot,
     getServerInvoicesSnapshot,
   );
-  const invoice = invoiceDraft ?? {
-    ...invoiceFromSettings(settings),
-    nextInvoiceNumber: nextInvoiceNumberToShow(
-      settings.nextInvoiceNumber,
-      invoiceState.invoices,
-    ),
+  useEffect(() => {
+    let cancelled = false;
+    void loadHighestInvoiceNumber().then((value) => {
+      if (!cancelled) setHighestIssued(value);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const issuedNumbers =
+    highestIssued != null
+      ? [{ number: highestIssued }]
+      : invoiceState.invoices;
+  const shownNextInvoiceNumber =
+    nextNumberEdited && invoiceDraft
+      ? invoiceDraft.nextInvoiceNumber
+      : nextInvoiceNumberToShow(settings.nextInvoiceNumber, issuedNumbers);
+  const invoice = {
+    ...(invoiceDraft ?? invoiceFromSettings(settings)),
+    nextInvoiceNumber: shownNextInvoiceNumber,
   };
   /** Labor rate as typed, in dollars ("" = not set). */
   const [laborRateDraft, setLaborRateDraft] = useState<string | null>(null);
@@ -700,8 +718,15 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
         flash("Labor rate must be a dollar amount per hour, like 125");
         return;
       }
-      saveSettings({ ...invoice, laborRateCents });
+      saveSettings({
+        ...invoice,
+        nextInvoiceNumber: nextNumberEdited
+          ? invoice.nextInvoiceNumber
+          : settings.nextInvoiceNumber,
+        laborRateCents,
+      });
       setInvoiceDraft(null);
+      setNextNumberEdited(false);
       setLaborRateDraft(null);
       flash("Invoice settings updated");
     });
@@ -1204,9 +1229,10 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
             <TextInput
               type="number"
               value={String(invoice.nextInvoiceNumber)}
-              onChange={(value) =>
-                patchInvoice({ nextInvoiceNumber: Number(value) || 1 })
-              }
+              onChange={(value) => {
+                setNextNumberEdited(true);
+                patchInvoice({ nextInvoiceNumber: Number(value) || 1 });
+              }}
             />
           </Field>
         </div>

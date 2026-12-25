@@ -101,14 +101,13 @@ export function partsJobId(invoice: Invoice): string | null {
 }
 
 /**
- * Why a draft shouldn't go out from a list, where nobody sees the parts notice,
- * a line marked "Needs price", or the billed-twice warning.
- * The invoice's own page can still send it.
+ * Why a draft shouldn't go out. Unpriced lines stay blocked on the invoice
+ * page, the list, and batch send until they are priced or marked No charge.
  */
 export async function missingPartsReason(invoice: Invoice): Promise<string | null> {
   const unpriced = invoice.lineItems.filter(lineNeedsPrice).length;
   if (unpriced) {
-    return `${unpriced} ${unpriced === 1 ? "line has" : "lines have"} no price. Open the invoice to price or send it.`;
+    return `${unpriced} ${unpriced === 1 ? "line has" : "lines have"} no price. Open the invoice to price it or mark it No charge.`;
   }
   const jobId = partsJobId(invoice);
   try {

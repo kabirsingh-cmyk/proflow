@@ -24,6 +24,7 @@ import {
   invoiceSubtotalCents,
   invoiceTaxCents,
   invoiceTotalCents,
+  lineIsNoCharge,
   lineNeedsPrice,
   lineSubtotalCents,
   readyToInvoiceList,
@@ -698,8 +699,16 @@ export function BatchInvoicesPage() {
                         <tr key={line.id}>
                           <td>{line.description || "—"}</td>
                           <td>{line.quantity}</td>
-                          <td>{formatMoney(line.unitCents)}</td>
-                          <td>{formatMoney(lineSubtotalCents(line))}</td>
+                          <td>
+                            {lineIsNoCharge(line)
+                              ? "No charge"
+                              : formatMoney(line.unitCents)}
+                          </td>
+                          <td>
+                            {lineIsNoCharge(line)
+                              ? "No charge"
+                              : formatMoney(lineSubtotalCents(line))}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
