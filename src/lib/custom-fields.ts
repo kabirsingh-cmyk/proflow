@@ -272,13 +272,6 @@ export function activeDefinitions(
     .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
 }
 
-export function getDefinition(
-  state: CustomFieldsState,
-  definitionId: string,
-): CustomFieldDefinition | undefined {
-  return state.definitions.find((d) => d.id === definitionId);
-}
-
 export function emptyDefinition(
   fieldType: CustomFieldType = "text",
 ): CustomFieldDefinition {
@@ -369,21 +362,6 @@ export function restoreDefinition(definitionId: string): boolean {
     ),
   });
   return true;
-}
-
-export function reorderDefinitions(orderedIds: string[]): void {
-  const state = readLocal();
-  const definitions = state.definitions.map((d) => {
-    const index = orderedIds.indexOf(d.id);
-    if (index < 0) return d;
-    return { ...d, sortOrder: index, updatedAt: nowIso() };
-  });
-  writeLocal({
-    ...state,
-    definitions: definitions.sort(
-      (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name),
-    ),
-  });
 }
 
 /* —— Remote sync —— */

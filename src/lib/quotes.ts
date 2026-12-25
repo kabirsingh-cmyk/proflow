@@ -30,7 +30,6 @@ import {
 } from "@/lib/quote-fee-pack";
 import type { JobBillingType } from "@/lib/price-book";
 
-
 import {
   getWorkspaceState,
   subscribeWorkspace,
@@ -414,13 +413,6 @@ export function serviceSubtotalCents(service: QuoteService): number {
   return Math.round(qty * unit);
 }
 
-/** Required lines only (excludes Jobber-style optionals). */
-export function quoteRequiredServices(
-  quote: Pick<Quote, "services">,
-): QuoteService[] {
-  return quote.services.filter((service) => !service.optional);
-}
-
 export function quoteOptionalServices(
   quote: Pick<Quote, "services">,
 ): QuoteService[] {
@@ -498,22 +490,6 @@ export function depositCentsForPercent(
   if (!Number.isFinite(totalCents) || totalCents <= 0) return 0;
   if (!Number.isFinite(percent) || percent <= 0) return 0;
   return Math.round(((totalCents * percent) / 100) / 100) * 100;
-}
-
-/** Drop unselected optional lines when the customer approves. */
-export function applyOptionalSelections(
-  quote: Quote,
-  selectedOptionalIds: ReadonlySet<string>,
-): Quote {
-  const services = quote.services.filter(
-    (service) => !service.optional || selectedOptionalIds.has(service.id),
-  );
-  if (services.length === quote.services.length) return quote;
-  return {
-    ...quote,
-    services,
-    updatedAt: new Date().toISOString(),
-  };
 }
 
 export function statusLabel(status: QuoteStatus): string {

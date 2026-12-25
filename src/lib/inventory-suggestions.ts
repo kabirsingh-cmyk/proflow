@@ -9,9 +9,7 @@ import {
   totalQty,
   warehouseLocation,
   type InventoryItem,
-  type InventoryLocation,
   type InventoryState,
-  type TransferLine,
 } from "@/lib/inventory";
 
 export type TransferSuggestion = {
@@ -358,17 +356,4 @@ export function suggestPoHints(
     return a.onHand / Math.max(1, a.reorderAt) - b.onHand / Math.max(1, b.reorderAt);
   });
   return out.slice(0, limit);
-}
-
-export function suggestionLines(
-  suggestions: TransferSuggestion[],
-): TransferLine[] {
-  return suggestions.map((s) => ({ itemId: s.itemId, qty: s.qty }));
-}
-
-export function locationLabel(
-  state: InventoryState,
-  id: string,
-): string {
-  return state.locations.find((l: InventoryLocation) => l.id === id)?.name ?? id;
 }

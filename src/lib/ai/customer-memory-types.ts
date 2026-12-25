@@ -14,24 +14,3 @@ export type CustomerMemorySummary = {
   summary: string;
   lines: string[];
 };
-
-export type CustomerMemoryPayload = {
-  ok: true;
-  summary: string;
-  lines: string[];
-  cached: boolean;
-  empty?: boolean;
-  /** Present when force regen was refused by cooldown. */
-  throttled?: boolean;
-  aiRunId: string | null;
-  model: string | null;
-  generatedAt: string | null;
-  fingerprint: string;
-};
-
-export type CustomerMemoryError = {
-  ok: false;
-  reason: string;
-  error: string;
-  aiRunId?: string | null;
-};

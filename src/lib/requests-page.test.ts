@@ -11,7 +11,6 @@ import {
   requestAlreadyConverted,
   requestDisplayStatus,
   requestPrivateNote,
-  requestReferenceLines,
   scheduleRequestAssessment,
   upsertRequest,
 } from "./requests.ts";
@@ -298,7 +297,6 @@ describe("requests page", () => {
       quote.services.some((line) => line.name?.includes("Do not copy")),
       false,
     );
-    assert.ok(requestReferenceLines(request).includes(request.details));
   });
 
   it("loads requests for the Requests screen and keeps the query org-scoped in source", () => {

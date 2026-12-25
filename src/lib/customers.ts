@@ -333,30 +333,6 @@ export function setSiteAsBilling(sites: Site[], siteId: string): Site[] {
   }));
 }
 
-export function inferSiteKind(raw: {
-  name?: string;
-  kind?: unknown;
-  customerType?: CustomerType;
-}): SiteKind {
-  if (
-    typeof raw.kind === "string" &&
-    SITE_KINDS.some((item) => item.value === raw.kind)
-  ) {
-    return raw.kind as SiteKind;
-  }
-  const name = (raw.name ?? "").toLowerCase();
-  if (/\bcondo\b|\bapartment\b|\bapt\b/.test(name)) return "condo";
-  if (/\brental\b|\blease\b/.test(name)) return "rental";
-  if (/\bretail\b|\bstorefront\b|\bshop\b/.test(name)) return "retail";
-  if (/\boffice\b|\bcommercial\b|\bcampus\b|\bfacilit/.test(name)) {
-    return "commercial";
-  }
-  if (/\bhome\b|\bresidence\b|\bhouse\b|\bprimary\b/.test(name)) {
-    return "residence";
-  }
-  return raw.customerType === "commercial" ? "commercial" : "residence";
-}
-
 export function siteAccessSummary(site: Site): string {
   const bits = [
     site.lockedGate ? "Locked gate" : null,

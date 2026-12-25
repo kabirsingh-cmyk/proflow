@@ -448,18 +448,3 @@ export function changeOrderCreditMemoTaxRateBps(
   if (subtotal > 0 && taxedCreditTotal(subtotal, bps) === -total) return bps;
   return 0;
 }
-
-export function primaryInvoiceForJob<
-  T extends { id: string; jobId: string | null; status: string; changeOrderId?: string | null },
->(invoices: T[], job: { id: string; invoiceId: string | null }): T | null {
-  if (job.invoiceId) {
-    const linked = invoices.find((item) => item.id === job.invoiceId);
-    if (linked && linked.status !== "void" && !linked.changeOrderId) return linked;
-  }
-  return (
-    invoices.find(
-      (item) =>
-        item.jobId === job.id && item.status !== "void" && !item.changeOrderId,
-    ) ?? null
-  );
-}

@@ -21,20 +21,3 @@ export function getGooglePlacesApiKey(): string | undefined {
 export function isGooglePlacesConfigured(): boolean {
   return Boolean(getGooglePlacesApiKey());
 }
-
-/**
- * Browser Maps JavaScript API key (HTTP-referrer restricted).
- * Safe to expose as NEXT_PUBLIC_* — never reuse the unrestricted server key here
- * (including google_routes_api / GOOGLE_ROUTES_API).
- */
-export function getGoogleMapsBrowserKey(): string | undefined {
-  return (
-    process.env.NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY?.trim() ||
-    process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() ||
-    undefined
-  );
-}
-
-export function isGoogleMapsBrowserConfigured(): boolean {
-  return Boolean(getGoogleMapsBrowserKey());
-}

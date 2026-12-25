@@ -211,12 +211,3 @@ export function estimateChatUsage(opts: {
 
 /** Wrap-up audio is capped at 3 minutes when duration is unknown. */
 export const TRANSCRIBE_ESTIMATE_SECONDS = 180;
-
-export function estimateTranscribeSeconds(
-  audioSeconds: number | null | undefined,
-): number {
-  if (typeof audioSeconds === "number" && Number.isFinite(audioSeconds) && audioSeconds > 0) {
-    return audioSeconds;
-  }
-  return TRANSCRIBE_ESTIMATE_SECONDS;
-}

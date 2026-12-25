@@ -9,10 +9,7 @@
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createEntityId, isDemoSeedOrgSlug } from "@/lib/ids";
-import {
-  equipmentPhotoAttachFailureMessage,
-  isEquipmentPhotoAttachFailure,
-} from "@/lib/equipment-photo-attach";
+import { equipmentPhotoAttachFailureMessage } from "@/lib/equipment-photo-attach";
 import {
   getWorkspaceState,
   subscribeWorkspace,
@@ -575,15 +572,6 @@ export class EquipmentPhotoAttachError extends Error {
   }
 }
 
-export function isEquipmentPhotoAttachError(
-  err: unknown,
-): err is EquipmentPhotoAttachError {
-  return (
-    err instanceof EquipmentPhotoAttachError ||
-    isEquipmentPhotoAttachFailure(err)
-  );
-}
-
 /**
  * Upsert locally, then await Postgres persist. Throws if the server write
  * cannot run or fails — callers that log ai_outcomes must use this so
@@ -739,17 +727,6 @@ export function equipmentForCustomer(customerId: string): Equipment[] {
     });
 }
 
-/** Active equipment at a site — Ask tool `equipment_at_site` shape. */
-export function equipmentAtSite(siteId: string): Equipment[] {
-  return readLocal()
-    .equipment.filter(
-      (row) => row.siteId === siteId && !row.archived,
-    )
-    .sort((a, b) =>
-      equipmentDisplayLabel(a).localeCompare(equipmentDisplayLabel(b)),
-    );
-}
-
 /** Equipment attached to a job (with action). */
 export function equipmentForJob(
   jobId: string,
@@ -772,12 +749,6 @@ export function equipmentForJob(
         equipmentDisplayLabel(b.equipment),
       ),
     );
-}
-
-export function jobLinksForEquipment(equipmentId: string): JobEquipmentLink[] {
-  return readLocal().jobLinks.filter(
-    (link) => link.equipmentId === equipmentId,
-  );
 }
 
 export function emptyEquipmentDraft(

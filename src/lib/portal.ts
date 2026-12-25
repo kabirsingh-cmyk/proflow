@@ -1,5 +1,4 @@
 import {
-  displayName,
   getCustomersSnapshot,
   upsertCustomer,
   type Customer,
@@ -402,12 +401,6 @@ export function portalAttention(portal: PortalContext): PortalAttention {
     nextJob,
     usualPaymentMethod: paidWithMethod[0]?.paymentMethod ?? null,
   };
-}
-
-/** Prefer customer's last paid rail when selecting mock pay method. */
-export function portalCustomerLabel(customer: Customer | null): string {
-  if (!customer) return "Customer";
-  return displayName(customer);
 }
 
 export function findPortalInvoice(invoiceId: string): Invoice | null {

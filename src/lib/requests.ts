@@ -8,10 +8,8 @@ import {
   type Assessment,
 } from "@/lib/assessments";
 import {
-  displayName,
   getCustomersSnapshot,
   upsertCustomer,
-  type Customer,
 } from "@/lib/customers";
 import { createEntityId } from "@/lib/ids";
 import {
@@ -648,15 +646,6 @@ export function archiveRequest(request: ServiceRequest): ServiceRequest {
   return next;
 }
 
-/** Reference text for convert screens. Callers must not copy this into line items. */
-export function requestReferenceLines(request: ServiceRequest): string[] {
-  return [
-    request.title,
-    request.details,
-    request.availability ? `Availability: ${request.availability}` : "",
-  ].filter(Boolean);
-}
-
 const seedAt = "2026-12-19T18:00:00.000Z";
 
 export const DEFAULT_REQUESTS: ServiceRequest[] = [
@@ -703,13 +692,3 @@ export const DEFAULT_REQUESTS: ServiceRequest[] = [
     updatedAt: "2026-12-23T16:00:00.000Z",
   }),
 ];
-
-export function requestCustomer(request: ServiceRequest): Customer | undefined {
-  return getCustomersSnapshot().customers.find(
-    (customer) => customer.id === request.customerId,
-  );
-}
-
-export function requestClientLabel(customer: Customer | undefined): string {
-  return customer ? displayName(customer) : "Unknown customer";
-}

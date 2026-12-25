@@ -79,10 +79,6 @@ export const BILLING_TYPE_SHORT_LABELS: Record<JobBillingType, string> = {
   time_and_materials: "T&M",
 };
 
-export function normalizeBillingType(raw: unknown): JobBillingType {
-  return raw === "flat_rate" ? "flat_rate" : "time_and_materials";
-}
-
 /** Invoice / complete copy — what lines get drafted for this mode. */
 export function billingInvoiceHint(billingType: JobBillingType): string {
   return billingType === "flat_rate"

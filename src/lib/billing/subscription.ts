@@ -157,12 +157,6 @@ export function planAndIntervalFromSubscription(
   return { plan, interval };
 }
 
-export function planFromSubscription(
-  subscription: Stripe.Subscription,
-): BillingPlanId | null {
-  return planAndIntervalFromSubscription(subscription).plan;
-}
-
 export function customerIdOf(
   customer: string | Stripe.Customer | Stripe.DeletedCustomer | null,
 ): string | null {

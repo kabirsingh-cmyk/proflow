@@ -82,25 +82,6 @@ export function parseSalesLayout(raw: string | null): SalesLayout {
   return raw === "board" ? "board" : "list";
 }
 
-export type AssessmentGroupId = "waiting" | "scheduled" | "draft";
-
-/** Default Newest order inside the open-assessment groups. */
-export function sortAssessmentGroupRows<
-  T extends {
-    createdAt: string;
-    visitDate: string | null;
-    visitStartTime: string | null;
-  },
->(rows: T[], group: AssessmentGroupId): T[] {
-  return rows.slice().sort((a, b) => {
-    if (group === "waiting") return a.createdAt.localeCompare(b.createdAt);
-    if (group === "draft") return b.createdAt.localeCompare(a.createdAt);
-    const date = (a.visitDate ?? "").localeCompare(b.visitDate ?? "");
-    if (date !== 0) return date;
-    return (a.visitStartTime ?? "").localeCompare(b.visitStartTime ?? "");
-  });
-}
-
 export function parseSalesType(
   raw: string | null,
   allowed: SalesType[],

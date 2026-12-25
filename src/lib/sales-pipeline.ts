@@ -1,8 +1,6 @@
 /** Sales pipeline kanban — assessments + quotes as drag columns (no external APIs). */
 
 import {
-  ASSESSMENT_STATUS_LABELS,
-  assessmentListMeta,
   createPhotoToken,
   upsertAssessment,
   type Assessment,
@@ -136,23 +134,6 @@ export function columnsForFilter(
   return PIPELINE_COLUMNS;
 }
 
-export function assessmentColumnId(
-  status: AssessmentStatus,
-): PipelineColumnId {
-  switch (status) {
-    case "draft":
-      return "assess_new";
-    case "waiting_on_customer":
-    case "visit_scheduled":
-      return "assess_collecting";
-    case "completed":
-      return "assess_ready";
-    case "cancelled":
-    default:
-      return "closed";
-  }
-}
-
 export function quoteColumnId(
   quote: Quote,
   today?: string,
@@ -183,29 +164,6 @@ function customerSiteLines(
   return {
     title: customer ? displayName(customer) : "Unknown customer",
     site: site ? siteLabel(site) : "No site",
-  };
-}
-
-export function assessmentToCard(
-  assessment: Assessment,
-  customers: Customer[],
-): PipelineCard {
-  const { title, site } = customerSiteLines(
-    assessment.customerId,
-    assessment.siteId,
-    customers,
-  );
-  return {
-    id: assessment.id,
-    kind: "assessment",
-    columnId: assessmentColumnId(assessment.status),
-    href: `/assessments/${assessment.id}`,
-    title,
-    subtitle: site,
-    meta: assessmentListMeta(assessment),
-    amountLabel: null,
-    statusLabel: ASSESSMENT_STATUS_LABELS[assessment.status],
-    updatedAt: assessment.updatedAt,
   };
 }
 
