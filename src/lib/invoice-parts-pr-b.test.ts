@@ -9,9 +9,12 @@ import {
   getInventorySnapshot,
 } from "./inventory.ts";
 import {
+  clearNoChargeIfPriced,
   createOrOpenInvoiceForJob,
   getInvoicesSnapshot,
+  lineIsNoCharge,
   lineNeedsPrice,
+  markLineNoCharge,
   nextInvoiceNumberToShow,
   sendInvoiceBatch,
   upsertInvoice,
@@ -180,6 +183,8 @@ function createShop() {
     ],
   };
   const failing = new Set<string>();
+  /** Stock uses of these items are refused, as the database does for a tech. */
+  const refusedItems = new Set<string>();
   const login = { role: "owner" };
   const queries: Array<{ table: string; select: string | null }> = [];
   const rowsOf = (table: string) =>
@@ -246,6 +251,16 @@ function createShop() {
       if (!write && !patch) queries.push({ table, select: selected });
       if (failing.has(table))
         return { data: null, error: { message: `${table} failed` } };
+      if (
+        table === "inventory_movements" &&
+        write &&
+        [write].flat().some((row) => refusedItems.has(String(row.item_id)))
+      ) {
+        return {
+          data: null,
+          error: { message: "row-level security", code: "42501" },
+        };
+      }
       if (write) {
         put(table, write);
         return { data: null, error: null };
@@ -345,7 +360,7 @@ function createShop() {
     },
     removeChannel: async () => undefined,
   };
-  return { tables, failing, login, queries, client };
+  return { tables, failing, refusedItems, login, queries, client };
 }
 
 type Shop = ReturnType<typeof createShop>;
@@ -565,6 +580,93 @@ describe("PR B billing and parts", () => {
     assert.equal(result.sent.length, 0);
     assert.match(JSON.stringify(result.skipped), /no price/);
   });
+
+  it("asks for a price again when one typed after No charge is cleared", () => {
+    const charge = {
+      id: "line-1",
+      description: "Ladder rental",
+      quantity: 1,
+      unitCents: 0,
+      needsPrice: true,
+    };
+    const free = markLineNoCharge(charge);
+    assert.equal(lineNeedsPrice(free), false);
+    assert.equal(lineIsNoCharge(free), true);
+    const priced = clearNoChargeIfPriced(free, 5000);
+    assert.equal(lineNeedsPrice(priced), false);
+    const cleared = clearNoChargeIfPriced(priced, 0);
+    assert.equal(lineIsNoCharge(cleared), false);
+    assert.equal(lineNeedsPrice(cleared), true);
+  });
+
+  for (const firstSaved of [true, false]) {
+    it(`uses the first part once when an added part is refused${firstSaved ? "" : " while the first is still saving"}`, async () => {
+      await signInAsTech();
+      shop.failing.add("inventory_movements");
+      const page = await openJobPage();
+      const lines = () => [
+        ...page.host.querySelectorAll(".visit-complete-modal .job-parts-line"),
+      ];
+      const saved = () =>
+        (shop.tables.inventory_movements ?? []).map((row) => row.item_id);
+      try {
+        await page.click("Complete visit");
+        await page.click("CAP-45");
+        await until(() => lines().length === 1, "part not picked");
+        await page.click("Complete visit");
+        await until(
+          () => /didn't save|Try completing again|failed/i.test(page.host.textContent ?? ""),
+          "save failure not shown",
+          800,
+        );
+        shop.failing.delete("inventory_movements");
+        shop.refusedItems.add("con");
+        if (firstSaved) {
+          window.dispatchEvent(new Event("online"));
+          await until(() => saved().length === 1, "first part did not save");
+        }
+
+        const search = page.host.querySelector(
+          ".visit-complete-modal .job-parts-picker input",
+        ) as HTMLInputElement;
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        )?.set?.call(search, "CNT-40");
+        search.dispatchEvent(new Event("input", { bubbles: true }));
+        search.dispatchEvent(new Event("change", { bubbles: true }));
+        await page.click("CNT-40");
+        await until(() => lines().length === 2, "second part not picked");
+        const refused = () =>
+          /Not saved: Contactor/.test(page.host.textContent ?? "") &&
+          !page.button("Complete visit")?.disabled;
+        await page.click("Complete visit");
+        await until(refused, "refusal not shown", 600);
+        await page.click("Complete visit");
+        await until(refused, "second refusal not shown", 600);
+        assert.deepEqual(saved(), ["cap"]);
+        assert.equal(getJob("job-1")?.status, "in_progress");
+
+        // The refused part was never used, so the tech can take it off.
+        const contactor = lines().find((row) => /CNT-40|Contactor/.test(row.textContent ?? ""));
+        [...contactor!.querySelectorAll("button")]
+          .find((row) => /Remove/.test(row.textContent ?? ""))!
+          .click();
+        await until(() => lines().length === 1, "part not removed");
+        await page.click("Complete visit");
+        await until(() => getJob("job-1")?.status === "done", "did not complete", 600);
+        assert.deepEqual(saved(), ["cap"]);
+        assert.deepEqual(
+          getInventorySnapshot()
+            .movements.filter((row) => row.jobId === "job-1")
+            .map((row) => row.itemId),
+          ["cap"],
+        );
+      } finally {
+        page.root.unmount();
+      }
+    });
+  }
 
   it("lets a tech complete offline with parts, then uses them once after reconnect", async () => {
     await signInAsTech();

@@ -78,6 +78,7 @@ import {
 import {
   consumePartsOnJob,
   ensureInventoryHydrated,
+  partUsesStillCounted,
   waitForPartsSave,
   getInventorySnapshot,
   getRefusedPartsMessage,
@@ -668,12 +669,7 @@ export function JobDetail({ jobId }: Props) {
       }));
     }
     const pending = pendingPartLines.current;
-    const pendingStillSaved =
-      pendingPartMovementIds.current.length > 0 &&
-      pendingPartMovementIds.current.every((id) =>
-        getInventorySnapshot().movements.some((row) => row.id === id),
-      );
-    if (pending && pendingStillSaved) {
+    if (pending && partUsesStillCounted(pendingPartMovementIds.current).length) {
       setPartsDraft({
         locationId: pending.locationId,
         lines: pending.lines.map((line, index) => ({
@@ -740,12 +736,8 @@ export function JobDetail({ jobId }: Props) {
     }
 
     let justUsedMovementIds: string[] | undefined;
-    const pendingIds = pendingPartMovementIds.current;
-    const pendingStillSaved =
-      pendingIds.length > 0 &&
-      pendingIds.every((id) =>
-        getInventorySnapshot().movements.some((row) => row.id === id),
-      );
+    const pendingUses = partUsesStillCounted(pendingPartMovementIds.current);
+    const pendingIds = pendingUses.map((row) => row.id);
     const offline =
       typeof navigator !== "undefined" && navigator.onLine === false;
     const qtyByItem = (
@@ -758,9 +750,10 @@ export function JobDetail({ jobId }: Props) {
       return qty;
     };
 
-    if (pendingStillSaved) {
+    if (pendingIds.length) {
       // A previous complete used the parts, then the save check failed.
-      // Use them again only if that save was refused and the stock came back.
+      // Use a part again only if its save was refused and the stock came back.
+      pendingPartMovementIds.current = pendingIds;
       const pending = pendingPartLines.current;
       if (pending) {
         if (
@@ -773,7 +766,7 @@ export function JobDetail({ jobId }: Props) {
           );
           return;
         }
-        const used = qtyByItem(pending.lines);
+        const used = qtyByItem(pendingUses);
         const now = qtyByItem(partsDraft.lines);
         for (const [itemId, qty] of used) {
           if ((now.get(itemId) ?? 0) < qty) {

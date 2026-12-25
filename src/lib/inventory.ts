@@ -2603,6 +2603,13 @@ export function getRefusedPartsMessage(jobId: string): string | null {
   return `Not saved: ${parts.join(", ")}. Add it as a charge so the office can bill it.`;
 }
 
+/** Which of these part uses still count: on this device and not refused. */
+export function partUsesStillCounted(movementIds: string[]): InventoryMovement[] {
+  return readLocal().movements.filter(
+    (row) => movementIds.includes(row.id) && !refusedMovementIds.has(row.id),
+  );
+}
+
 /** A tech's save the database will never accept, so retrying can't help. */
 function isRefusedTechSave(err: unknown): boolean {
   return (
@@ -2626,9 +2633,15 @@ function rememberRefusedParts(patch?: InventoryPatch) {
   }
 }
 
-/** Undo the refused change on screen by reading the saved stock again. */
+let reloadOwed = false;
+
+/**
+ * Undo the refused change on screen by reading the saved stock again.
+ * Other saves may still be queued; then it waits until they are through.
+ */
 async function reloadAfterRefusal() {
-  if (!readInventoryPatches().length) {
+  reloadOwed = readInventoryPatches().length > 0;
+  if (!reloadOwed) {
     clearInventoryDirty();
     hydratedFromRemote = false;
     await ensureInventoryHydrated();
@@ -2660,7 +2673,7 @@ async function replayQueued(): Promise<void> {
     writeInventoryPatches(readInventoryPatches().slice(1));
   }
   clearInventoryDirty();
-  if (refused) await reloadAfterRefusal();
+  if (refused || reloadOwed) await reloadAfterRefusal();
 }
 
 let persistInFlight = 0;

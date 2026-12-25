@@ -238,9 +238,12 @@ export function lineIsNoCharge(line: InvoiceLineItem): boolean {
   return Boolean(line.noCharge) && line.unitCents === 0;
 }
 
-/** Mark a Needs price line as complimentary. Entering a price later clears this. */
+/**
+ * Mark a Needs price line as complimentary. Entering a price later clears this.
+ * needsPrice stays, so clearing that price asks for one again.
+ */
 export function markLineNoCharge(line: InvoiceLineItem): InvoiceLineItem {
-  return { ...line, unitCents: 0, noCharge: true, needsPrice: false };
+  return { ...line, unitCents: 0, noCharge: true };
 }
 
 /** Drop No charge once a real price is entered. */
