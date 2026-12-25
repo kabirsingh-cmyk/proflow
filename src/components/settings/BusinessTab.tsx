@@ -28,7 +28,13 @@ import {
   nextInvoiceNumberToShow,
   subscribeInvoices,
 } from "@/lib/invoices";
-import { loadCustomerBookJobs } from "@/lib/workspace/store";
+import {
+  getServerWorkspaceState,
+  getWorkspaceState,
+  loadCustomerBookJobs,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
+import { CONTACT_FORM_SLUG_TAKEN } from "@/lib/contact-form-slug";
 import { INDUSTRIES, LICENSE_SUGGESTIONS, type Industry } from "@/lib/industries";
 import {
   OVERDUE_AT_OPTIONS,
@@ -578,6 +584,16 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
   const quoteTerms = quoteDraft ?? settings.quoteTerms;
   const [contactSlugDraft, setContactSlugDraft] = useState<string | null>(null);
   const [contactSlugError, setContactSlugError] = useState<string | null>(null);
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getServerWorkspaceState,
+  );
+  const shownSlugError =
+    contactSlugError ||
+    (workspace.saveNotice === CONTACT_FORM_SLUG_TAKEN
+      ? CONTACT_FORM_SLUG_TAKEN
+      : null);
   const formOrigin =
     typeof window === "undefined" ? "" : window.location.origin;
   const contactSlug = contactSlugDraft ?? settings.contactFormSlug;
@@ -979,7 +995,7 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
               }}
             />
           </div>
-          {contactSlugError ? <p className="form-error">{contactSlugError}</p> : null}
+          {shownSlugError ? <p className="form-error">{shownSlugError}</p> : null}
         </Field>
         <div className="inline-actions">
           <button
@@ -996,7 +1012,6 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
                   }
                 }
                 saveSettings({ contactFormSlug: nextSlug });
-                setContactSlugDraft(null);
                 setContactSlugError(null);
                 flash("Form URL saved");
               })();

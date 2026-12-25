@@ -1,5 +1,6 @@
 /**
- * Shared OpenAI dollar cap: $500 per organization per UTC calendar month.
+ * Shared OpenAI dollar cap per organization per UTC calendar month.
+ * Paying shops keep $500. Shops with no Stripe subscription use $25.
  * Stored and compared in integer cents. The existing per-user request limit
  * is separate and still applies at the route.
  */
@@ -7,11 +8,18 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const OPENAI_MONTHLY_CAP_CENTS = 50_000;
+export const OPENAI_TRIAL_CAP_CENTS = 2_500;
 export const MICROS_PER_CENT = 10_000;
 
 export const OPENAI_SPEND_CAP_REASON = "openai_spend_cap";
 export const OPENAI_SPEND_CAP_ERROR =
   "This shop has reached its $500 OpenAI spend cap for this calendar month. OpenAI was not called.";
+
+export function openaiSpendCapError(capCents: number): string {
+  const dollars = capCents / 100;
+  const amount = Number.isInteger(dollars) ? String(dollars) : dollars.toFixed(2);
+  return `This shop has reached its $${amount} OpenAI spend cap for this calendar month. OpenAI was not called.`;
+}
 
 export const OPENAI_SPEND_UNAVAILABLE_REASON = "openai_spend_unavailable";
 export const OPENAI_SPEND_UNAVAILABLE_ERROR =
@@ -41,6 +49,9 @@ export type OpenAiSpendGate =
 
 let storeOverride: OpenAiSpendStore | null = null;
 let nowOverride: Date | null = null;
+let billingOverride:
+  | ((organizationId: string) => Promise<{ stripeSubscriptionId: string | null }>)
+  | null = null;
 
 export function setOpenAiSpendStoreForTests(store: OpenAiSpendStore | null) {
   storeOverride = store;
@@ -48,6 +59,14 @@ export function setOpenAiSpendStoreForTests(store: OpenAiSpendStore | null) {
 
 export function setOpenAiSpendNowForTests(now: Date | null) {
   nowOverride = now;
+}
+
+export function setOpenAiSpendBillingForTests(
+  lookup:
+    | ((organizationId: string) => Promise<{ stripeSubscriptionId: string | null }>)
+    | null,
+) {
+  billingOverride = lookup;
 }
 
 export function openaiSpendNow(): Date {
@@ -162,6 +181,31 @@ function activeStore(): OpenAiSpendStore {
   return storeOverride ?? supabaseSpendStore();
 }
 
+async function monthlyCapCents(organizationId: string): Promise<number> {
+  if (billingOverride) {
+    const billing = await billingOverride(organizationId);
+    return billing.stripeSubscriptionId?.trim()
+      ? OPENAI_MONTHLY_CAP_CENTS
+      : OPENAI_TRIAL_CAP_CENTS;
+  }
+  // Existing unit tests inject a spend store and do not mock billing.
+  if (storeOverride) return OPENAI_MONTHLY_CAP_CENTS;
+
+  const sb = createAdminClient();
+  if (!sb) throw new Error("admin_client_missing");
+  const { data, error } = await sb
+    .from("workspace_subscriptions")
+    .select("stripe_subscription_id")
+    .eq("organization_id", organizationId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  const subscriptionId =
+    data && typeof data.stripe_subscription_id === "string"
+      ? data.stripe_subscription_id.trim()
+      : "";
+  return subscriptionId ? OPENAI_MONTHLY_CAP_CENTS : OPENAI_TRIAL_CAP_CENTS;
+}
+
 export function createMemoryOpenAiSpendStore(): OpenAiSpendStore & {
   snapshot(organizationId: string, periodMonth: string): OpenAiSpendSnapshot;
 } {
@@ -216,6 +260,7 @@ export async function assertOpenAiSpendAllowed(
   }
   const periodMonth = utcCalendarMonth();
   try {
+    const capCents = await monthlyCapCents(orgId);
     const snap = await activeStore().read(orgId, periodMonth);
     if (!Number.isInteger(snap.spendCents)) {
       return {
@@ -224,11 +269,11 @@ export async function assertOpenAiSpendAllowed(
         error: OPENAI_SPEND_UNAVAILABLE_ERROR,
       };
     }
-    if (snap.spendCents >= OPENAI_MONTHLY_CAP_CENTS) {
+    if (snap.spendCents >= capCents) {
       return {
         ok: false,
         reason: OPENAI_SPEND_CAP_REASON,
-        error: OPENAI_SPEND_CAP_ERROR,
+        error: openaiSpendCapError(capCents),
       };
     }
     return { ok: true, organizationId: orgId, periodMonth };

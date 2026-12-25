@@ -19,7 +19,7 @@ select public.assessment_photo_link_is_open(
 select public.assessment_photo_link_is_open(
   'waiting_on_customer',
   null
-) as open_when_created_at_missing;
+) as closed_when_created_at_missing;
 
 begin;
 

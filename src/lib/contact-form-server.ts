@@ -20,8 +20,31 @@ type OrgHit = {
   settings: ReturnType<typeof settingsFromJson>;
 };
 
-export const CONTACT_FORM_SLUG_TAKEN =
-  "That web address is already taken.";
+export {
+  CONTACT_FORM_SLUG_TAKEN,
+  contactFormSlugSaveError,
+} from "@/lib/contact-form-slug";
+
+const CONTACT_FORM_FIELD_LIMITS = {
+  name: 200,
+  company: 200,
+  email: 200,
+  phone: 40,
+  address: 500,
+  title: 200,
+  availability: 200,
+  details: 5000,
+} as const;
+
+function oversizedFieldError(
+  field: keyof typeof CONTACT_FORM_FIELD_LIMITS,
+  value: string,
+): string | null {
+  if (value.length > CONTACT_FORM_FIELD_LIMITS[field]) {
+    return `${field} is too long.`;
+  }
+  return null;
+}
 
 export async function contactFormSlugTaken(
   sb: SupabaseClient,
@@ -103,15 +126,31 @@ export function parseContactFormBody(body: unknown): ContactFormInput | { error:
   if (!name) return { error: "Enter your name." };
   if (!phone && !email) return { error: "Enter a phone number or email." };
   if (!details) return { error: "Tell us what you need." };
+  const company = typeof raw.company === "string" ? raw.company.trim() : "";
+  const address = typeof raw.address === "string" ? raw.address.trim() : "";
+  const title =
+    typeof raw.title === "string" ? raw.title.trim() : details.slice(0, 80);
+  const availability =
+    typeof raw.availability === "string" ? raw.availability.trim() : "Any time";
+  const lengthError =
+    oversizedFieldError("name", name) ||
+    oversizedFieldError("company", company) ||
+    oversizedFieldError("email", email) ||
+    oversizedFieldError("phone", phone) ||
+    oversizedFieldError("address", address) ||
+    oversizedFieldError("title", title) ||
+    oversizedFieldError("availability", availability) ||
+    oversizedFieldError("details", details);
+  if (lengthError) return { error: lengthError };
   return {
     name,
-    company: typeof raw.company === "string" ? raw.company : "",
+    company,
     phone,
     email,
-    address: typeof raw.address === "string" ? raw.address : "",
-    title: typeof raw.title === "string" ? raw.title : details.slice(0, 80),
+    address,
+    title,
     details,
-    availability: typeof raw.availability === "string" ? raw.availability : "Any time",
+    availability,
   };
 }
 
@@ -154,11 +193,10 @@ export async function submitContactFormRequest(
     .insert(requestToRow(plan.request, org.id));
   if (requestError) throw requestError;
 
-  const nextSettings = {
-    ...org.settings,
-    contactFormLeadsReceived: (org.settings.contactFormLeadsReceived || 0) + 1,
-  };
-  await sb.from("organizations").update({ settings: nextSettings }).eq("id", org.id);
+  const { error: leadError } = await sb.rpc("increment_contact_form_leads", {
+    p_org: org.id,
+  });
+  if (leadError) throw leadError;
 
   return { requestId: plan.request.id, customerId: plan.customer.id };
 }

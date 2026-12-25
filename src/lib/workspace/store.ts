@@ -55,6 +55,7 @@ import {
   type JoinMembershipRole,
 } from "@/lib/auth/pending-signup";
 import { isDemoSeedOrgSlug } from "@/lib/ids";
+import { contactFormSlugSaveError } from "@/lib/contact-form-slug";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
@@ -4667,6 +4668,7 @@ export function workspaceDeleteAssessment(assessmentId: string) {
 }
 
 export function workspaceSaveSettings(settings: WorkspaceSettings) {
+  const previous = state.settings;
   setState({ settings }, "settings");
   if (!state.orgId) return;
   const orgId = state.orgId;
@@ -4675,7 +4677,24 @@ export function workspaceSaveSettings(settings: WorkspaceSettings) {
       .from("organizations")
       .update({ settings, name: settings.businessName || state.orgName })
       .eq("id", orgId);
-    if (error) throw error;
+    if (error) {
+      const slugError = contactFormSlugSaveError(error);
+      if (slugError) {
+        setState(
+          {
+            settings: {
+              ...state.settings,
+              contactFormEnabled: previous.contactFormEnabled,
+              contactFormSlug: previous.contactFormSlug,
+            },
+            saveNotice: slugError,
+          },
+          "settings",
+        );
+        return;
+      }
+      throw error;
+    }
   });
 }
 

@@ -9,10 +9,13 @@ import {
   normalizePhotoMime,
   parseCustomerPhotos,
   photoLinkIsOpen,
+  photosSafeToSign,
   siteAddressLine,
   type CustomerAssessmentPhoto,
   type PhotoLinkPublicView,
 } from "@/lib/assessment-photo-link";
+import { PHOTO_LINK_RATE_LIMIT } from "@/lib/rate-limit";
+import { consumeSharedRateLimit } from "@/lib/shared-rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createPublicClient } from "@/lib/supabase/public";
@@ -140,7 +143,11 @@ async function publicView(
     (typeof org?.name === "string" && org.name.trim()) ||
     "Your contractor";
 
-  const stored = parseCustomerPhotos(row.customer_photos);
+  const stored = photosSafeToSign(
+    parseCustomerPhotos(row.customer_photos),
+    row.organization_id,
+    row.id,
+  );
   const photos = await Promise.all(
     stored.map(async (photo) => {
       const { data } = await admin.storage
@@ -246,6 +253,24 @@ export async function POST(
   }
 
   const { id } = await context.params;
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  const ip = forwarded || request.headers.get("x-real-ip") || "unknown";
+  const limited = await consumeSharedRateLimit({
+    key: `photo-link:${id}:${ip}`,
+    limit: PHOTO_LINK_RATE_LIMIT.limit,
+    windowMs: PHOTO_LINK_RATE_LIMIT.windowMs,
+    admin: createAdminClient(),
+  });
+  if (!limited.ok) {
+    return NextResponse.json(
+      {
+        ok: false,
+        reason: "rate_limited",
+        error: "Too many requests. Try again shortly.",
+      },
+      { status: 429, headers: { "Retry-After": String(limited.retryAfterSec) } },
+    );
+  }
   let form: FormData;
   try {
     form = await request.formData();

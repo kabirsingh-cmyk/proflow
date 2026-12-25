@@ -15,6 +15,7 @@ describe("assessment photo link", () => {
         status: "waiting_on_customer",
         photoLinkToken: "lnk-real-token",
         token: "lnk-real-token",
+        createdAt: new Date().toISOString(),
       }),
       true,
     );
