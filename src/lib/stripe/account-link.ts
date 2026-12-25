@@ -2,7 +2,9 @@ import type Stripe from "stripe";
 import { standardConnectAccountParams } from "@/lib/stripe/connect-account";
 import {
   accountFields,
+  assertStripeAccountOwner,
   readStripeConnection,
+  requireStripeAdminClient,
   upsertStripeConnection,
   type StripeScope,
 } from "@/lib/stripe/connection";
@@ -27,15 +29,20 @@ export async function createStripeOnboardingLink(opts: {
   const refreshUrl = stripeConnectRefreshUrl(appUrl);
   const returnUrl = stripeConnectReturnUrl(appUrl);
 
-  let row = await readStripeConnection(scope);
+  const row = await readStripeConnection(scope);
   let accountId = row?.stripe_account_id;
 
-  if (!accountId) {
+  if (accountId) {
+    const account = await stripe.accounts.retrieve(accountId);
+    assertStripeAccountOwner(account, scope.orgId, accountId);
+  } else {
+    // Fail before Stripe makes an account we could not save.
+    requireStripeAdminClient();
     const account = await stripe.accounts.create(
       standardConnectAccountParams(scope.orgId),
     );
     accountId = account.id;
-    row = await upsertStripeConnection(scope, accountId, accountFields(account));
+    await upsertStripeConnection(scope, accountId, accountFields(account));
   }
 
   const link = await stripe.accountLinks.create({

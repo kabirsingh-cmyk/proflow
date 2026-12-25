@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getStripe } from "@/lib/stripe/client";
 import {
   accountFields,
+  assertStripeAccountOwner,
   readStripeConnection,
   resolveStripeScope,
   upsertStripeConnection,
@@ -29,7 +30,7 @@ export async function GET(request: NextRequest) {
   if (limited) return limited;
 
   const orgId = request.nextUrl.searchParams.get("org");
-  const resolved = await resolveStripeScope(orgId);
+  const resolved = await resolveStripeScope(orgId, "manage");
   if (!resolved.ok) return back(request, "error", { reason: resolved.code });
   if (resolved.scope.kind === "local") {
     return back(request, "error", { reason: "local_only" });
@@ -44,6 +45,11 @@ export async function GET(request: NextRequest) {
       return back(request, "error", { reason: "no_account" });
     }
     const account = await stripe.accounts.retrieve(row.stripe_account_id);
+    assertStripeAccountOwner(
+      account,
+      resolved.scope.orgId,
+      row.stripe_account_id,
+    );
     await upsertStripeConnection(
       resolved.scope,
       account.id,

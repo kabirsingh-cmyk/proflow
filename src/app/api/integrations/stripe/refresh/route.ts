@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
   const limited = await enforceStripeRateLimit();
   if (limited) return limited;
 
-  const resolved = await resolveStripeScope(orgHintFrom(request));
+  const resolved = await resolveStripeScope(orgHintFrom(request), "manage");
   if (!resolved.ok) {
     if (resolved.code === "not_signed_in") {
       const login = new URL("/login", request.url);

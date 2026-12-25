@@ -10,6 +10,7 @@ import {
   ToggleRow,
   Toast,
 } from "@/components/settings/ui";
+import { useMembershipRole } from "@/components/auth/RoleGate";
 import { STRIPE_ORG_HEADER } from "@/lib/stripe/constants";
 import type { StripeConnectionMeta } from "@/lib/stripe/types";
 import {
@@ -61,6 +62,8 @@ type StripeStatusResponse = StripeConnectionMeta & {
 };
 
 export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
+  const role = useMembershipRole();
+  const canManageStripe = role !== "office";
   const [toast, setToast] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const [stripePending, startStripe] = useTransition();
@@ -287,7 +290,7 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
               <p className="field-hint">{stripe.disabledReason.replace(/_/g, " ")}</p>
             ) : null}
             <div className="integration-actions" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              {stripeStatus === "not_connected" ? (
+              {canManageStripe && stripeStatus === "not_connected" ? (
                 <button
                   type="button"
                   className="btn btn-primary"
@@ -297,7 +300,8 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
                   {stripePending ? "Opening Stripe…" : "Connect with Stripe"}
                 </button>
               ) : null}
-              {stripeStatus === "pending" || stripeStatus === "restricted" ? (
+              {canManageStripe &&
+              (stripeStatus === "pending" || stripeStatus === "restricted") ? (
                 <button
                   type="button"
                   className="btn btn-primary"
@@ -325,17 +329,24 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
                   >
                     Open Stripe Dashboard
                   </a>
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    disabled={stripePending}
-                    onClick={disconnectStripe}
-                  >
-                    Disconnect
-                  </button>
+                  {canManageStripe ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      disabled={stripePending}
+                      onClick={disconnectStripe}
+                    >
+                      Disconnect
+                    </button>
+                  ) : null}
                 </>
               ) : null}
             </div>
+            {!canManageStripe ? (
+              <p className="field-hint">
+                Only an owner or admin can connect or disconnect Stripe.
+              </p>
+            ) : null}
             {!stripe.configured ? (
               <p className="field-hint">
                 Set <code>STRIPE_SECRET_KEY</code> and{" "}
