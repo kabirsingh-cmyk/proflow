@@ -408,6 +408,9 @@ describe("requests page", () => {
         };
         return query;
       },
+      async rpc() {
+        return { data: 1, error: null };
+      },
     } as unknown as SupabaseClient;
 
     await submitContactFormRequest(

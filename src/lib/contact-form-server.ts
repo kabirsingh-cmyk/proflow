@@ -11,6 +11,7 @@ import {
   planContactFormSubmit,
   type ContactFormInput,
 } from "@/lib/request-intake";
+import { enabledContactFormSlug } from "@/lib/contact-form-slug";
 import type { Customer, Site } from "@/lib/customers";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -20,8 +21,31 @@ type OrgHit = {
   settings: ReturnType<typeof settingsFromJson>;
 };
 
-export const CONTACT_FORM_SLUG_TAKEN =
-  "That web address is already taken.";
+export {
+  CONTACT_FORM_SLUG_TAKEN,
+  contactFormSlugSaveError,
+} from "@/lib/contact-form-slug";
+
+const CONTACT_FORM_FIELD_LIMITS = {
+  name: 200,
+  company: 200,
+  email: 200,
+  phone: 40,
+  address: 500,
+  title: 200,
+  availability: 200,
+  details: 5000,
+} as const;
+
+function oversizedFieldError(
+  field: keyof typeof CONTACT_FORM_FIELD_LIMITS,
+  value: string,
+): string | null {
+  if (value.length > CONTACT_FORM_FIELD_LIMITS[field]) {
+    return `${field} is too long.`;
+  }
+  return null;
+}
 
 export async function contactFormSlugTaken(
   sb: SupabaseClient,
@@ -32,14 +56,11 @@ export async function contactFormSlugTaken(
   if (!clean) return false;
   const { data, error } = await sb.from("organizations").select("id,settings");
   if (error || !data) return false;
-  return data.some((row) => {
-    if (String(row.id) === exceptOrgId) return false;
-    const settings = settingsFromJson(row.settings);
-    return (
-      settings.contactFormEnabled &&
-      settings.contactFormSlug.trim().toLowerCase() === clean
-    );
-  });
+  return data.some(
+    (row) =>
+      String(row.id) !== exceptOrgId &&
+      enabledContactFormSlug(row.settings) === clean,
+  );
 }
 
 export async function findContactFormOrg(
@@ -50,13 +71,9 @@ export async function findContactFormOrg(
   if (!clean) return null;
   const { data, error } = await sb.from("organizations").select("id,name,settings");
   if (error || !data) return null;
-  const matches = data.filter((row) => {
-    const settings = settingsFromJson(row.settings);
-    return (
-      settings.contactFormEnabled &&
-      settings.contactFormSlug.trim().toLowerCase() === clean
-    );
-  });
+  const matches = data.filter(
+    (row) => enabledContactFormSlug(row.settings) === clean,
+  );
   if (matches.length !== 1) return null;
   const row = matches[0];
   return {
@@ -103,15 +120,31 @@ export function parseContactFormBody(body: unknown): ContactFormInput | { error:
   if (!name) return { error: "Enter your name." };
   if (!phone && !email) return { error: "Enter a phone number or email." };
   if (!details) return { error: "Tell us what you need." };
+  const company = typeof raw.company === "string" ? raw.company.trim() : "";
+  const address = typeof raw.address === "string" ? raw.address.trim() : "";
+  const title =
+    typeof raw.title === "string" ? raw.title.trim() : details.slice(0, 80);
+  const availability =
+    typeof raw.availability === "string" ? raw.availability.trim() : "Any time";
+  const lengthError =
+    oversizedFieldError("name", name) ||
+    oversizedFieldError("company", company) ||
+    oversizedFieldError("email", email) ||
+    oversizedFieldError("phone", phone) ||
+    oversizedFieldError("address", address) ||
+    oversizedFieldError("title", title) ||
+    oversizedFieldError("availability", availability) ||
+    oversizedFieldError("details", details);
+  if (lengthError) return { error: lengthError };
   return {
     name,
-    company: typeof raw.company === "string" ? raw.company : "",
+    company,
     phone,
     email,
-    address: typeof raw.address === "string" ? raw.address : "",
-    title: typeof raw.title === "string" ? raw.title : details.slice(0, 80),
+    address,
+    title,
     details,
-    availability: typeof raw.availability === "string" ? raw.availability : "Any time",
+    availability,
   };
 }
 
@@ -154,11 +187,11 @@ export async function submitContactFormRequest(
     .insert(requestToRow(plan.request, org.id));
   if (requestError) throw requestError;
 
-  const nextSettings = {
-    ...org.settings,
-    contactFormLeadsReceived: (org.settings.contactFormLeadsReceived || 0) + 1,
-  };
-  await sb.from("organizations").update({ settings: nextSettings }).eq("id", org.id);
+  const { error: leadError } = await sb.rpc("increment_contact_form_leads", {
+    p_org: org.id,
+  });
+  // The request is already saved, so a missed count must not look like a failure.
+  if (leadError) console.error("[contact form] lead count", leadError);
 
   return { requestId: plan.request.id, customerId: plan.customer.id };
 }

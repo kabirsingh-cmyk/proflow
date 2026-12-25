@@ -56,6 +56,7 @@ import {
   type JoinMembershipRole,
 } from "@/lib/auth/pending-signup";
 import { isDemoSeedOrgSlug } from "@/lib/ids";
+import { contactFormSlugSaveError } from "@/lib/contact-form-slug";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
@@ -4780,6 +4781,7 @@ export function workspaceDeleteAssessment(assessmentId: string) {
 }
 
 export function workspaceSaveSettings(settings: WorkspaceSettings) {
+  const previous = state.settings;
   setState({ settings }, "settings");
   if (!state.orgId) return;
   const orgId = state.orgId;
@@ -4788,7 +4790,36 @@ export function workspaceSaveSettings(settings: WorkspaceSettings) {
       .from("organizations")
       .update({ settings, name: settings.businessName || state.orgName })
       .eq("id", orgId);
-    if (error) throw error;
+    if (error) {
+      const slugError = contactFormSlugSaveError(error);
+      if (slugError) {
+        // The refused write held every setting. Put back the saved form
+        // address, then save the rest.
+        const { data } = await client()
+          .from("organizations")
+          .select("settings")
+          .eq("id", orgId)
+          .maybeSingle();
+        if (state.orgId !== orgId) return;
+        const kept = data ? settingsFromJson(data.settings) : previous;
+        const restored = {
+          ...state.settings,
+          contactFormEnabled: kept.contactFormEnabled,
+          contactFormSlug: kept.contactFormSlug,
+        };
+        setState({ settings: restored, saveNotice: slugError }, "settings");
+        const { error: retryError } = await client()
+          .from("organizations")
+          .update({
+            settings: restored,
+            name: restored.businessName || state.orgName,
+          })
+          .eq("id", orgId);
+        if (retryError) throw retryError;
+        return;
+      }
+      throw error;
+    }
   });
 }
 

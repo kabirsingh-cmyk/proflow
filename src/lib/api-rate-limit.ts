@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import {
-  consumeRateLimit,
+  GOOGLE_DAILY_RATE_LIMIT,
   GOOGLE_RATE_LIMIT,
   OPENAI_RATE_LIMIT,
   STRIPE_RATE_LIMIT,
 } from "@/lib/rate-limit";
+import { consumeSharedRateLimit } from "@/lib/shared-rate-limit";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 
@@ -18,6 +20,7 @@ async function signedInUserId(): Promise<string | null> {
 async function enforce(
   family: "google" | "openai" | "stripe",
   limit: { limit: number; windowMs: number },
+  extra?: { limit: number; windowMs: number; suffix: string },
 ): Promise<NextResponse | null> {
   const userId = await signedInUserId();
   if (!userId) {
@@ -26,12 +29,35 @@ async function enforce(
       { status: 401 },
     );
   }
-  const result = consumeRateLimit({
+  // consume_rate_limit runs through the service-role client.
+  const admin = createAdminClient();
+  const result = await consumeSharedRateLimit({
     key: `${family}:${userId}`,
     limit: limit.limit,
     windowMs: limit.windowMs,
+    admin,
   });
-  if (result.ok) return null;
+  if (!result.ok) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Too many requests. Try again shortly.",
+        reason: "rate_limited",
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(result.retryAfterSec) },
+      },
+    );
+  }
+  if (!extra) return null;
+  const extraResult = await consumeSharedRateLimit({
+    key: `${family}:${userId}:${extra.suffix}`,
+    limit: extra.limit,
+    windowMs: extra.windowMs,
+    admin,
+  });
+  if (extraResult.ok) return null;
   return NextResponse.json(
     {
       ok: false,
@@ -40,13 +66,16 @@ async function enforce(
     },
     {
       status: 429,
-      headers: { "Retry-After": String(result.retryAfterSec) },
+      headers: { "Retry-After": String(extraResult.retryAfterSec) },
     },
   );
 }
 
 export function enforceGoogleRateLimit() {
-  return enforce("google", GOOGLE_RATE_LIMIT);
+  return enforce("google", GOOGLE_RATE_LIMIT, {
+    ...GOOGLE_DAILY_RATE_LIMIT,
+    suffix: "day",
+  });
 }
 
 export function enforceOpenAiRateLimit() {

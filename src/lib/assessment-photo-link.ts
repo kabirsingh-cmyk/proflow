@@ -51,11 +51,31 @@ export function photoLinkIsOpen(input: {
   if (!input.photoLinkToken || !input.token) return false;
   if (input.status !== "waiting_on_customer") return false;
   if (!tokensMatch(input.photoLinkToken, input.token)) return false;
-  if (!input.createdAt) return true;
+  if (!input.createdAt) return false;
   const created = Date.parse(input.createdAt);
-  if (!Number.isFinite(created)) return true;
+  if (!Number.isFinite(created)) return false;
   const now = input.nowMs ?? Date.now();
   return now - created < PHOTO_LINK_TTL_MS;
+}
+
+export function photoPathBelongsToAssessment(
+  path: string,
+  organizationId: string,
+  assessmentId: string,
+): boolean {
+  if (!path || !organizationId || !assessmentId) return false;
+  if (path.includes("..") || path.includes("\\")) return false;
+  return path.startsWith(`${organizationId}/assessments/${assessmentId}/`);
+}
+
+export function photosSafeToSign(
+  photos: CustomerAssessmentPhoto[],
+  organizationId: string,
+  assessmentId: string,
+): CustomerAssessmentPhoto[] {
+  return photos.filter((photo) =>
+    photoPathBelongsToAssessment(photo.path, organizationId, assessmentId),
+  );
 }
 
 export function parseCustomerPhotos(raw: unknown): CustomerAssessmentPhoto[] {

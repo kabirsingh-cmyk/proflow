@@ -20,7 +20,7 @@ import {
 } from "@/lib/ai/ask-jobsflow/types";
 import type { OpenAiMessage } from "@/lib/ai/openai";
 import {
-  OPENAI_SPEND_CAP_REASON,
+  isOpenAiSpendCapReason,
   openAiSpendBlockError,
 } from "@/lib/ai/openai-spend-cap";
 import { runAi } from "@/lib/ai/run";
@@ -148,7 +148,7 @@ export async function runAskJobsFlow(opts: {
           latencyMs: Date.now() - started,
         };
       }
-      if (chat.reason === OPENAI_SPEND_CAP_REASON && toolsUsed.length > 0) {
+      if (isOpenAiSpendCapReason(chat.reason) && toolsUsed.length > 0) {
         finalAnswer = toolSummaryFallback(toolsUsed);
         break;
       }
@@ -265,9 +265,9 @@ export async function runAskJobsFlow(opts: {
     if (wrap.ok) {
       model = wrap.model;
       finalAnswer = contentText(wrap.message);
-    } else if (wrap.reason === OPENAI_SPEND_CAP_REASON && toolsUsed.length > 0) {
+    } else if (isOpenAiSpendCapReason(wrap.reason) && toolsUsed.length > 0) {
       finalAnswer = toolSummaryFallback(toolsUsed);
-    } else if (wrap.reason === OPENAI_SPEND_CAP_REASON) {
+    } else if (isOpenAiSpendCapReason(wrap.reason)) {
       return {
         ok: false,
         reason: wrap.reason,
