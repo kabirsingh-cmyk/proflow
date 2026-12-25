@@ -279,11 +279,6 @@ export function hasVisitOfflineCache(): boolean {
   return Object.keys(readState().jobs).length > 0 || Boolean(readVisitOfflineWorkspace());
 }
 
-export function visitOfflinePending(jobId: string): boolean {
-  const record = readVisitOfflineRecord(jobId);
-  return Boolean(record?.pending);
-}
-
 export function rememberVisitJob(
   job: Job,
   opts?: { pending?: boolean; baseUpdatedAt?: string },

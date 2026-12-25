@@ -14,7 +14,6 @@ import {
   type CustomerImportRow,
 } from "@/lib/ai/customer-import-types";
 import { isOpenAiConfigured } from "@/lib/ai/env";
-import type { CsvRow } from "@/lib/customers";
 import {
   DOCUMENT_READ_FAILED_MESSAGE,
   extractDocumentText,
@@ -96,12 +95,6 @@ const SYSTEM_PROMPT = [
   "phone: digits as written; email: only if an @ address is visible; address → line1 / city / state / zip when separable.",
   "Skip header rows, totals, and blank lines.",
 ].join(" ");
-
-export function customerImportRowsToCsvRows(
-  rows: CustomerImportRow[],
-): CsvRow[] {
-  return rows.map((row) => ({ ...row }));
-}
 
 function readFailed(aiRunId: string | null = null): CustomerImportResult {
   return {

@@ -17,7 +17,6 @@ import {
   portalCreditMemoLine,
 } from "@/lib/credit-memo-math";
 import {
-  invoiceBalanceCents,
   invoicePaidCents,
   invoiceTotalCents,
   type Invoice,
@@ -139,9 +138,4 @@ export function invoicesWithAppliedCredits(
     ...invoice,
     creditAppliedCents: issuedCreditCentsForInvoice(memos, invoice.id),
   }));
-}
-
-/** Balance the customer still owes after payments and, without QuickBooks, credits. */
-export function invoiceBalanceAfterCredits(invoice: Invoice): number {
-  return invoiceBalanceCents(invoice);
 }

@@ -264,19 +264,6 @@ export type ServiceReportFields = {
   portalUrl?: string;
 };
 
-export type NotifyTemplateFields =
-  | PortalInviteFields
-  | TeamInviteFields
-  | VisitReminderFields
-  | EnRouteFields
-  | InvoiceDueFields
-  | InvoiceSentFields
-  | InvoiceFollowupFields
-  | QuoteSentFields
-  | QuoteFollowupFields
-  | TimesheetNudgeFields
-  | ServiceReportFields;
-
 export function renderPortalInviteEmail(
   fields: PortalInviteFields,
   toEmail: string,

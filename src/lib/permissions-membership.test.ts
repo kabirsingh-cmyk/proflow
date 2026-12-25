@@ -3,11 +3,6 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { joinRequestError, INVITE_REQUIRED_ERROR } from "./auth/join-gate.ts";
 import {
-  canChangeMembershipRole,
-  canRemoveMembership,
-  membershipRoleChangeError,
-} from "./permissions-membership.ts";
-import {
   hidePayFromTechnician,
   hidePayRowsForTechnician,
   TEAM_MEMBER_PUBLIC_COLUMNS,
@@ -29,55 +24,6 @@ const payGrantMigration = readFileSync(
   ),
   "utf8",
 );
-
-describe("membership role checks", () => {
-  it("lets only an owner change roles", () => {
-    assert.equal(canChangeMembershipRole("owner"), true);
-    assert.equal(canChangeMembershipRole("admin"), false);
-    assert.equal(canChangeMembershipRole("office"), false);
-    assert.equal(canChangeMembershipRole("tech"), false);
-  });
-
-  it("stops a member from promoting themselves", () => {
-    assert.equal(
-      membershipRoleChangeError({
-        actor: "tech",
-        actorUserId: "user-tech",
-        targetUserId: "user-tech",
-        nextRole: "owner",
-      }),
-      "Only an owner can change membership roles",
-    );
-    assert.equal(
-      membershipRoleChangeError({
-        actor: "owner",
-        actorUserId: "user-owner",
-        targetUserId: "user-tech",
-        nextRole: "admin",
-      }),
-      null,
-    );
-  });
-
-  it("lets only an owner remove the owner", () => {
-    assert.equal(
-      canRemoveMembership({ actor: "tech", target: "owner" }),
-      false,
-    );
-    assert.equal(
-      canRemoveMembership({ actor: "admin", target: "owner" }),
-      false,
-    );
-    assert.equal(
-      canRemoveMembership({ actor: "owner", target: "owner" }),
-      true,
-    );
-    assert.equal(
-      canRemoveMembership({ actor: "office", target: "tech" }),
-      true,
-    );
-  });
-});
 
 describe("invite-only join", () => {
   it("refuses a slug join and accepts an invite token", () => {

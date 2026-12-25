@@ -1,6 +1,6 @@
 /**
  * Stripe platform env (Jobsflow Connect). Names match Vercel Production.
- * Publishable key is browser-safe; secret + webhook signing secret are server-only.
+ * The secret key is server-only.
  */
 
 function read(name: string): string | undefined {
@@ -9,19 +9,6 @@ function read(name: string): string | undefined {
 
 export function getStripeSecretKey(): string | undefined {
   return read("STRIPE_SECRET_KEY");
-}
-
-export function getStripePublishableKey(): string | undefined {
-  return read("NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY");
-}
-
-export function getStripeWebhookSecret(): string | undefined {
-  return read("STRIPE_WEBHOOK_SECRET");
-}
-
-/** Connected-account event destination signing secret (event.account set). */
-export function getStripeConnectWebhookSecret(): string | undefined {
-  return read("STRIPE_CONNECT_WEBHOOK_SECRET");
 }
 
 export function isStripeConfigured(): boolean {

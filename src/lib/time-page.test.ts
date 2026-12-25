@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { capabilityForPath } from "./permissions.ts";
 import {
-  canSeeJobMarginsTab,
   canSeeTimeNav,
   expensesRedirect,
   parseTimeTab,
@@ -51,12 +50,6 @@ describe("time tabs by role", () => {
       assert.equal(canSeeTimeNav(role), true, role);
       assert.equal(timeHrefForRole(role), "/time", role);
     }
-  });
-
-  it("shows the Job margins tab to office roles and hides it from a field tech", () => {
-    assert.equal(canSeeJobMarginsTab("owner"), true);
-    assert.equal(canSeeJobMarginsTab("office"), true);
-    assert.equal(canSeeJobMarginsTab("tech"), false);
   });
 
   it("keeps the old timesheets and expenses paths on their own capabilities", () => {

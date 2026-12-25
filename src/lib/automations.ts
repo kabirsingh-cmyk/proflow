@@ -138,12 +138,6 @@ export const DEFAULT_INVOICE_FOLLOWUPS: FollowUpAutomation[] = [
   },
 ];
 
-export const DEFAULT_AUTOMATIONS: AutomationsConfig = {
-  quoteFollowups: DEFAULT_QUOTE_FOLLOWUPS.map((r) => ({ ...r })),
-  invoiceFollowups: DEFAULT_INVOICE_FOLLOWUPS.map((r) => ({ ...r })),
-  visitReminderDaysBefore: 0,
-};
-
 function clampDays(raw: unknown, fallback: number): number {
   const n =
     typeof raw === "number" && Number.isFinite(raw)

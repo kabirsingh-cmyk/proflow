@@ -61,10 +61,6 @@ export function recurrenceStepDays(kind: RecurrenceKind): number | null {
   }
 }
 
-export function createSeriesId(): string {
-  return createEntityId("series");
-}
-
 /**
  * Occurrence dates after (or including) start, stepping by cadence until
  * endDate (inclusive) or max count.
@@ -149,12 +145,6 @@ export function upcomingSeriesJobs(
       job.date >= from &&
       job.status !== "done" &&
       job.status !== "cancelled",
-  );
-}
-
-export function pastSeriesJobs(seriesId: string | null | undefined): Job[] {
-  return jobsInSeries(seriesId).filter(
-    (job) => job.status === "done" || job.status === "cancelled",
   );
 }
 

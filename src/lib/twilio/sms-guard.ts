@@ -14,8 +14,6 @@ export const SMS_DAILY_CLAIM_KINDS = [
   "en_route",
 ] as const;
 
-export type SmsDailyClaimKind = (typeof SMS_DAILY_CLAIM_KINDS)[number];
-
 const DAILY_CLAIM_KIND_SET = new Set<string>(SMS_DAILY_CLAIM_KINDS);
 
 export function smsKindUsesDailyClaim(kind: string): boolean {

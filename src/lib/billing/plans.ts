@@ -122,16 +122,6 @@ export function planFromLookupKey(
   return null;
 }
 
-export function intervalFromLookupKey(
-  lookupKey: string | null | undefined,
-): BillingInterval | null {
-  const plan = planFromLookupKey(lookupKey);
-  if (plan) return plan.interval;
-  if (lookupKey === EXTRA_USER_LOOKUP_KEYS.monthly) return "monthly";
-  if (lookupKey === EXTRA_USER_LOOKUP_KEYS.annual) return "annual";
-  return null;
-}
-
 export function isExtraUserLookupKey(lookupKey: string | null | undefined): boolean {
   return (
     lookupKey === EXTRA_USER_LOOKUP_KEYS.monthly ||

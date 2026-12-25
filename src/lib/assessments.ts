@@ -4,7 +4,6 @@ import {
   displayName,
   getCustomersSnapshot,
   siteCoords,
-  siteLabel,
   type Customer,
   type Site,
 } from "@/lib/customers";
@@ -279,28 +278,6 @@ export function smsPhotoDraft(assessment: Assessment): string {
   return `Hi ${first} — ${question} Upload here: ${link}`;
 }
 
-export function openAssessments(assessments: Assessment[]): Assessment[] {
-  return assessments.filter(
-    (item) =>
-      item.status === "draft" ||
-      item.status === "waiting_on_customer" ||
-      item.status === "visit_scheduled",
-  );
-}
-
-export function groupOpenAssessments(assessments: Assessment[]): {
-  waiting: Assessment[];
-  scheduled: Assessment[];
-  draft: Assessment[];
-} {
-  const open = openAssessments(assessments);
-  return {
-    waiting: open.filter((item) => item.status === "waiting_on_customer"),
-    scheduled: open.filter((item) => item.status === "visit_scheduled"),
-    draft: open.filter((item) => item.status === "draft"),
-  };
-}
-
 export function assessmentListMeta(assessment: Assessment): string {
   if (assessment.status === "visit_scheduled" && assessment.visitDate) {
     const when = [
@@ -330,11 +307,6 @@ export function assessmentListMeta(assessment: Assessment): string {
     }
   }
   return ASSESSMENT_STATUS_LABELS[assessment.status];
-}
-
-export function siteSummaryLine(site: Site | undefined): string {
-  if (!site) return "No site selected";
-  return siteLabel(site);
 }
 
 /** Create assessment + calendar Assessment stop; returns updated assessment. */
