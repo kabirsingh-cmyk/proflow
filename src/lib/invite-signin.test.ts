@@ -646,7 +646,124 @@ describe("invite sign-in", () => {
     assert.match(workspace.error ?? "", /expired/i);
     assert.equal(workspace.orgId, null);
     assert.equal(shop.bootstrapCalls.length, 0);
+
+    // The next page load must not turn the invited person into an owner.
+    for (let load = 0; load < 2; load += 1) {
+      resetWorkspace();
+      const reloaded = await ensureWorkspace({ force: true });
+      assert.equal(reloaded.ready, false);
+      assert.match(reloaded.error ?? "", /expired/i);
+      assert.equal(reloaded.orgId, null);
+    }
+    assert.equal(shop.bootstrapCalls.length, 0);
+
+    // A fresh invite still works.
+    shop.invites.push({
+      token: "invite-fresh",
+      email: "new@shop.test",
+      role: "tech",
+      orgId: "org-invite",
+      orgName: "Invite Shop",
+    });
+    resetWorkspace();
+    const joined = await ensureWorkspace({
+      force: true,
+      preferInviteToken: "invite-fresh",
+      requireJoin: true,
+    });
+    assert.equal(joined.error, null);
+    assert.equal(joined.orgId, "org-invite");
+    assert.equal(joined.membershipRole, "tech");
+    assert.equal(shop.bootstrapCalls.length, 0);
     assert.equal(window.localStorage.getItem(INVITE_TOKEN_KEY), null);
+    assert.equal(shop.users[0].user_metadata.invite_token, null);
+  });
+
+  it("keeps a good invite when the server fails, and joins on the next load", async () => {
+    const shop = createInviteShop({
+      signedInUserId: "user-new",
+      users: [
+        {
+          id: "user-new",
+          email: "new@shop.test",
+          password: "secret1",
+          user_metadata: { invite_token: "invite-good" },
+          orgId: null,
+          role: null,
+        },
+      ],
+      invites: [
+        {
+          token: "invite-good",
+          email: "new@shop.test",
+          role: "tech",
+          orgId: "org-invite",
+          orgName: "Invite Shop",
+        },
+      ],
+    });
+    installJoinFetch(shop);
+    setWorkspaceClientForTests(shop.client as never);
+    const working = globalThis.fetch;
+    globalThis.fetch = (async (input, init) =>
+      String(input).includes("/api/team/join")
+        ? new Response("{}", { status: 500 })
+        : working(input, init)) as typeof fetch;
+
+    const failed = await ensureWorkspace({
+      force: true,
+      preferInviteToken: "invite-good",
+      requireJoin: true,
+    });
+    assert.equal(failed.ready, false);
+    assert.equal(failed.orgId, null);
+
+    globalThis.fetch = working;
+    resetWorkspace();
+    const reloaded = await ensureWorkspace({ force: true });
+    assert.equal(reloaded.error, null);
+    assert.equal(reloaded.orgId, "org-invite");
+    assert.equal(reloaded.membershipRole, "tech");
+    assert.equal(shop.bootstrapCalls.length, 0);
+  });
+
+  it("does not create a workspace after a dead invite link opened while signed in", async () => {
+    const shop = createInviteShop({
+      signedInUserId: "user-new",
+      users: [
+        {
+          id: "user-new",
+          email: "new@shop.test",
+          password: "secret1",
+          user_metadata: {},
+          orgId: null,
+          role: null,
+        },
+      ],
+      invites: [
+        {
+          token: "invite-dead",
+          email: "new@shop.test",
+          role: "tech",
+          orgId: "org-invite",
+          orgName: "Invite Shop",
+          revoked: true,
+        },
+      ],
+    });
+    installJoinFetch(shop);
+    setWorkspaceClientForTests(shop.client as never);
+    const opened = await ensureWorkspace({
+      force: true,
+      preferInviteToken: "invite-dead",
+      requireJoin: true,
+    });
+    assert.match(opened.error ?? "", /revoked/i);
+    resetWorkspace();
+    const reloaded = await ensureWorkspace({ force: true });
+    assert.match(reloaded.error ?? "", /revoked/i);
+    assert.equal(reloaded.orgId, null);
+    assert.equal(shop.bootstrapCalls.length, 0);
   });
 
   it("joins a valid invite with the invited role", async () => {

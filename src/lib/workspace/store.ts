@@ -52,6 +52,7 @@ import {
   readInviteToken,
   readJoinRole,
   readSignupMeta,
+  stashInviteToken,
   type JoinMembershipRole,
 } from "@/lib/auth/pending-signup";
 import { isDemoSeedOrgSlug } from "@/lib/ids";
@@ -1985,17 +1986,20 @@ export async function ensureWorkspace(
       if (!organizationId && inviteToken) {
         const accepted = await joinWorkspaceOnServer({ inviteToken });
         if (accepted.error) {
-          clearStoredInviteToken();
-          await clearInviteTokenFromUserMetadata(sb, user);
           const memberOrgId =
             existingMembershipOrgId ||
             (await readExistingMembershipOrgId(sb, user.id));
           if (memberOrgId) {
+            clearStoredInviteToken();
+            await clearInviteTokenFromUserMetadata(sb, user);
             lastInviteAcceptError = accepted.error;
             organizationId = memberOrgId;
             inviteToken = null;
             requireJoin = false;
           } else {
+            // Keep the invite. Without it, the next load would create a
+            // workspace and make the invited person its owner.
+            stashInviteToken(inviteToken);
             throw new Error(accepted.error);
           }
         } else if (accepted.organizationId) {
