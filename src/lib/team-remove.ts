@@ -10,8 +10,10 @@ export type TeamRemoveMember = {
 
 /**
  * Remove a roster member. Office-or-above is required before any lookup.
+ * The membership role is checked before anything is deleted, and
  * organization_members is touched only after the user-scoped team_members
- * delete returns the removed row.
+ * delete returns the removed row. membershipRole must throw if it cannot look
+ * the role up; null means the login has no membership.
  */
 export async function removeTeamMember(input: {
   officeOrAbove: boolean;
@@ -43,6 +45,22 @@ export async function removeTeamMember(input: {
     return { ok: false, status: 400, error: "The owner cannot be removed." };
   }
 
+  const authUserId = member.authUserId;
+  const role = authUserId ? await input.membershipRole(authUserId) : null;
+  if (role === "owner") {
+    return { ok: false, status: 400, error: "The owner cannot be removed." };
+  }
+  if (role === "admin") {
+    const actorRole = await input.membershipRole(input.actorUserId);
+    if (actorRole !== "owner" && actorRole !== "admin") {
+      return {
+        ok: false,
+        status: 403,
+        error: "Only owners and admins can remove an admin.",
+      };
+    }
+  }
+
   const deletedIds = await input.deleteTeamMember(memberId);
   if (!deletedIds.includes(memberId)) {
     return {
@@ -52,12 +70,8 @@ export async function removeTeamMember(input: {
     };
   }
 
-  const authUserId = member.authUserId;
-  if (authUserId && authUserId !== input.actorUserId) {
-    const role = await input.membershipRole(authUserId);
-    if (role && role !== "owner") {
-      await input.deleteMembership(authUserId);
-    }
+  if (authUserId && role && authUserId !== input.actorUserId) {
+    await input.deleteMembership(authUserId);
   }
 
   return { ok: true };

@@ -86,6 +86,72 @@ describe("team member removal", () => {
     assert.equal(result.ok, true);
     assert.equal(organizationMembers.has("user-tech"), false);
   });
+
+  // The roster row says technician; organization_members holds the real role.
+  async function removeAs(
+    roles: Record<string, string | null>,
+    membershipRole = async (userId: string) => roles[userId] ?? null,
+  ) {
+    const deleted: string[] = [];
+    const run = removeTeamMember({
+      officeOrAbove: true,
+      actorUserId: "user-actor",
+      memberId: "member-target",
+      loadMember: async () => ({
+        id: "member-target",
+        authUserId: "user-target",
+        roleId: "technician",
+      }),
+      deleteTeamMember: async (memberId) => {
+        deleted.push(memberId);
+        return [memberId];
+      },
+      membershipRole,
+      deleteMembership: async (userId) => {
+        deleted.push(userId);
+      },
+    });
+    return { run, deleted };
+  }
+
+  it("refuses office removing an admin and deletes nothing", async () => {
+    const { run, deleted } = await removeAs({
+      "user-actor": "office",
+      "user-target": "admin",
+    });
+    const result = await run;
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.equal(result.status, 403);
+    assert.deepEqual(deleted, []);
+  });
+
+  it("refuses removing the owner even when the roster row says otherwise", async () => {
+    const { run, deleted } = await removeAs({
+      "user-actor": "owner",
+      "user-target": "owner",
+    });
+    assert.equal((await run).ok, false);
+    assert.deepEqual(deleted, []);
+  });
+
+  it("lets owners and admins remove an admin", async () => {
+    for (const actor of ["owner", "admin"]) {
+      const { run, deleted } = await removeAs({
+        "user-actor": actor,
+        "user-target": "admin",
+      });
+      assert.equal((await run).ok, true);
+      assert.deepEqual(deleted, ["member-target", "user-target"]);
+    }
+  });
+
+  it("deletes nothing when the role lookup fails", async () => {
+    const { run, deleted } = await removeAs({}, async () => {
+      throw new Error("lookup failed");
+    });
+    await assert.rejects(run, /lookup failed/);
+    assert.deepEqual(deleted, []);
+  });
 });
 
 describe("invite revoke workspace", () => {
