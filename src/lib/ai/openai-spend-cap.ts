@@ -14,11 +14,16 @@ export const MICROS_PER_CENT = 10_000;
 export const OPENAI_SPEND_CAP_REASON = "openai_spend_cap";
 export const OPENAI_SPEND_CAP_ERROR =
   "This shop has reached its $500 OpenAI spend cap for this calendar month. OpenAI was not called.";
+/** Separate reason so routes that only pass the reason on still show $25. */
+export const OPENAI_TRIAL_SPEND_CAP_REASON = "openai_trial_spend_cap";
+export const OPENAI_TRIAL_SPEND_CAP_ERROR =
+  "This shop has reached its $25 OpenAI spend cap for this calendar month. OpenAI was not called.";
 
-export function openaiSpendCapError(capCents: number): string {
-  const dollars = capCents / 100;
-  const amount = Number.isInteger(dollars) ? String(dollars) : dollars.toFixed(2);
-  return `This shop has reached its $${amount} OpenAI spend cap for this calendar month. OpenAI was not called.`;
+export function isOpenAiSpendCapReason(reason: string): boolean {
+  return (
+    reason === OPENAI_SPEND_CAP_REASON ||
+    reason === OPENAI_TRIAL_SPEND_CAP_REASON
+  );
 }
 
 export const OPENAI_SPEND_UNAVAILABLE_REASON = "openai_spend_unavailable";
@@ -82,6 +87,7 @@ export function utcCalendarMonth(now: Date = openaiSpendNow()): string {
 
 export function openAiSpendBlockError(reason: string): string | null {
   if (reason === OPENAI_SPEND_CAP_REASON) return OPENAI_SPEND_CAP_ERROR;
+  if (reason === OPENAI_TRIAL_SPEND_CAP_REASON) return OPENAI_TRIAL_SPEND_CAP_ERROR;
   if (reason === OPENAI_SPEND_UNAVAILABLE_REASON) {
     return OPENAI_SPEND_UNAVAILABLE_ERROR;
   }
@@ -105,7 +111,7 @@ export function openAiRouteFailure(
 }
 
 export function openAiSpendBlockStatus(reason: string): number | null {
-  if (reason === OPENAI_SPEND_CAP_REASON) return 402;
+  if (isOpenAiSpendCapReason(reason)) return 402;
   if (
     reason === OPENAI_SPEND_UNAVAILABLE_REASON ||
     reason === OPENAI_SPEND_ORG_REQUIRED_REASON
@@ -270,10 +276,11 @@ export async function assertOpenAiSpendAllowed(
       };
     }
     if (snap.spendCents >= capCents) {
+      const trial = capCents === OPENAI_TRIAL_CAP_CENTS;
       return {
         ok: false,
-        reason: OPENAI_SPEND_CAP_REASON,
-        error: openaiSpendCapError(capCents),
+        reason: trial ? OPENAI_TRIAL_SPEND_CAP_REASON : OPENAI_SPEND_CAP_REASON,
+        error: trial ? OPENAI_TRIAL_SPEND_CAP_ERROR : OPENAI_SPEND_CAP_ERROR,
       };
     }
     return { ok: true, organizationId: orgId, periodMonth };

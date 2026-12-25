@@ -5,6 +5,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   CONTACT_FORM_SLUG_TAKEN,
   contactFormSlugSaveError,
+  contactFormSlugTaken,
+  findContactFormOrg,
   parseContactFormBody,
   submitContactFormRequest,
 } from "./contact-form-server.ts";
@@ -18,6 +20,7 @@ import {
   OPENAI_TRIAL_CAP_CENTS,
   assertOpenAiSpendAllowed,
   createMemoryOpenAiSpendStore,
+  openAiRouteFailure,
   setOpenAiSpendBillingForTests,
   setOpenAiSpendNowForTests,
   setOpenAiSpendStoreForTests,
@@ -109,9 +112,82 @@ describe("contact form hardening", () => {
     );
     assert.match(store, /contactFormSlugSaveError/);
     assert.match(store, /saveNotice: slugError/);
-    assert.match(store, /contactFormSlug: previous.contactFormSlug/);
     assert.match(businessTab, /CONTACT_FORM_SLUG_TAKEN/);
     assert.match(businessTab, /shownSlugError/);
+  });
+
+  it("matches a form only when the database index would count it", async () => {
+    const shop = {
+      id: "org-a",
+      name: "Shop",
+      settings: { contactFormEnabled: true, contactFormSlug: " Edwards-HVAC " },
+    };
+    const others = [
+      { contactFormEnabled: 1, contactFormSlug: "edwards-hvac" },
+      { contactFormEnabled: "yes", contactFormSlug: "edwards-hvac" },
+      { contactFormEnabled: true, contactFormSlug: "edwards-hvac\t" },
+      { contactFormEnabled: true, contactFormSlug: "edwards-hvac\u00a0" },
+      { contactFormEnabled: true, contactFormSlug: 123 },
+      { contactFormEnabled: true, contactFormSlug: null },
+      { contactFormEnabled: true },
+      null,
+    ].map((settings, index) => ({ id: `org-${index}`, name: "Other", settings }));
+    const sb = {
+      from: () => ({
+        select: async () => ({ data: [shop, ...others], error: null }),
+      }),
+    } as unknown as SupabaseClient;
+
+    assert.equal((await findContactFormOrg(sb, "edwards-hvac"))?.id, "org-a");
+    assert.equal(await findContactFormOrg(sb, "jobsflow"), null);
+    assert.equal(await contactFormSlugTaken(sb, "edwards-hvac", "org-new"), true);
+    assert.equal(await contactFormSlugTaken(sb, "edwards-hvac", "org-a"), false);
+  });
+
+  it("keeps a saved request when the lead count fails", async (t) => {
+    const logged = t.mock.method(console, "error", () => {});
+    const writes: string[] = [];
+    const sb = {
+      from(table: string) {
+        const query = {
+          select: () => query,
+          eq: () => query,
+          insert: async () => {
+            writes.push(table);
+            return { error: null };
+          },
+          then(resolve: (value: { data: unknown; error: null }) => void) {
+            resolve({
+              data:
+                table === "customers"
+                  ? [{ id: "cus-1", first_name: "Maya", last_name: "Chen", phone: "4155550188" }]
+                  : [],
+              error: null,
+            });
+          },
+        };
+        return query;
+      },
+      rpc: async () => ({ data: null, error: new Error("count failed") }),
+    } as unknown as SupabaseClient;
+
+    const saved = await submitContactFormRequest(
+      sb,
+      { id: "org-1", name: "Shop", settings: {} as never },
+      {
+        name: "Maya Chen",
+        company: "",
+        phone: "4155550188",
+        email: "",
+        address: "",
+        title: "Noise",
+        details: "RTU rattle",
+        availability: "Morning",
+      },
+    );
+    assert.ok(saved.requestId);
+    assert.deepEqual(writes, ["requests"]);
+    assert.equal(logged.mock.callCount(), 1);
   });
 
   it("keeps a settings change made during a form submit", async () => {
@@ -348,7 +424,10 @@ describe("contact form hardening", () => {
     const trial = await assertOpenAiSpendAllowed("org-trial");
     assert.equal(trial.ok, false);
     if (!trial.ok) {
-      assert.match(trial.error, /\$25/);
+      assert.match(trial.error, /\$25 /);
+      const shown = openAiRouteFailure(trial.reason, "fallback");
+      assert.equal(shown.status, 402);
+      assert.equal(shown.error, trial.error);
     }
 
     const paid = await assertOpenAiSpendAllowed("org-paid");

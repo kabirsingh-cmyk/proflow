@@ -3,6 +3,7 @@ import { register } from "node:module";
 import { after, afterEach, beforeEach, describe, it } from "node:test";
 import { Window } from "happy-dom";
 import { emptyCustomer, emptySite, upsertCustomer } from "./customers.ts";
+import { saveSettings } from "./settings.ts";
 import { completeVisit, todayIsoDate, upsertJob } from "./schedule.ts";
 import { markInvoiceSent, upsertInvoice } from "./invoices.ts";
 import {
@@ -464,6 +465,62 @@ describe("workspace load races and gated routes", () => {
     assert.equal(onScreen?.notes[0]?.body, "Use the side gate");
     assert.equal(shop.tables.sites[0]?.line1, "20 Newer St");
     assert.equal(shop.tables.customer_notes[0]?.body, "Use the side gate");
+  });
+
+  it("saves other settings when a form address is refused", async () => {
+    const shop = createDelayedShop({ tables: {} });
+    let saved: Row = { contactFormEnabled: true, contactFormSlug: "mine", phone: "OLD" };
+    const from = shop.client.from;
+    const client = {
+      ...shop.client,
+      from: (table: string) => {
+        if (table !== "organizations") return from(table);
+        return {
+          ...from(table),
+          select: () => {
+            const query = {
+              eq: () => query,
+              maybeSingle: async () => ({
+                data: { id: "org-review", name: "Review Shop", slug: "review-shop", settings: saved },
+                error: null,
+              }),
+            };
+            return query;
+          },
+          update: (payload: { settings?: Row }) => ({
+            eq: async () => {
+              await sleep(10);
+              if (payload.settings?.contactFormSlug === "taken") {
+                return {
+                  error: {
+                    code: "23505",
+                    message:
+                      'duplicate key value violates unique constraint "organizations_contact_form_slug_uidx"',
+                  },
+                };
+              }
+              if (payload.settings) saved = payload.settings;
+              return { error: null };
+            },
+          }),
+        };
+      },
+    };
+    setWorkspaceClientForTests(client as never);
+    await ensureWorkspace({ force: true });
+
+    saveSettings({ contactFormSlug: "taken" });
+    saveSettings({ phone: "NEW" });
+    await workspaceWritesSettled();
+    assert.equal(saved.phone, "NEW");
+    assert.equal(saved.contactFormSlug, "mine");
+    assert.equal(getWorkspaceState().settings.phone, "NEW");
+    assert.equal(getWorkspaceState().settings.contactFormSlug, "mine");
+    assert.equal(getWorkspaceState().saveNotice, "That web address is already taken.");
+
+    saveSettings({ phone: "NEWER" });
+    await workspaceWritesSettled();
+    assert.equal(saved.phone, "NEWER");
   });
 
   it("lists a customer created just before opening /customers", async () => {

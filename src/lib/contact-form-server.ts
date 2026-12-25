@@ -11,6 +11,7 @@ import {
   planContactFormSubmit,
   type ContactFormInput,
 } from "@/lib/request-intake";
+import { enabledContactFormSlug } from "@/lib/contact-form-slug";
 import type { Customer, Site } from "@/lib/customers";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -55,14 +56,11 @@ export async function contactFormSlugTaken(
   if (!clean) return false;
   const { data, error } = await sb.from("organizations").select("id,settings");
   if (error || !data) return false;
-  return data.some((row) => {
-    if (String(row.id) === exceptOrgId) return false;
-    const settings = settingsFromJson(row.settings);
-    return (
-      settings.contactFormEnabled &&
-      settings.contactFormSlug.trim().toLowerCase() === clean
-    );
-  });
+  return data.some(
+    (row) =>
+      String(row.id) !== exceptOrgId &&
+      enabledContactFormSlug(row.settings) === clean,
+  );
 }
 
 export async function findContactFormOrg(
@@ -73,13 +71,9 @@ export async function findContactFormOrg(
   if (!clean) return null;
   const { data, error } = await sb.from("organizations").select("id,name,settings");
   if (error || !data) return null;
-  const matches = data.filter((row) => {
-    const settings = settingsFromJson(row.settings);
-    return (
-      settings.contactFormEnabled &&
-      settings.contactFormSlug.trim().toLowerCase() === clean
-    );
-  });
+  const matches = data.filter(
+    (row) => enabledContactFormSlug(row.settings) === clean,
+  );
   if (matches.length !== 1) return null;
   const row = matches[0];
   return {
@@ -196,7 +190,8 @@ export async function submitContactFormRequest(
   const { error: leadError } = await sb.rpc("increment_contact_form_leads", {
     p_org: org.id,
   });
-  if (leadError) throw leadError;
+  // The request is already saved, so a missed count must not look like a failure.
+  if (leadError) console.error("[contact form] lead count", leadError);
 
   return { requestId: plan.request.id, customerId: plan.customer.id };
 }

@@ -4680,17 +4680,29 @@ export function workspaceSaveSettings(settings: WorkspaceSettings) {
     if (error) {
       const slugError = contactFormSlugSaveError(error);
       if (slugError) {
-        setState(
-          {
-            settings: {
-              ...state.settings,
-              contactFormEnabled: previous.contactFormEnabled,
-              contactFormSlug: previous.contactFormSlug,
-            },
-            saveNotice: slugError,
-          },
-          "settings",
-        );
+        // The refused write held every setting. Put back the saved form
+        // address, then save the rest.
+        const { data } = await client()
+          .from("organizations")
+          .select("settings")
+          .eq("id", orgId)
+          .maybeSingle();
+        if (state.orgId !== orgId) return;
+        const kept = data ? settingsFromJson(data.settings) : previous;
+        const restored = {
+          ...state.settings,
+          contactFormEnabled: kept.contactFormEnabled,
+          contactFormSlug: kept.contactFormSlug,
+        };
+        setState({ settings: restored, saveNotice: slugError }, "settings");
+        const { error: retryError } = await client()
+          .from("organizations")
+          .update({
+            settings: restored,
+            name: restored.businessName || state.orgName,
+          })
+          .eq("id", orgId);
+        if (retryError) throw retryError;
         return;
       }
       throw error;
