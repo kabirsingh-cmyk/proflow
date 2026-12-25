@@ -8,6 +8,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ASK_CONFIRMABLE_TYPES } from "@/lib/ai/ask-jobsflow/tools";
 import type { AskProposalCreated } from "@/lib/ai/ask-jobsflow/types";
+import { safeInternalPath } from "@/lib/auth/safe-path";
 import {
   loadAiCandidates,
   type AiCandidate,
@@ -325,7 +326,7 @@ export function executeSuggestNavigate(args: Record<string, unknown>): {
     typeof args.label === "string" && args.label.trim()
       ? args.label.trim()
       : path;
-  if (!path.startsWith("/") || path.startsWith("//") || path.includes("://")) {
+  if (!safeInternalPath(path, "") || path.includes("://")) {
     return {
       ok: false,
       summary: "path must be an app-relative path starting with /",

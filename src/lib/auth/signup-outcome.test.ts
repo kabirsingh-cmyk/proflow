@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { safeInternalPath } from "./safe-path.ts";
 import {
   authPathWithInvite,
   classifySignupResult,
@@ -14,7 +15,6 @@ import {
   loginPathAfterEmailConfirmed,
   parseConfirmHash,
   resolveInviteToken,
-  safeInternalPath,
 } from "./signup-outcome.ts";
 
 describe("classifySignupResult", () => {
