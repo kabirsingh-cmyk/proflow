@@ -1,3 +1,5 @@
+import { safeInternalPath } from "@/lib/auth/safe-path";
+
 /**
  * Classify a Supabase email signUp result.
  *
@@ -70,15 +72,6 @@ export function resolveInviteToken(
   if (fromUrl) return fromUrl;
   const stored = storedToken?.trim() || "";
   return stored || null;
-}
-
-export function safeInternalPath(
-  raw: string | null | undefined,
-  fallback = "/",
-): string {
-  const value = raw?.trim() || "";
-  if (value.startsWith("/") && !value.startsWith("//")) return value;
-  return fallback;
 }
 
 export function confirmationNextPath(

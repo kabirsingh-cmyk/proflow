@@ -11,8 +11,8 @@ import {
   loginPathAfterConfirmFailure,
   loginPathAfterEmailConfirmed,
   parseConfirmHash,
-  safeInternalPath,
 } from "@/lib/auth/signup-outcome";
+import { safeInternalPath } from "@/lib/auth/safe-path";
 import { createClient } from "@/lib/supabase/client";
 
 /** Survives Strict Mode remounts after the URL hash is cleared. */

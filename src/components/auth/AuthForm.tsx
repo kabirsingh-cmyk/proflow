@@ -24,6 +24,7 @@ import {
   resolveInviteToken,
 } from "@/lib/auth/signup-outcome";
 import { INVITE_REQUIRED_ERROR } from "@/lib/auth/join-gate";
+import { safeInternalPath } from "@/lib/auth/safe-path";
 import { shouldEnterOnboardingAfterAuth } from "@/lib/onboarding";
 import { createClient } from "@/lib/supabase/client";
 import { resolveAuthRedirectOrigin } from "@/lib/supabase/origin";
@@ -268,10 +269,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   }, [inviteFromUrl, mode]);
 
   function safeNextPath() {
-    const nextPath = searchParams.get("next");
-    return nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")
-      ? nextPath
-      : "/";
+    return safeInternalPath(searchParams.get("next"));
   }
 
   function currentInviteToken() {

@@ -6,15 +6,12 @@ import { Suspense, useState } from "react";
 import { MfaChallengePanel } from "@/components/auth/MfaChallengePanel";
 import { createClient } from "@/lib/supabase/client";
 import { clearAppLocalStorage } from "@/lib/auth/clear-app-storage";
-
-function safeNext(raw: string | null): string {
-  return raw && raw.startsWith("/") && !raw.startsWith("//") ? raw : "/";
-}
+import { safeInternalPath } from "@/lib/auth/safe-path";
 
 function MfaPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const next = safeNext(searchParams.get("next"));
+  const next = safeInternalPath(searchParams.get("next"));
   const [busy, setBusy] = useState(false);
 
   return (

@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { safeInternalPath } from "@/lib/auth/safe-path";
 import {
   isBillingGateExempt,
   userHasBillingWriteAccess,
@@ -158,9 +159,9 @@ export async function updateSession(request: NextRequest) {
     if (mfaRequired && (pathname === "/login" || pathname === "/signup")) {
       const redirectUrl = request.nextUrl.clone();
       redirectUrl.pathname = "/mfa";
-      const next = request.nextUrl.searchParams.get("next");
+      const next = safeInternalPath(request.nextUrl.searchParams.get("next"), "");
       redirectUrl.search = "";
-      if (next && next.startsWith("/") && !next.startsWith("//")) {
+      if (next) {
         redirectUrl.searchParams.set("next", next);
       }
       return copySessionCookies(NextResponse.redirect(redirectUrl));
@@ -180,11 +181,7 @@ export async function updateSession(request: NextRequest) {
       pathname === "/signup" ||
       pathname === "/forgot-password")
   ) {
-    const next = request.nextUrl.searchParams.get("next");
-    const target =
-      next && next.startsWith("/") && !next.startsWith("//")
-        ? next
-        : "/";
+    const target = safeInternalPath(request.nextUrl.searchParams.get("next"));
     // Parse path + search from `next` (URL.pathname alone drops ?query).
     const redirectUrl = new URL(target, request.nextUrl.origin);
     redirectUrl.hash = "";

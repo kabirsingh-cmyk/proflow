@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
-import {
-  loginPathAfterConfirmFailure,
-  safeInternalPath,
-} from "@/lib/auth/signup-outcome";
+import { safeInternalPath } from "@/lib/auth/safe-path";
+import { loginPathAfterConfirmFailure } from "@/lib/auth/signup-outcome";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthRedirectOrigin } from "@/lib/supabase/origin";
 
