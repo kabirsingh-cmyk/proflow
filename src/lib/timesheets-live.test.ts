@@ -3,6 +3,7 @@ import { register } from "node:module";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { Window } from "happy-dom";
 import {
+  cancelThisVisit,
   completeVisit,
   emptyJob,
   pauseVisit,
@@ -11,11 +12,16 @@ import {
   upsertJob,
 } from "./schedule.ts";
 import {
+  approveTimesheet,
   computeJobCosting,
+  ensureTimesheetsHydrated,
   getTimesheetsSnapshot,
+  lockTimesheet,
+  saveTimesheetRowsSeparately,
   submitTimesheet,
   syncTimesheetFromJob,
   visitTimerIsRunning,
+  type TimesheetEntry,
 } from "./timesheets.ts";
 import {
   resetWorkspaceSessionForTests,
@@ -117,7 +123,7 @@ describe("visit clock writes the timesheet", () => {
     assert.equal(visitTimerIsRunning(paused), false);
     assert.ok(paused.durationMs >= 0);
     assert.equal(computeJobCosting("job-live").laborHeld, false);
-    assert.equal(submitTimesheet(paused.id), true);
+    assert.equal(submitTimesheet(paused.id), false);
 
     resumeVisit("job-live");
     await waitFor(
@@ -136,12 +142,233 @@ describe("visit clock writes the timesheet", () => {
     assert.equal(done.id, started.id);
     assert.ok(done.durationMs >= paused.durationMs);
     assert.equal(visitTimerIsRunning(done), false);
+    assert.equal(submitTimesheet(done.id), true);
   });
 
-  it("backfills an open visit clock that never opened Timesheets", () => {
+  it("does not create a timesheet row just because an open clock is loaded", async () => {
     startVisit("job-live");
+    await waitFor(() => Boolean(visitEntry()), "Start did not write a timesheet row");
+    window.localStorage.removeItem("proflow.timesheets.v1");
+    await ensureTimesheetsHydrated();
+    assert.equal(visitEntry(), undefined);
+  });
+});
+
+function seedEntry(patch: Partial<TimesheetEntry> & Pick<TimesheetEntry, "id" | "status">) {
+  const entry: TimesheetEntry = {
+    memberId: "mem-jordan",
+    jobId: "job-live",
+    visitIndex: 1,
+    workDate: "2026-12-02",
+    startedAt: "2026-12-02T20:00:00.000Z",
+    endedAt: "2026-12-02T21:00:00.000Z",
+    durationMs: 3_600_000,
+    hours: 1,
+    source: "visit",
+    notes: "On-site",
+    costRateCents: 4000,
+    billRateCents: 12500,
+    createdAt: "2026-12-02T21:00:00.000Z",
+    updatedAt: "2026-12-02T21:00:00.000Z",
+    ...patch,
+  };
+  window.localStorage.setItem(
+    "proflow.timesheets.v1",
+    JSON.stringify({ entries: [entry], updatedAt: entry.updatedAt }),
+  );
+  return entry;
+}
+
+describe("timesheet save guards", () => {
+  it("leaves approved and locked rows alone when a stale tab sees a job update", async () => {
+    const approved = seedEntry({
+      id: "ts-visit-job-live-v1",
+      status: "approved",
+      durationMs: 3_600_000,
+      hours: 1,
+    });
+    upsertJob(
+      emptyJob({
+        id: "job-live",
+        title: "Chiller winterization check",
+        kind: "job",
+        assigneeId: "mem-alex",
+        status: "done",
+        startedAt: "2026-12-02T20:00:00.000Z",
+        completedAt: "2026-12-02T22:00:00.000Z",
+        onSiteAccumulatedMs: 7_200_000,
+      }),
+      { skipFlow: true },
+    );
     const synced = syncTimesheetFromJob("job-live");
-    assert.ok(synced);
-    assert.equal(synced?.id, "ts-visit-job-live-v1");
+    assert.equal(synced?.status, "approved");
+    assert.equal(synced?.durationMs, approved.durationMs);
+    assert.equal(synced?.memberId, "mem-jordan");
+    assert.equal(lockTimesheet(approved.id), true);
+
+    upsertJob(
+      emptyJob({
+        id: "job-live",
+        title: "Chiller winterization check",
+        kind: "job",
+        assigneeId: "mem-alex",
+        status: "done",
+        startedAt: "2026-12-02T20:00:00.000Z",
+        completedAt: "2026-12-02T23:00:00.000Z",
+        onSiteAccumulatedMs: 9_000_000,
+      }),
+      { skipFlow: true },
+    );
+    const locked = syncTimesheetFromJob("job-live");
+    assert.equal(locked?.status, "locked");
+    assert.equal(locked?.durationMs, approved.durationMs);
+    assert.equal(locked?.memberId, "mem-jordan");
+  });
+
+  it("keeps approved rows when a fresh browser loads them", async () => {
+    const approved = seedEntry({
+      id: "ts-visit-job-live-v1",
+      status: "approved",
+    });
+    upsertJob(
+      emptyJob({
+        id: "job-live",
+        kind: "job",
+        assigneeId: "mem-jordan",
+        status: "done",
+        onSiteAccumulatedMs: 9_000_000,
+        completedAt: "2026-12-02T23:00:00.000Z",
+      }),
+      { skipFlow: true },
+    );
+    await ensureTimesheetsHydrated();
+    const loaded = getTimesheetsSnapshot().entries.find(
+      (entry) => entry.id === approved.id,
+    );
+    assert.equal(loaded?.status, "approved");
+    assert.equal(loaded?.durationMs, approved.durationMs);
+    assert.equal(loaded?.hours, approved.hours);
+  });
+
+  it("dates a new visit row by the shop-local day the clock started", () => {
+    upsertJob(
+      emptyJob({
+        id: "job-live",
+        kind: "job",
+        date: "2026-12-01",
+        assigneeId: "mem-jordan",
+        status: "paused",
+        startedAt: "2026-12-03T08:30:00.000Z",
+        pausedAt: "2026-12-03T09:00:00.000Z",
+        onSiteAccumulatedMs: 1_800_000,
+      }),
+      { skipFlow: true },
+    );
+    const row = syncTimesheetFromJob("job-live");
+    assert.equal(row?.workDate, "2026-12-03");
+  });
+
+  it("saves a clock older than 25 days beside a normal row", async () => {
+    const oldMs = 26 * 24 * 60 * 60 * 1000;
+    const saved: string[] = [];
+    const result = await saveTimesheetRowsSeparately(
+      [
+        {
+          id: "ts-old",
+          memberId: "mem-jordan",
+          jobId: "job-old",
+          visitIndex: 1,
+          workDate: "2026-11-01",
+          startedAt: "2026-11-01T00:00:00.000Z",
+          endedAt: null,
+          durationMs: oldMs,
+          hours: 1,
+          source: "visit",
+          status: "draft",
+          notes: "",
+          costRateCents: 4000,
+          billRateCents: null,
+          createdAt: "2026-11-01T00:00:00.000Z",
+          updatedAt: "2026-11-01T00:00:00.000Z",
+        },
+        {
+          id: "ts-normal",
+          memberId: "mem-jordan",
+          jobId: "job-live",
+          visitIndex: 1,
+          workDate: "2026-12-02",
+          startedAt: "2026-12-02T20:00:00.000Z",
+          endedAt: "2026-12-02T21:00:00.000Z",
+          durationMs: 3_600_000,
+          hours: 1,
+          source: "visit",
+          status: "draft",
+          notes: "",
+          costRateCents: 4000,
+          billRateCents: null,
+          createdAt: "2026-12-02T21:00:00.000Z",
+          updatedAt: "2026-12-02T21:00:00.000Z",
+        },
+      ],
+      async (row) => {
+        if (row.id === "ts-old" && row.durationMs > 2_147_483_647) {
+          saved.push(row.id);
+          return;
+        }
+        if (row.durationMs < 0) throw new Error("bad row");
+        saved.push(row.id);
+      },
+    );
+    assert.deepEqual(result.saved, ["ts-old", "ts-normal"]);
+    assert.deepEqual(saved, ["ts-old", "ts-normal"]);
+
+    const blocked = await saveTimesheetRowsSeparately(
+      [
+        { id: "bad" } as TimesheetEntry,
+        { id: "good" } as TimesheetEntry,
+      ],
+      async (row) => {
+        if (row.id === "bad") throw new Error("bad row");
+      },
+    );
+    assert.deepEqual(blocked.saved, ["good"]);
+    assert.deepEqual(blocked.failed, ["bad"]);
+  });
+
+  it("keeps the first tech's hours when a visit is reassigned mid-clock", async () => {
+    startVisit("job-live");
+    await waitFor(() => Boolean(visitEntry()), "Start did not write a timesheet row");
+    const job = emptyJob({
+      id: "job-live",
+      title: "Chiller winterization check",
+      kind: "job",
+      assigneeId: "mem-alex",
+      status: "in_progress",
+      startedAt: visitEntry()?.startedAt ?? new Date().toISOString(),
+      onSiteAccumulatedMs: 0,
+    });
+    upsertJob(job, { skipFlow: true });
+    pauseVisit("job-live");
+    await waitFor(
+      () => visitEntry()?.endedAt != null,
+      "Pause did not freeze the reassigned visit",
+    );
+    assert.equal(visitEntry()?.memberId, "mem-jordan");
+  });
+
+  it("freezes cancelled visit time for office review", async () => {
+    startVisit("job-live");
+    await waitFor(() => Boolean(visitEntry()), "Start did not write a timesheet row");
+    cancelThisVisit("job-live");
+    await waitFor(
+      () => Boolean(visitEntry()?.endedAt),
+      "Cancel did not freeze the timesheet row",
+    );
+    const row = visitEntry()!;
+    assert.equal(row.status, "draft");
+    assert.equal(visitTimerIsRunning(row), false);
+    assert.ok(row.endedAt);
+    assert.equal(submitTimesheet(row.id), true);
+    assert.equal(approveTimesheet(row.id), true);
   });
 });

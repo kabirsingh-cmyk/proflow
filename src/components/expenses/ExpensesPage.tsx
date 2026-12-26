@@ -128,11 +128,6 @@ export function ExpensesPage() {
           <p className="field-label">Linked to jobs</p>
           <p className="summary-value">{hydrated ? linked : "—"}</p>
         </div>
-        <div className="summary-tile">
-          <p className="field-label">QuickBooks</p>
-          <p className="summary-value">Stub</p>
-          <p className="job-cost-sub">Same receipt path</p>
-        </div>
       </div>
 
       {syncError ? (

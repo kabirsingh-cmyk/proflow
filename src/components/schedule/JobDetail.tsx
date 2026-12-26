@@ -1262,8 +1262,8 @@ export function JobDetail({ jobId }: Props) {
             ) : null}
             {isPaused ? (
               <p className="job-cost-sub">
-                Submit and approve are open. Resume continues the same Visit
-                entry.
+                Submit and approve wait until the visit is completed. Resume
+                continues the same Visit entry.
               </p>
             ) : null}
             {isEnRoute ? (

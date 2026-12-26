@@ -20,6 +20,7 @@ import {
 } from "@/lib/schedule";
 import { getInventorySnapshot } from "@/lib/inventory";
 import { expensesCostCentsForJob } from "@/lib/expenses";
+import { getSettingsSnapshot } from "@/lib/settings";
 import {
   getTeamSnapshot,
   memberDisplayName,
@@ -335,20 +336,37 @@ export function visibleEntriesForRole(
   return entries.filter((entry) => entry.memberId === memberId);
 }
 
-function workDateFromJob(job: Job): string {
-  if (job.date) return job.date;
-  if (job.completedAt) {
-    try {
-      return new Intl.DateTimeFormat("en-CA", {
-        timeZone: "America/Los_Angeles",
-      }).format(new Date(job.completedAt));
-    } catch {
-      return job.completedAt.slice(0, 10);
-    }
+function shopTimeZone(): string {
+  try {
+    return getSettingsSnapshot().timezone || "America/Los_Angeles";
+  } catch {
+    return "America/Los_Angeles";
   }
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Los_Angeles",
-  }).format(new Date());
+}
+
+function shopLocalDate(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: shopTimeZone(),
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date(iso));
+  } catch {
+    return iso.slice(0, 10);
+  }
+}
+
+/** New visit rows use the shop-local day the clock started. Existing rows keep their date. */
+function workDateFromJob(job: Job, existing?: TimesheetEntry | null): string {
+  if (existing?.workDate) return existing.workDate;
+  return (
+    shopLocalDate(job.startedAt) ||
+    shopLocalDate(job.completedAt) ||
+    shopLocalDate(new Date().toISOString()) ||
+    new Date().toISOString().slice(0, 10)
+  );
 }
 
 function findMember(memberId: string | null | undefined): TeamMember | null {
@@ -370,7 +388,22 @@ function visitDurationMs(job: Job, nowMs = Date.now()): number {
 function visitEndedAt(job: Job): string | null {
   if (job.status === "in_progress") return null;
   if (job.status === "paused") return job.pausedAt;
+  if (job.status === "cancelled") return job.completedAt || job.pausedAt;
   return job.completedAt;
+}
+
+/** Submit, approve, and lock wait until the visit is completed or cancelled. */
+export function visitTimesheetReviewReady(
+  entry: Pick<TimesheetEntry, "source" | "jobId"> | null | undefined,
+): boolean {
+  if (!entry || entry.source !== "visit" || !entry.jobId) return true;
+  const job = getJob(entry.jobId);
+  if (!job) return false;
+  return job.status === "done" || job.status === "cancelled";
+}
+
+function rowIsFrozen(status: TimesheetStatus): boolean {
+  return status === "submitted" || status === "approved" || status === "locked";
 }
 
 function entryFromJob(
@@ -380,20 +413,22 @@ function entryFromJob(
   if (job.kind === "stop" || job.kind === "assessment") return null;
   const open = visitClockIsOpen(job);
   const durationMs = visitDurationMs(job);
-  if (durationMs <= 0 && !open) return null;
+  if (durationMs <= 0 && !open && job.status !== "cancelled") return null;
+  if (job.status === "cancelled" && !existing && durationMs <= 0) return null;
 
   const hours = durationMs > 0 ? laborHoursFromMs(durationMs) : 0;
-  const member = findMember(job.assigneeId);
-  const costRate = hourlyCostRateCents(member);
+  const memberId = existing?.memberId ?? job.assigneeId;
+  const member = findMember(memberId);
+  const costRate = existing?.costRateCents ?? hourlyCostRateCents(member);
   const now = nowIso();
   const visitIndex = job.currentVisitIndex || 1;
 
   return {
     id: `ts-visit-${job.id}-v${visitIndex}`,
-    memberId: job.assigneeId,
+    memberId,
     jobId: job.id,
     visitIndex,
-    workDate: workDateFromJob(job),
+    workDate: workDateFromJob(job, existing),
     startedAt: existing?.startedAt ?? job.startedAt,
     endedAt: visitEndedAt(job),
     durationMs,
@@ -457,10 +492,15 @@ function cloneDefault(): TimesheetsState {
 function normalizeEntry(raw: unknown): TimesheetEntry | null {
   if (!raw || typeof raw !== "object") return null;
   const row = raw as Record<string, unknown>;
-  const durationMs =
+  const durationRaw =
     typeof row.durationMs === "number"
-      ? Math.max(0, Math.round(row.durationMs))
-      : 0;
+      ? row.durationMs
+      : typeof row.durationMs === "string"
+        ? Number(row.durationMs)
+        : 0;
+  const durationMs = Number.isFinite(durationRaw)
+    ? Math.max(0, Math.round(durationRaw))
+    : 0;
   const hours =
     typeof row.hours === "number" && row.hours > 0
       ? row.hours
@@ -552,7 +592,14 @@ export function getTimesheetsSyncError(): string | null {
   return lastSyncError;
 }
 
-function writeLocal(next: TimesheetsState, opts?: { skipRemote?: boolean }) {
+function writeLocal(
+  next: TimesheetsState,
+  opts?: {
+    skipRemote?: boolean;
+    upsert?: TimesheetEntry[];
+    deleteIds?: string[];
+  },
+) {
   memoryState = { ...next, updatedAt: nowIso() };
   if (typeof window !== "undefined") {
     const ws = getWorkspaceState();
@@ -563,14 +610,16 @@ function writeLocal(next: TimesheetsState, opts?: { skipRemote?: boolean }) {
     window.localStorage.setItem(key, raw);
     window.dispatchEvent(new Event(TIMESHEETS_CHANGE_EVENT));
   }
-  if (!opts?.skipRemote) {
-    void persistRemote(memoryState).catch((err) => {
-      lastSyncError =
-        err instanceof Error ? err.message : "Timesheets sync failed";
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new Event(TIMESHEETS_CHANGE_EVENT));
-      }
-    });
+  if (!opts?.skipRemote && (opts?.upsert?.length || opts?.deleteIds?.length)) {
+    void persistRemoteChanges(opts.upsert ?? [], opts.deleteIds ?? []).catch(
+      (err) => {
+        lastSyncError =
+          err instanceof Error ? err.message : "Timesheets sync failed";
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new Event(TIMESHEETS_CHANGE_EVENT));
+        }
+      },
+    );
   }
 }
 
@@ -589,7 +638,6 @@ export function subscribeTimesheets(onStoreChange: () => void): () => void {
   const onEvent = () => onStoreChange();
   window.addEventListener(TIMESHEETS_CHANGE_EVENT, onEvent);
   const unsubWs = subscribeWorkspace(() => {
-    void ensureTimesheetsHydrated();
     onStoreChange();
   });
   return () => {
@@ -598,7 +646,7 @@ export function subscribeTimesheets(onStoreChange: () => void): () => void {
   };
 }
 
-/** Upsert a visit-sourced entry from a started, paused, or completed job. Preserves approval. */
+/** Upsert a visit-sourced draft from a user clock action. Submitted, approved, and locked rows stay put. */
 export function syncTimesheetFromJob(jobId: string): TimesheetEntry | null {
   const job = getJob(jobId);
   if (!job) return null;
@@ -607,20 +655,22 @@ export function syncTimesheetFromJob(jobId: string): TimesheetEntry | null {
   const existing = state.entries.find(
     (entry) => entry.id === `ts-visit-${job.id}-v${visitIndex}`,
   );
-  if (existing?.status === "locked") return existing;
+  if (existing && rowIsFrozen(existing.status)) return existing;
   const nextEntry = entryFromJob(job, existing);
-  if (!nextEntry) return null;
+  if (!nextEntry) return existing ?? null;
 
   const merged: TimesheetEntry = existing
     ? {
         ...nextEntry,
+        memberId: existing.memberId,
+        workDate: existing.workDate,
         status: existing.status,
         notes: existing.source === "manual" ? existing.notes : nextEntry.notes,
         createdAt: existing.createdAt,
         startedAt: existing.startedAt ?? nextEntry.startedAt,
         updatedAt: nowIso(),
-        costRateCents: nextEntry.costRateCents,
-        billRateCents: nextEntry.billRateCents,
+        costRateCents: existing.costRateCents ?? nextEntry.costRateCents,
+        billRateCents: existing.billRateCents ?? nextEntry.billRateCents,
       }
     : nextEntry;
 
@@ -630,7 +680,7 @@ export function syncTimesheetFromJob(jobId: string): TimesheetEntry | null {
       )
     : [...state.entries, merged];
 
-  writeLocal({ ...state, entries });
+  writeLocal({ ...state, entries }, { upsert: [merged] });
   if (!existing) {
     flowEmitTimesheetCreated(merged);
   }
@@ -642,49 +692,34 @@ export function syncTimesheetFromCompletedJob(jobId: string): TimesheetEntry | n
   return syncTimesheetFromJob(jobId);
 }
 
-/** Backfill visit rows for open clocks and done jobs that have on-site time. */
-export function backfillTimesheetsFromJobs(): number {
+/** Open visit clocks that have no timesheet row yet. Shown for office review; not saved on load. */
+export function openVisitClocksWithoutTimesheet(): Job[] {
   const { jobs } = getScheduleSnapshot();
-  const state = readLocal();
-  const byId = new Map(state.entries.map((entry) => [entry.id, entry]));
-  let added = 0;
-
-  for (const job of jobs) {
-    const open = visitClockIsOpen(job);
-    if (!open && job.status !== "done") continue;
-    if (!open && (!job.onSiteAccumulatedMs || job.onSiteAccumulatedMs <= 0)) {
-      continue;
-    }
-    const existingId = `ts-visit-${job.id}-v${job.currentVisitIndex || 1}`;
-    const existing = byId.get(existingId);
-    const draft = entryFromJob(job, existing);
-    if (!draft) continue;
-    if (existing) {
-      if (existing.status === "locked") continue;
-      // Refresh duration/rates for unlocked entries.
-      byId.set(draft.id, {
-        ...draft,
-        status: existing.status,
-        startedAt: existing.startedAt ?? draft.startedAt,
-        createdAt: existing.createdAt,
-        updatedAt: nowIso(),
-      });
-      continue;
-    }
-    byId.set(draft.id, draft);
-    added += 1;
-  }
-
-  const entries = Array.from(byId.values()).sort((a, b) =>
-    b.workDate.localeCompare(a.workDate) || b.updatedAt.localeCompare(a.updatedAt),
-  );
-  writeLocal({ ...state, entries });
-  return added;
+  const ids = new Set(readLocal().entries.map((entry) => entry.id));
+  return jobs.filter((job) => {
+    if (job.kind === "stop" || job.kind === "assessment") return false;
+    if (!visitClockIsOpen(job)) return false;
+    const id = `ts-visit-${job.id}-v${job.currentVisitIndex || 1}`;
+    return !ids.has(id);
+  });
 }
 
-export function ensureTimesheetsBackfilled(): void {
-  if (typeof window === "undefined") return;
-  backfillTimesheetsFromJobs();
+/** Save each changed row on its own so one bad row cannot block the others. */
+export async function saveTimesheetRowsSeparately(
+  rows: TimesheetEntry[],
+  saveOne: (row: TimesheetEntry) => Promise<void>,
+): Promise<{ saved: string[]; failed: string[] }> {
+  const saved: string[] = [];
+  const failed: string[] = [];
+  for (const row of rows) {
+    try {
+      await saveOne(row);
+      saved.push(row.id);
+    } catch {
+      failed.push(row.id);
+    }
+  }
+  return { saved, failed };
 }
 
 export function upsertManualEntry(
@@ -761,7 +796,7 @@ export function upsertManualEntry(
   const entries = existing
     ? state.entries.map((row) => (row.id === entry.id ? entry : row))
     : [...state.entries, entry];
-  writeLocal({ ...state, entries });
+  writeLocal({ ...state, entries }, { upsert: [entry] });
   if (!existing) {
     flowEmitTimesheetCreated(entry);
   }
@@ -777,9 +812,10 @@ export function setTimesheetStatus(
   if (!existing) return false;
   if (existing.status === "locked" && status !== "locked") return false;
   if (existing.status === status) return true;
+  if (status === "draft") return false;
   if (
     (status === "submitted" || status === "approved" || status === "locked") &&
-    visitTimerIsRunning(existing)
+    !visitTimesheetReviewReady(existing)
   ) {
     return false;
   }
@@ -805,7 +841,7 @@ export function setTimesheetStatus(
   const entries = state.entries.map((entry) =>
     entry.id === entryId ? next : entry,
   );
-  writeLocal({ ...state, entries });
+  writeLocal({ ...state, entries }, { upsert: [next] });
 
   if (status === "submitted") {
     flowEmitTimesheetStatus(next, "timesheet.submitted");
@@ -837,12 +873,22 @@ export function reopenTimesheet(entryId: string): boolean {
   if (existing.status === "locked") return false;
   if (existing.status === "draft") return true;
   if (!isOfficeOrAbove(getWorkspaceState().membershipRole)) return false;
+  const next = {
+    ...existing,
+    status: "draft" as const,
+    updatedAt: nowIso(),
+  };
   const entries = state.entries.map((entry) =>
-    entry.id === entryId
-      ? { ...entry, status: "draft" as const, updatedAt: nowIso() }
-      : entry,
+    entry.id === entryId ? next : entry,
   );
-  writeLocal({ ...state, entries });
+  writeLocal({ ...state, entries }, { skipRemote: true });
+  void persistTimesheetReopen(next).catch((err) => {
+    lastSyncError =
+      err instanceof Error ? err.message : "Timesheet reopen failed";
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event(TIMESHEETS_CHANGE_EVENT));
+    }
+  });
   return true;
 }
 
@@ -855,19 +901,21 @@ export function approveAllSubmitted(
   const state = readLocal();
   const idSet = entryIds ? new Set(entryIds) : null;
   let count = 0;
+  const changed: TimesheetEntry[] = [];
   const entries = state.entries.map((entry) => {
     if (entry.status !== "submitted") return entry;
     if (idSet && !idSet.has(entry.id)) return entry;
-    if (visitTimerIsRunning(entry)) return entry;
+    if (!visitTimesheetReviewReady(entry)) return entry;
     count += 1;
     const next = { ...entry, status: "approved" as const, updatedAt: nowIso() };
     flowEmitTimesheetStatus(next, "timesheet.approved");
+    changed.push(next);
     return next;
   });
   if (count === 0) {
     return { ok: false, reason: "No submitted entries to approve." };
   }
-  writeLocal({ ...state, entries });
+  writeLocal({ ...state, entries }, { upsert: changed });
   return { ok: true, count };
 }
 
@@ -879,21 +927,23 @@ export function lockApprovedInPeriod(
   }
   const state = readLocal();
   let count = 0;
+  const changed: TimesheetEntry[] = [];
   const entries = state.entries.map((entry) => {
     if (entry.status !== "approved") return entry;
     if (entry.workDate < period.start || entry.workDate > period.end) {
       return entry;
     }
-    if (visitTimerIsRunning(entry)) return entry;
+    if (!visitTimesheetReviewReady(entry)) return entry;
     count += 1;
     const next = { ...entry, status: "locked" as const, updatedAt: nowIso() };
     flowEmitTimesheetStatus(next, "timesheet.locked");
+    changed.push(next);
     return next;
   });
   if (count === 0) {
     return { ok: false, reason: "No approved entries in this period." };
   }
-  writeLocal({ ...state, entries });
+  writeLocal({ ...state, entries }, { upsert: changed });
   return { ok: true, count };
 }
 
@@ -916,10 +966,13 @@ export function deleteTimesheet(entryId: string): boolean {
     return false;
   }
 
-  writeLocal({
-    ...state,
-    entries: state.entries.filter((entry) => entry.id !== entryId),
-  });
+  writeLocal(
+    {
+      ...state,
+      entries: state.entries.filter((entry) => entry.id !== entryId),
+    },
+    { deleteIds: [entryId] },
+  );
   return true;
 }
 
@@ -1387,40 +1440,73 @@ function entryFromRow(row: EntryRow): TimesheetEntry | null {
   });
 }
 
-async function loadRemote(orgId: string): Promise<TimesheetsState | null> {
+async function loadRemote(orgId: string): Promise<TimesheetsState> {
   const sb = createClient();
   const { data, error } = await sb
     .from(readTable("timesheet_entries", getWorkspaceState().membershipRole))
     .select("*")
     .eq("organization_id", orgId);
   if (error) throw error;
-  if (!data?.length) return null;
-  const entries = data
+  const entries = (data ?? [])
     .map((row) => entryFromRow(row as EntryRow))
     .filter((entry): entry is TimesheetEntry => Boolean(entry));
-  if (!entries.length) return null;
   return { entries, updatedAt: nowIso() };
 }
 
-async function persistRemote(state: TimesheetsState): Promise<void> {
+async function saveOneRemoteRow(entry: TimesheetEntry): Promise<void> {
   const ws = getWorkspaceState();
   if (!ws.orgId || !isSupabaseConfigured()) return;
   const sb = createClient();
-  const rows = state.entries.map((entry) => entryToRow(entry, ws.orgId!));
-  // For a tech, Postgres saves only their own hours and fills in the rates.
+  const row = entryToRow(entry, ws.orgId);
   const { error } = isFieldTech(ws.membershipRole)
     ? await sb.rpc("save_tech_timesheet_entries", {
         p_org: ws.orgId,
-        p_entries: rows,
+        p_entries: [row],
       })
-    : await sb.from("timesheet_entries").upsert(rows, { onConflict: "id" });
+    : await sb.from("timesheet_entries").upsert(row, { onConflict: "id" });
+  if (error) throw error;
+}
+
+async function persistRemoteChanges(
+  upsert: TimesheetEntry[],
+  deleteIds: string[],
+): Promise<void> {
+  const ws = getWorkspaceState();
+  if (!ws.orgId || !isSupabaseConfigured()) return;
+  const result = await saveTimesheetRowsSeparately(upsert, saveOneRemoteRow);
+  const sb = createClient();
+  for (const id of deleteIds) {
+    const { error } = await sb
+      .from("timesheet_entries")
+      .delete()
+      .eq("id", id)
+      .eq("organization_id", ws.orgId);
+    if (error) {
+      result.failed.push(id);
+    }
+  }
+  if (result.failed.length) {
+    throw new Error(
+      `Could not save ${result.failed.length} timesheet ${result.failed.length === 1 ? "row" : "rows"}.`,
+    );
+  }
+  lastSyncError = null;
+}
+
+async function persistTimesheetReopen(entry: TimesheetEntry): Promise<void> {
+  const ws = getWorkspaceState();
+  if (!ws.orgId || !isSupabaseConfigured()) return;
+  const sb = createClient();
+  const { error } = await sb.rpc("reopen_timesheet_entry", {
+    p_org: ws.orgId,
+    p_id: entry.id,
+  });
   if (error) throw error;
   lastSyncError = null;
 }
 
 export async function ensureTimesheetsHydrated(): Promise<void> {
   if (typeof window === "undefined") return;
-  ensureTimesheetsBackfilled();
 
   const ws = getWorkspaceState();
   if (!ws.ready || !ws.orgId || !isSupabaseConfigured()) return;
@@ -1436,23 +1522,10 @@ export async function ensureTimesheetsHydrated(): Promise<void> {
   hydratePromise = (async () => {
     try {
       const remote = await loadRemote(orgId);
-      if (remote && remote.entries.length) {
-        writeLocal(
-          { entries: remote.entries, updatedAt: nowIso() },
-          { skipRemote: true },
-        );
-        backfillTimesheetsFromJobs();
-        // Push any job-backfill rows that were missing remotely.
-        await persistRemote(readLocal());
-        hydratedFromRemote = true;
-        hydratedOrgId = orgId;
-        lastSyncError = null;
-        return;
-      }
-      backfillTimesheetsFromJobs();
-      const local = readLocal();
-      await persistRemote(local);
-      writeLocal(local, { skipRemote: true });
+      writeLocal(
+        { entries: remote.entries, updatedAt: nowIso() },
+        { skipRemote: true },
+      );
       hydratedFromRemote = true;
       hydratedOrgId = orgId;
       lastSyncError = null;

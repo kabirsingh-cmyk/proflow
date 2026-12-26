@@ -2524,7 +2524,25 @@ export function completeVisit(
 
 export function cancelThisVisit(jobId: string): ScheduleState {
   const before = getJob(jobId);
-  const next = setJobStatus(jobId, "cancelled");
+  const state = readStorage();
+  const nowIso = new Date().toISOString();
+  const jobs = state.jobs.map((job) => {
+    if (job.id !== jobId) return job;
+    const elapsed =
+      job.status === "in_progress"
+        ? onSiteElapsedMs(job, Date.now())
+        : Math.max(0, job.onSiteAccumulatedMs || 0);
+    return {
+      ...job,
+      ...clearedLiveEtaFields(),
+      status: "cancelled" as JobStatus,
+      onSiteAccumulatedMs: elapsed,
+      pausedAt: job.pausedAt || nowIso,
+      completedAt: job.completedAt || nowIso,
+      updatedAt: nowIso,
+    };
+  });
+  const next = writeStorage({ ...state, jobs });
   const job = getJob(jobId) || before;
   if (job) {
     void import("@/lib/flow").then(({ flowEmitJobStatus }) =>
@@ -2533,6 +2551,7 @@ export function cancelThisVisit(jobId: string): ScheduleState {
       }),
     );
   }
+  syncVisitTimesheet(jobId);
   return next;
 }
 

@@ -34,6 +34,8 @@ import {
   todayIsoDate,
   upsertManualEntry,
   visibleEntriesForRole,
+  openVisitClocksWithoutTimesheet,
+  visitTimesheetReviewReady,
   visitTimerIsRunning,
   WEEKLY_OT_THRESHOLD_HOURS,
   withLiveDurations,
@@ -86,8 +88,13 @@ function shortWeekday(isoDate: string): string {
   }
 }
 
-function durationMsFor(entries: TimesheetEntry[]): number {
-  return entries.reduce((sum, entry) => sum + entry.durationMs, 0);
+function roundedHoursMs(entries: TimesheetEntry[]): number {
+  const hours = entries.reduce((sum, entry) => sum + (entry.hours || 0), 0);
+  return Math.round(hours * 3_600_000);
+}
+
+function roundedEntryMs(entry: TimesheetEntry): number {
+  return Math.round((entry.hours || 0) * 3_600_000);
 }
 
 function entryDescription(entry: TimesheetEntry): { title: string; meta: string } {
@@ -283,7 +290,7 @@ export function TimesheetsPage() {
   const draftCount = visibleEntries.filter((entry) => entry.status === "draft")
     .length;
   const readyCount = visibleEntries.filter(
-    (entry) => entry.status === "draft" && !visitTimerIsRunning(entry),
+    (entry) => entry.status === "draft" && visitTimesheetReviewReady(entry),
   ).length;
 
   const periodEntries = useMemo(
@@ -343,13 +350,13 @@ export function TimesheetsPage() {
 
   const syncError = hydrated ? getTimesheetsSyncError() : null;
 
-  function blockedWhileRunning(entry: TimesheetEntry): boolean {
-    return visitTimerIsRunning(entry);
+  function blockedUntilComplete(entry: TimesheetEntry): boolean {
+    return !visitTimesheetReviewReady(entry);
   }
 
   function onSubmit(entry: TimesheetEntry) {
-    if (blockedWhileRunning(entry)) {
-      flash("Pause or complete the visit before submitting.");
+    if (blockedUntilComplete(entry)) {
+      flash("Complete the visit before submitting.");
       return;
     }
     if (!submitTimesheet(entry.id)) {
@@ -360,8 +367,8 @@ export function TimesheetsPage() {
   }
 
   function onApprove(entry: TimesheetEntry) {
-    if (blockedWhileRunning(entry)) {
-      flash("Pause or complete the visit before approving.");
+    if (blockedUntilComplete(entry)) {
+      flash("Complete the visit before approving.");
       return;
     }
     if (!approveTimesheet(entry.id)) {
@@ -374,8 +381,8 @@ export function TimesheetsPage() {
   }
 
   function onLock(entry: TimesheetEntry) {
-    if (blockedWhileRunning(entry)) {
-      flash("Pause or complete the visit before locking.");
+    if (blockedUntilComplete(entry)) {
+      flash("Complete the visit before locking.");
       return;
     }
     if (!lockTimesheet(entry.id)) {
@@ -452,12 +459,12 @@ export function TimesheetsPage() {
   }
 
   function rowActions(entry: TimesheetEntry) {
-    const running = visitTimerIsRunning(entry);
+    const waiting = !visitTimesheetReviewReady(entry);
     return (
       <td className="timesheets-row-actions">
         {entry.status === "draft" && (fieldTech || canApprove) ? (
-          running ? (
-            <span className="timesheets-muted">Submit after stop</span>
+          waiting ? (
+            <span className="timesheets-muted">Submit after complete</span>
           ) : (
             <button
               type="button"
@@ -470,8 +477,8 @@ export function TimesheetsPage() {
         ) : null}
         {canApprove &&
         (entry.status === "draft" || entry.status === "submitted") ? (
-          running ? (
-            <span className="timesheets-muted">Approve after stop</span>
+          waiting ? (
+            <span className="timesheets-muted">Approve after complete</span>
           ) : (
             <button
               type="button"
@@ -492,8 +499,8 @@ export function TimesheetsPage() {
           </button>
         ) : null}
         {canApprove && entry.status === "approved" ? (
-          running ? (
-            <span className="timesheets-muted">Lock after stop</span>
+          waiting ? (
+            <span className="timesheets-muted">Lock after complete</span>
           ) : (
             <button
               type="button"
@@ -564,8 +571,16 @@ export function TimesheetsPage() {
       {tab === "timesheets" && runningVisible.length > 0 ? (
         <p className="timesheets-running-banner" role="status">
           {runningVisible.length === 1
-            ? `${memberLabel(runningVisible[0].memberId)}'s visit timer is still running. ${canApprove ? "Submit and approve wait" : "Submit waits"} until Pause or Complete.`
-            : `${runningVisible.length} visit timers are still running. ${canApprove ? "Submit and approve wait" : "Submit waits"} until Pause or Complete.`}
+            ? `${memberLabel(runningVisible[0].memberId)}'s visit timer is still running. ${canApprove ? "Submit and approve wait" : "Submit waits"} until the visit is completed.`
+            : `${runningVisible.length} visit timers are still running. ${canApprove ? "Submit and approve wait" : "Submit waits"} until the visit is completed.`}
+        </p>
+      ) : null}
+
+      {tab === "timesheets" && canApprove && openVisitClocksWithoutTimesheet().length > 0 ? (
+        <p className="timesheets-running-banner" role="status">
+          {openVisitClocksWithoutTimesheet().length === 1
+            ? "1 visit clock was already open and has no timesheet row yet. Review it on the job. It is not saved until the visit is paused, completed, or cancelled."
+            : `${openVisitClocksWithoutTimesheet().length} visit clocks were already open and have no timesheet rows yet. Review them on the jobs. They are not saved until each visit is paused, completed, or cancelled.`}
         </p>
       ) : null}
 
@@ -578,7 +593,7 @@ export function TimesheetsPage() {
               </p>
               <p className="summary-value timesheets-stat-pulse">
                 {hydrated
-                  ? formatHoursMinutes(durationMsFor(visibleEntries))
+                  ? formatHoursMinutes(roundedHoursMs(visibleEntries))
                   : "—"}
               </p>
               <p className="job-cost-sub">Includes live clock</p>
@@ -587,7 +602,7 @@ export function TimesheetsPage() {
               <p className="field-label">Running</p>
               <p className="summary-value">
                 {hydrated
-                  ? formatHoursMinutes(durationMsFor(runningVisible))
+                  ? formatHoursMinutes(roundedHoursMs(runningVisible))
                   : "—"}
               </p>
               <p className="job-cost-sub">
@@ -602,13 +617,13 @@ export function TimesheetsPage() {
               <p className="job-cost-sub">
                 {runningVisible.length
                   ? `${runningVisible.length} blocked on timer`
-                  : "Ready when the visit stops"}
+                  : "Ready when the visit is completed"}
               </p>
             </div>
             <div>
               <p className="field-label">Ready</p>
               <p className="summary-value">{hydrated ? readyCount : "—"}</p>
-              <p className="job-cost-sub">Stopped visit</p>
+              <p className="job-cost-sub">Completed visit</p>
             </div>
           </div>
         </section>
@@ -757,22 +772,20 @@ export function TimesheetsPage() {
                 ))}
               </select>
             ) : null}
-            {view === "day" ? (
-              <select
-                className="field-control timesheets-filter"
-                value={statusFilter}
-                onChange={(e) =>
-                  setStatusFilter(e.target.value as TimesheetStatus | "all")
-                }
-                aria-label="Filter by status"
-              >
-                <option value="all">All statuses</option>
-                <option value="draft">Draft</option>
-                <option value="submitted">Submitted</option>
-                <option value="approved">Approved</option>
-                <option value="locked">Locked</option>
-              </select>
-            ) : null}
+            <select
+              className="field-control timesheets-filter"
+              value={statusFilter}
+              onChange={(e) =>
+                setStatusFilter(e.target.value as TimesheetStatus | "all")
+              }
+              aria-label="Filter by status"
+            >
+              <option value="all">All statuses</option>
+              <option value="draft">Draft</option>
+              <option value="submitted">Submitted</option>
+              <option value="approved">Approved</option>
+              <option value="locked">Locked</option>
+            </select>
             <input
               className="field-control checklists-search"
               type="search"
@@ -1115,7 +1128,7 @@ export function TimesheetsPage() {
                               : undefined
                           }
                         >
-                          {formatHoursMinutes(live.durationMs)}
+                          {formatHoursMinutes(roundedEntryMs(live))}
                         </td>
                         {canViewPayRates ? (
                           <td>
@@ -1181,13 +1194,13 @@ function WeekGroupRows({
               className={running ? "timesheets-running-hours" : undefined}
             >
               {dayEntries.length
-                ? formatHoursMinutes(durationMsFor(dayEntries))
+                ? formatHoursMinutes(roundedHoursMs(dayEntries))
                 : "—"}
             </td>
           );
         })}
         <td>
-          <strong>{formatHoursMinutes(durationMsFor(group.entries))}</strong>
+          <strong>{formatHoursMinutes(roundedHoursMs(group.entries))}</strong>
         </td>
         <td />
       </tr>
@@ -1222,11 +1235,11 @@ function WeekGroupRows({
                 }
               >
                 {entry.workDate === date
-                  ? formatHoursMinutes(entry.durationMs)
+                  ? formatHoursMinutes(roundedEntryMs(entry))
                   : ""}
               </td>
             ))}
-            <td>{formatHoursMinutes(entry.durationMs)}</td>
+            <td>{formatHoursMinutes(roundedEntryMs(entry))}</td>
             {renderActions(entry)}
           </ClickableRow>
         );
