@@ -30,6 +30,7 @@ import {
   workspaceUpsertJob,
 } from "@/lib/workspace/store";
 import { createEntityId, isDemoSeedOrgSlug } from "@/lib/ids";
+import { captureVisitHandoffNow } from "@/lib/visit-handoff-bridge";
 import {
   buildDuplicatedJob,
   getDuplicateJobBlockReason,
@@ -2039,6 +2040,7 @@ export function upsertJob(
   }
   if (before) {
     const after = getJob(job.id) ?? nextJob;
+    captureVisitHandoffNow(before, after, getWorkspaceState().orgId);
     void import("@/lib/timesheets")
       .then(({ noteVisitAssigneeChange }) =>
         noteVisitAssigneeChange(before, after),
@@ -2780,6 +2782,10 @@ export function addJobsToRoute(
     };
   });
   const next = writeStorage({ ...state, jobs });
+  for (const job of next.jobs) {
+    const before = beforeById.get(job.id);
+    if (before) captureVisitHandoffNow(before, job, getWorkspaceState().orgId);
+  }
   void import("@/lib/timesheets")
     .then(async ({ noteVisitAssigneeChange }) => {
       for (const job of next.jobs) {
@@ -3057,6 +3063,10 @@ export function dispatchJobs(
     };
   });
   const next = writeStorage({ ...state, jobs });
+  for (const job of next.jobs) {
+    const before = beforeById.get(job.id);
+    if (before) captureVisitHandoffNow(before, job, getWorkspaceState().orgId);
+  }
   void import("@/lib/timesheets")
     .then(async ({ noteVisitAssigneeChange }) => {
       for (const job of next.jobs) {

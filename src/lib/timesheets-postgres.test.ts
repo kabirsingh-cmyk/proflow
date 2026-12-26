@@ -37,6 +37,7 @@ const FOUR_HOURS = 14_400_000;
 const THREE_HOURS = 10_800_000;
 const TWO_HOURS = 7_200_000;
 const FIVE_HOURS = 18_000_000;
+const SIX_HOURS = 21_600_000;
 
 function psqlArgs(extra: string[]): string[] {
   const database = process.env.PGDATABASE || "proflow_mig";
@@ -84,8 +85,10 @@ type Shop = {
   officeUser: string;
   alUser: string;
   boUser: string;
+  cyUser: string;
   alId: string;
   boId: string;
+  cyId: string;
   jobId: string;
   secondJobId: string;
 };
@@ -119,7 +122,18 @@ async function waitFor(check: () => boolean, label: string) {
     if (check()) return;
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
-  throw new Error(label);
+  const rows = shop
+    ? dbRows(shop.jobId)
+        .map((row) => `${row.memberId}:${row.hours}:${row.durationMs}`)
+        .join(",")
+    : "";
+  const local = getTimesheetsSnapshot()
+    .entries.filter((entry) => entry.jobId === shop?.jobId)
+    .map((entry) => `${entry.memberId}:${entry.hours}:${entry.durationMs}`)
+    .join(",");
+  throw new Error(
+    `${label} db[${rows}] local[${local}] err[${getTimesheetsSyncError() ?? ""}] pending[${window.localStorage.getItem(`proflow.timesheets.pending.v1:${shop?.orgId}`) ?? ""}] handoff[${window.localStorage.getItem(`proflow.timesheets.visit-pending.v1:${shop?.orgId}`) ?? ""}] cursor[${window.localStorage.getItem(`proflow.timesheets.visit-handoff.v1:${shop?.orgId}`) ?? ""}]`,
+  );
 }
 
 function clearLocalTimesheets() {
@@ -127,10 +141,12 @@ function clearLocalTimesheets() {
   window.localStorage.removeItem("proflow.timesheets.v1");
   window.localStorage.removeItem("proflow.timesheets.pending.v1");
   window.localStorage.removeItem("proflow.timesheets.visit-pending.v1");
+  window.localStorage.removeItem("proflow.timesheets.visit-handoff.v1");
   if (orgId) {
     window.localStorage.removeItem(`proflow.timesheets.v1:${orgId}`);
     window.localStorage.removeItem(`proflow.timesheets.pending.v1:${orgId}`);
     window.localStorage.removeItem(`proflow.timesheets.visit-pending.v1:${orgId}`);
+    window.localStorage.removeItem(`proflow.timesheets.visit-handoff.v1:${orgId}`);
   }
 }
 
@@ -156,6 +172,7 @@ function setRole(role: "office" | "tech", userId: string) {
     members: [
       member(shop.alId, "Al", shop.alUser),
       member(shop.boId, "Bo", shop.boUser),
+      member(shop.cyId, "Cy", shop.cyUser),
     ],
   });
 }
@@ -264,7 +281,11 @@ function installRemote() {
       ).getWorkspaceState().membershipRole;
       if (role === "tech") {
         const userId =
-          entry.memberId === shop.boId ? shop.boUser : shop.alUser;
+          entry.memberId === shop.cyId
+            ? shop.cyUser
+            : entry.memberId === shop.boId
+              ? shop.boUser
+              : shop.alUser;
         const payload = JSON.stringify([
           {
             id: entry.id,
@@ -358,8 +379,10 @@ function seedShop(): Shop {
     officeUser: randomUUID(),
     alUser: randomUUID(),
     boUser: randomUUID(),
+    cyUser: randomUUID(),
     alId: `al-${randomUUID()}`,
     boId: `bo-${randomUUID()}`,
+    cyId: `cy-${randomUUID()}`,
     jobId: `job-${randomUUID()}`,
     secondJobId: `job-${randomUUID()}`,
   };
@@ -370,18 +393,21 @@ function seedShop(): Shop {
     values
       (${sqlLiteral(next.officeUser)}::uuid, '00000000-0000-0000-0000-000000000000'::uuid, 'authenticated', 'authenticated', ${sqlLiteral(`${slug}-office@example.com`)}, 'x', now(), '{}'::jsonb, '{}'::jsonb, now(), now()),
       (${sqlLiteral(next.alUser)}::uuid, '00000000-0000-0000-0000-000000000000'::uuid, 'authenticated', 'authenticated', ${sqlLiteral(`${slug}-al@example.com`)}, 'x', now(), '{}'::jsonb, '{}'::jsonb, now(), now()),
-      (${sqlLiteral(next.boUser)}::uuid, '00000000-0000-0000-0000-000000000000'::uuid, 'authenticated', 'authenticated', ${sqlLiteral(`${slug}-bo@example.com`)}, 'x', now(), '{}'::jsonb, '{}'::jsonb, now(), now());
+      (${sqlLiteral(next.boUser)}::uuid, '00000000-0000-0000-0000-000000000000'::uuid, 'authenticated', 'authenticated', ${sqlLiteral(`${slug}-bo@example.com`)}, 'x', now(), '{}'::jsonb, '{}'::jsonb, now(), now()),
+      (${sqlLiteral(next.cyUser)}::uuid, '00000000-0000-0000-0000-000000000000'::uuid, 'authenticated', 'authenticated', ${sqlLiteral(`${slug}-cy@example.com`)}, 'x', now(), '{}'::jsonb, '{}'::jsonb, now(), now());
     insert into public.organizations (id, name, slug)
     values (${sqlLiteral(next.orgId)}::uuid, 'Timesheet Shop', ${sqlLiteral(slug)});
     insert into public.organization_members (organization_id, user_id, role)
     values
       (${sqlLiteral(next.orgId)}::uuid, ${sqlLiteral(next.officeUser)}::uuid, 'office'),
       (${sqlLiteral(next.orgId)}::uuid, ${sqlLiteral(next.alUser)}::uuid, 'tech'),
-      (${sqlLiteral(next.orgId)}::uuid, ${sqlLiteral(next.boUser)}::uuid, 'tech');
+      (${sqlLiteral(next.orgId)}::uuid, ${sqlLiteral(next.boUser)}::uuid, 'tech'),
+      (${sqlLiteral(next.orgId)}::uuid, ${sqlLiteral(next.cyUser)}::uuid, 'tech');
     insert into public.team_members (id, organization_id, full_name, pay_type, pay_rate_cents, auth_user_id)
     values
       (${sqlLiteral(next.alId)}, ${sqlLiteral(next.orgId)}::uuid, 'Al', 'hourly', 4000, ${sqlLiteral(next.alUser)}::uuid),
-      (${sqlLiteral(next.boId)}, ${sqlLiteral(next.orgId)}::uuid, 'Bo', 'hourly', 4000, ${sqlLiteral(next.boUser)}::uuid);
+      (${sqlLiteral(next.boId)}, ${sqlLiteral(next.orgId)}::uuid, 'Bo', 'hourly', 4000, ${sqlLiteral(next.boUser)}::uuid),
+      (${sqlLiteral(next.cyId)}, ${sqlLiteral(next.orgId)}::uuid, 'Cy', 'hourly', 4000, ${sqlLiteral(next.cyUser)}::uuid);
   `);
   return next;
 }
@@ -431,6 +457,7 @@ describe("timesheet screen functions against Postgres", { skip: !ready }, () => 
       members: [
         member(shop.alId, "Al", shop.alUser),
         member(shop.boId, "Bo", shop.boUser),
+        member(shop.cyId, "Cy", shop.cyUser),
       ],
     });
     openJob(shop.jobId, shop.alId);
@@ -449,7 +476,8 @@ describe("timesheet screen functions against Postgres", { skip: !ready }, () => 
         delete from auth.users where id in (
           ${sqlLiteral(shop.officeUser)}::uuid,
           ${sqlLiteral(shop.alUser)}::uuid,
-          ${sqlLiteral(shop.boUser)}::uuid
+          ${sqlLiteral(shop.boUser)}::uuid,
+          ${sqlLiteral(shop.cyUser)}::uuid
         );
       `);
     }
@@ -931,5 +959,321 @@ describe("timesheet screen functions against Postgres", { skip: !ready }, () => 
       getTimesheetsSnapshot().entries.every((entry) => entry.status === "approved"),
       true,
     );
+  });
+
+  async function openTimesheetsTwice() {
+    await ensureTimesheetsHydrated();
+    await ensureTimesheetsHydrated();
+  }
+
+  function hoursFor(memberId: string): number | undefined {
+    return dbRows(shop!.jobId).find((row) => row.memberId === memberId)?.hours;
+  }
+
+  async function expectHours(expected: Record<string, number>, label: string) {
+    await waitFor(() => {
+      const rows = dbRows(shop!.jobId);
+      return Object.entries(expected).every(([memberId, hours]) =>
+        rows.some((row) => row.memberId === memberId && row.hours === hours),
+      );
+    }, label);
+    for (const [memberId, hours] of Object.entries(expected)) {
+      assert.equal(hoursFor(memberId), hours, label);
+    }
+    assert.equal(
+      dbRows(shop!.jobId).some((row) => !row.memberId),
+      false,
+      `${label}: a row was left under nobody`,
+    );
+    const before = dbRows(shop!.jobId)
+      .map((row) => `${row.memberId}:${row.hours}:${row.durationMs}`)
+      .sort()
+      .join("|");
+    await openTimesheetsTwice();
+    const after = dbRows(shop!.jobId)
+      .map((row) => `${row.memberId}:${row.hours}:${row.durationMs}`)
+      .sort()
+      .join("|");
+    assert.equal(after, before, `${label}: opening Timesheets changed saved hours`);
+  }
+
+  async function setPausedClock(durationMs: number, assigneeId: string | null) {
+    const job = getJob(shop!.jobId)!;
+    upsertJob(
+      {
+        ...job,
+        status: "paused",
+        assigneeId,
+        onSiteAccumulatedMs: durationMs,
+        pausedAt: new Date().toISOString(),
+      },
+      { skipFlow: true },
+    );
+  }
+
+  async function handOff(
+    assigneeId: string | null,
+    outgoingMemberId: string,
+    outgoingHours: number,
+  ) {
+    setRole("office", shop!.officeUser);
+    dispatchJobs([shop!.jobId], {
+      date: "2026-12-02",
+      mode: assigneeId ? "solo" : "unassign",
+      assigneeId,
+    });
+    await waitFor(
+      () => getJob(shop!.jobId)?.assigneeId === assigneeId,
+      "Assignee did not change",
+    );
+    await waitFor(
+      () =>
+        getTimesheetsSnapshot().entries.some(
+          (entry) =>
+            entry.jobId === shop!.jobId &&
+            entry.memberId === outgoingMemberId &&
+            entry.hours === outgoingHours,
+        ),
+      "Outgoing hours were not frozen",
+    );
+    if (online) {
+      await waitFor(
+        () => hoursFor(outgoingMemberId) === outgoingHours,
+        "Outgoing hours were not saved",
+      );
+    }
+  }
+
+  async function runAlBo(offline: boolean) {
+    if (offline) online = false;
+    startVisit(shop!.jobId);
+    await waitFor(
+      () => getJob(shop!.jobId)?.status === "in_progress",
+      "Start did not begin the visit",
+    );
+    await setPausedClock(THREE_HOURS, shop!.alId);
+    pauseVisit(shop!.jobId);
+    if (!offline) {
+      await waitFor(
+        () => hoursFor(shop!.alId) === 3,
+        "Al's 3h row was not saved",
+      );
+    }
+    await handOff(shop!.boId, shop!.alId, 3);
+    await setPausedClock(FIVE_HOURS, shop!.boId);
+    setRole("tech", shop!.boUser);
+    completeVisit(shop!.jobId);
+    if (offline) {
+      setRole("office", shop!.officeUser);
+      await reconnectTimesheets();
+    }
+    await expectHours(
+      { [shop!.alId]: 3, [shop!.boId]: 2 },
+      offline ? "offline Al 3 Bo 2" : "online Al 3 Bo 2",
+    );
+  }
+
+  it("splits Al 3h and Bo 2h while online", async () => {
+    await runAlBo(false);
+  });
+
+  it("splits Al 3h and Bo 2h after an offline visit reconnects", async () => {
+    await runAlBo(true);
+  });
+
+  async function runReturnToAl(offline: boolean) {
+    if (offline) online = false;
+    startVisit(shop!.jobId);
+    await waitFor(
+      () => getJob(shop!.jobId)?.status === "in_progress",
+      "Start did not begin the visit",
+    );
+    await setPausedClock(THREE_HOURS, shop!.alId);
+    pauseVisit(shop!.jobId);
+    if (!offline) {
+      await waitFor(
+        () => hoursFor(shop!.alId) === 3,
+        "Al's 3h row was not saved",
+      );
+    }
+    await handOff(shop!.boId, shop!.alId, 3);
+    await setPausedClock(FIVE_HOURS, shop!.boId);
+    pauseVisit(shop!.jobId);
+    await handOff(shop!.alId, shop!.boId, 2);
+    await setPausedClock(SIX_HOURS, shop!.alId);
+    setRole("tech", shop!.alUser);
+    completeVisit(shop!.jobId);
+    if (offline) {
+      setRole("office", shop!.officeUser);
+      await reconnectTimesheets();
+    }
+    await expectHours(
+      { [shop!.alId]: 4, [shop!.boId]: 2 },
+      offline ? "offline Al 4 Bo 2" : "online Al 4 Bo 2",
+    );
+  }
+
+  it("adds Al's later hour after Bo while online", async () => {
+    await runReturnToAl(false);
+  });
+
+  it("adds Al's later hour after Bo when the visit reconnects", async () => {
+    await runReturnToAl(true);
+  });
+
+  async function runThreeTechs(offline: boolean) {
+    if (offline) online = false;
+    startVisit(shop!.jobId);
+    await waitFor(
+      () => getJob(shop!.jobId)?.status === "in_progress",
+      "Start did not begin the visit",
+    );
+    await setPausedClock(THREE_HOURS, shop!.alId);
+    pauseVisit(shop!.jobId);
+    if (!offline) {
+      await waitFor(
+        () => hoursFor(shop!.alId) === 3,
+        "Al's 3h row was not saved",
+      );
+    }
+    await handOff(shop!.boId, shop!.alId, 3);
+    await setPausedClock(FIVE_HOURS, shop!.boId);
+    pauseVisit(shop!.jobId);
+    await handOff(shop!.cyId, shop!.boId, 2);
+    await setPausedClock(SIX_HOURS, shop!.cyId);
+    setRole("tech", shop!.cyUser);
+    completeVisit(shop!.jobId);
+    if (offline) {
+      setRole("office", shop!.officeUser);
+      await reconnectTimesheets();
+    }
+    await expectHours(
+      { [shop!.alId]: 3, [shop!.boId]: 2, [shop!.cyId]: 1 },
+      offline ? "offline Al 3 Bo 2 Cy 1" : "online Al 3 Bo 2 Cy 1",
+    );
+  }
+
+  it("splits Al 3h, Bo 2h, and Cy 1h while online", async () => {
+    await runThreeTechs(false);
+  });
+
+  it("splits Al 3h, Bo 2h, and Cy 1h after reconnect", async () => {
+    await runThreeTechs(true);
+  });
+
+  async function runUnassign(offline: boolean) {
+    if (offline) online = false;
+    startVisit(shop!.jobId);
+    await waitFor(
+      () => getJob(shop!.jobId)?.status === "in_progress",
+      "Start did not begin the visit",
+    );
+    await setPausedClock(THREE_HOURS, shop!.alId);
+    pauseVisit(shop!.jobId);
+    if (!offline) {
+      await waitFor(
+        () => hoursFor(shop!.alId) === 3,
+        "Al's 3h row was not saved",
+      );
+    }
+    await handOff(null, shop!.alId, 3);
+    await handOff(shop!.boId, shop!.alId, 3);
+    await setPausedClock(FIVE_HOURS, shop!.boId);
+    setRole("tech", shop!.boUser);
+    completeVisit(shop!.jobId);
+    if (offline) {
+      setRole("office", shop!.officeUser);
+      await reconnectTimesheets();
+    }
+    await expectHours(
+      { [shop!.alId]: 3, [shop!.boId]: 2 },
+      offline ? "offline unassign" : "online unassign",
+    );
+  }
+
+  it("keeps Al 3h and Bo 2h across unassign while online", async () => {
+    await runUnassign(false);
+  });
+
+  it("keeps Al 3h and Bo 2h across unassign after reconnect", async () => {
+    await runUnassign(true);
+  });
+
+  async function runFreshOfficeComplete(offline: boolean) {
+    startVisit(shop!.jobId);
+    await waitFor(
+      () => getJob(shop!.jobId)?.status === "in_progress",
+      "Start did not begin the visit",
+    );
+    await setPausedClock(THREE_HOURS, shop!.alId);
+    pauseVisit(shop!.jobId);
+    await waitFor(
+      () => hoursFor(shop!.alId) === 3,
+      "Al's 3h row was not saved",
+    );
+    await handOff(shop!.boId, shop!.alId, 3);
+    await setPausedClock(FIVE_HOURS, shop!.boId);
+    pauseVisit(shop!.jobId);
+    await waitFor(
+      () => hoursFor(shop!.boId) === 2,
+      "Bo's 2h row was not saved",
+    );
+    clearLocalTimesheets();
+    setRole("office", shop!.officeUser);
+    if (offline) online = false;
+    completeVisit(shop!.jobId);
+    if (offline) await reconnectTimesheets();
+    await expectHours(
+      { [shop!.alId]: 3, [shop!.boId]: 2 },
+      offline ? "offline fresh office complete" : "online fresh office complete",
+    );
+  }
+
+  it("lets the office complete Bo's visit on a fresh device", async () => {
+    await runFreshOfficeComplete(false);
+  });
+
+  it("lets the office complete Bo's visit on a fresh device after reconnect", async () => {
+    await runFreshOfficeComplete(true);
+  });
+
+  async function runChangedDraft(offline: boolean) {
+    await finishAt(shop!.jobId, FOUR_HOURS);
+    await waitFor(
+      () => dbRows(shop!.jobId).some((row) => row.hours === 4),
+      "Complete did not save 4h",
+    );
+    await waitFor(
+      () =>
+        (window.localStorage.getItem(`proflow.timesheets.pending.v1:${shop!.orgId}`) ?? "[]") === "[]",
+      "Completed visit was still waiting to save",
+    );
+    const row = dbRows(shop!.jobId)[0];
+    runSql(`
+      update public.timesheet_entries
+      set duration_ms = ${THREE_HOURS}, hours = 3, updated_at = now()
+      where id = ${sqlLiteral(row.id)};
+    `);
+    clearLocalTimesheets();
+    if (offline) {
+      online = false;
+      await ensureTimesheetsHydrated();
+      assert.equal(dbRows(shop!.jobId)[0]?.hours, 3);
+      online = true;
+    }
+    await openTimesheetsTwice();
+    assert.equal(dbRows(shop!.jobId)[0]?.hours, 3);
+    assert.equal(
+      getTimesheetsSnapshot().entries.find((entry) => entry.id === row.id)?.hours,
+      3,
+    );
+  }
+
+  it("keeps hours changed on another device", async () => {
+    await runChangedDraft(false);
+  });
+
+  it("keeps hours changed on another device after reconnect", async () => {
+    await runChangedDraft(true);
   });
 });
