@@ -4,10 +4,15 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { Window } from "happy-dom";
 import {
   cancelThisVisit,
+  closeVisitPartsNeeded,
   completeVisit,
+  dispatchJobs,
   emptyJob,
+  getJob,
   pauseVisit,
   resumeVisit,
+  scheduleReturnVisitOnJob,
+  setJobStatus,
   startVisit,
   upsertJob,
 } from "./schedule.ts";
@@ -20,6 +25,7 @@ import {
   saveTimesheetRowsSeparately,
   submitTimesheet,
   syncTimesheetFromJob,
+  visitTimesheetReviewReady,
   visitTimerIsRunning,
   type TimesheetEntry,
 } from "./timesheets.ts";
@@ -76,6 +82,12 @@ beforeEach(() => {
       {
         id: "mem-jordan",
         fullName: "Jordan Lee",
+        payType: "hourly",
+        payRateCents: 4000,
+      } as never,
+      {
+        id: "mem-alex",
+        fullName: "Alex Kim",
         payType: "hourly",
         payRateCents: 4000,
       } as never,
@@ -335,25 +347,187 @@ describe("timesheet save guards", () => {
     assert.deepEqual(blocked.failed, ["bad"]);
   });
 
-  it("keeps the first tech's hours when a visit is reassigned mid-clock", async () => {
+  it("splits hours at reassignment and keeps the visit clock total", async () => {
     startVisit("job-live");
     await waitFor(() => Boolean(visitEntry()), "Start did not write a timesheet row");
-    const job = emptyJob({
-      id: "job-live",
-      title: "Chiller winterization check",
-      kind: "job",
-      assigneeId: "mem-alex",
-      status: "in_progress",
-      startedAt: visitEntry()?.startedAt ?? new Date().toISOString(),
-      onSiteAccumulatedMs: 0,
-    });
-    upsertJob(job, { skipFlow: true });
     pauseVisit("job-live");
     await waitFor(
       () => visitEntry()?.endedAt != null,
-      "Pause did not freeze the reassigned visit",
+      "Pause did not freeze the first tech",
     );
-    assert.equal(visitEntry()?.memberId, "mem-jordan");
+    const firstHoursMs = 7_200_000;
+    upsertJob(
+      emptyJob({
+        id: "job-live",
+        title: "Chiller winterization check",
+        kind: "job",
+        assigneeId: "mem-jordan",
+        status: "paused",
+        startedAt: visitEntry()?.startedAt ?? "2026-12-02T16:00:00.000Z",
+        pausedAt: "2026-12-02T18:00:00.000Z",
+        onSiteAccumulatedMs: firstHoursMs,
+        date: "2026-12-02",
+      }),
+      { skipFlow: true },
+    );
+    syncTimesheetFromJob("job-live");
+    assert.equal(visitEntry()?.durationMs, firstHoursMs);
+
+    dispatchJobs(["job-live"], {
+      date: "2026-12-02",
+      mode: "solo",
+      assigneeId: "mem-alex",
+    });
+    await waitFor(
+      () =>
+        getTimesheetsSnapshot().entries.some(
+          (entry) => entry.memberId === "mem-alex",
+        ),
+      "Reassignment did not open a row for the new tech",
+    );
+    const first = getTimesheetsSnapshot().entries.find(
+      (entry) => entry.memberId === "mem-jordan" && entry.jobId === "job-live",
+    );
+    assert.equal(first?.durationMs, firstHoursMs);
+
+    const visitMs = 14_400_000;
+    upsertJob(
+      emptyJob({
+        id: "job-live",
+        title: "Chiller winterization check",
+        kind: "job",
+        assigneeId: "mem-alex",
+        status: "done",
+        startedAt: "2026-12-02T18:00:00.000Z",
+        completedAt: "2026-12-02T20:00:00.000Z",
+        onSiteAccumulatedMs: visitMs,
+        date: "2026-12-02",
+      }),
+      { skipFlow: true },
+    );
+    syncTimesheetFromJob("job-live");
+    const rows = getTimesheetsSnapshot().entries.filter(
+      (entry) => entry.jobId === "job-live",
+    );
+    const total = rows.reduce((sum, entry) => sum + entry.durationMs, 0);
+    const second = rows.find((entry) => entry.memberId === "mem-alex");
+    assert.equal(first?.memberId, "mem-jordan");
+    assert.equal(second?.durationMs, visitMs - firstHoursMs);
+    assert.equal(total, visitMs);
+  });
+
+  it("saves visit time when parts are needed and when status is set to done", async () => {
+    startVisit("job-live");
+    await waitFor(() => Boolean(visitEntry()), "Start did not write a timesheet row");
+    closeVisitPartsNeeded("job-live");
+    await waitFor(
+      () => Boolean(visitEntry()?.endedAt),
+      "Parts-needed close did not save visit time",
+    );
+    assert.equal(getJob("job-live")?.status, "done");
+
+    upsertJob(
+      emptyJob({
+        id: "job-live",
+        title: "Chiller winterization check",
+        kind: "job",
+        assigneeId: "mem-jordan",
+        status: "in_progress",
+        startedAt: new Date(Date.now() - 3_600_000).toISOString(),
+        onSiteAccumulatedMs: 0,
+      }),
+      { skipFlow: true },
+    );
+    window.localStorage.removeItem("proflow.timesheets.v1");
+    setJobStatus("job-live", "done");
+    await waitFor(
+      () => Boolean(visitEntry()?.endedAt),
+      "Setting the job done did not save visit time",
+    );
+    assert.ok((visitEntry()?.durationMs ?? 0) > 0);
+  });
+
+  it("keeps a finished visit reviewable after a return visit is scheduled", async () => {
+    startVisit("job-live");
+    await waitFor(() => Boolean(visitEntry()), "Start did not write a timesheet row");
+    completeVisit("job-live");
+    await waitFor(
+      () => getJob("job-live")?.status === "done",
+      "Complete did not finish the visit",
+    );
+    const scheduled = scheduleReturnVisitOnJob({
+      jobId: "job-live",
+      date: "2026-12-04",
+      startTime: "09:00",
+    });
+    assert.equal(scheduled.ok, true);
+    const row = visitEntry()!;
+    assert.equal(visitTimesheetReviewReady(row), true);
+    assert.equal(submitTimesheet(row.id), true);
+    assert.equal(approveTimesheet(row.id), true);
+  });
+
+  it("does not erase recorded hours when Start is pressed on a finished visit", async () => {
+    startVisit("job-live");
+    await waitFor(() => Boolean(visitEntry()), "Start did not write a timesheet row");
+    completeVisit("job-live");
+    await waitFor(
+      () => Boolean(visitEntry()?.endedAt),
+      "Complete did not write the finished duration",
+    );
+    const before = visitEntry()!;
+    const jobBefore = getJob("job-live")!;
+    startVisit("job-live");
+    assert.equal(getJob("job-live")?.status, "done");
+    assert.equal(getJob("job-live")?.onSiteAccumulatedMs, jobBefore.onSiteAccumulatedMs);
+    assert.equal(visitEntry()?.durationMs, before.durationMs);
+    assert.equal(visitEntry()?.status, before.status);
+  });
+
+  it("approves the stored hours after a stale office row is refreshed", () => {
+    const stale = seedEntry({
+      id: "ts-visit-job-live-v1",
+      status: "draft",
+      durationMs: 1_800_000,
+      hours: 0.5,
+    });
+    upsertJob(
+      emptyJob({
+        id: "job-live",
+        kind: "job",
+        assigneeId: "mem-jordan",
+        status: "done",
+        onSiteAccumulatedMs: 14_400_000,
+        completedAt: "2026-12-02T22:00:00.000Z",
+        visits: [
+          {
+            index: 1,
+            kind: "diagnose",
+            status: "done",
+            date: "2026-12-02",
+            startTime: "09:00",
+            durationMinutes: 60,
+            completedAt: "2026-12-02T22:00:00.000Z",
+            outcome: "repaired",
+            notes: "",
+            invoiceId: null,
+          },
+        ],
+      }),
+      { skipFlow: true },
+    );
+    window.localStorage.setItem(
+      "proflow.timesheets.v1",
+      JSON.stringify({
+        entries: [{ ...stale, durationMs: 14_400_000, hours: 4 }],
+        updatedAt: stale.updatedAt,
+      }),
+    );
+    assert.equal(approveTimesheet(stale.id), true);
+    const approved = visitEntry()!;
+    assert.equal(approved.status, "approved");
+    assert.equal(approved.durationMs, 14_400_000);
+    assert.equal(approved.hours, 4);
   });
 
   it("freezes cancelled visit time for office review", async () => {

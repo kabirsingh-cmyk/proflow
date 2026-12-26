@@ -10,6 +10,7 @@ import {
   approveTimesheet,
   downloadPayPeriodCsv,
   ensureTimesheetsHydrated,
+  refreshTimesheetsFromRemote,
   entriesInPayPeriod,
   filterEntries,
   formatHoursMinutes,
@@ -191,6 +192,18 @@ export function TimesheetsPage() {
 
   useEffect(() => {
     void ensureTimesheetsHydrated();
+    const refresh = () => {
+      void refreshTimesheetsFromRemote();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
 
   useEffect(() => {

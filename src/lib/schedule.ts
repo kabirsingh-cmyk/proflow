@@ -644,7 +644,9 @@ export function closeVisitPartsNeeded(
       updatedAt: nowIso,
     };
   });
-  return writeStorage({ ...state, jobs });
+  const next = writeStorage({ ...state, jobs });
+  syncVisitTimesheet(jobId);
+  return next;
 }
 
 /** Link an invoice onto a visit slot (Visit 1 diagnostic, etc.). */
@@ -2301,7 +2303,11 @@ export function setJobStatus(jobId: string, status: JobStatus): ScheduleState {
       updatedAt: nowIso,
     };
   });
-  return writeStorage({ ...state, jobs });
+  const next = writeStorage({ ...state, jobs });
+  if (status === "done" || status === "cancelled") {
+    syncVisitTimesheet(jobId);
+  }
+  return next;
 }
 
 /** Persist a live En route ETA refresh (tech browser → Routes). */
@@ -2376,11 +2382,19 @@ export function formatWallTimeIso(iso: string | null | undefined): string {
 }
 
 export function startVisit(jobId: string): ScheduleState {
+  const current = getJob(jobId);
+  if (
+    current &&
+    (current.status === "done" || current.status === "cancelled")
+  ) {
+    return readStorage();
+  }
   const state = readStorage();
   const nowIso = new Date().toISOString();
   let started: Job | null = null;
   const jobs = state.jobs.map((job) => {
     if (job.id !== jobId) return job;
+    if (job.status === "done" || job.status === "cancelled") return job;
     started = {
       ...job,
       status: "in_progress" as JobStatus,
@@ -2398,8 +2412,8 @@ export function startVisit(jobId: string): ScheduleState {
     void import("@/lib/flow").then(({ flowEmitJobStatus }) =>
       flowEmitJobStatus(job, "in_progress"),
     );
+    syncVisitTimesheet(jobId);
   }
-  syncVisitTimesheet(jobId);
   return next;
 }
 
@@ -2974,6 +2988,8 @@ export function dispatchJobs(
   const now = new Date().toISOString();
   const idSet = new Set(jobIds);
   const mode = opts.mode || (opts.assigneeId && !opts.crewId ? "solo" : "crew");
+  const reassigned: { jobId: string; previousMemberId: string | null; elapsedMs: number }[] =
+    [];
   const jobs = state.jobs.map((job) => {
     if (!idSet.has(job.id)) return job;
     let crewId = job.crewId;
@@ -2989,12 +3005,26 @@ export function dispatchJobs(
       crewId = opts.crewId !== undefined ? opts.crewId : job.crewId;
       if (opts.assigneeId !== undefined) assigneeId = opts.assigneeId;
     }
+    const active = job.status === "in_progress" || job.status === "paused";
+    const elapsedMs = active
+      ? onSiteElapsedMs(job, Date.now())
+      : Math.max(0, job.onSiteAccumulatedMs || 0);
+    if (active && assigneeId !== job.assigneeId) {
+      reassigned.push({
+        jobId: job.id,
+        previousMemberId: job.assigneeId,
+        elapsedMs,
+      });
+    }
     return {
       ...job,
       date: opts.date,
       crewId,
       assigneeId,
-      status: "scheduled" as JobStatus,
+      status: active ? job.status : ("scheduled" as JobStatus),
+      onSiteAccumulatedMs: active ? elapsedMs : job.onSiteAccumulatedMs,
+      startedAt:
+        active && job.status === "in_progress" ? now : job.startedAt,
       onDemand: false,
       sortOrder: sortOrderForStartTime(
         opts.date,
@@ -3005,7 +3035,22 @@ export function dispatchJobs(
       updatedAt: now,
     };
   });
-  return writeStorage({ ...state, jobs });
+  const next = writeStorage({ ...state, jobs });
+  if (reassigned.length) {
+    void import("@/lib/timesheets")
+      .then(({ splitVisitTimesheetOnReassign, syncTimesheetFromJob }) => {
+        for (const item of reassigned) {
+          splitVisitTimesheetOnReassign(
+            item.jobId,
+            item.previousMemberId,
+            item.elapsedMs,
+          );
+          syncTimesheetFromJob(item.jobId);
+        }
+      })
+      .catch(() => undefined);
+  }
+  return next;
 }
 
 export type ConflictKind = "overlap" | "double_book";
