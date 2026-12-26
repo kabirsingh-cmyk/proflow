@@ -1,20 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useCan } from "@/components/auth/RoleGate";
 import {
   computeJobCosting,
-  formatDurationClock,
-  formatHours,
+  formatHoursMinutes,
   formatMoney,
   getServerTimesheetsSnapshot,
   getTimesheetsSnapshot,
+  laborCostHeldForEntry,
   memberLabel,
-  statusLabel,
   subscribeTimesheets,
+  visitTimerIsRunning,
 } from "@/lib/timesheets";
 import { formatInvoiceNumber } from "@/lib/invoices";
+import {
+  formatWallTimeIso,
+  getJob,
+  getScheduleSnapshot,
+  getServerScheduleSnapshot,
+  subscribeSchedule,
+} from "@/lib/schedule";
 
 type Props = {
   jobId: string;
@@ -30,11 +37,25 @@ export function JobCostPanel({ jobId, compact }: Props) {
     getTimesheetsSnapshot,
     getServerTimesheetsSnapshot,
   );
+  const schedule = useSyncExternalStore(
+    subscribeSchedule,
+    getScheduleSnapshot,
+    getServerScheduleSnapshot,
+  );
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const costing = useMemo(() => {
     void state;
+    void schedule;
+    void nowMs;
     return computeJobCosting(jobId);
-  }, [jobId, state]);
+  }, [jobId, state, schedule, nowMs]);
+
+  useEffect(() => {
+    if (!costing.laborHeld) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [costing.laborHeld]);
 
   const marginTone =
     costing.marginCents > 0
@@ -42,6 +63,7 @@ export function JobCostPanel({ jobId, compact }: Props) {
       : costing.marginCents < 0
         ? "is-negative"
         : "is-flat";
+  const job = costing.job ?? getJob(jobId);
 
   if (!canViewMargins) {
     return null;
@@ -49,6 +71,7 @@ export function JobCostPanel({ jobId, compact }: Props) {
 
   if (
     costing.hours <= 0 &&
+    !costing.laborHeld &&
     costing.billableCents <= 0 &&
     costing.partsCostCents <= 0 &&
     costing.expensesCostCents <= 0 &&
@@ -60,8 +83,8 @@ export function JobCostPanel({ jobId, compact }: Props) {
           <h2 className="panel-title">Job margin</h2>
         </div>
         <p className="job-cost-empty">
-          Run the on-site timer and complete the visit to build labor cost and
-          margin against the invoice.
+          Start the on-site timer to write a timesheet row. Labor cost waits
+          until Pause or Complete.
         </p>
       </section>
     );
@@ -71,7 +94,12 @@ export function JobCostPanel({ jobId, compact }: Props) {
     <section className={`panel job-cost-panel${compact ? " is-compact" : ""}`}>
       <div className="panel-head job-cost-head">
         <div>
-          <h2 className="panel-title">Job margin</h2>
+          <h2 className="panel-title">Labor</h2>
+          <p className="job-cost-sub">
+            {costing.laborHeld
+              ? "Hours can show while the clock runs. Labor cost stays blank until Pause or Complete."
+              : "Labor cost posts from the stopped visit row."}
+          </p>
         </div>
         <Link href="/?tab=margins" className="text-link">
           All job costs
@@ -126,12 +154,13 @@ export function JobCostPanel({ jobId, compact }: Props) {
         </div>
         <div>
           <p className="field-label">Labor cost</p>
-          <p className="summary-value">{formatMoney(costing.laborCostCents)}</p>
+          <p className="summary-value">
+            {costing.laborHeld ? "—" : formatMoney(costing.laborCostCents)}
+          </p>
           <p className="job-cost-sub">
-            {formatHours(costing.hours)}
-            {costing.durationMs > 0
-              ? ` · ${formatDurationClock(costing.durationMs)} on site`
-              : ""}
+            {formatHoursMinutes(costing.durationMs)}
+            {costing.durationMs > 0 ? " on site" : ""}
+            {costing.laborHeld ? " · held while running" : ""}
             {costing.missingCostRate && canViewPayRates
               ? " · missing pay rate"
               : ""}
@@ -157,26 +186,59 @@ export function JobCostPanel({ jobId, compact }: Props) {
       </div>
 
       {costing.entries.length > 0 ? (
-        <ul className="job-cost-entries">
-          {costing.entries.map((entry) => (
-            <li key={entry.id}>
-              <div>
-                <strong>{memberLabel(entry.memberId)}</strong>
-                <span className="job-cost-entry-meta">
-                  {entry.workDate} · {formatHours(entry.hours)} ·{" "}
-                  {statusLabel(entry.status)}
-                </span>
-              </div>
-              <span className="job-cost-entry-cost">
-                {formatMoney(
-                  Math.round(
-                    entry.hours * (entry.costRateCents ?? 0),
-                  ),
-                )}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <div className="timesheets-table-wrap">
+          <table className="timesheets-table job-labor-table">
+            <thead>
+              <tr>
+                <th>Team</th>
+                <th>Date</th>
+                <th>Start</th>
+                <th>End</th>
+                <th>Duration</th>
+                <th>Labor cost</th>
+              </tr>
+            </thead>
+            <tbody>
+              {costing.entries.map((entry) => {
+                const held = laborCostHeldForEntry(entry);
+                return (
+                  <tr key={entry.id}>
+                    <td>{memberLabel(entry.memberId)}</td>
+                    <td>{entry.workDate}</td>
+                    <td>{formatWallTimeIso(entry.startedAt)}</td>
+                    <td>
+                      {visitTimerIsRunning(entry)
+                        ? "Running"
+                        : formatWallTimeIso(entry.endedAt)}
+                    </td>
+                    <td
+                      className={
+                        visitTimerIsRunning(entry)
+                          ? "timesheets-running-hours"
+                          : undefined
+                      }
+                    >
+                      {formatHoursMinutes(entry.durationMs)}
+                    </td>
+                    <td>
+                      {held
+                        ? "—"
+                        : formatMoney(
+                            Math.round(
+                              entry.hours * (entry.costRateCents ?? 0),
+                            ),
+                          )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : job && costing.laborHeld ? (
+        <p className="job-cost-empty">
+          Same visit row is on Timesheets as Draft · Running.
+        </p>
       ) : null}
     </section>
   );

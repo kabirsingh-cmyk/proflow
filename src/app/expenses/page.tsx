@@ -1,10 +1,5 @@
-import { redirect } from "next/navigation";
-import { expensesRedirect } from "@/lib/time-page";
+import { ExpensesPage } from "@/components/expenses/ExpensesPage";
 
-export default async function ExpensesRoute({
-  searchParams,
-}: {
-  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
-}) {
-  redirect(expensesRedirect(await searchParams));
+export default function ExpensesRoute() {
+  return <ExpensesPage />;
 }

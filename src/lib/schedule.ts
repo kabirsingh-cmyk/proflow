@@ -30,6 +30,7 @@ import {
   workspaceUpsertJob,
 } from "@/lib/workspace/store";
 import { createEntityId, isDemoSeedOrgSlug } from "@/lib/ids";
+import { captureVisitHandoffNow } from "@/lib/visit-handoff-bridge";
 import {
   buildDuplicatedJob,
   getDuplicateJobBlockReason,
@@ -644,7 +645,9 @@ export function closeVisitPartsNeeded(
       updatedAt: nowIso,
     };
   });
-  return writeStorage({ ...state, jobs });
+  const next = writeStorage({ ...state, jobs });
+  syncVisitTimesheet(jobId);
+  return next;
 }
 
 /** Link an invoice onto a visit slot (Visit 1 diagnostic, etc.). */
@@ -2025,7 +2028,8 @@ export function upsertJob(
   job: Job,
   opts?: { /** Skip Flow bus emit (seeds / silent links). */ skipFlow?: boolean },
 ): ScheduleState {
-  const existed = Boolean(getJob(job.id));
+  const before = getJob(job.id);
+  const existed = Boolean(before);
   const now = new Date().toISOString();
   const nextJob: Job = { ...job, updatedAt: now };
   workspaceUpsertJob(nextJob);
@@ -2033,6 +2037,15 @@ export function upsertJob(
     void import("@/lib/flow").then(({ flowEmitJobCreated }) =>
       flowEmitJobCreated(nextJob),
     );
+  }
+  if (before) {
+    const after = getJob(job.id) ?? nextJob;
+    captureVisitHandoffNow(before, after, getWorkspaceState().orgId);
+    void import("@/lib/timesheets")
+      .then(({ noteVisitAssigneeChange }) =>
+        noteVisitAssigneeChange(before, after),
+      )
+      .catch((err) => reportTimesheetSyncFailure(err));
   }
   return getScheduleSnapshot();
 }
@@ -2301,7 +2314,11 @@ export function setJobStatus(jobId: string, status: JobStatus): ScheduleState {
       updatedAt: nowIso,
     };
   });
-  return writeStorage({ ...state, jobs });
+  const next = writeStorage({ ...state, jobs });
+  if (status === "done" || status === "cancelled") {
+    syncVisitTimesheet(jobId);
+  }
+  return next;
 }
 
 /** Persist a live En route ETA refresh (tech browser → Routes). */
@@ -2376,17 +2393,25 @@ export function formatWallTimeIso(iso: string | null | undefined): string {
 }
 
 export function startVisit(jobId: string): ScheduleState {
+  const current = getJob(jobId);
+  if (
+    current &&
+    (current.status === "done" || current.status === "cancelled")
+  ) {
+    return readStorage();
+  }
   const state = readStorage();
   const nowIso = new Date().toISOString();
   let started: Job | null = null;
   const jobs = state.jobs.map((job) => {
     if (job.id !== jobId) return job;
+    if (job.status === "done" || job.status === "cancelled") return job;
     started = {
       ...job,
       status: "in_progress" as JobStatus,
       startedAt: nowIso,
       pausedAt: null,
-      onSiteAccumulatedMs: 0,
+      onSiteAccumulatedMs: Math.max(0, job.onSiteAccumulatedMs || 0),
       completedAt: null,
       updatedAt: nowIso,
     };
@@ -2398,8 +2423,21 @@ export function startVisit(jobId: string): ScheduleState {
     void import("@/lib/flow").then(({ flowEmitJobStatus }) =>
       flowEmitJobStatus(job, "in_progress"),
     );
+    syncVisitTimesheet(jobId);
   }
   return next;
+}
+
+function reportTimesheetSyncFailure(err: unknown) {
+  void import("@/lib/timesheets")
+    .then(({ noteTimesheetSyncFailure }) => noteTimesheetSyncFailure(err))
+    .catch(() => undefined);
+}
+
+function syncVisitTimesheet(jobId: string) {
+  void import("@/lib/timesheets")
+    .then(({ syncTimesheetFromJob }) => syncTimesheetFromJob(jobId))
+    .catch((err) => reportTimesheetSyncFailure(err));
 }
 
 export function pauseVisit(jobId: string): ScheduleState {
@@ -2413,6 +2451,7 @@ export function pauseVisit(jobId: string): ScheduleState {
       }),
     );
   }
+  syncVisitTimesheet(jobId);
   return next;
 }
 
@@ -2441,6 +2480,7 @@ export function resumeVisit(jobId: string): ScheduleState {
       flowEmitJobStatus(job, "in_progress", { resumed: true }),
     );
   }
+  syncVisitTimesheet(jobId);
   return next;
 }
 
@@ -2504,11 +2544,7 @@ export function completeVisit(
     );
   }
   // Visit clock → timesheet entry for job costing (local ledger).
-  void import("@/lib/timesheets")
-    .then(({ syncTimesheetFromCompletedJob }) =>
-      syncTimesheetFromCompletedJob(jobId),
-    )
-    .catch(() => undefined);
+  syncVisitTimesheet(jobId);
   void import("@/lib/service-agreements")
     .then(({ maybeDraftOverageInvoiceForVisit }) =>
       maybeDraftOverageInvoiceForVisit(jobId),
@@ -2519,7 +2555,25 @@ export function completeVisit(
 
 export function cancelThisVisit(jobId: string): ScheduleState {
   const before = getJob(jobId);
-  const next = setJobStatus(jobId, "cancelled");
+  const state = readStorage();
+  const nowIso = new Date().toISOString();
+  const jobs = state.jobs.map((job) => {
+    if (job.id !== jobId) return job;
+    const elapsed =
+      job.status === "in_progress"
+        ? onSiteElapsedMs(job, Date.now())
+        : Math.max(0, job.onSiteAccumulatedMs || 0);
+    return {
+      ...job,
+      ...clearedLiveEtaFields(),
+      status: "cancelled" as JobStatus,
+      onSiteAccumulatedMs: elapsed,
+      pausedAt: job.pausedAt || nowIso,
+      completedAt: job.completedAt || nowIso,
+      updatedAt: nowIso,
+    };
+  });
+  const next = writeStorage({ ...state, jobs });
   const job = getJob(jobId) || before;
   if (job) {
     void import("@/lib/flow").then(({ flowEmitJobStatus }) =>
@@ -2528,6 +2582,7 @@ export function cancelThisVisit(jobId: string): ScheduleState {
       }),
     );
   }
+  syncVisitTimesheet(jobId);
   return next;
 }
 
@@ -2701,6 +2756,9 @@ export function addJobsToRoute(
         ? "crew"
         : "unassign";
   let appendOrder = nextSortOrderForDate(opts.date, state.jobs);
+  const beforeById = new Map(
+    state.jobs.filter((job) => idSet.has(job.id)).map((job) => [job.id, job]),
+  );
   const jobs = state.jobs.map((job) => {
     if (!idSet.has(job.id)) return job;
     const sortOrder = appendOrder;
@@ -2723,7 +2781,20 @@ export function addJobsToRoute(
       updatedAt: now,
     };
   });
-  return writeStorage({ ...state, jobs });
+  const next = writeStorage({ ...state, jobs });
+  for (const job of next.jobs) {
+    const before = beforeById.get(job.id);
+    if (before) captureVisitHandoffNow(before, job, getWorkspaceState().orgId);
+  }
+  void import("@/lib/timesheets")
+    .then(async ({ noteVisitAssigneeChange }) => {
+      for (const job of next.jobs) {
+        const before = beforeById.get(job.id);
+        if (before) await noteVisitAssigneeChange(before, job);
+      }
+    })
+    .catch((err) => reportTimesheetSyncFailure(err));
+  return next;
 }
 
 export function compareJobs(a: Job, b: Job): number {
@@ -2950,6 +3021,9 @@ export function dispatchJobs(
   const now = new Date().toISOString();
   const idSet = new Set(jobIds);
   const mode = opts.mode || (opts.assigneeId && !opts.crewId ? "solo" : "crew");
+  const beforeById = new Map(
+    state.jobs.filter((job) => idSet.has(job.id)).map((job) => [job.id, job]),
+  );
   const jobs = state.jobs.map((job) => {
     if (!idSet.has(job.id)) return job;
     let crewId = job.crewId;
@@ -2965,12 +3039,19 @@ export function dispatchJobs(
       crewId = opts.crewId !== undefined ? opts.crewId : job.crewId;
       if (opts.assigneeId !== undefined) assigneeId = opts.assigneeId;
     }
+    const active = job.status === "in_progress" || job.status === "paused";
+    const elapsedMs = active
+      ? onSiteElapsedMs(job, Date.now())
+      : Math.max(0, job.onSiteAccumulatedMs || 0);
     return {
       ...job,
       date: opts.date,
       crewId,
       assigneeId,
-      status: "scheduled" as JobStatus,
+      status: active ? job.status : ("scheduled" as JobStatus),
+      onSiteAccumulatedMs: active ? elapsedMs : job.onSiteAccumulatedMs,
+      startedAt:
+        active && job.status === "in_progress" ? now : job.startedAt,
       onDemand: false,
       sortOrder: sortOrderForStartTime(
         opts.date,
@@ -2981,7 +3062,20 @@ export function dispatchJobs(
       updatedAt: now,
     };
   });
-  return writeStorage({ ...state, jobs });
+  const next = writeStorage({ ...state, jobs });
+  for (const job of next.jobs) {
+    const before = beforeById.get(job.id);
+    if (before) captureVisitHandoffNow(before, job, getWorkspaceState().orgId);
+  }
+  void import("@/lib/timesheets")
+    .then(async ({ noteVisitAssigneeChange }) => {
+      for (const job of next.jobs) {
+        const before = beforeById.get(job.id);
+        if (before) await noteVisitAssigneeChange(before, job);
+      }
+    })
+    .catch((err) => reportTimesheetSyncFailure(err));
+  return next;
 }
 
 export type ConflictKind = "overlap" | "double_book";
