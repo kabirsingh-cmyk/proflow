@@ -119,7 +119,7 @@ describe("visit clock writes the timesheet", () => {
     assert.equal(started.status, "draft");
     assert.equal(started.source, "visit");
     assert.equal(visitTimerIsRunning(started), true);
-    assert.equal(submitTimesheet(started.id), false);
+    assert.equal(await submitTimesheet(started.id), false);
 
     const runningCost = computeJobCosting("job-live");
     assert.equal(runningCost.laborHeld, true);
@@ -135,7 +135,7 @@ describe("visit clock writes the timesheet", () => {
     assert.equal(visitTimerIsRunning(paused), false);
     assert.ok(paused.durationMs >= 0);
     assert.equal(computeJobCosting("job-live").laborHeld, false);
-    assert.equal(submitTimesheet(paused.id), false);
+    assert.equal(await submitTimesheet(paused.id), false);
 
     resumeVisit("job-live");
     await waitFor(
@@ -154,7 +154,7 @@ describe("visit clock writes the timesheet", () => {
     assert.equal(done.id, started.id);
     assert.ok(done.durationMs >= paused.durationMs);
     assert.equal(visitTimerIsRunning(done), false);
-    assert.equal(submitTimesheet(done.id), true);
+    assert.equal(await submitTimesheet(done.id), true);
   });
 
   it("does not create a timesheet row just because an open clock is loaded", async () => {
@@ -212,11 +212,11 @@ describe("timesheet save guards", () => {
       }),
       { skipFlow: true },
     );
-    const synced = syncTimesheetFromJob("job-live");
+    const synced = await syncTimesheetFromJob("job-live");
     assert.equal(synced?.status, "approved");
     assert.equal(synced?.durationMs, approved.durationMs);
     assert.equal(synced?.memberId, "mem-jordan");
-    assert.equal(lockTimesheet(approved.id), true);
+    assert.equal(await lockTimesheet(approved.id), true);
 
     upsertJob(
       emptyJob({
@@ -231,7 +231,7 @@ describe("timesheet save guards", () => {
       }),
       { skipFlow: true },
     );
-    const locked = syncTimesheetFromJob("job-live");
+    const locked = await syncTimesheetFromJob("job-live");
     assert.equal(locked?.status, "locked");
     assert.equal(locked?.durationMs, approved.durationMs);
     assert.equal(locked?.memberId, "mem-jordan");
@@ -262,7 +262,7 @@ describe("timesheet save guards", () => {
     assert.equal(loaded?.hours, approved.hours);
   });
 
-  it("dates a new visit row by the shop-local day the clock started", () => {
+  it("dates a new visit row by the shop-local day the clock started", async () => {
     upsertJob(
       emptyJob({
         id: "job-live",
@@ -276,7 +276,7 @@ describe("timesheet save guards", () => {
       }),
       { skipFlow: true },
     );
-    const row = syncTimesheetFromJob("job-live");
+    const row = await syncTimesheetFromJob("job-live");
     assert.equal(row?.workDate, "2026-12-03");
   });
 
@@ -370,7 +370,7 @@ describe("timesheet save guards", () => {
       }),
       { skipFlow: true },
     );
-    syncTimesheetFromJob("job-live");
+    await syncTimesheetFromJob("job-live");
     assert.equal(visitEntry()?.durationMs, firstHoursMs);
 
     dispatchJobs(["job-live"], {
@@ -405,7 +405,7 @@ describe("timesheet save guards", () => {
       }),
       { skipFlow: true },
     );
-    syncTimesheetFromJob("job-live");
+    await syncTimesheetFromJob("job-live");
     const rows = getTimesheetsSnapshot().entries.filter(
       (entry) => entry.jobId === "job-live",
     );
@@ -463,8 +463,8 @@ describe("timesheet save guards", () => {
     assert.equal(scheduled.ok, true);
     const row = visitEntry()!;
     assert.equal(visitTimesheetReviewReady(row), true);
-    assert.equal(submitTimesheet(row.id), true);
-    assert.equal(approveTimesheet(row.id), true);
+    assert.equal(await submitTimesheet(row.id), true);
+    assert.equal(await approveTimesheet(row.id), true);
   });
 
   it("does not erase recorded hours when Start is pressed on a finished visit", async () => {
@@ -484,7 +484,7 @@ describe("timesheet save guards", () => {
     assert.equal(visitEntry()?.status, before.status);
   });
 
-  it("approves the stored hours after a stale office row is refreshed", () => {
+  it("approves the stored hours after a stale office row is refreshed", async () => {
     const stale = seedEntry({
       id: "ts-visit-job-live-v1",
       status: "draft",
@@ -523,7 +523,7 @@ describe("timesheet save guards", () => {
         updatedAt: stale.updatedAt,
       }),
     );
-    assert.equal(approveTimesheet(stale.id), true);
+    assert.equal(await approveTimesheet(stale.id), true);
     const approved = visitEntry()!;
     assert.equal(approved.status, "approved");
     assert.equal(approved.durationMs, 14_400_000);
@@ -542,7 +542,30 @@ describe("timesheet save guards", () => {
     assert.equal(row.status, "draft");
     assert.equal(visitTimerIsRunning(row), false);
     assert.ok(row.endedAt);
-    assert.equal(submitTimesheet(row.id), true);
-    assert.equal(approveTimesheet(row.id), true);
+    assert.equal(await submitTimesheet(row.id), true);
+    assert.equal(await approveTimesheet(row.id), true);
+  });
+
+  it("keeps recorded hours when a finished job is moved back to Scheduled and started again", async () => {
+    startVisit("job-live");
+    await waitFor(() => Boolean(visitEntry()), "Start did not write a timesheet row");
+    completeVisit("job-live");
+    await waitFor(
+      () => Boolean(visitEntry()?.endedAt),
+      "Complete did not write the finished duration",
+    );
+    const recorded = visitEntry()!.durationMs;
+    const accumulated = getJob("job-live")?.onSiteAccumulatedMs ?? 0;
+    setJobStatus("job-live", "scheduled");
+    startVisit("job-live");
+    assert.equal(getJob("job-live")?.status, "in_progress");
+    assert.equal(getJob("job-live")?.onSiteAccumulatedMs, accumulated);
+    await waitFor(
+      () => (visitEntry()?.durationMs ?? 0) >= recorded,
+      "Restarting the visit erased recorded hours",
+    );
+    assert.ok((visitEntry()?.durationMs ?? 0) >= recorded);
+    assert.equal(visitTimesheetReviewReady(visitEntry()), false);
+    assert.equal(await approveTimesheet(visitEntry()!.id), false);
   });
 });

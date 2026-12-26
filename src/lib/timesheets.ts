@@ -408,6 +408,13 @@ export function visitTimesheetReviewReady(
   if (!entry || entry.source !== "visit" || !entry.jobId) return true;
   const job = getJob(entry.jobId);
   if (!job) return false;
+  const visitIndex = entry.visitIndex || job.currentVisitIndex || 1;
+  if (
+    visitIndex === (job.currentVisitIndex || 1) &&
+    visitClockIsOpen(job)
+  ) {
+    return false;
+  }
   const status = visitSlotStatus(job, entry.visitIndex);
   return status === "done" || status === "cancelled";
 }
@@ -671,7 +678,7 @@ function writeLocal(
     const drafts = (opts.upsert ?? []).filter(
       (entry) => !rowIsFrozen(entry.status),
     );
-    if (drafts.length && isSupabaseConfigured()) {
+    if (drafts.length && timesheetRemote()) {
       rememberPendingSaves(drafts.map((entry) => entry.id));
     }
     void persistRemoteChanges(drafts, opts.deleteIds ?? []).catch(
@@ -728,15 +735,38 @@ function mergeVisitDraft(
   };
 }
 
+async function loadVisitTimesheetRows(
+  jobId: string,
+  visitIndex: number,
+): Promise<void> {
+  const remote = timesheetRemote();
+  if (!remote) return;
+  const rows = await remote.loadVisit(jobId, visitIndex);
+  const state = readLocal();
+  const byId = new Map(state.entries.map((entry) => [entry.id, entry]));
+  for (const row of rows) {
+    const local = byId.get(row.id);
+    if (local && readPendingSaves().includes(local.id) && !rowIsFrozen(row.status)) {
+      continue;
+    }
+    byId.set(row.id, row);
+  }
+  writeLocal(
+    { entries: [...byId.values()], updatedAt: nowIso() },
+    { skipRemote: true },
+  );
+}
+
 /** Freeze the previous tech's draft at the hours already on the visit clock. */
-export function splitVisitTimesheetOnReassign(
+export async function splitVisitTimesheetOnReassign(
   jobId: string,
   previousMemberId: string | null,
   elapsedMs: number,
-): void {
+): Promise<void> {
   if (!previousMemberId) return;
   const job = getJob(jobId);
   if (!job) return;
+  await loadVisitTimesheetRows(jobId, job.currentVisitIndex || 1);
   const state = readLocal();
   const visitIndex = job.currentVisitIndex || 1;
   const rows = visitRowsForJob(state.entries, job.id, visitIndex);
@@ -764,10 +794,31 @@ export function splitVisitTimesheetOnReassign(
   );
 }
 
+/** Split only a running or paused visit whose assignee actually changed. */
+export async function noteVisitAssigneeChange(
+  before: Job | null | undefined,
+  after: Job | null | undefined,
+): Promise<void> {
+  if (!before || !after) return;
+  if (before.assigneeId === after.assigneeId) return;
+  const current = getJob(after.id);
+  if (!current || current.assigneeId !== after.assigneeId) return;
+  const active =
+    before.status === "in_progress" || before.status === "paused";
+  if (!active) return;
+  const elapsedMs =
+    before.status === "in_progress"
+      ? onSiteElapsedMs(before, Date.now())
+      : Math.max(0, before.onSiteAccumulatedMs || 0);
+  await splitVisitTimesheetOnReassign(after.id, before.assigneeId, elapsedMs);
+  await syncTimesheetFromJob(after.id);
+}
+
 /** Upsert a visit-sourced draft from a user clock action. Submitted, approved, and locked rows stay put. */
-export function syncTimesheetFromJob(jobId: string): TimesheetEntry | null {
+export async function syncTimesheetFromJob(jobId: string): Promise<TimesheetEntry | null> {
   const job = getJob(jobId);
   if (!job) return null;
+  await loadVisitTimesheetRows(jobId, job.currentVisitIndex || 1);
   const state = readLocal();
   const visitIndex = job.currentVisitIndex || 1;
   const rows = visitRowsForJob(state.entries, job.id, visitIndex);
@@ -783,17 +834,32 @@ export function syncTimesheetFromJob(jobId: string): TimesheetEntry | null {
       frozenRows[0]
     );
   }
-  let existing =
-    rows.find((entry) => entry.memberId === currentMemberId) ??
-    rows.find(
+  let existing = rows.find((entry) => entry.memberId === currentMemberId);
+  if (
+    !existing &&
+    rows.some(
+      (entry) =>
+        entry.memberId &&
+        currentMemberId &&
+        entry.memberId !== currentMemberId,
+    )
+  ) {
+    existing = undefined;
+  } else if (!existing) {
+    existing = rows.find(
       (entry) =>
         entry.id === visitTimesheetRowId(job.id, visitIndex) &&
         (!entry.memberId || entry.memberId === currentMemberId),
     );
-  if (!existing && rows.length === 1 && rows[0].memberId === currentMemberId) {
-    existing = rows[0];
   }
   if (existing && rowIsFrozen(existing.status)) return existing;
+  if (
+    existing?.memberId &&
+    currentMemberId &&
+    existing.memberId !== currentMemberId
+  ) {
+    existing = undefined;
+  }
 
   const priorMs = priorVisitDurationMs(state.entries, job, currentMemberId);
   const durationMs = Math.max(0, visitDurationMs(job) - priorMs);
@@ -827,7 +893,7 @@ export function syncTimesheetFromJob(jobId: string): TimesheetEntry | null {
 }
 
 /** Called after visit Complete — fire-and-forget safe. */
-export function syncTimesheetFromCompletedJob(jobId: string): TimesheetEntry | null {
+export function syncTimesheetFromCompletedJob(jobId: string): Promise<TimesheetEntry | null> {
   return syncTimesheetFromJob(jobId);
 }
 
@@ -944,10 +1010,38 @@ export function upsertManualEntry(
   return { ok: true, entry };
 }
 
-export function setTimesheetStatus(
+async function flushWaitingDraftSave(entryId: string): Promise<boolean> {
+  if (!timesheetRemote()) return true;
+  const pending = readPendingSaves();
+  const row = readLocal().entries.find((entry) => entry.id === entryId);
+  if (!row) return false;
+  if (!pending.includes(entryId)) return true;
+  if (rowIsFrozen(row.status)) {
+    forgetPendingSaves([entryId]);
+    return true;
+  }
+  try {
+    await persistRemoteChanges([row], []);
+    if (readPendingSaves().includes(entryId)) {
+      throw new Error("Timesheet hours are still waiting to save.");
+    }
+    return true;
+  } catch (err) {
+    rememberPendingSaves([entryId]);
+    lastSyncError =
+      err instanceof Error ? err.message : "Timesheet hours could not be saved";
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event(TIMESHEETS_CHANGE_EVENT));
+    }
+    return false;
+  }
+}
+
+export async function setTimesheetStatus(
   entryId: string,
   status: TimesheetStatus,
-): boolean {
+): Promise<boolean> {
+  if (!(await flushWaitingDraftSave(entryId))) return false;
   const state = readLocal();
   const existing = state.entries.find((entry) => entry.id === entryId);
   if (!existing) return false;
@@ -983,14 +1077,18 @@ export function setTimesheetStatus(
     entry.id === entryId ? next : entry,
   );
   writeLocal({ ...state, entries }, { skipRemote: true });
-  void persistTimesheetStatus(next).catch((err) => {
+  try {
+    await persistTimesheetStatus(next);
+  } catch (err) {
     lastSyncError =
       err instanceof Error ? err.message : "Timesheet status change failed";
+    writeLocal({ ...state, entries: state.entries }, { skipRemote: true });
     void refreshTimesheetsFromRemote();
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event(TIMESHEETS_CHANGE_EVENT));
     }
-  });
+    return false;
+  }
 
   if (status === "submitted") {
     flowEmitTimesheetStatus(next, "timesheet.submitted");
@@ -1002,15 +1100,15 @@ export function setTimesheetStatus(
   return true;
 }
 
-export function submitTimesheet(entryId: string): boolean {
+export function submitTimesheet(entryId: string): Promise<boolean> {
   return setTimesheetStatus(entryId, "submitted");
 }
 
-export function approveTimesheet(entryId: string): boolean {
+export function approveTimesheet(entryId: string): Promise<boolean> {
   return setTimesheetStatus(entryId, "approved");
 }
 
-export function lockTimesheet(entryId: string): boolean {
+export function lockTimesheet(entryId: string): Promise<boolean> {
   return setTimesheetStatus(entryId, "locked");
 }
 
@@ -1041,12 +1139,13 @@ export function reopenTimesheet(entryId: string): boolean {
   return true;
 }
 
-export function approveAllSubmitted(
+export async function approveAllSubmitted(
   entryIds?: string[],
-): { ok: true; count: number } | { ok: false; reason: string } {
+): Promise<{ ok: true; count: number } | { ok: false; reason: string }> {
   if (!isOfficeOrAbove(getWorkspaceState().membershipRole)) {
     return { ok: false, reason: "Office approval required." };
   }
+  await refreshTimesheetsFromRemote();
   const state = readLocal();
   const idSet = entryIds ? new Set(entryIds) : null;
   let count = 0;
@@ -1065,22 +1164,24 @@ export function approveAllSubmitted(
     return { ok: false, reason: "No submitted entries to approve." };
   }
   writeLocal({ ...state, entries }, { skipRemote: true });
-  for (const next of changed) {
-    void persistTimesheetStatus(next).catch((err) => {
-      lastSyncError =
-        err instanceof Error ? err.message : "Timesheet status change failed";
-      void refreshTimesheetsFromRemote();
-    });
+  try {
+    await persistTimesheetStatuses(changed);
+  } catch (err) {
+    lastSyncError =
+      err instanceof Error ? err.message : "Timesheet status change failed";
+    await refreshTimesheetsFromRemote().catch(() => undefined);
+    return { ok: false, reason: lastSyncError };
   }
   return { ok: true, count };
 }
 
-export function lockApprovedInPeriod(
+export async function lockApprovedInPeriod(
   period: PayPeriod,
-): { ok: true; count: number } | { ok: false; reason: string } {
+): Promise<{ ok: true; count: number } | { ok: false; reason: string }> {
   if (!isOfficeOrAbove(getWorkspaceState().membershipRole)) {
     return { ok: false, reason: "Office lock required." };
   }
+  await refreshTimesheetsFromRemote();
   const state = readLocal();
   let count = 0;
   const changed: TimesheetEntry[] = [];
@@ -1100,12 +1201,13 @@ export function lockApprovedInPeriod(
     return { ok: false, reason: "No approved entries in this period." };
   }
   writeLocal({ ...state, entries }, { skipRemote: true });
-  for (const next of changed) {
-    void persistTimesheetStatus(next).catch((err) => {
-      lastSyncError =
-        err instanceof Error ? err.message : "Timesheet status change failed";
-      void refreshTimesheetsFromRemote();
-    });
+  try {
+    await persistTimesheetStatuses(changed);
+  } catch (err) {
+    lastSyncError =
+      err instanceof Error ? err.message : "Timesheet status change failed";
+    await refreshTimesheetsFromRemote().catch(() => undefined);
+    return { ok: false, reason: lastSyncError };
   }
   return { ok: true, count };
 }
@@ -1603,16 +1705,120 @@ function entryFromRow(row: EntryRow): TimesheetEntry | null {
   });
 }
 
+type TimesheetRemote = {
+  loadAll: (orgId: string) => Promise<TimesheetEntry[]>;
+  loadVisit: (jobId: string, visitIndex: number) => Promise<TimesheetEntry[]>;
+  saveDraft: (entry: TimesheetEntry) => Promise<void>;
+  setStatus: (id: string, status: TimesheetStatus) => Promise<void>;
+  reopen: (id: string) => Promise<void>;
+  remove: (id: string) => Promise<void>;
+};
+
+let testTimesheetRemote: TimesheetRemote | null = null;
+
+export function setTimesheetRemoteForTests(remote: TimesheetRemote | null) {
+  testTimesheetRemote = remote;
+}
+
+function supabaseTimesheetRemote(): TimesheetRemote {
+  return {
+    async loadAll(orgId) {
+      const sb = createClient();
+      const { data, error } = await sb
+        .from(readTable("timesheet_entries", getWorkspaceState().membershipRole))
+        .select("*")
+        .eq("organization_id", orgId);
+      if (error) throw error;
+      return (data ?? [])
+        .map((row) => entryFromRow(row as EntryRow))
+        .filter((entry): entry is TimesheetEntry => Boolean(entry));
+    },
+    async loadVisit(jobId, visitIndex) {
+      const orgId = getWorkspaceState().orgId;
+      if (!orgId) return [];
+      const sb = createClient();
+      const { data, error } = await sb
+        .from(readTable("timesheet_entries", getWorkspaceState().membershipRole))
+        .select("*")
+        .eq("organization_id", orgId)
+        .eq("job_id", jobId)
+        .eq("visit_index", visitIndex);
+      if (error) throw error;
+      return (data ?? [])
+        .map((row) => entryFromRow(row as EntryRow))
+        .filter((entry): entry is TimesheetEntry => Boolean(entry));
+    },
+    async saveDraft(entry) {
+      const ws = getWorkspaceState();
+      if (!ws.orgId) return;
+      const sb = createClient();
+      const row = entryToRow(entry, ws.orgId);
+      if (isFieldTech(ws.membershipRole)) {
+        const { data, error } = await sb.rpc("save_tech_timesheet_entries", {
+          p_org: ws.orgId,
+          p_entries: [row],
+        });
+        if (error) throw error;
+        const refused = Array.isArray((data as { refused?: unknown })?.refused)
+          ? ((data as { refused: { id?: string; reason?: string }[] }).refused)
+          : [];
+        const hit = refused.find((item) => item.id === entry.id);
+        if (hit) {
+          throw new Error(hit.reason || "This timesheet row was not saved");
+        }
+        return;
+      }
+      const { error } = await sb
+        .from("timesheet_entries")
+        .upsert(row, { onConflict: "id" });
+      if (error) throw error;
+    },
+    async setStatus(id, status) {
+      const orgId = getWorkspaceState().orgId;
+      if (!orgId) return;
+      const sb = createClient();
+      const { error } = await sb.rpc("set_timesheet_entry_status", {
+        p_org: orgId,
+        p_id: id,
+        p_status: status,
+      });
+      if (error) throw error;
+    },
+    async reopen(id) {
+      const orgId = getWorkspaceState().orgId;
+      if (!orgId) return;
+      const sb = createClient();
+      const { error } = await sb.rpc("reopen_timesheet_entry", {
+        p_org: orgId,
+        p_id: id,
+      });
+      if (error) throw error;
+    },
+    async remove(id) {
+      const orgId = getWorkspaceState().orgId;
+      if (!orgId) return;
+      const sb = createClient();
+      const { error } = await sb
+        .from("timesheet_entries")
+        .delete()
+        .eq("id", id)
+        .eq("organization_id", orgId);
+      if (error) throw error;
+    },
+  };
+}
+
+function timesheetRemote(): TimesheetRemote | null {
+  if (testTimesheetRemote) return testTimesheetRemote;
+  const ws = getWorkspaceState();
+  if (!ws.orgId || !isSupabaseConfigured()) return null;
+  return supabaseTimesheetRemote();
+}
+
 async function loadRemote(orgId: string): Promise<TimesheetsState> {
-  const sb = createClient();
-  const { data, error } = await sb
-    .from(readTable("timesheet_entries", getWorkspaceState().membershipRole))
-    .select("*")
-    .eq("organization_id", orgId);
-  if (error) throw error;
-  const entries = (data ?? [])
-    .map((row) => entryFromRow(row as EntryRow))
-    .filter((entry): entry is TimesheetEntry => Boolean(entry));
+  const remote = timesheetRemote();
+  if (!remote) return { entries: [], updatedAt: nowIso() };
+  const entries = await remote.loadAll(orgId);
   return { entries, updatedAt: nowIso() };
 }
 
@@ -1669,48 +1875,26 @@ function mergePendingDrafts(remote: TimesheetEntry[]): TimesheetEntry[] {
 }
 
 async function saveOneRemoteRow(entry: TimesheetEntry): Promise<void> {
-  const ws = getWorkspaceState();
-  if (!ws.orgId || !isSupabaseConfigured()) return;
+  const remote = timesheetRemote();
+  if (!remote) return;
   if (rowIsFrozen(entry.status)) return;
-  const sb = createClient();
-  const row = entryToRow(entry, ws.orgId);
-  if (isFieldTech(ws.membershipRole)) {
-    const { data, error } = await sb.rpc("save_tech_timesheet_entries", {
-      p_org: ws.orgId,
-      p_entries: [row],
-    });
-    if (error) throw error;
-    const refused = Array.isArray((data as { refused?: unknown })?.refused)
-      ? ((data as { refused: { id?: string; reason?: string }[] }).refused)
-      : [];
-    const hit = refused.find((item) => item.id === entry.id);
-    if (hit) {
-      throw new Error(hit.reason || "This timesheet row was not saved");
-    }
-    return;
-  }
-  const { error } = await sb.from("timesheet_entries").upsert(row, { onConflict: "id" });
-  if (error) throw error;
+  await remote.saveDraft(entry);
 }
 
 async function persistRemoteChanges(
   upsert: TimesheetEntry[],
   deleteIds: string[],
 ): Promise<void> {
-  const ws = getWorkspaceState();
-  if (!ws.orgId || !isSupabaseConfigured()) return;
+  const remote = timesheetRemote();
+  if (!remote) return;
   const drafts = upsert.filter((entry) => !rowIsFrozen(entry.status));
   const result = await saveTimesheetRowsSeparately(drafts, saveOneRemoteRow);
   if (result.saved.length) forgetPendingSaves(result.saved);
   if (result.failed.length) rememberPendingSaves(result.failed);
-  const sb = createClient();
   for (const id of deleteIds) {
-    const { error } = await sb
-      .from("timesheet_entries")
-      .delete()
-      .eq("id", id)
-      .eq("organization_id", ws.orgId);
-    if (error) {
+    try {
+      await remote.remove(id);
+    } catch {
       result.failed.push(id);
     }
   }
@@ -1724,29 +1908,31 @@ async function persistRemoteChanges(
 }
 
 async function persistTimesheetStatus(entry: TimesheetEntry): Promise<void> {
-  const ws = getWorkspaceState();
-  if (!ws.orgId || !isSupabaseConfigured()) return;
+  const remote = timesheetRemote();
+  if (!remote) return;
   await refreshTimesheetsFromRemote();
-  const sb = createClient();
-  const { error } = await sb.rpc("set_timesheet_entry_status", {
-    p_org: ws.orgId,
-    p_id: entry.id,
-    p_status: entry.status,
-  });
-  if (error) throw error;
+  await remote.setStatus(entry.id, entry.status);
+  await refreshTimesheetsFromRemote();
+  lastSyncError = null;
+}
+
+async function persistTimesheetStatuses(entries: TimesheetEntry[]): Promise<void> {
+  const remote = timesheetRemote();
+  if (!remote) return;
+  for (const entry of entries) {
+    if (!(await flushWaitingDraftSave(entry.id))) {
+      throw new Error(lastSyncError || "Timesheet hours could not be saved");
+    }
+    await remote.setStatus(entry.id, entry.status);
+  }
   await refreshTimesheetsFromRemote();
   lastSyncError = null;
 }
 
 async function persistTimesheetReopen(entry: TimesheetEntry): Promise<void> {
-  const ws = getWorkspaceState();
-  if (!ws.orgId || !isSupabaseConfigured()) return;
-  const sb = createClient();
-  const { error } = await sb.rpc("reopen_timesheet_entry", {
-    p_org: ws.orgId,
-    p_id: entry.id,
-  });
-  if (error) throw error;
+  const remote = timesheetRemote();
+  if (!remote) return;
+  await remote.reopen(entry.id);
   lastSyncError = null;
 }
 
@@ -1767,8 +1953,8 @@ async function retryPendingTimesheetSaves(): Promise<void> {
 export async function refreshTimesheetsFromRemote(): Promise<void> {
   if (typeof window === "undefined") return;
   const ws = getWorkspaceState();
-  if (!ws.ready || !ws.orgId || !isSupabaseConfigured()) return;
-  const remote = await loadRemote(ws.orgId);
+  if (!ws.ready || !timesheetRemote()) return;
+  const remote = await loadRemote(ws.orgId || "local");
   writeLocal(
     { entries: mergePendingDrafts(remote.entries), updatedAt: nowIso() },
     { skipRemote: true },
@@ -1798,7 +1984,7 @@ export async function ensureTimesheetsHydrated(): Promise<void> {
   bindTimesheetRefresh();
 
   const ws = getWorkspaceState();
-  if (!ws.ready || !ws.orgId || !isSupabaseConfigured()) {
+  if (!ws.ready || !timesheetRemote()) {
     await retryPendingTimesheetSaves().catch(() => undefined);
     return;
   }

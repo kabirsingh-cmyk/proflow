@@ -367,25 +367,25 @@ export function TimesheetsPage() {
     return !visitTimesheetReviewReady(entry);
   }
 
-  function onSubmit(entry: TimesheetEntry) {
+  async function onSubmit(entry: TimesheetEntry) {
     if (blockedUntilComplete(entry)) {
       flash("Complete the visit before submitting.");
       return;
     }
-    if (!submitTimesheet(entry.id)) {
-      flash("Could not submit — drafts only, and only your own time.");
+    if (!(await submitTimesheet(entry.id))) {
+      flash(getTimesheetsSyncError() || "Could not submit — drafts only, and only your own time.");
       return;
     }
     flash(`Submitted ${formatHoursMinutes(entry.durationMs)} for review.`);
   }
 
-  function onApprove(entry: TimesheetEntry) {
+  async function onApprove(entry: TimesheetEntry) {
     if (blockedUntilComplete(entry)) {
       flash("Complete the visit before approving.");
       return;
     }
-    if (!approveTimesheet(entry.id)) {
-      flash("Could not approve.");
+    if (!(await approveTimesheet(entry.id))) {
+      flash(getTimesheetsSyncError() || "Could not approve.");
       return;
     }
     flash(
@@ -393,13 +393,13 @@ export function TimesheetsPage() {
     );
   }
 
-  function onLock(entry: TimesheetEntry) {
+  async function onLock(entry: TimesheetEntry) {
     if (blockedUntilComplete(entry)) {
       flash("Complete the visit before locking.");
       return;
     }
-    if (!lockTimesheet(entry.id)) {
-      flash("Could not lock.");
+    if (!(await lockTimesheet(entry.id))) {
+      flash(getTimesheetsSyncError() || "Could not lock.");
       return;
     }
     flash("Entry locked for payroll prep.");
@@ -413,11 +413,11 @@ export function TimesheetsPage() {
     flash("Sent back to draft.");
   }
 
-  function onApproveAllSubmitted() {
+  async function onApproveAllSubmitted() {
     const ids = periodEntries
       .filter((entry) => entry.status === "submitted")
       .map((entry) => entry.id);
-    const result = approveAllSubmitted(ids);
+    const result = await approveAllSubmitted(ids);
     if (!result.ok) {
       flash(result.reason);
       return;
@@ -427,8 +427,8 @@ export function TimesheetsPage() {
     );
   }
 
-  function onLockPeriod() {
-    const result = lockApprovedInPeriod(period);
+  async function onLockPeriod() {
+    const result = await lockApprovedInPeriod(period);
     if (!result.ok) {
       flash(result.reason);
       return;

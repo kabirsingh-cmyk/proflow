@@ -2027,7 +2027,8 @@ export function upsertJob(
   job: Job,
   opts?: { /** Skip Flow bus emit (seeds / silent links). */ skipFlow?: boolean },
 ): ScheduleState {
-  const existed = Boolean(getJob(job.id));
+  const before = getJob(job.id);
+  const existed = Boolean(before);
   const now = new Date().toISOString();
   const nextJob: Job = { ...job, updatedAt: now };
   workspaceUpsertJob(nextJob);
@@ -2035,6 +2036,14 @@ export function upsertJob(
     void import("@/lib/flow").then(({ flowEmitJobCreated }) =>
       flowEmitJobCreated(nextJob),
     );
+  }
+  if (before) {
+    const after = getJob(job.id) ?? nextJob;
+    void import("@/lib/timesheets")
+      .then(({ noteVisitAssigneeChange }) =>
+        noteVisitAssigneeChange(before, after),
+      )
+      .catch(() => undefined);
   }
   return getScheduleSnapshot();
 }
@@ -2400,7 +2409,7 @@ export function startVisit(jobId: string): ScheduleState {
       status: "in_progress" as JobStatus,
       startedAt: nowIso,
       pausedAt: null,
-      onSiteAccumulatedMs: 0,
+      onSiteAccumulatedMs: Math.max(0, job.onSiteAccumulatedMs || 0),
       completedAt: null,
       updatedAt: nowIso,
     };
@@ -2739,6 +2748,9 @@ export function addJobsToRoute(
         ? "crew"
         : "unassign";
   let appendOrder = nextSortOrderForDate(opts.date, state.jobs);
+  const beforeById = new Map(
+    state.jobs.filter((job) => idSet.has(job.id)).map((job) => [job.id, job]),
+  );
   const jobs = state.jobs.map((job) => {
     if (!idSet.has(job.id)) return job;
     const sortOrder = appendOrder;
@@ -2761,7 +2773,16 @@ export function addJobsToRoute(
       updatedAt: now,
     };
   });
-  return writeStorage({ ...state, jobs });
+  const next = writeStorage({ ...state, jobs });
+  void import("@/lib/timesheets")
+    .then(async ({ noteVisitAssigneeChange }) => {
+      for (const job of next.jobs) {
+        const before = beforeById.get(job.id);
+        if (before) await noteVisitAssigneeChange(before, job);
+      }
+    })
+    .catch(() => undefined);
+  return next;
 }
 
 export function compareJobs(a: Job, b: Job): number {
@@ -2988,8 +3009,9 @@ export function dispatchJobs(
   const now = new Date().toISOString();
   const idSet = new Set(jobIds);
   const mode = opts.mode || (opts.assigneeId && !opts.crewId ? "solo" : "crew");
-  const reassigned: { jobId: string; previousMemberId: string | null; elapsedMs: number }[] =
-    [];
+  const beforeById = new Map(
+    state.jobs.filter((job) => idSet.has(job.id)).map((job) => [job.id, job]),
+  );
   const jobs = state.jobs.map((job) => {
     if (!idSet.has(job.id)) return job;
     let crewId = job.crewId;
@@ -3009,13 +3031,6 @@ export function dispatchJobs(
     const elapsedMs = active
       ? onSiteElapsedMs(job, Date.now())
       : Math.max(0, job.onSiteAccumulatedMs || 0);
-    if (active && assigneeId !== job.assigneeId) {
-      reassigned.push({
-        jobId: job.id,
-        previousMemberId: job.assigneeId,
-        elapsedMs,
-      });
-    }
     return {
       ...job,
       date: opts.date,
@@ -3036,20 +3051,14 @@ export function dispatchJobs(
     };
   });
   const next = writeStorage({ ...state, jobs });
-  if (reassigned.length) {
-    void import("@/lib/timesheets")
-      .then(({ splitVisitTimesheetOnReassign, syncTimesheetFromJob }) => {
-        for (const item of reassigned) {
-          splitVisitTimesheetOnReassign(
-            item.jobId,
-            item.previousMemberId,
-            item.elapsedMs,
-          );
-          syncTimesheetFromJob(item.jobId);
-        }
-      })
-      .catch(() => undefined);
-  }
+  void import("@/lib/timesheets")
+    .then(async ({ noteVisitAssigneeChange }) => {
+      for (const job of next.jobs) {
+        const before = beforeById.get(job.id);
+        if (before) await noteVisitAssigneeChange(before, job);
+      }
+    })
+    .catch(() => undefined);
   return next;
 }
 
