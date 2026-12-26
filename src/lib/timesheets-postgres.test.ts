@@ -16,11 +16,13 @@ import {
 } from "./schedule.ts";
 import {
   approveAllSubmitted,
+  ensureTimesheetsHydrated,
   getTimesheetsSnapshot,
   getTimesheetsSyncError,
   lockApprovedInPeriod,
   setTimesheetRemoteForTests,
   submitTimesheet,
+  syncTimesheetFromJob,
   type TimesheetEntry,
   type TimesheetStatus,
 } from "./timesheets.ts";
@@ -33,18 +35,27 @@ register(new URL("../../scripts/test-next-hooks.mjs", import.meta.url));
 
 const FOUR_HOURS = 14_400_000;
 const THREE_HOURS = 10_800_000;
+const TWO_HOURS = 7_200_000;
 const FIVE_HOURS = 18_000_000;
 
+function psqlArgs(extra: string[]): string[] {
+  const database = process.env.PGDATABASE || "proflow_mig";
+  if (process.env.PGHOST || process.env.PGUSER || process.env.CI) {
+    return ["psql", "-d", database, ...extra];
+  }
+  return ["sudo", "-u", "postgres", "psql", "-d", database, ...extra];
+}
+
 function dbReady(): boolean {
-  const result = spawnSync(
-    "sudo",
-    ["-u", "postgres", "psql", "-d", "proflow_mig", "-tAc", "select 1"],
-    { encoding: "utf8" },
-  );
+  const [command, ...args] = psqlArgs(["-tAc", "select 1"]);
+  const result = spawnSync(command, args, { encoding: "utf8" });
   return result.status === 0 && result.stdout.trim() === "1";
 }
 
 const ready = dbReady();
+if (process.env.CI && !ready) {
+  throw new Error("Postgres timesheet tests must run in CI and were not skipped.");
+}
 
 function sqlLiteral(value: string | number | null | undefined): string {
   if (value == null) return "null";
@@ -54,22 +65,14 @@ function sqlLiteral(value: string | number | null | undefined): string {
 }
 
 function runSql(sql: string): string {
-  const result = spawnSync(
-    "sudo",
-    [
-      "-u",
-      "postgres",
-      "psql",
-      "-d",
-      "proflow_mig",
-      "-v",
-      "ON_ERROR_STOP=1",
-      "-tA",
-      "-c",
-      sql,
-    ],
-    { encoding: "utf8" },
-  );
+  const [command, ...args] = psqlArgs([
+    "-v",
+    "ON_ERROR_STOP=1",
+    "-tA",
+    "-c",
+    sql,
+  ]);
+  const result = spawnSync(command, args, { encoding: "utf8" });
   if (result.status !== 0) {
     throw new Error(result.stderr || result.stdout || "psql failed");
   }
@@ -123,9 +126,11 @@ function clearLocalTimesheets() {
   const orgId = shop?.orgId;
   window.localStorage.removeItem("proflow.timesheets.v1");
   window.localStorage.removeItem("proflow.timesheets.pending.v1");
+  window.localStorage.removeItem("proflow.timesheets.visit-pending.v1");
   if (orgId) {
     window.localStorage.removeItem(`proflow.timesheets.v1:${orgId}`);
     window.localStorage.removeItem(`proflow.timesheets.pending.v1:${orgId}`);
+    window.localStorage.removeItem(`proflow.timesheets.visit-pending.v1:${orgId}`);
   }
 }
 
@@ -239,10 +244,12 @@ function installRemote() {
   setTimesheetRemoteForTests({
     async loadAll() {
       loadAllCalls += 1;
+      if (!online) throw new Error("Timesheet rows could not be read");
       if (!shop) return [];
       return loadRows(`organization_id = ${sqlLiteral(shop.orgId)}::uuid`);
     },
     async loadVisit(jobId, visitIndex) {
+      if (!online) throw new Error("Timesheet rows could not be read");
       if (!shop) return [];
       return loadRows(
         `organization_id = ${sqlLiteral(shop.orgId)}::uuid and job_id = ${sqlLiteral(jobId)} and coalesce(visit_index, 1) = ${visitIndex}`,
@@ -641,5 +648,288 @@ describe("timesheet screen functions against Postgres", { skip: !ready }, () => 
       "Starting the visit again erased recorded hours",
     );
     assert.ok(dbRows(shop!.jobId)[0].durationMs >= recorded);
+  });
+
+  async function reconnectTimesheets() {
+    online = true;
+    await ensureTimesheetsHydrated();
+  }
+
+  function localVisitRows() {
+    return getTimesheetsSnapshot().entries.filter(
+      (entry) => entry.jobId === shop!.jobId,
+    );
+  }
+
+  it("saves 4h after signal drops before complete and returns", async () => {
+    startVisit(shop!.jobId);
+    await waitFor(() => getJob(shop!.jobId)?.status === "in_progress", "Start did not begin the visit");
+    online = false;
+    const job = getJob(shop!.jobId)!;
+    upsertJob(
+      {
+        ...job,
+        startedAt: new Date(Date.now() - FOUR_HOURS).toISOString(),
+        onSiteAccumulatedMs: 0,
+      },
+      { skipFlow: true },
+    );
+    completeVisit(shop!.jobId);
+    await waitFor(
+      () =>
+        localVisitRows().some((entry) => entry.durationMs >= FOUR_HOURS - 5_000),
+      "Offline complete did not keep the 4h draft",
+    );
+    await waitFor(
+      () => Boolean(getTimesheetsSyncError()),
+      "Offline complete did not report a sync error",
+    );
+    await reconnectTimesheets();
+    await waitFor(
+      () => dbRows(shop!.jobId).some((row) => row.hours === 4),
+      "Reconnect did not save 4h",
+    );
+  });
+
+  it("saves 4h after a whole visit starts and completes with no signal", async () => {
+    online = false;
+    await finishAt(shop!.jobId, FOUR_HOURS);
+    await waitFor(
+      () =>
+        localVisitRows().some((entry) => entry.durationMs >= FOUR_HOURS - 5_000),
+      "Offline visit did not keep the 4h draft",
+    );
+    await waitFor(
+      () => Boolean(getTimesheetsSyncError()),
+      "Offline visit did not report a sync error",
+    );
+    assert.equal(dbRows(shop!.jobId).length, 0);
+    await reconnectTimesheets();
+    await waitFor(
+      () => dbRows(shop!.jobId).some((row) => row.hours === 4),
+      "Reconnect did not save the offline 4h visit",
+    );
+  });
+
+  it("keeps Al at 3h and Bo at 2h when the office reassigns with no signal", async () => {
+    startVisit(shop!.jobId);
+    const started = getJob(shop!.jobId)!;
+    upsertJob(
+      {
+        ...started,
+        startedAt: new Date(Date.now() - THREE_HOURS).toISOString(),
+        onSiteAccumulatedMs: 0,
+      },
+      { skipFlow: true },
+    );
+    pauseVisit(shop!.jobId);
+    await waitFor(
+      () => dbRows(shop!.jobId).some((row) => row.memberId === shop!.alId && row.hours === 3),
+      "Al's 3h row was not saved",
+    );
+
+    online = false;
+    clearLocalTimesheets();
+    setRole("office", shop!.officeUser);
+    dispatchJobs([shop!.jobId], {
+      date: "2026-12-02",
+      mode: "solo",
+      assigneeId: shop!.boId,
+    });
+    await waitFor(
+      () => Boolean(getTimesheetsSyncError()),
+      "Offline reassignment did not report a sync error",
+    );
+    const paused = getJob(shop!.jobId)!;
+    upsertJob(
+      {
+        ...paused,
+        status: "paused",
+        assigneeId: shop!.boId,
+        onSiteAccumulatedMs: FIVE_HOURS,
+        pausedAt: new Date().toISOString(),
+      },
+      { skipFlow: true },
+    );
+    setRole("tech", shop!.boUser);
+    completeVisit(shop!.jobId);
+    await waitFor(
+      () =>
+        localVisitRows().some(
+          (entry) => entry.memberId === shop!.boId && entry.durationMs >= TWO_HOURS - 5_000,
+        ),
+      "Offline complete did not keep Bo's 2h draft",
+    );
+    await reconnectTimesheets();
+    await waitFor(() => {
+      const rows = dbRows(shop!.jobId);
+      return (
+        rows.some((row) => row.memberId === shop!.alId && row.hours === 3) &&
+        rows.some((row) => row.memberId === shop!.boId && row.hours === 2)
+      );
+    }, "Reconnect did not save 3h and 2h");
+    const rows = dbRows(shop!.jobId);
+    assert.equal(rows.find((row) => row.memberId === shop!.alId)?.hours, 3);
+    assert.equal(rows.find((row) => row.memberId === shop!.boId)?.hours, 2);
+    assert.equal(rows.some((row) => !row.memberId), false);
+  });
+
+  async function splitAfterClearingTech(
+    label: string,
+    clearTech: () => void,
+    pauseFirst: boolean,
+  ) {
+    startVisit(shop!.jobId);
+    const started = getJob(shop!.jobId)!;
+    upsertJob(
+      {
+        ...started,
+        startedAt: new Date(Date.now() - THREE_HOURS).toISOString(),
+        onSiteAccumulatedMs: 0,
+      },
+      { skipFlow: true },
+    );
+    if (pauseFirst) pauseVisit(shop!.jobId);
+    else await syncTimesheetFromJob(shop!.jobId);
+    await waitFor(
+      () => dbRows(shop!.jobId).some((row) => row.memberId === shop!.alId && row.hours === 3),
+      `${label}: Al's 3h row was not saved`,
+    );
+
+    setRole("office", shop!.officeUser);
+    clearTech();
+    await waitFor(
+      () => getJob(shop!.jobId)?.assigneeId == null,
+      `${label}: tech was not cleared`,
+    );
+    await waitFor(
+      () =>
+        dbRows(shop!.jobId).some(
+          (row) => row.memberId === shop!.alId && row.hours === 3,
+        ),
+      `${label}: unassign dropped Al's hours`,
+    );
+    assert.equal(
+      dbRows(shop!.jobId).some((row) => !row.memberId),
+      false,
+      `${label}: unassign created a row with no tech`,
+    );
+
+    dispatchJobs([shop!.jobId], {
+      date: "2026-12-02",
+      mode: "solo",
+      assigneeId: shop!.boId,
+    });
+    await waitFor(
+      () => dbRows(shop!.jobId).some((row) => row.memberId === shop!.boId),
+      `${label}: Bo did not get a row`,
+    );
+    const current = getJob(shop!.jobId)!;
+    upsertJob(
+      {
+        ...current,
+        status: current.status === "paused" ? "paused" : current.status,
+        assigneeId: shop!.boId,
+        onSiteAccumulatedMs: pauseFirst ? FIVE_HOURS : THREE_HOURS,
+        startedAt: pauseFirst
+          ? current.startedAt
+          : new Date(Date.now() - TWO_HOURS).toISOString(),
+        pausedAt: pauseFirst ? new Date().toISOString() : null,
+      },
+      { skipFlow: true },
+    );
+    setRole("tech", shop!.boUser);
+    completeVisit(shop!.jobId);
+    await waitFor(() => {
+      const rows = dbRows(shop!.jobId);
+      return (
+        rows.some((row) => row.memberId === shop!.alId && row.hours === 3) &&
+        rows.some((row) => row.memberId === shop!.boId && row.hours === 2)
+      );
+    }, `${label}: expected Al 3h and Bo 2h`);
+    assert.equal(
+      dbRows(shop!.jobId).some((row) => !row.memberId),
+      false,
+      `${label}: a row was left under nobody`,
+    );
+  }
+
+  it("keeps Al at 3h when a running visit is unassigned, then Bo works 2h", async () => {
+    await splitAfterClearingTech(
+      "running unassign",
+      () =>
+        dispatchJobs([shop!.jobId], {
+          date: "2026-12-02",
+          mode: "unassign",
+        }),
+      false,
+    );
+  });
+
+  it("keeps Al at 3h when a paused visit is unassigned, then Bo works 2h", async () => {
+    await splitAfterClearingTech(
+      "paused unassign",
+      () =>
+        dispatchJobs([shop!.jobId], {
+          date: "2026-12-02",
+          mode: "unassign",
+        }),
+      true,
+    );
+  });
+
+  it("keeps Al at 3h when a crew change clears the tech, then Bo works 2h", async () => {
+    await splitAfterClearingTech(
+      "crew change",
+      () =>
+        dispatchJobs([shop!.jobId], {
+          date: "2026-12-02",
+          mode: "crew",
+          crewId: "crew-1",
+          assigneeId: null,
+        }),
+      true,
+    );
+  });
+
+  it("shows an error and changes nothing when bulk approve or lock has no connection", async () => {
+    setRole("office", shop!.officeUser);
+    for (const jobId of [shop!.jobId, shop!.secondJobId]) {
+      await finishAt(jobId, FOUR_HOURS);
+      await waitFor(
+        () => dbRows(jobId).some((row) => row.durationMs >= FOUR_HOURS - 5_000),
+        "Complete did not save visit hours",
+      );
+      assert.equal(await submitTimesheet(dbRows(jobId)[0].id), true);
+    }
+    await ensureTimesheetsHydrated();
+    online = false;
+    const approved = await approveAllSubmitted();
+    assert.equal(approved.ok, false);
+    assert.ok(!approved.ok && approved.reason);
+    assert.equal(dbRows(shop!.jobId)[0]?.status, "submitted");
+    assert.equal(dbRows(shop!.secondJobId)[0]?.status, "submitted");
+    assert.equal(
+      getTimesheetsSnapshot().entries.every((entry) => entry.status === "submitted"),
+      true,
+    );
+
+    online = true;
+    assert.equal((await approveAllSubmitted()).ok, true);
+    await ensureTimesheetsHydrated();
+    online = false;
+    const locked = await lockApprovedInPeriod({
+      start: "2026-12-01",
+      end: "2026-12-31",
+      label: "December",
+    });
+    assert.equal(locked.ok, false);
+    assert.ok(!locked.ok && locked.reason);
+    assert.equal(dbRows(shop!.jobId)[0]?.status, "approved");
+    assert.equal(dbRows(shop!.secondJobId)[0]?.status, "approved");
+    assert.equal(
+      getTimesheetsSnapshot().entries.every((entry) => entry.status === "approved"),
+      true,
+    );
   });
 });

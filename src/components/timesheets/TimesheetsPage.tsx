@@ -417,7 +417,13 @@ export function TimesheetsPage() {
     const ids = periodEntries
       .filter((entry) => entry.status === "submitted")
       .map((entry) => entry.id);
-    const result = await approveAllSubmitted(ids);
+    let result: Awaited<ReturnType<typeof approveAllSubmitted>>;
+    try {
+      result = await approveAllSubmitted(ids);
+    } catch (err) {
+      flash(err instanceof Error ? err.message : "Could not approve.");
+      return;
+    }
     if (!result.ok) {
       flash(result.reason);
       return;
@@ -428,7 +434,13 @@ export function TimesheetsPage() {
   }
 
   async function onLockPeriod() {
-    const result = await lockApprovedInPeriod(period);
+    let result: Awaited<ReturnType<typeof lockApprovedInPeriod>>;
+    try {
+      result = await lockApprovedInPeriod(period);
+    } catch (err) {
+      flash(err instanceof Error ? err.message : "Could not lock.");
+      return;
+    }
     if (!result.ok) {
       flash(result.reason);
       return;

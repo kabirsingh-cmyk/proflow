@@ -656,6 +656,14 @@ export function getTimesheetsSyncError(): string | null {
   return lastSyncError;
 }
 
+export function noteTimesheetSyncFailure(err: unknown) {
+  lastSyncError =
+    err instanceof Error ? err.message : "Timesheet hours could not be saved";
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(TIMESHEETS_CHANGE_EVENT));
+  }
+}
+
 function writeLocal(
   next: TimesheetsState,
   opts?: {
@@ -746,6 +754,26 @@ async function loadVisitTimesheetRows(
   const byId = new Map(state.entries.map((entry) => [entry.id, entry]));
   for (const row of rows) {
     const local = byId.get(row.id);
+    if (
+      local &&
+      local.memberId &&
+      row.memberId &&
+      local.memberId !== row.memberId
+    ) {
+      byId.set(row.id, row);
+      const movedId = visitTimesheetRowId(
+        jobId,
+        visitIndex,
+        local.memberId,
+        false,
+      );
+      if (!byId.has(movedId)) {
+        byId.set(movedId, { ...local, id: movedId });
+        forgetPendingSaves([local.id]);
+        rememberPendingSaves([movedId]);
+      }
+      continue;
+    }
     if (local && readPendingSaves().includes(local.id) && !rowIsFrozen(row.status)) {
       continue;
     }
@@ -754,6 +782,145 @@ async function loadVisitTimesheetRows(
   writeLocal(
     { entries: [...byId.values()], updatedAt: nowIso() },
     { skipRemote: true },
+  );
+  rehomeCollidingPendingRows(jobId, visitIndex);
+}
+
+function rehomeCollidingPendingRows(jobId: string, visitIndex: number) {
+  const state = readLocal();
+  const rows = visitRowsForJob(state.entries, jobId, visitIndex);
+  const pending = new Set(readPendingSaves());
+  let changed = false;
+  const next = state.entries.map((entry) => {
+    if (!pending.has(entry.id) || entry.jobId !== jobId) return entry;
+    const owner = rows.find(
+      (row) =>
+        row.id === entry.id &&
+        row.memberId &&
+        entry.memberId &&
+        row.memberId !== entry.memberId,
+    );
+    if (!owner || !entry.memberId) return entry;
+    changed = true;
+    forgetPendingSaves([entry.id]);
+    const moved = {
+      ...entry,
+      id: visitTimesheetRowId(jobId, visitIndex, entry.memberId, false),
+      updatedAt: nowIso(),
+    };
+    rememberPendingSaves([moved.id]);
+    return moved;
+  });
+  if (!changed) return;
+  const byId = new Map<string, TimesheetEntry>();
+  for (const entry of next) byId.set(entry.id, entry);
+  writeLocal(
+    { entries: [...byId.values()], updatedAt: nowIso() },
+    { skipRemote: true },
+  );
+}
+
+type PendingVisitSplit = {
+  jobId: string;
+  visitIndex: number;
+  previousMemberId: string;
+  elapsedMs: number;
+};
+
+const TIMESHEETS_VISIT_PENDING_KEY = "proflow.timesheets.visit-pending.v1";
+
+function visitPendingKey(orgId: string | null | undefined): string {
+  return orgId
+    ? `${TIMESHEETS_VISIT_PENDING_KEY}:${orgId}`
+    : TIMESHEETS_VISIT_PENDING_KEY;
+}
+
+function readPendingVisits(): PendingVisitSplit[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(
+      visitPendingKey(getWorkspaceState().orgId),
+    );
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed) ? (parsed as PendingVisitSplit[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writePendingVisits(rows: PendingVisitSplit[]) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(
+    visitPendingKey(getWorkspaceState().orgId),
+    JSON.stringify(rows),
+  );
+}
+
+function rememberPendingVisit(split: PendingVisitSplit) {
+  const rows = readPendingVisits().filter(
+    (row) =>
+      !(
+        row.jobId === split.jobId &&
+        row.visitIndex === split.visitIndex &&
+        row.previousMemberId === split.previousMemberId &&
+        row.elapsedMs === split.elapsedMs
+      ),
+  );
+  rows.push(split);
+  writePendingVisits(rows);
+}
+
+function rememberPendingVisitLoad(jobId: string, visitIndex: number) {
+  const rows = readPendingVisits();
+  if (rows.some((row) => row.jobId === jobId && row.visitIndex === visitIndex)) {
+    return;
+  }
+  rows.push({ jobId, visitIndex, previousMemberId: "", elapsedMs: 0 });
+  writePendingVisits(rows);
+}
+
+function forgetPendingVisit(jobId: string, visitIndex: number) {
+  writePendingVisits(
+    readPendingVisits().filter(
+      (row) => !(row.jobId === jobId && row.visitIndex === visitIndex),
+    ),
+  );
+}
+
+function applyVisitSplit(
+  jobId: string,
+  previousMemberId: string,
+  elapsedMs: number,
+): void {
+  const job = getJob(jobId);
+  if (!job) return;
+  const state = readLocal();
+  const visitIndex = job.currentVisitIndex || 1;
+  const rows = visitRowsForJob(state.entries, job.id, visitIndex);
+  const previous = rows.find((entry) => entry.memberId === previousMemberId);
+  if (!previous || rowIsFrozen(previous.status)) return;
+  const othersMs = rows
+    .filter(
+      (entry) =>
+        entry.id !== previous.id && entry.memberId !== job.assigneeId,
+    )
+    .reduce((sum, entry) => sum + Math.max(0, entry.durationMs || 0), 0);
+  const durationMs = Math.max(0, Math.round(elapsedMs) - othersMs);
+  const frozen: TimesheetEntry = {
+    ...previous,
+    durationMs,
+    hours: durationMs > 0 ? laborHoursFromMs(durationMs) : 0,
+    endedAt: previous.endedAt || nowIso(),
+    updatedAt: nowIso(),
+  };
+  writeLocal(
+    {
+      ...state,
+      entries: state.entries.map((entry) =>
+        entry.id === frozen.id ? frozen : entry,
+      ),
+    },
+    { upsert: [frozen] },
   );
 }
 
@@ -766,32 +933,21 @@ export async function splitVisitTimesheetOnReassign(
   if (!previousMemberId) return;
   const job = getJob(jobId);
   if (!job) return;
-  await loadVisitTimesheetRows(jobId, job.currentVisitIndex || 1);
-  const state = readLocal();
   const visitIndex = job.currentVisitIndex || 1;
-  const rows = visitRowsForJob(state.entries, job.id, visitIndex);
-  const previous = rows.find((entry) => entry.memberId === previousMemberId);
-  if (!previous || rowIsFrozen(previous.status)) return;
-  const othersMs = rows
-    .filter((entry) => entry.id !== previous.id)
-    .reduce((sum, entry) => sum + Math.max(0, entry.durationMs || 0), 0);
-  const durationMs = Math.max(0, Math.round(elapsedMs) - othersMs);
-  const frozen: TimesheetEntry = {
-    ...previous,
-    durationMs,
-    hours: durationMs > 0 ? laborHoursFromMs(durationMs) : 0,
-    endedAt: nowIso(),
-    updatedAt: nowIso(),
-  };
-  writeLocal(
-    {
-      ...state,
-      entries: state.entries.map((entry) =>
-        entry.id === frozen.id ? frozen : entry,
-      ),
-    },
-    { upsert: [frozen] },
-  );
+  rememberPendingVisit({
+    jobId,
+    visitIndex,
+    previousMemberId,
+    elapsedMs: Math.max(0, Math.round(elapsedMs)),
+  });
+  applyVisitSplit(jobId, previousMemberId, elapsedMs);
+  try {
+    await loadVisitTimesheetRows(jobId, visitIndex);
+  } catch (err) {
+    noteTimesheetSyncFailure(err);
+    throw err;
+  }
+  applyVisitSplit(jobId, previousMemberId, elapsedMs);
 }
 
 /** Split only a running or paused visit whose assignee actually changed. */
@@ -814,11 +970,9 @@ export async function noteVisitAssigneeChange(
   await syncTimesheetFromJob(after.id);
 }
 
-/** Upsert a visit-sourced draft from a user clock action. Submitted, approved, and locked rows stay put. */
-export async function syncTimesheetFromJob(jobId: string): Promise<TimesheetEntry | null> {
+function writeVisitTimesheetLocally(jobId: string): TimesheetEntry | null {
   const job = getJob(jobId);
   if (!job) return null;
-  await loadVisitTimesheetRows(jobId, job.currentVisitIndex || 1);
   const state = readLocal();
   const visitIndex = job.currentVisitIndex || 1;
   const rows = visitRowsForJob(state.entries, job.id, visitIndex);
@@ -834,43 +988,50 @@ export async function syncTimesheetFromJob(jobId: string): Promise<TimesheetEntr
       frozenRows[0]
     );
   }
-  let existing = rows.find((entry) => entry.memberId === currentMemberId);
-  if (
-    !existing &&
-    rows.some(
-      (entry) =>
-        entry.memberId &&
-        currentMemberId &&
-        entry.memberId !== currentMemberId,
-    )
-  ) {
-    existing = undefined;
-  } else if (!existing) {
-    existing = rows.find(
-      (entry) =>
-        entry.id === visitTimesheetRowId(job.id, visitIndex) &&
-        (!entry.memberId || entry.memberId === currentMemberId),
+  if (!currentMemberId && rows.some((entry) => entry.memberId)) {
+    return (
+      rows.find((entry) => entry.memberId && !rowIsFrozen(entry.status)) ??
+      rows.find((entry) => entry.memberId) ??
+      null
     );
+  }
+  let existing = currentMemberId
+    ? rows.find((entry) => entry.memberId === currentMemberId)
+    : rows.find((entry) => !entry.memberId);
+  if (!existing && currentMemberId) {
+    const primary = rows.find(
+      (entry) => entry.id === visitTimesheetRowId(job.id, visitIndex),
+    );
+    if (
+      primary &&
+      (!primary.memberId || primary.memberId === currentMemberId)
+    ) {
+      existing = primary;
+    }
   }
   if (existing && rowIsFrozen(existing.status)) return existing;
   if (
     existing?.memberId &&
-    currentMemberId &&
-    existing.memberId !== currentMemberId
+    (!currentMemberId || existing.memberId !== currentMemberId)
   ) {
     existing = undefined;
   }
 
   const priorMs = priorVisitDurationMs(state.entries, job, currentMemberId);
   const durationMs = Math.max(0, visitDurationMs(job) - priorMs);
-  const primaryTaken = state.entries.some(
-    (entry) => entry.id === visitTimesheetRowId(job.id, visitIndex),
+  const primaryId = visitTimesheetRowId(job.id, visitIndex);
+  const primaryRow = state.entries.find((entry) => entry.id === primaryId);
+  const primaryTakenByOther = Boolean(
+    primaryRow?.memberId && primaryRow.memberId !== currentMemberId,
   );
   const nextId =
     existing?.id ??
-    (primaryTaken && currentMemberId
+    (currentMemberId && primaryTakenByOther
       ? visitTimesheetRowId(job.id, visitIndex, currentMemberId, false)
-      : visitTimesheetRowId(job.id, visitIndex));
+      : primaryTakenByOther
+        ? null
+        : primaryId);
+  if (!nextId) return existing ?? null;
   const nextEntry = entryFromJob(job, existing, {
     durationMs,
     id: nextId,
@@ -890,6 +1051,23 @@ export async function syncTimesheetFromJob(jobId: string): Promise<TimesheetEntr
     flowEmitTimesheetCreated(merged);
   }
   return merged;
+}
+
+/** Upsert a visit-sourced draft from a user clock action. Submitted, approved, and locked rows stay put. */
+export async function syncTimesheetFromJob(jobId: string): Promise<TimesheetEntry | null> {
+  const job = getJob(jobId);
+  if (!job) return null;
+  const visitIndex = job.currentVisitIndex || 1;
+  const local = writeVisitTimesheetLocally(jobId);
+  if (local && timesheetRemote()) rememberPendingSaves([local.id]);
+  rememberPendingVisitLoad(jobId, visitIndex);
+  try {
+    await loadVisitTimesheetRows(jobId, visitIndex);
+  } catch (err) {
+    noteTimesheetSyncFailure(err);
+    throw err;
+  }
+  return writeVisitTimesheetLocally(jobId) ?? local;
 }
 
 /** Called after visit Complete — fire-and-forget safe. */
@@ -1021,13 +1199,28 @@ async function flushWaitingDraftSave(entryId: string): Promise<boolean> {
     return true;
   }
   try {
-    await persistRemoteChanges([row], []);
-    if (readPendingSaves().includes(entryId)) {
+    await reconcilePendingVisits();
+    const latest = readLocal().entries.find((entry) => entry.id === entryId) ??
+      readLocal().entries.find(
+        (entry) =>
+          entry.jobId === row.jobId &&
+          entry.memberId === row.memberId &&
+          (entry.visitIndex || 1) === (row.visitIndex || 1),
+      );
+    if (!latest) return false;
+    await persistRemoteChanges([latest], []);
+    if (readPendingSaves().includes(latest.id)) {
       throw new Error("Timesheet hours are still waiting to save.");
     }
     return true;
   } catch (err) {
-    rememberPendingSaves([entryId]);
+    const latest = readLocal().entries.find(
+      (entry) =>
+        entry.jobId === row.jobId &&
+        entry.memberId === row.memberId &&
+        (entry.visitIndex || 1) === (row.visitIndex || 1),
+    );
+    rememberPendingSaves([latest?.id ?? entryId]);
     lastSyncError =
       err instanceof Error ? err.message : "Timesheet hours could not be saved";
     if (typeof window !== "undefined") {
@@ -1145,7 +1338,15 @@ export async function approveAllSubmitted(
   if (!isOfficeOrAbove(getWorkspaceState().membershipRole)) {
     return { ok: false, reason: "Office approval required." };
   }
-  await refreshTimesheetsFromRemote();
+  try {
+    await refreshTimesheetsFromRemote();
+  } catch (err) {
+    noteTimesheetSyncFailure(err);
+    return {
+      ok: false,
+      reason: lastSyncError || "Timesheets could not be refreshed.",
+    };
+  }
   const state = readLocal();
   const idSet = entryIds ? new Set(entryIds) : null;
   let count = 0;
@@ -1181,7 +1382,15 @@ export async function lockApprovedInPeriod(
   if (!isOfficeOrAbove(getWorkspaceState().membershipRole)) {
     return { ok: false, reason: "Office lock required." };
   }
-  await refreshTimesheetsFromRemote();
+  try {
+    await refreshTimesheetsFromRemote();
+  } catch (err) {
+    noteTimesheetSyncFailure(err);
+    return {
+      ok: false,
+      reason: lastSyncError || "Timesheets could not be refreshed.",
+    };
+  }
   const state = readLocal();
   let count = 0;
   const changed: TimesheetEntry[] = [];
@@ -1869,6 +2078,24 @@ function mergePendingDrafts(remote: TimesheetEntry[]): TimesheetEntry[] {
     if (!pending.has(entry.id) || rowIsFrozen(entry.status)) continue;
     const current = byId.get(entry.id);
     if (current && rowIsFrozen(current.status)) continue;
+    if (
+      current?.memberId &&
+      entry.memberId &&
+      current.memberId !== entry.memberId
+    ) {
+      const movedId = visitTimesheetRowId(
+        entry.jobId || "",
+        entry.visitIndex || 1,
+        entry.memberId,
+        false,
+      );
+      if (entry.jobId && !byId.has(movedId)) {
+        byId.set(movedId, { ...entry, id: movedId });
+        forgetPendingSaves([entry.id]);
+        rememberPendingSaves([movedId]);
+      }
+      continue;
+    }
     byId.set(entry.id, entry);
   }
   return [...byId.values()];
@@ -1936,7 +2163,41 @@ async function persistTimesheetReopen(entry: TimesheetEntry): Promise<void> {
   lastSyncError = null;
 }
 
+async function reconcilePendingVisits(): Promise<void> {
+  const pending = readPendingVisits();
+  if (!pending.length) return;
+  const visits = new Map<string, PendingVisitSplit[]>();
+  for (const row of pending) {
+    const key = `${row.jobId}:${row.visitIndex}`;
+    visits.set(key, [...(visits.get(key) ?? []), row]);
+  }
+  for (const rows of visits.values()) {
+    const first = rows[0];
+    await loadVisitTimesheetRows(first.jobId, first.visitIndex);
+    for (const split of rows) {
+      if (split.previousMemberId) {
+        applyVisitSplit(split.jobId, split.previousMemberId, split.elapsedMs);
+      }
+    }
+    const existing = visitRowsForJob(
+      readLocal().entries,
+      first.jobId,
+      first.visitIndex,
+    );
+    if (existing.length) writeVisitTimesheetLocally(first.jobId);
+    const drafts = readLocal().entries.filter(
+      (entry) =>
+        entry.jobId === first.jobId &&
+        (entry.visitIndex || 1) === first.visitIndex &&
+        !rowIsFrozen(entry.status),
+    );
+    if (drafts.length) await persistRemoteChanges(drafts, []);
+    forgetPendingVisit(first.jobId, first.visitIndex);
+  }
+}
+
 async function retryPendingTimesheetSaves(): Promise<void> {
+  await reconcilePendingVisits();
   const pending = readPendingSaves();
   if (!pending.length) return;
   const rows = readLocal().entries.filter(

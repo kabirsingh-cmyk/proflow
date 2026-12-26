@@ -2043,7 +2043,7 @@ export function upsertJob(
       .then(({ noteVisitAssigneeChange }) =>
         noteVisitAssigneeChange(before, after),
       )
-      .catch(() => undefined);
+      .catch((err) => reportTimesheetSyncFailure(err));
   }
   return getScheduleSnapshot();
 }
@@ -2426,10 +2426,16 @@ export function startVisit(jobId: string): ScheduleState {
   return next;
 }
 
+function reportTimesheetSyncFailure(err: unknown) {
+  void import("@/lib/timesheets")
+    .then(({ noteTimesheetSyncFailure }) => noteTimesheetSyncFailure(err))
+    .catch(() => undefined);
+}
+
 function syncVisitTimesheet(jobId: string) {
   void import("@/lib/timesheets")
     .then(({ syncTimesheetFromJob }) => syncTimesheetFromJob(jobId))
-    .catch(() => undefined);
+    .catch((err) => reportTimesheetSyncFailure(err));
 }
 
 export function pauseVisit(jobId: string): ScheduleState {
@@ -2781,7 +2787,7 @@ export function addJobsToRoute(
         if (before) await noteVisitAssigneeChange(before, job);
       }
     })
-    .catch(() => undefined);
+    .catch((err) => reportTimesheetSyncFailure(err));
   return next;
 }
 
@@ -3058,7 +3064,7 @@ export function dispatchJobs(
         if (before) await noteVisitAssigneeChange(before, job);
       }
     })
-    .catch(() => undefined);
+    .catch((err) => reportTimesheetSyncFailure(err));
   return next;
 }
 
