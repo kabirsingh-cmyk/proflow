@@ -128,6 +128,11 @@ as $$
   select string_to_array(name, '/')
 $$;
 
+-- Hosted Supabase already owns these. Local Postgres does not.
+alter table storage.objects enable row level security;
+grant select, insert on storage.objects to authenticated;
+grant select on storage.buckets to authenticated;
+
 do $$
 begin
   if not exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
@@ -142,6 +147,7 @@ grant usage on schema extensions to postgres, anon, authenticated, service_role;
 SQL
 
 if psql_db -tAc "select 1 from information_schema.tables where table_schema = 'public' and table_name = 'timesheet_entries'" | grep -q 1; then
+  psql_db -f "$ROOT/supabase/migrations/20270130010000_expense_receipts.sql" >/dev/null
   exit 0
 fi
 

@@ -8,6 +8,7 @@ type Body = {
   contentBase64?: string;
   mimeType?: string;
   fileName?: string;
+  allowDemo?: boolean;
 };
 
 export async function POST(request: Request) {
@@ -53,17 +54,21 @@ export async function POST(request: Request) {
       contentBase64,
       mimeType,
       fileName: body.fileName,
+      allowDemo: body.allowDemo === true,
     });
 
     return NextResponse.json({
       ok: true,
       configured: isDocumentAiConfigured(),
       ...parsed,
+      warning: undefined,
     });
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Document AI expense parse failed";
-    const status = /\b403\b|PERMISSION_DENIED/i.test(message) ? 403 : 502;
-    return NextResponse.json({ ok: false, error: message }, { status });
+    const message = err instanceof Error ? err.message : "Receipt reading failed";
+    console.error("Receipt reading failed", message);
+    return NextResponse.json(
+      { ok: false, error: "We couldn't read this receipt. Fill in what you can." },
+      { status: 502 },
+    );
   }
 }

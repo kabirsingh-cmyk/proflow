@@ -19,6 +19,8 @@ import {
   type Expense,
   type ExpenseStatus,
 } from "@/lib/expenses";
+import { expenseAddedByName } from "@/lib/expense-job-fill";
+import { getTeamSnapshot } from "@/lib/team";
 import { getJob, getScheduleSnapshot, getServerScheduleSnapshot, subscribeSchedule } from "@/lib/schedule";
 
 export function ExpensesPage() {
@@ -132,7 +134,7 @@ export function ExpensesPage() {
 
       {syncError ? (
         <p className="expenses-warn">
-          Postgres sync: {syncError}. Local ledger still works.
+          {syncError}. Showing the last copy for this shop.
         </p>
       ) : null}
 
@@ -214,12 +216,32 @@ export function ExpensesPage() {
                     canManage={canManage}
                     canSeePrices={canSeePrices}
                     onVoid={() => {
-                      voidExpense(expense.id);
-                      flash(`Voided ${expense.vendor}`);
+                      void (async () => {
+                        try {
+                          await voidExpense(expense.id);
+                          flash(`Voided ${expense.vendor}`);
+                        } catch (err) {
+                          flash(
+                            err instanceof Error
+                              ? err.message
+                              : "This receipt was not saved.",
+                          );
+                        }
+                      })();
                     }}
                     onStubQbo={() => {
-                      markExpenseQboStubbed(expense.id);
-                      flash("Marked QBO stub — live push later");
+                      void (async () => {
+                        try {
+                          await markExpenseQboStubbed(expense.id);
+                          flash("Marked QBO stub — live push later");
+                        } catch (err) {
+                          flash(
+                            err instanceof Error
+                              ? err.message
+                              : "This receipt was not saved.",
+                          );
+                        }
+                      })();
                     }}
                   />
                 ))}
@@ -269,6 +291,9 @@ function ExpenseRow({
           {expense.category ? (
             <span className="field-hint">{expense.category}</span>
           ) : null}
+          <span className="field-hint">
+            {expenseAddedByName(expense.createdByUserId, getTeamSnapshot().members)}
+          </span>
           {expense.ocrMode === "live" ? (
             <span className="expenses-ocr-chip">OCR</span>
           ) : expense.ocrMode === "demo" ? (

@@ -42,7 +42,7 @@ describe("expense categorize helpers", () => {
     );
   });
 
-  it("matches open HVAC job from supply-house vendor", () => {
+  it("matches a job only when the receipt text matches it", () => {
     const match = suggestJobForExpense({
       vendor: "Johnstone Supply",
       notes: "filters for RTU",
@@ -63,6 +63,27 @@ describe("expense categorize helpers", () => {
     });
     assert.ok(match);
     assert.equal(match!.job.id, "job-chen-mow");
+  });
+
+  it("does not suggest an open job when the receipt text matches nothing", () => {
+    const match = suggestJobForExpense({
+      vendor: "Shell",
+      notes: "fuel",
+      jobs: [
+        {
+          id: "job-open",
+          title: "Lobby visit",
+          service: "HVAC",
+          notes: "Morning window",
+          internalNotes: null,
+          status: "scheduled",
+          customerId: "cus-1",
+          customerName: "North",
+          date: "2026-12-02",
+        },
+      ],
+    });
+    assert.equal(match, null);
   });
 
   it("builds categorize when job or category changes", () => {

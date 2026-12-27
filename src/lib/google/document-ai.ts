@@ -186,10 +186,22 @@ export function parseExpenseEntities(entities: EntityLike[]): ParsedExpenseField
   };
 }
 
+function blankParse(): ParsedExpenseFields {
+  return {
+    vendor: "",
+    expenseDate: null,
+    totalCents: null,
+    currency: "USD",
+    lineHints: [],
+    rawEntities: [],
+    mode: "live",
+  };
+}
+
 function demoParse(fileName?: string): ParsedExpenseFields {
   return {
     vendor: "Johnstone Supply",
-    expenseDate: new Date().toISOString().slice(0, 10),
+    expenseDate: null,
     totalCents: 18645,
     currency: "USD",
     lineHints: [
@@ -291,9 +303,12 @@ export async function parseExpenseReceipt(input: {
   contentBase64: string;
   mimeType: string;
   fileName?: string;
+  allowDemo?: boolean;
 }): Promise<ParsedExpenseFields> {
   if (!isDocumentAiConfigured()) {
-    return demoParse(input.fileName);
+    if (input.allowDemo) return demoParse(input.fileName);
+    console.error("Receipt reading is not configured");
+    return blankParse();
   }
 
   try {
@@ -301,28 +316,18 @@ export async function parseExpenseReceipt(input: {
     const parsed = parseExpenseEntities(entities);
     if (!parsed.vendor && !parsed.totalCents && parsed.lineHints.length === 0) {
       return {
-        ...demoParse(input.fileName),
-        mode: "live",
-        warning:
-          "Document AI returned no expense fields — check the image and retry. First-call 403 can be IAM propagation.",
+        ...blankParse(),
         rawEntities: parsed.rawEntities,
       };
     }
     return parsed;
   } catch (err) {
     const message = err instanceof Error ? err.message : "Document AI failed";
-    const is403 = /\b403\b|PERMISSION_DENIED|permission denied/i.test(message);
-    const hint = is403
-      ? " First-call 403 may be IAM propagation — retry after a few minutes."
-      : "";
-    // Local / missing OIDC → honest demo; deployed failures surface the error.
-    if (isLocalOrOidcFailure(message)) {
-      return {
-        ...demoParse(input.fileName),
-        warning: `${message}${hint}`,
-      };
+    console.error("Receipt reading failed", message);
+    if (input.allowDemo && isLocalOrOidcFailure(message)) {
+      return demoParse(input.fileName);
     }
-    throw new Error(`${message}${hint}`);
+    throw new Error("Receipt reading failed");
   }
 }
 

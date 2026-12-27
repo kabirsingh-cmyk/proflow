@@ -8,11 +8,19 @@ import {
   flowEmitExpenseUpdated,
 } from "@/lib/flow/emitters";
 import { formatMoney as formatInvoiceMoney } from "@/lib/invoices";
-import { getJob, getScheduleSnapshot } from "@/lib/schedule";
+import { isFieldTech } from "@/lib/permissions";
+import { linkedTeamMemberId } from "@/lib/timesheets";
+import { getTeamSnapshot, memberDisplayName } from "@/lib/team";
 import {
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
+import {
+  receiptExtension,
+  receiptFileAllowed,
+  receiptMimeType,
+  receiptPath,
+} from "@/lib/expense-receipt";
 
 export type ExpenseStatus = "draft" | "saved" | "void";
 export type ExpenseQboSyncStatus = "unlinked" | "stubbed" | "synced";
@@ -34,17 +42,20 @@ export type Expense = {
   lineHints: ExpenseLineHint[];
   receiptMime: string | null;
   receiptName: string | null;
+  receiptPath: string | null;
   rawEntities: Array<{
     type: string;
     mentionText: string;
     confidence: number | null;
   }> | null;
   jobId: string | null;
+  isShopCost: boolean;
   status: ExpenseStatus;
   qboSyncStatus: ExpenseQboSyncStatus;
   qboTxnId: string | null;
   notes: string;
   createdByName: string;
+  createdByUserId: string | null;
   createdAt: string;
   updatedAt: string;
   /** OCR mode when created — live Document AI or local demo parse. */
@@ -58,6 +69,15 @@ export type ExpensesState = {
 
 export const EXPENSES_STORAGE_KEY = "proflow.expenses.v1";
 export const EXPENSES_CHANGE_EVENT = "proflow-expenses-change";
+
+const OFFICE_COLUMNS =
+  "id, organization_id, vendor, expense_date, total_cents, currency, category, line_hints, receipt_mime, receipt_name, receipt_path, raw_entities, job_id, is_shop_cost, status, qbo_sync_status, qbo_txn_id, notes, created_by_name, created_by_user_id, created_at, updated_at";
+const TECH_COLUMNS =
+  "id, organization_id, vendor, expense_date, currency, category, receipt_mime, receipt_name, receipt_path, job_id, is_shop_cost, status, notes, created_by_name, created_by_user_id, created_at, updated_at";
+
+export function expenseLoadColumns(hideAmounts: boolean): string {
+  return hideAmounts ? TECH_COLUMNS : OFFICE_COLUMNS;
+}
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -111,13 +131,16 @@ function demoSeedExpenses(): Expense[] {
       ],
       receiptMime: "image/jpeg",
       receiptName: "johnstone-receipt.jpg",
+      receiptPath: null,
       rawEntities: null,
       jobId: "job-chen-mow",
+      isShopCost: false,
       status: "saved",
       qboSyncStatus: "stubbed",
       qboTxnId: null,
       notes: "Filters + belts for Chen RTU PM",
       createdByName: "Greg Edwards",
+      createdByUserId: null,
       createdAt: at,
       updatedAt: at,
       ocrMode: "demo",
@@ -139,18 +162,20 @@ function demoSeedExpenses(): Expense[] {
       ],
       receiptMime: null,
       receiptName: null,
+      receiptPath: null,
       rawEntities: null,
       jobId: "job-chen-done",
+      isShopCost: false,
       status: "saved",
       qboSyncStatus: "unlinked",
       qboTxnId: null,
       notes: "Emergency TXV for completed Chen call",
       createdByName: "Greg Edwards",
+      createdByUserId: null,
       createdAt: "2026-12-06T22:10:00.000Z",
       updatedAt: "2026-12-06T22:10:00.000Z",
       ocrMode: "manual",
     },
-    // Unlinked receipt — Exception desk categorize propose (job + category).
     {
       id: "exp-uncategorized-johnstone",
       vendor: "Johnstone Supply",
@@ -174,13 +199,16 @@ function demoSeedExpenses(): Expense[] {
       ],
       receiptMime: null,
       receiptName: null,
+      receiptPath: null,
       rawEntities: null,
       jobId: null,
+      isShopCost: false,
       status: "saved",
       qboSyncStatus: "unlinked",
       qboTxnId: null,
       notes: "Filters + belt for Chen RTU PM — not linked yet",
       createdByName: "Greg Edwards",
+      createdByUserId: null,
       createdAt: "2026-12-08T16:00:00.000Z",
       updatedAt: "2026-12-08T16:00:00.000Z",
       ocrMode: "demo",
@@ -238,14 +266,18 @@ function normalizeExpense(raw: unknown): Expense | null {
     lineHints,
     receiptMime: typeof row.receiptMime === "string" ? row.receiptMime : null,
     receiptName: typeof row.receiptName === "string" ? row.receiptName : null,
+    receiptPath: typeof row.receiptPath === "string" ? row.receiptPath : null,
     rawEntities: Array.isArray(row.rawEntities) ? row.rawEntities : null,
     jobId: typeof row.jobId === "string" ? row.jobId : null,
+    isShopCost: row.isShopCost === true,
     status,
     qboSyncStatus,
     qboTxnId: typeof row.qboTxnId === "string" ? row.qboTxnId : null,
     notes: typeof row.notes === "string" ? row.notes : "",
     createdByName:
       typeof row.createdByName === "string" ? row.createdByName : "",
+    createdByUserId:
+      typeof row.createdByUserId === "string" ? row.createdByUserId : null,
     createdAt: typeof row.createdAt === "string" ? row.createdAt : nowIso(),
     updatedAt: typeof row.updatedAt === "string" ? row.updatedAt : nowIso(),
     ocrMode:
@@ -274,40 +306,46 @@ function parseState(raw: string | null): ExpensesState {
 
 let memoryState: ExpensesState = cloneDefault();
 let cachedRaw: string | null = null;
+let cachedKey: string | null = null;
 const SERVER_SNAPSHOT = cloneDefault();
-let hydratedFromRemote = false;
 let hydratePromise: Promise<void> | null = null;
 let lastSyncError: string | null = null;
+let loadedOrgId: string | null | undefined;
+let listEpoch = 0;
+let reloadAfterHydrate = false;
+
+function noteExpenseListChanged() {
+  listEpoch += 1;
+}
 
 export function getExpensesSyncError(): string | null {
   return lastSyncError;
 }
 
+function storageKey(): string {
+  const orgId = getWorkspaceState().orgId;
+  return orgId ? `${EXPENSES_STORAGE_KEY}.${orgId}` : EXPENSES_STORAGE_KEY;
+}
+
 function readLocal(): ExpensesState {
   if (typeof window === "undefined") return memoryState;
-  const raw = window.localStorage.getItem(EXPENSES_STORAGE_KEY);
-  if (raw === cachedRaw) return memoryState;
+  const key = storageKey();
+  const raw = window.localStorage.getItem(key);
+  if (key === cachedKey && raw === cachedRaw) return memoryState;
+  cachedKey = key;
   cachedRaw = raw;
   memoryState = parseState(raw);
   return memoryState;
 }
 
-function writeLocal(next: ExpensesState, opts?: { skipRemote?: boolean }) {
+function writeLocal(next: ExpensesState) {
   memoryState = { ...next, updatedAt: nowIso() };
   if (typeof window !== "undefined") {
     const raw = JSON.stringify(memoryState);
+    cachedKey = storageKey();
     cachedRaw = raw;
-    window.localStorage.setItem(EXPENSES_STORAGE_KEY, raw);
+    window.localStorage.setItem(cachedKey, raw);
     window.dispatchEvent(new Event(EXPENSES_CHANGE_EVENT));
-  }
-  if (!opts?.skipRemote) {
-    void persistRemote(memoryState).catch((err) => {
-      lastSyncError =
-        err instanceof Error ? err.message : "Expenses sync failed";
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new Event(EXPENSES_CHANGE_EVENT));
-      }
-    });
   }
 }
 
@@ -322,8 +360,6 @@ function isRealOrgWorkspace(): boolean {
   return Boolean(ws.orgId && !isDemoSeedOrgSlug(ws.orgSlug));
 }
 
-// Same input, same output: getExpensesSnapshot feeds useSyncExternalStore,
-// which re-renders forever (React #185) if each read returns a new object.
 let demoFilterInput: ExpensesState | null = null;
 let demoFilterOutput: ExpensesState | null = null;
 
@@ -345,6 +381,10 @@ function demoExpensesAllowed(): boolean {
   return isDemoSeedOrgSlug(ws.orgSlug);
 }
 
+export function expenseSamplesAllowed(): boolean {
+  return demoExpensesAllowed();
+}
+
 export function getExpensesSnapshot(): ExpensesState {
   if (typeof window === "undefined") return SERVER_SNAPSHOT;
   if (!getWorkspaceState().ready) return SERVER_SNAPSHOT;
@@ -362,6 +402,13 @@ export function subscribeExpenses(onStoreChange: () => void): () => void {
   const onEvent = () => onStoreChange();
   window.addEventListener(EXPENSES_CHANGE_EVENT, onEvent);
   const unsubWs = subscribeWorkspace(() => {
+    const orgId = getWorkspaceState().orgId;
+    if (loadedOrgId !== undefined && loadedOrgId !== orgId) {
+      memoryState = cloneDefault();
+      cachedRaw = null;
+      cachedKey = null;
+      lastSyncError = null;
+    }
     void ensureExpensesHydrated();
     onStoreChange();
   });
@@ -376,14 +423,11 @@ function ensureDemoSeed(): void {
   if (!demoExpensesAllowed()) return;
   const state = readLocal();
   if (state.expenses.length > 0) return;
-  // Local preview (no org) or a named demo seed org, and only after ready.
-  writeLocal(
-    { expenses: demoSeedExpenses(), updatedAt: nowIso() },
-    { skipRemote: true },
-  );
+  writeLocal({ expenses: demoSeedExpenses(), updatedAt: nowIso() });
 }
 
 export type CreateExpenseInput = {
+  id?: string;
   vendor: string;
   expenseDate: string | null;
   totalCents: number;
@@ -392,8 +436,10 @@ export type CreateExpenseInput = {
   lineHints?: ExpenseLineHint[];
   receiptMime?: string | null;
   receiptName?: string | null;
+  receiptPath?: string | null;
   rawEntities?: Expense["rawEntities"];
   jobId?: string | null;
+  isShopCost?: boolean;
   status?: ExpenseStatus;
   notes?: string;
   createdByName?: string;
@@ -401,9 +447,266 @@ export type CreateExpenseInput = {
   qboSyncStatus?: ExpenseQboSyncStatus;
 };
 
-export function createExpense(input: CreateExpenseInput): Expense {
+export type ExpensePatch = Partial<
+  Pick<
+    Expense,
+    | "vendor"
+    | "expenseDate"
+    | "totalCents"
+    | "currency"
+    | "category"
+    | "lineHints"
+    | "jobId"
+    | "isShopCost"
+    | "status"
+    | "notes"
+    | "qboSyncStatus"
+    | "receiptPath"
+    | "receiptMime"
+    | "receiptName"
+  >
+>;
+
+type ExpenseRow = {
+  id: string;
+  organization_id: string;
+  vendor: string;
+  expense_date: string | null;
+  total_cents?: number;
+  currency: string;
+  category: string;
+  line_hints?: unknown;
+  receipt_mime: string | null;
+  receipt_name: string | null;
+  receipt_path?: string | null;
+  raw_entities?: unknown;
+  job_id: string | null;
+  is_shop_cost?: boolean;
+  status: string;
+  qbo_sync_status?: string;
+  qbo_txn_id?: string | null;
+  notes: string;
+  created_by_name: string;
+  created_by_user_id?: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+function signedInName(): string {
+  const memberId = linkedTeamMemberId();
+  if (!memberId) return "";
+  const member = getTeamSnapshot().members.find((row) => row.id === memberId);
+  return member ? memberDisplayName(member) : "";
+}
+
+function expenseToRow(expense: Expense, orgId: string): ExpenseRow {
+  return {
+    id: expense.id,
+    organization_id: orgId,
+    vendor: expense.vendor,
+    expense_date: expense.expenseDate,
+    total_cents: expense.totalCents,
+    currency: expense.currency,
+    category: expense.category,
+    line_hints: expense.lineHints,
+    receipt_mime: expense.receiptMime,
+    receipt_name: expense.receiptName,
+    receipt_path: expense.receiptPath,
+    raw_entities: expense.rawEntities,
+    job_id: expense.jobId,
+    is_shop_cost: expense.isShopCost,
+    status: expense.status,
+    qbo_sync_status: expense.qboSyncStatus,
+    qbo_txn_id: expense.qboTxnId,
+    notes: expense.notes,
+    created_by_name: expense.createdByName,
+    created_by_user_id: expense.createdByUserId,
+    created_at: expense.createdAt,
+    updated_at: expense.updatedAt,
+  };
+}
+
+function expenseFromRow(row: ExpenseRow): Expense | null {
+  return normalizeExpense({
+    id: row.id,
+    vendor: row.vendor,
+    expenseDate: row.expense_date,
+    totalCents: row.total_cents ?? 0,
+    currency: row.currency,
+    category: row.category,
+    lineHints: row.line_hints,
+    receiptMime: row.receipt_mime,
+    receiptName: row.receipt_name,
+    receiptPath: row.receipt_path ?? null,
+    rawEntities: row.raw_entities,
+    jobId: row.job_id,
+    isShopCost: row.is_shop_cost === true,
+    status: row.status,
+    qboSyncStatus: row.qbo_sync_status,
+    qboTxnId: row.qbo_txn_id ?? null,
+    notes: row.notes,
+    createdByName: row.created_by_name,
+    createdByUserId: row.created_by_user_id ?? null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    ocrMode: null,
+  });
+}
+
+export type ExpenseRemote = {
+  load: (orgId: string, hideAmounts: boolean) => Promise<Expense[]>;
+  insert: (orgId: string, expense: Expense) => Promise<void>;
+  update: (
+    orgId: string,
+    id: string,
+    patch: Record<string, unknown>,
+  ) => Promise<number>;
+  upload: (path: string, file: Blob, mimeType: string) => Promise<void>;
+};
+
+let testRemote: ExpenseRemote | null = null;
+
+export function setExpenseRemoteForTests(remote: ExpenseRemote | null) {
+  testRemote = remote;
+}
+
+function remoteStore(): ExpenseRemote | null {
+  if (testRemote) return testRemote;
+  const ws = getWorkspaceState();
+  if (!ws.orgId || !isSupabaseConfigured()) return null;
+  return {
+    async load(orgId, hideAmounts) {
+      const sb = createClient();
+      const { data, error } = await sb
+        .from("expenses")
+        .select(expenseLoadColumns(hideAmounts))
+        .eq("organization_id", orgId)
+        .neq("status", "void");
+      if (error) throw error;
+      return (data ?? [])
+        .map((row) => expenseFromRow(row as unknown as ExpenseRow))
+        .filter((row): row is Expense => Boolean(row));
+    },
+    async insert(orgId, expense) {
+      const sb = createClient();
+      const { error } = await sb.from("expenses").insert(expenseToRow(expense, orgId));
+      if (error) throw error;
+    },
+    async update(orgId, id, patch) {
+      const sb = createClient();
+      const { data, error } = await sb
+        .from("expenses")
+        .update(patch)
+        .eq("organization_id", orgId)
+        .eq("id", id)
+        .select("id");
+      if (error) throw error;
+      return data?.length ?? 0;
+    },
+    async upload(path, file, mimeType) {
+      const sb = createClient();
+      const { error } = await sb.storage.from("expense-receipts").upload(path, file, {
+        contentType: mimeType,
+        upsert: false,
+      });
+      if (error) throw error;
+    },
+  };
+}
+
+function patchToRow(patch: ExpensePatch, hideAmounts: boolean): Record<string, unknown> {
+  const row: Record<string, unknown> = {};
+  if (patch.vendor !== undefined) row.vendor = patch.vendor;
+  if (patch.expenseDate !== undefined) row.expense_date = patch.expenseDate;
+  if (!hideAmounts && patch.totalCents !== undefined) {
+    row.total_cents = Math.max(0, Math.round(patch.totalCents));
+  }
+  if (patch.currency !== undefined) row.currency = patch.currency;
+  if (patch.category !== undefined) row.category = patch.category;
+  if (!hideAmounts && patch.lineHints !== undefined) row.line_hints = patch.lineHints;
+  if (patch.jobId !== undefined) row.job_id = patch.jobId;
+  if (patch.isShopCost !== undefined) row.is_shop_cost = patch.isShopCost;
+  if (patch.status !== undefined) row.status = patch.status;
+  if (patch.notes !== undefined) row.notes = patch.notes;
+  if (patch.qboSyncStatus !== undefined) row.qbo_sync_status = patch.qboSyncStatus;
+  if (patch.receiptPath !== undefined) row.receipt_path = patch.receiptPath;
+  if (patch.receiptMime !== undefined) row.receipt_mime = patch.receiptMime;
+  if (patch.receiptName !== undefined) row.receipt_name = patch.receiptName;
+  row.updated_at = nowIso();
+  return row;
+}
+
+export async function uploadExpenseReceipt(opts: {
+  expenseId: string;
+  file: File;
+}): Promise<string> {
+  const ws = getWorkspaceState();
+  const remote = remoteStore();
+  if (!ws.orgId || !ws.userId || !remote) {
+    throw new Error("Sign in to save the receipt photo.");
+  }
+  const random =
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID().slice(0, 8)
+      : Math.random().toString(36).slice(2, 10);
+  const blocked = receiptFileAllowed(opts.file);
+  if (blocked) throw new Error(blocked);
+  const mimeType = receiptMimeType(opts.file.name, opts.file.type);
+  const path = receiptPath({
+    workspaceId: ws.orgId,
+    userId: ws.userId,
+    expenseId: opts.expenseId,
+    random,
+    ext: receiptExtension(opts.file.name, mimeType),
+  });
+  // supabase-js sends the File's own type and ignores contentType.
+  const uploadFile = opts.file.type
+    ? opts.file
+    : new File([opts.file], opts.file.name, { type: mimeType });
+  await remote.upload(path, uploadFile, mimeType);
+  return path;
+}
+
+function createRetryRow(expense: Expense): Record<string, unknown> {
+  return {
+    vendor: expense.vendor,
+    expense_date: expense.expenseDate,
+    total_cents: expense.totalCents,
+    currency: expense.currency,
+    category: expense.category,
+    line_hints: expense.lineHints,
+    raw_entities: expense.rawEntities,
+    receipt_mime: expense.receiptMime,
+    receipt_name: expense.receiptName,
+    receipt_path: expense.receiptPath,
+    job_id: expense.jobId,
+    is_shop_cost: expense.isShopCost,
+    status: expense.status,
+    notes: expense.notes,
+    qbo_sync_status: expense.qboSyncStatus,
+    updated_at: nowIso(),
+  };
+}
+
+async function recoverLostCreate(
+  remote: ExpenseRemote,
+  orgId: string,
+  expense: Expense,
+  hideAmounts: boolean,
+): Promise<boolean> {
+  const rows = await remote.load(orgId, hideAmounts);
+  const existing = rows.find((row) => row.id === expense.id);
+  if (!existing || existing.createdByUserId !== expense.createdByUserId) {
+    return false;
+  }
+  const changed = await remote.update(orgId, expense.id, createRetryRow(expense));
+  return changed > 0;
+}
+
+export async function createExpense(input: CreateExpenseInput): Promise<Expense> {
+  const ws = getWorkspaceState();
   const expense: Expense = {
-    id: createExpenseId(),
+    id: input.id || createExpenseId(),
     vendor: input.vendor.trim(),
     expenseDate: input.expenseDate,
     totalCents: Math.max(0, Math.round(input.totalCents || 0)),
@@ -412,69 +715,110 @@ export function createExpense(input: CreateExpenseInput): Expense {
     lineHints: input.lineHints ?? [],
     receiptMime: input.receiptMime ?? null,
     receiptName: input.receiptName ?? null,
+    receiptPath: input.receiptPath ?? null,
     rawEntities: input.rawEntities ?? null,
     jobId: input.jobId ?? null,
+    isShopCost: input.isShopCost === true,
     status: input.status ?? "saved",
     qboSyncStatus: input.qboSyncStatus ?? "unlinked",
     qboTxnId: null,
     notes: input.notes ?? "",
-    createdByName: input.createdByName || "Greg Edwards",
+    createdByName: input.createdByName ?? signedInName(),
+    createdByUserId: ws.userId,
     createdAt: nowIso(),
     updatedAt: nowIso(),
     ocrMode: input.ocrMode ?? null,
   };
+  const orgId = ws.orgId;
+  const hideAmounts = isFieldTech(ws.membershipRole);
+  const remote = remoteStore();
+  if (remote && orgId) {
+    try {
+      await remote.insert(orgId, expense);
+    } catch (error) {
+      const recovered = await recoverLostCreate(
+        remote,
+        orgId,
+        expense,
+        hideAmounts,
+      ).catch(() => false);
+      if (!recovered) throw error;
+    }
+  }
+  noteExpenseListChanged();
+  if (orgId && getWorkspaceState().orgId !== orgId) {
+    lastSyncError = null;
+    return expense;
+  }
   const state = readLocal();
   writeLocal({
-    expenses: [expense, ...state.expenses],
+    expenses: [expense, ...state.expenses.filter((row) => row.id !== expense.id)],
     updatedAt: nowIso(),
   });
+  lastSyncError = null;
   flowEmitExpenseCreated(expense);
   return expense;
 }
 
-export function updateExpense(
+export async function updateExpense(
   id: string,
-  patch: Partial<
-    Pick<
-      Expense,
-      | "vendor"
-      | "expenseDate"
-      | "totalCents"
-      | "currency"
-      | "category"
-      | "lineHints"
-      | "jobId"
-      | "status"
-      | "notes"
-      | "qboSyncStatus"
-    >
-  >,
-): Expense | null {
+  patch: ExpensePatch,
+): Promise<Expense | null> {
   const state = readLocal();
   const idx = state.expenses.findIndex((e) => e.id === id);
   if (idx < 0) return null;
   const prev = state.expenses[idx];
+  const hideAmounts = isFieldTech(getWorkspaceState().membershipRole);
+  const safePatch = hideAmounts
+    ? { ...patch, totalCents: undefined, lineHints: undefined }
+    : patch;
   const next: Expense = {
     ...prev,
-    ...patch,
+    ...safePatch,
     totalCents:
-      patch.totalCents != null
-        ? Math.max(0, Math.round(patch.totalCents))
+      !hideAmounts && safePatch.totalCents != null
+        ? Math.max(0, Math.round(safePatch.totalCents))
         : prev.totalCents,
     updatedAt: nowIso(),
   };
-  const expenses = [...state.expenses];
-  expenses[idx] = next;
+  const ws = getWorkspaceState();
+  const orgId = ws.orgId;
+  const remote = remoteStore();
+  if (remote && orgId) {
+    const changed = await remote.update(orgId, id, patchToRow(safePatch, hideAmounts));
+    if (changed === 0) throw new Error("This receipt was not saved.");
+  }
+  noteExpenseListChanged();
+  if (orgId && getWorkspaceState().orgId !== orgId) {
+    lastSyncError = null;
+    return next;
+  }
+  const latest = readLocal();
+  const current = latest.expenses.find((row) => row.id === id) ?? prev;
+  const applied: Expense = { ...current, updatedAt: next.updatedAt };
+  for (const key of Object.keys(safePatch) as Array<keyof ExpensePatch>) {
+    const value = safePatch[key];
+    if (value !== undefined) {
+      (applied as Record<string, unknown>)[key] = value;
+    }
+  }
+  if (!hideAmounts && safePatch.totalCents != null) {
+    applied.totalCents = Math.max(0, Math.round(safePatch.totalCents));
+  }
+  const expenses = latest.expenses.some((row) => row.id === id)
+    ? latest.expenses.map((row) => (row.id === id ? applied : row))
+    : [applied, ...latest.expenses];
   writeLocal({ expenses, updatedAt: nowIso() });
-  flowEmitExpenseUpdated(next);
-  return next;
+  lastSyncError = null;
+  flowEmitExpenseUpdated(applied);
+  return applied;
 }
 
-export function voidExpense(id: string): Expense | null {
+export async function voidExpense(id: string): Promise<Expense | null> {
   return updateExpense(id, { status: "void" });
 }
 
-export function markExpenseQboStubbed(id: string): Expense | null {
+export async function markExpenseQboStubbed(id: string): Promise<Expense | null> {
   return updateExpense(id, { qboSyncStatus: "stubbed" });
 }
 
@@ -510,185 +854,46 @@ export function qboStatusLabel(status: ExpenseQboSyncStatus): string {
   return "Not in QBO";
 }
 
-/** Suggest a job when vendor/notes mention a customer or job title. */
-export function suggestJobIdForExpense(opts: {
-  vendor: string;
-  notes?: string;
-  lineHints?: ExpenseLineHint[];
-}): string | null {
-  const hay = [
-    opts.vendor,
-    opts.notes || "",
-    ...(opts.lineHints || []).map((l) => l.description),
-  ]
-    .join(" ")
-    .toLowerCase();
-
-  const { jobs } = getScheduleSnapshot();
-  const candidates = jobs.filter(
-    (job) => job.kind === "job" && job.status !== "cancelled",
-  );
-
-  // Prefer open/recent jobs whose title or notes appear in receipt text.
-  for (const job of candidates) {
-    const tokens = [job.title, job.service, job.notes, job.internalNotes]
-      .filter(Boolean)
-      .join(" ")
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter((t) => t.length >= 5);
-    if (tokens.some((t) => hay.includes(t))) return job.id;
-  }
-
-  // HVAC parts house receipts → attach to active Chen RTU PM when present.
-  if (/johnstone|ferguson|carrier|trane|filter|belt|txv|rtu/i.test(hay)) {
-    const chen = getJob("job-chen-mow");
-    if (chen && chen.status !== "cancelled" && chen.status !== "done") {
-      return chen.id;
-    }
-    const done = getJob("job-chen-done");
-    if (done) return done.id;
-  }
-
-  return null;
-}
-
-type ExpenseRow = {
-  id: string;
-  organization_id: string;
-  vendor: string;
-  expense_date: string | null;
-  total_cents: number;
-  currency: string;
-  category: string;
-  line_hints: unknown;
-  receipt_mime: string | null;
-  receipt_name: string | null;
-  raw_entities: unknown;
-  job_id: string | null;
-  status: string;
-  qbo_sync_status: string;
-  qbo_txn_id: string | null;
-  notes: string;
-  created_by_name: string;
-  created_at: string;
-  updated_at: string;
-};
-
-function expenseToRow(expense: Expense, orgId: string): ExpenseRow {
-  return {
-    id: expense.id,
-    organization_id: orgId,
-    vendor: expense.vendor,
-    expense_date: expense.expenseDate,
-    total_cents: expense.totalCents,
-    currency: expense.currency,
-    category: expense.category,
-    line_hints: expense.lineHints,
-    receipt_mime: expense.receiptMime,
-    receipt_name: expense.receiptName,
-    raw_entities: expense.rawEntities,
-    job_id: expense.jobId,
-    status: expense.status,
-    qbo_sync_status: expense.qboSyncStatus,
-    qbo_txn_id: expense.qboTxnId,
-    notes: expense.notes,
-    created_by_name: expense.createdByName,
-    created_at: expense.createdAt,
-    updated_at: expense.updatedAt,
-  };
-}
-
-function expenseFromRow(row: ExpenseRow): Expense | null {
-  return normalizeExpense({
-    id: row.id,
-    vendor: row.vendor,
-    expenseDate: row.expense_date,
-    totalCents: row.total_cents,
-    currency: row.currency,
-    category: row.category,
-    lineHints: row.line_hints,
-    receiptMime: row.receipt_mime,
-    receiptName: row.receipt_name,
-    rawEntities: row.raw_entities,
-    jobId: row.job_id,
-    status: row.status,
-    qboSyncStatus: row.qbo_sync_status,
-    qboTxnId: row.qbo_txn_id,
-    notes: row.notes,
-    createdByName: row.created_by_name,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    ocrMode: null,
-  });
-}
-
-async function loadRemote(orgId: string): Promise<ExpensesState | null> {
-  try {
-    const sb = createClient();
-    const { data, error } = await sb
-      .from("expenses")
-      .select("*")
-      .eq("organization_id", orgId);
-    if (error || !data?.length) return null;
-    const expenses = data
-      .map((row) => expenseFromRow(row as ExpenseRow))
-      .filter((row): row is Expense => Boolean(row));
-    if (!expenses.length) return null;
-    return { expenses, updatedAt: nowIso() };
-  } catch {
-    return null;
-  }
-}
-
-async function persistRemote(state: ExpensesState): Promise<void> {
-  const ws = getWorkspaceState();
-  if (!ws.orgId || !isSupabaseConfigured()) return;
-  const sb = createClient();
-  const { error } = await sb.from("expenses").upsert(
-    state.expenses.map((expense) => expenseToRow(expense, ws.orgId!)),
-    { onConflict: "id" },
-  );
-  if (error) throw error;
-  lastSyncError = null;
-}
-
 export async function ensureExpensesHydrated(): Promise<void> {
   if (typeof window === "undefined") return;
   const ws = getWorkspaceState();
   if (!ws.ready) return;
   ensureDemoSeed();
 
-  if (!ws.orgId || !isSupabaseConfigured()) return;
-  if (hydratedFromRemote) return;
-  if (hydratePromise) return hydratePromise;
+  if (!ws.orgId || (!isSupabaseConfigured() && !testRemote)) return;
+  if (hydratePromise) {
+    await hydratePromise;
+    const current = getWorkspaceState();
+    if (
+      current.orgId &&
+      (reloadAfterHydrate || loadedOrgId !== current.orgId)
+    ) {
+      return ensureExpensesHydrated();
+    }
+    return;
+  }
 
+  const orgId = ws.orgId;
+  const epoch = listEpoch;
   hydratePromise = (async () => {
     try {
-      const remote = await loadRemote(ws.orgId!);
-      if (remote && remote.expenses.length) {
-        writeLocal(remote, { skipRemote: true });
-        hydratedFromRemote = true;
-        lastSyncError = null;
+      const remote = remoteStore();
+      if (!remote) return;
+      const hideAmounts = isFieldTech(getWorkspaceState().membershipRole);
+      const expenses = await remote.load(orgId, hideAmounts);
+      if (getWorkspaceState().orgId !== orgId || listEpoch !== epoch) {
+        reloadAfterHydrate = true;
         return;
       }
-      if (isDemoSeedOrgSlug(ws.orgSlug)) {
-        ensureDemoSeed();
-        const local = readLocal();
-        if (local.expenses.length) {
-          await persistRemote(local);
-        }
-        writeLocal(local, { skipRemote: true });
-      } else {
-        const local = withoutDemoExpenses(readLocal());
-        if (local.expenses.length) {
-          await persistRemote(local);
-        }
-        writeLocal(local, { skipRemote: true });
-      }
-      hydratedFromRemote = true;
+      writeLocal({ expenses, updatedAt: nowIso() });
+      loadedOrgId = orgId;
       lastSyncError = null;
+      reloadAfterHydrate = false;
     } catch (err) {
+      if (getWorkspaceState().orgId !== orgId) {
+        reloadAfterHydrate = true;
+        return;
+      }
       lastSyncError =
         err instanceof Error
           ? err.message
@@ -701,5 +906,9 @@ export async function ensureExpensesHydrated(): Promise<void> {
     hydratePromise = null;
   });
 
-  return hydratePromise;
+  await hydratePromise;
+  if (reloadAfterHydrate) {
+    reloadAfterHydrate = false;
+    return ensureExpensesHydrated();
+  }
 }

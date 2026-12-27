@@ -157,9 +157,9 @@ export function suggestJobForExpense(opts: {
       score += 4;
       hits.push(customer);
     }
-    // Prefer open / recent over completed when tied.
-    if (job.status !== "done") score += 1;
     if (score <= 0) continue;
+    // Prefer an open job only after the receipt text already matched it.
+    if (job.status !== "done") score += 1;
     if (!best || score > best.score) {
       best = {
         job,
@@ -167,42 +167,6 @@ export function suggestJobForExpense(opts: {
         reason: hits.length
           ? `Matched “${hits[0]}” on ${label}`
           : `Matched receipt text to ${label}`,
-      };
-    }
-  }
-
-  // HVAC supply-house fallback: prefer an open HVAC job when vendor is known.
-  if (
-    !best &&
-    /johnstone|ferguson|carrier|trane|lennox|york|daikin/.test(hay)
-  ) {
-    const openHvac = opts.jobs.find(
-      (j) =>
-        j.status !== "cancelled" &&
-        j.status !== "done" &&
-        /hvac|rtu|filter|belt|chiller|split/i.test(
-          `${j.title} ${j.service || ""} ${j.notes || ""}`,
-        ),
-    );
-    if (openHvac) {
-      return {
-        job: openHvac,
-        score: 2,
-        reason: `Supply-house receipt → open HVAC job (${openHvac.title})`,
-      };
-    }
-    const anyHvac = opts.jobs.find(
-      (j) =>
-        j.status !== "cancelled" &&
-        /hvac|rtu|filter|belt|chiller|split/i.test(
-          `${j.title} ${j.service || ""}`,
-        ),
-    );
-    if (anyHvac) {
-      return {
-        job: anyHvac,
-        score: 1,
-        reason: `Supply-house receipt → HVAC job (${anyHvac.title})`,
       };
     }
   }

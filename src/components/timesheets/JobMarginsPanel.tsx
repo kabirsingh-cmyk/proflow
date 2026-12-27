@@ -6,6 +6,12 @@ import { useCan } from "@/components/auth/RoleGate";
 import { ClickableRow } from "@/components/ClickableRow";
 import { formatInvoiceNumber } from "@/lib/invoices";
 import {
+  ensureExpensesHydrated,
+  getExpensesSnapshot,
+  getServerExpensesSnapshot,
+  subscribeExpenses,
+} from "@/lib/expenses";
+import {
   ensureTimesheetsHydrated,
   formatMoney,
   getServerTimesheetsSnapshot,
@@ -24,6 +30,11 @@ export function JobMarginsPanel() {
     getTimesheetsSnapshot,
     getServerTimesheetsSnapshot,
   );
+  const expenses = useSyncExternalStore(
+    subscribeExpenses,
+    getExpensesSnapshot,
+    getServerExpensesSnapshot,
+  );
   const hydrated = useSyncExternalStore(
     () => () => undefined,
     () => true,
@@ -32,13 +43,15 @@ export function JobMarginsPanel() {
 
   useEffect(() => {
     void ensureTimesheetsHydrated();
+    void ensureExpensesHydrated();
   }, []);
 
   const jobCostings = useMemo(() => {
     void state;
+    void expenses;
     if (!hydrated || !canViewMargins) return [];
     return listJobCostings();
-  }, [state, canViewMargins, hydrated]);
+  }, [state, expenses, canViewMargins, hydrated]);
 
   if (!canViewMargins) return null;
 
