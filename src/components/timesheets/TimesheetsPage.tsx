@@ -116,6 +116,38 @@ function visitOpenKind(entry: TimesheetEntry): "running" | "paused" | null {
   return job?.status === "paused" ? "paused" : "running";
 }
 
+function visitTimeLabel(entry: TimesheetEntry, open: "running" | "paused" | null): string {
+  if (entry.source === "manual") return "Added by hand";
+  const end =
+    open === "running" ? "now" : formatWallTimeIso(entry.endedAt) || "";
+  return end
+    ? `${formatWallTimeIso(entry.startedAt)} – ${end}`
+    : formatWallTimeIso(entry.startedAt);
+}
+
+function openVisitSubmitNote(
+  entries: TimesheetEntry[],
+  kindOf: (entry: TimesheetEntry) => "running" | "paused" | null,
+): string {
+  const named = (entry: TimesheetEntry) =>
+    getJob(entry.jobId || "")?.title || "A visit";
+  const running = entries.filter((entry) => kindOf(entry) === "running");
+  const paused = entries.filter((entry) => kindOf(entry) === "paused");
+  const parts: string[] = [];
+  if (running.length) {
+    parts.push(
+      `${running.map(named).join(", ")} ${running.length === 1 ? "is" : "are"} still running`,
+    );
+  }
+  if (paused.length) {
+    parts.push(
+      `${paused.map(named).join(", ")} ${paused.length === 1 ? "is" : "are"} still paused`,
+    );
+  }
+  const count = running.length + paused.length;
+  return `${parts.join(", and ")}, so ${count === 1 ? "it is" : "they are"} not included. Submit ${count === 1 ? "it" : "them"} once ${count === 1 ? "it is" : "they are"} done.`;
+}
+
 function TimesheetDialog({
   title,
   onClose,
@@ -232,6 +264,8 @@ export function TimesheetsPage() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [toast, setToast] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
   const [lockOpen, setLockOpen] = useState(false);
   const [submitOpen, setSubmitOpen] = useState(false);
@@ -258,8 +292,9 @@ export function TimesheetsPage() {
   const linkedMemberId = useMemo(() => {
     void workspace.userId;
     void team.members;
+    void role;
     return linkedTeamMemberId();
-  }, [workspace.userId, team.members]);
+  }, [workspace.userId, team.members, role]);
 
   useEffect(() => {
     void ensureTimesheetsHydrated();
@@ -302,15 +337,15 @@ export function TimesheetsPage() {
     window.setTimeout(() => setToast(null), 2800);
   }
 
-  function showWeek(next: PayPeriod) {
+  function showWeek(next: PayPeriod, history: "push" | "replace" = "replace") {
     const params = new URLSearchParams(searchParams.toString());
     params.delete("tab");
     if (next.start === currentPeriod.start) params.delete("week");
     else params.set("week", next.start);
     const query = params.toString();
-    router.replace(query ? `/timesheets?${query}` : "/timesheets", {
-      scroll: false,
-    });
+    const href = query ? `/timesheets?${query}` : "/timesheets";
+    if (history === "push") router.push(href, { scroll: false });
+    else router.replace(href, { scroll: false });
   }
 
   const roleScoped = useMemo(
@@ -543,57 +578,93 @@ export function TimesheetsPage() {
   const nextDisabled = period.start >= currentPeriod.start;
 
   async function onApprovePerson(group: PersonGroup) {
-    const result = await approveTimesheetPerson(group.memberId, period);
-    if (!result.ok) {
-      setToast(null);
-      setActionError(result.reason);
-      return;
+    const shown = approveHours(group);
+    if (!shown || saving) return;
+    setSaving(true);
+    try {
+      const result = await approveTimesheetPerson(group.memberId, period, {
+        ids: shown.ids,
+        status: shown.status,
+      });
+      if (!result.ok) {
+        setToast(null);
+        setActionError(result.reason);
+        return;
+      }
+      flash(`Approved ${formatWeekHours(result.hours, true)} for ${group.name}.`);
+    } finally {
+      setSaving(false);
     }
-    flash(`Approved ${formatWeekHours(result.hours, true)} for ${group.name}.`);
   }
 
   async function onApproveAll() {
+    if (saving) return;
     const ids = finished
       .filter((entry) => entry.status === "submitted")
       .map((entry) => entry.id);
-    const result = await approveAllSubmitted(ids);
-    if (!result.ok) {
-      setToast(null);
-      setActionError(result.reason);
-      return;
+    setSaving(true);
+    try {
+      const result = await approveAllSubmitted(ids);
+      if (!result.ok) {
+        setToast(null);
+        setActionError(result.reason);
+        return;
+      }
+      flash(`Approved ${formatWeekHours(submittedHours, true)}.`);
+    } finally {
+      setSaving(false);
     }
-    flash(`Approved ${formatWeekHours(submittedHours, true)}.`);
   }
 
   async function onLockWeek() {
-    const result = await lockApprovedInPeriod(period);
-    if (!result.ok) {
-      setToast(null);
-      setActionError(result.reason);
-      return;
+    if (saving) return;
+    setSaving(true);
+    setDialogError(null);
+    try {
+      const result = await lockApprovedInPeriod(period);
+      if (!result.ok) {
+        setToast(null);
+        setDialogError(result.reason);
+        return;
+      }
+      setLockOpen(false);
+      flash(`Locked ${formatWeekHours(lockHours, true)}.`);
+    } finally {
+      setSaving(false);
     }
-    setLockOpen(false);
-    flash(`Locked ${formatWeekHours(lockHours, true)}.`);
   }
 
   async function onSubmitWeek() {
-    const result = await submitTimesheetWeek(period);
-    if (!result.ok) {
-      setToast(null);
-      setActionError(result.reason);
-      return;
+    if (saving) return;
+    setSaving(true);
+    setDialogError(null);
+    try {
+      const result = await submitTimesheetWeek(period);
+      if (!result.ok) {
+        setToast(null);
+        setDialogError(result.reason);
+        return;
+      }
+      setSubmitOpen(false);
+      flash(`Submitted ${formatWeekHours(result.hours, true)}.`);
+    } finally {
+      setSaving(false);
     }
-    setSubmitOpen(false);
-    flash(`Submitted ${formatWeekHours(result.hours, true)}.`);
   }
 
   async function onReopen(entry: TimesheetEntry) {
-    if (!(await reopenTimesheet(entry.id))) {
-      setToast(null);
-      setActionError(getTimesheetsSyncError() || "Could not send that time back.");
-      return;
+    if (saving) return;
+    setSaving(true);
+    try {
+      if (!(await reopenTimesheet(entry.id))) {
+        setToast(null);
+        setActionError(getTimesheetsSyncError() || "Could not send that time back.");
+        return;
+      }
+      flash("Sent back to draft.");
+    } finally {
+      setSaving(false);
     }
-    flash("Sent back to draft.");
   }
 
   function onExportCsv() {
@@ -609,6 +680,7 @@ export function TimesheetsPage() {
     setManualHours("1");
     setManualNotes("");
     setManualMemberId("");
+    setDialogError(null);
     setManualOpen(true);
   }
 
@@ -619,11 +691,11 @@ export function TimesheetsPage() {
     const hours = Number(manualHours);
     const memberId = fieldTech ? linkedMemberId : manualMemberId || null;
     if (fieldTech && !memberId) {
-      setActionError("Link your roster row (accept invite) before adding time.");
+      setDialogError("Link your roster row (accept invite) before adding time.");
       return;
     }
     if (!fieldTech && !memberId) {
-      setActionError("Choose a person.");
+      setDialogError("Choose a person.");
       return;
     }
     const result = upsertManualEntry({
@@ -634,7 +706,7 @@ export function TimesheetsPage() {
     });
     if (!result.ok) {
       setToast(null);
-      setActionError(result.reason);
+      setDialogError(result.reason);
       return;
     }
     setManualOpen(false);
@@ -659,12 +731,19 @@ export function TimesheetsPage() {
     return dayHoursLabel(hours, hasOpen);
   }
 
-  function approveHours(group: PersonGroup): { hours: number; primary: boolean } | null {
+  function approveHours(group: PersonGroup): {
+    hours: number;
+    primary: boolean;
+    ids: string[];
+    status: "draft" | "submitted";
+  } | null {
     const submitted = group.finished.filter((entry) => entry.status === "submitted");
     if (submitted.length) {
       return {
         hours: submitted.reduce((sum, entry) => sum + entry.hours, 0),
         primary: true,
+        ids: submitted.map((entry) => entry.id),
+        status: "submitted",
       };
     }
     const drafts = group.finished.filter((entry) => entry.status === "draft");
@@ -672,6 +751,8 @@ export function TimesheetsPage() {
       return {
         hours: drafts.reduce((sum, entry) => sum + entry.hours, 0),
         primary: false,
+        ids: drafts.map((entry) => entry.id),
+        status: "draft",
       };
     }
     return null;
@@ -713,7 +794,7 @@ export function TimesheetsPage() {
               type="button"
               className="btn"
               aria-label="Previous week"
-              onClick={() => showWeek(shiftPayPeriod(period, -1))}
+              onClick={() => showWeek(shiftPayPeriod(period, -1), "push")}
             >
               ‹
             </button>
@@ -726,7 +807,7 @@ export function TimesheetsPage() {
               className="btn"
               aria-label="Next week"
               disabled={nextDisabled}
-              onClick={() => showWeek(shiftPayPeriod(period, 1))}
+              onClick={() => showWeek(shiftPayPeriod(period, 1), "push")}
             >
               ›
             </button>
@@ -744,8 +825,11 @@ export function TimesheetsPage() {
               <button
                 type="button"
                 className={`btn timesheets-desktop-action${lockPrimary ? " btn-primary" : ""}`}
-                disabled={lockDisabled}
-                onClick={() => setLockOpen(true)}
+                disabled={lockDisabled || saving}
+                onClick={() => {
+                  setDialogError(null);
+                  setLockOpen(true);
+                }}
               >
                 Lock week
               </button>
@@ -770,7 +854,12 @@ export function TimesheetsPage() {
           <h2>{heading.heading}</h2>
           {heading.detail ? <p>{heading.detail}</p> : null}
           {submittedHours > 0 ? (
-            <button type="button" className="btn btn-primary" onClick={() => void onApproveAll()}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={saving}
+              onClick={() => void onApproveAll()}
+            >
               Approve all {formatWeekHours(submittedHours, true)}
             </button>
           ) : null}
@@ -835,6 +924,7 @@ export function TimesheetsPage() {
                       weekDays={weekDays}
                       expanded={expanded}
                       action={action}
+                      saving={saving}
                       personDay={personDay}
                       onToggle={() =>
                         setOpenChoice((current) =>
@@ -907,6 +997,7 @@ export function TimesheetsPage() {
                     <button
                       type="button"
                       className={`btn timesheets-full-approve${action.primary ? " btn-primary" : ""}`}
+                      disabled={saving}
                       onClick={() => void onApprovePerson(group)}
                     >
                       Approve {formatWeekHours(action.hours, true)}
@@ -918,6 +1009,7 @@ export function TimesheetsPage() {
                           key={entry.id}
                           entry={entry}
                           personStatus={group.status}
+                          saving={saving}
                           onReopen={(row) => void onReopen(row)}
                         />
                       ))
@@ -947,7 +1039,7 @@ export function TimesheetsPage() {
                 <h2>
                   {shortWeekday(date)} {dayNumber(date)}
                 </h2>
-                <p>{dayTotal(date)}</p>
+                <p className="timesheets-tech-day-hours">{dayTotal(date)}</p>
                 {weekEntries
                   .filter((entry) => entry.workDate === date)
                   .map((entry) => (
@@ -981,7 +1073,11 @@ export function TimesheetsPage() {
             <button
               type="button"
               className="btn btn-primary timesheets-submit-desktop"
-              onClick={() => setSubmitOpen(true)}
+              disabled={saving}
+              onClick={() => {
+                setDialogError(null);
+                setSubmitOpen(true);
+              }}
             >
               Submit my week, {formatWeekHours(techDraftHours, true)}
             </button>
@@ -997,8 +1093,11 @@ export function TimesheetsPage() {
           <button
             type="button"
             className={`btn${lockPrimary ? " btn-primary" : ""}`}
-            disabled={lockDisabled}
-            onClick={() => setLockOpen(true)}
+            disabled={lockDisabled || saving}
+            onClick={() => {
+              setDialogError(null);
+              setLockOpen(true);
+            }}
           >
             Lock week
           </button>
@@ -1008,7 +1107,11 @@ export function TimesheetsPage() {
           <button
             type="button"
             className="btn btn-primary"
-            onClick={() => setSubmitOpen(true)}
+            disabled={saving}
+            onClick={() => {
+              setDialogError(null);
+              setSubmitOpen(true);
+            }}
           >
             Submit my week, {formatWeekHours(techDraftHours, true)}
           </button>
@@ -1066,7 +1169,12 @@ export function TimesheetsPage() {
                 onChange={(event) => setManualNotes(event.target.value)}
               />
             </label>
-            <button type="submit" className="btn btn-primary">
+            {dialogError ? (
+              <p className="timesheets-action-error" role="alert">
+                {dialogError}
+              </p>
+            ) : null}
+            <button type="submit" className="btn btn-primary" disabled={saving}>
               Save
             </button>
           </form>
@@ -1077,11 +1185,21 @@ export function TimesheetsPage() {
         <TimesheetDialog title="Lock this week?" onClose={() => setLockOpen(false)}>
           <p>{lockCopy.body}</p>
           {lockCopy.stayOpen ? <p>{lockCopy.stayOpen}</p> : null}
+          {dialogError ? (
+            <p className="timesheets-action-error" role="alert">
+              {dialogError}
+            </p>
+          ) : null}
           <div className="timesheets-dialog-actions">
-            <button type="button" className="btn" onClick={() => setLockOpen(false)}>
+            <button type="button" className="btn" disabled={saving} onClick={() => setLockOpen(false)}>
               Cancel
             </button>
-            <button type="button" className="btn btn-primary" onClick={() => void onLockWeek()}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={saving}
+              onClick={() => void onLockWeek()}
+            >
               Lock week
             </button>
           </div>
@@ -1096,23 +1214,23 @@ export function TimesheetsPage() {
             change something after this, ask office to send it back.
           </p>
           {techOpen.length > 0 ? (
-            <p>
-              {techOpen
-                .map((entry) => getJob(entry.jobId || "")?.title || "A visit")
-                .join(", ")}{" "}
-              {techOpen.length === 1 ? "is" : "are"} still{" "}
-              {techOpen.every((entry) => visitOpenKind(entry) === "paused")
-                ? "open"
-                : "running"}
-              , so {techOpen.length === 1 ? "it is" : "they are"} not included.
-              Submit it once it is done.
+            <p>{openVisitSubmitNote(techOpen, visitOpenKind)}</p>
+          ) : null}
+          {dialogError ? (
+            <p className="timesheets-action-error" role="alert">
+              {dialogError}
             </p>
           ) : null}
           <div className="timesheets-dialog-actions">
-            <button type="button" className="btn" onClick={() => setSubmitOpen(false)}>
+            <button type="button" className="btn" disabled={saving} onClick={() => setSubmitOpen(false)}>
               Cancel
             </button>
-            <button type="button" className="btn btn-primary" onClick={() => void onSubmitWeek()}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={saving}
+              onClick={() => void onSubmitWeek()}
+            >
               Submit my week
             </button>
           </div>
@@ -1129,6 +1247,7 @@ function PersonRows({
   weekDays,
   expanded,
   action,
+  saving,
   personDay,
   onToggle,
   onApprove,
@@ -1138,6 +1257,7 @@ function PersonRows({
   weekDays: string[];
   expanded: boolean;
   action: { hours: number; primary: boolean } | null;
+  saving: boolean;
   personDay: (group: PersonGroup, date: string) => string;
   onToggle: () => void;
   onApprove: () => void;
@@ -1172,6 +1292,7 @@ function PersonRows({
             <button
               type="button"
               className={`btn${action.primary ? " btn-primary" : ""}`}
+              disabled={saving}
               onClick={onApprove}
             >
               Approve {formatWeekHours(action.hours, true)}
@@ -1198,11 +1319,7 @@ function PersonRows({
                     <strong>{entry.notes || "Manual time"}</strong>
                   )}
                   <span className="timesheets-visit-meta">
-                    {entry.source === "manual"
-                      ? `${entry.notes ? `${entry.notes} · ` : ""}Added by hand`
-                      : `${formatWallTimeIso(entry.startedAt)} – ${
-                          open ? "now" : formatWallTimeIso(entry.endedAt)
-                        }`}
+                    {visitTimeLabel(entry, open)}
                   </span>
                 </td>
                 {weekDays.map((date) => (
@@ -1214,12 +1331,22 @@ function PersonRows({
                 <td>{showStatus ? personStatusLabel(rowStatus) : ""}</td>
                 <td>
                   {entry.status === "submitted" && !open ? (
-                    <button type="button" className="btn" onClick={() => onReopen(entry)}>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={saving}
+                      onClick={() => onReopen(entry)}
+                    >
                       Send back
                     </button>
                   ) : null}
                   {entry.status === "approved" && !open ? (
-                    <button type="button" className="btn" onClick={() => onReopen(entry)}>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={saving}
+                      onClick={() => onReopen(entry)}
+                    >
                       Reopen
                     </button>
                   ) : null}
@@ -1240,10 +1367,12 @@ function PersonRows({
 function VisitLine({
   entry,
   personStatus,
+  saving,
   onReopen,
 }: {
   entry: TimesheetEntry;
   personStatus: PersonWeekStatus;
+  saving: boolean;
   onReopen: (entry: TimesheetEntry) => void;
 }) {
   const job = entry.jobId ? getJob(entry.jobId) : null;
@@ -1256,20 +1385,26 @@ function VisitLine({
       ) : (
         <strong>{entry.notes || "Manual time"}</strong>
       )}
-      <span>
-        {entry.source === "manual"
-          ? "Added by hand"
-          : `${formatWallTimeIso(entry.startedAt)} – ${open ? "now" : formatWallTimeIso(entry.endedAt)}`}
-      </span>
+      <span>{visitTimeLabel(entry, open)}</span>
       <span>{formatWeekHours(entry.hours, true)}</span>
       {rowStatus !== personStatus ? <span>{personStatusLabel(rowStatus)}</span> : null}
       {entry.status === "submitted" && !open ? (
-        <button type="button" className="btn" onClick={() => onReopen(entry)}>
+        <button
+          type="button"
+          className="btn"
+          disabled={saving}
+          onClick={() => onReopen(entry)}
+        >
           Send back
         </button>
       ) : null}
       {entry.status === "approved" && !open ? (
-        <button type="button" className="btn" onClick={() => onReopen(entry)}>
+        <button
+          type="button"
+          className="btn"
+          disabled={saving}
+          onClick={() => onReopen(entry)}
+        >
           Reopen
         </button>
       ) : null}
@@ -1293,11 +1428,7 @@ function TechVisit({ entry }: { entry: TimesheetEntry }) {
         <strong>{entry.notes || "Manual time"}</strong>
       )}
       <span>{customerName(entry.jobId)}</span>
-      <span>
-        {entry.source === "manual"
-          ? "Added by hand"
-          : `${formatWallTimeIso(entry.startedAt)} – ${open ? "now" : formatWallTimeIso(entry.endedAt)}`}
-      </span>
+      <span>{visitTimeLabel(entry, open)}</span>
       <span>{formatWeekHours(entry.hours, true)}</span>
       <span>{techWeekStatus(entry, open)}</span>
     </article>

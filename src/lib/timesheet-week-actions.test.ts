@@ -35,6 +35,7 @@ let browserWindow: (Window & { happyDOM: { close: () => Promise<void> } }) | nul
   null;
 let statusSaves: { id: string; status: TimesheetStatus }[][] = [];
 let failNext = false;
+let failIds = new Set<string>();
 
 function installDom() {
   browserWindow = new Window({ url: "http://localhost/" });
@@ -93,6 +94,10 @@ function installRemote(entries: TimesheetEntry[]) {
     },
     async saveDraft() {},
     async setStatus(id, status) {
+      statusSaves.push([{ id, status }]);
+      if (failIds.has(id) || failNext) {
+        throw new Error("Timesheet save failed");
+      }
       const found = saved.find((entry) => entry.id === id);
       if (found) found.status = status;
     },
@@ -120,6 +125,7 @@ beforeEach(() => {
   resetWorkspaceSessionForTests();
   statusSaves = [];
   failNext = false;
+  failIds = new Set();
   setWorkspaceStateForTests({
     ready: true,
     membershipRole: "office",
@@ -210,7 +216,10 @@ describe("timesheet week saves", () => {
     ];
     seed(entries);
     installRemote(entries);
-    const result = await approveTimesheetPerson("mem-jordan", period);
+    const result = await approveTimesheetPerson("mem-jordan", period, {
+      ids: ["j1"],
+      status: "submitted",
+    });
     assert.equal(result.ok, true);
     assert.equal(statusSaves.length, 1);
     assert.deepEqual(
@@ -259,9 +268,8 @@ describe("timesheet week saves", () => {
     installRemote(entries);
     const submitted = await submitTimesheetWeek(period);
     assert.equal(submitted.ok, true);
-    assert.equal(statusSaves.length, 1);
     assert.deepEqual(
-      statusSaves[0].map((change) => change.id).sort(),
+      statusSaves.flat().map((change) => change.id).sort(),
       ["later", "mine"],
     );
 
@@ -270,7 +278,8 @@ describe("timesheet week saves", () => {
     failNext = true;
     const failed = await submitTimesheetWeek(period);
     assert.equal(failed.ok, false);
-    assert.equal(getTimesheetsSyncError(), "Timesheet save failed");
+    if (!failed.ok) assert.equal(failed.reason, "0 submitted. 2 did not.");
+    assert.equal(getTimesheetsSyncError(), "0 submitted. 2 did not.");
     assert.equal(
       getTimesheetsSnapshot().entries.find((entry) => entry.id === "mine")?.status,
       "draft",
@@ -311,7 +320,10 @@ describe("timesheet week saves", () => {
     assert.equal(saved.find((entry) => entry.id === "draft")?.status, "draft");
     assert.equal(saved.find((entry) => entry.id === "open")?.status, "approved");
 
-    const approved = await approveTimesheetPerson("mem-jordan", period);
+    const approved = await approveTimesheetPerson("mem-jordan", period, {
+      ids: ["draft"],
+      status: "draft",
+    });
     assert.equal(approved.ok, true);
     const lockedAgain = await lockApprovedInPeriod(period);
     assert.equal(lockedAgain.ok, true);
@@ -334,6 +346,60 @@ describe("timesheet week saves", () => {
     assert.equal(saved.find((entry) => entry.id === "submitted")?.status, "draft");
     assert.equal(saved.find((entry) => entry.id === "approved")?.status, "draft");
     assert.equal(saved.find((entry) => entry.id === "locked")?.status, "locked");
+  });
+
+  it("leaves drafts alone when the submitted rows are already approved", async () => {
+    const entries = [
+      row({ id: "j1", memberId: "mem-jordan", status: "approved", hours: 2 }),
+      row({ id: "j2", memberId: "mem-jordan", status: "draft", hours: 1 }),
+    ];
+    seed(entries);
+    installRemote(entries);
+    const result = await approveTimesheetPerson("mem-jordan", period, {
+      ids: ["j1"],
+      status: "submitted",
+    });
+    assert.equal(result.ok, false);
+    assert.equal(statusSaves.length, 0);
+    const saved = getTimesheetsSnapshot().entries;
+    assert.equal(saved.find((entry) => entry.id === "j1")?.status, "approved");
+    assert.equal(saved.find((entry) => entry.id === "j2")?.status, "draft");
+  });
+
+  it("does not approve drafts on a second click of Approve submitted", async () => {
+    const entries = [
+      row({ id: "j1", memberId: "mem-jordan", status: "submitted", hours: 2 }),
+      row({ id: "j2", memberId: "mem-jordan", status: "draft", hours: 1 }),
+    ];
+    seed(entries);
+    installRemote(entries);
+    const shown = { ids: ["j1"], status: "submitted" as const };
+    const first = await approveTimesheetPerson("mem-jordan", period, shown);
+    const second = await approveTimesheetPerson("mem-jordan", period, shown);
+    assert.equal(first.ok, true);
+    assert.equal(second.ok, false);
+    assert.equal(statusSaves.length, 1);
+    const saved = getTimesheetsSnapshot().entries;
+    assert.equal(saved.find((entry) => entry.id === "j1")?.status, "approved");
+    assert.equal(saved.find((entry) => entry.id === "j2")?.status, "draft");
+  });
+
+  it("reports how many tech rows submitted when only some save", async () => {
+    setWorkspaceStateForTests({ membershipRole: "tech" });
+    const entries = [
+      row({ id: "mine", memberId: "mem-jordan", status: "draft", hours: 2 }),
+      row({ id: "later", memberId: "mem-jordan", status: "draft", hours: 1.5 }),
+    ];
+    seed(entries);
+    installRemote(entries);
+    failIds.add("later");
+    const result = await submitTimesheetWeek(period);
+    assert.equal(result.ok, false);
+    if (result.ok) return;
+    assert.equal(result.reason, "1 submitted. 1 did not.");
+    const saved = getTimesheetsSnapshot().entries;
+    assert.equal(saved.find((entry) => entry.id === "mine")?.status, "submitted");
+    assert.equal(saved.find((entry) => entry.id === "later")?.status, "draft");
   });
 
   it("shows a tech only their own rows", async () => {

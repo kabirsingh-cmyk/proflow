@@ -358,6 +358,25 @@ function installRemote() {
         select public.set_timesheet_entry_status(${sqlLiteral(shop.orgId)}::uuid, ${sqlLiteral(id)}, ${sqlLiteral(status)});
       `);
     },
+    async setStatuses(entries) {
+      if (!shop || entries.length === 0) return;
+      const status = entries[0]?.status;
+      if (!status || entries.some((entry) => entry.status !== status)) {
+        throw new Error("Timesheet status change failed");
+      }
+      for (const entry of entries) {
+        const row = loadRows(`id = ${sqlLiteral(entry.id)}`)[0];
+        if (row?.jobId) syncJob(row.jobId);
+      }
+      const ids = entries.map((entry) => sqlLiteral(entry.id)).join(", ");
+      runSql(`
+        ${actAsSql(shop.officeUser)}
+        update public.timesheet_entries
+        set status = ${sqlLiteral(status)}, updated_at = now()
+        where organization_id = ${sqlLiteral(shop.orgId)}::uuid
+          and id in (${ids});
+      `);
+    },
     async reopen(id) {
       if (!shop) return;
       runSql(`

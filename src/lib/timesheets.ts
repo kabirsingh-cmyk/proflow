@@ -1391,13 +1391,57 @@ export async function submitTimesheetWeek(
     flowEmitTimesheetStatus(next, "timesheet.submitted");
     changed.push(next);
   }
-  return saveWeekStatuses(changed, state, "No finished time to submit.");
+  if (changed.length === 0) {
+    return { ok: false, reason: "No finished time to submit." };
+  }
+  const byId = new Map(changed.map((entry) => [entry.id, entry]));
+  writeLocal(
+    {
+      ...state,
+      entries: state.entries.map((entry) => byId.get(entry.id) ?? entry),
+    },
+    { skipRemote: true },
+  );
+  const remote = timesheetRemote();
+  if (!remote) {
+    const hours =
+      Math.round(changed.reduce((sum, entry) => sum + (entry.hours || 0), 0) * 100) /
+      100;
+    return { ok: true, count: changed.length, hours };
+  }
+  let saved = 0;
+  let missed = 0;
+  for (const entry of changed) {
+    try {
+      if (!(await flushWaitingDraftSave(entry.id))) {
+        throw new Error(lastSyncError || "Timesheet hours could not be saved");
+      }
+      await remote.setStatus(entry.id, "submitted");
+      saved += 1;
+    } catch (err) {
+      missed += 1;
+      lastSyncError =
+        err instanceof Error ? err.message : "Timesheet status change failed";
+    }
+  }
+  await refreshTimesheetsFromRemote().catch(() => undefined);
+  if (missed === 0) {
+    lastSyncError = null;
+    const hours =
+      Math.round(changed.reduce((sum, entry) => sum + (entry.hours || 0), 0) * 100) /
+      100;
+    return { ok: true, count: saved, hours };
+  }
+  const reason = `${saved} submitted. ${missed} did not.`;
+  lastSyncError = reason;
+  return { ok: false, reason };
 }
 
-/** Approve one person's submitted rows, or their drafts when nothing is submitted. */
+/** Approve only the rows and status the Approve button showed when it was clicked. */
 export async function approveTimesheetPerson(
   memberId: string | null,
   period: PayPeriod,
+  shown: { ids: string[]; status: "draft" | "submitted" },
 ): Promise<WeekSaveResult> {
   if (!isOfficeOrAbove(getWorkspaceState().membershipRole)) {
     return { ok: false, reason: "Office approval required." };
@@ -1412,23 +1456,19 @@ export async function approveTimesheetPerson(
     };
   }
   const state = readLocal();
-  const mine = state.entries.filter(
-    (entry) =>
-      (entry.memberId || null) === memberId &&
-      rowInPeriod(entry, period) &&
-      finishedEntry(entry) &&
-      visitTimesheetReviewReady(entry),
-  );
-  const submitted = mine.filter((entry) => entry.status === "submitted");
-  const source = submitted.length
-    ? submitted
-    : mine.filter((entry) => entry.status === "draft");
+  const wanted = new Set(shown.ids);
   const now = nowIso();
-  const changed = source.map((entry) => {
+  const changed: TimesheetEntry[] = [];
+  for (const entry of state.entries) {
+    if (!wanted.has(entry.id)) continue;
+    if ((entry.memberId || null) !== memberId) continue;
+    if (!rowInPeriod(entry, period)) continue;
+    if (entry.status !== shown.status) continue;
+    if (!finishedEntry(entry) || !visitTimesheetReviewReady(entry)) continue;
     const next = { ...entry, status: "approved" as const, updatedAt: now };
     flowEmitTimesheetStatus(next, "timesheet.approved");
-    return next;
-  });
+    changed.push(next);
+  }
   return saveWeekStatuses(changed, state, "No time to approve.");
 }
 
@@ -2101,8 +2141,33 @@ function supabaseTimesheetRemote(): TimesheetRemote {
       if (error) throw error;
     },
     async setStatuses(entries) {
-      for (const entry of entries) {
-        await this.setStatus(entry.id, entry.status);
+      if (entries.length === 0) return;
+      const orgId = getWorkspaceState().orgId;
+      if (!orgId) return;
+      const role = getWorkspaceState().membershipRole;
+      const status = entries[0]?.status;
+      const officeBatch =
+        isOfficeOrAbove(role) &&
+        !isFieldTech(role) &&
+        (status === "approved" || status === "locked") &&
+        entries.every((entry) => entry.status === status);
+      if (!officeBatch || !status) {
+        for (const entry of entries) {
+          await this.setStatus(entry.id, entry.status);
+        }
+        return;
+      }
+      const ids = entries.map((entry) => entry.id);
+      const sb = createClient();
+      const { data, error } = await sb
+        .from("timesheet_entries")
+        .update({ status })
+        .eq("organization_id", orgId)
+        .in("id", ids)
+        .select("id");
+      if (error) throw error;
+      if ((data ?? []).length !== ids.length) {
+        throw new Error("Timesheet status change failed");
       }
     },
     async reopen(id) {

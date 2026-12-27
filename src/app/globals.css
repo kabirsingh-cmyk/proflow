@@ -9505,9 +9505,26 @@ a.auth-link-btn {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 0.6rem;
+  align-items: start;
 }
 
-.timesheets-tech-day,
+.timesheets-tech-day {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  align-content: start;
+  gap: 0.25rem;
+}
+
+.timesheets-tech-day h2 {
+  min-height: 1.4em;
+}
+
+.timesheets-tech-day-hours {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  min-height: 1.4em;
+}
+
 .timesheets-tech-visit,
 .timesheets-visit-line {
   display: grid;
@@ -9567,8 +9584,19 @@ a.auth-link-btn {
 
   .timesheets-week-page .btn,
   .timesheets-person-button,
-  .timesheets-full-approve {
+  .timesheets-full-approve,
+  .timesheets-week-nav .btn,
+  .timesheets-week-page a {
     min-height: 44px;
+  }
+
+  .timesheets-week-nav .btn {
+    min-width: 44px;
+  }
+
+  .timesheets-week-page a {
+    display: inline-flex;
+    align-items: center;
   }
 
   .timesheets-full-approve {
