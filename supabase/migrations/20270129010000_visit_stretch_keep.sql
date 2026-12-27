@@ -98,6 +98,8 @@ $$;
 create or replace function public.jobs_keep_visit_stretches()
 returns trigger
 language plpgsql
+security definer
+set search_path = public
 as $$
 begin
   new.visits := public.merge_job_visit_stretches(old.visits, new.visits);

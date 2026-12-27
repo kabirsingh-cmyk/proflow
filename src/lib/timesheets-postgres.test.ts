@@ -488,6 +488,52 @@ describe("timesheet screen functions against Postgres", { skip: !ready }, () => 
     browserWindow = null;
   });
 
+  it("lets an office user update visits and keeps stretches an older copy left out", () => {
+    const saved = [
+      {
+        index: 1,
+        kind: "diagnose",
+        status: "paused",
+        stretches: [
+          {
+            id: "stretch-keep",
+            memberId: shop!.alId,
+            fromMs: 0,
+            toMs: 3_600_000,
+          },
+        ],
+      },
+    ];
+    runSql(`
+      update public.jobs
+      set visits = ${sqlLiteral(JSON.stringify(saved))}::jsonb
+      where id = ${sqlLiteral(shop!.jobId)};
+    `);
+    const older = [{ index: 1, kind: "diagnose", status: "paused" }];
+    // The billing policy reads support_sessions. This test database does not
+    // grant that read, and the office update has to reach the stretch trigger.
+    runSql(`grant select on public.support_sessions to authenticated;`);
+    try {
+      runSql(`
+        ${actAsSql(shop!.officeUser)}
+        set role authenticated;
+        update public.jobs
+        set visits = ${sqlLiteral(JSON.stringify(older))}::jsonb
+        where id = ${sqlLiteral(shop!.jobId)};
+        reset role;
+      `);
+    } finally {
+      runSql(`reset role;`);
+      runSql(`revoke select on public.support_sessions from authenticated;`);
+    }
+    const visits = JSON.parse(
+      runSql(
+        `select visits::text from public.jobs where id = ${sqlLiteral(shop!.jobId)};`,
+      ),
+    ) as Array<{ stretches?: Array<{ id: string }> }>;
+    assert.equal(visits[0]?.stretches?.[0]?.id, "stretch-keep");
+  });
+
   it("submits 4h after a failed save once the connection is back", async () => {
     online = false;
     await finishAt(shop!.jobId, FOUR_HOURS);
