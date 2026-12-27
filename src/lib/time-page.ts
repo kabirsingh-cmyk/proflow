@@ -1,6 +1,6 @@
 import { can, type MembershipRole } from "./permissions";
 
-export type TimeTab = "time" | "period" | "receipts";
+export type TimesheetTab = "timesheets" | "period";
 
 type SearchValue = string | string[] | undefined;
 type SearchInput = Record<string, SearchValue> | URLSearchParams | string;
@@ -31,7 +31,29 @@ function withSearch(path: string, params: URLSearchParams): string {
   return query ? `${path}?${query}` : path;
 }
 
-/** Old timesheets address. Job margins go to Dashboard; everything else goes to Time. */
+/** Old Time & expenses address. Receipts go to Expenses; everything else to Timesheets. */
+export function timePageRedirect(search: SearchInput = ""): string {
+  const params = new URLSearchParams();
+  appendSearch(params, search);
+  const tab = params.get("tab");
+  if (tab === "receipts") {
+    params.delete("tab");
+    return withSearch("/expenses", params);
+  }
+  if (tab === "period") {
+    params.set("tab", "period");
+    return withSearch("/timesheets", params);
+  }
+  if (tab === "jobs") {
+    params.delete("tab");
+    params.set("tab", "margins");
+    return withSearch("/", params);
+  }
+  params.delete("tab");
+  return withSearch("/timesheets", params);
+}
+
+/** Timesheets address. Job margins still go to Dashboard. */
 export function timesheetsRedirect(search: SearchInput = ""): string {
   const params = new URLSearchParams();
   appendSearch(params, search);
@@ -40,35 +62,22 @@ export function timesheetsRedirect(search: SearchInput = ""): string {
     params.set("tab", "margins");
     return withSearch("/", params);
   }
-  const tab = params.get("tab");
-  if (tab === "period") {
-    params.set("tab", "period");
-  } else if (tab === "entries" || tab === "time" || tab == null || tab === "") {
-    params.delete("tab");
-  } else {
-    params.delete("tab");
-  }
-  return withSearch("/time", params);
+  return withSearch("/timesheets", params);
 }
 
-/** Old expenses address, with the original query string kept beside the receipts tab. */
+/** Expenses is its own page. Drop a leftover receipts tab. */
 export function expensesRedirect(search: SearchInput = ""): string {
   const params = new URLSearchParams();
   appendSearch(params, search);
   params.delete("tab");
-  params.set("tab", "receipts");
-  return withSearch("/time", params);
+  return withSearch("/expenses", params);
 }
 
-export function timeTabsForRole(
+export function timesheetTabsForRole(
   role: MembershipRole | null | undefined,
-): TimeTab[] {
-  const tabs: TimeTab[] = [];
-  if (can(role, "nav.timesheets")) {
-    tabs.push("time", "period");
-  }
-  if (can(role, "nav.expenses")) tabs.push("receipts");
-  return tabs;
+): TimesheetTab[] {
+  if (!can(role, "nav.timesheets")) return [];
+  return ["timesheets", "period"];
 }
 
 export function canSeeTimeNav(
@@ -80,18 +89,15 @@ export function canSeeTimeNav(
 export function timeHrefForRole(
   role: MembershipRole | null | undefined,
 ): string {
-  if (can(role, "nav.timesheets")) return "/time";
-  if (can(role, "nav.expenses")) return "/time?tab=receipts";
-  return "/time";
+  if (can(role, "nav.timesheets")) return "/timesheets";
+  if (can(role, "nav.expenses")) return "/expenses";
+  return "/timesheets";
 }
 
-export function parseTimeTab(
+export function parseTimesheetTab(
   raw: string | null,
-  allowed: TimeTab[],
-): TimeTab {
-  if (raw === "entries") raw = "time";
-  if (raw === "time" || raw === "period" || raw === "receipts") {
-    if (allowed.includes(raw)) return raw;
-  }
-  return allowed[0] ?? "time";
+  allowed: TimesheetTab[],
+): TimesheetTab {
+  if (raw === "period" && allowed.includes("period")) return "period";
+  return allowed[0] ?? "timesheets";
 }

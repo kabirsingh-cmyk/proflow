@@ -17,14 +17,20 @@ import {
   subscribeExpenses,
   voidExpense,
   type Expense,
+  type ExpenseStatus,
 } from "@/lib/expenses";
-import { getJob } from "@/lib/schedule";
+import { getJob, getScheduleSnapshot, getServerScheduleSnapshot, subscribeSchedule } from "@/lib/schedule";
 
 export function ExpensesPage() {
   const state = useSyncExternalStore(
     subscribeExpenses,
     getExpensesSnapshot,
     getServerExpensesSnapshot,
+  );
+  const schedule = useSyncExternalStore(
+    subscribeSchedule,
+    getScheduleSnapshot,
+    getServerScheduleSnapshot,
   );
   const hydrated = useSyncExternalStore(
     () => () => undefined,
@@ -36,6 +42,8 @@ export function ExpensesPage() {
   const [scanOpen, setScanOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<ExpenseStatus | "all">("all");
+  const [jobFilter, setJobFilter] = useState<string>("all");
 
   useEffect(() => {
     void ensureExpensesHydrated();
@@ -52,8 +60,10 @@ export function ExpensesPage() {
     if (!hydrated) return [];
     const all = listActiveExpenses();
     const q = query.trim().toLowerCase();
-    if (!q) return all;
     return all.filter((expense) => {
+      if (statusFilter !== "all" && expense.status !== statusFilter) return false;
+      if (jobFilter !== "all" && expense.jobId !== jobFilter) return false;
+      if (!q) return true;
       const job = expense.jobId ? getJob(expense.jobId) : null;
       return (
         expense.vendor.toLowerCase().includes(q) ||
@@ -62,17 +72,36 @@ export function ExpensesPage() {
         (job?.title || "").toLowerCase().includes(q)
       );
     });
-  }, [state, query, hydrated]);
+  }, [state, query, hydrated, statusFilter, jobFilter]);
+
+  const jobOptions = useMemo(() => {
+    void schedule;
+    void state;
+    const ids = new Set(
+      listActiveExpenses()
+        .map((expense) => expense.jobId)
+        .filter((id): id is string => Boolean(id)),
+    );
+    return schedule.jobs
+      .filter((job) => ids.has(job.id))
+      .sort((a, b) => a.title.localeCompare(b.title));
+  }, [schedule, state]);
 
   const totalCents = rows.reduce((sum, row) => sum + row.totalCents, 0);
   const linked = rows.filter((row) => row.jobId).length;
+  const filtersOn =
+    Boolean(query.trim()) || statusFilter !== "all" || jobFilter !== "all";
 
   return (
     <div
-      className={`inventory-page expenses-page${hydrated ? " is-ready" : ""}`}
+      className={`profile-page settings-page inventory-page expenses-page${hydrated ? " is-ready" : ""}`}
     >
-      <section className="hero-band">
-        <div />
+      <header className="page-hero">
+        <div>
+          <p className="section-kicker">Ops</p>
+          <h1 className="page-title">Expenses</h1>
+          <p className="page-lede">Receipts live here, separate from Timesheets.</p>
+        </div>
         <div className="hero-actions">
           <button
             type="button"
@@ -82,7 +111,7 @@ export function ExpensesPage() {
             Scan receipt
           </button>
         </div>
-      </section>
+      </header>
 
       <div className="summary-grid">
         <div className="summary-tile">
@@ -117,6 +146,35 @@ export function ExpensesPage() {
             placeholder="Vendor, job, notes…"
           />
         </label>
+        <label className="field">
+          <span className="field-label">Status</span>
+          <select
+            className="field-control"
+            value={statusFilter}
+            onChange={(e) =>
+              setStatusFilter(e.target.value as ExpenseStatus | "all")
+            }
+          >
+            <option value="all">All statuses</option>
+            <option value="saved">Saved</option>
+            <option value="draft">Draft</option>
+          </select>
+        </label>
+        <label className="field">
+          <span className="field-label">Job</span>
+          <select
+            className="field-control"
+            value={jobFilter}
+            onChange={(e) => setJobFilter(e.target.value)}
+          >
+            <option value="all">All jobs</option>
+            {jobOptions.map((job) => (
+              <option key={job.id} value={job.id}>
+                {job.title}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
 
       <section className="panel settings-panel">
@@ -130,8 +188,9 @@ export function ExpensesPage() {
           <p className="field-hint">Loading receipts…</p>
         ) : rows.length === 0 ? (
           <p className="field-hint">
-            No expenses yet. Scan a receipt or use the Edwards HVAC demo seed
-            after reload.
+            {filtersOn
+              ? "No receipts match these filters."
+              : "No expenses yet. Scan a receipt to add one."}
           </p>
         ) : (
           <div className="expenses-table-wrap">

@@ -108,6 +108,14 @@ export type JobVisitOutcome =
   | "cancelled"
   | null;
 
+/** One stretch of visit-clock time. toMs is null while the stretch is open. */
+export type VisitStretch = {
+  id: string;
+  memberId: string | null;
+  fromMs: number;
+  toMs: number | null;
+};
+
 export type JobVisit = {
   /** 1-based slot index; v1 supports up to 5. */
   index: number;
@@ -120,6 +128,8 @@ export type JobVisit = {
   outcome: JobVisitOutcome;
   notes: string;
   invoiceId: string | null;
+  /** Work stretches on this visit, measured on the visit clock. */
+  stretches?: VisitStretch[];
 };
 
 export const MAX_JOB_VISITS = 5;
@@ -552,6 +562,7 @@ export function ensureJobVisits(job: Job): Job {
       outcome: job.status === "done" ? "repaired" : null,
       notes: "",
       invoiceId: job.invoiceId,
+      stretches: [],
     });
   } else {
     const idx = Math.max(1, Math.min(MAX_JOB_VISITS, job.currentVisitIndex || 1));
@@ -623,7 +634,7 @@ export function closeVisitPartsNeeded(
           }
         : visit,
     );
-    return {
+    return closeOpenVisitStretch({
       ...withVisits,
       status: "done" as JobStatus,
       onSiteAccumulatedMs: elapsed,
@@ -642,9 +653,11 @@ export function closeVisitPartsNeeded(
       workOrderPhase: "parts_running" as WorkOrderPhase,
       visits,
       updatedAt: nowIso,
-    };
+    }, elapsed);
   });
-  return writeStorage({ ...state, jobs });
+  const next = writeStorage({ ...state, jobs });
+  syncVisitTimesheet(jobId);
+  return next;
 }
 
 /** Link an invoice onto a visit slot (Visit 1 diagnostic, etc.). */
@@ -711,6 +724,7 @@ export function scheduleReturnVisitOnJob(opts: {
     outcome: null,
     notes: "",
     invoiceId: null,
+    stretches: [],
   };
   const visits = [
     ...withVisits.visits.filter((v) => v.index !== nextIndex),
@@ -2025,14 +2039,25 @@ export function upsertJob(
   job: Job,
   opts?: { /** Skip Flow bus emit (seeds / silent links). */ skipFlow?: boolean },
 ): ScheduleState {
-  const existed = Boolean(getJob(job.id));
+  const before = getJob(job.id);
+  const existed = Boolean(before);
   const now = new Date().toISOString();
-  const nextJob: Job = { ...job, updatedAt: now };
+  const saved = before
+    ? handoffVisitStretch(before, { ...job, updatedAt: now })
+    : { ...job, updatedAt: now };
+  const nextJob: Job = { ...saved, updatedAt: now };
   workspaceUpsertJob(nextJob);
   if (!existed && !opts?.skipFlow) {
     void import("@/lib/flow").then(({ flowEmitJobCreated }) =>
       flowEmitJobCreated(nextJob),
     );
+  }
+  if (
+    before &&
+    (before.assigneeId ?? null) !== (nextJob.assigneeId ?? null) &&
+    (before.status === "in_progress" || before.status === "paused")
+  ) {
+    syncVisitTimesheet(job.id);
   }
   return getScheduleSnapshot();
 }
@@ -2273,15 +2298,18 @@ export function setJobStatus(jobId: string, status: JobStatus): ScheduleState {
     }
     if (status === "done") {
       const elapsed = onSiteElapsedMs(job, Date.now());
-      return {
-        ...job,
-        ...dropLiveEta,
-        status,
-        onSiteAccumulatedMs: elapsed,
-        pausedAt: null,
-        completedAt: nowIso,
-        updatedAt: nowIso,
-      };
+      return closeOpenVisitStretch(
+        {
+          ...job,
+          ...dropLiveEta,
+          status,
+          onSiteAccumulatedMs: elapsed,
+          pausedAt: null,
+          completedAt: nowIso,
+          updatedAt: nowIso,
+        },
+        elapsed,
+      );
     }
     if (status === "scheduled" || status === "en_route") {
       return {
@@ -2292,7 +2320,7 @@ export function setJobStatus(jobId: string, status: JobStatus): ScheduleState {
         updatedAt: nowIso,
       };
     }
-    return {
+    const next = {
       ...job,
       ...dropLiveEta,
       status,
@@ -2300,8 +2328,15 @@ export function setJobStatus(jobId: string, status: JobStatus): ScheduleState {
         status === "cancelled" ? job.completedAt : null,
       updatedAt: nowIso,
     };
+    return status === "cancelled"
+      ? closeOpenVisitStretch(next, visitStretchClockMs(job))
+      : next;
   });
-  return writeStorage({ ...state, jobs });
+  const next = writeStorage({ ...state, jobs });
+  if (status === "done" || status === "cancelled") {
+    syncVisitTimesheet(jobId);
+  }
+  return next;
 }
 
 /** Persist a live En route ETA refresh (tech browser → Routes). */
@@ -2350,6 +2385,222 @@ export function onSiteElapsedMs(job: Job, nowMs = Date.now()): number {
   return total;
 }
 
+function activeVisit(job: Job): boolean {
+  return job.status === "in_progress" || job.status === "paused";
+}
+
+/** Visit clock used to open and close stretches. */
+export function visitStretchClockMs(job: Job, nowMs = Date.now()): number {
+  if (job.status === "in_progress") {
+    return Math.max(0, Math.round(onSiteElapsedMs(job, nowMs)));
+  }
+  return Math.max(0, Math.round(job.onSiteAccumulatedMs || 0));
+}
+
+function currentVisitIndex(job: Job): number {
+  return job.currentVisitIndex || 1;
+}
+
+function mapCurrentVisit(
+  job: Job,
+  update: (visit: JobVisit) => JobVisit,
+): Job {
+  const withVisits = ensureJobVisits(job);
+  const index = currentVisitIndex(withVisits);
+  return {
+    ...withVisits,
+    visits: withVisits.visits.map((visit) =>
+      visit.index === index ? update(visit) : visit,
+    ),
+  };
+}
+
+export function currentVisitStretches(job: Job): VisitStretch[] {
+  const visit = (job.visits || []).find(
+    (item) => item.index === currentVisitIndex(job),
+  );
+  return visit?.stretches ?? [];
+}
+
+function stretchesOf(visit: JobVisit | undefined): VisitStretch[] {
+  return Array.isArray(visit?.stretches) ? visit.stretches : [];
+}
+
+/** Keep stretches already saved when a later copy of the visit leaves them out. */
+export function keepSavedVisitStretches(
+  saved: JobVisit[] | null | undefined,
+  incoming: JobVisit[] | null | undefined,
+): JobVisit[] {
+  const previous = Array.isArray(saved) ? saved : [];
+  const next = Array.isArray(incoming) ? incoming : [];
+  if (!previous.length) return next;
+  // An empty copy is an older payload, not a visit with its stretches removed.
+  if (!next.length) return previous;
+  return next.map((visit) => {
+    const prior = previous.find((item) => item.index === visit.index);
+    const kept = mergeStretchLists(stretchesOf(prior), stretchesOf(visit));
+    return kept.length ? { ...visit, stretches: kept } : visit;
+  });
+}
+
+function mergeStretchLists(
+  saved: VisitStretch[],
+  incoming: VisitStretch[],
+): VisitStretch[] {
+  const byId = new Map<string, VisitStretch>();
+  for (const stretch of saved) {
+    if (stretch?.id) byId.set(stretch.id, stretch);
+  }
+  for (const stretch of incoming) {
+    if (!stretch?.id) continue;
+    const prior = byId.get(stretch.id);
+    if (!prior) {
+      byId.set(stretch.id, stretch);
+      continue;
+    }
+    // An older copy must not reopen a stretch that was already closed.
+    if (prior.toMs != null && stretch.toMs == null) {
+      byId.set(stretch.id, prior);
+      continue;
+    }
+    if (prior.toMs != null && stretch.toMs != null) {
+      byId.set(stretch.id, {
+        ...stretch,
+        toMs: Math.max(prior.toMs, stretch.toMs),
+      });
+      continue;
+    }
+    byId.set(stretch.id, stretch);
+  }
+  return [...byId.values()];
+}
+
+export function closeOpenVisitStretch(job: Job, clockMs: number): Job {
+  const clock = Math.max(0, Math.round(clockMs));
+  return mapCurrentVisit(job, (visit) => {
+    const stretches = stretchesOf(visit).map((stretch) =>
+      stretch.toMs == null
+        ? { ...stretch, toMs: Math.max(stretch.fromMs, clock) }
+        : stretch,
+    );
+    return { ...visit, stretches };
+  });
+}
+
+export function openVisitStretch(
+  job: Job,
+  memberId: string | null,
+  clockMs: number,
+): Job {
+  const clock = Math.max(0, Math.round(clockMs));
+  return mapCurrentVisit(job, (visit) => {
+    const stretches = [...stretchesOf(visit)];
+    if (stretches.some((stretch) => stretch.toMs == null)) {
+      return { ...visit, stretches };
+    }
+    stretches.push({
+      id: createEntityId("stretch"),
+      memberId: memberId ?? null,
+      fromMs: clock,
+      toMs: null,
+    });
+    return { ...visit, stretches };
+  });
+}
+
+/** Close the open stretch and open one for the new assignee, in this same job. */
+export function handoffVisitStretch(before: Job, next: Job): Job {
+  const kept: Job = {
+    ...next,
+    visits: keepSavedVisitStretches(before.visits, next.visits ?? before.visits),
+  };
+  if (!activeVisit(before)) return kept;
+  if ((before.assigneeId ?? null) === (next.assigneeId ?? null)) return kept;
+  // A visit from before stretches existed is filled once from its rows.
+  if (!currentVisitStretches(before).length) return kept;
+  const clock = visitStretchClockMs(before);
+  return openVisitStretch(
+    closeOpenVisitStretch(kept, clock),
+    next.assigneeId ?? null,
+    clock,
+  );
+}
+
+export function stretchDurationMs(stretch: VisitStretch, clockMs: number): number {
+  const end = stretch.toMs == null ? clockMs : stretch.toMs;
+  return Math.max(0, Math.round(end) - Math.round(stretch.fromMs));
+}
+
+export function memberStretchMs(
+  job: Job,
+  memberId: string | null,
+  clockMs = visitStretchClockMs(job),
+): number {
+  return currentVisitStretches(job)
+    .filter((stretch) => (stretch.memberId ?? null) === (memberId ?? null))
+    .reduce((sum, stretch) => sum + stretchDurationMs(stretch, clockMs), 0);
+}
+
+/**
+ * A running visit saved before stretches existed gets its first stretches
+ * from the rows already recorded. Later hours come only from stretches.
+ */
+export function stretchesFromRecordedRows(
+  rows: Array<{
+    memberId: string | null;
+    durationMs: number;
+    startedAt?: string | null;
+    createdAt?: string | null;
+  }>,
+  assigneeId: string | null,
+  clockMs: number,
+  open: boolean,
+): VisitStretch[] {
+  const clock = Math.max(0, Math.round(clockMs));
+  const ordered = [...rows]
+    .filter((row) => Math.max(0, row.durationMs || 0) > 0)
+    .sort((a, b) => {
+      const left = a.startedAt || a.createdAt || "";
+      const right = b.startedAt || b.createdAt || "";
+      return left.localeCompare(right);
+    });
+  const stretches: VisitStretch[] = [];
+  let cursor = 0;
+  for (const row of ordered) {
+    const duration = Math.max(0, Math.round(row.durationMs || 0));
+    stretches.push({
+      id: createEntityId("stretch"),
+      memberId: row.memberId ?? null,
+      fromMs: cursor,
+      toMs: cursor + duration,
+    });
+    cursor += duration;
+  }
+  if (open && cursor < clock) {
+    stretches.push({
+      id: createEntityId("stretch"),
+      memberId: assigneeId ?? null,
+      fromMs: cursor,
+      toMs: null,
+    });
+  } else if (!stretches.length && (open || clock > 0)) {
+    stretches.push({
+      id: createEntityId("stretch"),
+      memberId: assigneeId ?? null,
+      fromMs: 0,
+      toMs: open ? null : clock,
+    });
+  } else if (open && !stretches.some((stretch) => stretch.toMs == null)) {
+    stretches.push({
+      id: createEntityId("stretch"),
+      memberId: assigneeId ?? null,
+      fromMs: clock,
+      toMs: null,
+    });
+  }
+  return stretches;
+}
+
 export function formatOnSiteClock(ms: number): string {
   const totalSec = Math.max(0, Math.floor(ms / 1000));
   const h = Math.floor(totalSec / 3600);
@@ -2376,20 +2627,33 @@ export function formatWallTimeIso(iso: string | null | undefined): string {
 }
 
 export function startVisit(jobId: string): ScheduleState {
+  const current = getJob(jobId);
+  if (
+    current &&
+    (current.status === "done" || current.status === "cancelled")
+  ) {
+    return readStorage();
+  }
   const state = readStorage();
   const nowIso = new Date().toISOString();
   let started: Job | null = null;
   const jobs = state.jobs.map((job) => {
     if (job.id !== jobId) return job;
-    started = {
-      ...job,
-      status: "in_progress" as JobStatus,
-      startedAt: nowIso,
-      pausedAt: null,
-      onSiteAccumulatedMs: 0,
-      completedAt: null,
-      updatedAt: nowIso,
-    };
+    if (job.status === "done" || job.status === "cancelled") return job;
+    const clock = Math.max(0, Math.round(job.onSiteAccumulatedMs || 0));
+    started = openVisitStretch(
+      {
+        ...ensureJobVisits(job),
+        status: "in_progress" as JobStatus,
+        startedAt: nowIso,
+        pausedAt: null,
+        onSiteAccumulatedMs: clock,
+        completedAt: null,
+        updatedAt: nowIso,
+      },
+      job.assigneeId,
+      clock,
+    );
     return started;
   });
   const next = writeStorage({ ...state, jobs });
@@ -2398,8 +2662,21 @@ export function startVisit(jobId: string): ScheduleState {
     void import("@/lib/flow").then(({ flowEmitJobStatus }) =>
       flowEmitJobStatus(job, "in_progress"),
     );
+    syncVisitTimesheet(jobId);
   }
   return next;
+}
+
+function reportTimesheetSyncFailure(err: unknown) {
+  void import("@/lib/timesheets")
+    .then(({ noteTimesheetSyncFailure }) => noteTimesheetSyncFailure(err))
+    .catch(() => undefined);
+}
+
+function syncVisitTimesheet(jobId: string) {
+  void import("@/lib/timesheets")
+    .then(({ syncTimesheetFromJob }) => syncTimesheetFromJob(jobId))
+    .catch((err) => reportTimesheetSyncFailure(err));
 }
 
 export function pauseVisit(jobId: string): ScheduleState {
@@ -2413,6 +2690,7 @@ export function pauseVisit(jobId: string): ScheduleState {
       }),
     );
   }
+  syncVisitTimesheet(jobId);
   return next;
 }
 
@@ -2423,7 +2701,7 @@ export function resumeVisit(jobId: string): ScheduleState {
   const jobs = state.jobs.map((job) => {
     if (job.id !== jobId) return job;
     const elapsed = onSiteElapsedMs(job, Date.now());
-    resumed = {
+    const resumedJob = {
       ...job,
       status: "in_progress" as JobStatus,
       onSiteAccumulatedMs: elapsed,
@@ -2432,6 +2710,9 @@ export function resumeVisit(jobId: string): ScheduleState {
       completedAt: null,
       updatedAt: nowIso,
     };
+    resumed = currentVisitStretches(job).length
+      ? openVisitStretch(resumedJob, job.assigneeId, Math.max(0, Math.round(elapsed)))
+      : resumedJob;
     return resumed;
   });
   const next = writeStorage({ ...state, jobs });
@@ -2441,6 +2722,7 @@ export function resumeVisit(jobId: string): ScheduleState {
       flowEmitJobStatus(job, "in_progress", { resumed: true }),
     );
   }
+  syncVisitTimesheet(jobId);
   return next;
 }
 
@@ -2475,7 +2757,7 @@ export function completeVisit(
           }
         : visit,
     );
-    return {
+    return closeOpenVisitStretch({
       ...withVisits,
       status: "done" as JobStatus,
       onSiteAccumulatedMs: elapsed,
@@ -2494,7 +2776,7 @@ export function completeVisit(
         : withVisits.workOrderPhase,
       visits,
       updatedAt: nowIso,
-    };
+    }, elapsed);
   });
   const next = writeStorage({ ...state, jobs });
   const completed = next.jobs.find((job) => job.id === jobId);
@@ -2504,11 +2786,7 @@ export function completeVisit(
     );
   }
   // Visit clock → timesheet entry for job costing (local ledger).
-  void import("@/lib/timesheets")
-    .then(({ syncTimesheetFromCompletedJob }) =>
-      syncTimesheetFromCompletedJob(jobId),
-    )
-    .catch(() => undefined);
+  syncVisitTimesheet(jobId);
   void import("@/lib/service-agreements")
     .then(({ maybeDraftOverageInvoiceForVisit }) =>
       maybeDraftOverageInvoiceForVisit(jobId),
@@ -2519,7 +2797,28 @@ export function completeVisit(
 
 export function cancelThisVisit(jobId: string): ScheduleState {
   const before = getJob(jobId);
-  const next = setJobStatus(jobId, "cancelled");
+  const state = readStorage();
+  const nowIso = new Date().toISOString();
+  const jobs = state.jobs.map((job) => {
+    if (job.id !== jobId) return job;
+    const elapsed =
+      job.status === "in_progress"
+        ? onSiteElapsedMs(job, Date.now())
+        : Math.max(0, job.onSiteAccumulatedMs || 0);
+    return closeOpenVisitStretch(
+      {
+        ...ensureJobVisits(job),
+        ...clearedLiveEtaFields(),
+        status: "cancelled" as JobStatus,
+        onSiteAccumulatedMs: elapsed,
+        pausedAt: job.pausedAt || nowIso,
+        completedAt: job.completedAt || nowIso,
+        updatedAt: nowIso,
+      },
+      elapsed,
+    );
+  });
+  const next = writeStorage({ ...state, jobs });
   const job = getJob(jobId) || before;
   if (job) {
     void import("@/lib/flow").then(({ flowEmitJobStatus }) =>
@@ -2528,6 +2827,7 @@ export function cancelThisVisit(jobId: string): ScheduleState {
       }),
     );
   }
+  syncVisitTimesheet(jobId);
   return next;
 }
 
@@ -2672,14 +2972,21 @@ export function removeJobFromRoute(jobId: string): ScheduleState {
   const now = new Date().toISOString();
   const jobs = state.jobs.map((item) => {
     if (item.id !== jobId) return item;
-    return {
+    return handoffVisitStretch(item, {
       ...item,
       crewId: null,
       assigneeId: null,
       updatedAt: now,
-    };
+    });
   });
-  return writeStorage({ ...state, jobs });
+  const next = writeStorage({ ...state, jobs });
+  if (
+    (job.status === "in_progress" || job.status === "paused") &&
+    job.assigneeId
+  ) {
+    syncVisitTimesheet(jobId);
+  }
+  return next;
 }
 
 /** Assign existing jobs onto a crew or solo route for a day. */
@@ -2701,11 +3008,14 @@ export function addJobsToRoute(
         ? "crew"
         : "unassign";
   let appendOrder = nextSortOrderForDate(opts.date, state.jobs);
+  const beforeById = new Map(
+    state.jobs.filter((job) => idSet.has(job.id)).map((job) => [job.id, job]),
+  );
   const jobs = state.jobs.map((job) => {
     if (!idSet.has(job.id)) return job;
     const sortOrder = appendOrder;
     appendOrder += 10;
-    return {
+    return handoffVisitStretch(job, {
       ...job,
       date: opts.date,
       crewId: mode === "solo" || mode === "unassign" ? null : opts.crewId || null,
@@ -2721,9 +3031,20 @@ export function addJobsToRoute(
       status: job.status === "done" ? job.status : ("scheduled" as JobStatus),
       sortOrder,
       updatedAt: now,
-    };
+    });
   });
-  return writeStorage({ ...state, jobs });
+  const next = writeStorage({ ...state, jobs });
+  for (const job of next.jobs) {
+    const before = beforeById.get(job.id);
+    if (
+      before &&
+      (before.assigneeId ?? null) !== (job.assigneeId ?? null) &&
+      (before.status === "in_progress" || before.status === "paused")
+    ) {
+      syncVisitTimesheet(job.id);
+    }
+  }
+  return next;
 }
 
 export function compareJobs(a: Job, b: Job): number {
@@ -2950,6 +3271,9 @@ export function dispatchJobs(
   const now = new Date().toISOString();
   const idSet = new Set(jobIds);
   const mode = opts.mode || (opts.assigneeId && !opts.crewId ? "solo" : "crew");
+  const beforeById = new Map(
+    state.jobs.filter((job) => idSet.has(job.id)).map((job) => [job.id, job]),
+  );
   const jobs = state.jobs.map((job) => {
     if (!idSet.has(job.id)) return job;
     let crewId = job.crewId;
@@ -2965,12 +3289,19 @@ export function dispatchJobs(
       crewId = opts.crewId !== undefined ? opts.crewId : job.crewId;
       if (opts.assigneeId !== undefined) assigneeId = opts.assigneeId;
     }
-    return {
+    const active = job.status === "in_progress" || job.status === "paused";
+    const elapsedMs = active
+      ? onSiteElapsedMs(job, Date.now())
+      : Math.max(0, job.onSiteAccumulatedMs || 0);
+    return handoffVisitStretch(job, {
       ...job,
       date: opts.date,
       crewId,
       assigneeId,
-      status: "scheduled" as JobStatus,
+      status: active ? job.status : ("scheduled" as JobStatus),
+      onSiteAccumulatedMs: active ? elapsedMs : job.onSiteAccumulatedMs,
+      startedAt:
+        active && job.status === "in_progress" ? now : job.startedAt,
       onDemand: false,
       sortOrder: sortOrderForStartTime(
         opts.date,
@@ -2979,9 +3310,20 @@ export function dispatchJobs(
         state.jobs,
       ),
       updatedAt: now,
-    };
+    });
   });
-  return writeStorage({ ...state, jobs });
+  const next = writeStorage({ ...state, jobs });
+  for (const job of next.jobs) {
+    const before = beforeById.get(job.id);
+    if (
+      before &&
+      (before.assigneeId ?? null) !== (job.assigneeId ?? null) &&
+      activeVisit(before)
+    ) {
+      syncVisitTimesheet(job.id);
+    }
+  }
+  return next;
 }
 
 export type ConflictKind = "overlap" | "double_book";

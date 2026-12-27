@@ -9412,7 +9412,10 @@ a.auth-link-btn {
 
 .timesheets-table-wrap {
   overflow-x: auto;
-  margin: 0 -0.15rem;
+}
+
+.timesheets-week-table {
+  min-width: 52rem;
 }
 
 .timesheets-table {
@@ -9476,9 +9479,51 @@ a.auth-link-btn {
   background: color-mix(in srgb, var(--primary-ink) 35%, transparent);
 }
 
+.timesheets-status.is-running {
+  background: color-mix(in srgb, var(--teal) 18%, transparent);
+}
+
+.timesheets-running-banner {
+  margin: 0 0 1rem;
+  padding: 0.7rem 0.95rem;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  color: var(--ink);
+}
+
+.timesheets-running-hours {
+  color: var(--teal);
+  font-weight: 600;
+}
+
+.timesheets-date-nav {
+  flex: 0 1 auto;
+  padding: 0.35rem 0.55rem;
+}
+
+.timesheets-view-toggle {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.timesheets-week-person td {
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+}
+
+.timesheets-week-entry td:first-child {
+  padding-left: 1.4rem;
+}
+
 .timesheets-row-actions {
   white-space: nowrap;
   text-align: right;
+}
+
+.timesheets-row-actions .btn + .btn,
+.timesheets-row-actions .btn + .timesheets-muted,
+.timesheets-row-actions .timesheets-muted + .btn,
+.timesheets-row-actions .timesheets-muted + .timesheets-muted {
+  margin-left: 0.4rem;
 }
 
 .timesheets-sync-error,
@@ -12360,7 +12405,13 @@ a.god-stat:hover {
 /* —— Expenses receipt OCR —— */
 
 .expenses-page .expenses-toolbar {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.4fr) minmax(9rem, 0.55fr) minmax(10rem, 0.7fr);
+}
+
+@media (max-width: 720px) {
+  .expenses-page .expenses-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .expenses-table-wrap {

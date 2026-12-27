@@ -37,7 +37,6 @@ import {
   scheduleHrefForRole,
 } from "@/lib/jobs-page";
 import { canSeeSalesNav, salesHrefForRole } from "@/lib/sales-page";
-import { canSeeTimeNav, timeHrefForRole } from "@/lib/time-page";
 import {
   getServerScheduleView,
   readScheduleView,
@@ -407,13 +406,19 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         },
         {
           kind: "link",
-          href: "/time",
-          label: "Time & expenses",
+          href: "/timesheets",
+          label: "Timesheets",
           capability: "nav.timesheets",
           match: (path) =>
-            path.startsWith("/time") ||
             path.startsWith("/timesheets") ||
-            path.startsWith("/expenses"),
+            path === "/time" ||
+            path.startsWith("/time/"),
+        },
+        {
+          kind: "link",
+          href: "/expenses",
+          label: "Expenses",
+          capability: "nav.expenses",
         },
       ],
     },
@@ -443,16 +448,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     .map((group) => ({
       ...group,
       items: group.items
-        .filter((item) =>
-          item.kind === "link" && item.href === "/time"
-            ? canSeeTimeNav(role)
-            : can(role, item.capability),
-        )
-        .map((item) =>
-          item.kind === "link" && item.href === "/time"
-            ? { ...item, href: timeHrefForRole(role) }
-            : item,
-        ),
+        .filter((item) => can(role, item.capability)),
     }))
     .filter((group) => group.items.length > 0);
   const moreItemCount = moreGroups.reduce(
@@ -519,8 +515,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                         ? "Invoices"
                           : pathname.startsWith("/inventory")
                           ? "Inventory"
-                          : pathname.startsWith("/time")
-                            ? "Time & expenses"
+                          : pathname.startsWith("/timesheets") ||
+                              pathname === "/time" ||
+                              pathname.startsWith("/time/")
+                            ? "Timesheets"
+                            : pathname.startsWith("/expenses")
+                              ? "Expenses"
                             : pathname.startsWith("/checklists")
                                 ? "Checklists"
                                 : pathname.startsWith("/price-book")

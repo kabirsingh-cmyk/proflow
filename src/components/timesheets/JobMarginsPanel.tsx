@@ -127,7 +127,9 @@ export function JobMarginsPanel() {
               </div>
               <div>
                 <span className="field-label">Labor</span>
-                <strong>{formatMoney(row.laborCostCents)}</strong>
+                <strong>
+                  {row.laborHeld ? "—" : formatMoney(row.laborCostCents)}
+                </strong>
               </div>
               <div>
                 <span className="field-label">Parts</span>

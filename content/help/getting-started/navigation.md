@@ -32,11 +32,12 @@ The left rail keeps day-to-day work objects **always on**, and parks the rest un
 * **Inventory** — stock (filter by location), orders, parts requests, and activity: transfers, counts, and history
 * **Price book** — what you sell and what you charge for it. Office roles only
 * **Checklists** — steps and photos your crew completes on a visit ([learn more](/help/checklists/overview))
-* **Time & expenses** — time entries, the pay period, and receipts. Scan a receipt from the **Receipts** tab
+* **Timesheets** — visit hours, the pay period, and office review. Start a visit to write the timesheet row
+* **Expenses** — receipts. Scan a receipt from this page
 
 Open **Quotes**, then use **List** or **Board** and the **All**, **Assessments**, or **Quotes** filter. The old Quotes and Assessments addresses open that list. Activity is not in the nav; the Exception desk still links to it.
 
-The old Timesheets and Expenses addresses open **Time & expenses**. Job margins moved to **Dashboard**, under **Insights**.
+The old **Time & expenses** address opens **Timesheets**, or **Expenses** when it pointed at receipts. Job margins moved to **Dashboard**, under **Insights**.
 
 The old Items address opens **Inventory**, or **Price book** if the link pointed at that tab, and the old Parts queue address opens **Parts requests** in **Inventory**. A stock item and its price book entry share one price, so quotes and invoices always use the price-book price.
 

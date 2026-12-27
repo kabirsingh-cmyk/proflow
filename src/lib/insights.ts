@@ -729,7 +729,7 @@ function techUtilizationRows(
         capacityHours: capEach,
         pct,
         thin: pct < THIN_UTIL_PCT,
-        href: `/time`,
+        href: `/timesheets`,
       };
     })
     .sort((a, b) => a.pct - b.pct || a.label.localeCompare(b.label));
@@ -800,7 +800,7 @@ export function computeInsightsSnapshot(
       ar: `/invoices?status=unpaid`,
       board: `/jobs?view=list&from=${period.start}&to=${period.end}`,
       unassigned: `/jobs?view=list&from=${period.start}&to=${period.end}&unassigned=1`,
-      timesheets: `/time`,
+      timesheets: `/timesheets`,
       margins: `/?tab=margins`,
       help: `/help/billing/insights`,
     },

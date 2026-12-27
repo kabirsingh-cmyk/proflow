@@ -1,10 +1,10 @@
-import { redirect } from "next/navigation";
-import { timesheetsRedirect } from "@/lib/time-page";
+import { Suspense } from "react";
+import { TimesheetsPage } from "@/components/timesheets/TimesheetsPage";
 
-export default async function TimesheetsRoute({
-  searchParams,
-}: {
-  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
-}) {
-  redirect(timesheetsRedirect(await searchParams));
+export default function TimesheetsRoute() {
+  return (
+    <Suspense fallback={<div className="profile-page settings-page" />}>
+      <TimesheetsPage />
+    </Suspense>
+  );
 }

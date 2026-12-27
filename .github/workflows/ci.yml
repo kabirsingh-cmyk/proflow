@@ -9,6 +9,27 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: proflow_mig
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d proflow_mig"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      CI: true
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: proflow_mig
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -21,6 +42,12 @@ jobs:
 
       - name: Install
         run: npm ci
+
+      - name: Install Postgres client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Prepare timesheet Postgres
+        run: bash scripts/setup-timesheet-postgres.sh
 
       - name: Test
         run: npm test
