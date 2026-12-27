@@ -39,6 +39,8 @@ type Cursor = {
   visitIndex: number;
   lastHandoffElapsedMs: number;
   segmentStartMs: Record<string, number>;
+  assigneeId?: string | null;
+  rowMs?: Record<string, number>;
 };
 
 type Row = {
@@ -114,12 +116,31 @@ export function captureVisitHandoffNow(
   const savesKey = storageKey("proflow.timesheets.pending.v1", orgId);
 
   const cursors = readJson<Cursor[]>(cursorKey, []);
-  const cursor = cursors.find(
+  const storedCursor = cursors.find(
     (row) => row.jobId === before.id && row.visitIndex === visitIndex,
   );
   const state = readJson<{ entries?: Row[] }>(rowsKey, { entries: [] });
   const entries = Array.isArray(state.entries) ? state.entries : [];
   const rows = visitRows(entries, before.id, visitIndex);
+  const noted = storedCursor?.rowMs ?? {};
+  const rowsMatch =
+    Boolean(storedCursor) &&
+    rows.every((entry) => {
+      if (!entry.memberId || entry.memberId === before.assigneeId) return true;
+      return noted[entry.memberId] === entry.durationMs;
+    }) &&
+    Object.entries(noted).every(([memberId, durationMs]) => {
+      if (memberId === before.assigneeId) return true;
+      const row = rows.find((entry) => entry.memberId === memberId);
+      return Boolean(row && row.durationMs === durationMs);
+    });
+  const cursor =
+    storedCursor &&
+    storedCursor.assigneeId !== undefined &&
+    (storedCursor.assigneeId ?? null) === (before.assigneeId ?? null) &&
+    rowsMatch
+      ? storedCursor
+      : undefined;
   const priorElapsedMs = cursor?.lastHandoffElapsedMs ?? 0;
   const outgoingStartMs = cursor?.segmentStartMs[before.assigneeId] ?? 0;
   const incomingStartMs = after.assigneeId
@@ -184,6 +205,22 @@ export function captureVisitHandoffNow(
     jobId: before.id,
     visitIndex,
     lastHandoffElapsedMs: elapsed,
+    assigneeId: after.assigneeId,
+    rowMs: Object.fromEntries(
+      visitRows(
+        outgoing && outgoingTotalMs != null
+          ? entries.map((entry) =>
+              entry.id === outgoing.id
+                ? { ...entry, durationMs: outgoingTotalMs }
+                : entry,
+            )
+          : entries,
+        before.id,
+        visitIndex,
+      )
+        .filter((entry) => entry.memberId)
+        .map((entry) => [entry.memberId as string, Math.max(0, entry.durationMs || 0)]),
+    ),
     segmentStartMs: {
       ...(cursor?.segmentStartMs ?? {}),
       [before.assigneeId]: outgoingTotalMs ?? outgoingStartMs,

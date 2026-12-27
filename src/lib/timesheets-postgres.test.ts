@@ -38,6 +38,7 @@ const THREE_HOURS = 10_800_000;
 const TWO_HOURS = 7_200_000;
 const FIVE_HOURS = 18_000_000;
 const SIX_HOURS = 21_600_000;
+const SEVEN_HOURS = 25_200_000;
 
 function psqlArgs(extra: string[]): string[] {
   const database = process.env.PGDATABASE || "proflow_mig";
@@ -1041,6 +1042,13 @@ describe("timesheet screen functions against Postgres", { skip: !ready }, () => 
         () => hoursFor(outgoingMemberId) === outgoingHours,
         "Outgoing hours were not saved",
       );
+      await waitFor(
+        () =>
+          (window.localStorage.getItem(
+            `proflow.timesheets.visit-pending.v1:${shop!.orgId}`,
+          ) ?? "[]") === "[]",
+        "Saved handoff was still waiting",
+      );
     }
   }
 
@@ -1275,5 +1283,192 @@ describe("timesheet screen functions against Postgres", { skip: !ready }, () => 
 
   it("keeps hours changed on another device after reconnect", async () => {
     await runChangedDraft(true);
+  });
+
+  function timesheetDeviceKeys() {
+    const orgId = shop!.orgId;
+    return [
+      `proflow.timesheets.v1:${orgId}`,
+      `proflow.timesheets.pending.v1:${orgId}`,
+      `proflow.timesheets.visit-pending.v1:${orgId}`,
+      `proflow.timesheets.visit-handoff.v1:${orgId}`,
+    ];
+  }
+
+  function takeTimesheetDevice() {
+    return timesheetDeviceKeys().map(
+      (key) => [key, window.localStorage.getItem(key)] as const,
+    );
+  }
+
+  function putTimesheetDevice(snapshot: ReadonlyArray<readonly [string, string | null]>) {
+    clearLocalTimesheets();
+    for (const [key, value] of snapshot) {
+      if (value != null) window.localStorage.setItem(key, value);
+    }
+  }
+
+  function assertClockAddsUp(clockMs: number, label: string) {
+    const total = dbRows(shop!.jobId).reduce(
+      (sum, row) => sum + row.durationMs,
+      0,
+    );
+    assert.equal(total, clockMs, `${label}: hours do not add up to the visit clock`);
+  }
+
+  async function startAlVisit() {
+    startVisit(shop!.jobId);
+    await waitFor(
+      () => getJob(shop!.jobId)?.status === "in_progress",
+      "Start did not begin the visit",
+    );
+    await setPausedClock(THREE_HOURS, shop!.alId);
+    pauseVisit(shop!.jobId);
+    await waitFor(
+      () => hoursFor(shop!.alId) === 3,
+      "Al's 3h row was not saved",
+    );
+  }
+
+  it("keeps Al 3h, Bo 2h, and Cy 1h when another device hands Bo to Cy", async () => {
+    await startAlVisit();
+    await handOff(shop!.boId, shop!.alId, 3);
+    const deviceA = takeTimesheetDevice();
+    clearLocalTimesheets();
+    await setPausedClock(FIVE_HOURS, shop!.boId);
+    await handOff(shop!.cyId, shop!.boId, 2);
+    putTimesheetDevice(deviceA);
+    await setPausedClock(SIX_HOURS, shop!.cyId);
+    setRole("tech", shop!.cyUser);
+    completeVisit(shop!.jobId);
+    await expectHours(
+      { [shop!.alId]: 3, [shop!.boId]: 2, [shop!.cyId]: 1 },
+      "two devices Al Bo Cy",
+    );
+    assertClockAddsUp(SIX_HOURS, "two devices Al Bo Cy");
+  });
+
+  it("keeps Al 3h, Bo 2h, and Cy 1h when device A finishes offline", async () => {
+    await startAlVisit();
+    await handOff(shop!.boId, shop!.alId, 3);
+    const deviceA = takeTimesheetDevice();
+    clearLocalTimesheets();
+    await setPausedClock(FIVE_HOURS, shop!.boId);
+    await handOff(shop!.cyId, shop!.boId, 2);
+    putTimesheetDevice(deviceA);
+    online = false;
+    await setPausedClock(SIX_HOURS, shop!.cyId);
+    setRole("tech", shop!.cyUser);
+    completeVisit(shop!.jobId);
+    await waitFor(
+      () => Boolean(getTimesheetsSyncError()),
+      "Offline complete did not report a sync error",
+    );
+    setRole("office", shop!.officeUser);
+    await reconnectTimesheets();
+    await expectHours(
+      { [shop!.alId]: 3, [shop!.boId]: 2, [shop!.cyId]: 1 },
+      "two devices Al Bo Cy offline",
+    );
+    assertClockAddsUp(SIX_HOURS, "two devices Al Bo Cy offline");
+  });
+
+  it("adds Al's later hour when another device hands Bo back to Al", async () => {
+    await startAlVisit();
+    await handOff(shop!.boId, shop!.alId, 3);
+    const deviceA = takeTimesheetDevice();
+    clearLocalTimesheets();
+    await setPausedClock(FIVE_HOURS, shop!.boId);
+    await handOff(shop!.alId, shop!.boId, 2);
+    putTimesheetDevice(deviceA);
+    await setPausedClock(SIX_HOURS, shop!.alId);
+    setRole("tech", shop!.alUser);
+    completeVisit(shop!.jobId);
+    await expectHours(
+      { [shop!.alId]: 4, [shop!.boId]: 2 },
+      "two devices return to Al",
+    );
+    assertClockAddsUp(SIX_HOURS, "two devices return to Al");
+  });
+
+  it("adds Al's later hour when device A finishes the return offline", async () => {
+    await startAlVisit();
+    await handOff(shop!.boId, shop!.alId, 3);
+    const deviceA = takeTimesheetDevice();
+    clearLocalTimesheets();
+    await setPausedClock(FIVE_HOURS, shop!.boId);
+    await handOff(shop!.alId, shop!.boId, 2);
+    putTimesheetDevice(deviceA);
+    online = false;
+    await setPausedClock(SIX_HOURS, shop!.alId);
+    setRole("tech", shop!.alUser);
+    completeVisit(shop!.jobId);
+    await waitFor(
+      () => Boolean(getTimesheetsSyncError()),
+      "Offline complete did not report a sync error",
+    );
+    setRole("office", shop!.officeUser);
+    await reconnectTimesheets();
+    await expectHours(
+      { [shop!.alId]: 4, [shop!.boId]: 2 },
+      "two devices return to Al offline",
+    );
+    assertClockAddsUp(SIX_HOURS, "two devices return to Al offline");
+  });
+
+  it("keeps Al 4h, Bo 2h, and Cy 1h when device A takes the visit back", async () => {
+    await startAlVisit();
+    await handOff(shop!.boId, shop!.alId, 3);
+    const deviceA = takeTimesheetDevice();
+    clearLocalTimesheets();
+    await setPausedClock(FIVE_HOURS, shop!.boId);
+    await handOff(shop!.cyId, shop!.boId, 2);
+    putTimesheetDevice(deviceA);
+    await setPausedClock(SIX_HOURS, shop!.cyId);
+    await handOff(shop!.alId, shop!.cyId, 1);
+    await setPausedClock(SEVEN_HOURS, shop!.alId);
+    setRole("tech", shop!.alUser);
+    completeVisit(shop!.jobId);
+    await expectHours(
+      { [shop!.alId]: 4, [shop!.boId]: 2, [shop!.cyId]: 1 },
+      "two devices Al back at 7h",
+    );
+    assertClockAddsUp(SEVEN_HOURS, "two devices Al back at 7h");
+  });
+
+  it("keeps Al 4h, Bo 2h, and Cy 1h when device A takes the visit back offline", async () => {
+    await startAlVisit();
+    await handOff(shop!.boId, shop!.alId, 3);
+    const deviceA = takeTimesheetDevice();
+    clearLocalTimesheets();
+    await setPausedClock(FIVE_HOURS, shop!.boId);
+    await handOff(shop!.cyId, shop!.boId, 2);
+    putTimesheetDevice(deviceA);
+    online = false;
+    await setPausedClock(SIX_HOURS, shop!.cyId);
+    setRole("office", shop!.officeUser);
+    dispatchJobs([shop!.jobId], {
+      date: "2026-12-02",
+      mode: "solo",
+      assigneeId: shop!.alId,
+    });
+    await waitFor(
+      () => getJob(shop!.jobId)?.assigneeId === shop!.alId,
+      "Assignee did not change",
+    );
+    await setPausedClock(SEVEN_HOURS, shop!.alId);
+    setRole("tech", shop!.alUser);
+    completeVisit(shop!.jobId);
+    await waitFor(
+      () => Boolean(getTimesheetsSyncError()),
+      "Offline complete did not report a sync error",
+    );
+    setRole("office", shop!.officeUser);
+    await reconnectTimesheets();
+    await expectHours(
+      { [shop!.alId]: 4, [shop!.boId]: 2, [shop!.cyId]: 1 },
+      "two devices Al back at 7h offline",
+    );
+    assertClockAddsUp(SEVEN_HOURS, "two devices Al back at 7h offline");
   });
 });
