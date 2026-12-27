@@ -17,10 +17,10 @@ describe("time and expense redirects", () => {
     assert.equal(timePageRedirect("q=kim"), "/timesheets?q=kim");
   });
 
-  it("keeps the pay period tab on Timesheets", () => {
+  it("opens the timesheet week and drops the old pay period tab", () => {
     assert.equal(
       timePageRedirect("tab=period&week=2026-12-14"),
-      "/timesheets?tab=period&week=2026-12-14",
+      "/timesheets?week=2026-12-14",
     );
   });
 
@@ -45,7 +45,7 @@ describe("time and expense redirects", () => {
     assert.equal(timesheetsRedirect(), "/timesheets");
     assert.equal(
       timesheetsRedirect("tab=period&week=2026-12-14"),
-      "/timesheets?tab=period&week=2026-12-14",
+      "/timesheets?week=2026-12-14",
     );
     assert.equal(expensesRedirect(), "/expenses");
     assert.equal(expensesRedirect("q=filter&tab=receipts"), "/expenses?q=filter");
@@ -53,9 +53,9 @@ describe("time and expense redirects", () => {
 });
 
 describe("timesheet tabs by role", () => {
-  it("shows Timesheets and Pay period to owner, office, and tech", () => {
+  it("shows Timesheets to owner, office, and tech", () => {
     for (const role of ["owner", "office", "tech"] as const) {
-      assert.deepEqual(timesheetTabsForRole(role), ["timesheets", "period"], role);
+      assert.deepEqual(timesheetTabsForRole(role), ["timesheets"], role);
       assert.equal(canSeeTimeNav(role), true, role);
       assert.equal(timeHrefForRole(role), "/timesheets", role);
     }
@@ -68,7 +68,7 @@ describe("timesheet tabs by role", () => {
   });
 
   it("falls back to the first allowed tab", () => {
-    assert.equal(parseTimesheetTab("period", ["timesheets", "period"]), "period");
-    assert.equal(parseTimesheetTab("receipts", ["timesheets", "period"]), "timesheets");
+    assert.equal(parseTimesheetTab("period", ["timesheets"]), "timesheets");
+    assert.equal(parseTimesheetTab("receipts", ["timesheets"]), "timesheets");
   });
 });

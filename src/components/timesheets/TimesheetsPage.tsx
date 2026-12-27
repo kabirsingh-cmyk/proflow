@@ -2,48 +2,67 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { useCan, useMembershipRole } from "@/components/auth/RoleGate";
-import { ClickableRow } from "@/components/ClickableRow";
+import { isDialogEscapeKey } from "@/lib/dialog-escape";
+import {
+  displayName,
+  getCustomersSnapshot,
+} from "@/lib/customers";
 import {
   approveAllSubmitted,
-  approveTimesheet,
+  approveTimesheetPerson,
   downloadPayPeriodCsv,
   ensureTimesheetsHydrated,
-  refreshTimesheetsFromRemote,
-  entriesInPayPeriod,
-  filterEntries,
-  formatHoursMinutes,
-  formatMoney,
   getServerTimesheetsSnapshot,
   getTimesheetsSnapshot,
   getTimesheetsSyncError,
+  formatMoney,
   jobLabel,
-  laborCostHeldForEntry,
   linkedTeamMemberId,
   lockApprovedInPeriod,
-  lockTimesheet,
   memberLabel,
-  overlayLiveDuration,
   payPeriodContaining,
+  refreshTimesheetsFromRemote,
   reopenTimesheet,
   rollupPayPeriodByMember,
   shiftPayPeriod,
-  statusLabel,
-  submitTimesheet,
+  submitTimesheetWeek,
   subscribeTimesheets,
+  timesheetShopLocalDate,
   todayIsoDate,
   upsertManualEntry,
   visibleEntriesForRole,
-  openVisitClocksWithoutTimesheet,
-  visitTimesheetReviewReady,
-  visitTimerIsRunning,
-  WEEKLY_OT_THRESHOLD_HOURS,
   withLiveDurations,
   type PayPeriod,
   type TimesheetEntry,
-  type TimesheetStatus,
 } from "@/lib/timesheets";
+import {
+  clockLeftOn,
+  comparePersonWeeks,
+  dayHoursLabel,
+  finishedWeekRows,
+  formatWeekHours,
+  keepPersonOrder,
+  lockWeekSummary,
+  missingPayRateLine,
+  parseTimesheetWeekParam,
+  personStatusLabel,
+  personWeekStatus,
+  techWeekStatus,
+  timesheetRowIsOpen,
+  weekHeading,
+  type PersonWeekStatus,
+} from "@/lib/timesheet-week";
 import {
   getServerTeamSnapshot,
   getTeamSnapshot,
@@ -52,7 +71,6 @@ import {
 } from "@/lib/team";
 import { isFieldTech } from "@/lib/permissions";
 import {
-  formatDayHeading,
   formatWallTimeIso,
   getJob,
   getScheduleSnapshot,
@@ -65,23 +83,12 @@ import {
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
-import { parseTimesheetTab, timesheetTabsForRole } from "@/lib/time-page";
-
-type ViewId = "week" | "day";
-
-function shiftIsoDate(isoDate: string, days: number): string {
-  const [y, m, d] = isoDate.split("-").map(Number);
-  const next = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
-  next.setUTCDate(next.getUTCDate() + days);
-  return next.toISOString().slice(0, 10);
-}
 
 function shortWeekday(isoDate: string): string {
   try {
     const [y, m, d] = isoDate.split("-").map(Number);
     return new Intl.DateTimeFormat("en-US", {
       weekday: "short",
-      day: "numeric",
       timeZone: "UTC",
     }).format(new Date(Date.UTC(y, m - 1, d)));
   } catch {
@@ -89,42 +96,133 @@ function shortWeekday(isoDate: string): string {
   }
 }
 
-function roundedHoursMs(entries: TimesheetEntry[]): number {
-  const hours = entries.reduce((sum, entry) => sum + (entry.hours || 0), 0);
-  return Math.round(hours * 3_600_000);
+function dayNumber(isoDate: string): string {
+  return String(Number(isoDate.slice(8, 10)));
 }
 
-function roundedEntryMs(entry: TimesheetEntry): number {
-  return Math.round((entry.hours || 0) * 3_600_000);
+function customerName(jobId: string | null): string {
+  if (!jobId) return "";
+  const job = getJob(jobId);
+  if (!job?.customerId) return "";
+  const customer = getCustomersSnapshot().customers.find(
+    (item) => item.id === job.customerId,
+  );
+  return customer ? displayName(customer) : "";
 }
 
-function entryDescription(entry: TimesheetEntry): { title: string; meta: string } {
-  if (entry.jobId) {
-    const job = getJob(entry.jobId);
-    const running = visitTimerIsRunning(entry);
-    const paused = job?.status === "paused";
-    const title = job?.title || jobLabel(entry.jobId);
-    const place = job?.service || "Visit";
-    const state = running ? "Running" : paused ? "Paused" : "Visit";
-    return {
-      title: running
-        ? `Working · ${title}`
-        : paused
-          ? `Paused · ${title}`
-          : title,
-      meta: `${place} · ${state}`,
-    };
-  }
-  return { title: entry.notes || "Manual time", meta: "Manual" };
-}
-
-function displayStatus(entry: TimesheetEntry): string {
-  const base = statusLabel(entry.status);
-  if (visitTimerIsRunning(entry)) return `${base} · Running`;
+function visitOpenKind(entry: TimesheetEntry): "running" | "paused" | null {
   const job = entry.jobId ? getJob(entry.jobId) : null;
-  if (job?.status === "paused" && entry.status === "draft") return "Draft · Paused";
-  return base;
+  if (!timesheetRowIsOpen(entry, job)) return null;
+  return job?.status === "paused" ? "paused" : "running";
 }
+
+function visitTimeLabel(entry: TimesheetEntry, open: "running" | "paused" | null): string {
+  if (entry.source === "manual") return "Added by hand";
+  const end =
+    open === "running" ? "now" : formatWallTimeIso(entry.endedAt) || "";
+  return end
+    ? `${formatWallTimeIso(entry.startedAt)} – ${end}`
+    : formatWallTimeIso(entry.startedAt);
+}
+
+function openVisitSubmitNote(
+  entries: TimesheetEntry[],
+  kindOf: (entry: TimesheetEntry) => "running" | "paused" | null,
+): string {
+  const named = (entry: TimesheetEntry) =>
+    getJob(entry.jobId || "")?.title || "A visit";
+  const running = entries.filter((entry) => kindOf(entry) === "running");
+  const paused = entries.filter((entry) => kindOf(entry) === "paused");
+  const parts: string[] = [];
+  if (running.length) {
+    parts.push(
+      `${running.map(named).join(", ")} ${running.length === 1 ? "is" : "are"} still running`,
+    );
+  }
+  if (paused.length) {
+    parts.push(
+      `${paused.map(named).join(", ")} ${paused.length === 1 ? "is" : "are"} still paused`,
+    );
+  }
+  const count = running.length + paused.length;
+  return `${parts.join(", and ")}, so ${count === 1 ? "it is" : "they are"} not included. Submit ${count === 1 ? "it" : "them"} once ${count === 1 ? "it is" : "they are"} done.`;
+}
+
+function TimesheetDialog({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const titleId = useId();
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    returnFocus.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const sheet = sheetRef.current;
+    const focusable =
+      sheet?.querySelector<HTMLElement>("input, select, textarea") ||
+      sheet?.querySelector<HTMLElement>("button");
+    focusable?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (!isDialogEscapeKey(event)) return;
+      event.preventDefault();
+      onCloseRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      returnFocus.current?.focus();
+    };
+  }, []);
+
+  return (
+    <div className="modal-backdrop timesheets-dialog-backdrop" role="presentation" onClick={onClose}>
+      <div
+        ref={sheetRef}
+        className="modal-sheet timesheets-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="modal-head">
+          <h2 id={titleId} className="panel-title">
+            {title}
+          </h2>
+          <button type="button" className="btn" onClick={onClose}>
+            Close
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+type PersonGroup = {
+  id: string;
+  memberId: string | null;
+  name: string;
+  entries: TimesheetEntry[];
+  finished: TimesheetEntry[];
+  status: PersonWeekStatus;
+  totalHours: number;
+  otHours: number;
+  note: string | null;
+};
 
 export function TimesheetsPage() {
   const router = useRouter();
@@ -134,8 +232,6 @@ export function TimesheetsPage() {
   const canViewMargins = useCan("action.viewJobMargins");
   const canViewPayRates = useCan("action.editPayRates");
   const fieldTech = isFieldTech(role);
-  const allowedTabs = timesheetTabsForRole(role);
-  const tab = parseTimesheetTab(searchParams.get("tab"), allowedTabs);
 
   const state = useSyncExternalStore(
     subscribeTimesheets,
@@ -157,38 +253,48 @@ export function TimesheetsPage() {
     getWorkspaceState,
     getServerWorkspaceState,
   );
-  const hydrated = useSyncExternalStore(
-    () => () => undefined,
-    () => true,
-    () => false,
-  );
 
-  const [query, setQuery] = useState("");
-  const [memberFilter, setMemberFilter] = useState<string>("all");
-  const [statusFilter, setStatusFilter] = useState<TimesheetStatus | "all">(
-    "all",
-  );
-  const [view, setView] = useState<ViewId>(fieldTech ? "day" : "week");
-  const [selectedDate, setSelectedDate] = useState(() => todayIsoDate());
-  const [period, setPeriod] = useState<PayPeriod>(() =>
-    payPeriodContaining(todayIsoDate()),
-  );
+  const today = todayIsoDate();
+  const weekParam = parseTimesheetWeekParam(searchParams.get("week"));
+  const period = payPeriodContaining(weekParam || today);
+  const currentPeriod = payPeriodContaining(today);
+  const lastPeriod = shiftPayPeriod(currentPeriod, -1);
+  const weekDays = weekDates(period.start);
+
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [toast, setToast] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
+  const [lockOpen, setLockOpen] = useState(false);
+  const [submitOpen, setSubmitOpen] = useState(false);
   const [manualHours, setManualHours] = useState("1");
-  const [manualDate, setManualDate] = useState(() => todayIsoDate());
+  const [manualDate, setManualDate] = useState(today);
   const [manualMemberId, setManualMemberId] = useState("");
   const [manualNotes, setManualNotes] = useState("");
+  const [openChoice, setOpenChoice] = useState<{ week: string; id: string } | null>(
+    null,
+  );
+  const [phoneChoice, setPhoneChoice] = useState<{ week: string; day: string } | null>(
+    null,
+  );
+  const [personOrder, setPersonOrder] = useState<{ week: string; ids: string[] }>({
+    week: "",
+    ids: [],
+  });
+  const openPerson = openChoice?.week === period.start ? openChoice.id : null;
+  const defaultPhoneDay =
+    period.start <= today && today <= period.end ? today : period.start;
+  const phoneDay =
+    phoneChoice?.week === period.start ? phoneChoice.day : defaultPhoneDay;
 
   const linkedMemberId = useMemo(() => {
     void workspace.userId;
     void team.members;
+    void role;
     return linkedTeamMemberId();
-  }, [workspace.userId, team.members]);
-
-  const effectiveManualMemberId =
-    fieldTech && linkedMemberId ? linkedMemberId : manualMemberId;
+  }, [workspace.userId, team.members, role]);
 
   useEffect(() => {
     void ensureTimesheetsHydrated();
@@ -207,39 +313,39 @@ export function TimesheetsPage() {
   }, []);
 
   useEffect(() => {
-    const current = searchParams.get("tab");
-    if (current === "jobs") {
+    const tab = searchParams.get("tab");
+    if (tab === "jobs") {
       const params = new URLSearchParams(searchParams.toString());
       params.delete("tab");
       params.set("tab", "margins");
       router.replace(`/?${params.toString()}`, { scroll: false });
       return;
     }
-    if (tab === "period") return;
-    if (current == null || current === "timesheets" || current === "period") {
-      return;
+    if (tab === "period" || tab === "timesheets") {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete("tab");
+      const query = params.toString();
+      router.replace(query ? `/timesheets?${query}` : "/timesheets", {
+        scroll: false,
+      });
     }
-    const params = new URLSearchParams(searchParams.toString());
-    params.delete("tab");
-    const queryString = params.toString();
-    router.replace(queryString ? `/timesheets?${queryString}` : "/timesheets", {
-      scroll: false,
-    });
-  }, [router, searchParams, tab]);
+  }, [router, searchParams]);
 
   function flash(message: string) {
+    setActionError(null);
     setToast(message);
     window.setTimeout(() => setToast(null), 2800);
   }
 
-  function selectTab(next: "timesheets" | "period") {
+  function showWeek(next: PayPeriod, history: "push" | "replace" = "replace") {
     const params = new URLSearchParams(searchParams.toString());
-    if (next === "timesheets") params.delete("tab");
-    else params.set("tab", "period");
-    const queryString = params.toString();
-    router.replace(queryString ? `/timesheets?${queryString}` : "/timesheets", {
-      scroll: false,
-    });
+    params.delete("tab");
+    if (next.start === currentPeriod.start) params.delete("week");
+    else params.set("week", next.start);
+    const query = params.toString();
+    const href = query ? `/timesheets?${query}` : "/timesheets";
+    if (history === "push") router.push(href, { scroll: false });
+    else router.replace(href, { scroll: false });
   }
 
   const roleScoped = useMemo(
@@ -257,9 +363,18 @@ export function TimesheetsPage() {
     return withLiveDurations(roleScoped, nowMs);
   }, [roleScoped, schedule, nowMs]);
 
-  const runningEntries = useMemo(
-    () => liveScoped.filter((entry) => visitTimerIsRunning(entry)),
-    [liveScoped],
+  const weekStart = period.start;
+  const weekEnd = period.end;
+  const weekEntries = useMemo(
+    () =>
+      liveScoped.filter(
+        (entry) => entry.workDate >= weekStart && entry.workDate <= weekEnd,
+      ),
+    [liveScoped, weekStart, weekEnd],
+  );
+
+  const runningEntries = weekEntries.filter(
+    (entry) => visitOpenKind(entry) === "running",
   );
 
   useEffect(() => {
@@ -268,79 +383,29 @@ export function TimesheetsPage() {
     return () => window.clearInterval(id);
   }, [runningEntries.length]);
 
-  const week = useMemo(
-    () => payPeriodContaining(selectedDate),
-    [selectedDate],
-  );
-  const weekDays = useMemo(() => weekDates(selectedDate), [selectedDate]);
-
-  const filtered = useMemo(
+  const rollups = useMemo(
     () =>
-      filterEntries(liveScoped, {
-        query,
-        memberId: fieldTech ? "all" : memberFilter,
-        status: statusFilter,
+      rollupPayPeriodByMember(liveScoped, {
+        start: weekStart,
+        end: weekEnd,
+        label: "",
       }),
-    [liveScoped, query, memberFilter, statusFilter, fieldTech],
+    [liveScoped, weekStart, weekEnd],
   );
+  const rollupByMember = useMemo(() => {
+    const map = new Map<string, (typeof rollups)[number]>();
+    for (const row of rollups) map.set(row.memberId || "__unassigned__", row);
+    return map;
+  }, [rollups]);
 
-  const dayEntries = useMemo(
-    () => filtered.filter((entry) => entry.workDate === selectedDate),
-    [filtered, selectedDate],
-  );
-  const weekEntries = useMemo(
-    () =>
-      filtered.filter(
-        (entry) => entry.workDate >= week.start && entry.workDate <= week.end,
-      ),
-    [filtered, week.start, week.end],
-  );
+  const scheduleJobs = schedule.jobs;
+  const finished = useMemo(() => {
+    void scheduleJobs;
+    return finishedWeekRows(weekEntries, (jobId) => getJob(jobId));
+  }, [weekEntries, scheduleJobs]);
 
-  const visibleEntries = view === "day" ? dayEntries : weekEntries;
-  const runningVisible = visibleEntries.filter((entry) =>
-    visitTimerIsRunning(entry),
-  );
-  const draftCount = visibleEntries.filter((entry) => entry.status === "draft")
-    .length;
-  const readyCount = visibleEntries.filter(
-    (entry) => entry.status === "draft" && visitTimesheetReviewReady(entry),
-  ).length;
-
-  const periodEntries = useMemo(
-    () => entriesInPayPeriod(liveScoped, period),
-    [liveScoped, period],
-  );
-  const periodRollups = useMemo(
-    () => rollupPayPeriodByMember(liveScoped, period),
-    [liveScoped, period],
-  );
-  const periodTotals = useMemo(() => {
-    return periodRollups.reduce(
-      (acc, row) => ({
-        hours: acc.hours + row.totalHours,
-        regular: acc.regular + row.regularHours,
-        ot: acc.ot + row.otHours,
-        cost: acc.cost + row.totalCostCents,
-        billable: acc.billable + row.billableLaborCents,
-      }),
-      { hours: 0, regular: 0, ot: 0, cost: 0, billable: 0 },
-    );
-  }, [periodRollups]);
-  const periodRunning = periodEntries.filter((entry) =>
-    visitTimerIsRunning(entry),
-  ).length;
-
-  const activeMembers = useMemo(
-    () =>
-      team.members
-        .filter((m) => m.status === "active" || m.status === "pending")
-        .sort((a, b) =>
-          memberDisplayName(a).localeCompare(memberDisplayName(b)),
-        ),
-    [team.members],
-  );
-
-  const weekGroups = useMemo(() => {
+  const sortedGroups = useMemo(() => {
+    void scheduleJobs;
     const byMember = new Map<string, TimesheetEntry[]>();
     for (const entry of weekEntries) {
       const key = entry.memberId || "__unassigned__";
@@ -348,106 +413,258 @@ export function TimesheetsPage() {
       list.push(entry);
       byMember.set(key, list);
     }
-    return Array.from(byMember.entries())
-      .map(([key, entries]) => ({
-        memberId: key === "__unassigned__" ? null : key,
-        memberName: memberLabel(key === "__unassigned__" ? null : key),
-        entries: entries.sort(
-          (a, b) =>
-            a.workDate.localeCompare(b.workDate) ||
-            (a.startedAt || "").localeCompare(b.startedAt || ""),
-        ),
-      }))
-      .sort((a, b) => a.memberName.localeCompare(b.memberName));
-  }, [weekEntries]);
-
-  const syncError = hydrated ? getTimesheetsSyncError() : null;
-
-  function blockedUntilComplete(entry: TimesheetEntry): boolean {
-    return !visitTimesheetReviewReady(entry);
-  }
-
-  async function onSubmit(entry: TimesheetEntry) {
-    if (blockedUntilComplete(entry)) {
-      flash("Complete the visit before submitting.");
-      return;
-    }
-    if (!(await submitTimesheet(entry.id))) {
-      flash(getTimesheetsSyncError() || "Could not submit — drafts only, and only your own time.");
-      return;
-    }
-    flash(`Submitted ${formatHoursMinutes(entry.durationMs)} for review.`);
-  }
-
-  async function onApprove(entry: TimesheetEntry) {
-    if (blockedUntilComplete(entry)) {
-      flash("Complete the visit before approving.");
-      return;
-    }
-    if (!(await approveTimesheet(entry.id))) {
-      flash(getTimesheetsSyncError() || "Could not approve.");
-      return;
-    }
-    flash(
-      `Approved ${formatHoursMinutes(entry.durationMs)} for ${memberLabel(entry.memberId)}.`,
+    const built: PersonGroup[] = Array.from(byMember.entries()).map(
+      ([key, entries]) => {
+        const memberId = key === "__unassigned__" ? null : key;
+        const finishedRows = finishedWeekRows(entries, (jobId) => getJob(jobId));
+        const openRows = entries.filter((entry) => visitOpenKind(entry));
+        const rollup = rollupByMember.get(key);
+        const leftOn = entries.find((entry) =>
+          clockLeftOn(
+            entry,
+            entry.jobId ? getJob(entry.jobId) : null,
+            today,
+            timesheetShopLocalDate,
+          ),
+        );
+        let note: string | null = null;
+        if (leftOn) {
+          const day = leftOn.startedAt
+            ? shortWeekday(
+                timesheetShopLocalDate(leftOn.startedAt) || leftOn.workDate,
+              )
+            : shortWeekday(leftOn.workDate);
+          note = `Clock left on, ${day} ${formatWallTimeIso(leftOn.startedAt)}`;
+        } else if (openRows.some((entry) => visitOpenKind(entry) === "running")) {
+          note = "On a visit now";
+        } else if (openRows.some((entry) => visitOpenKind(entry) === "paused")) {
+          note = "Visit paused";
+        }
+        return {
+          id: key,
+          memberId,
+          name: memberLabel(memberId),
+          entries: entries.sort(
+            (a, b) =>
+              a.workDate.localeCompare(b.workDate) ||
+              (a.startedAt || "").localeCompare(b.startedAt || ""),
+          ),
+          finished: finishedRows,
+          status: personWeekStatus(finishedRows, openRows.length),
+          totalHours: rollup?.totalHours ?? 0,
+          otHours: rollup?.otHours ?? 0,
+          note,
+        };
+      },
     );
+    return [...built].sort((a, b) =>
+      comparePersonWeeks(
+        { status: a.status, name: a.name },
+        { status: b.status, name: b.name },
+      ),
+    );
+  }, [weekEntries, rollupByMember, scheduleJobs, today]);
+
+  const sortedIds = sortedGroups.map((group) => group.id);
+  const orderedIds =
+    personOrder.week === weekStart
+      ? keepPersonOrder(personOrder.ids, sortedIds, sortedIds)
+      : sortedIds;
+  if (
+    personOrder.week !== weekStart ||
+    orderedIds.join("|") !== personOrder.ids.join("|")
+  ) {
+    setPersonOrder({ week: weekStart, ids: orderedIds });
+  }
+  const groupById = new Map(sortedGroups.map((group) => [group.id, group]));
+  const groups = orderedIds
+    .map((id) => groupById.get(id))
+    .filter((group): group is PersonGroup => Boolean(group));
+
+  const weekHours = rollups.reduce((sum, row) => sum + row.totalHours, 0);
+  const weekOt = rollups.reduce((sum, row) => sum + row.otHours, 0);
+  const weekCost = rollups.reduce((sum, row) => sum + row.totalCostCents, 0);
+  const weekBillable = rollups.reduce(
+    (sum, row) => sum + row.billableLaborCents,
+    0,
+  );
+  const missingRates = rollups
+    .filter((row) => row.missingCostRate)
+    .map((row) => row.memberName);
+
+  const clocksLeftOn = weekEntries.filter((entry) =>
+    clockLeftOn(
+      entry,
+      entry.jobId ? getJob(entry.jobId) : null,
+      today,
+      timesheetShopLocalDate,
+    ),
+  ).length;
+  const peopleToApprove = groups.filter((group) =>
+    group.finished.some((entry) => entry.status === "submitted"),
+  ).length;
+  const peopleToSubmit = groups.filter((group) =>
+    group.finished.some((entry) => entry.status === "draft"),
+  ).length;
+  const submittedHours = finished
+    .filter((entry) => entry.status === "submitted")
+    .reduce((sum, entry) => sum + entry.hours, 0);
+  const heading = weekHeading({
+    rowCount: weekEntries.length,
+    peopleToApprove,
+    peopleToSubmit,
+    finishedCount: finished.length,
+    approvedCount: finished.filter((entry) => entry.status === "approved").length,
+    lockedCount: finished.filter((entry) => entry.status === "locked").length,
+    openCount: weekEntries.length - finished.length,
+    clocksLeftOn,
+  });
+
+  const approvedFinished = finished.filter((entry) => entry.status === "approved");
+  const lockDisabled = approvedFinished.length === 0;
+  const lockPrimary =
+    !lockDisabled &&
+    !finished.some(
+      (entry) => entry.status === "draft" || entry.status === "submitted",
+    );
+  const lockPeople = new Set(
+    approvedFinished.map((entry) => entry.memberId || "__unassigned__"),
+  ).size;
+  const lockHours = approvedFinished.reduce((sum, entry) => sum + entry.hours, 0);
+  const unapprovedHours = finished
+    .filter((entry) => entry.status === "draft" || entry.status === "submitted")
+    .reduce((sum, entry) => sum + entry.hours, 0);
+  const runningClocks = weekEntries.filter(
+    (entry) => visitOpenKind(entry) === "running",
+  ).length;
+  const pausedVisits = weekEntries.filter(
+    (entry) => visitOpenKind(entry) === "paused",
+  ).length;
+  const lockCopy = lockWeekSummary({
+    lockHours,
+    people: lockPeople,
+    unapprovedHours,
+    runningClocks,
+    pausedVisits,
+  });
+
+  const techDrafts = finished.filter((entry) => entry.status === "draft");
+  const techDraftHours = techDrafts.reduce((sum, entry) => sum + entry.hours, 0);
+  const techOpen = weekEntries
+    .filter((entry) => visitOpenKind(entry))
+    .sort((a, b) => {
+      const aRun = visitOpenKind(a) === "running" ? 0 : 1;
+      const bRun = visitOpenKind(b) === "running" ? 0 : 1;
+      return aRun - bRun;
+    });
+
+  const activeMembers = useMemo(
+    () =>
+      team.members
+        .filter((member) => member.status === "active" || member.status === "pending")
+        .sort((a, b) =>
+          memberDisplayName(a).localeCompare(memberDisplayName(b)),
+        ),
+    [team.members],
+  );
+
+  const syncError = getTimesheetsSyncError();
+  const weekCaption =
+    period.start === currentPeriod.start
+      ? "This week"
+      : period.start === lastPeriod.start
+        ? "Last week"
+        : null;
+  const nextDisabled = period.start >= currentPeriod.start;
+
+  async function onApprovePerson(group: PersonGroup) {
+    const shown = approveHours(group);
+    if (!shown || saving) return;
+    setSaving(true);
+    try {
+      const result = await approveTimesheetPerson(group.memberId, period, {
+        ids: shown.ids,
+        status: shown.status,
+      });
+      if (!result.ok) {
+        setToast(null);
+        setActionError(result.reason);
+        return;
+      }
+      flash(`Approved ${formatWeekHours(result.hours, true)} for ${group.name}.`);
+    } finally {
+      setSaving(false);
+    }
   }
 
-  async function onLock(entry: TimesheetEntry) {
-    if (blockedUntilComplete(entry)) {
-      flash("Complete the visit before locking.");
-      return;
-    }
-    if (!(await lockTimesheet(entry.id))) {
-      flash(getTimesheetsSyncError() || "Could not lock.");
-      return;
-    }
-    flash("Entry locked for payroll prep.");
-  }
-
-  function onReopen(entry: TimesheetEntry) {
-    if (!reopenTimesheet(entry.id)) {
-      flash("Could not reopen.");
-      return;
-    }
-    flash("Sent back to draft.");
-  }
-
-  async function onApproveAllSubmitted() {
-    const ids = periodEntries
+  async function onApproveAll() {
+    if (saving) return;
+    const ids = finished
       .filter((entry) => entry.status === "submitted")
       .map((entry) => entry.id);
-    let result: Awaited<ReturnType<typeof approveAllSubmitted>>;
+    setSaving(true);
     try {
-      result = await approveAllSubmitted(ids);
-    } catch (err) {
-      flash(err instanceof Error ? err.message : "Could not approve.");
-      return;
+      const result = await approveAllSubmitted(ids);
+      if (!result.ok) {
+        setToast(null);
+        setActionError(result.reason);
+        return;
+      }
+      flash(`Approved ${formatWeekHours(submittedHours, true)}.`);
+    } finally {
+      setSaving(false);
     }
-    if (!result.ok) {
-      flash(result.reason);
-      return;
-    }
-    flash(
-      `Approved ${result.count} submitted ${result.count === 1 ? "entry" : "entries"}.`,
-    );
   }
 
-  async function onLockPeriod() {
-    let result: Awaited<ReturnType<typeof lockApprovedInPeriod>>;
+  async function onLockWeek() {
+    if (saving) return;
+    setSaving(true);
+    setDialogError(null);
     try {
-      result = await lockApprovedInPeriod(period);
-    } catch (err) {
-      flash(err instanceof Error ? err.message : "Could not lock.");
-      return;
+      const result = await lockApprovedInPeriod(period);
+      if (!result.ok) {
+        setToast(null);
+        setDialogError(result.reason);
+        return;
+      }
+      setLockOpen(false);
+      flash(`Locked ${formatWeekHours(lockHours, true)}.`);
+    } finally {
+      setSaving(false);
     }
-    if (!result.ok) {
-      flash(result.reason);
-      return;
+  }
+
+  async function onSubmitWeek() {
+    if (saving) return;
+    setSaving(true);
+    setDialogError(null);
+    try {
+      const result = await submitTimesheetWeek(period);
+      if (!result.ok) {
+        setToast(null);
+        setDialogError(result.reason);
+        return;
+      }
+      setSubmitOpen(false);
+      flash(`Submitted ${formatWeekHours(result.hours, true)}.`);
+    } finally {
+      setSaving(false);
     }
-    flash(
-      `Locked ${result.count} approved ${result.count === 1 ? "entry" : "entries"} in period.`,
-    );
+  }
+
+  async function onReopen(entry: TimesheetEntry) {
+    if (saving) return;
+    setSaving(true);
+    try {
+      if (!(await reopenTimesheet(entry.id))) {
+        setToast(null);
+        setActionError(getTimesheetsSyncError() || "Could not send that time back.");
+        return;
+      }
+      flash("Sent back to draft.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   function onExportCsv() {
@@ -457,14 +674,28 @@ export function TimesheetsPage() {
     flash("Downloaded pay-period CSV.");
   }
 
-  function onAddManual(e: React.FormEvent) {
-    e.preventDefault();
+  function openManual() {
+    const inCurrent = period.start <= today && today <= period.end;
+    setManualDate(inCurrent ? today : period.start);
+    setManualHours("1");
+    setManualNotes("");
+    setManualMemberId("");
+    setDialogError(null);
+    setManualOpen(true);
+  }
+
+  function onAddManual(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!form.reportValidity()) return;
     const hours = Number(manualHours);
-    const memberId = fieldTech
-      ? linkedMemberId
-      : effectiveManualMemberId || null;
+    const memberId = fieldTech ? linkedMemberId : manualMemberId || null;
     if (fieldTech && !memberId) {
-      flash("Link your roster row (accept invite) before adding time.");
+      setDialogError("Link your roster row (accept invite) before adding time.");
+      return;
+    }
+    if (!fieldTech && !memberId) {
+      setDialogError("Choose a person.");
       return;
     }
     const result = upsertManualEntry({
@@ -474,199 +705,447 @@ export function TimesheetsPage() {
       notes: manualNotes,
     });
     if (!result.ok) {
-      flash(result.reason);
+      setToast(null);
+      setDialogError(result.reason);
       return;
     }
     setManualOpen(false);
-    setManualHours("1");
-    setManualNotes("");
-    flash(`Added ${formatHoursMinutes(result.entry.durationMs)} manual time.`);
+    showWeek(payPeriodContaining(manualDate));
+    flash(`Added ${formatWeekHours(result.entry.hours, true)}.`);
   }
 
-  function rowActions(entry: TimesheetEntry) {
-    const waiting = !visitTimesheetReviewReady(entry);
+  function dayTotal(date: string): string {
+    const hours = finished
+      .filter((entry) => entry.workDate === date)
+      .reduce((sum, entry) => sum + entry.hours, 0);
+    return hours > 0 ? formatWeekHours(hours) : "–";
+  }
+
+  function personDay(group: PersonGroup, date: string): string {
+    const hours = group.finished
+      .filter((entry) => entry.workDate === date)
+      .reduce((sum, entry) => sum + entry.hours, 0);
+    const hasOpen = group.entries.some(
+      (entry) => entry.workDate === date && visitOpenKind(entry),
+    );
+    return dayHoursLabel(hours, hasOpen);
+  }
+
+  function approveHours(group: PersonGroup): {
+    hours: number;
+    primary: boolean;
+    ids: string[];
+    status: "draft" | "submitted";
+  } | null {
+    const submitted = group.finished.filter((entry) => entry.status === "submitted");
+    if (submitted.length) {
+      return {
+        hours: submitted.reduce((sum, entry) => sum + entry.hours, 0),
+        primary: true,
+        ids: submitted.map((entry) => entry.id),
+        status: "submitted",
+      };
+    }
+    const drafts = group.finished.filter((entry) => entry.status === "draft");
+    if (drafts.length) {
+      return {
+        hours: drafts.reduce((sum, entry) => sum + entry.hours, 0),
+        primary: false,
+        ids: drafts.map((entry) => entry.id),
+        status: "draft",
+      };
+    }
+    return null;
+  }
+
+  const techStatusLine =
+    techDrafts.length > 0
+      ? `${formatWeekHours(techDraftHours, true)} not sent to office yet`
+      : finished.length > 0 && finished.every((entry) => entry.status === "locked")
+        ? "Locked. Office has closed this week."
+        : finished.length > 0
+          ? "Sent to office"
+          : "No time this week";
+
+  if (fieldTech && workspace.ready && team.members.length > 0 && !linkedMemberId) {
     return (
-      <td className="timesheets-row-actions">
-        {entry.status === "draft" && (fieldTech || canApprove) ? (
-          waiting ? (
-            <span className="timesheets-muted">Submit after complete</span>
-          ) : (
-            <button
-              type="button"
-              className="btn btn-ghost btn-tiny"
-              onClick={() => onSubmit(entry)}
-            >
-              Submit
-            </button>
-          )
-        ) : null}
-        {canApprove &&
-        (entry.status === "draft" || entry.status === "submitted") ? (
-          waiting ? (
-            <span className="timesheets-muted">Approve after complete</span>
-          ) : (
-            <button
-              type="button"
-              className="btn btn-ghost btn-tiny"
-              onClick={() => onApprove(entry)}
-            >
-              Approve
-            </button>
-          )
-        ) : null}
-        {canApprove && entry.status === "submitted" ? (
-          <button
-            type="button"
-            className="btn btn-ghost btn-tiny"
-            onClick={() => onReopen(entry)}
-          >
-            Reopen
-          </button>
-        ) : null}
-        {canApprove && entry.status === "approved" ? (
-          waiting ? (
-            <span className="timesheets-muted">Lock after complete</span>
-          ) : (
-            <button
-              type="button"
-              className="btn btn-ghost btn-tiny"
-              onClick={() => onLock(entry)}
-            >
-              Lock
-            </button>
-          )
-        ) : null}
-      </td>
+      <div className="profile-page settings-page timesheets-page">
+        <header className="page-hero">
+          <h1 className="page-title">Timesheets</h1>
+        </header>
+        <div className="timesheets-empty">
+          <h2>Roster link needed</h2>
+          <p>
+            Accept a team invite so your Auth user links to a roster row — then
+            your drafts appear here.
+          </p>
+        </div>
+      </div>
     );
   }
 
-  if (allowedTabs.length === 0) return null;
-
   return (
-    <div className="profile-page settings-page timesheets-page">
-      <header className="page-hero timesheets-hero">
+    <div className="profile-page settings-page timesheets-page timesheets-week-page">
+      <header className="timesheets-top">
         <div>
-          <p className="section-kicker">{fieldTech ? "Workspace" : "Ops"}</p>
-          <h1 className="page-title">
-            {tab === "period" ? "Pay period" : "Timesheets"}
-          </h1>
-          <p className="page-lede">
-            {tab === "period"
-              ? "Monday–Sunday review, regular and overtime, then lock and CSV."
-              : view === "week"
-                ? "This week's visit hours, including clocks that are still running."
-                : `${formatDayHeading(selectedDate)} visit rows, with start, end, and duration.`}
-          </p>
+          <h1 className="page-title">Timesheets</h1>
+          <div className="timesheets-week-nav">
+            <button
+              type="button"
+              className="btn"
+              aria-label="Previous week"
+              onClick={() => showWeek(shiftPayPeriod(period, -1), "push")}
+            >
+              ‹
+            </button>
+            <div>
+              <strong>{period.label}</strong>
+              {weekCaption ? <p className="timesheets-week-caption">{weekCaption}</p> : null}
+            </div>
+            <button
+              type="button"
+              className="btn"
+              aria-label="Next week"
+              disabled={nextDisabled}
+              onClick={() => showWeek(shiftPayPeriod(period, 1), "push")}
+            >
+              ›
+            </button>
+          </div>
         </div>
-        <div className="hero-actions">
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => setManualOpen((v) => !v)}
-          >
-            {manualOpen ? "Close" : "Add entry"}
+        <div className="timesheets-top-actions">
+          <button type="button" className="btn" onClick={openManual}>
+            Add time
           </button>
-          <Link href="/jobs?view=day" className="btn btn-primary">
-            Open schedule
-          </Link>
+          {canApprove ? (
+            <>
+              <button type="button" className="btn timesheets-desktop-action" onClick={onExportCsv}>
+                Export CSV
+              </button>
+              <button
+                type="button"
+                className={`btn timesheets-desktop-action${lockPrimary ? " btn-primary" : ""}`}
+                disabled={lockDisabled || saving}
+                onClick={() => {
+                  setDialogError(null);
+                  setLockOpen(true);
+                }}
+              >
+                Lock week
+              </button>
+            </>
+          ) : null}
         </div>
       </header>
-
-      <div className="checklists-tabs timesheets-tabs" role="tablist" aria-label="Timesheets">
-        {allowedTabs.map((value) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            aria-selected={tab === value}
-            className={`chip${tab === value ? " is-active" : ""}`}
-            onClick={() => selectTab(value)}
-          >
-            {value === "period" ? "Pay period" : "Timesheets"}
-          </button>
-        ))}
-      </div>
 
       {syncError ? (
         <p className="timesheets-sync-error" role="status">
           Sync: {syncError}
         </p>
       ) : null}
-
-      {tab === "timesheets" && runningVisible.length > 0 ? (
-        <p className="timesheets-running-banner" role="status">
-          {runningVisible.length === 1
-            ? `${memberLabel(runningVisible[0].memberId)}'s visit timer is still running. ${canApprove ? "Submit and approve wait" : "Submit waits"} until the visit is completed.`
-            : `${runningVisible.length} visit timers are still running. ${canApprove ? "Submit and approve wait" : "Submit waits"} until the visit is completed.`}
+      {actionError ? (
+        <p className="timesheets-action-error" role="alert">
+          {actionError}
         </p>
       ) : null}
 
-      {tab === "timesheets" && canApprove && openVisitClocksWithoutTimesheet().length > 0 ? (
-        <p className="timesheets-running-banner" role="status">
-          {openVisitClocksWithoutTimesheet().length === 1
-            ? "1 visit clock was already open and has no timesheet row yet. Review it on the job. It is not saved until the visit is paused, completed, or cancelled."
-            : `${openVisitClocksWithoutTimesheet().length} visit clocks were already open and have no timesheet rows yet. Review them on the jobs. They are not saved until each visit is paused, completed, or cancelled.`}
-        </p>
-      ) : null}
-
-      {tab === "timesheets" ? (
-        <section className="panel timesheets-summary-panel">
-          <div className="summary-grid timesheets-summary-grid">
-            <div>
-              <p className="field-label">
-                {view === "day" ? "This day" : "This week"}
-              </p>
-              <p className="summary-value timesheets-stat-pulse">
-                {hydrated
-                  ? formatHoursMinutes(roundedHoursMs(visibleEntries))
-                  : "—"}
-              </p>
-              <p className="job-cost-sub">Includes live clock</p>
-            </div>
-            <div>
-              <p className="field-label">Running</p>
-              <p className="summary-value">
-                {hydrated
-                  ? formatHoursMinutes(roundedHoursMs(runningVisible))
-                  : "—"}
-              </p>
-              <p className="job-cost-sub">
-                {runningVisible.length === 1
-                  ? entryDescription(runningVisible[0]).title
-                  : `${runningVisible.length} clocks`}
-              </p>
-            </div>
-            <div>
-              <p className="field-label">Draft</p>
-              <p className="summary-value">{hydrated ? draftCount : "—"}</p>
-              <p className="job-cost-sub">
-                {runningVisible.length
-                  ? `${runningVisible.length} blocked on timer`
-                  : "Ready when the visit is completed"}
-              </p>
-            </div>
-            <div>
-              <p className="field-label">Ready</p>
-              <p className="summary-value">{hydrated ? readyCount : "—"}</p>
-              <p className="job-cost-sub">Completed visit</p>
-            </div>
-          </div>
+      {canApprove ? (
+        <section className="timesheets-next">
+          <h2>{heading.heading}</h2>
+          {heading.detail ? <p>{heading.detail}</p> : null}
+          {submittedHours > 0 ? (
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={saving}
+              onClick={() => void onApproveAll()}
+            >
+              Approve all {formatWeekHours(submittedHours, true)}
+            </button>
+          ) : null}
         </section>
+      ) : (
+        <section className="timesheets-tech-total">
+          <p className="timesheets-tech-hours">{formatWeekHours(weekHours, true)}</p>
+          <p>{techStatusLine}</p>
+        </section>
+      )}
+
+      {!canApprove && techOpen.length > 0 ? (
+        <div className="timesheets-open-strip">
+          {techOpen.map((entry) => {
+            const job = entry.jobId ? getJob(entry.jobId) : null;
+            const paused = visitOpenKind(entry) === "paused";
+            return (
+              <div key={entry.id} className="timesheets-open-card">
+                <strong>
+                  {paused
+                    ? "Paused"
+                    : `On the clock. Started ${formatWallTimeIso(entry.startedAt)}`}
+                </strong>
+                <span>{job?.title || jobLabel(entry.jobId)}</span>
+                <span>{customerName(entry.jobId)}</span>
+                {entry.jobId ? (
+                  <Link className="btn" href={`/jobs/${entry.jobId}`}>
+                    Open visit
+                  </Link>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {canApprove ? (
+        <>
+          <div className="timesheets-table-wrap timesheets-office-table">
+            <table className="timesheets-table timesheets-people-table">
+              <thead>
+                <tr>
+                  <th>Person</th>
+                  {weekDays.map((date) => (
+                    <th key={date}>
+                      {shortWeekday(date)} {dayNumber(date)}
+                    </th>
+                  ))}
+                  <th>Total</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {groups.map((group) => {
+                  const action = approveHours(group);
+                  const expanded = openPerson === group.id;
+                  return (
+                    <PersonRows
+                      key={group.id}
+                      group={group}
+                      weekDays={weekDays}
+                      expanded={expanded}
+                      action={action}
+                      saving={saving}
+                      personDay={personDay}
+                      onToggle={() =>
+                        setOpenChoice((current) =>
+                          current?.week === period.start && current.id === group.id
+                            ? null
+                            : { week: period.start, id: group.id },
+                        )
+                      }
+                      onApprove={() => void onApprovePerson(group)}
+                      onReopen={(entry) => void onReopen(entry)}
+                    />
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th>Shop</th>
+                  {weekDays.map((date) => (
+                    <td key={date}>{dayTotal(date)}</td>
+                  ))}
+                  <td>
+                    <strong>{formatWeekHours(weekHours, true)}</strong>
+                    {weekOt > 0 ? (
+                      <span className="timesheets-ot">{formatWeekHours(weekOt, true)} OT</span>
+                    ) : null}
+                  </td>
+                  <td />
+                  <td />
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <div className="timesheets-office-blocks">
+            {groups.map((group) => {
+              const action = approveHours(group);
+              const expanded = openPerson === group.id;
+              return (
+                <article key={group.id} className="timesheets-person-block">
+                  <button
+                    type="button"
+                    className="timesheets-person-button"
+                    aria-expanded={expanded}
+                    onClick={() =>
+                      setOpenChoice((current) =>
+                        current?.week === period.start && current.id === group.id
+                          ? null
+                          : { week: period.start, id: group.id },
+                      )
+                    }
+                  >
+                    <strong>{group.name}</strong>
+                    {group.note ? <span>{group.note}</span> : null}
+                  </button>
+                  <p>
+                    {personStatusLabel(group.status)} · {formatWeekHours(group.totalHours, true)}
+                    {group.otHours > 0
+                      ? ` · ${formatWeekHours(group.otHours, true)} OT`
+                      : ""}
+                  </p>
+                  <div className="timesheets-mini-days">
+                    {weekDays.map((date) => (
+                      <span key={date}>
+                        <small>{shortWeekday(date)}</small>
+                        {personDay(group, date)}
+                      </span>
+                    ))}
+                  </div>
+                  {action ? (
+                    <button
+                      type="button"
+                      className={`btn timesheets-full-approve${action.primary ? " btn-primary" : ""}`}
+                      disabled={saving}
+                      onClick={() => void onApprovePerson(group)}
+                    >
+                      Approve {formatWeekHours(action.hours, true)}
+                    </button>
+                  ) : null}
+                  {expanded
+                    ? group.entries.map((entry) => (
+                        <VisitLine
+                          key={entry.id}
+                          entry={entry}
+                          personStatus={group.status}
+                          saving={saving}
+                          onReopen={(row) => void onReopen(row)}
+                        />
+                      ))
+                    : null}
+                </article>
+              );
+            })}
+          </div>
+          <p className="timesheets-footnote">Overtime starts after 40h.</p>
+          {canViewPayRates ? (
+            <p className="timesheets-cost">
+              Labor cost {formatMoney(weekCost)}
+              {missingPayRateLine(missingRates)
+                ? `. ${missingPayRateLine(missingRates)}`
+                : ""}
+            </p>
+          ) : null}
+          {canViewMargins ? (
+            <p className="timesheets-cost">Billable labor {formatMoney(weekBillable)}</p>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <div className="timesheets-tech-days">
+            {weekDays.map((date) => (
+              <section key={date} className="timesheets-tech-day">
+                <h2>
+                  {shortWeekday(date)} {dayNumber(date)}
+                </h2>
+                <p className="timesheets-tech-day-hours">{dayTotal(date)}</p>
+                {weekEntries
+                  .filter((entry) => entry.workDate === date)
+                  .map((entry) => (
+                    <TechVisit key={entry.id} entry={entry} />
+                  ))}
+              </section>
+            ))}
+          </div>
+          <div className="timesheets-tech-phone">
+            <div className="timesheets-day-buttons">
+              {weekDays.map((date) => (
+                <button
+                  key={date}
+                  type="button"
+                  className={`btn${phoneDay === date ? " btn-primary" : ""}`}
+                  aria-pressed={phoneDay === date}
+                  onClick={() => setPhoneChoice({ week: period.start, day: date })}
+                >
+                  <span>{shortWeekday(date)}</span>
+                  <span>{dayTotal(date)}</span>
+                </button>
+              ))}
+            </div>
+            {weekEntries
+              .filter((entry) => entry.workDate === phoneDay)
+              .map((entry) => (
+                <TechVisit key={entry.id} entry={entry} />
+              ))}
+          </div>
+          {techDrafts.length > 0 ? (
+            <button
+              type="button"
+              className="btn btn-primary timesheets-submit-desktop"
+              disabled={saving}
+              onClick={() => {
+                setDialogError(null);
+                setSubmitOpen(true);
+              }}
+            >
+              Submit my week, {formatWeekHours(techDraftHours, true)}
+            </button>
+          ) : null}
+        </>
+      )}
+
+      {canApprove ? (
+        <div className="timesheets-bottom-bar">
+          <button type="button" className="btn" onClick={onExportCsv}>
+            Export CSV
+          </button>
+          <button
+            type="button"
+            className={`btn${lockPrimary ? " btn-primary" : ""}`}
+            disabled={lockDisabled || saving}
+            onClick={() => {
+              setDialogError(null);
+              setLockOpen(true);
+            }}
+          >
+            Lock week
+          </button>
+        </div>
+      ) : techDrafts.length > 0 ? (
+        <div className="timesheets-bottom-bar">
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={saving}
+            onClick={() => {
+              setDialogError(null);
+              setSubmitOpen(true);
+            }}
+          >
+            Submit my week, {formatWeekHours(techDraftHours, true)}
+          </button>
+        </div>
       ) : null}
 
       {manualOpen ? (
-        <section className="panel timesheets-manual-panel">
-          <div className="panel-head">
-            <h2 className="panel-title">Manual time</h2>
-          </div>
+        <TimesheetDialog title="Add time" onClose={() => setManualOpen(false)}>
           <form className="timesheets-manual-form" onSubmit={onAddManual}>
+            {!fieldTech ? (
+              <label className="field">
+                <span className="field-label">Person</span>
+                <select
+                  className="field-control"
+                  value={manualMemberId}
+                  onChange={(event) => setManualMemberId(event.target.value)}
+                  required
+                >
+                  <option value="">Choose a person</option>
+                  {activeMembers.map((member) => (
+                    <option key={member.id} value={member.id}>
+                      {memberDisplayName(member)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
             <label className="field">
               <span className="field-label">Date</span>
               <input
                 className="field-control"
                 type="date"
                 value={manualDate}
-                onChange={(e) => setManualDate(e.target.value)}
+                onChange={(event) => setManualDate(event.target.value)}
                 required
               />
             </label>
@@ -678,597 +1157,280 @@ export function TimesheetsPage() {
                 min="0.25"
                 step="0.25"
                 value={manualHours}
-                onChange={(e) => setManualHours(e.target.value)}
+                onChange={(event) => setManualHours(event.target.value)}
                 required
               />
             </label>
-            {!fieldTech ? (
-              <label className="field">
-                <span className="field-label">Tech</span>
-                <select
-                  className="field-control"
-                  value={effectiveManualMemberId}
-                  onChange={(e) => setManualMemberId(e.target.value)}
-                >
-                  <option value="">Unassigned</option>
-                  {activeMembers.map((member) => (
-                    <option key={member.id} value={member.id}>
-                      {memberDisplayName(member)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : (
-              <label className="field">
-                <span className="field-label">Tech</span>
-                <input
-                  className="field-control"
-                  value={
-                    linkedMemberId
-                      ? memberLabel(linkedMemberId)
-                      : "Not linked to roster"
-                  }
-                  disabled
-                />
-              </label>
-            )}
-            <label className="field timesheets-manual-notes">
-              <span className="field-label">Notes</span>
+            <label className="field">
+              <span className="field-label">Note</span>
               <input
                 className="field-control"
                 value={manualNotes}
-                onChange={(e) => setManualNotes(e.target.value)}
-                placeholder="Shop time, notes…"
+                onChange={(event) => setManualNotes(event.target.value)}
               />
             </label>
-            <div className="timesheets-manual-actions">
-              <button type="submit" className="btn btn-primary">
-                Save draft
-              </button>
-            </div>
+            {dialogError ? (
+              <p className="timesheets-action-error" role="alert">
+                {dialogError}
+              </p>
+            ) : null}
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              Save
+            </button>
           </form>
-          <p className="timesheets-footnote">
-            In-app OT uses {WEEKLY_OT_THRESHOLD_HOURS}h/week at 1.5× cost for
-            payroll prep — no live payroll export provider.
-          </p>
-        </section>
+        </TimesheetDialog>
       ) : null}
 
-      <section className="panel settings-panel">
-        {tab === "timesheets" ? (
-          <div className="timesheets-toolbar">
-            <div className="timesheets-period-nav timesheets-date-nav">
-              <button
-                type="button"
-                className="btn btn-ghost btn-tiny"
-                onClick={() =>
-                  setSelectedDate((date) =>
-                    shiftIsoDate(date, view === "week" ? -7 : -1),
-                  )
-                }
-              >
-                ‹
-              </button>
-              <strong>
-                {view === "week"
-                  ? week.label
-                  : formatDayHeading(selectedDate)}
-              </strong>
-              <button
-                type="button"
-                className="btn btn-ghost btn-tiny"
-                onClick={() =>
-                  setSelectedDate((date) =>
-                    shiftIsoDate(date, view === "week" ? 7 : 1),
-                  )
-                }
-              >
-                ›
-              </button>
-            </div>
-            <div className="timesheets-view-toggle" role="group" aria-label="Week or day">
-              <button
-                type="button"
-                className={`chip${view === "week" ? " is-active" : ""}`}
-                onClick={() => setView("week")}
-              >
-                Week
-              </button>
-              <button
-                type="button"
-                className={`chip${view === "day" ? " is-active" : ""}`}
-                onClick={() => setView("day")}
-              >
-                Day
-              </button>
-            </div>
-            {!fieldTech ? (
-              <select
-                className="field-control timesheets-filter"
-                value={memberFilter}
-                onChange={(e) => setMemberFilter(e.target.value)}
-                aria-label="Filter by team"
-              >
-                <option value="all">Team · All</option>
-                {activeMembers.map((member) => (
-                  <option key={member.id} value={member.id}>
-                    {memberDisplayName(member)}
-                  </option>
-                ))}
-              </select>
-            ) : null}
-            <select
-              className="field-control timesheets-filter"
-              value={statusFilter}
-              onChange={(e) =>
-                setStatusFilter(e.target.value as TimesheetStatus | "all")
-              }
-              aria-label="Filter by status"
-            >
-              <option value="all">All statuses</option>
-              <option value="draft">Draft</option>
-              <option value="submitted">Submitted</option>
-              <option value="approved">Approved</option>
-              <option value="locked">Locked</option>
-            </select>
-            <input
-              className="field-control checklists-search"
-              type="search"
-              placeholder="Search tech, job, notes…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
+      {lockOpen ? (
+        <TimesheetDialog title="Lock this week?" onClose={() => setLockOpen(false)}>
+          <p>{lockCopy.body}</p>
+          {lockCopy.stayOpen ? <p>{lockCopy.stayOpen}</p> : null}
+          {dialogError ? (
+            <p className="timesheets-action-error" role="alert">
+              {dialogError}
+            </p>
+          ) : null}
+          <div className="timesheets-dialog-actions">
+            <button type="button" className="btn" disabled={saving} onClick={() => setLockOpen(false)}>
+              Cancel
+            </button>
             <button
               type="button"
-              className="btn btn-ghost btn-tiny"
-              onClick={() => setSelectedDate(todayIsoDate())}
+              className="btn btn-primary"
+              disabled={saving}
+              onClick={() => void onLockWeek()}
             >
-              Today
+              Lock week
             </button>
           </div>
-        ) : null}
+        </TimesheetDialog>
+      ) : null}
 
-        {tab === "period" ? (
-          <div className="timesheets-period">
-            <div className="timesheets-period-nav">
-              <button
-                type="button"
-                className="btn btn-ghost btn-tiny"
-                onClick={() => setPeriod((p) => shiftPayPeriod(p, -1))}
-              >
-                ← Prev
-              </button>
-              <div className="timesheets-period-label">
-                <p className="field-label">Week (Mon–Sun)</p>
-                <strong>{period.label}</strong>
-                <span className="timesheets-muted">
-                  {period.start} → {period.end} · OT after{" "}
-                  {WEEKLY_OT_THRESHOLD_HOURS}h
-                </span>
-              </div>
-              <div className="timesheets-period-actions">
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-tiny"
-                  onClick={() =>
-                    setPeriod(payPeriodContaining(todayIsoDate()))
-                  }
-                >
-                  This week
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-tiny"
-                  onClick={() => setPeriod((p) => shiftPayPeriod(p, 1))}
-                >
-                  Next →
-                </button>
-              </div>
-            </div>
-
-            <div className="summary-grid timesheets-period-summary">
-              <div>
-                <p className="field-label">Period hours</p>
-                <p className="summary-value">
-                  {formatHoursMinutes(Math.round(periodTotals.hours * 3_600_000))}
-                </p>
-                <p className="job-cost-sub">Includes running clocks</p>
-              </div>
-              <div>
-                <p className="field-label">Regular</p>
-                <p className="summary-value">
-                  {formatHoursMinutes(Math.round(periodTotals.regular * 3_600_000))}
-                </p>
-                <p className="job-cost-sub">
-                  Under {WEEKLY_OT_THRESHOLD_HOURS}h
-                </p>
-              </div>
-              <div>
-                <p className="field-label">OT</p>
-                <p className="summary-value">
-                  {formatHoursMinutes(Math.round(periodTotals.ot * 3_600_000))}
-                </p>
-                <p className="job-cost-sub">After {WEEKLY_OT_THRESHOLD_HOURS}h</p>
-              </div>
-              {canViewPayRates ? (
-                <div>
-                  <p className="field-label">Period labor cost</p>
-                  <p className="summary-value">
-                    {formatMoney(periodTotals.cost)}
-                  </p>
-                  <p className="job-cost-sub">Held while a timer runs</p>
-                </div>
-              ) : null}
-              {canViewMargins ? (
-                <div>
-                  <p className="field-label">Billable labor</p>
-                  <p className="summary-value">
-                    {formatMoney(periodTotals.billable)}
-                  </p>
-                  <p className="job-cost-sub">Invoice labor rate</p>
-                </div>
-              ) : null}
-              <div>
-                <p className="field-label">Techs</p>
-                <p className="summary-value">{periodRollups.length}</p>
-                <p className="job-cost-sub">
-                  {periodRunning
-                    ? `${periodRunning} timer still open`
-                    : `${periodEntries.length} ${periodEntries.length === 1 ? "entry" : "entries"}`}
-                </p>
-              </div>
-            </div>
-
-            {canApprove ? (
-              <div className="timesheets-period-office-actions">
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={onApproveAllSubmitted}
-                >
-                  Approve submitted
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={onLockPeriod}
-                >
-                  Lock approved
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={onExportCsv}
-                >
-                  Download CSV
-                </button>
-              </div>
-            ) : (
-              <p className="timesheets-footnote">
-                Submit drafts below once your week looks right. Office approves
-                and locks the period.
-              </p>
-            )}
-
-            {periodRollups.length === 0 ? (
-              <div className="timesheets-empty">
-                <h2>No time in this period</h2>
-                <p>
-                  Start a visit or add manual time dated inside {period.label}.
-                </p>
-              </div>
-            ) : (
-              <div className="timesheets-table-wrap">
-                <table className="timesheets-table timesheets-period-table">
-                  <thead>
-                    <tr>
-                      <th>Employee</th>
-                      <th>Week of</th>
-                      <th>Hours</th>
-                      <th>Regular</th>
-                      <th>OT</th>
-                      {canViewPayRates ? <th>Cost</th> : null}
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {periodRollups.map((row) => {
-                      const running = row.entries.some((entry) =>
-                        visitTimerIsRunning(entry),
-                      );
-                      return (
-                        <tr key={row.memberId || "unassigned"}>
-                          <td>
-                            <strong>{row.memberName}</strong>
-                            {row.missingCostRate && canViewPayRates ? (
-                              <span className="timesheets-muted">
-                                {" "}
-                                · missing pay rate
-                              </span>
-                            ) : null}
-                          </td>
-                          <td>{period.start}</td>
-                          <td>
-                            {formatHoursMinutes(
-                              Math.round(row.totalHours * 3_600_000),
-                            )}
-                          </td>
-                          <td>
-                            {formatHoursMinutes(
-                              Math.round(row.regularHours * 3_600_000),
-                            )}
-                          </td>
-                          <td>
-                            <span
-                              className={
-                                row.otHours > 0
-                                  ? "timesheets-ot-chip"
-                                  : undefined
-                              }
-                            >
-                              {formatHoursMinutes(
-                                Math.round(row.otHours * 3_600_000),
-                              )}
-                            </span>
-                          </td>
-                          {canViewPayRates ? (
-                            <td>{formatMoney(row.totalCostCents)}</td>
-                          ) : null}
-                          <td className="timesheets-muted">
-                            {running ? "1 running · " : ""}
-                            {row.draftCount ? `${row.draftCount} draft` : ""}
-                            {row.submittedCount
-                              ? `${row.draftCount ? " · " : ""}${row.submittedCount} submitted`
-                              : ""}
-                            {row.approvedCount
-                              ? `${row.draftCount || row.submittedCount ? " · " : ""}${row.approvedCount} approved`
-                              : ""}
-                            {row.lockedCount
-                              ? `${row.draftCount || row.submittedCount || row.approvedCount ? " · " : ""}${row.lockedCount} locked`
-                              : ""}
-                            {!running &&
-                            !row.draftCount &&
-                            !row.submittedCount &&
-                            !row.approvedCount &&
-                            !row.lockedCount
-                              ? "—"
-                              : ""}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
+      {submitOpen ? (
+        <TimesheetDialog title="Submit your week?" onClose={() => setSubmitOpen(false)}>
+          <p>
+            {techDrafts.length} finished {techDrafts.length === 1 ? "entry" : "entries"},{" "}
+            {formatWeekHours(techDraftHours, true)}. Office reviews it next. To
+            change something after this, ask office to send it back.
+          </p>
+          {techOpen.length > 0 ? (
+            <p>{openVisitSubmitNote(techOpen, visitOpenKind)}</p>
+          ) : null}
+          {dialogError ? (
+            <p className="timesheets-action-error" role="alert">
+              {dialogError}
+            </p>
+          ) : null}
+          <div className="timesheets-dialog-actions">
+            <button type="button" className="btn" disabled={saving} onClick={() => setSubmitOpen(false)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={saving}
+              onClick={() => void onSubmitWeek()}
+            >
+              Submit my week
+            </button>
           </div>
-        ) : null}
-
-        {tab === "timesheets" && view === "week" ? (
-          weekGroups.length === 0 ? (
-            <div className="timesheets-empty">
-              <h2>
-                {fieldTech && !linkedMemberId
-                  ? "Roster link needed"
-                  : "No time this week"}
-              </h2>
-              <p>
-                {fieldTech && !linkedMemberId
-                  ? "Accept a team invite so your Auth user links to a roster row — then your drafts appear here."
-                  : "Start a visit with the on-site timer, or add a manual entry. Running clocks show here."}
-              </p>
-            </div>
-          ) : (
-            <div className="timesheets-table-wrap">
-              <table className="timesheets-table timesheets-week-table">
-                <thead>
-                  <tr>
-                    <th>Team</th>
-                    {weekDays.map((date) => (
-                      <th key={date}>{shortWeekday(date)}</th>
-                    ))}
-                    <th>Total</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {weekGroups.map((group) => (
-                    <WeekGroupRows
-                      key={group.memberId || "unassigned"}
-                      group={group}
-                      weekDays={weekDays}
-                      renderActions={rowActions}
-                    />
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )
-        ) : null}
-
-        {tab === "timesheets" && view === "day" ? (
-          dayEntries.length === 0 ? (
-            <div className="timesheets-empty">
-              <h2>
-                {fieldTech && !linkedMemberId
-                  ? "Roster link needed"
-                  : "No time entries yet"}
-              </h2>
-              <p>
-                {fieldTech && !linkedMemberId
-                  ? "Accept a team invite so your Auth user links to a roster row — then your drafts appear here."
-                  : "Start a visit with the on-site timer, or add a manual entry. A running clock stays on this page."}
-              </p>
-            </div>
-          ) : (
-            <div className="timesheets-table-wrap">
-              <table className="timesheets-table">
-                <thead>
-                  <tr>
-                    {!fieldTech ? <th>Team</th> : <th>Date</th>}
-                    <th>Description</th>
-                    <th>Start</th>
-                    <th>End</th>
-                    <th>Duration</th>
-                    {canViewPayRates ? <th>Cost</th> : null}
-                    <th>Status</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {dayEntries.map((entry) => {
-                    const live = overlayLiveDuration(entry, nowMs);
-                    const description = entryDescription(live);
-                    const held = laborCostHeldForEntry(live);
-                    const cost = Math.round(
-                      live.hours * (live.costRateCents ?? 0),
-                    );
-                    return (
-                      <ClickableRow
-                        as="tr"
-                        key={live.id}
-                        href={live.jobId ? `/jobs/${live.jobId}` : null}
-                      >
-                        {!fieldTech ? (
-                          <td>{memberLabel(live.memberId)}</td>
-                        ) : (
-                          <td>{live.workDate}</td>
-                        )}
-                        <td>
-                          <div className="timesheets-date">
-                            <strong>{description.title}</strong>
-                            <span>{description.meta}</span>
-                          </div>
-                        </td>
-                        <td>{formatWallTimeIso(live.startedAt)}</td>
-                        <td>
-                          {visitTimerIsRunning(live)
-                            ? "—"
-                            : formatWallTimeIso(live.endedAt)}
-                        </td>
-                        <td
-                          className={
-                            visitTimerIsRunning(live)
-                              ? "timesheets-running-hours"
-                              : undefined
-                          }
-                        >
-                          {formatHoursMinutes(roundedEntryMs(live))}
-                        </td>
-                        {canViewPayRates ? (
-                          <td>
-                            {held
-                              ? "—"
-                              : live.costRateCents
-                                ? formatMoney(cost)
-                                : "—"}
-                          </td>
-                        ) : null}
-                        <td>
-                          <span
-                            className={`chip timesheets-status is-${live.status}${
-                              visitTimerIsRunning(live) ? " is-running" : ""
-                            }`}
-                          >
-                            {displayStatus(live)}
-                          </span>
-                        </td>
-                        {rowActions(live)}
-                      </ClickableRow>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )
-        ) : null}
-      </section>
+        </TimesheetDialog>
+      ) : null}
 
       {toast ? <div className="toast">{toast}</div> : null}
     </div>
   );
 }
 
-function WeekGroupRows({
+function PersonRows({
   group,
   weekDays,
-  renderActions,
+  expanded,
+  action,
+  saving,
+  personDay,
+  onToggle,
+  onApprove,
+  onReopen,
 }: {
-  group: {
-    memberId: string | null;
-    memberName: string;
-    entries: TimesheetEntry[];
-  };
+  group: PersonGroup;
   weekDays: string[];
-  renderActions: (entry: TimesheetEntry) => React.ReactNode;
+  expanded: boolean;
+  action: { hours: number; primary: boolean } | null;
+  saving: boolean;
+  personDay: (group: PersonGroup, date: string) => string;
+  onToggle: () => void;
+  onApprove: () => void;
+  onReopen: (entry: TimesheetEntry) => void;
 }) {
   return (
     <>
-      <tr className="timesheets-week-person">
+      <tr>
         <td>
-          <strong>{group.memberName}</strong>
-        </td>
-        {weekDays.map((date) => {
-          const dayEntries = group.entries.filter(
-            (entry) => entry.workDate === date,
-          );
-          const running = dayEntries.some((entry) => visitTimerIsRunning(entry));
-          return (
-            <td
-              key={date}
-              className={running ? "timesheets-running-hours" : undefined}
-            >
-              {dayEntries.length
-                ? formatHoursMinutes(roundedHoursMs(dayEntries))
-                : "—"}
-            </td>
-          );
-        })}
-        <td>
-          <strong>{formatHoursMinutes(roundedHoursMs(group.entries))}</strong>
-        </td>
-        <td />
-      </tr>
-      {group.entries.map((entry) => {
-        const description = entryDescription(entry);
-        const running = visitTimerIsRunning(entry);
-        return (
-          <ClickableRow
-            as="tr"
-            key={entry.id}
-            href={entry.jobId ? `/jobs/${entry.jobId}` : null}
-            className="timesheets-week-entry"
+          <button
+            type="button"
+            className="timesheets-person-button"
+            aria-expanded={expanded}
+            onClick={onToggle}
           >
-            <td>
-              <div className="timesheets-date">
-                <strong>{description.title}</strong>
-                <span>
-                  {description.meta}
-                  {entry.status !== "draft"
-                    ? ` · ${statusLabel(entry.status)}`
-                    : ""}
-                </span>
-              </div>
-            </td>
-            {weekDays.map((date) => (
-              <td
-                key={date}
-                className={
-                  entry.workDate === date && running
-                    ? "timesheets-running-hours"
-                    : undefined
-                }
-              >
-                {entry.workDate === date
-                  ? formatHoursMinutes(roundedEntryMs(entry))
-                  : ""}
-              </td>
-            ))}
-            <td>{formatHoursMinutes(roundedEntryMs(entry))}</td>
-            {renderActions(entry)}
-          </ClickableRow>
-        );
-      })}
+            <strong>{group.name}</strong>
+            {group.note ? <span>{group.note}</span> : null}
+          </button>
+        </td>
+        {weekDays.map((date) => (
+          <td key={date}>{personDay(group, date)}</td>
+        ))}
+        <td>
+          <strong>{formatWeekHours(group.totalHours, true)}</strong>
+          {group.otHours > 0 ? (
+            <span className="timesheets-ot">{formatWeekHours(group.otHours, true)} OT</span>
+          ) : null}
+        </td>
+        <td>{personStatusLabel(group.status)}</td>
+        <td>
+          {action ? (
+            <button
+              type="button"
+              className={`btn${action.primary ? " btn-primary" : ""}`}
+              disabled={saving}
+              onClick={onApprove}
+            >
+              Approve {formatWeekHours(action.hours, true)}
+            </button>
+          ) : null}
+        </td>
+      </tr>
+      {expanded
+        ? group.entries.map((entry) => {
+            const job = entry.jobId ? getJob(entry.jobId) : null;
+            const open = visitOpenKind(entry);
+            const rowStatus = open
+              ? "in-progress"
+              : personWeekStatus([entry], 0);
+            const showStatus = rowStatus !== group.status;
+            return (
+              <tr key={entry.id} className="timesheets-visit-row">
+                <td>
+                  {entry.jobId ? (
+                    <Link href={`/jobs/${entry.jobId}`}>
+                      {job?.title || jobLabel(entry.jobId)}
+                    </Link>
+                  ) : (
+                    <strong>{entry.notes || "Manual time"}</strong>
+                  )}
+                  <span className="timesheets-visit-meta">
+                    {visitTimeLabel(entry, open)}
+                  </span>
+                </td>
+                {weekDays.map((date) => (
+                  <td key={date}>
+                    {entry.workDate === date ? formatWeekHours(entry.hours) : ""}
+                  </td>
+                ))}
+                <td />
+                <td>{showStatus ? personStatusLabel(rowStatus) : ""}</td>
+                <td>
+                  {entry.status === "submitted" && !open ? (
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={saving}
+                      onClick={() => onReopen(entry)}
+                    >
+                      Send back
+                    </button>
+                  ) : null}
+                  {entry.status === "approved" && !open ? (
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={saving}
+                      onClick={() => onReopen(entry)}
+                    >
+                      Reopen
+                    </button>
+                  ) : null}
+                  {open && entry.jobId ? (
+                    <Link className="btn" href={`/jobs/${entry.jobId}`}>
+                      Open visit
+                    </Link>
+                  ) : null}
+                </td>
+              </tr>
+            );
+          })
+        : null}
     </>
+  );
+}
+
+function VisitLine({
+  entry,
+  personStatus,
+  saving,
+  onReopen,
+}: {
+  entry: TimesheetEntry;
+  personStatus: PersonWeekStatus;
+  saving: boolean;
+  onReopen: (entry: TimesheetEntry) => void;
+}) {
+  const job = entry.jobId ? getJob(entry.jobId) : null;
+  const open = visitOpenKind(entry);
+  const rowStatus = open ? "in-progress" : personWeekStatus([entry], 0);
+  return (
+    <div className="timesheets-visit-line">
+      {entry.jobId ? (
+        <Link href={`/jobs/${entry.jobId}`}>{job?.title || jobLabel(entry.jobId)}</Link>
+      ) : (
+        <strong>{entry.notes || "Manual time"}</strong>
+      )}
+      <span>{visitTimeLabel(entry, open)}</span>
+      <span>{formatWeekHours(entry.hours, true)}</span>
+      {rowStatus !== personStatus ? <span>{personStatusLabel(rowStatus)}</span> : null}
+      {entry.status === "submitted" && !open ? (
+        <button
+          type="button"
+          className="btn"
+          disabled={saving}
+          onClick={() => onReopen(entry)}
+        >
+          Send back
+        </button>
+      ) : null}
+      {entry.status === "approved" && !open ? (
+        <button
+          type="button"
+          className="btn"
+          disabled={saving}
+          onClick={() => onReopen(entry)}
+        >
+          Reopen
+        </button>
+      ) : null}
+      {open && entry.jobId ? (
+        <Link className="btn" href={`/jobs/${entry.jobId}`}>
+          Open visit
+        </Link>
+      ) : null}
+    </div>
+  );
+}
+
+function TechVisit({ entry }: { entry: TimesheetEntry }) {
+  const job = entry.jobId ? getJob(entry.jobId) : null;
+  const open = visitOpenKind(entry);
+  return (
+    <article className="timesheets-tech-visit">
+      {entry.jobId ? (
+        <Link href={`/jobs/${entry.jobId}`}>{job?.title || jobLabel(entry.jobId)}</Link>
+      ) : (
+        <strong>{entry.notes || "Manual time"}</strong>
+      )}
+      <span>{customerName(entry.jobId)}</span>
+      <span>{visitTimeLabel(entry, open)}</span>
+      <span>{formatWeekHours(entry.hours, true)}</span>
+      <span>{techWeekStatus(entry, open)}</span>
+    </article>
   );
 }

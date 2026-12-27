@@ -47,6 +47,7 @@ import {
   isOfficeOrAbove,
   type MembershipRole,
 } from "@/lib/permissions";
+import { timesheetRowIsOpen } from "@/lib/timesheet-week";
 
 export type TimesheetSource = "visit" | "manual";
 export type TimesheetStatus = "draft" | "submitted" | "approved" | "locked";
@@ -348,6 +349,12 @@ function shopTimeZone(): string {
   } catch {
     return "America/Los_Angeles";
   }
+}
+
+export function timesheetShopLocalDate(
+  iso: string | null | undefined,
+): string | null {
+  return shopLocalDate(iso);
 }
 
 function shopLocalDate(iso: string | null | undefined): string | null {
@@ -1293,7 +1300,7 @@ export function lockTimesheet(entryId: string): Promise<boolean> {
 }
 
 /** Office sends a submitted/approved row back to draft for tech fixes. */
-export function reopenTimesheet(entryId: string): boolean {
+export async function reopenTimesheet(entryId: string): Promise<boolean> {
   const state = readLocal();
   const existing = state.entries.find((entry) => entry.id === entryId);
   if (!existing) return false;
@@ -1309,14 +1316,160 @@ export function reopenTimesheet(entryId: string): boolean {
     entry.id === entryId ? next : entry,
   );
   writeLocal({ ...state, entries }, { skipRemote: true });
-  void persistTimesheetReopen(next).catch((err) => {
+  try {
+    await persistTimesheetReopen(next);
+  } catch (err) {
     lastSyncError =
       err instanceof Error ? err.message : "Timesheet reopen failed";
+    writeLocal({ ...state, entries: state.entries }, { skipRemote: true });
+    void refreshTimesheetsFromRemote();
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event(TIMESHEETS_CHANGE_EVENT));
     }
-  });
+    return false;
+  }
   return true;
+}
+
+type WeekSaveResult =
+  | { ok: true; count: number; hours: number }
+  | { ok: false; reason: string };
+
+function rowInPeriod(entry: TimesheetEntry, period: PayPeriod): boolean {
+  return entry.workDate >= period.start && entry.workDate <= period.end;
+}
+
+function finishedEntry(entry: TimesheetEntry): boolean {
+  return !timesheetRowIsOpen(entry, entry.jobId ? getJob(entry.jobId) : null);
+}
+
+async function saveWeekStatuses(
+  changed: TimesheetEntry[],
+  previous: TimesheetsState,
+  emptyReason: string,
+): Promise<WeekSaveResult> {
+  if (changed.length === 0) return { ok: false, reason: emptyReason };
+  const byId = new Map(changed.map((entry) => [entry.id, entry]));
+  const entries = previous.entries.map((entry) => byId.get(entry.id) ?? entry);
+  writeLocal({ ...previous, entries }, { skipRemote: true });
+  try {
+    await persistTimesheetStatuses(changed);
+  } catch (err) {
+    lastSyncError =
+      err instanceof Error ? err.message : "Timesheet status change failed";
+    writeLocal(previous, { skipRemote: true });
+    await refreshTimesheetsFromRemote().catch(() => undefined);
+    return { ok: false, reason: lastSyncError };
+  }
+  const hours =
+    Math.round(changed.reduce((sum, entry) => sum + (entry.hours || 0), 0) * 100) /
+    100;
+  return { ok: true, count: changed.length, hours };
+}
+
+/** Tech submits every finished draft in the week with one save. */
+export async function submitTimesheetWeek(
+  period: PayPeriod,
+): Promise<WeekSaveResult> {
+  const role = getWorkspaceState().membershipRole;
+  if (!isFieldTech(role)) {
+    return { ok: false, reason: "Only a tech can submit their week." };
+  }
+  const linkedId = linkedTeamMemberId();
+  if (!linkedId) {
+    return { ok: false, reason: "Link your roster row before submitting." };
+  }
+  const state = readLocal();
+  const now = nowIso();
+  const changed: TimesheetEntry[] = [];
+  for (const entry of state.entries) {
+    if (entry.memberId !== linkedId) continue;
+    if (entry.status !== "draft") continue;
+    if (!rowInPeriod(entry, period)) continue;
+    if (!finishedEntry(entry) || !visitTimesheetReviewReady(entry)) continue;
+    const next = { ...entry, status: "submitted" as const, updatedAt: now };
+    flowEmitTimesheetStatus(next, "timesheet.submitted");
+    changed.push(next);
+  }
+  if (changed.length === 0) {
+    return { ok: false, reason: "No finished time to submit." };
+  }
+  const byId = new Map(changed.map((entry) => [entry.id, entry]));
+  writeLocal(
+    {
+      ...state,
+      entries: state.entries.map((entry) => byId.get(entry.id) ?? entry),
+    },
+    { skipRemote: true },
+  );
+  const remote = timesheetRemote();
+  if (!remote) {
+    const hours =
+      Math.round(changed.reduce((sum, entry) => sum + (entry.hours || 0), 0) * 100) /
+      100;
+    return { ok: true, count: changed.length, hours };
+  }
+  let saved = 0;
+  let missed = 0;
+  for (const entry of changed) {
+    try {
+      if (!(await flushWaitingDraftSave(entry.id))) {
+        throw new Error(lastSyncError || "Timesheet hours could not be saved");
+      }
+      await remote.setStatus(entry.id, "submitted");
+      saved += 1;
+    } catch (err) {
+      missed += 1;
+      lastSyncError =
+        err instanceof Error ? err.message : "Timesheet status change failed";
+    }
+  }
+  await refreshTimesheetsFromRemote().catch(() => undefined);
+  if (missed === 0) {
+    lastSyncError = null;
+    const hours =
+      Math.round(changed.reduce((sum, entry) => sum + (entry.hours || 0), 0) * 100) /
+      100;
+    return { ok: true, count: saved, hours };
+  }
+  const reason = `${saved} submitted. ${missed} did not.`;
+  lastSyncError = reason;
+  return { ok: false, reason };
+}
+
+/** Approve only the rows and status the Approve button showed when it was clicked. */
+export async function approveTimesheetPerson(
+  memberId: string | null,
+  period: PayPeriod,
+  shown: { ids: string[]; status: "draft" | "submitted" },
+): Promise<WeekSaveResult> {
+  if (!isOfficeOrAbove(getWorkspaceState().membershipRole)) {
+    return { ok: false, reason: "Office approval required." };
+  }
+  try {
+    await refreshTimesheetsFromRemote();
+  } catch (err) {
+    noteTimesheetSyncFailure(err);
+    return {
+      ok: false,
+      reason: lastSyncError || "Timesheets could not be refreshed.",
+    };
+  }
+  const state = readLocal();
+  const wanted = new Set(shown.ids);
+  const now = nowIso();
+  const changed: TimesheetEntry[] = [];
+  for (const entry of state.entries) {
+    if (!wanted.has(entry.id)) continue;
+    if ((entry.memberId || null) !== memberId) continue;
+    if (!rowInPeriod(entry, period)) continue;
+    if (entry.status !== shown.status) continue;
+    if (!finishedEntry(entry) || !visitTimesheetReviewReady(entry)) continue;
+    const next = { ...entry, status: "approved" as const, updatedAt: now };
+    flowEmitTimesheetStatus(next, "timesheet.approved");
+    changed.push(next);
+  }
+  return saveWeekStatuses(changed, state, "No time to approve.");
 }
 
 export async function approveAllSubmitted(
@@ -1386,7 +1539,7 @@ export async function lockApprovedInPeriod(
     if (entry.workDate < period.start || entry.workDate > period.end) {
       return entry;
     }
-    if (!visitTimesheetReviewReady(entry)) return entry;
+    if (!finishedEntry(entry) || !visitTimesheetReviewReady(entry)) return entry;
     count += 1;
     const next = { ...entry, status: "locked" as const, updatedAt: nowIso() };
     flowEmitTimesheetStatus(next, "timesheet.locked");
@@ -1626,7 +1779,10 @@ export function rollupPayPeriodByMember(
   entries: TimesheetEntry[],
   period: PayPeriod,
 ): MemberPeriodRollup[] {
-  const inPeriod = entriesInPayPeriod(withLiveDurations(entries), period);
+  const inPeriod = entriesInPayPeriod(withLiveDurations(entries), period).filter(
+    (entry) =>
+      !timesheetRowIsOpen(entry, entry.jobId ? getJob(entry.jobId) : null),
+  );
   const byMember = new Map<string, TimesheetEntry[]>();
   for (const entry of inPeriod) {
     const key = entry.memberId || "__unassigned__";
@@ -1906,6 +2062,10 @@ type TimesheetRemote = {
   loadVisit: (jobId: string, visitIndex: number) => Promise<TimesheetEntry[]>;
   saveDraft: (entry: TimesheetEntry) => Promise<void>;
   setStatus: (id: string, status: TimesheetStatus) => Promise<void>;
+  /** One save for every row a week action changed. */
+  setStatuses?: (
+    entries: { id: string; status: TimesheetStatus }[],
+  ) => Promise<void>;
   reopen: (id: string) => Promise<void>;
   remove: (id: string) => Promise<void>;
 };
@@ -1979,6 +2139,36 @@ function supabaseTimesheetRemote(): TimesheetRemote {
         p_status: status,
       });
       if (error) throw error;
+    },
+    async setStatuses(entries) {
+      if (entries.length === 0) return;
+      const orgId = getWorkspaceState().orgId;
+      if (!orgId) return;
+      const role = getWorkspaceState().membershipRole;
+      const status = entries[0]?.status;
+      const officeBatch =
+        isOfficeOrAbove(role) &&
+        !isFieldTech(role) &&
+        (status === "approved" || status === "locked") &&
+        entries.every((entry) => entry.status === status);
+      if (!officeBatch || !status) {
+        for (const entry of entries) {
+          await this.setStatus(entry.id, entry.status);
+        }
+        return;
+      }
+      const ids = entries.map((entry) => entry.id);
+      const sb = createClient();
+      const { data, error } = await sb
+        .from("timesheet_entries")
+        .update({ status })
+        .eq("organization_id", orgId)
+        .in("id", ids)
+        .select("id");
+      if (error) throw error;
+      if ((data ?? []).length !== ids.length) {
+        throw new Error("Timesheet status change failed");
+      }
     },
     async reopen(id) {
       const orgId = getWorkspaceState().orgId;
@@ -2142,7 +2332,14 @@ async function persistTimesheetStatuses(entries: TimesheetEntry[]): Promise<void
     if (!(await flushWaitingDraftSave(entry.id))) {
       throw new Error(lastSyncError || "Timesheet hours could not be saved");
     }
-    await remote.setStatus(entry.id, entry.status);
+  }
+  const payload = entries.map((entry) => ({
+    id: entry.id,
+    status: entry.status,
+  }));
+  if (remote.setStatuses) await remote.setStatuses(payload);
+  else {
+    for (const entry of payload) await remote.setStatus(entry.id, entry.status);
   }
   await refreshTimesheetsFromRemote();
   lastSyncError = null;

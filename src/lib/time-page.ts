@@ -41,7 +41,7 @@ export function timePageRedirect(search: SearchInput = ""): string {
     return withSearch("/expenses", params);
   }
   if (tab === "period") {
-    params.set("tab", "period");
+    params.delete("tab");
     return withSearch("/timesheets", params);
   }
   if (tab === "jobs") {
@@ -62,6 +62,7 @@ export function timesheetsRedirect(search: SearchInput = ""): string {
     params.set("tab", "margins");
     return withSearch("/", params);
   }
+  if (params.get("tab") === "period") params.delete("tab");
   return withSearch("/timesheets", params);
 }
 
@@ -77,7 +78,7 @@ export function timesheetTabsForRole(
   role: MembershipRole | null | undefined,
 ): TimesheetTab[] {
   if (!can(role, "nav.timesheets")) return [];
-  return ["timesheets", "period"];
+  return ["timesheets"];
 }
 
 export function canSeeTimeNav(

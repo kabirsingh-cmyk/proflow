@@ -21,7 +21,6 @@ const listFiles = [
   "../components/activity/ActivityPage.tsx",
   "../components/god/TenantDirectory.tsx",
   "../components/invoices/InvoicePayments.tsx",
-  "../components/timesheets/TimesheetsPage.tsx",
   "../components/timesheets/JobMarginsPanel.tsx",
   "../components/invoices/BatchInvoicesPage.tsx",
   "../components/sales/SalesPipelineBoard.tsx",
@@ -92,6 +91,11 @@ describe("clickable list rows", () => {
     );
     assert.match(requests, /`\/requests\/\$\{request\.id\}`/);
     assert.match(requests, /\/customers\/\$\{customer\.id\}/);
+    const timesheets = readFileSync(
+      new URL("../components/timesheets/TimesheetsPage.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(timesheets, /href=\{`\/jobs\/\$\{entry\.jobId\}`\}/);
     const payments = readFileSync(
       new URL("../components/payments/PaymentsPage.tsx", import.meta.url),
       "utf8",
