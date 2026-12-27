@@ -142,6 +142,7 @@ grant usage on schema extensions to postgres, anon, authenticated, service_role;
 SQL
 
 if psql_db -tAc "select 1 from information_schema.tables where table_schema = 'public' and table_name = 'timesheet_entries'" | grep -q 1; then
+  psql_db -f "$ROOT/supabase/migrations/20270130010000_expense_receipts.sql" >/dev/null
   exit 0
 fi
 

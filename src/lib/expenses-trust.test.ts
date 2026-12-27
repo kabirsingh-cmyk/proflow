@@ -1,0 +1,592 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { Window } from "happy-dom";
+import { confirmExpenseCategorizeProposal } from "./backoffice/expense.ts";
+import { suggestJobForExpense } from "./backoffice/expense-build.ts";
+import {
+  BACKOFFICE_STORAGE_KEY,
+  ensureBackofficeHydrated,
+  ensurePendingProposal,
+  getBackofficeProposalById,
+} from "./backoffice/store.ts";
+import { expenseAddedByName, fillJobForExpense } from "./expense-job-fill.ts";
+import {
+  readCopySize,
+  shouldSkipReceiptRead,
+  shrinkReceiptForRead,
+} from "./expense-receipt.ts";
+import {
+  createExpense,
+  ensureExpensesHydrated,
+  expenseLoadColumns,
+  expenseSamplesAllowed,
+  getExpensesSnapshot,
+  getExpensesSyncError,
+  setExpenseRemoteForTests,
+  updateExpense,
+  uploadExpenseReceipt,
+  type Expense,
+  type ExpenseRemote,
+} from "./expenses.ts";
+import { parseExpenseReceipt } from "./google/document-ai.ts";
+import {
+  resetWorkspace,
+  setWorkspaceStateForTests,
+} from "./workspace/store.ts";
+
+type Call = {
+  kind: string;
+  id?: string;
+  orgId?: string;
+  patch?: Record<string, unknown>;
+  hideAmounts?: boolean;
+  bytes?: number;
+};
+
+function sampleExpense(id: string, patch: Partial<Expense> = {}): Expense {
+  return {
+    id,
+    vendor: "Fuel stop",
+    expenseDate: "2026-12-20",
+    totalCents: 4200,
+    currency: "USD",
+    category: "Fuel",
+    lineHints: [],
+    receiptMime: null,
+    receiptName: null,
+    receiptPath: null,
+    rawEntities: null,
+    jobId: null,
+    isShopCost: false,
+    status: "saved",
+    qboSyncStatus: "unlinked",
+    qboTxnId: null,
+    notes: "",
+    createdByName: "",
+    createdByUserId: null,
+    createdAt: "2026-12-20T18:00:00.000Z",
+    updatedAt: "2026-12-20T18:00:00.000Z",
+    ocrMode: "manual",
+    ...patch,
+  };
+}
+
+function memoryRemote(seed: Expense[] = []): ExpenseRemote & {
+  calls: Call[];
+  rows: Expense[];
+} {
+  const rows = seed.map((row) => ({ ...row }));
+  const calls: Call[] = [];
+  return {
+    rows,
+    calls,
+    async load(orgId, hideAmounts) {
+      calls.push({ kind: "load", orgId, hideAmounts });
+      return rows
+        .filter((row) => row.status !== "void")
+        .map((row) => ({ ...row }));
+    },
+    async insert(_orgId, expense) {
+      calls.push({ kind: "insert", id: expense.id });
+      if (rows.some((row) => row.id === expense.id)) {
+        throw new Error("duplicate");
+      }
+      rows.push({ ...expense });
+    },
+    async update(_orgId, id, patch) {
+      calls.push({ kind: "update", id, patch: { ...patch } });
+      const row = rows.find((item) => item.id === id);
+      if (!row) return 0;
+      if (typeof patch.vendor === "string") row.vendor = patch.vendor;
+      if (typeof patch.notes === "string") row.notes = patch.notes;
+      if (typeof patch.category === "string") row.category = patch.category;
+      if (typeof patch.total_cents === "number") row.totalCents = patch.total_cents;
+      if (patch.job_id === null || typeof patch.job_id === "string") {
+        row.jobId = patch.job_id as string | null;
+      }
+      if (typeof patch.is_shop_cost === "boolean") {
+        row.isShopCost = patch.is_shop_cost;
+      }
+      if (patch.status === "void") row.status = "void";
+      return 1;
+    },
+    async upload(_path, file) {
+      calls.push({ kind: "upload", bytes: file.size });
+    },
+  };
+}
+
+let browserWindow: (Window & { happyDOM: { close: () => Promise<void> } }) | null =
+  null;
+
+function installDom() {
+  browserWindow = new Window({ url: "http://localhost/" });
+  const scope = globalThis as typeof globalThis & Record<string, unknown>;
+  for (const key of [
+    "document",
+    "Event",
+    "CustomEvent",
+    "localStorage",
+    "sessionStorage",
+    "HTMLElement",
+    "HTMLCanvasElement",
+    "Image",
+    "File",
+    "Blob",
+    "FileReader",
+    "createImageBitmap",
+  ] as const) {
+    if (browserWindow[key] != null) scope[key] = browserWindow[key];
+  }
+  scope.window = browserWindow;
+}
+
+function installCanvasShrink() {
+  const scope = globalThis as typeof globalThis & {
+    createImageBitmap?: (file: Blob) => Promise<{
+      width: number;
+      height: number;
+      close: () => void;
+    }>;
+  };
+  scope.createImageBitmap = async () => ({
+    width: 3200,
+    height: 2400,
+    close() {},
+  });
+  const originalCreate = document.createElement.bind(document);
+  document.createElement = ((tag: string) => {
+    if (tag !== "canvas") return originalCreate(tag);
+    const canvas = {
+      width: 0,
+      height: 0,
+      getContext() {
+        return { drawImage() {} };
+      },
+      toBlob(cb: (blob: Blob | null) => void) {
+        cb(new Blob([new Uint8Array(120_000)], { type: "image/jpeg" }));
+      },
+    };
+    return canvas as unknown as HTMLCanvasElement;
+  }) as typeof document.createElement;
+}
+
+async function largeJpeg(): Promise<File> {
+  return new File([new Uint8Array(6_000_000)], "receipt.jpg", {
+    type: "image/jpeg",
+  });
+}
+
+describe("receipts you can trust", () => {
+  beforeEach(() => {
+    installDom();
+    resetWorkspace();
+    setWorkspaceStateForTests({
+      ready: true,
+      orgId: "org-a",
+      orgSlug: "shop-a",
+      userId: "user-a",
+      membershipRole: "office",
+      members: [
+        {
+          id: "mem-1",
+          fullName: "Alex Rivera",
+          authUserId: "user-a",
+        } as never,
+      ],
+    });
+  });
+
+  afterEach(async () => {
+    setExpenseRemoteForTests(null);
+    resetWorkspace();
+    await browserWindow?.happyDOM.close();
+    browserWindow = null;
+  });
+
+  it("returns blanks when a read finds nothing, and does not use sample data in a real shop", async () => {
+    const parsed = await parseExpenseReceipt({
+      contentBase64: "abc",
+      mimeType: "image/jpeg",
+      allowDemo: false,
+    }).catch(() => null);
+    if (parsed) {
+      assert.equal(parsed.vendor, "");
+      assert.equal(parsed.totalCents, null);
+      assert.equal(parsed.mode, "live");
+    }
+    assert.notEqual(parsed?.vendor, "Johnstone Supply");
+    assert.equal(expenseSamplesAllowed(), false);
+
+    const demo = await parseExpenseReceipt({
+      contentBase64: "abc",
+      mimeType: "image/jpeg",
+      allowDemo: true,
+    });
+    if (demo.mode === "demo") {
+      assert.equal(expenseSamplesAllowed(), false);
+    }
+
+    const size = readCopySize(4000, 3000);
+    assert.equal(Math.max(size.width, size.height), 2000);
+
+    installCanvasShrink();
+    const photo = await largeJpeg();
+    assert.equal(photo.size, 6_000_000);
+    const copy = await shrinkReceiptForRead(photo);
+    assert.equal(copy.shrunk, true);
+    assert.ok(copy.blob.size < photo.size);
+    assert.equal(
+      shouldSkipReceiptRead({ shrunk: copy.shrunk, byteLength: copy.blob.size }),
+      false,
+    );
+
+    const original = new File([new Uint8Array(6_000_000)], "receipt.jpg", {
+      type: "image/jpeg",
+    });
+    assert.equal(original.size, 6_000_000);
+    const remote = memoryRemote();
+    setExpenseRemoteForTests(remote);
+    await uploadExpenseReceipt({ expenseId: "exp-photo", file: original });
+    assert.equal(
+      remote.calls.find((call) => call.kind === "upload")?.bytes,
+      original.size,
+    );
+  });
+
+  it("edits one receipt and only the changed fields", async () => {
+    const remote = memoryRemote([
+      sampleExpense("exp-a", { vendor: "A", notes: "old" }),
+      sampleExpense("exp-b", { vendor: "B" }),
+    ]);
+    setExpenseRemoteForTests(remote);
+    await ensureExpensesHydrated();
+    remote.rows[1].vendor = "B newer";
+    remote.rows[0].notes = "kept from the other device";
+    await updateExpense("exp-a", { vendor: "A edited" });
+    const update = remote.calls.find((call) => call.kind === "update");
+    assert.equal(update?.id, "exp-a");
+    assert.equal(update?.patch?.vendor, "A edited");
+    assert.equal("notes" in (update?.patch || {}), false);
+    assert.equal("total_cents" in (update?.patch || {}), false);
+    assert.equal(remote.rows[1].vendor, "B newer");
+    assert.equal(remote.rows[0].notes, "kept from the other device");
+  });
+
+  it("keeps a failed save from looking successful, and retry uses one id", async () => {
+    const remote = memoryRemote();
+    let uploads = 0;
+    remote.upload = async (_path, file) => {
+      uploads += 1;
+      remote.calls.push({ kind: "upload", bytes: file.size });
+      if (uploads === 1) throw new Error("photo upload failed");
+    };
+    let inserts = 0;
+    const insert = remote.insert.bind(remote);
+    remote.insert = async (orgId, expense) => {
+      inserts += 1;
+      if (inserts === 1) throw new Error("add failed");
+      await insert(orgId, expense);
+    };
+    setExpenseRemoteForTests(remote);
+
+    const photo = new File([new Uint8Array([1, 2, 3])], "receipt.jpg", {
+      type: "image/jpeg",
+    });
+    await assert.rejects(() =>
+      uploadExpenseReceipt({ expenseId: "exp-retry", file: photo }),
+    );
+    assert.equal(remote.rows.length, 0);
+    assert.equal(getExpensesSnapshot().expenses.length, 0);
+
+    await assert.rejects(() =>
+      createExpense({
+        id: "exp-retry",
+        vendor: "Fuel",
+        expenseDate: "2026-12-20",
+        totalCents: 1000,
+      }),
+    );
+    assert.equal(getExpensesSnapshot().expenses.length, 0);
+    const saved = await createExpense({
+      id: "exp-retry",
+      vendor: "Fuel",
+      expenseDate: "2026-12-20",
+      totalCents: 1000,
+    });
+    assert.equal(saved.id, "exp-retry");
+    assert.equal(remote.rows.filter((row) => row.id === "exp-retry").length, 1);
+
+    remote.update = async () => 0;
+    await ensureExpensesHydrated();
+    await assert.rejects(() => updateExpense("exp-retry", { notes: "nope" }));
+    assert.equal(
+      getExpensesSnapshot().expenses.find((row) => row.id === "exp-retry")?.notes,
+      "",
+    );
+  });
+
+  it("keeps the last list when a load fails, and an empty shop uploads nothing", async () => {
+    const remote = memoryRemote([sampleExpense("exp-keep")]);
+    setExpenseRemoteForTests(remote);
+    await ensureExpensesHydrated();
+    assert.equal(getExpensesSnapshot().expenses[0]?.id, "exp-keep");
+    remote.load = async () => {
+      remote.calls.push({ kind: "load" });
+      throw new Error("load failed");
+    };
+    await ensureExpensesHydrated();
+    assert.equal(getExpensesSnapshot().expenses[0]?.id, "exp-keep");
+    assert.ok(getExpensesSyncError());
+    assert.equal(
+      remote.calls.some((call) => call.kind === "insert"),
+      false,
+    );
+
+    const empty = memoryRemote();
+    setExpenseRemoteForTests(empty);
+    setWorkspaceStateForTests({ orgId: "org-empty", orgSlug: "shop-empty" });
+    await ensureExpensesHydrated();
+    assert.equal(empty.rows.length, 0);
+    assert.equal(getExpensesSnapshot().expenses.length, 0);
+    assert.equal(
+      empty.calls.some((call) => call.kind === "insert"),
+      false,
+    );
+  });
+
+  it("does not show or upload another shop's receipts", async () => {
+    const remote = memoryRemote([sampleExpense("exp-a")]);
+    setExpenseRemoteForTests(remote);
+    await ensureExpensesHydrated();
+    assert.equal(getExpensesSnapshot().expenses[0]?.id, "exp-a");
+    remote.load = async (orgId) => {
+      remote.calls.push({ kind: "load", orgId });
+      return orgId === "org-b" ? [sampleExpense("exp-b")] : [];
+    };
+    setWorkspaceStateForTests({ orgId: "org-b", orgSlug: "shop-b" });
+    assert.equal(
+      getExpensesSnapshot().expenses.some((row) => row.id === "exp-a"),
+      false,
+    );
+    await ensureExpensesHydrated();
+    assert.deepEqual(
+      getExpensesSnapshot().expenses.map((row) => row.id),
+      ["exp-b"],
+    );
+    assert.equal(
+      remote.calls.some((call) => call.kind === "insert"),
+      false,
+    );
+  });
+
+  it("does not ask for a tech's amounts, and a tech edit does not send a total", async () => {
+    const columns = expenseLoadColumns(true);
+    assert.equal(columns.includes("total_cents"), false);
+    assert.equal(columns.includes("line_hints"), false);
+    assert.equal(columns.includes("raw_entities"), false);
+
+    const remote = memoryRemote([
+      sampleExpense("exp-tech", { totalCents: 5000 }),
+    ]);
+    setExpenseRemoteForTests(remote);
+    setWorkspaceStateForTests({ membershipRole: "tech" });
+    await ensureExpensesHydrated();
+    assert.equal(
+      remote.calls.find((call) => call.kind === "load")?.hideAmounts,
+      true,
+    );
+    remote.rows[0].totalCents = 8800;
+    await updateExpense("exp-tech", { notes: "filters", totalCents: 1 });
+    const update = remote.calls.find((call) => call.kind === "update");
+    assert.equal("total_cents" in (update?.patch || {}), false);
+    assert.equal(remote.rows[0].totalCents, 8800);
+    assert.equal(remote.rows[0].notes, "filters");
+  });
+
+  it("saves the signed-in person's name, and shows a dash when the person is unknown", async () => {
+    const remote = memoryRemote();
+    setExpenseRemoteForTests(remote);
+    const saved = await createExpense({
+      vendor: "Fuel",
+      expenseDate: "2026-12-20",
+      totalCents: 1200,
+    });
+    assert.equal(saved.createdByName, "Alex Rivera");
+    assert.equal(saved.createdByUserId, "user-a");
+    assert.equal(
+      expenseAddedByName(null, [
+        { authUserId: "user-a", fullName: "Alex Rivera" },
+      ]),
+      "–",
+    );
+    assert.equal(
+      expenseAddedByName("missing", [
+        { authUserId: "user-a", fullName: "Alex Rivera" },
+      ]),
+      "–",
+    );
+  });
+
+  it("fills a job from a running visit, one visit, or nothing", () => {
+    const jobs = [
+      {
+        id: "job-run",
+        assigneeId: "mem-1",
+        status: "in_progress",
+        date: "2026-12-20",
+        visits: [{ date: "2026-12-20" }],
+      },
+      {
+        id: "job-other",
+        assigneeId: "mem-1",
+        status: "scheduled",
+        date: "2026-12-20",
+        visits: [{ date: "2026-12-20" }],
+      },
+    ];
+    assert.equal(
+      fillJobForExpense({
+        memberId: "mem-1",
+        expenseDate: "2026-12-20",
+        today: "2026-12-20",
+        jobs,
+      }),
+      "job-run",
+    );
+    assert.equal(
+      fillJobForExpense({
+        memberId: "mem-1",
+        expenseDate: "2026-12-21",
+        today: "2026-12-20",
+        jobs: [
+          {
+            id: "job-one",
+            assigneeId: "mem-1",
+            status: "scheduled",
+            date: "2026-12-21",
+          },
+        ],
+      }),
+      "job-one",
+    );
+    assert.equal(
+      fillJobForExpense({
+        memberId: "mem-1",
+        expenseDate: "2026-12-20",
+        today: "2026-12-19",
+        jobs,
+      }),
+      null,
+    );
+    assert.equal(
+      fillJobForExpense({
+        memberId: "mem-1",
+        expenseDate: "2026-12-22",
+        today: "2026-12-20",
+        jobs,
+      }),
+      null,
+    );
+    assert.equal(
+      fillJobForExpense({
+        memberId: "mem-1",
+        expenseDate: "2026-12-20",
+        today: "2026-12-20",
+        jobs: [
+          {
+            id: "job-cancelled",
+            assigneeId: "mem-1",
+            status: "cancelled",
+            date: "2026-12-20",
+          },
+        ],
+      }),
+      null,
+    );
+  });
+
+  it("suggests no job for an unrelated receipt, and confirming does not replace a job set since", async () => {
+    const match = suggestJobForExpense({
+      vendor: "Shell",
+      notes: "fuel",
+      jobs: [
+        {
+          id: "job-open",
+          title: "Lobby visit",
+          service: "HVAC",
+          notes: "Morning",
+          internalNotes: null,
+          status: "scheduled",
+          customerId: "cus-1",
+          customerName: "North",
+          date: "2026-12-02",
+        },
+      ],
+    });
+    assert.equal(match, null);
+
+    const remote = memoryRemote([
+      sampleExpense("exp-old", {
+        vendor: "Johnstone Supply",
+        notes: "filters for RTU",
+        category: "",
+        jobId: null,
+      }),
+    ]);
+    setExpenseRemoteForTests(remote);
+    await ensureExpensesHydrated();
+    window.localStorage.removeItem(BACKOFFICE_STORAGE_KEY);
+    await ensureBackofficeHydrated();
+    const created = await ensurePendingProposal({
+      skill: "expense",
+      type: "expense.categorize_propose",
+      fingerprint: "expense.categorize:exp-old",
+      payload: {
+        title: "Link receipt",
+        expenseId: "exp-old",
+        vendor: "Johnstone Supply",
+        totalCents: 4200,
+        currency: "USD",
+        currentCategory: "",
+        currentJobId: null,
+        currentJobTitle: null,
+        proposedCategory: "Parts",
+        proposedJobId: "job-suggested",
+        proposedJobTitle: "RTU filter + belt PM",
+      },
+      reason: "Matched receipt text",
+    });
+    assert.ok(created?.proposal.id);
+    await updateExpense("exp-old", { jobId: "job-chosen" });
+    const result = await confirmExpenseCategorizeProposal(created!.proposal.id);
+    assert.equal(result.ok, true);
+    assert.equal(remote.rows[0].jobId, "job-chosen");
+    assert.equal(remote.rows[0].category, "Parts");
+
+    remote.update = async () => {
+      throw new Error("save failed");
+    };
+    const again = await ensurePendingProposal({
+      skill: "expense",
+      type: "expense.categorize_propose",
+      fingerprint: "expense.categorize:exp-old-fail",
+      payload: {
+        title: "Link receipt",
+        expenseId: "exp-old",
+        vendor: "Johnstone Supply",
+        totalCents: 4200,
+        currency: "USD",
+        currentCategory: "Parts",
+        currentJobId: "job-chosen",
+        proposedCategory: "Parts",
+        proposedJobId: "job-chosen",
+      },
+      reason: "Already linked",
+    });
+    assert.ok(again?.proposal.id);
+    const failed = await confirmExpenseCategorizeProposal(again!.proposal.id);
+    assert.equal(failed.ok, false);
+    assert.equal(getBackofficeProposalById(again!.proposal.id)?.status, "pending");
+  });
+});

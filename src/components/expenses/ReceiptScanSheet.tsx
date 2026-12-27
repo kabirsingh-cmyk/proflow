@@ -3,11 +3,25 @@
 import { useEffect, useRef, useState } from "react";
 import {
   createExpense,
-  suggestJobIdForExpense,
+  createExpenseId,
+  expenseSamplesAllowed,
+  uploadExpenseReceipt,
   type Expense,
   type ExpenseLineHint,
 } from "@/lib/expenses";
-import { getScheduleSnapshot } from "@/lib/schedule";
+import { suggestExpenseCategory } from "@/lib/backoffice/expense-build";
+import { fillJobForExpense } from "@/lib/expense-job-fill";
+import {
+  RECEIPT_READ_FAILED,
+  browserCanShowReceipt,
+  receiptFileAllowed,
+  shouldSkipReceiptRead,
+  shrinkReceiptForRead,
+} from "@/lib/expense-receipt";
+import { getScheduleSnapshot, todayIsoDate } from "@/lib/schedule";
+import { isFieldTech } from "@/lib/permissions";
+import { linkedTeamMemberId } from "@/lib/timesheets";
+import { getWorkspaceState } from "@/lib/workspace/store";
 
 type ParsedPayload = {
   ok: boolean;
@@ -19,8 +33,6 @@ type ParsedPayload = {
   lineHints?: ExpenseLineHint[];
   rawEntities?: Expense["rawEntities"];
   mode?: "live" | "demo";
-  warning?: string;
-  configured?: boolean;
 };
 
 type Props = {
@@ -31,17 +43,16 @@ type Props = {
   lockedJobId?: string | null;
 };
 
-function fileToBase64(file: File): Promise<{ base64: string; mimeType: string }> {
+function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error("Could not read file"));
     reader.onload = () => {
       const result = String(reader.result || "");
       const comma = result.indexOf(",");
-      const base64 = comma >= 0 ? result.slice(comma + 1) : result;
-      resolve({ base64, mimeType: file.type || "image/jpeg" });
+      resolve(comma >= 0 ? result.slice(comma + 1) : result);
     };
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(blob);
   });
 }
 
@@ -62,22 +73,24 @@ export function ReceiptScanSheet({
   lockedJobId = null,
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const previewRef = useRef<string | null>(null);
+  const tech = isFieldTech(getWorkspaceState().membershipRole);
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [warning, setWarning] = useState<string | null>(null);
-  const [ocrMode, setOcrMode] = useState<"live" | "demo" | "manual" | null>(
-    null,
-  );
+  const [expenseId, setExpenseId] = useState("");
+  const [ocrMode, setOcrMode] = useState<"live" | "demo" | "manual" | null>(null);
+  const [file, setFile] = useState<File | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [mimeType, setMimeType] = useState<string | null>(null);
-  const [rawEntities, setRawEntities] =
-    useState<Expense["rawEntities"]>(null);
+  const [rawEntities, setRawEntities] = useState<Expense["rawEntities"]>(null);
+  const [readTotalCents, setReadTotalCents] = useState(0);
+  const [savedPath, setSavedPath] = useState<string | null>(null);
 
   const [vendor, setVendor] = useState("");
   const [expenseDate, setExpenseDate] = useState("");
   const [total, setTotal] = useState("");
   const [currency, setCurrency] = useState("USD");
-  const [category, setCategory] = useState("Parts");
   const [notes, setNotes] = useState("");
   const [jobId, setJobId] = useState(lockedJobId || "");
   const [lineHints, setLineHints] = useState<ExpenseLineHint[]>([]);
@@ -93,17 +106,20 @@ export function ReceiptScanSheet({
     setSheetResetKey(nextSheetResetKey);
     if (open) {
       setBusy(false);
+      setSaving(false);
       setError(null);
-      setWarning(null);
+      setExpenseId(createExpenseId());
       setOcrMode(null);
+      setFile(null);
       setFileName(null);
       setMimeType(null);
       setRawEntities(null);
+      setReadTotalCents(0);
+      setSavedPath(null);
       setVendor("");
-      setExpenseDate(new Date().toISOString().slice(0, 10));
+      setExpenseDate(todayIsoDate());
       setTotal("");
       setCurrency("USD");
-      setCategory("Parts");
       setNotes("");
       setJobId(lockedJobId || "");
       setLineHints([]);
@@ -113,101 +129,174 @@ export function ReceiptScanSheet({
 
   useEffect(() => {
     return () => {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
     };
-  }, [previewUrl]);
+  }, []);
 
   if (!open) return null;
 
-  async function runOcr(file: File) {
+  function applyJobFill(date: string) {
+    if (lockedJobId) {
+      setJobId(lockedJobId);
+      return;
+    }
+    if (!tech) {
+      setJobId("");
+      return;
+    }
+    const filled = fillJobForExpense({
+      memberId: linkedTeamMemberId(),
+      expenseDate: date,
+      today: todayIsoDate(),
+      jobs: getScheduleSnapshot().jobs,
+    });
+    setJobId(filled || "");
+  }
+
+  async function runOcr(next: File) {
+    const blocked = receiptFileAllowed(next);
+    if (blocked) {
+      setError(blocked);
+      return;
+    }
     setBusy(true);
     setError(null);
-    setWarning(null);
-    setFileName(file.name);
-    setMimeType(file.type || "image/jpeg");
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setPreviewUrl(URL.createObjectURL(file));
+    setFile(next);
+    setFileName(next.name);
+    setMimeType(next.type || "image/jpeg");
+    setSavedPath(null);
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    const preview = URL.createObjectURL(next);
+    previewRef.current = preview;
+    setPreviewUrl(preview);
+    setVendor("");
+    setTotal("");
+    setReadTotalCents(0);
+    setLineHints([]);
+    setRawEntities(null);
+    setCurrency("USD");
 
     try {
-      const { base64, mimeType: mime } = await fileToBase64(file);
+      const copy = await shrinkReceiptForRead(next);
+      if (shouldSkipReceiptRead({ shrunk: copy.shrunk, byteLength: copy.blob.size })) {
+        setOcrMode("manual");
+        setError(RECEIPT_READ_FAILED);
+        applyJobFill(expenseDate || todayIsoDate());
+        return;
+      }
+      const base64 = await blobToBase64(copy.blob);
       const res = await fetch("/api/google/document-ai/expense", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           contentBase64: base64,
-          mimeType: mime,
-          fileName: file.name,
+          mimeType: copy.mimeType,
+          fileName: next.name,
+          allowDemo: expenseSamplesAllowed(),
         }),
       });
       const data = (await res.json()) as ParsedPayload;
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || `OCR failed (${res.status})`);
+        throw new Error(RECEIPT_READ_FAILED);
+      }
+      if (data.mode === "demo" && !expenseSamplesAllowed()) {
+        setVendor("");
+        setTotal("");
+        setReadTotalCents(0);
+        setLineHints([]);
+        setRawEntities(null);
+        throw new Error(RECEIPT_READ_FAILED);
       }
 
+      const date = data.expenseDate || todayIsoDate();
       setVendor(data.vendor || "");
-      setExpenseDate(data.expenseDate || new Date().toISOString().slice(0, 10));
-      setTotal(
-        data.totalCents != null ? centsInput(data.totalCents) : "",
-      );
+      setExpenseDate(date);
+      setReadTotalCents(data.totalCents ?? 0);
+      setTotal(data.totalCents != null ? centsInput(data.totalCents) : "");
       setCurrency(data.currency || "USD");
       setLineHints(data.lineHints || []);
       setRawEntities(data.rawEntities || null);
       setOcrMode(data.mode || "live");
-      if (data.warning) setWarning(data.warning);
-
-      if (!lockedJobId) {
-        const suggested = suggestJobIdForExpense({
-          vendor: data.vendor || "",
-          lineHints: data.lineHints || [],
-        });
-        if (suggested) setJobId(suggested);
+      if (!data.vendor && data.totalCents == null && !(data.lineHints || []).length) {
+        setError(RECEIPT_READ_FAILED);
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "OCR failed");
+      applyJobFill(date);
+    } catch {
+      setVendor("");
+      setTotal("");
+      setReadTotalCents(0);
+      setLineHints([]);
+      setRawEntities(null);
+      setError(RECEIPT_READ_FAILED);
       setOcrMode("manual");
+      applyJobFill(expenseDate || todayIsoDate());
     } finally {
       setBusy(false);
     }
   }
 
-  function save() {
-    const totalCents = parseCents(total);
+  async function save() {
+    const totalCents = tech ? readTotalCents : parseCents(total);
     if (!vendor.trim()) {
       setError("Vendor is required");
       return;
     }
-    if (totalCents <= 0) {
+    if (!tech && totalCents <= 0) {
       setError("Enter a total greater than zero");
       return;
     }
 
-    const expense = createExpense({
-      vendor,
-      expenseDate: expenseDate || null,
-      totalCents,
-      currency,
-      category,
-      lineHints,
-      receiptMime: mimeType,
-      receiptName: fileName,
-      rawEntities,
-      jobId: jobId || null,
-      notes,
-      status: "saved",
-      ocrMode: ocrMode || "manual",
-      qboSyncStatus: "unlinked",
-      createdByName: "Greg Edwards",
-    });
-    onSaved(expense);
-    onClose();
+    setSaving(true);
+    setError(null);
+    try {
+      let receiptPath = savedPath;
+      const workspace = getWorkspaceState();
+      if (file && !receiptPath && workspace.orgId) {
+        receiptPath = await uploadExpenseReceipt({ expenseId, file });
+        setSavedPath(receiptPath);
+      }
+      const category =
+        suggestExpenseCategory({
+          vendor,
+          notes,
+          lineHints,
+          currentCategory: "",
+        }) || "Other";
+      const expense = await createExpense({
+        id: expenseId,
+        vendor,
+        expenseDate: expenseDate || null,
+        totalCents,
+        currency,
+        category,
+        lineHints,
+        receiptMime: mimeType,
+        receiptName: fileName,
+        receiptPath,
+        rawEntities,
+        jobId: jobId || null,
+        notes,
+        status: "saved",
+        ocrMode: ocrMode || "manual",
+        qboSyncStatus: "unlinked",
+      });
+      onSaved(expense);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "This receipt was not saved.");
+    } finally {
+      setSaving(false);
+    }
   }
+
+  const showPreview = Boolean(previewUrl && browserCanShowReceipt(mimeType));
 
   return (
     <div
       className="visit-modal-backdrop"
       role="presentation"
       onClick={(event) => {
-        if (event.target === event.currentTarget && !busy) onClose();
+        if (event.target === event.currentTarget && !busy && !saving) onClose();
       }}
     >
       <div
@@ -226,30 +315,29 @@ export function ReceiptScanSheet({
             type="button"
             className="btn btn-ghost"
             onClick={onClose}
-            disabled={busy}
+            disabled={busy || saving}
           >
             Close
           </button>
         </header>
 
-
         <div className="expenses-upload-row">
           <input
             ref={inputRef}
             type="file"
-            accept="image/*,application/pdf"
+            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf"
             capture="environment"
             className="sr-only"
             onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) void runOcr(file);
+              const next = event.target.files?.[0];
+              if (next) void runOcr(next);
               event.target.value = "";
             }}
           />
           <button
             type="button"
             className="btn btn-primary"
-            disabled={busy}
+            disabled={busy || saving}
             onClick={() => inputRef.current?.click()}
           >
             {busy ? "Reading…" : "Choose receipt"}
@@ -261,27 +349,22 @@ export function ReceiptScanSheet({
           )}
         </div>
 
-        {previewUrl ? (
+        {showPreview ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={previewUrl}
+            src={previewUrl || ""}
             alt="Receipt preview"
             className="expenses-receipt-preview"
           />
-        ) : null}
+        ) : previewUrl ? (
+          <a className="text-link" href={previewUrl} target="_blank" rel="noreferrer">
+            Open file
+          </a>
+        ) : (
+          <p className="field-hint">No photo saved</p>
+        )}
 
-        {warning ? <p className="expenses-warn">{warning}</p> : null}
         {error ? <p className="expenses-error">{error}</p> : null}
-        {ocrMode ? (
-          <p className="field-hint">
-            Parse mode:{" "}
-            {ocrMode === "live"
-              ? "Document AI (live)"
-              : ocrMode === "demo"
-                ? "Demo fallback"
-                : "Manual"}
-          </p>
-        ) : null}
 
         <div className="expenses-form-grid">
           <label className="field">
@@ -299,37 +382,35 @@ export function ReceiptScanSheet({
               type="date"
               className="field-control"
               value={expenseDate}
-              onChange={(e) => setExpenseDate(e.target.value)}
+              onChange={(e) => {
+                setExpenseDate(e.target.value);
+                applyJobFill(e.target.value);
+              }}
             />
           </label>
-          <label className="field">
-            <span className="field-label">Total</span>
-            <input
-              className="field-control"
-              inputMode="decimal"
-              value={total}
-              onChange={(e) => setTotal(e.target.value)}
-              placeholder="186.45"
-            />
-          </label>
-          <label className="field">
-            <span className="field-label">Currency</span>
-            <input
-              className="field-control"
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value.toUpperCase())}
-              maxLength={3}
-            />
-          </label>
-          <label className="field">
-            <span className="field-label">Category</span>
-            <input
-              className="field-control"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              placeholder="Parts"
-            />
-          </label>
+          {tech ? null : (
+            <label className="field">
+              <span className="field-label">Total</span>
+              <input
+                className="field-control"
+                inputMode="decimal"
+                value={total}
+                onChange={(e) => setTotal(e.target.value)}
+                placeholder="186.45"
+              />
+            </label>
+          )}
+          {tech ? null : (
+            <label className="field">
+              <span className="field-label">Currency</span>
+              <input
+                className="field-control"
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value.toUpperCase())}
+                maxLength={3}
+              />
+            </label>
+          )}
           <label className="field">
             <span className="field-label">Job</span>
             <select
@@ -348,7 +429,7 @@ export function ReceiptScanSheet({
           </label>
         </div>
 
-        {lineHints.length > 0 ? (
+        {!tech && lineHints.length > 0 ? (
           <div className="expenses-lines">
             <p className="section-kicker">Line hints</p>
             <ul>
@@ -382,15 +463,15 @@ export function ReceiptScanSheet({
           <button
             type="button"
             className="btn btn-primary"
-            disabled={busy}
-            onClick={save}
+            disabled={busy || saving}
+            onClick={() => void save()}
           >
-            Save expense
+            {saving ? "Saving…" : "Save expense"}
           </button>
           <button
             type="button"
             className="btn btn-ghost"
-            disabled={busy}
+            disabled={busy || saving}
             onClick={onClose}
           >
             Cancel

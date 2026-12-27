@@ -1866,7 +1866,7 @@ export async function loadAiCandidates(
     const { data: expenses, error: expErr } = await sb
       .from("expenses")
       .select(
-        "id, vendor, total_cents, currency, category, job_id, notes, line_hints, status",
+        "id, vendor, total_cents, currency, category, job_id, is_shop_cost, notes, line_hints, status",
       )
       .eq("organization_id", orgId)
       .eq("status", "saved")
@@ -1878,7 +1878,8 @@ export async function loadAiCandidates(
     const needsWork = (expenses ?? []).filter((e) => {
       const cat = String(e.category || "").trim();
       const jobId = e.job_id as string | null;
-      return !cat || !jobId;
+      const shopCost = e.is_shop_cost === true;
+      return !cat || (!jobId && !shopCost);
     });
 
     const jobLim = sweep ? 200 : 80;
@@ -1947,7 +1948,7 @@ export async function loadAiCandidates(
         : null;
       let matchReason: string | null = null;
 
-      if (!currentJobId) {
+      if (!currentJobId && expense.is_shop_cost !== true) {
         const match = suggestJobForExpense({
           vendor: String(expense.vendor || ""),
           notes: (expense.notes as string | null) ?? null,

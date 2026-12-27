@@ -31,7 +31,7 @@ export function JobExpensesPanel({ jobId, compact }: Props) {
 
   useEffect(() => {
     void ensureExpensesHydrated();
-  }, []);
+  }, [jobId]);
 
   const rows = useMemo(() => {
     void state;

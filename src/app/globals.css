@@ -12467,8 +12467,10 @@ a.god-stat:hover {
 .expenses-receipt-preview {
   display: block;
   width: 100%;
-  max-height: 12rem;
-  object-fit: cover;
+  max-height: 16rem;
+  object-fit: contain;
+  object-position: top center;
+  background: var(--panel);
   border-radius: var(--radius-lg);
   border: 1px solid var(--line);
   margin-bottom: 0.85rem;

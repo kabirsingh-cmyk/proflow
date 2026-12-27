@@ -155,7 +155,7 @@ function buildCategorizeFromExpense(
     proposedJobTitle = linked?.title ?? null;
     proposedCustomerId = linked?.customerId ?? null;
     proposedCustomerName = linked?.customerName ?? null;
-  } else {
+  } else if (!expense.isShopCost) {
     const match = suggestJobForExpense({
       vendor: expense.vendor,
       notes: expense.notes,
@@ -369,9 +369,18 @@ export async function confirmExpenseCategorizeProposal(
 
   const patch: Parameters<typeof updateExpense>[1] = {};
   if (category) patch.category = category;
-  if (jobId !== undefined) patch.jobId = jobId;
+  const jobAlreadySet =
+    Boolean(expense.jobId) ||
+    expense.isShopCost ||
+    expense.jobId !== payload.currentJobId;
+  if (!jobAlreadySet && jobId) patch.jobId = jobId;
 
-  const saved = updateExpense(expense.id, patch);
+  let saved: Awaited<ReturnType<typeof updateExpense>> = null;
+  try {
+    saved = await updateExpense(expense.id, patch);
+  } catch {
+    saved = null;
+  }
   if (!saved) {
     await patchBackofficeProposal(
       proposalId,
