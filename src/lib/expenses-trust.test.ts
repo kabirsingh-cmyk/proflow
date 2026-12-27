@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { Window } from "happy-dom";
 import { confirmExpenseCategorizeProposal } from "./backoffice/expense.ts";
@@ -12,6 +13,8 @@ import {
 import { expenseAddedByName, fillJobForExpense } from "./expense-job-fill.ts";
 import {
   readCopySize,
+  receiptFileAllowed,
+  receiptMimeType,
   shouldSkipReceiptRead,
   shrinkReceiptForRead,
 } from "./expense-receipt.ts";
@@ -589,4 +592,275 @@ describe("receipts you can trust", () => {
     assert.equal(failed.ok, false);
     assert.equal(getBackofficeProposalById(again!.proposal.id)?.status, "pending");
   });
+
+  it("does not let a load that started earlier overwrite a newer receipt", async () => {
+    const remote = memoryRemote([sampleExpense("exp-old")]);
+    let release: (() => void) | null = null;
+    let loads = 0;
+    const load = remote.load.bind(remote);
+    remote.load = async (orgId, hideAmounts) => {
+      loads += 1;
+      if (loads === 1) {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return [sampleExpense("exp-old")];
+      }
+      return load(orgId, hideAmounts);
+    };
+    setExpenseRemoteForTests(remote);
+    const pending = ensureExpensesHydrated();
+    await waitFor(() => release != null);
+    await createExpense({
+      id: "exp-new",
+      vendor: "New receipt",
+      expenseDate: "2026-12-21",
+      totalCents: 1500,
+    });
+    release!();
+    await pending;
+    assert.equal(
+      getExpensesSnapshot().expenses.some((row) => row.id === "exp-new"),
+      true,
+    );
+    assert.ok(loads >= 2);
+  });
+
+  it("loads the new shop if the shop changes during a load, and keeps a save out of the new shop", async () => {
+    const remote = memoryRemote();
+    let releaseLoad: (() => void) | null = null;
+    let delayOrgA = true;
+    remote.load = async (orgId) => {
+      remote.calls.push({ kind: "load", orgId });
+      if (orgId === "org-a" && delayOrgA) {
+        delayOrgA = false;
+        await new Promise<void>((resolve) => {
+          releaseLoad = resolve;
+        });
+        return [sampleExpense("exp-a")];
+      }
+      return orgId === "org-b"
+        ? [sampleExpense("exp-b")]
+        : [sampleExpense("exp-a")];
+    };
+    setExpenseRemoteForTests(remote);
+    const loading = ensureExpensesHydrated();
+    await waitFor(() => releaseLoad != null);
+    setWorkspaceStateForTests({ orgId: "org-b", orgSlug: "shop-b" });
+    releaseLoad!();
+    await loading;
+    assert.deepEqual(
+      getExpensesSnapshot().expenses.map((row) => row.id),
+      ["exp-b"],
+    );
+    assert.equal(
+      remote.calls.some((call) => call.kind === "load" && call.orgId === "org-b"),
+      true,
+    );
+    let releaseInsert: (() => void) | null = null;
+    const insert = remote.insert.bind(remote);
+    remote.insert = async (orgId, expense) => {
+      await new Promise<void>((resolve) => {
+        releaseInsert = resolve;
+      });
+      await insert(orgId, expense);
+    };
+    setWorkspaceStateForTests({ orgId: "org-a", orgSlug: "shop-a" });
+    await ensureExpensesHydrated();
+    const creating = createExpense({
+      id: "exp-switch",
+      vendor: "Fuel",
+      expenseDate: "2026-12-21",
+      totalCents: 900,
+    });
+    await waitFor(() => releaseInsert != null);
+    setWorkspaceStateForTests({ orgId: "org-b", orgSlug: "shop-b" });
+    releaseInsert!();
+    await creating;
+    assert.equal(
+      getExpensesSnapshot().expenses.some((row) => row.id === "exp-switch"),
+      false,
+    );
+
+    let releaseUpdate: (() => void) | null = null;
+    const update = remote.update.bind(remote);
+    remote.update = async (orgId, id, patch) => {
+      await new Promise<void>((resolve) => {
+        releaseUpdate = resolve;
+      });
+      return update(orgId, id, patch);
+    };
+    remote.rows.splice(
+      0,
+      remote.rows.length,
+      sampleExpense("exp-edit", { vendor: "Before" }),
+    );
+    remote.load = async (orgId) => {
+      remote.calls.push({ kind: "load", orgId });
+      return orgId === "org-a"
+        ? remote.rows.map((row) => ({ ...row }))
+        : [sampleExpense("exp-b")];
+    };
+    setWorkspaceStateForTests({ orgId: "org-a", orgSlug: "shop-a" });
+    await ensureExpensesHydrated();
+    const editing = updateExpense("exp-edit", { vendor: "After" });
+    await waitFor(() => releaseUpdate != null);
+    setWorkspaceStateForTests({ orgId: "org-b", orgSlug: "shop-b" });
+    releaseUpdate!();
+    await editing;
+    assert.equal(
+      getExpensesSnapshot().expenses.some((row) => row.id === "exp-edit"),
+      false,
+    );
+  });
+
+  it("retries a lost create reply as one receipt and keeps the later values", async () => {
+    const remote = memoryRemote();
+    let attempts = 0;
+    const insert = remote.insert.bind(remote);
+    remote.insert = async (orgId, expense) => {
+      attempts += 1;
+      if (attempts === 1) {
+        await insert(orgId, expense);
+        throw new Error("reply lost");
+      }
+      throw new Error("duplicate");
+    };
+    setExpenseRemoteForTests(remote);
+    await createExpense({
+      id: "exp-lost",
+      vendor: "Fuel",
+      expenseDate: "2026-12-21",
+      totalCents: 1100,
+    }).catch(() => null);
+    assert.equal(remote.rows.length, 1);
+    const saved = await createExpense({
+      id: "exp-lost",
+      vendor: "Fuel edited",
+      expenseDate: "2026-12-21",
+      totalCents: 1400,
+      notes: "changed before retry",
+    });
+    assert.equal(saved.vendor, "Fuel edited");
+    assert.equal(remote.rows.filter((row) => row.id === "exp-lost").length, 1);
+    assert.equal(remote.rows[0]?.vendor, "Fuel edited");
+    assert.equal(remote.rows[0]?.notes, "changed before retry");
+    assert.equal(remote.rows[0]?.totalCents, 1400);
+  });
+
+  it("applies an edit to the latest list after the save", async () => {
+    const remote = memoryRemote([sampleExpense("exp-a", { vendor: "A" })]);
+    let release: (() => void) | null = null;
+    const update = remote.update.bind(remote);
+    remote.update = async (orgId, id, patch) => {
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return update(orgId, id, patch);
+    };
+    setExpenseRemoteForTests(remote);
+    await ensureExpensesHydrated();
+    const editing = updateExpense("exp-a", { vendor: "A edited" });
+    await waitFor(() => release != null);
+    await createExpense({
+      id: "exp-b",
+      vendor: "B",
+      expenseDate: "2026-12-21",
+      totalCents: 800,
+    });
+    release!();
+    await editing;
+    const ids = getExpensesSnapshot().expenses.map((row) => row.id).sort();
+    assert.deepEqual(ids, ["exp-a", "exp-b"]);
+    assert.equal(
+      getExpensesSnapshot().expenses.find((row) => row.id === "exp-a")?.vendor,
+      "A edited",
+    );
+  });
+
+  it("does not say or record a job when confirming skipped that job", async () => {
+    const remote = memoryRemote([
+      sampleExpense("exp-skip", {
+        vendor: "Johnstone Supply",
+        category: "",
+        jobId: null,
+      }),
+    ]);
+    setExpenseRemoteForTests(remote);
+    await ensureExpensesHydrated();
+    window.localStorage.removeItem(BACKOFFICE_STORAGE_KEY);
+    await ensureBackofficeHydrated();
+    const created = await ensurePendingProposal({
+      skill: "expense",
+      type: "expense.categorize_propose",
+      fingerprint: "expense.categorize:exp-skip",
+      payload: {
+        title: "Link receipt",
+        expenseId: "exp-skip",
+        vendor: "Johnstone Supply",
+        totalCents: 4200,
+        currency: "USD",
+        currentCategory: "",
+        currentJobId: null,
+        currentJobTitle: null,
+        proposedCategory: "Parts",
+        proposedJobId: "job-suggested",
+        proposedJobTitle: "RTU filter + belt PM",
+      },
+      reason: "Matched receipt text",
+    });
+    assert.ok(created?.proposal.id);
+    await updateExpense("exp-skip", { jobId: "job-chosen" });
+    const result = await confirmExpenseCategorizeProposal(created!.proposal.id);
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.equal(result.message.includes("job"), false);
+    assert.equal(result.message.includes("RTU"), false);
+    assert.equal(remote.rows[0]?.jobId, "job-chosen");
+    const recorded = getBackofficeProposalById(created!.proposal.id);
+    assert.equal(recorded?.payload.proposedJobId, "job-chosen");
+    assert.notEqual(recorded?.payload.proposedJobId, "job-suggested");
+  });
+
+  it("rejects image types the bucket does not accept, and reads a missing type from the extension", async () => {
+    assert.equal(
+      receiptFileAllowed({ size: 12, type: "image/gif", name: "receipt.gif" }),
+      "Use a photo or a PDF.",
+    );
+    assert.equal(receiptMimeType("receipt.jpg", ""), "image/jpeg");
+    assert.equal(
+      receiptFileAllowed({ size: 12, type: "", name: "receipt.jpg" }),
+      null,
+    );
+    const remote = memoryRemote();
+    setExpenseRemoteForTests(remote);
+    const gif = new File([new Uint8Array([1, 2, 3])], "receipt.gif", {
+      type: "image/gif",
+    });
+    await assert.rejects(() =>
+      uploadExpenseReceipt({ expenseId: "exp-gif", file: gif }),
+    );
+    assert.equal(
+      remote.calls.some((call) => call.kind === "upload"),
+      false,
+    );
+  });
+
+  it("loads expenses for job margins and refreshes when they arrive", () => {
+    const source = readFileSync(
+      new URL("../components/timesheets/JobMarginsPanel.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(source, /ensureExpensesHydrated/);
+    assert.match(source, /subscribeExpenses/);
+    assert.match(source, /void expenses/);
+  });
 });
+
+async function waitFor(ready: () => boolean) {
+  for (let i = 0; i < 50; i += 1) {
+    if (ready()) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("timed out");
+}

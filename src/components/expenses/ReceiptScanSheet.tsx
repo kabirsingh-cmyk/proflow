@@ -15,6 +15,7 @@ import {
   RECEIPT_READ_FAILED,
   browserCanShowReceipt,
   receiptFileAllowed,
+  receiptMimeType,
   shouldSkipReceiptRead,
   shrinkReceiptForRead,
 } from "@/lib/expense-receipt";
@@ -163,7 +164,7 @@ export function ReceiptScanSheet({
     setError(null);
     setFile(next);
     setFileName(next.name);
-    setMimeType(next.type || "image/jpeg");
+    setMimeType(receiptMimeType(next.name, next.type));
     setSavedPath(null);
     if (previewRef.current) URL.revokeObjectURL(previewRef.current);
     const preview = URL.createObjectURL(next);

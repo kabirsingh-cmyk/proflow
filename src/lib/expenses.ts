@@ -15,7 +15,12 @@ import {
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
-import { receiptExtension, receiptPath } from "@/lib/expense-receipt";
+import {
+  receiptExtension,
+  receiptFileAllowed,
+  receiptMimeType,
+  receiptPath,
+} from "@/lib/expense-receipt";
 
 export type ExpenseStatus = "draft" | "saved" | "void";
 export type ExpenseQboSyncStatus = "unlinked" | "stubbed" | "synced";
@@ -306,6 +311,12 @@ const SERVER_SNAPSHOT = cloneDefault();
 let hydratePromise: Promise<void> | null = null;
 let lastSyncError: string | null = null;
 let loadedOrgId: string | null | undefined;
+let listEpoch = 0;
+let reloadAfterHydrate = false;
+
+function noteExpenseListChanged() {
+  listEpoch += 1;
+}
 
 export function getExpensesSyncError(): string | null {
   return lastSyncError;
@@ -638,15 +649,56 @@ export async function uploadExpenseReceipt(opts: {
     typeof crypto !== "undefined" && "randomUUID" in crypto
       ? crypto.randomUUID().slice(0, 8)
       : Math.random().toString(36).slice(2, 10);
+  const blocked = receiptFileAllowed(opts.file);
+  if (blocked) throw new Error(blocked);
+  const mimeType = receiptMimeType(opts.file.name, opts.file.type);
   const path = receiptPath({
     workspaceId: ws.orgId,
     userId: ws.userId,
     expenseId: opts.expenseId,
     random,
-    ext: receiptExtension(opts.file.name, opts.file.type),
+    ext: receiptExtension(opts.file.name, mimeType),
   });
-  await remote.upload(path, opts.file, opts.file.type || "application/octet-stream");
+  await remote.upload(path, opts.file, mimeType);
   return path;
+}
+
+function createRetryPatch(expense: Expense, hideAmounts: boolean): ExpensePatch {
+  const patch: ExpensePatch = {
+    vendor: expense.vendor,
+    expenseDate: expense.expenseDate,
+    currency: expense.currency,
+    category: expense.category,
+    receiptPath: expense.receiptPath,
+    receiptMime: expense.receiptMime,
+    receiptName: expense.receiptName,
+    jobId: expense.jobId,
+    isShopCost: expense.isShopCost,
+    status: expense.status,
+    notes: expense.notes,
+    qboSyncStatus: expense.qboSyncStatus,
+  };
+  if (!hideAmounts) {
+    patch.totalCents = expense.totalCents;
+    patch.lineHints = expense.lineHints;
+  }
+  return patch;
+}
+
+async function recoverLostCreate(
+  remote: ExpenseRemote,
+  orgId: string,
+  expense: Expense,
+  hideAmounts: boolean,
+): Promise<boolean> {
+  const rows = await remote.load(orgId, hideAmounts);
+  const existing = rows.find((row) => row.id === expense.id);
+  if (!existing || existing.createdByUserId !== expense.createdByUserId) {
+    return false;
+  }
+  const patch = createRetryPatch(expense, hideAmounts);
+  const changed = await remote.update(orgId, expense.id, patchToRow(patch, hideAmounts));
+  return changed > 0;
 }
 
 export async function createExpense(input: CreateExpenseInput): Promise<Expense> {
@@ -675,9 +727,27 @@ export async function createExpense(input: CreateExpenseInput): Promise<Expense>
     updatedAt: nowIso(),
     ocrMode: input.ocrMode ?? null,
   };
+  const orgId = ws.orgId;
+  const hideAmounts = isFieldTech(ws.membershipRole);
   const remote = remoteStore();
-  if (remote && ws.orgId) {
-    await remote.insert(ws.orgId, expense);
+  if (remote && orgId) {
+    try {
+      await remote.insert(orgId, expense);
+    } catch (error) {
+      const recovered = await recoverLostCreate(
+        remote,
+        orgId,
+        expense,
+        hideAmounts,
+      ).catch(() => false);
+      if (!recovered) throw error;
+    }
+  }
+  noteExpenseListChanged();
+  if (orgId && getWorkspaceState().orgId !== orgId) {
+    lastSyncError = null;
+    flowEmitExpenseCreated(expense);
+    return expense;
   }
   const state = readLocal();
   writeLocal({
@@ -711,17 +781,37 @@ export async function updateExpense(
     updatedAt: nowIso(),
   };
   const ws = getWorkspaceState();
+  const orgId = ws.orgId;
   const remote = remoteStore();
-  if (remote && ws.orgId) {
-    const changed = await remote.update(ws.orgId, id, patchToRow(safePatch, hideAmounts));
+  if (remote && orgId) {
+    const changed = await remote.update(orgId, id, patchToRow(safePatch, hideAmounts));
     if (changed === 0) throw new Error("This receipt was not saved.");
   }
-  const expenses = [...state.expenses];
-  expenses[idx] = next;
+  noteExpenseListChanged();
+  if (orgId && getWorkspaceState().orgId !== orgId) {
+    lastSyncError = null;
+    flowEmitExpenseUpdated(next);
+    return next;
+  }
+  const latest = readLocal();
+  const current = latest.expenses.find((row) => row.id === id) ?? prev;
+  const applied: Expense = { ...current, updatedAt: next.updatedAt };
+  for (const key of Object.keys(safePatch) as Array<keyof ExpensePatch>) {
+    const value = safePatch[key];
+    if (value !== undefined) {
+      (applied as Record<string, unknown>)[key] = value;
+    }
+  }
+  if (!hideAmounts && safePatch.totalCents != null) {
+    applied.totalCents = Math.max(0, Math.round(safePatch.totalCents));
+  }
+  const expenses = latest.expenses.some((row) => row.id === id)
+    ? latest.expenses.map((row) => (row.id === id ? applied : row))
+    : [applied, ...latest.expenses];
   writeLocal({ expenses, updatedAt: nowIso() });
   lastSyncError = null;
-  flowEmitExpenseUpdated(next);
-  return next;
+  flowEmitExpenseUpdated(applied);
+  return applied;
 }
 
 export async function voidExpense(id: string): Promise<Expense | null> {
@@ -771,20 +861,39 @@ export async function ensureExpensesHydrated(): Promise<void> {
   ensureDemoSeed();
 
   if (!ws.orgId || (!isSupabaseConfigured() && !testRemote)) return;
-  if (hydratePromise) return hydratePromise;
+  if (hydratePromise) {
+    await hydratePromise;
+    const current = getWorkspaceState();
+    if (
+      current.orgId &&
+      (reloadAfterHydrate || loadedOrgId !== current.orgId)
+    ) {
+      return ensureExpensesHydrated();
+    }
+    return;
+  }
 
   const orgId = ws.orgId;
+  const epoch = listEpoch;
   hydratePromise = (async () => {
     try {
       const remote = remoteStore();
       if (!remote) return;
       const hideAmounts = isFieldTech(getWorkspaceState().membershipRole);
       const expenses = await remote.load(orgId, hideAmounts);
-      if (getWorkspaceState().orgId !== orgId) return;
+      if (getWorkspaceState().orgId !== orgId || listEpoch !== epoch) {
+        reloadAfterHydrate = true;
+        return;
+      }
       writeLocal({ expenses, updatedAt: nowIso() });
       loadedOrgId = orgId;
       lastSyncError = null;
+      reloadAfterHydrate = false;
     } catch (err) {
+      if (getWorkspaceState().orgId !== orgId) {
+        reloadAfterHydrate = true;
+        return;
+      }
       lastSyncError =
         err instanceof Error
           ? err.message
@@ -797,5 +906,9 @@ export async function ensureExpensesHydrated(): Promise<void> {
     hydratePromise = null;
   });
 
-  return hydratePromise;
+  await hydratePromise;
+  if (reloadAfterHydrate) {
+    reloadAfterHydrate = false;
+    return ensureExpensesHydrated();
+  }
 }

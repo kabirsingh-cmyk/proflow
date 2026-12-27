@@ -15,6 +15,24 @@ const SAVE_TYPES = new Set([
   "application/pdf",
 ]);
 
+const EXT_TYPES: Record<string, string> = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  heic: "image/heic",
+  heif: "image/heif",
+  pdf: "application/pdf",
+};
+
+/** Use the browser type, or the file extension when the browser gives none. */
+export function receiptMimeType(fileName: string, mimeType: string): string {
+  const given = mimeType.trim().toLowerCase();
+  if (given) return given;
+  const ext = fileName.split(".").pop()?.toLowerCase() || "";
+  return EXT_TYPES[ext] || "";
+}
+
 export function receiptExtension(fileName: string, mimeType: string): string {
   const fromName = fileName.split(".").pop()?.toLowerCase() || "";
   if (/^[a-z0-9]{2,5}$/.test(fromName)) return fromName;
@@ -36,11 +54,14 @@ export function receiptPath(opts: {
   return `${opts.workspaceId}/${opts.userId}/${opts.expenseId}-${opts.random}.${opts.ext}`;
 }
 
-export function receiptFileAllowed(file: { size: number; type: string }): string | null {
+export function receiptFileAllowed(file: {
+  size: number;
+  type: string;
+  name?: string;
+}): string | null {
   if (file.size > RECEIPT_SAVE_MAX_BYTES) return "That file is over 10 MB.";
-  if (file.type && !SAVE_TYPES.has(file.type) && !file.type.startsWith("image/")) {
-    return "Use a photo or a PDF.";
-  }
+  const type = receiptMimeType(file.name || "", file.type);
+  if (!SAVE_TYPES.has(type)) return "Use a photo or a PDF.";
   return null;
 }
 
@@ -75,11 +96,12 @@ export async function shrinkReceiptForRead(file: File): Promise<{
   mimeType: string;
   shrunk: boolean;
 }> {
-  if (!file.type.startsWith("image/") || file.type === "image/heic" || file.type === "image/heif") {
-    return { blob: file, mimeType: file.type || "application/octet-stream", shrunk: false };
+  const mimeType = receiptMimeType(file.name, file.type);
+  if (!mimeType.startsWith("image/") || mimeType === "image/heic" || mimeType === "image/heif") {
+    return { blob: file, mimeType: mimeType || "application/octet-stream", shrunk: false };
   }
   if (typeof createImageBitmap !== "function" || typeof document === "undefined") {
-    return { blob: file, mimeType: file.type, shrunk: false };
+    return { blob: file, mimeType, shrunk: false };
   }
   try {
     const bitmap = await createImageBitmap(file);
@@ -90,16 +112,16 @@ export async function shrinkReceiptForRead(file: File): Promise<{
     const ctx = canvas.getContext("2d");
     if (!ctx) {
       bitmap.close();
-      return { blob: file, mimeType: file.type, shrunk: false };
+      return { blob: file, mimeType, shrunk: false };
     }
     ctx.drawImage(bitmap, 0, 0, size.width, size.height);
     bitmap.close();
     const blob = await new Promise<Blob | null>((resolve) => {
       canvas.toBlob((next) => resolve(next), "image/jpeg", 0.82);
     });
-    if (!blob) return { blob: file, mimeType: file.type, shrunk: false };
+    if (!blob) return { blob: file, mimeType, shrunk: false };
     return { blob, mimeType: "image/jpeg", shrunk: true };
   } catch {
-    return { blob: file, mimeType: file.type || "image/jpeg", shrunk: false };
+    return { blob: file, mimeType: mimeType || "image/jpeg", shrunk: false };
   }
 }

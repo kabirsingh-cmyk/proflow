@@ -373,7 +373,8 @@ export async function confirmExpenseCategorizeProposal(
     Boolean(expense.jobId) ||
     expense.isShopCost ||
     expense.jobId !== payload.currentJobId;
-  if (!jobAlreadySet && jobId) patch.jobId = jobId;
+  const jobApplied = Boolean(!jobAlreadySet && jobId);
+  if (jobApplied) patch.jobId = jobId;
 
   let saved: Awaited<ReturnType<typeof updateExpense>> = null;
   try {
@@ -397,7 +398,12 @@ export async function confirmExpenseCategorizeProposal(
       payload: {
         ...claimed.payload,
         proposedCategory: category || payload.proposedCategory,
-        proposedJobId: jobId,
+        proposedJobId: saved.jobId,
+        proposedJobTitle: jobApplied
+          ? payload.proposedJobTitle
+          : saved.jobId
+            ? payload.currentJobTitle
+            : null,
       },
     })) ?? {
       ...claimed,
@@ -407,7 +413,7 @@ export async function confirmExpenseCategorizeProposal(
 
   const bits: string[] = [];
   if (category) bits.push(`category ${category}`);
-  if (jobId) {
+  if (jobApplied) {
     bits.push(
       `job ${payload.proposedJobTitle || jobId}`,
     );

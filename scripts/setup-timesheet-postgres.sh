@@ -128,6 +128,11 @@ as $$
   select string_to_array(name, '/')
 $$;
 
+-- Hosted Supabase already owns these. Local Postgres does not.
+alter table storage.objects enable row level security;
+grant select, insert on storage.objects to authenticated;
+grant select on storage.buckets to authenticated;
+
 do $$
 begin
   if not exists (select 1 from pg_publication where pubname = 'supabase_realtime') then

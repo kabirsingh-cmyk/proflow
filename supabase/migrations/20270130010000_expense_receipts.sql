@@ -30,11 +30,6 @@ set
   file_size_limit = excluded.file_size_limit,
   allowed_mime_types = excluded.allowed_mime_types;
 
-alter table storage.objects enable row level security;
-
-grant select, insert on storage.objects to authenticated;
-grant select on storage.buckets to authenticated;
-
 drop policy if exists expense_receipts_select on storage.objects;
 create policy expense_receipts_select on storage.objects
   for select to authenticated
