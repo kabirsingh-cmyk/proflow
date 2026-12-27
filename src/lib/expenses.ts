@@ -663,26 +663,25 @@ export async function uploadExpenseReceipt(opts: {
   return path;
 }
 
-function createRetryPatch(expense: Expense, hideAmounts: boolean): ExpensePatch {
-  const patch: ExpensePatch = {
+function createRetryRow(expense: Expense): Record<string, unknown> {
+  return {
     vendor: expense.vendor,
-    expenseDate: expense.expenseDate,
+    expense_date: expense.expenseDate,
+    total_cents: expense.totalCents,
     currency: expense.currency,
     category: expense.category,
-    receiptPath: expense.receiptPath,
-    receiptMime: expense.receiptMime,
-    receiptName: expense.receiptName,
-    jobId: expense.jobId,
-    isShopCost: expense.isShopCost,
+    line_hints: expense.lineHints,
+    raw_entities: expense.rawEntities,
+    receipt_mime: expense.receiptMime,
+    receipt_name: expense.receiptName,
+    receipt_path: expense.receiptPath,
+    job_id: expense.jobId,
+    is_shop_cost: expense.isShopCost,
     status: expense.status,
     notes: expense.notes,
-    qboSyncStatus: expense.qboSyncStatus,
+    qbo_sync_status: expense.qboSyncStatus,
+    updated_at: nowIso(),
   };
-  if (!hideAmounts) {
-    patch.totalCents = expense.totalCents;
-    patch.lineHints = expense.lineHints;
-  }
-  return patch;
 }
 
 async function recoverLostCreate(
@@ -696,8 +695,7 @@ async function recoverLostCreate(
   if (!existing || existing.createdByUserId !== expense.createdByUserId) {
     return false;
   }
-  const patch = createRetryPatch(expense, hideAmounts);
-  const changed = await remote.update(orgId, expense.id, patchToRow(patch, hideAmounts));
+  const changed = await remote.update(orgId, expense.id, createRetryRow(expense));
   return changed > 0;
 }
 
@@ -746,7 +744,6 @@ export async function createExpense(input: CreateExpenseInput): Promise<Expense>
   noteExpenseListChanged();
   if (orgId && getWorkspaceState().orgId !== orgId) {
     lastSyncError = null;
-    flowEmitExpenseCreated(expense);
     return expense;
   }
   const state = readLocal();
@@ -790,7 +787,6 @@ export async function updateExpense(
   noteExpenseListChanged();
   if (orgId && getWorkspaceState().orgId !== orgId) {
     lastSyncError = null;
-    flowEmitExpenseUpdated(next);
     return next;
   }
   const latest = readLocal();

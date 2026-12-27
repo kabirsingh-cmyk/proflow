@@ -31,6 +31,7 @@ import {
   type Expense,
   type ExpenseRemote,
 } from "./expenses.ts";
+import { clearFlowEventLog, getFlowEventLog } from "./flow/log.ts";
 import { parseExpenseReceipt } from "./google/document-ai.ts";
 import {
   resetWorkspace,
@@ -104,6 +105,12 @@ function memoryRemote(seed: Expense[] = []): ExpenseRemote & {
       if (typeof patch.notes === "string") row.notes = patch.notes;
       if (typeof patch.category === "string") row.category = patch.category;
       if (typeof patch.total_cents === "number") row.totalCents = patch.total_cents;
+      if (Array.isArray(patch.line_hints)) {
+        row.lineHints = patch.line_hints as Expense["lineHints"];
+      }
+      if (patch.raw_entities === null || Array.isArray(patch.raw_entities)) {
+        row.rawEntities = patch.raw_entities as Expense["rawEntities"];
+      }
       if (patch.job_id === null || typeof patch.job_id === "string") {
         row.jobId = patch.job_id as string | null;
       }
@@ -746,6 +753,132 @@ describe("receipts you can trust", () => {
     assert.equal(remote.rows[0]?.vendor, "Fuel edited");
     assert.equal(remote.rows[0]?.notes, "changed before retry");
     assert.equal(remote.rows[0]?.totalCents, 1400);
+  });
+
+  it("does not record a save under a shop that was opened during the save", async () => {
+    const remote = memoryRemote([sampleExpense("exp-edit", { vendor: "Before" })]);
+    let releaseInsert: (() => void) | null = null;
+    let releaseUpdate: (() => void) | null = null;
+    const insert = remote.insert.bind(remote);
+    const update = remote.update.bind(remote);
+    remote.insert = async (orgId, expense) => {
+      await new Promise<void>((resolve) => {
+        releaseInsert = resolve;
+      });
+      await insert(orgId, expense);
+    };
+    remote.update = async (orgId, id, patch) => {
+      await new Promise<void>((resolve) => {
+        releaseUpdate = resolve;
+      });
+      return update(orgId, id, patch);
+    };
+    setExpenseRemoteForTests(remote);
+    await ensureExpensesHydrated();
+    clearFlowEventLog();
+
+    const creating = createExpense({
+      id: "exp-event",
+      vendor: "Fuel",
+      expenseDate: "2026-12-21",
+      totalCents: 900,
+    });
+    await waitFor(() => releaseInsert != null);
+    setWorkspaceStateForTests({ orgId: "org-b", orgSlug: "shop-b" });
+    releaseInsert!();
+    await creating;
+    assert.equal(
+      getFlowEventLog().some(
+        (event) =>
+          event.entityId === "exp-event" && event.organizationId === "org-b",
+      ),
+      false,
+    );
+
+    setWorkspaceStateForTests({ orgId: "org-a", orgSlug: "shop-a" });
+    await ensureExpensesHydrated();
+    clearFlowEventLog();
+    const editing = updateExpense("exp-edit", { vendor: "After" });
+    await waitFor(() => releaseUpdate != null);
+    setWorkspaceStateForTests({ orgId: "org-b", orgSlug: "shop-b" });
+    releaseUpdate!();
+    await editing;
+    assert.equal(
+      getFlowEventLog().some(
+        (event) =>
+          event.entityId === "exp-edit" && event.organizationId === "org-b",
+      ),
+      false,
+    );
+  });
+
+  it("saves a tech retry's new total, lines, and read data without loading amounts", async () => {
+    const remote = memoryRemote();
+    let attempts = 0;
+    const insert = remote.insert.bind(remote);
+    remote.insert = async (orgId, expense) => {
+      attempts += 1;
+      if (attempts === 1) {
+        await insert(orgId, expense);
+        throw new Error("reply lost");
+      }
+      throw new Error("duplicate");
+    };
+    setExpenseRemoteForTests(remote);
+    setWorkspaceStateForTests({ membershipRole: "tech" });
+    await createExpense({
+      id: "exp-tech-retry",
+      vendor: "First store",
+      expenseDate: "2026-12-21",
+      totalCents: 1100,
+      lineHints: [
+        {
+          description: "First line",
+          amountCents: 1100,
+          quantity: 1,
+          productCode: "",
+        },
+      ],
+      rawEntities: [{ type: "total", mentionText: "11.00", confidence: 0.9 }],
+    }).catch(() => null);
+    assert.equal(remote.rows[0]?.totalCents, 1100);
+
+    const saved = await createExpense({
+      id: "exp-tech-retry",
+      vendor: "Second store",
+      expenseDate: "2026-12-21",
+      totalCents: 2500,
+      lineHints: [
+        {
+          description: "Second line",
+          amountCents: 2500,
+          quantity: 1,
+          productCode: "",
+        },
+      ],
+      rawEntities: [{ type: "total", mentionText: "25.00", confidence: 0.8 }],
+    });
+    assert.equal(saved.id, "exp-tech-retry");
+    assert.equal(remote.rows.filter((row) => row.id === "exp-tech-retry").length, 1);
+    assert.equal(remote.rows[0]?.totalCents, 2500);
+    assert.equal(remote.rows[0]?.lineHints[0]?.description, "Second line");
+    assert.equal(remote.rows[0]?.rawEntities?.[0]?.mentionText, "25.00");
+    assert.equal(
+      remote.calls.some((call) => call.kind === "load" && call.hideAmounts === true),
+      true,
+    );
+    assert.equal(
+      remote.calls.some((call) => call.kind === "load" && call.hideAmounts === false),
+      false,
+    );
+
+    remote.rows[0].totalCents = 2500;
+    await ensureExpensesHydrated();
+    await updateExpense("exp-tech-retry", { notes: "filters", totalCents: 1 });
+    const edit = remote.calls.filter((call) => call.kind === "update").at(-1);
+    assert.equal("total_cents" in (edit?.patch || {}), false);
+    assert.equal(remote.rows[0]?.totalCents, 2500);
+    assert.equal(expenseLoadColumns(true).includes("total_cents"), false);
   });
 
   it("applies an edit to the latest list after the save", async () => {
