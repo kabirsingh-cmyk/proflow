@@ -12397,6 +12397,11 @@ a.god-stat:hover {
 
 /* —— Expenses receipt OCR —— */
 
+.expenses-office-blocks,
+.expenses-bottom-bar {
+  display: none;
+}
+
 .expenses-page .expenses-toolbar {
   grid-template-columns: minmax(0, 1.4fr) minmax(9rem, 0.55fr) minmax(10rem, 0.7fr);
 }
@@ -12404,6 +12409,73 @@ a.god-stat:hover {
 @media (max-width: 720px) {
   .expenses-page .expenses-toolbar {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .expenses-week-page,
+  .expenses-tech-page {
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+    overflow-x: hidden;
+  }
+
+  .expenses-office-table,
+  .expenses-add-desktop,
+  .expenses-scan-desktop {
+    display: none;
+  }
+
+  .expenses-office-blocks {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .expenses-filters {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .expenses-page .btn,
+  .expenses-page a,
+  .expenses-page .chip,
+  .expenses-month-nav .btn,
+  .expenses-tech-receipt,
+  .job-expenses-panel .btn,
+  .job-expenses-panel a {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .expenses-page a,
+  .job-expenses-panel a {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .expenses-page .field-control,
+  .timesheets-dialog .field-control,
+  .job-expenses-panel .field-control {
+    font-size: 16px;
+    min-height: 44px;
+  }
+
+  .expenses-bottom-bar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 30;
+    display: flex;
+    padding: 0.65rem 4.25rem calc(0.65rem + env(safe-area-inset-bottom)) 3.25rem;
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+  }
+
+  .expenses-bottom-bar .btn {
+    flex: 1;
+  }
+
+  .expenses-page .timesheets-dialog,
+  .job-expenses-panel .timesheets-dialog {
+    max-height: min(92vh, 54rem);
   }
 }
 
@@ -12528,6 +12600,101 @@ a.god-stat:hover {
   padding: 0;
   display: grid;
   gap: 0.4rem;
+}
+
+.expenses-top,
+.expenses-month-nav,
+.expenses-filters,
+.expenses-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.expenses-top {
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.expenses-month-caption,
+.expenses-store + .field-hint,
+.expenses-block .field-hint {
+  display: block;
+  margin: 0.15rem 0 0;
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+}
+
+.expenses-next,
+.expenses-block,
+.expenses-tech-day {
+  margin: 0 0 1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.expenses-next h2,
+.expenses-tech-day h2 {
+  margin: 0 0 0.35rem;
+  font-size: var(--fs-lg);
+}
+
+.expenses-filters {
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.expenses-tech-page {
+  max-width: 640px;
+}
+
+.expenses-tech-day ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.expenses-tech-receipt {
+  display: grid;
+  gap: 0.15rem;
+  width: 100%;
+  padding: 0.65rem 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+}
+
+.expenses-receipt-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+@media (min-width: 721px) {
+  .expenses-receipt-layout {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  }
+}
+
+.expenses-added-by {
+  margin: -0.35rem 0 0.75rem;
+}
+
+.expenses-footer-total,
+.expenses-month-line {
+  margin: 0.75rem 0 0;
+}
+
+.expenses-store {
+  padding-left: 0;
+  justify-content: flex-start;
 }
 
 .job-expenses-panel .expenses-job-list li {

@@ -14,7 +14,17 @@ export function fillJobForExpense(opts: {
   today: string;
   jobs: ExpenseFillJob[];
 }): string | null {
-  if (!opts.memberId || !opts.expenseDate) return null;
+  return expenseJobFill(opts).jobId;
+}
+
+/** Same choice as fillJobForExpense, and whether a running visit is why. */
+export function expenseJobFill(opts: {
+  memberId: string | null;
+  expenseDate: string;
+  today: string;
+  jobs: ExpenseFillJob[];
+}): { jobId: string | null; running: boolean } {
+  if (!opts.memberId || !opts.expenseDate) return { jobId: null, running: false };
   const matches = opts.jobs.filter((job) => {
     if (job.assigneeId !== opts.memberId) return false;
     if (job.status === "cancelled") return false;
@@ -23,10 +33,10 @@ export function fillJobForExpense(opts: {
   });
   if (opts.expenseDate === opts.today) {
     const running = matches.filter((job) => job.status === "in_progress");
-    if (running.length === 1) return running[0].id;
+    if (running.length === 1) return { jobId: running[0].id, running: true };
   }
-  if (matches.length === 1) return matches[0].id;
-  return null;
+  if (matches.length === 1) return { jobId: matches[0].id, running: false };
+  return { jobId: null, running: false };
 }
 
 export function expenseAddedByName(
