@@ -759,6 +759,7 @@ export function jobToRow(job: Job, organizationId: string): Row {
       completedAt: visit.completedAt,
       outcome: visit.outcome,
       invoiceId: visit.invoiceId,
+      stretches: visit.stretches ?? [],
     })),
     parts_request_id: job.partsRequestId,
     parts_quote_id: job.partsQuoteId,

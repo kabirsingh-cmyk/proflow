@@ -12,11 +12,16 @@ import {
   type Invoice,
 } from "@/lib/invoices";
 import {
+  currentVisitStretches,
   formatOnSiteClock,
   getJob,
   getScheduleSnapshot,
+  memberStretchMs,
   onSiteElapsedMs,
+  stretchesFromRecordedRows,
   subscribeSchedule,
+  upsertJob,
+  visitStretchClockMs,
   type Job,
 } from "@/lib/schedule";
 import { getInventorySnapshot } from "@/lib/inventory";
@@ -42,7 +47,6 @@ import {
   isOfficeOrAbove,
   type MembershipRole,
 } from "@/lib/permissions";
-import { registerVisitHandoffCapture } from "@/lib/visit-handoff-bridge";
 
 export type TimesheetSource = "visit" | "manual";
 export type TimesheetStatus = "draft" | "submitted" | "approved" | "locked";
@@ -444,17 +448,6 @@ function visitRowsForJob(
   );
 }
 
-function priorVisitDurationMs(
-  entries: TimesheetEntry[],
-  job: Job,
-  memberId: string | null,
-): number {
-  const visitIndex = job.currentVisitIndex || 1;
-  return visitRowsForJob(entries, job.id, visitIndex)
-    .filter((entry) => entry.memberId && entry.memberId !== memberId)
-    .reduce((sum, entry) => sum + Math.max(0, entry.durationMs || 0), 0);
-}
-
 function rowIsFrozen(status: TimesheetStatus): boolean {
   return status === "submitted" || status === "approved" || status === "locked";
 }
@@ -472,7 +465,10 @@ function entryFromJob(
   if (job.status === "cancelled" && !existing && durationMs <= 0) return null;
 
   const hours = durationMs > 0 ? laborHoursFromMs(durationMs) : 0;
-  const memberId = opts?.memberId ?? existing?.memberId ?? job.assigneeId;
+  const memberId =
+    opts && "memberId" in opts
+      ? (opts.memberId ?? null)
+      : (existing?.memberId ?? job.assigneeId);
   const member = findMember(memberId);
   const costRate = existing?.costRateCents ?? hourlyCostRateCents(member);
   const now = nowIso();
@@ -530,8 +526,11 @@ export function overlayLiveDuration(
   if (!visitTimerIsRunning(entry) || !entry.jobId) return entry;
   const job = getJob(entry.jobId);
   if (!job) return entry;
-  const priorMs = priorVisitDurationMs(readLocal().entries, job, entry.memberId);
-  const durationMs = Math.max(0, onSiteElapsedMs(job, nowMs) - priorMs);
+  const durationMs = memberStretchMs(
+    job,
+    entry.memberId,
+    visitStretchClockMs(job, nowMs),
+  );
   return {
     ...entry,
     durationMs,
@@ -679,9 +678,20 @@ function writeLocal(
     if (raw && raw !== cachedRaw) {
       const disk = parseState(raw);
       const byId = new Map(next.entries.map((entry) => [entry.id, entry]));
+      const pending = new Set(readPendingSaves());
       for (const row of disk.entries) {
         const incoming = byId.get(row.id);
-        if (!incoming || row.updatedAt > incoming.updatedAt) byId.set(row.id, row);
+        if (!incoming) {
+          byId.set(row.id, row);
+          continue;
+        }
+        // Unsaved hours stay even when the other copy has a later updated_at.
+        if (pending.has(incoming.id) && !rowIsFrozen(row.status)) continue;
+        if (rowIsFrozen(row.status) && !rowIsFrozen(incoming.status)) {
+          byId.set(row.id, row);
+          continue;
+        }
+        if (row.updatedAt > incoming.updatedAt) byId.set(row.id, row);
       }
       next = { ...next, entries: [...byId.values()] };
     }
@@ -757,8 +767,6 @@ function mergeVisitDraft(
   };
 }
 
-let lastServerVisitRows: TimesheetEntry[] = [];
-
 async function loadVisitTimesheetRows(
   jobId: string,
   visitIndex: number,
@@ -766,7 +774,6 @@ async function loadVisitTimesheetRows(
   const remote = timesheetRemote();
   if (!remote) return;
   const rows = await remote.loadVisit(jobId, visitIndex);
-  lastServerVisitRows = rows;
   const state = readLocal();
   const byId = new Map(state.entries.map((entry) => [entry.id, entry]));
   for (const row of rows) {
@@ -791,16 +798,14 @@ async function loadVisitTimesheetRows(
       }
       continue;
     }
+    // Unsaved hours stay. Device clocks are not a reason to drop them.
+    // Submitted, approved, and locked rows still win.
     if (
       local &&
       readPendingSaves().includes(local.id) &&
-      !rowIsFrozen(row.status) &&
-      local.updatedAt >= row.updatedAt
+      !rowIsFrozen(row.status)
     ) {
       continue;
-    }
-    if (local && readPendingSaves().includes(local.id) && local.updatedAt < row.updatedAt) {
-      forgetPendingSaves([local.id]);
     }
     byId.set(row.id, row);
   }
@@ -845,321 +850,88 @@ function rehomeCollidingPendingRows(jobId: string, visitIndex: number) {
   );
 }
 
-type PendingVisitHandoff = {
-  id: string;
-  jobId: string;
-  visitIndex: number;
-  outgoingMemberId: string;
-  incomingMemberId: string | null;
-  elapsedMs: number;
-  priorElapsedMs: number;
-  outgoingStartMs: number;
-  incomingStartMs: number;
-  outgoingTotalMs: number | null;
-  /** True after a successful server read set the outgoing hours. */
-  serverReconciled?: boolean;
-};
-
-type VisitHandoffCursor = {
-  jobId: string;
-  visitIndex: number;
-  lastHandoffElapsedMs: number;
-  segmentStartMs: Record<string, number>;
-  /** Tech on the visit after this handoff. */
-  assigneeId?: string | null;
-  /** Other techs' hours when this note was written. */
-  rowMs?: Record<string, number>;
-};
-
-const TIMESHEETS_VISIT_PENDING_KEY = "proflow.timesheets.visit-pending.v1";
-const TIMESHEETS_VISIT_HANDOFF_KEY = "proflow.timesheets.visit-handoff.v1";
-
-function visitPendingKey(orgId: string | null | undefined): string {
-  return orgId
-    ? `${TIMESHEETS_VISIT_PENDING_KEY}:${orgId}`
-    : TIMESHEETS_VISIT_PENDING_KEY;
-}
-
-function visitHandoffKey(orgId: string | null | undefined): string {
-  return orgId
-    ? `${TIMESHEETS_VISIT_HANDOFF_KEY}:${orgId}`
-    : TIMESHEETS_VISIT_HANDOFF_KEY;
-}
-
-function readPendingVisits(): PendingVisitHandoff[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(
-      visitPendingKey(getWorkspaceState().orgId),
-    );
-    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
-    return Array.isArray(parsed) ? (parsed as PendingVisitHandoff[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writePendingVisits(rows: PendingVisitHandoff[]) {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(
-    visitPendingKey(getWorkspaceState().orgId),
-    JSON.stringify(rows),
-  );
-}
-
-function readVisitCursors(): VisitHandoffCursor[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(
-      visitHandoffKey(getWorkspaceState().orgId),
-    );
-    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
-    return Array.isArray(parsed) ? (parsed as VisitHandoffCursor[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeVisitCursors(rows: VisitHandoffCursor[]) {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(
-    visitHandoffKey(getWorkspaceState().orgId),
-    JSON.stringify(rows),
-  );
-}
-
-function visitCursor(jobId: string, visitIndex: number): VisitHandoffCursor | null {
-  return (
-    readVisitCursors().find(
-      (row) => row.jobId === jobId && row.visitIndex === visitIndex,
-    ) ?? null
-  );
-}
-
-function saveVisitCursor(next: VisitHandoffCursor) {
-  const rows = readVisitCursors().filter(
-    (row) => !(row.jobId === next.jobId && row.visitIndex === next.visitIndex),
-  );
-  rows.push(next);
-  writeVisitCursors(rows);
-}
-
-function rememberPendingVisit(handoff: PendingVisitHandoff) {
-  const rows = readPendingVisits().filter((row) => row.id !== handoff.id);
-  rows.push(handoff);
-  writePendingVisits(rows);
-}
-
-function forgetPendingHandoff(id: string) {
-  writePendingVisits(readPendingVisits().filter((row) => row.id !== id));
-}
-
 function deviceMaySaveTimesheet(entry: TimesheetEntry): boolean {
   if (!isFieldTech(getWorkspaceState().membershipRole)) return true;
   const linked = linkedTeamMemberId();
   return Boolean(linked && entry.memberId === linked);
 }
 
-/** Hours other techs already had when this handoff happened. Later work on the incoming tech is left out. */
-function otherDurationAtHandoff(
-  rows: TimesheetEntry[],
-  handoff: PendingVisitHandoff,
-): number {
-  let total = 0;
-  for (const entry of rows) {
-    if (!entry.memberId || entry.memberId === handoff.outgoingMemberId) continue;
-    if (entry.memberId === handoff.incomingMemberId) {
-      total += Math.max(0, handoff.incomingStartMs);
-      continue;
-    }
-    // A tech who took the visit later is not part of this handoff.
-    if (entry.memberId === getJob(handoff.jobId)?.assigneeId) continue;
-    total += Math.max(0, entry.durationMs || 0);
-  }
-  if (
-    handoff.incomingMemberId &&
-    !rows.some((entry) => entry.memberId === handoff.incomingMemberId)
-  ) {
-    total += Math.max(0, handoff.incomingStartMs);
-  }
-  return total;
+function visitIsOpen(job: Job): boolean {
+  return job.status === "in_progress" || job.status === "paused";
 }
 
-function outgoingTotalForHandoff(
-  handoff: PendingVisitHandoff,
-  rows: TimesheetEntry[],
-): number {
-  if (handoff.outgoingTotalMs != null) return Math.max(0, handoff.outgoingTotalMs);
-  return Math.max(0, handoff.elapsedMs - otherDurationAtHandoff(rows, handoff));
-}
-
-/** After a server read, the outgoing tech gets the handoff clock minus every other saved row. */
-function reconcileHandoffFromRead(
-  handoff: PendingVisitHandoff,
-  rows: TimesheetEntry[],
-): PendingVisitHandoff {
-  const incoming = handoff.incomingMemberId
-    ? rows.find((entry) => entry.memberId === handoff.incomingMemberId)
-    : undefined;
-  const job = getJob(handoff.jobId);
-  const clockMs = job ? visitDurationMs(job) : handoff.elapsedMs;
-  // Hours the incoming tech earned after this handoff are not part of the split.
-  const incomingStartMs =
-    handoff.incomingMemberId && clockMs <= handoff.elapsedMs + 1_000
-      ? Math.max(0, incoming?.durationMs || 0)
-      : handoff.incomingStartMs;
-  const next: PendingVisitHandoff = {
-    ...handoff,
-    incomingStartMs,
-    serverReconciled: true,
-    outgoingTotalMs: null,
-  };
-  next.outgoingTotalMs = Math.max(
-    0,
-    next.elapsedMs - otherDurationAtHandoff(rows, next),
+/** One-time stretch list for a visit that was already running before stretches existed. */
+function backfillVisitStretches(job: Job): Job {
+  if (currentVisitStretches(job).length) return job;
+  const open = visitIsOpen(job);
+  const clock = visitDurationMs(job);
+  if (!open && clock <= 0) return job;
+  const visitIndex = job.currentVisitIndex || 1;
+  const rows = visitRowsForJob(readLocal().entries, job.id, visitIndex);
+  const stretches = stretchesFromRecordedRows(
+    rows,
+    job.assigneeId,
+    clock,
+    open,
   );
-  rememberPendingVisit(next);
-  applyVisitHandoff(next);
-  noteVisitCursorAfterHandoff(next);
-  return next;
-}
-
-function rowsForHandoffRead(
-  jobId: string,
-  visitIndex: number,
-): TimesheetEntry[] {
-  if (timesheetRemote()) {
-    const loaded = visitRowsForJob(lastServerVisitRows, jobId, visitIndex);
-    if (loaded.length) return loaded;
-  }
-  return visitRowsForJob(readLocal().entries, jobId, visitIndex);
-}
-
-function applyVisitHandoff(handoff: PendingVisitHandoff): void {
-  if (!handoff.outgoingMemberId) return;
-  const cursor = visitCursor(handoff.jobId, handoff.visitIndex);
-  const job = getJob(handoff.jobId);
-  // This tech already took the visit back. Their old handoff must not erase the new time.
-  if (
-    cursor &&
-    cursor.lastHandoffElapsedMs > handoff.elapsedMs &&
-    job?.assigneeId === handoff.outgoingMemberId
-  ) {
-    return;
-  }
-  const state = readLocal();
-  const rows = visitRowsForJob(state.entries, handoff.jobId, handoff.visitIndex);
-  const outgoing = rows.find(
-    (entry) => entry.memberId === handoff.outgoingMemberId,
+  if (!stretches.length) return job;
+  const visits = (job.visits?.length ? job.visits : []).map((visit) =>
+    visit.index === visitIndex ? { ...visit, stretches } : visit,
   );
-  if (!outgoing || rowIsFrozen(outgoing.status)) return;
-  const durationMs = outgoingTotalForHandoff(handoff, rows);
-  if (outgoing.durationMs === durationMs) return;
-  const frozen: TimesheetEntry = {
-    ...outgoing,
-    durationMs,
-    hours: durationMs > 0 ? laborHoursFromMs(durationMs) : 0,
-    endedAt: outgoing.endedAt || nowIso(),
-    updatedAt: nowIso(),
-  };
-  writeLocal(
-    {
-      ...state,
-      entries: state.entries.map((entry) =>
-        entry.id === frozen.id ? frozen : entry,
-      ),
-    },
-    { skipRemote: true },
-  );
-  if (deviceMaySaveTimesheet(frozen)) rememberPendingSaves([frozen.id]);
-}
-
-function snapshotHandoffTotal(
-  handoff: PendingVisitHandoff,
-  rows: TimesheetEntry[],
-): PendingVisitHandoff {
-  if (handoff.outgoingTotalMs != null) return handoff;
   const next = {
-    ...handoff,
-    outgoingTotalMs: outgoingTotalForHandoff(handoff, rows),
+    ...job,
+    visits: visits.length
+      ? visits
+      : [
+          {
+            index: visitIndex,
+            kind: "diagnose" as const,
+            status: job.status,
+            date: job.date,
+            startTime: job.startTime,
+            durationMinutes: job.durationMinutes,
+            completedAt: job.completedAt,
+            outcome: null,
+            notes: "",
+            invoiceId: job.invoiceId,
+            stretches,
+          },
+        ],
   };
-  rememberPendingVisit(next);
-  return next;
+  upsertJob(next, { skipFlow: true });
+  return getJob(job.id) ?? next;
 }
 
-function refreshIncomingStart(
-  handoff: PendingVisitHandoff,
-  rows: TimesheetEntry[],
-): PendingVisitHandoff {
-  if (!handoff.incomingMemberId || handoff.incomingStartMs > 0) return handoff;
-  const job = getJob(handoff.jobId);
-  const clockMs = job ? visitDurationMs(job) : handoff.elapsedMs;
-  if (clockMs > handoff.elapsedMs + 1_000) return handoff;
-  const incoming = rows.find(
-    (entry) => entry.memberId === handoff.incomingMemberId,
-  );
-  if (!incoming) return handoff;
-  const next = { ...handoff, incomingStartMs: Math.max(0, incoming.durationMs) };
-  rememberPendingVisit(next);
-  return next;
+function stretchMemberIds(job: Job): Array<string | null> {
+  const ids: Array<string | null> = [];
+  const seen = new Set<string>();
+  for (const stretch of currentVisitStretches(job)) {
+    const key = stretch.memberId ?? "";
+    if (seen.has(key)) continue;
+    seen.add(key);
+    ids.push(stretch.memberId ?? null);
+  }
+  return ids;
 }
 
-function cursorStillMatches(
-  cursor: VisitHandoffCursor,
+function rowIdForMember(
   job: Job,
+  memberId: string | null,
   rows: TimesheetEntry[],
-): boolean {
-  if (cursor.assigneeId === undefined) return false;
-  if ((cursor.assigneeId ?? null) !== (job.assigneeId ?? null)) return false;
-  const noted = cursor.rowMs ?? {};
-  for (const entry of rows) {
-    if (!entry.memberId || entry.memberId === job.assigneeId) continue;
-    if (noted[entry.memberId] !== entry.durationMs) return false;
-  }
-  for (const [memberId, durationMs] of Object.entries(noted)) {
-    if (memberId === job.assigneeId) continue;
-    const row = rows.find((entry) => entry.memberId === memberId);
-    if (!row || row.durationMs !== durationMs) return false;
-  }
-  return true;
-}
-
-function noteVisitCursorAfterHandoff(handoff: PendingVisitHandoff) {
-  const rows = visitRowsForJob(
-    readLocal().entries,
-    handoff.jobId,
-    handoff.visitIndex,
+): string | null {
+  const visitIndex = job.currentVisitIndex || 1;
+  const existing = rows.find((entry) =>
+    memberId ? entry.memberId === memberId : !entry.memberId,
   );
-  const incomingStart = handoff.incomingMemberId
-    ? Math.max(0, handoff.incomingStartMs)
-    : 0;
-  const cursor = visitCursor(handoff.jobId, handoff.visitIndex) ?? {
-    jobId: handoff.jobId,
-    visitIndex: handoff.visitIndex,
-    lastHandoffElapsedMs: 0,
-    segmentStartMs: {},
-  };
-  const outgoing = rows.find(
-    (entry) => entry.memberId === handoff.outgoingMemberId,
-  );
-  const rowMs: Record<string, number> = {};
-  for (const entry of rows) {
-    if (entry.memberId) rowMs[entry.memberId] = Math.max(0, entry.durationMs || 0);
+  if (existing) return existing.id;
+  const primaryId = visitTimesheetRowId(job.id, visitIndex);
+  const primary = rows.find((entry) => entry.id === primaryId);
+  if (!primary) return primaryId;
+  if (memberId && (!primary.memberId || primary.memberId === memberId)) {
+    return primaryId;
   }
-  saveVisitCursor({
-    ...cursor,
-    lastHandoffElapsedMs: handoff.elapsedMs,
-    assigneeId: handoff.incomingMemberId,
-    rowMs,
-    segmentStartMs: {
-      ...cursor.segmentStartMs,
-      [handoff.outgoingMemberId]:
-        handoff.outgoingTotalMs ?? outgoing?.durationMs ?? handoff.outgoingStartMs,
-      ...(handoff.incomingMemberId
-        ? { [handoff.incomingMemberId]: incomingStart }
-        : {}),
-    },
-  });
+  if (!memberId) return `${primaryId}-unassigned`;
+  return visitTimesheetRowId(job.id, visitIndex, memberId, false);
 }
 
 let visitTimesheetQueue: Promise<void> = Promise.resolve();
@@ -1173,264 +945,78 @@ function enqueueVisitTimesheet<T>(work: () => Promise<T>): Promise<T> {
   return run;
 }
 
-/** Freeze the outgoing tech at the time since the last handoff. */
-async function splitVisitTimesheetOnReassign(
-  jobId: string,
-  previousMemberId: string | null,
-  elapsedMs: number,
-  incomingMemberId: string | null,
-): Promise<void> {
-  if (!previousMemberId) return;
-  const job = getJob(jobId);
-  if (!job) return;
+function writeVisitTimesheetLocally(jobId: string): TimesheetEntry | null {
+  const current = getJob(jobId);
+  if (!current) return null;
+  const job = backfillVisitStretches(current);
   const visitIndex = job.currentVisitIndex || 1;
-  const elapsed = Math.max(0, Math.round(elapsedMs));
-  const storedCursor = visitCursor(jobId, visitIndex);
-  const cursor =
-    storedCursor &&
-    cursorStillMatches(
-      storedCursor,
-      job,
-      visitRowsForJob(readLocal().entries, jobId, visitIndex),
-    )
-      ? storedCursor
-      : null;
-  // A later handoff already moved on. Applying this one again rewinds the hours.
-  if (cursor && cursor.lastHandoffElapsedMs > elapsed) {
-    try {
-      await loadVisitTimesheetRows(jobId, visitIndex);
-    } catch (err) {
-      noteTimesheetSyncFailure(err);
-      throw err;
-    }
-    await saveVisitRowsAfterRead(jobId, visitIndex);
-    return;
-  }
-  const captured = readPendingVisits().find(
-    (row) =>
-      row.jobId === jobId &&
-      row.visitIndex === visitIndex &&
-      row.outgoingMemberId === previousMemberId &&
-      row.elapsedMs === elapsed,
-  );
-  // Capture already wrote this handoff. A server read still has to correct it.
-  if (!captured && cursor && cursor.lastHandoffElapsedMs === elapsed) {
-    try {
-      await loadVisitTimesheetRows(jobId, visitIndex);
-    } catch (err) {
-      noteTimesheetSyncFailure(err);
-      throw err;
-    }
-    const clockMs = visitDurationMs(getJob(jobId) ?? job);
-    // A later clock means this handoff was already applied. Replaying it rewinds the hours.
-    if (timesheetRemote() && clockMs <= elapsed + 1_000) {
-      reconcileHandoffFromRead(
-        {
-          id: `${jobId}:${visitIndex}:${previousMemberId}:${elapsed}:read`,
-          jobId,
-          visitIndex,
-          outgoingMemberId: previousMemberId,
-          incomingMemberId,
-          elapsedMs: elapsed,
-          priorElapsedMs: cursor.lastHandoffElapsedMs,
-          outgoingStartMs: cursor.segmentStartMs[previousMemberId] ?? 0,
-          incomingStartMs: 0,
-          outgoingTotalMs: null,
-        },
-        rowsForHandoffRead(jobId, visitIndex),
-      );
-    }
-    await saveVisitRowsAfterRead(jobId, visitIndex);
-    for (const handoff of readPendingVisits()) {
-      if (handoff.jobId === jobId && handoff.visitIndex === visitIndex) {
-        forgetSavedHandoff(handoff);
-      }
-    }
-    forgetSupersededHandoffs(jobId, visitIndex);
-    return;
-  }
-  const priorElapsedMs = cursor?.lastHandoffElapsedMs ?? 0;
-  const outgoingStartMs = cursor?.segmentStartMs[previousMemberId] ?? 0;
-  const localRows = visitRowsForJob(readLocal().entries, jobId, visitIndex);
-  const incomingStartMs = incomingMemberId
-    ? (cursor?.segmentStartMs[incomingMemberId] ??
-      localRows.find((entry) => entry.memberId === incomingMemberId)?.durationMs ??
-      0)
-    : 0;
-  let handoff: PendingVisitHandoff = captured ?? {
-    id: `${jobId}:${visitIndex}:${previousMemberId}:${elapsed}:${Date.now()}`,
-    jobId,
-    visitIndex,
-    outgoingMemberId: previousMemberId,
-    incomingMemberId,
-    elapsedMs: elapsed,
-    priorElapsedMs,
-    outgoingStartMs,
-    incomingStartMs,
-    outgoingTotalMs: null,
-  };
-  if (!captured) {
-    if (cursor) {
-      handoff.outgoingTotalMs = Math.max(
-        0,
-        outgoingStartMs + (elapsed - priorElapsedMs),
-      );
-    } else if (localRows.some((entry) => entry.memberId === previousMemberId)) {
-      handoff.outgoingTotalMs = outgoingTotalForHandoff(handoff, localRows);
-    }
-    rememberPendingVisit(handoff);
-    applyVisitHandoff(handoff);
-    noteVisitCursorAfterHandoff(handoff);
-  } else {
-    applyVisitHandoff(handoff);
-  }
-  try {
-    await loadVisitTimesheetRows(jobId, visitIndex);
-  } catch (err) {
-    noteTimesheetSyncFailure(err);
-    throw err;
-  }
-  if (timesheetRemote()) {
-    handoff = reconcileHandoffFromRead(
-      handoff,
-      rowsForHandoffRead(jobId, visitIndex),
-    );
-  }
-  await saveVisitRowsAfterRead(jobId, visitIndex);
-  forgetSavedHandoff(handoff);
-  forgetSupersededHandoffs(jobId, visitIndex);
-}
-
-/** Split only a running or paused visit whose assignee actually changed. */
-export function noteVisitAssigneeChange(
-  before: Job | null | undefined,
-  after: Job | null | undefined,
-): Promise<void> {
-  return enqueueVisitTimesheet(async () => {
-    if (!before || !after) return;
-    if (before.assigneeId === after.assigneeId) return;
-    if (!getJob(after.id)) return;
-    const active =
-      before.status === "in_progress" || before.status === "paused";
-    if (!active) return;
-    const elapsedMs =
-      before.status === "in_progress"
-        ? onSiteElapsedMs(before, Date.now())
-        : Math.max(0, before.onSiteAccumulatedMs || 0);
-    await splitVisitTimesheetOnReassign(
-      after.id,
-      before.assigneeId,
-      elapsedMs,
-      after.assigneeId,
-    );
-    await syncTimesheetFromJobNow(after.id);
-  });
-}
-
-function writeVisitTimesheetLocally(
-  jobId: string,
-  serverRowsRead = false,
-): TimesheetEntry | null {
-  const job = getJob(jobId);
-  if (!job) return null;
   const state = readLocal();
-  const visitIndex = job.currentVisitIndex || 1;
   const rows = visitRowsForJob(state.entries, job.id, visitIndex);
-  const currentMemberId = job.assigneeId;
-  const frozenRows = rows.filter((entry) => rowIsFrozen(entry.status));
-  if (
-    frozenRows.length &&
-    !rows.some((entry) => entry.memberId === currentMemberId && !rowIsFrozen(entry.status)) &&
-    !visitClockIsOpen(job)
-  ) {
-    return (
-      frozenRows.find((entry) => entry.memberId === currentMemberId) ??
-      frozenRows[0]
+  const clock = visitStretchClockMs(job);
+  let entries = state.entries;
+  let focus: TimesheetEntry | null = null;
+  const members = stretchMemberIds(job);
+  if (!members.length && job.assigneeId) members.push(job.assigneeId);
+
+  for (const memberId of members) {
+    const durationMs = memberStretchMs(job, memberId, clock);
+    const currentTech = Boolean(memberId) && memberId === job.assigneeId;
+    if (durationMs <= 0 && !(visitIsOpen(job) && currentTech)) {
+      if (!memberId) {
+        const empty = entries.find(
+          (entry) =>
+            entry.source === "visit" &&
+            entry.jobId === job.id &&
+            (entry.visitIndex || 1) === visitIndex &&
+            !entry.memberId &&
+            !rowIsFrozen(entry.status),
+        );
+        if (empty) {
+          entries = entries.filter((entry) => entry.id !== empty.id);
+          forgetPendingSaves([empty.id]);
+        }
+      }
+      continue;
+    }
+    const existing = rows.find((entry) =>
+      memberId ? entry.memberId === memberId : !entry.memberId,
     );
-  }
-  if (!currentMemberId && rows.some((entry) => entry.memberId)) {
-    return (
-      rows.find((entry) => entry.memberId && !rowIsFrozen(entry.status)) ??
-      rows.find((entry) => entry.memberId) ??
-      null
-    );
-  }
-  let existing = currentMemberId
-    ? rows.find((entry) => entry.memberId === currentMemberId)
-    : rows.find((entry) => !entry.memberId);
-  if (!existing && currentMemberId) {
-    const primary = rows.find(
-      (entry) => entry.id === visitTimesheetRowId(job.id, visitIndex),
-    );
-    if (
-      primary &&
-      (!primary.memberId || primary.memberId === currentMemberId)
-    ) {
-      existing = primary;
+    if (existing && rowIsFrozen(existing.status)) {
+      // Submitted, approved, and locked rows stay as saved, even after a reassignment.
+      if (!focus || memberId === job.assigneeId) focus = existing;
+      continue;
+    }
+    // A tech device never writes another tech's row, and never writes unassigned time.
+    if (!deviceMaySaveTimesheet({ memberId } as TimesheetEntry)) {
+      if (existing && memberId === job.assigneeId) focus = existing;
+      continue;
+    }
+    const nextId = rowIdForMember(job, memberId, visitRowsForJob(entries, job.id, visitIndex));
+    if (!nextId) continue;
+    const nextEntry = entryFromJob(job, existing, {
+      durationMs,
+      id: nextId,
+      memberId,
+    });
+    if (!nextEntry) continue;
+    const merged = mergeVisitDraft(existing, nextEntry);
+    entries = existing
+      ? entries.map((entry) => (entry.id === merged.id ? merged : entry))
+      : [...entries, merged];
+    const changed =
+      !existing ||
+      existing.durationMs !== merged.durationMs ||
+      existing.memberId !== merged.memberId ||
+      existing.endedAt !== merged.endedAt;
+    if (timesheetRemote() && changed) rememberPendingSaves([merged.id]);
+    if (!existing) flowEmitTimesheetCreated(merged);
+    if (memberId === job.assigneeId || (!job.assigneeId && memberId == null)) {
+      focus = merged;
     }
   }
-  if (existing && rowIsFrozen(existing.status)) return existing;
-  if (
-    existing?.memberId &&
-    (!currentMemberId || existing.memberId !== currentMemberId)
-  ) {
-    existing = undefined;
-  }
-
-  const clockMs = visitDurationMs(job);
-  const cursor = visitCursor(job.id, visitIndex);
-  const useCursor =
-    !serverRowsRead &&
-    Boolean(cursor && currentMemberId && cursorStillMatches(cursor, job, rows));
-  const durationMs =
-    useCursor && cursor && currentMemberId
-      ? Math.max(
-          0,
-          (cursor.segmentStartMs[currentMemberId] ?? 0) +
-            Math.max(0, clockMs - cursor.lastHandoffElapsedMs),
-        )
-      : Math.max(
-          0,
-          clockMs - priorVisitDurationMs(state.entries, job, currentMemberId),
-        );
-  const primaryId = visitTimesheetRowId(job.id, visitIndex);
-  const primaryRow = state.entries.find((entry) => entry.id === primaryId);
-  const primaryTakenByOther = Boolean(
-    primaryRow?.memberId && primaryRow.memberId !== currentMemberId,
-  );
-  const nextId =
-    existing?.id ??
-    (currentMemberId && primaryTakenByOther
-      ? visitTimesheetRowId(job.id, visitIndex, currentMemberId, false)
-      : primaryTakenByOther
-        ? null
-        : primaryId);
-  if (!nextId) return existing ?? null;
-  const nextEntry = entryFromJob(job, existing, {
-    durationMs,
-    id: nextId,
-    memberId: existing?.memberId ?? currentMemberId,
-  });
-  if (!nextEntry) return existing ?? null;
-
-  const merged = mergeVisitDraft(existing, nextEntry);
-  const entries = existing
-    ? state.entries.map((entry) =>
-        entry.id === merged.id ? merged : entry,
-      )
-    : [...state.entries, merged];
 
   writeLocal({ ...state, entries }, { skipRemote: true });
-  const changed =
-    !existing ||
-    existing.durationMs !== merged.durationMs ||
-    existing.memberId !== merged.memberId ||
-    existing.endedAt !== merged.endedAt;
-  if (timesheetRemote() && changed) rememberPendingSaves([merged.id]);
-  if (!existing) {
-    flowEmitTimesheetCreated(merged);
-  }
-  return merged;
+  return focus;
 }
 
 async function saveVisitRowsAfterRead(jobId: string, visitIndex: number): Promise<void> {
@@ -1445,7 +1031,7 @@ async function saveVisitRowsAfterRead(jobId: string, visitIndex: number): Promis
   await persistRemoteChanges(rows, []);
 }
 
-/** Upsert a visit-sourced draft from a user clock action. Submitted, approved, and locked rows stay put. */
+/** Upsert visit drafts from the stretches on this visit. Submitted, approved, and locked rows stay put. */
 export function syncTimesheetFromJob(jobId: string): Promise<TimesheetEntry | null> {
   return enqueueVisitTimesheet(() => syncTimesheetFromJobNow(jobId));
 }
@@ -1461,30 +1047,9 @@ async function syncTimesheetFromJobNow(jobId: string): Promise<TimesheetEntry | 
     noteTimesheetSyncFailure(err);
     throw err;
   }
-  for (const pending of readPendingVisits()) {
-    if (pending.jobId !== jobId || pending.visitIndex !== visitIndex) continue;
-    const cursor = visitCursor(jobId, visitIndex);
-    if (cursor && cursor.lastHandoffElapsedMs > pending.elapsedMs) continue;
-    if (timesheetRemote()) {
-      reconcileHandoffFromRead(pending, rowsForHandoffRead(jobId, visitIndex));
-      continue;
-    }
-    const rows = visitRowsForJob(readLocal().entries, jobId, visitIndex);
-    const handoff = snapshotHandoffTotal(
-      refreshIncomingStart(pending, rows),
-      rows,
-    );
-    applyVisitHandoff(handoff);
-  }
-  const saved = writeVisitTimesheetLocally(jobId, Boolean(timesheetRemote())) ?? local;
+  const saved = writeVisitTimesheetLocally(jobId) ?? local;
   try {
     await saveVisitRowsAfterRead(jobId, visitIndex);
-    for (const handoff of readPendingVisits()) {
-      if (handoff.jobId === jobId && handoff.visitIndex === visitIndex) {
-        forgetSavedHandoff(handoff);
-      }
-    }
-    forgetSupersededHandoffs(jobId, visitIndex);
   } catch (err) {
     noteTimesheetSyncFailure(err);
     throw err;
@@ -2500,10 +2065,7 @@ function mergePendingDrafts(remote: TimesheetEntry[]): TimesheetEntry[] {
     if (!pending.has(entry.id) || rowIsFrozen(entry.status)) continue;
     const current = byId.get(entry.id);
     if (current && rowIsFrozen(current.status)) continue;
-    if (current && current.updatedAt > entry.updatedAt) {
-      forgetPendingSaves([entry.id]);
-      continue;
-    }
+    // A later server updated_at is a device clock, not a reason to drop unsaved hours.
     if (
       current?.memberId &&
       entry.memberId &&
@@ -2593,59 +2155,13 @@ async function persistTimesheetReopen(entry: TimesheetEntry): Promise<void> {
   lastSyncError = null;
 }
 
-function forgetSupersededHandoffs(jobId: string, visitIndex: number) {
-  const cursor = visitCursor(jobId, visitIndex);
-  if (!cursor) return;
-  for (const handoff of readPendingVisits()) {
-    if (handoff.jobId !== jobId || handoff.visitIndex !== visitIndex) continue;
-    if (handoff.elapsedMs < cursor.lastHandoffElapsedMs) {
-      forgetPendingHandoff(handoff.id);
-    }
-  }
-}
-
-function forgetSavedHandoff(handoff: PendingVisitHandoff) {
-  const rows = visitRowsForJob(
-    readLocal().entries,
-    handoff.jobId,
-    handoff.visitIndex,
-  );
-  const outgoing = rows.find(
-    (entry) => entry.memberId === handoff.outgoingMemberId,
-  );
-  if (!outgoing) return;
-  if (readPendingSaves().includes(outgoing.id)) return;
-  if (timesheetRemote() && !handoff.serverReconciled) return;
-  if (
-    handoff.serverReconciled &&
-    handoff.outgoingTotalMs != null &&
-    outgoing.durationMs !== handoff.outgoingTotalMs
-  ) {
-    return;
-  }
-  forgetPendingHandoff(handoff.id);
-}
-
 async function settleVisitRowsAfterRead(
   jobId: string,
   visitIndex: number,
 ): Promise<void> {
   await loadVisitTimesheetRows(jobId, visitIndex);
-  for (const pending of readPendingVisits()) {
-    if (pending.jobId !== jobId || pending.visitIndex !== visitIndex) continue;
-    const cursor = visitCursor(jobId, visitIndex);
-    if (cursor && cursor.lastHandoffElapsedMs > pending.elapsedMs) continue;
-    reconcileHandoffFromRead(pending, rowsForHandoffRead(jobId, visitIndex));
-  }
-  const existing = visitRowsForJob(readLocal().entries, jobId, visitIndex);
-  if (existing.length) writeVisitTimesheetLocally(jobId, true);
+  if (getJob(jobId)) writeVisitTimesheetLocally(jobId);
   await saveVisitRowsAfterRead(jobId, visitIndex);
-  for (const handoff of readPendingVisits()) {
-    if (handoff.jobId === jobId && handoff.visitIndex === visitIndex) {
-      forgetSavedHandoff(handoff);
-    }
-  }
-  forgetSupersededHandoffs(jobId, visitIndex);
 }
 
 async function reconcilePendingVisits(): Promise<void> {
@@ -2653,14 +2169,7 @@ async function reconcilePendingVisits(): Promise<void> {
 }
 
 async function reconcilePendingVisitsNow(): Promise<void> {
-  const pending = readPendingVisits();
   const visits = new Map<string, { jobId: string; visitIndex: number }>();
-  for (const handoff of pending) {
-    visits.set(`${handoff.jobId}:${handoff.visitIndex}`, {
-      jobId: handoff.jobId,
-      visitIndex: handoff.visitIndex,
-    });
-  }
   for (const id of readPendingSaves()) {
     const row = readLocal().entries.find((entry) => entry.id === id);
     if (!row?.jobId || row.source !== "visit") continue;
@@ -2704,80 +2213,6 @@ export async function refreshTimesheetsFromRemote(): Promise<void> {
   );
   hydratedOrgId = ws.orgId;
 }
-
-function captureVisitHandoffFromMemory(before: Job, after: Job) {
-  if (before.assigneeId === after.assigneeId) return;
-  if (!before.assigneeId) return;
-  if (before.status !== "in_progress" && before.status !== "paused") return;
-  const visitIndex = before.currentVisitIndex || 1;
-  const elapsed =
-    before.status === "in_progress"
-      ? onSiteElapsedMs(before, Date.now())
-      : Math.max(0, Math.round(before.onSiteAccumulatedMs || 0));
-  const storedCursor = visitCursor(before.id, visitIndex);
-  const rows = visitRowsForJob(readLocal().entries, before.id, visitIndex);
-  const cursor =
-    storedCursor && cursorStillMatches(storedCursor, before, rows)
-      ? storedCursor
-      : null;
-  const priorElapsedMs = cursor?.lastHandoffElapsedMs ?? 0;
-  const outgoingStartMs = cursor?.segmentStartMs[before.assigneeId] ?? 0;
-  const incomingStartMs = after.assigneeId
-    ? (rows.find((entry) => entry.memberId === after.assigneeId)?.durationMs ?? 0)
-    : 0;
-  const handoff: PendingVisitHandoff = {
-    id: `${before.id}:${visitIndex}:${before.assigneeId}:${elapsed}:${Date.now()}`,
-    jobId: before.id,
-    visitIndex,
-    outgoingMemberId: before.assigneeId,
-    incomingMemberId: after.assigneeId,
-    elapsedMs: elapsed,
-    priorElapsedMs,
-    outgoingStartMs,
-    incomingStartMs,
-    outgoingTotalMs: cursor
-      ? Math.max(0, outgoingStartMs + (elapsed - priorElapsedMs))
-      : rows.some((entry) => entry.memberId === before.assigneeId)
-        ? null
-        : null,
-  };
-  if (!cursor && rows.some((entry) => entry.memberId === before.assigneeId)) {
-    handoff.outgoingTotalMs = outgoingTotalForHandoff(handoff, rows);
-  }
-  rememberPendingVisit(handoff);
-  if (!rows.some((entry) => entry.memberId === before.assigneeId)) {
-    const totalMs =
-      handoff.outgoingTotalMs ??
-      Math.max(0, elapsed - otherDurationAtHandoff(rows, handoff));
-    handoff.outgoingTotalMs = totalMs;
-    rememberPendingVisit(handoff);
-    const primaryId = visitTimesheetRowId(before.id, visitIndex);
-    const primaryTaken = readLocal().entries.some(
-      (entry) => entry.id === primaryId && entry.memberId && entry.memberId !== before.assigneeId,
-    );
-    const created = entryFromJob(before, null, {
-      durationMs: totalMs,
-      memberId: before.assigneeId,
-      id: primaryTaken
-        ? visitTimesheetRowId(before.id, visitIndex, before.assigneeId, false)
-        : primaryId,
-    });
-    if (created) {
-      const state = readLocal();
-      writeLocal(
-        { ...state, entries: [...state.entries, created] },
-        { skipRemote: true },
-      );
-      rememberPendingSaves([created.id]);
-    }
-  }
-  applyVisitHandoff(handoff);
-  noteVisitCursorAfterHandoff(handoff);
-}
-
-registerVisitHandoffCapture((before, after) => {
-  captureVisitHandoffFromMemory(before as Job, after as Job);
-});
 
 let timesheetRefreshBound = false;
 

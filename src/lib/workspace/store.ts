@@ -34,6 +34,7 @@ import {
   SCHEDULE_STORAGE_KEY_LEGACY_V1,
   type Job,
 } from "@/lib/schedule";
+import { keepSavedVisitStretches } from "@/lib/schedule";
 import {
   blankWorkspaceSettings,
   DEFAULT_SETTINGS,
@@ -1326,6 +1327,7 @@ function applyRemoteJobRow(row: Record<string, unknown>) {
         current.visits?.find((item) => item.index === visit.index)?.notes ??
         "",
     }));
+    next.visits = keepSavedVisitStretches(current.visits, next.visits);
   }
   const held = readVisitOfflineRecord(next.id);
   if (held?.pending) return;
@@ -2525,7 +2527,15 @@ function applyLoadedDomain(
             mergeLoadedRows(
               "jobs",
               state.jobs,
-              domain.jobs,
+              domain.jobs.map((job) => {
+                const before = state.jobs.find((item) => item.id === job.id);
+                return before
+                  ? {
+                      ...job,
+                      visits: keepSavedVisitStretches(before.visits, job.visits),
+                    }
+                  : job;
+              }),
               Boolean(replace.jobs),
               loadClock,
             ),
@@ -4014,7 +4024,11 @@ async function uploadPendingVisitPhotos(job: Job, orgId: string): Promise<Job> {
 
 async function persistJobRow(job: Job, orgId: string) {
   const sb = client();
-  const row = jobToRow(job, orgId);
+  const current = state.jobs.find((item) => item.id === job.id);
+  const saved = current
+    ? { ...job, visits: keepSavedVisitStretches(current.visits, job.visits) }
+    : job;
+  const row = jobToRow(saved, orgId);
   if (isFieldTech(state.membershipRole)) {
     // Saves the visit work only. Postgres prices any charge the tech added.
     const { error } = await sb.rpc("save_tech_visit", {

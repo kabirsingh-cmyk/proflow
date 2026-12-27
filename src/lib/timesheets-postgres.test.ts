@@ -838,11 +838,19 @@ describe("timesheet screen functions against Postgres", { skip: !ready }, () => 
         ),
       `${label}: unassign dropped Al's hours`,
     );
-    assert.equal(
-      dbRows(shop!.jobId).some((row) => !row.memberId),
-      false,
-      `${label}: unassign created a row with no tech`,
-    );
+    const nobodyAfterClear = dbRows(shop!.jobId).find((row) => !row.memberId);
+    if (pauseFirst) {
+      assert.equal(
+        Boolean(nobodyAfterClear),
+        false,
+        `${label}: unassign created a row with no tech`,
+      );
+    } else if (nobodyAfterClear) {
+      assert.ok(
+        nobodyAfterClear.durationMs < 60_000,
+        `${label}: unassigned time was given to a tech`,
+      );
+    }
 
     dispatchJobs([shop!.jobId], {
       date: "2026-12-02",
@@ -876,11 +884,15 @@ describe("timesheet screen functions against Postgres", { skip: !ready }, () => 
         rows.some((row) => row.memberId === shop!.boId && row.hours === 2)
       );
     }, `${label}: expected Al 3h and Bo 2h`);
-    assert.equal(
-      dbRows(shop!.jobId).some((row) => !row.memberId),
-      false,
-      `${label}: a row was left under nobody`,
-    );
+    const nobody = dbRows(shop!.jobId).find((row) => !row.memberId);
+    if (nobody) {
+      assert.ok(
+        nobody.durationMs < 60_000,
+        `${label}: unassigned time was given to the next tech`,
+      );
+    }
+    assert.equal(hoursFor(shop!.alId), 3, label);
+    assert.equal(hoursFor(shop!.boId), 2, label);
   }
 
   it("keeps Al at 3h when a running visit is unassigned, then Bo works 2h", async () => {
@@ -1471,4 +1483,230 @@ describe("timesheet screen functions against Postgres", { skip: !ready }, () => 
     );
     assertClockAddsUp(SEVEN_HOURS, "two devices Al back at 7h offline");
   });
+
+  it("keeps unassigned visit time off the next tech and shows it to the office", async () => {
+    await startAlVisit();
+    await handOff(null, shop!.alId, 3);
+    await setPausedClock(FOUR_HOURS, null);
+    pauseVisit(shop!.jobId);
+    await handOff(shop!.boId, shop!.alId, 3);
+    await waitFor(
+      () => dbRows(shop!.jobId).some((row) => !row.memberId && row.hours === 1),
+      "Office did not save the unassigned hour",
+    );
+    await setPausedClock(SIX_HOURS, shop!.boId);
+    setRole("tech", shop!.boUser);
+    completeVisit(shop!.jobId);
+    await waitFor(() => {
+      const rows = dbRows(shop!.jobId);
+      return (
+        rows.some((row) => row.memberId === shop!.alId && row.hours === 3) &&
+        rows.some((row) => row.memberId === shop!.boId && row.hours === 2) &&
+        rows.some((row) => !row.memberId && row.hours === 1)
+      );
+    }, "Unassigned hour was not kept off Bo");
+    const rows = dbRows(shop!.jobId);
+    assert.equal(rows.find((row) => row.memberId === shop!.alId)?.hours, 3);
+    assert.equal(rows.find((row) => row.memberId === shop!.boId)?.hours, 2);
+    assert.equal(rows.find((row) => !row.memberId)?.hours, 1);
+    assertClockAddsUp(SIX_HOURS, "unassigned hour");
+  });
+
+  it("keeps 4h after an offline complete when the server row has a later updated_at", async () => {
+    startVisit(shop!.jobId);
+    await waitFor(
+      () => getJob(shop!.jobId)?.status === "in_progress",
+      "Start did not begin the visit",
+    );
+    await waitFor(
+      () => dbRows(shop!.jobId).some((row) => row.memberId === shop!.alId),
+      "Start did not save Al's row",
+    );
+    online = false;
+    const job = getJob(shop!.jobId)!;
+    upsertJob(
+      {
+        ...job,
+        startedAt: new Date(Date.now() - FOUR_HOURS).toISOString(),
+        onSiteAccumulatedMs: 0,
+      },
+      { skipFlow: true },
+    );
+    completeVisit(shop!.jobId);
+    await waitFor(
+      () =>
+        localVisitRows().some(
+          (entry) => entry.memberId === shop!.alId && entry.durationMs >= FOUR_HOURS - 5_000,
+        ),
+      "Offline complete did not keep the 4h draft",
+    );
+    const saved = dbRows(shop!.jobId)[0];
+    assert.ok(saved, "Server row was missing");
+    runSql(`
+      update public.timesheet_entries
+      set updated_at = now() + interval '1 hour'
+      where id = ${sqlLiteral(saved.id)};
+    `);
+    await reconnectTimesheets();
+    await waitFor(
+      () =>
+        dbRows(shop!.jobId).some(
+          (row) => row.memberId === shop!.alId && row.hours === 4,
+        ),
+      "Reconnect dropped the unsaved 4h",
+    );
+    const draft = dbRows(shop!.jobId).find((row) => row.memberId === shop!.alId)!;
+    assert.equal(draft.hours, 4);
+    assert.equal(await submitTimesheet(draft.id), true);
+    const submitted = dbRows(shop!.jobId).find((row) => row.id === draft.id)!;
+    assert.equal(submitted.status, "submitted");
+    assert.equal(submitted.hours, 4);
+    assert.ok(submitted.durationMs >= FOUR_HOURS - 5_000);
+  });
+
+  it("matches worked hours across random handoffs", async () => {
+    const base = Date.now() % 1_000_000_000;
+    for (let run = 0; run < 200; run += 1) {
+      const seed = (base + run * 9973) >>> 0;
+      try {
+        await runRandomHandoffs(seed);
+      } catch (err) {
+        console.error(`random handoff seed ${seed}`);
+        throw err;
+      }
+      runSql(`
+        delete from public.timesheet_entries
+        where organization_id = ${sqlLiteral(shop!.orgId)}::uuid
+          and job_id = ${sqlLiteral(shop!.jobId)};
+      `);
+      clearLocalTimesheets();
+      online = true;
+      setRole("tech", shop!.alUser);
+      shop!.jobId = `job-${randomUUID()}`;
+      openJob(shop!.jobId, shop!.alId);
+      syncJob(shop!.jobId);
+    }
+  });
+
+  function randomFrom(seed: number) {
+    let state = seed || 1;
+    return () => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state / 0x1_0000_0000;
+    };
+  }
+
+  async function runRandomHandoffs(seed: number) {
+    const rand = randomFrom(seed);
+    const techs = [shop!.alId, shop!.boId, shop!.cyId];
+    const users: Record<string, string> = {
+      [shop!.alId]: shop!.alUser,
+      [shop!.boId]: shop!.boUser,
+      [shop!.cyId]: shop!.cyUser,
+    };
+    const worked = new Map<string, number>(techs.map((id) => [id, 0]));
+    let nobody = 0;
+    let clock = 0;
+    let assignee: string | null = shop!.alId;
+    const twoDevices = rand() < 0.5;
+    const handoffs = 2 + Math.floor(rand() * 4);
+    let deviceA: ReturnType<typeof takeTimesheetDevice> | null = null;
+
+    setRole("tech", shop!.alUser);
+    startVisit(shop!.jobId);
+    await waitFor(
+      () => getJob(shop!.jobId)?.status === "in_progress",
+      `seed ${seed}: start`,
+    );
+
+    const advance = async (ms: number) => {
+      clock += ms;
+      if (assignee) worked.set(assignee, (worked.get(assignee) ?? 0) + ms);
+      else nobody += ms;
+      await setPausedClock(clock, assignee);
+      pauseVisit(shop!.jobId);
+    };
+
+    for (let step = 0; step < handoffs; step += 1) {
+      await advance(rand() < 0.5 ? 3_600_000 : 7_200_000);
+      if (rand() < 0.35) online = false;
+      const outgoing = assignee;
+      let next: string | null = techs[Math.floor(rand() * techs.length)]!;
+      if (rand() < 0.25) next = null;
+      if (next === assignee) next = techs.find((id) => id !== assignee) ?? null;
+      setRole("office", shop!.officeUser);
+      dispatchJobs([shop!.jobId], {
+        date: "2026-12-02",
+        mode: next ? "solo" : "unassign",
+        assigneeId: next,
+      });
+      await waitFor(
+        () => getJob(shop!.jobId)?.assigneeId === next,
+        `seed ${seed}: handoff ${step}`,
+      );
+      if (outgoing && online) {
+        await syncTimesheetFromJob(shop!.jobId);
+      }
+      assignee = next;
+      if (twoDevices && step === 0) {
+        deviceA = takeTimesheetDevice();
+        clearLocalTimesheets();
+      }
+      if (!online && rand() < 0.5) {
+        online = true;
+        await reconnectTimesheets();
+      }
+    }
+
+    if (deviceA && rand() < 0.5) putTimesheetDevice(deviceA);
+    await advance(3_600_000);
+    if (assignee) setRole("tech", users[assignee]!);
+    else setRole("office", shop!.officeUser);
+    completeVisit(shop!.jobId);
+    setRole("office", shop!.officeUser);
+    if (!online) await reconnectTimesheets();
+    await syncTimesheetFromJob(shop!.jobId);
+
+    await waitFor(() => {
+      const rows = dbRows(shop!.jobId);
+      return techs.every((id) => {
+        const expected = worked.get(id) ?? 0;
+        if (expected <= 0) return !rows.some((row) => row.memberId === id);
+        return rows.some(
+          (row) =>
+            row.memberId === id && Math.abs(row.durationMs - expected) <= 5_000,
+        );
+      });
+    }, `seed ${seed}: tech hours`);
+
+    const rows = dbRows(shop!.jobId);
+    for (const id of techs) {
+      const row = rows.find((entry) => entry.memberId === id);
+      const expected = worked.get(id) ?? 0;
+      if (expected <= 0) {
+        assert.equal(row, undefined, `seed ${seed}: ${id} had hours`);
+        continue;
+      }
+      assert.ok(row, `seed ${seed}: missing ${id}`);
+      assert.ok(
+        Math.abs(row.durationMs - expected) <= 5_000,
+        `seed ${seed}: ${id} worked ${expected} got ${row.durationMs}`,
+      );
+    }
+    const nobodyRow = rows.find((row) => !row.memberId);
+    if (nobody > 0) {
+      assert.ok(nobodyRow, `seed ${seed}: unassigned time was not shown`);
+      assert.ok(
+        Math.abs(nobodyRow.durationMs - nobody) <= 5_000,
+        `seed ${seed}: unassigned ${nobody} got ${nobodyRow.durationMs}`,
+      );
+    } else {
+      assert.equal(nobodyRow, undefined, `seed ${seed}: nobody row`);
+    }
+    const total = rows.reduce((sum, row) => sum + row.durationMs, 0);
+    assert.ok(
+      Math.abs(total - clock) <= 5_000,
+      `seed ${seed}: hours ${total} do not add up to clock ${clock}`,
+    );
+  }
 });
