@@ -217,8 +217,10 @@ export function ReceiptScanSheet({
       setCurrency(data.currency || "USD");
       setLineHints(data.lineHints || []);
       setRawEntities(data.rawEntities || null);
-      setOcrMode(data.mode || "live");
-      if (!data.vendor && data.totalCents == null && !(data.lineHints || []).length) {
+      const foundNothing =
+        !data.vendor && data.totalCents == null && !(data.lineHints || []).length;
+      setOcrMode(foundNothing ? "manual" : data.mode || "live");
+      if (foundNothing) {
         setError(RECEIPT_READ_FAILED);
       }
       applyJobFill(date);

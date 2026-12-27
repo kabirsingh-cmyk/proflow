@@ -659,7 +659,11 @@ export async function uploadExpenseReceipt(opts: {
     random,
     ext: receiptExtension(opts.file.name, mimeType),
   });
-  await remote.upload(path, opts.file, mimeType);
+  // supabase-js sends the File's own type and ignores contentType.
+  const uploadFile = opts.file.type
+    ? opts.file
+    : new File([opts.file], opts.file.name, { type: mimeType });
+  await remote.upload(path, uploadFile, mimeType);
   return path;
 }
 

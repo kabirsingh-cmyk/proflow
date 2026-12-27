@@ -45,6 +45,7 @@ type Call = {
   patch?: Record<string, unknown>;
   hideAmounts?: boolean;
   bytes?: number;
+  fileType?: string;
 };
 
 function sampleExpense(id: string, patch: Partial<Expense> = {}): Expense {
@@ -121,7 +122,7 @@ function memoryRemote(seed: Expense[] = []): ExpenseRemote & {
       return 1;
     },
     async upload(_path, file) {
-      calls.push({ kind: "upload", bytes: file.size });
+      calls.push({ kind: "upload", bytes: file.size, fileType: file.type });
     },
   };
 }
@@ -977,6 +978,132 @@ describe("receipts you can trust", () => {
       remote.calls.some((call) => call.kind === "upload"),
       false,
     );
+  });
+
+  it("uploads an untyped receipt with the type from the file name", async () => {
+    const remote = memoryRemote();
+    setExpenseRemoteForTests(remote);
+    const file = new File([new Uint8Array([1, 2, 3])], "receipt.jpg", {
+      type: "",
+    });
+    assert.equal(file.type, "");
+    await uploadExpenseReceipt({ expenseId: "exp-untyped", file });
+    const upload = remote.calls.find((call) => call.kind === "upload");
+    assert.equal(upload?.fileType, "image/jpeg");
+  });
+
+  it("saves a receipt as manual when reading found nothing", async () => {
+    const scope = globalThis as typeof globalThis & Record<string, unknown>;
+    for (const key of [
+      "HTMLInputElement",
+      "HTMLTextAreaElement",
+      "HTMLSelectElement",
+      "Node",
+      "URL",
+      "Blob",
+      "File",
+    ] as const) {
+      if (browserWindow?.[key] != null) scope[key] = browserWindow[key];
+    }
+    if (browserWindow?.navigator != null) {
+      Object.defineProperty(scope, "navigator", {
+        configurable: true,
+        value: browserWindow.navigator,
+      });
+    }
+    scope.requestAnimationFrame = (run: FrameRequestCallback) =>
+      setTimeout(() => run(Date.now()), 0);
+    const remote = memoryRemote();
+    setExpenseRemoteForTests(remote);
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          ok: true,
+          vendor: "",
+          expenseDate: null,
+          totalCents: null,
+          currency: "USD",
+          lineHints: [],
+          rawEntities: [],
+          mode: "live",
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      )) as typeof fetch;
+    const React = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    const { ReceiptScanSheet } = await import(
+      "../components/expenses/ReceiptScanSheet.tsx"
+    );
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    try {
+      root.render(
+        React.createElement(ReceiptScanSheet, {
+          open: true,
+          onClose() {},
+          onSaved() {},
+        }),
+      );
+      await waitFor(() => Boolean(host.querySelector('input[type="file"]')));
+      const input = host.querySelector(
+        'input[type="file"]',
+      ) as HTMLInputElement;
+      const photo = new File([new Uint8Array([1, 2, 3])], "receipt.jpg", {
+        type: "image/jpeg",
+      });
+      Object.defineProperty(input, "files", {
+        configurable: true,
+        value: [photo],
+      });
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      for (let tries = 0; tries < 40; tries += 1) {
+        if (
+          [...host.querySelectorAll("p")].some((row) =>
+            row.textContent?.includes("couldn't read this receipt"),
+          )
+        ) {
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      assert.equal(
+        [...host.querySelectorAll("p")].some((row) =>
+          row.textContent?.includes("couldn't read this receipt"),
+        ),
+        true,
+      );
+      const vendor = [...host.querySelectorAll("input")].find(
+        (row) => row.getAttribute("placeholder") === "Johnstone Supply",
+      ) as HTMLInputElement;
+      const total = [...host.querySelectorAll("input")].find(
+        (row) => row.getAttribute("placeholder") === "186.45",
+      ) as HTMLInputElement;
+      const setValue = (element: HTMLInputElement, value: string) => {
+        const proto = Object.getOwnPropertyDescriptor(
+          window.HTMLInputElement.prototype,
+          "value",
+        );
+        proto?.set?.call(element, value);
+        element.dispatchEvent(new Event("input", { bubbles: true }));
+        element.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      setValue(vendor, "Fuel stop");
+      setValue(total, "12.00");
+      const save = [...host.querySelectorAll("button")].find((row) =>
+        row.textContent?.includes("Save expense"),
+      );
+      save?.click();
+      for (let tries = 0; tries < 40; tries += 1) {
+        if (getExpensesSnapshot().expenses.length === 1) break;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      assert.equal(getExpensesSnapshot().expenses[0]?.ocrMode, "manual");
+    } finally {
+      root.unmount();
+      globalThis.fetch = originalFetch;
+    }
   });
 
   it("loads expenses for job margins and refreshes when they arrive", () => {
