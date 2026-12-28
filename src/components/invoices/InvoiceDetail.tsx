@@ -806,9 +806,12 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                       ? status === "void"
                         ? "Voided in QuickBooks"
                         : "Sent to QuickBooks"
-                      : currentInvoice.qboPushState === "pushing" ||
-                          currentInvoice.qboPushState === "pending"
-                        ? "Sending to QuickBooks…"
+                      : currentInvoice.qboPushState === "pending" &&
+                          currentInvoice.qboPushError
+                        ? currentInvoice.qboPushError
+                        : currentInvoice.qboPushState === "pushing" ||
+                            currentInvoice.qboPushState === "pending"
+                          ? "Sending to QuickBooks…"
                         : currentInvoice.qboPushError ||
                           (currentInvoice.qboPushState === "failed"
                             ? "Couldn't send to QuickBooks"

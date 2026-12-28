@@ -103,7 +103,7 @@ export async function qbQuery<T>(
 
   const json = (await res.json().catch(() => ({}))) as {
     QueryResponse?: Record<string, T[] | undefined>;
-    Fault?: { Error?: Array<{ Message?: string; Detail?: string }> };
+    Fault?: { Error?: Array<{ Message?: string; Detail?: string; code?: string }> };
   };
 
   if (!res.ok) {
@@ -113,9 +113,11 @@ export async function qbQuery<T>(
         `QuickBooks rejected the token (${res.status}). Check that INTUIT_ENVIRONMENT matches the key pair and company (sandbox vs production), or reconnect.`,
       );
     }
-    throw new Error(
-      fault?.Detail || fault?.Message || `QuickBooks query failed (${res.status})`,
-    );
+    const message = fault?.Detail || fault?.Message || `QuickBooks query failed (${res.status})`;
+    if (res.status === 429 || res.status >= 500) {
+      throw new QuickBooksApiError(message, res.status, fault?.code ?? null);
+    }
+    throw new Error(message);
   }
 
   const response = json.QueryResponse || {};

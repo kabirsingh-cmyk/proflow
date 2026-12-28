@@ -5,6 +5,7 @@ import {
   scopeQuickBooksId,
   type QuickBooksImportedPayment,
 } from "@/lib/quickbooks/map";
+import { invoiceIdFromPrivateNote } from "@/lib/quickbooks/invoice-body";
 import {
   customerStaffToRow,
   customerToRow,
@@ -201,6 +202,7 @@ export async function importQuickBooksForOrg(
     invoices: Invoice[];
     payments: QuickBooksImportedPayment[];
     paymentsComplete: boolean;
+    pulledAt?: string | null;
   },
   idKey: string | null,
 ): Promise<QuickBooksImportResult> {
@@ -261,9 +263,11 @@ export async function importQuickBooksForOrg(
     "sites",
     newSites.map((item) => item.row),
   );
-  await insertRows(
+  await updateStaffRows(
     sb,
     "site_staff",
+    "site_id",
+    orgId,
     newSites.map((item) => siteStaffToRow(item.site, orgId)),
   );
   await insertRows(
@@ -327,7 +331,20 @@ export async function importQuickBooksForOrg(
     orgId,
     [...new Set(pull.invoices.map((inv) => inv.customerId))],
   );
-  const invoices = pull.invoices.filter((inv) => knownCustomers.has(inv.customerId));
+  const namedIds = [
+    ...new Set(
+      pull.invoices
+        .map((inv) => invoiceIdFromPrivateNote(inv.notes))
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  const namedInvoices = await loadRows(sb, "invoices", "id,qbo_invoice_id", orgId, namedIds);
+  const invoices = pull.invoices.filter((inv) => {
+    if (!knownCustomers.has(inv.customerId)) return false;
+    const named = invoiceIdFromPrivateNote(inv.notes);
+    const local = named ? namedInvoices.get(named) : undefined;
+    return !(local && local.qbo_invoice_id == null);
+  });
   result.invoicesSkipped = pull.invoices.length - invoices.length;
 
   const existingInvoices = await loadRows(
@@ -369,10 +386,19 @@ export async function importQuickBooksForOrg(
   );
 
   // Payments.
+  const invoiceIds: string[] = [];
+  for (const inv of pulled.invoices) {
+    const jobsflowId = links.invoices.get(inv.id);
+    if (jobsflowId && invoiceIdFromPrivateNote(inv.notes) === jobsflowId) {
+      invoiceIds.push(jobsflowId);
+    }
+  }
   const { data, error } = await sb.rpc("quickbooks_sync_payments", {
     p_org: orgId,
     p_payments: pull.payments,
     p_complete: pull.paymentsComplete,
+    p_pulled_at: pulled.pulledAt ?? null,
+    p_invoice_ids: invoiceIds,
   });
   if (error) throw new Error(`QuickBooks payments sync failed: ${error.message}`);
   const counts = (data ?? {}) as Record<string, number>;

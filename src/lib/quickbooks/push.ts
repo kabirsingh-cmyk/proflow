@@ -650,17 +650,28 @@ export async function pushInvoiceToQuickBooks(
       invoice: latest ? await invoiceFromDb(sb, orgId, latest as Row) : null,
     };
   } catch (err) {
-    const message = pushErrorMessage(err);
+    const retry =
+      err instanceof TypeError ||
+      err instanceof QuickBooksAuthError ||
+      (err instanceof QuickBooksApiError && (err.status === 429 || err.status >= 500));
+    const message =
+      retry && !(err instanceof QuickBooksAuthError)
+        ? "Couldn't reach QuickBooks — will try again at the next sync"
+        : pushErrorMessage(err);
     const { data } = await sb
       .from("invoices")
-      .update({ qbo_push_state: "failed", qbo_push_started_at: null })
+      .update({ qbo_push_state: retry ? "pending" : "failed", qbo_push_started_at: null })
       .eq("id", invoiceId)
       .eq("organization_id", orgId)
       .eq("qbo_push_state", "pushing")
       .select("*")
       .maybeSingle();
     if (data) await savePushError(sb, orgId, invoiceId, message);
-    return { outcome: "failed", message, invoice: data ? await invoiceFromDb(sb, orgId, data as Row) : null };
+    return {
+      outcome: retry ? "pending" : "failed",
+      message,
+      invoice: data ? await invoiceFromDb(sb, orgId, data as Row) : null,
+    };
   }
 }
 

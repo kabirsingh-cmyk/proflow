@@ -31,6 +31,7 @@ export type InvoiceSendResult = {
   deferred: boolean;
   message: string;
   invoice: Invoice | null;
+  quickbooks?: { outcome: string; message: string } | null;
 };
 
 function businessName(): string {
@@ -137,6 +138,7 @@ async function sendInvoiceOnServer(
     deferred: data.deferred,
     message: data.quickbooks ? `${data.message} · ${data.quickbooks.message}` : data.message,
     invoice: data.invoice,
+    quickbooks: data.quickbooks ?? null,
   };
 }
 

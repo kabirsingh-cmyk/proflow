@@ -247,6 +247,9 @@ export function BatchInvoicesPage() {
               {results.skipped.length
                 ? ` · ${results.skipped.length} didn’t go out`
                 : ""}
+              {results.sent.filter((row) => row.quickbooksMessage).length
+                ? ` · ${results.sent.filter((row) => row.quickbooksMessage).length} not in QuickBooks yet`
+                : ""}
             </p>
           </div>
           <div className="hero-actions">
@@ -310,6 +313,11 @@ export function BatchInvoicesPage() {
                           </span>
                         </div>
                         <p className="customer-meta">{row.recipient}</p>
+                        {row.quickbooksMessage ? (
+                          <p className="customer-meta">
+                            Not in QuickBooks yet: {row.quickbooksMessage}
+                          </p>
+                        ) : null}
                       </div>
                       <div className="customer-dates invoice-row-amounts">
                         <span className="invoice-total">

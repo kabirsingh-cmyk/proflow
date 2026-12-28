@@ -244,6 +244,7 @@ export function InvoicesList() {
       void (async () => {
         let sent = 0;
         let skipped = 0;
+        let notInQuickBooks = 0;
         let partsReason = "";
         for (const invoice of draftSelected) {
           const customer = customerById.get(invoice.customerId) ?? null;
@@ -265,8 +266,15 @@ export function InvoicesList() {
             channel,
             draftOnly: true,
           });
-          if (result.ok) sent += 1;
-          else {
+          if (result.ok) {
+            sent += 1;
+            if (
+              result.quickbooks?.outcome === "failed" ||
+              result.quickbooks?.outcome === "pending"
+            ) {
+              notInQuickBooks += 1;
+            }
+          } else {
             skipped += 1;
             if (
               result.message ===
@@ -281,7 +289,7 @@ export function InvoicesList() {
         clearSelection();
         flash(
           sent
-            ? `Sent ${sent} draft${sent === 1 ? "" : "s"}${skipped ? ` · ${skipped} skipped` : ""}${partsReason}`
+            ? `Sent ${sent} draft${sent === 1 ? "" : "s"}${skipped ? ` · ${skipped} skipped` : ""}${notInQuickBooks ? ` · ${notInQuickBooks} not in QuickBooks yet` : ""}${partsReason}`
             : partsReason
               ? `Nothing sent${partsReason}`
               : "Nothing sent — drafts need phone or email.",
