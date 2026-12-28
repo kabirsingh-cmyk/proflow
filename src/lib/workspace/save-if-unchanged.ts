@@ -1,5 +1,29 @@
 /** Version checks so a save from an old copy does not overwrite a newer row. */
 
+const TIMESTAMP = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:?\d\d)$/;
+
+/**
+ * Text for comparing two values. Postgres returns the keys of a saved object
+ * in its own order, and writes the same time as +00:00 instead of Z.
+ */
+export function stable(value: unknown): string {
+  return JSON.stringify(value ?? null, (_key, nested) => {
+    if (nested && typeof nested === "object" && !Array.isArray(nested)) {
+      const record = nested as Record<string, unknown>;
+      return Object.fromEntries(
+        Object.keys(record)
+          .sort()
+          .map((key) => [key, record[key]]),
+      );
+    }
+    if (typeof nested === "string" && TIMESTAMP.test(nested)) {
+      const time = new Date(nested);
+      return Number.isNaN(time.getTime()) ? nested : time.toISOString();
+    }
+    return nested;
+  });
+}
+
 export function versionOf(row: object | null | undefined): number | undefined {
   if (!row || !("version" in row)) return undefined;
   const value = (row as { version?: unknown }).version;
@@ -51,7 +75,11 @@ export function clearOwnVersionSteps(): void {
 
 const serverCopies = new Map<string, Record<string, unknown>>();
 const pendingCreates = new Map<string, Record<string, unknown>>();
-const ownWrites = new Map<string, { version: number; fields: Record<string, unknown> }>();
+const ownWrites = new Map<
+  string,
+  { versions: Set<number>; fields: Map<string, { value: unknown; version: number }> }
+>();
+const triedValues = new Map<string, Record<string, unknown>>();
 
 const SAVE_SKIP = new Set([
   "id",
@@ -105,70 +133,81 @@ export function clearPendingCreate(kind: string, id: string): void {
   pendingCreates.delete(`${kind}:${id}`);
 }
 
-/** Remember the values this tab saved, and the version that save made. */
-export function rememberOwnWrite(
+/** Remember the last value this tab tried to save in each field, saved or not. */
+export function rememberTriedValues(
   kind: string,
   id: string,
-  from: number,
-  to: number,
   fields: Record<string, unknown>,
 ): void {
   const key = `${kind}:${id}`;
-  const earlier = ownWrites.get(key);
-  // Someone else saved in between, so the earlier values may be gone.
-  const kept = earlier?.version === from ? earlier.fields : {};
-  ownWrites.set(key, { version: to, fields: { ...kept, ...fields } });
+  triedValues.set(key, { ...triedValues.get(key), ...fields });
 }
 
-/** True when the last save of this record came from this tab. */
-export function isOwnVersion(kind: string, id: string, version: number): boolean {
-  return ownWrites.get(`${kind}:${id}`)?.version === version;
+/** Remember each value this tab saved, and the version that save made. */
+export function rememberOwnWrite(
+  kind: string,
+  id: string,
+  version: number,
+  fields: Record<string, unknown>,
+): void {
+  const key = `${kind}:${id}`;
+  const own = ownWrites.get(key) ?? { versions: new Set<number>(), fields: new Map() };
+  own.versions.add(version);
+  for (const [field, value] of Object.entries(fields)) own.fields.set(field, { value, version });
+  ownWrites.set(key, own);
+}
+
+/** True when this tab made every version after `from`, up to and including `to`. */
+export function onlyOwnVersionsSince(kind: string, id: string, from: number, to: number): boolean {
+  const own = ownWrites.get(`${kind}:${id}`);
+  for (let version = from + 1; version <= to; version += 1) {
+    if (!own?.versions.has(version)) return false;
+  }
+  return true;
 }
 
 /**
- * A quick second edit starts from a screen that already shows the first one.
- * Once the first is saved, compare the second against it, not the loaded copy.
- * Pass `previous` only when it was the same loaded version as this edit.
+ * A quick second edit starts from a screen that already shows the first one,
+ * but still carries the version loaded before it. Compare the second edit with
+ * the first, once the first is saved. A save older than the loaded copy is
+ * already in that copy, or someone else has changed the field since.
+ *
+ * `screen` is the copy this edit replaced, given only when it carried the same
+ * version. A screen that never showed this tab's last value is an old copy.
  */
 export function followOwnWrites(
   kind: string,
   id: string,
   base: Record<string, unknown>,
-  previous: Record<string, unknown> | undefined,
+  screen: Record<string, unknown> | undefined,
 ): Record<string, unknown> {
-  const own = ownWrites.get(`${kind}:${id}`);
-  if (!own || !previous) return base;
+  if (!screen) return base;
+  const tried = triedValues.get(`${kind}:${id}`) ?? {};
+  const loaded = Number(base.version ?? 0);
   const next = { ...base };
-  for (const [key, value] of Object.entries(own.fields)) {
-    if (JSON.stringify(previous[key] ?? null) === JSON.stringify(value ?? null)) next[key] = value;
+  for (const [field, own] of ownWrites.get(`${kind}:${id}`)?.fields ?? []) {
+    if (own.version > loaded && stable(screen[field]) === stable(tried[field])) {
+      next[field] = own.value;
+    }
   }
   return next;
 }
 
-const MERGED_BY_PART = new Set(["visits", "tags", "profile", "custom_field_values", "activity"]);
-
-/**
- * The database can return a saved list with its keys in another order.
- * When this tab made the server's version, use the server's copy of those values.
- */
-export function sameFormatAsServer(
-  kind: string,
-  id: string,
-  loaded: Record<string, unknown>,
-  followed: Record<string, unknown>,
-  server: Record<string, unknown>,
-): Record<string, unknown> {
-  if (!isOwnVersion(kind, id, Number(server.version))) return followed;
-  const next = { ...followed };
-  for (const key of Object.keys(followed)) {
-    if (followed[key] !== loaded[key] && !MERGED_BY_PART.has(key)) next[key] = server[key];
+/** Forget a record this tab removed. */
+export function forgetRecord(kind: string, id: string): void {
+  const key = `${kind}:${id}`;
+  ownWrites.delete(key);
+  triedValues.delete(key);
+  pendingCreates.delete(key);
+  for (const copy of [...serverCopies.keys()]) {
+    if (copy.startsWith(`${key}:`)) serverCopies.delete(copy);
   }
-  return next;
 }
 
 export function clearServerCopies(): void {
   serverCopies.clear();
   ownWrites.clear();
+  triedValues.clear();
   pendingCreates.clear();
 }
 
@@ -194,7 +233,7 @@ function visitsDiffer(base: unknown, next: unknown): boolean {
     if (!previous) return true;
     const keys = new Set([...Object.keys(previous), ...Object.keys(visit)]);
     for (const key of keys) {
-      if (JSON.stringify(previous[key] ?? null) !== JSON.stringify(visit[key] ?? null)) return true;
+      if (stable(previous[key] ?? null) !== stable(visit[key] ?? null)) return true;
     }
   }
   return false;
@@ -205,15 +244,12 @@ export function mergeVisitFields(
   base: unknown,
   next: unknown,
   server: unknown,
-  own?: unknown,
 ): unknown[] | null {
   const before = visitList(base) ?? [];
   const mine = visitList(next) ?? [];
   const theirs = visitList(server) ?? [];
   const beforeByIndex = new Map(before.map((visit, index) => [visitIndex(visit, index + 1), visit]));
   const serverByIndex = new Map(theirs.map((visit, index) => [visitIndex(visit, index + 1), visit]));
-  const ownVisits = visitList(own) ?? [];
-  const ownByIndex = new Map(ownVisits.map((visit, index) => [visitIndex(visit, index + 1), visit]));
   const merged: VisitRecord[] = [];
   const seen = new Set<number>();
   for (const [index, visit] of mine.entries()) {
@@ -229,19 +265,11 @@ export function mergeVisitFields(
     const keys = new Set([...Object.keys(previous), ...Object.keys(visit), ...Object.keys(current)]);
     for (const key of keys) {
       if (key === "index") continue;
-      const baseValue = JSON.stringify(previous[key] ?? null);
-      const mineValue = JSON.stringify(visit[key] ?? null);
-      const serverValue = JSON.stringify(current[key] ?? null);
+      const baseValue = stable(previous[key] ?? null);
+      const mineValue = stable(visit[key] ?? null);
+      const serverValue = stable(current[key] ?? null);
       if (baseValue === mineValue) continue;
-      const ownVisit = ownByIndex.get(slot);
-      const ownValue = JSON.stringify(ownVisit?.[key] ?? null);
-      if (
-        serverValue !== baseValue &&
-        serverValue !== mineValue &&
-        !(ownVisit && serverValue === ownValue)
-      ) {
-        return null;
-      }
+      if (serverValue !== baseValue && serverValue !== mineValue) return null;
       nextVisit[key] = visit[key];
     }
     merged.push(nextVisit);
@@ -264,7 +292,7 @@ export function changedFields(
       if (visitsDiffer(base[key], next[key])) patch[key] = next[key];
       continue;
     }
-    if (JSON.stringify(base[key] ?? null) !== JSON.stringify(next[key] ?? null)) {
+    if (stable(base[key] ?? null) !== stable(next[key] ?? null)) {
       patch[key] = next[key];
     }
   }
@@ -280,19 +308,18 @@ export function reconcileChangedFields(
   next: Record<string, unknown>,
   server: Record<string, unknown>,
   changed: Record<string, unknown>,
-  own?: Record<string, unknown> | null,
 ): Record<string, unknown> | null {
   const patch: Record<string, unknown> = {};
   for (const key of Object.keys(changed)) {
     if (key === "visits") {
-      const merged = mergeVisitFields(base[key], next[key], server[key], own?.visits);
+      const merged = mergeVisitFields(base[key], next[key], server[key]);
       if (!merged) return null;
       if (visitsDiffer(server[key], merged)) patch[key] = merged;
       continue;
     }
-    const serverValue = JSON.stringify(server[key] ?? null);
-    const baseValue = JSON.stringify(base[key] ?? null);
-    const mineValue = JSON.stringify(next[key] ?? null);
+    const serverValue = stable(server[key] ?? null);
+    const baseValue = stable(base[key] ?? null);
+    const mineValue = stable(next[key] ?? null);
     if (serverValue !== baseValue && serverValue !== mineValue) return null;
     if (serverValue !== mineValue) patch[key] = changed[key];
   }
@@ -316,9 +343,9 @@ export function mergeActivityEntries(base: unknown, next: unknown, server: unkno
       if (
         previous &&
         current &&
-        JSON.stringify(previous) !== JSON.stringify(entry) &&
-        JSON.stringify(current) !== JSON.stringify(previous) &&
-        JSON.stringify(current) !== JSON.stringify(entry)
+        stable(previous) !== stable(entry) &&
+        stable(current) !== stable(previous) &&
+        stable(current) !== stable(entry)
       ) {
         return null;
       }
@@ -363,12 +390,12 @@ export function mergeObjectFields(
       : {};
   const keys = new Set([...Object.keys(before), ...Object.keys(mine)]);
   for (const key of keys) {
-    const baseValue = JSON.stringify(before[key] ?? null);
-    const mineValue = JSON.stringify(mine[key] ?? null);
+    const baseValue = stable(before[key] ?? null);
+    const mineValue = stable(mine[key] ?? null);
     if (baseValue === mineValue) continue;
-    const serverValue = JSON.stringify(theirs[key] ?? null);
+    const serverValue = stable(theirs[key] ?? null);
     if (serverValue !== baseValue && serverValue !== mineValue) return null;
-    if (mineValue === JSON.stringify(null) && !(key in mine)) delete theirs[key];
+    if (mineValue === stable(null) && !(key in mine)) delete theirs[key];
     else theirs[key] = mine[key];
   }
   return theirs;
@@ -388,7 +415,7 @@ export function changedSettingsFields(
   const patch: Record<string, unknown> = {};
   for (const key of Object.keys(next)) {
     if (key === "version") continue;
-    if (JSON.stringify(previous[key]) !== JSON.stringify(next[key])) {
+    if (stable(previous[key]) !== stable(next[key])) {
       patch[key] = next[key];
     }
   }
@@ -415,7 +442,7 @@ export function sameWrittenFields(
   const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
   for (const key of keys) {
     if (key === "updated_at" || key === "version" || key === "created_at") continue;
-    if (JSON.stringify(left[key] ?? null) !== JSON.stringify(right[key] ?? null)) {
+    if (stable(left[key] ?? null) !== stable(right[key] ?? null)) {
       return false;
     }
   }

@@ -70,6 +70,16 @@ function matches(row: Row, filters: Array<[string, string]>) {
   });
 }
 
+/** Postgres returns the keys of a saved object by length, then by name. */
+function asPostgres<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(asPostgres) as T;
+  if (!value || typeof value !== "object") return value;
+  const entries = Object.entries(value).sort(
+    ([a], [b]) => a.length - b.length || (a < b ? -1 : 1),
+  );
+  return Object.fromEntries(entries.map(([key, nested]) => [key, asPostgres(nested)])) as T;
+}
+
 function createShop() {
   const calls: QueryCall[] = [];
   const tables: Record<string, Row[]> = {
@@ -317,8 +327,8 @@ function createShop() {
           };
         }
         const found = rows.filter((row) => matches(row, call.filters));
-        if (maybeSingle) return { data: found[0] ? { ...found[0] } : null, error: null };
-        return { data: found.map((row) => ({ ...row })), error: null };
+        if (maybeSingle) return { data: found[0] ? asPostgres(found[0]) : null, error: null };
+        return { data: found.map(asPostgres), error: null };
       }
       if (call.action === "delete") {
         const keep = rows.filter((row) => !matches(row, call.filters));
@@ -1824,5 +1834,108 @@ describe("saves from an old copy", () => {
     await workspaceWritesSettled();
     assert.equal(shop.tables.customers[0]!.phone, "555-0111");
     assert.equal(shop.tables.sites[0]!.line1, "THEIRS");
+  });
+
+  const sendTechOut = () => setWorkspaceStateForTests({ membershipRole: "tech" });
+
+  it("keeps a visit started and finished before the first save lands", async () => {
+    for (const role of ["owner", "tech"]) {
+      const shop = await openShop();
+      if (role === "tech") sendTechOut();
+      startVisit("job-1");
+      completeVisit("job-1", { visitNotes: "Filter changed" });
+      await workspaceWritesSettled();
+      assert.equal(shop.tables.jobs[0]!.status, "done");
+      assert.equal(shop.tables.job_staff[0]!.visit_notes, "Filter changed");
+      assert.equal(getWorkspaceState().saveNotice, null);
+      resetWorkspace();
+    }
+  });
+
+  it("leaves the office a note when it cancels a visit the tech is finishing", async () => {
+    const shop = await openShop();
+    sendTechOut();
+    const job = shop.tables.jobs[0]!;
+    startVisit("job-1");
+    completeVisit("job-1", { visitNotes: "Filter changed" });
+    job.status = "cancelled";
+    job.visits = (job.visits as Row[]).map((visit) => ({ ...visit, status: "cancelled" }));
+    job.version = Number(job.version ?? 1) + 1;
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.jobs[0]!.status, "cancelled");
+    assert.match(String(shop.tables.job_staff[0]!.internal_notes), /Filter changed/);
+  });
+
+  it("resends a value I set back after someone else changed it and my save failed", async () => {
+    const shop = await openShop();
+    upsertCustomer({ ...customerNow(), phone: "Mine", updatedAt: now() });
+    await workspaceWritesSettled();
+    shop.tables.customers[0]!.phone = "THEIRS";
+    shop.tables.customers[0]!.version = Number(shop.tables.customers[0]!.version) + 1;
+    await loadScreenData("/customers/cus-1");
+    assert.equal(customerNow().phone, "THEIRS");
+    shop.controls.failWriteOnce.add("customers");
+    upsertCustomer({ ...customerNow(), phone: "Mine", updatedAt: now() });
+    await workspaceWritesSettled();
+    upsertCustomer({ ...customerNow(), email: "new@chen.test", updatedAt: now() });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.customers[0]!.phone, "Mine");
+    assert.equal(shop.tables.customers[0]!.email, "new@chen.test");
+  });
+
+  it("keeps someone else's address fix after my later step failed", async () => {
+    const shop = await openShop();
+    shop.controls.failWriteOnce.add("site_staff");
+    upsertCustomer({
+      ...customerNow(),
+      sites: [{ ...newSite("site-1", "1 Main"), city: "Salem", accessNotes: "Gate" }],
+      updatedAt: now(),
+    });
+    await workspaceWritesSettled();
+    shop.tables.sites[0]!.city = "THEIRS";
+    shop.tables.sites[0]!.version = Number(shop.tables.sites[0]!.version) + 1;
+    upsertCustomer({ ...customerNow(), phone: "555-0111", updatedAt: now() });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.customers[0]!.phone, "555-0111");
+    assert.equal(shop.tables.sites[0]!.city, "THEIRS");
+    assert.equal(shop.tables.site_staff[0]!.access_notes, "Gate");
+  });
+
+  it("does not remove an address someone else changed between my edit and my removal", async () => {
+    const shop = await openShopWithChildren();
+    shop.controls.afterNextUpdate = () => {
+      shop.tables.sites[0]!.city = "THEIRS";
+      shop.tables.sites[0]!.version = Number(shop.tables.sites[0]!.version) + 1;
+    };
+    upsertCustomer({
+      ...customerNow(),
+      sites: customerNow().sites.map((site) =>
+        site.id === "site-1" ? { ...site, line1: "NEW" } : site,
+      ),
+      updatedAt: now(),
+    });
+    upsertCustomer({
+      ...customerNow(),
+      sites: customerNow().sites.filter((site) => site.id !== "site-1"),
+      updatedAt: now(),
+    });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.sites.some((row) => row.id === "site-1"), true);
+    assert.match(getWorkspaceState().saveNotice ?? "", /changed by someone else/);
+  });
+
+  it("keeps a third quick edit after someone else saved another field", async () => {
+    const shop = await openShop();
+    shop.controls.afterNextUpdate = () => {
+      shop.tables.customers[0]!.last_name = "THEIRS";
+      shop.tables.customers[0]!.version = Number(shop.tables.customers[0]!.version) + 1;
+    };
+    upsertCustomer({ ...customerNow(), phone: "First", updatedAt: now() });
+    upsertCustomer({ ...customerNow(), email: "new@chen.test", updatedAt: now() });
+    upsertCustomer({ ...customerNow(), phone: "Third", updatedAt: now() });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.customers[0]!.phone, "Third");
+    assert.equal(shop.tables.customers[0]!.last_name, "THEIRS");
+    assert.equal(getWorkspaceState().saveNotice, null);
   });
 });

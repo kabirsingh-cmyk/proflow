@@ -79,9 +79,11 @@ import {
   changedFields,
   clearOwnVersionSteps,
   followOwnWrites,
-  sameFormatAsServer,
-  isOwnVersion,
+  forgetRecord,
+  onlyOwnVersionsSince,
+  stable,
   rememberOwnWrite,
+  rememberTriedValues,
   clearPendingCreate,
   deletedSaveNotice,
   expectedVersion,
@@ -3520,24 +3522,6 @@ function clearSaveMemory() {
   clearOwnVersionSteps();
 }
 
-function followOwnBase(
-  base: Record<string, unknown>,
-  server: Record<string, unknown>,
-  own: Record<string, unknown>,
-): Record<string, unknown> {
-  const next = { ...base };
-  for (const key of Object.keys(base)) {
-    if (key === "visits") continue;
-    if (
-      JSON.stringify(server[key] ?? null) === JSON.stringify(own[key] ?? null) &&
-      JSON.stringify(server[key] ?? null) !== JSON.stringify(base[key] ?? null)
-    ) {
-      next[key] = server[key];
-    }
-  }
-  return next;
-}
-
 function visitsForSave(job: Job): unknown[] {
   const rowVisits = jobToRow(job, state.orgId ?? "").visits;
   const listed = Array.isArray(rowVisits) ? rowVisits : [];
@@ -3711,8 +3695,10 @@ async function saveVersionedFields(input: {
   version: number;
   base: Record<string, unknown>;
   next: Record<string, unknown>;
-  /** The screen copy this edit replaced, when it was the same loaded version. */
-  previous?: Record<string, unknown>;
+  /** The screen copy this edit replaced, when it carried the same version. */
+  screen?: Record<string, unknown>;
+  /** What the screen showed for this edit, when the save adds more to it. */
+  shown?: Record<string, unknown>;
   reconcile?: typeof reconcileChangedFields;
   write: (
     patch: Record<string, unknown>,
@@ -3721,11 +3707,17 @@ async function saveVersionedFields(input: {
   fetch: () => Promise<Record<string, unknown> | null>;
 }): Promise<VersionedSaveResult> {
   const reconcile = input.reconcile ?? reconcileChangedFields;
-  const base = followOwnWrites(input.kind, input.id, input.base, input.previous);
+  const base = followOwnWrites(input.kind, input.id, input.base, input.screen);
   const changed = changedFields(base, input.next);
   if (Object.keys(changed).length === 0) {
     return { status: "saved", version: input.version, fields: input.base };
   }
+  const shown = input.shown ?? input.next;
+  rememberTriedValues(
+    input.kind,
+    input.id,
+    Object.fromEntries(Object.keys(changed).map((key) => [key, shown[key]])),
+  );
   let version = input.version;
   let patch = changed;
   let known = input.base;
@@ -3734,7 +3726,7 @@ async function saveVersionedFields(input: {
     if (savedVersion != null) {
       const fields = { ...known, ...patch, version: savedVersion };
       rememberServerCopy(input.kind, input.id, savedVersion, fields);
-      rememberOwnWrite(input.kind, input.id, version, savedVersion, changed);
+      rememberOwnWrite(input.kind, input.id, savedVersion, changed);
       return { status: "saved", version: savedVersion, fields };
     }
     const server = await input.fetch();
@@ -3743,12 +3735,7 @@ async function saveVersionedFields(input: {
     if (Number.isFinite(serverVersion)) {
       rememberServerCopy(input.kind, input.id, serverVersion, server);
     }
-    const nextPatch = reconcile(
-      sameFormatAsServer(input.kind, input.id, input.base, base, server),
-      input.next,
-      server,
-      changed,
-    );
+    const nextPatch = reconcile(base, input.next, server, changed);
     if (!nextPatch) return { status: "refused", server };
     if (Object.keys(nextPatch).length === 0) {
       return {
@@ -3771,7 +3758,7 @@ async function insertOrAdopt(input: {
   kind: SavedKind;
   id: string;
   fields: Record<string, unknown>;
-  previous?: Record<string, unknown>;
+  screen?: Record<string, unknown>;
   insert: () => Promise<{ code?: string; message?: string } | null>;
   fetch: () => Promise<Record<string, unknown> | null>;
   write: (
@@ -3779,38 +3766,38 @@ async function insertOrAdopt(input: {
     expected: number,
   ) => Promise<number | null>;
 }): Promise<VersionedSaveResult> {
-  if (!pendingCreate(input.kind, input.id)) {
-    // The row may already be saved from this tab, with a later step failed.
-    rememberPendingCreate(
-      input.kind,
-      input.id,
-      serverCopy(input.kind, input.id, 1) ?? input.fields,
-    );
+  // This tab already added the row, but a later step failed. Never add it twice.
+  const landed = serverCopy(input.kind, input.id, 1);
+  if (!landed) {
+    if (!pendingCreate(input.kind, input.id)) {
+      rememberPendingCreate(input.kind, input.id, input.fields);
+    }
+    const error = await input.insert();
+    if (!error) {
+      clearPendingCreate(input.kind, input.id);
+      rememberServerCopy(input.kind, input.id, 1, { ...input.fields, version: 1 });
+      return { status: "saved", version: 1, fields: input.fields, inserted: true };
+    }
+    if (!isDuplicateWrite(error)) throw error;
   }
-  const error = await input.insert();
-  if (!error) {
-    clearPendingCreate(input.kind, input.id);
-    rememberServerCopy(input.kind, input.id, 1, { ...input.fields, version: 1 });
-    return { status: "saved", version: 1, fields: input.fields, inserted: true };
-  }
-  if (!isDuplicateWrite(error)) throw error;
   const server = await input.fetch();
   if (!server) return { status: "deleted" };
-  const serverVersion = Number(server.version ?? 1);
-  rememberServerCopy(input.kind, input.id, serverVersion, server);
-  const base = pendingCreate(input.kind, input.id);
+  const base = landed ?? pendingCreate(input.kind, input.id);
   if (!base) return { status: "missing" };
-  clearPendingCreate(input.kind, input.id);
-  return saveVersionedFields({
+  const result = await saveVersionedFields({
     kind: input.kind,
     id: input.id,
-    version: serverVersion,
+    // The create's own version, so a later save by someone else is noticed.
+    version: Number(base.version ?? 0),
     base,
     next: input.fields,
-    previous: input.previous,
+    screen: input.screen,
     write: input.write,
     fetch: input.fetch,
   });
+  clearPendingCreate(input.kind, input.id);
+  if (result.status !== "saved" || result.version > 0) return result;
+  return { ...result, version: Number(server.version ?? 1) };
 }
 
 function customerSaveLabel(customer: Customer): string {
@@ -3915,24 +3902,24 @@ function reconcileStaffPatch(
   for (const key of Object.keys(changed)) {
     if (key === "tags") {
       const merged = mergeTagLists(base.tags, next.tags, server.tags);
-      if (JSON.stringify(merged) !== JSON.stringify(server.tags ?? [])) patch.tags = merged;
+      if (stable(merged) !== stable(server.tags ?? [])) patch.tags = merged;
       continue;
     }
     if (key === "custom_field_values" || key === "profile") {
       const merged = mergeObjectFields(base[key], next[key], server[key]);
       if (!merged) return null;
-      if (JSON.stringify(merged) !== JSON.stringify(server[key] ?? {})) patch[key] = merged;
+      if (stable(merged) !== stable(server[key] ?? {})) patch[key] = merged;
       continue;
     }
     if (key === "activity") {
       const merged = mergeActivityEntries(base.activity, next.activity, server.activity);
       if (!merged) return null;
-      if (JSON.stringify(merged) !== JSON.stringify(server.activity ?? [])) patch.activity = merged;
+      if (stable(merged) !== stable(server.activity ?? [])) patch.activity = merged;
       continue;
     }
-    const serverValue = JSON.stringify(server[key] ?? null);
-    const baseValue = JSON.stringify(base[key] ?? null);
-    const mineValue = JSON.stringify(next[key] ?? null);
+    const serverValue = stable(server[key] ?? null);
+    const baseValue = stable(base[key] ?? null);
+    const mineValue = stable(next[key] ?? null);
     if (serverValue !== baseValue && serverValue !== mineValue) return null;
     if (serverValue !== mineValue) patch[key] = changed[key];
   }
@@ -3947,7 +3934,7 @@ async function saveStaffFields(input: {
   orgId: string;
   version: number | undefined;
   next: Record<string, unknown>;
-  previous?: Record<string, unknown>;
+  screen: Record<string, unknown> | undefined;
   fresh: boolean;
 }): Promise<boolean> {
   const fetch = async () => {
@@ -3991,30 +3978,28 @@ async function saveStaffFields(input: {
       }
       return true;
     }
-    const version = Number(server.version ?? 1);
-    rememberServerCopy(input.kind, input.id, version, server);
-    const changed = changedFields(server, { ...server, ...input.next });
-    if (!Object.keys(changed).length) return true;
-    const written = await writeTablePatch(input.table, input.idColumn, input.id, input.orgId, changed, version);
-    if (written == null) return false;
-    rememberServerCopy(input.kind, input.id, written, { ...server, ...changed, version: written });
-    rememberOwnWrite(input.kind, input.id, version, written, changed);
-    return true;
+    // Compare later edits with the first copy seen, not with someone else's newer one.
+    if (!pendingCreate(input.kind, input.id)) {
+      rememberPendingCreate(input.kind, input.id, server);
+    }
   }
-  let base = serverCopy(input.kind, input.id, input.version);
+  let base =
+    input.fresh || input.version == null
+      ? pendingCreate(input.kind, input.id)
+      : serverCopy(input.kind, input.id, input.version);
   if (!base) {
     const server = await fetch();
     if (!server || Number(server.version) !== input.version) return false;
-    rememberServerCopy(input.kind, input.id, input.version, server);
+    rememberServerCopy(input.kind, input.id, Number(server.version), server);
     base = server;
   }
   const result = await saveVersionedFields({
     kind: input.kind,
     id: input.id,
-    version: input.version,
+    version: Number(base.version),
     base,
     next: input.next,
-    previous: input.previous,
+    screen: input.screen,
     reconcile: reconcileStaffPatch,
     write: (patch, expected) =>
       writeTablePatch(input.table, input.idColumn, input.id, input.orgId, patch, expected),
@@ -4030,57 +4015,59 @@ async function saveChildRow(input: {
   orgId: string;
   version: number | undefined;
   next: Record<string, unknown>;
-  previous?: Record<string, unknown>;
+  screen: Record<string, unknown> | undefined;
 }): Promise<boolean> {
   const fetch = async () => {
     const row = await fetchTableRow(input.table, "id", input.id, input.orgId);
     if (!row) return null;
     return { ...row, version: Number(row.version ?? 1) };
   };
-  // No version means the server never confirmed this row, so it still needs to be added.
+  const write = (patch: Record<string, unknown>, expected: number) =>
+    writeTablePatch(input.table, "id", input.id, input.orgId, patch, expected);
+  let base: Record<string, unknown> | null;
+  let result: VersionedSaveResult;
   if (input.version == null) {
-    const existing = await fetch();
-    if (!existing) {
-      const row = { ...input.next };
-      delete row.version;
-      const { error } = await client().from(input.table).insert(row);
-      if (error) throw error;
-      rememberServerCopy(input.kind, input.id, 1, { ...input.next, version: 1 });
-      rememberOwnWrite(input.kind, input.id, 0, 1, input.next);
-      return true;
+    // The screen never got this row's version, so it may still need to be added.
+    base = serverCopy(input.kind, input.id, 1);
+    result = await insertOrAdopt({
+      kind: input.kind,
+      id: input.id,
+      fields: input.next,
+      screen: input.screen,
+      insert: async () => {
+        const row = { ...input.next };
+        delete row.version;
+        const { error } = await client().from(input.table).insert(row);
+        return error;
+      },
+      fetch,
+      write,
+    });
+  } else {
+    base = serverCopy(input.kind, input.id, input.version);
+    if (!base) {
+      const server = await fetch();
+      if (!server) return true;
+      if (Number(server.version) !== input.version) return false;
+      rememberServerCopy(input.kind, input.id, input.version, server);
+      base = server;
     }
-    const version = Number(existing.version);
-    rememberServerCopy(input.kind, input.id, version, existing);
-    const patch = changedFields(existing, input.next);
-    if (!Object.keys(patch).length) return true;
-    const written = await writeTablePatch(input.table, "id", input.id, input.orgId, patch, version);
-    if (written == null) return false;
-    rememberServerCopy(input.kind, input.id, written, { ...existing, ...patch, version: written });
-    rememberOwnWrite(input.kind, input.id, version, written, patch);
-    return true;
+    result = await saveVersionedFields({
+      kind: input.kind,
+      id: input.id,
+      version: input.version,
+      base,
+      next: input.next,
+      screen: input.screen,
+      write,
+      fetch,
+    });
   }
-  let base = serverCopy(input.kind, input.id, input.version);
-  if (!base) {
-    const server = await fetch();
-    if (!server) return true;
-    if (Number(server.version) !== input.version) return false;
-    rememberServerCopy(input.kind, input.id, input.version, server);
-    base = server;
-  }
-  const result = await saveVersionedFields({
-    kind: input.kind,
-    id: input.id,
-    version: input.version,
-    base,
-    next: input.next,
-    previous: input.previous,
-    write: (patch, expected) => writeTablePatch(input.table, "id", input.id, input.orgId, patch, expected),
-    fetch,
-  });
   if (result.status === "deleted") {
     // Someone else removed this row. That matters only if this person edited it.
+    if (!base) return true;
     const edited = changedFields(
-      followOwnWrites(input.kind, input.id, base, input.previous),
+      followOwnWrites(input.kind, input.id, base, input.screen),
       input.next,
     );
     return Object.keys(edited).every((key) => key === "sort_index");
@@ -4102,7 +4089,7 @@ async function persistCustomerChildren(
     orgId,
     version: customer.staffVersion ?? previous?.staffVersion,
     next: customerStaffFields(customer),
-    previous:
+    screen:
       previous && previous.staffVersion === customer.staffVersion
         ? customerStaffFields(previous)
         : undefined,
@@ -4123,7 +4110,7 @@ async function persistCustomerChildren(
         orgId,
         version: site.version,
         next: siteSaveFields(site, customer.id, orgId, index),
-        previous: previousSite
+        screen: previousSite
           ? siteSaveFields(previousSite, customer.id, orgId, index)
           : undefined,
       });
@@ -4136,7 +4123,7 @@ async function persistCustomerChildren(
         orgId,
         version: site.staffVersion,
         next: siteStaffFields(site),
-        previous:
+        screen:
           previousSite && previousSite.staffVersion === site.staffVersion
             ? siteStaffFields(previousSite)
             : undefined,
@@ -4151,8 +4138,7 @@ async function persistCustomerChildren(
       const siteVersion = Number(existing.version ?? 1);
       if (
         site.version != null &&
-        siteVersion !== site.version &&
-        !isOwnVersion("sites", site.id, siteVersion)
+        !onlyOwnVersionsSince("sites", site.id, site.version, siteVersion)
       ) {
         return false;
       }
@@ -4165,6 +4151,7 @@ async function persistCustomerChildren(
       if (site.version != null) remove = remove.eq("version", siteVersion);
       const { error } = await remove;
       if (error) throw error;
+      forgetRecord("sites", site.id);
     }
   }
 
@@ -4181,7 +4168,7 @@ async function persistCustomerChildren(
         orgId,
         version: note.version,
         next: noteSaveFields(note, customer.id, orgId),
-        previous: previousNote ? noteSaveFields(previousNote, customer.id, orgId) : undefined,
+        screen: previousNote ? noteSaveFields(previousNote, customer.id, orgId) : undefined,
       });
       if (!saved) return false;
     }
@@ -4192,8 +4179,7 @@ async function persistCustomerChildren(
       const noteVersion = Number(existing.version ?? 1);
       if (
         note.version != null &&
-        noteVersion !== note.version &&
-        !isOwnVersion("customer_notes", note.id, noteVersion)
+        !onlyOwnVersionsSince("customer_notes", note.id, note.version, noteVersion)
       ) {
         return false;
       }
@@ -4206,6 +4192,7 @@ async function persistCustomerChildren(
       if (note.version != null) remove = remove.eq("version", noteVersion);
       const { error } = await remove;
       if (error) throw error;
+      forgetRecord("customer_notes", note.id);
     }
   }
   return true;
@@ -4244,7 +4231,7 @@ async function persistCustomer(customer: Customer, previous?: Customer) {
   const row = customerToRow(customer, orgId);
   delete row.version;
   const version = versionOf(customer);
-  const replaced =
+  const screen =
     previous && versionOf(previous) === version ? customerToRow(previous, orgId) : undefined;
 
   const finish = async (result: VersionedSaveResult) => {
@@ -4308,7 +4295,7 @@ async function persistCustomer(customer: Customer, previous?: Customer) {
       kind: "customers",
       id: customer.id,
       fields: row,
-      previous: replaced,
+      screen,
       insert: async () => {
         const { error } = await sb.from("customers").insert(row);
         return error;
@@ -4338,7 +4325,7 @@ async function persistCustomer(customer: Customer, previous?: Customer) {
     version,
     base,
     next: row,
-    previous: replaced,
+    screen,
     write: (patch, expected) => writeCustomerPatch(customer.id, orgId, patch, expected),
     fetch: () => fetchCustomerFields(customer.id, orgId),
   });
@@ -4802,7 +4789,7 @@ async function persistCrew(crew: Crew, previous: Crew | undefined, orgId: string
   const row = crewToRow(crew, orgId);
   delete row.version;
   const version = versionOf(crew);
-  const replaced =
+  const screen =
     previous && versionOf(previous) === version ? crewToRow(previous, orgId) : undefined;
   const label = `Crew ${crew.name || "this crew"}`;
   const apply = async (result: VersionedSaveResult) => {
@@ -4843,7 +4830,7 @@ async function persistCrew(crew: Crew, previous: Crew | undefined, orgId: string
         kind: "crews",
         id: crew.id,
         fields: row,
-        previous: replaced,
+        screen,
         insert: async () => {
           const { error } = await sb.from("crews").insert(row);
           return error;
@@ -4866,7 +4853,7 @@ async function persistCrew(crew: Crew, previous: Crew | undefined, orgId: string
       version,
       base,
       next: row,
-      previous: replaced,
+      screen,
       write: (patch, expected) => writeCrewPatch(crew.id, orgId, patch, expected),
       fetch: () => fetchCrewFields(crew.id, orgId),
     }),
@@ -5173,7 +5160,9 @@ async function rememberJobVersionAfterWrite(job: Job, orgId: string) {
   const saved = Number((data as { version?: number } | null)?.version);
   // This write adds one. A higher version means the copy in this tab is old.
   if (Number.isFinite(saved) && saved === loaded + 1) {
-    rememberVersionStep("jobs", job.id, loaded, saved);
+    const fields = jobSaveFields(job, orgId);
+    rememberTriedValues("jobs", job.id, fields);
+    rememberOwnWrite("jobs", job.id, saved, fields);
   }
 }
 
@@ -5256,9 +5245,9 @@ async function writeJobPatch(
     const serverStaff = jobSaveFields(theirs, orgId);
     for (const key of JOB_STAFF_FIELDS) {
       if (!(key in patch)) continue;
-      const serverValue = JSON.stringify(serverStaff[key] ?? null);
-      const baseValue = JSON.stringify(base[key] ?? null);
-      const mineValue = JSON.stringify(patch[key] ?? null);
+      const serverValue = stable(serverStaff[key] ?? null);
+      const baseValue = stable(base[key] ?? null);
+      const mineValue = stable(patch[key] ?? null);
       if (serverValue !== baseValue && serverValue !== mineValue) return null;
     }
   }
@@ -5338,7 +5327,6 @@ async function saveJobIfCurrent(
     setState({ saveNotice: staleSaveNotice(jobSaveLabel(job)) });
     return false;
   }
-  const version = expectedVersion("jobs", job.id, carried);
   let base = serverCopy("jobs", job.id, carried);
   if (!base) {
     const fresh = await fetchJobFields(job.id, orgId);
@@ -5351,86 +5339,18 @@ async function saveJobIfCurrent(
     setState({ saveNotice: staleSaveNotice(jobSaveLabel(job)) });
     return false;
   }
-  if (versionOf(previous) === carried) {
-    base = followOwnWrites("jobs", job.id, base, jobSaveFields(previous, orgId));
-  }
-  const next = jobSaveFields(saved, orgId);
-  let writeBase = base;
-  let writeNext = next;
-  let writeVersion = version;
-  if (version !== carried) {
-    const server = await fetchJobFields(job.id, orgId);
-    if (!server) {
-      setState({ saveNotice: deletedSaveNotice(jobSaveLabel(job)) });
-      return false;
-    }
-    const changed = changedFields(base, next);
-    const ownFields = serverCopy("jobs", job.id, version);
-    const own: Record<string, unknown> | null = ownFields;
-    const patch = reconcileChangedFields(base, next, server, changed);
-    if (!patch && own) {
-      const followed = reconcileChangedFields(
-        followOwnBase(base, server, own),
-        next,
-        server,
-        changed,
-        own,
-      );
-      if (followed) {
-        writeVersion = Number(server.version ?? version);
-        writeBase = server;
-        writeNext = { ...server, ...followed };
-        const followedResult = await saveVersionedFields({
-          kind: "jobs",
-          id: job.id,
-          version: writeVersion,
-          base: writeBase,
-          next: writeNext,
-          write: (nextPatch, expected) => writeJobPatch(saved, orgId, nextPatch, expected),
-          fetch: () => fetchJobFields(job.id, orgId),
-        });
-        if (followedResult.status === "saved") {
-          if (followedResult.version !== carried) {
-            rememberVersionStep("jobs", job.id, carried, followedResult.version);
-          }
-          const latest = state.jobs.find((item) => item.id === job.id);
-          const theirs = await reloadJobCopy(job.id, orgId);
-          if (theirs) {
-            setState({
-              jobs: state.jobs.map((item) =>
-                item.id === job.id ? keepNewerFields(latest, saved, theirs) : item,
-              ),
-            }, "jobs");
-          }
-          return true;
-        }
-      }
-    }
-    if (!patch) {
-      const theirs = await reloadJobCopy(job.id, orgId);
-      setState({
-        jobs: theirs
-          ? state.jobs.map((item) => (item.id === job.id ? theirs : item))
-          : state.jobs,
-        saveNotice: staleSaveNotice(jobSaveLabel(job)),
-      });
-      return false;
-    }
-    writeVersion = Number(server.version ?? version);
-    writeBase = server;
-    writeNext = { ...server, ...patch };
-  }
   const result = await saveVersionedFields({
     kind: "jobs",
     id: job.id,
-    version: writeVersion,
-    base: writeBase,
-    next: writeNext,
+    version: carried,
+    base,
+    next: jobSaveFields(saved, orgId),
+    shown: jobSaveFields(job, orgId),
+    screen: versionOf(previous) === carried ? jobSaveFields(previous, orgId) : undefined,
     write: (patch, expected) => writeJobPatch(saved, orgId, patch, expected),
     fetch: () => fetchJobFields(job.id, orgId),
   });
   if (result.status === "saved") {
-    if (result.version !== carried) rememberVersionStep("jobs", job.id, carried, result.version);
     const latest = state.jobs.find((item) => item.id === job.id);
     const theirs = await reloadJobCopy(job.id, orgId);
     if (theirs) {
@@ -5439,7 +5359,7 @@ async function saveJobIfCurrent(
           item.id === job.id ? keepNewerFields(latest, saved, theirs) : item,
         ),
       }, "jobs");
-    } else if (latest && (latest === job || versionOf(latest) === version)) {
+    } else if (latest && (latest === job || versionOf(latest) === carried)) {
       setState({
         jobs: state.jobs.map((item) =>
           item.id === job.id ? withVersion(latest, result.version) : item,
@@ -5632,7 +5552,7 @@ export function workspaceUpsertQuote(quote: Quote) {
     const label = `Quote #${quote.number}`;
     const row = quoteToRow(quote, orgId);
     delete row.version;
-    const replaced =
+    const screen =
       previousQuote && versionOf(previousQuote) === versionOf(quote)
         ? quoteToRow(previousQuote, orgId)
         : undefined;
@@ -5667,7 +5587,7 @@ export function workspaceUpsertQuote(quote: Quote) {
         kind: "quotes",
         id: quote.id,
         fields: row,
-        previous: replaced,
+        screen,
         insert: async () => {
           const { error } = await client().from("quotes").insert(row);
           return error;
@@ -5694,7 +5614,7 @@ export function workspaceUpsertQuote(quote: Quote) {
         version,
         base,
         next: row,
-        previous: replaced,
+        screen,
         write: writeQuote,
         fetch: fetchQuote,
       });
@@ -5708,7 +5628,7 @@ export function workspaceUpsertQuote(quote: Quote) {
         orgId,
         version: quote.staffVersion ?? previousQuote?.staffVersion,
         next: quoteStaffFields(quote),
-        previous:
+        screen:
           previousQuote && previousQuote.staffVersion === quote.staffVersion
             ? quoteStaffFields(previousQuote)
             : undefined,
@@ -6341,7 +6261,7 @@ export function workspaceUpsertRequest(request: ServiceRequest) {
     const label = `Request ${request.title.trim() || "this request"}`;
     const row = requestToRow(request, orgId);
     delete row.version;
-    const replaced =
+    const screen =
       previousRequest && versionOf(previousRequest) === versionOf(request)
         ? requestToRow(previousRequest, orgId)
         : undefined;
@@ -6376,7 +6296,7 @@ export function workspaceUpsertRequest(request: ServiceRequest) {
         kind: "requests",
         id: request.id,
         fields: row,
-        previous: replaced,
+        screen,
         insert: async () => {
           const { error } = await client().from("requests").insert(row);
           return error;
@@ -6396,7 +6316,7 @@ export function workspaceUpsertRequest(request: ServiceRequest) {
         version,
         base,
         next: row,
-        previous: replaced,
+        screen,
         write: writeRequest,
         fetch: fetchRequest,
       });
@@ -6520,7 +6440,7 @@ async function saveSettingsPatch(
     version,
     base,
     next: next as unknown as Record<string, unknown>,
-    previous:
+    screen:
       versionOf(previous) === version
         ? (previous as unknown as Record<string, unknown>)
         : undefined,

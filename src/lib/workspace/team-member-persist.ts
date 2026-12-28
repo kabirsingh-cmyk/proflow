@@ -13,7 +13,7 @@ import {
   clearPendingCreate,
   followOwnWrites,
   rememberOwnWrite,
-  sameFormatAsServer,
+  rememberTriedValues,
   isDuplicateWrite,
   pendingCreate,
   reconcileChangedFields,
@@ -170,8 +170,10 @@ export async function persistTeamMembers(
     const previous = previousById.get(member.id);
     const row = memberSaveRow(member, orgId, role);
     const version = versionOf(member);
-    const replaced =
-      previous && versionOf(previous) === version ? memberSaveRow(previous, orgId, role) : undefined;
+    const screen =
+      previous && versionOf(previous) === version
+        ? memberSaveRow(previous, orgId, role)
+        : undefined;
 
     const fetchMember = async () => {
       const table = canWriteTeamPay(role) ? "team_members_visible" : "team_members";
@@ -228,12 +230,13 @@ export async function persistTeamMembers(
           outcomes.push({ status: "stale", version: 1 });
           continue;
         }
-        const base = followOwnWrites("members", member.id, created, replaced);
+        const base = followOwnWrites("members", member.id, created, screen);
         const serverVersion = Number(server.version ?? 1);
         rememberServerCopy("members", member.id, serverVersion, server);
         const changed = changedFields(base, row);
+        rememberTriedValues("members", member.id, changed);
         const patch = reconcileChangedFields(
-          sameFormatAsServer("members", member.id, created, base, server),
+          base,
           row,
           server,
           changed,
@@ -250,7 +253,7 @@ export async function persistTeamMembers(
           continue;
         }
         rememberServerCopy("members", member.id, saved, { ...server, ...patch, version: saved });
-        rememberOwnWrite("members", member.id, serverVersion, saved, changed);
+        rememberOwnWrite("members", member.id, saved, changed);
         outcomes.push({ status: "saved", version: saved });
         continue;
       }
@@ -265,11 +268,13 @@ export async function persistTeamMembers(
         }
         savedVersion = paid;
         rememberServerCopy("members", member.id, paid, { ...row, version: paid });
-        rememberOwnWrite("members", member.id, 1, paid, {
+        const pay = {
           pay_type: member.payType,
           pay_rate_cents: member.payRateCents,
           pay_notes: member.payNotes,
-        });
+        };
+        rememberTriedValues("members", member.id, pay);
+        rememberOwnWrite("members", member.id, paid, pay);
       }
       outcomes.push({ status: "saved", version: savedVersion });
       continue;
@@ -293,8 +298,9 @@ export async function persistTeamMembers(
       continue;
     }
 
-    const base = followOwnWrites("members", member.id, loaded, replaced);
+    const base = followOwnWrites("members", member.id, loaded, screen);
     const changed = changedFields(base, row);
+    rememberTriedValues("members", member.id, changed);
     let expected = version;
     let patch = changed;
     let known = base;
@@ -312,7 +318,7 @@ export async function persistTeamMembers(
           ...patch,
           version: written,
         });
-        rememberOwnWrite("members", member.id, expected, written, changed);
+        rememberOwnWrite("members", member.id, written, changed);
         break;
       }
       const server = await fetchMember();
@@ -324,7 +330,7 @@ export async function persistTeamMembers(
       const serverVersion = Number(server.version ?? expected);
       rememberServerCopy("members", member.id, serverVersion, server);
       const nextPatch = reconcileChangedFields(
-        sameFormatAsServer("members", member.id, loaded, base, server),
+        base,
         row,
         server,
         changed,
