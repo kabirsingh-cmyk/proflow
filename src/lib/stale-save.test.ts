@@ -230,6 +230,10 @@ function createShop() {
     failInsert: new Set<string>(),
     loseInsert: new Set<string>(),
     loseUpdate: new Set<string>(),
+    /** Fail the next insert or update on this table, before it saves. */
+    failWriteOnce: new Set<string>(),
+    /** Runs once, right after the next saved update. Used for another person's save. */
+    afterNextUpdate: null as null | (() => void),
     loseCustomerUpdate: false,
     settingsRefusal: "null" as "null" | "empty",
     failNextSettings: false,
@@ -299,6 +303,12 @@ function createShop() {
         };
       }
       const rows = rowsFor(table === "team_members_visible" ? "team_members" : table);
+      if (
+        (call.action === "insert" || call.action === "update") &&
+        controls.failWriteOnce.delete(table)
+      ) {
+        return { data: null, error: { message: "connection failed" } };
+      }
       if (call.action === "select") {
         if (table === "team_members" && selectedColumns.split(",").some((column) => column.trim() === "*")) {
           return {
@@ -347,10 +357,11 @@ function createShop() {
           controls.loseCustomerUpdate = false;
           return { data: [], error: null };
         }
-        return {
-          data: selected ? updated.map((row) => ({ ...row })) : null,
-          error: null,
-        };
+        const reply = selected ? updated.map((row) => ({ ...row })) : null;
+        const after = controls.afterNextUpdate;
+        controls.afterNextUpdate = null;
+        after?.();
+        return { data: reply, error: null };
       }
       if (call.action === "insert" && controls.failInsert.has(table)) {
         return { data: null, error: { message: "insert failed" } };
@@ -1565,5 +1576,253 @@ describe("saves from an old copy", () => {
         call.filters.some(([column, value]) => column === "id" && value === "cus-import"),
     );
     assert.equal(reloads.length, 0);
+  });
+
+  const now = () => new Date().toISOString();
+  const customerNow = () => getWorkspaceState().customers.find((row) => row.id === "cus-1")!;
+  const newNote = (id: string, body: string) => ({
+    id,
+    body,
+    createdAt: "2026-12-27T00:00:00.000Z",
+    scope: "customer" as const,
+    siteId: null,
+  });
+  const newSite = (id: string, line1: string) => ({
+    ...emptySite({ isPrimary: id === "site-1" }),
+    id,
+    line1,
+  });
+
+  async function openShopWithChildren() {
+    const shop = await openShop();
+    upsertCustomer({
+      ...customerNow(),
+      tags: ["Commercial", "Old"],
+      sites: [newSite("site-1", "1 Old"), newSite("site-2", "2 Old")],
+      notes: [newNote("note-1", "Old")],
+      updatedAt: now(),
+    });
+    await workspaceWritesSettled();
+    return shop;
+  }
+
+  const childEdits: Array<{
+    name: string;
+    table: string;
+    edit: (customer: ReturnType<typeof customerNow>) => Partial<ReturnType<typeof customerNow>>;
+    saved: (tables: Record<string, Row[]>) => boolean;
+  }> = [
+    {
+      name: "an address",
+      table: "sites",
+      edit: (customer) => ({
+        sites: customer.sites.map((site) => (site.id === "site-1" ? { ...site, line1: "NEW" } : site)),
+      }),
+      saved: (tables) => tables.sites.some((row) => row.id === "site-1" && row.line1 === "NEW"),
+    },
+    {
+      name: "an address's access note",
+      table: "site_staff",
+      edit: (customer) => ({
+        sites: customer.sites.map((site) =>
+          site.id === "site-1" ? { ...site, accessNotes: "NEW" } : site,
+        ),
+      }),
+      saved: (tables) =>
+        tables.site_staff.some((row) => row.site_id === "site-1" && row.access_notes === "NEW"),
+    },
+    {
+      name: "a customer note",
+      table: "customer_notes",
+      edit: (customer) => ({ notes: customer.notes.map((note) => ({ ...note, body: "NEW" })) }),
+      saved: (tables) => tables.customer_notes[0]?.body === "NEW",
+    },
+    {
+      name: "tags",
+      table: "customer_staff",
+      edit: () => ({ tags: ["Commercial", "New"] }),
+      saved: (tables) => (tables.customer_staff[0]!.tags as string[]).includes("New"),
+    },
+    {
+      name: "a new address",
+      table: "sites",
+      edit: (customer) => ({ sites: [...customer.sites, newSite("site-9", "9 New")] }),
+      saved: (tables) => tables.sites.some((row) => row.id === "site-9"),
+    },
+    {
+      name: "a new note",
+      table: "customer_notes",
+      edit: (customer) => ({ notes: [...customer.notes, newNote("note-9", "New")] }),
+      saved: (tables) => tables.customer_notes.some((row) => row.id === "note-9"),
+    },
+  ];
+  for (const child of childEdits) {
+    it(`saves ${child.name} with the next edit after its own save failed`, async () => {
+      const shop = await openShopWithChildren();
+      shop.controls.failWriteOnce.add(child.table);
+      const customer = customerNow();
+      upsertCustomer({ ...customer, ...child.edit(customer), updatedAt: now() });
+      await workspaceWritesSettled();
+      assert.equal(child.saved(shop.tables), false);
+      upsertCustomer({ ...customerNow(), phone: "555-0111", updatedAt: now() });
+      await workspaceWritesSettled();
+      assert.equal(shop.tables.customers[0]!.phone, "555-0111");
+      assert.equal(child.saved(shop.tables), true);
+      assert.equal(getWorkspaceState().saveNotice, null);
+    });
+  }
+
+  it("saves a quote's private notes with the next edit after their own save failed", async () => {
+    const shop = await openShop();
+    const quoteNow = () => getWorkspaceState().quotes.find((row) => row.id === "quo-1")!;
+    shop.controls.failWriteOnce.add("quote_staff");
+    upsertQuote({ ...quoteNow(), privateNotes: "NEW" });
+    await workspaceWritesSettled();
+    upsertQuote({ ...quoteNow(), title: "New title" });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.quotes[0]!.title, "New title");
+    assert.equal(shop.tables.quote_staff[0]!.private_notes, "NEW");
+  });
+
+  it("finishes a new customer whose address did not save, and keeps the next edit", async () => {
+    const shop = await openShop();
+    const customer = emptyCustomer();
+    customer.id = "cus-new";
+    customer.companyName = "New";
+    customer.phone = "old";
+    customer.sites = [newSite("site-1", "1 Main")];
+    customer.notes = [newNote("note-1", "Hello")];
+    shop.controls.failWriteOnce.add("sites");
+    upsertCustomer(customer);
+    await workspaceWritesSettled();
+    const shown = getWorkspaceState().customers.find((row) => row.id === "cus-new")!;
+    upsertCustomer({ ...shown, phone: "new", updatedAt: now() });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.customers.find((row) => row.id === "cus-new")?.phone, "new");
+    assert.equal(shop.tables.sites[0]?.line1, "1 Main");
+    assert.equal(shop.tables.customer_notes[0]?.body, "Hello");
+  });
+
+  it("leaves a removed address removed, and warns only the person who edited it", async () => {
+    const shop = await openShopWithChildren();
+    const old = customerNow();
+    shop.tables.sites = shop.tables.sites.filter((row) => row.id !== "site-2");
+    upsertCustomer({
+      ...old,
+      phone: "555-0111",
+      notes: [...old.notes, newNote("note-9", "New")],
+      updatedAt: now(),
+    });
+    await workspaceWritesSettled();
+    assert.equal(getWorkspaceState().saveNotice, null);
+    assert.equal(shop.tables.customers[0]!.phone, "555-0111");
+    assert.equal(shop.tables.customer_notes.length, 2);
+    assert.deepEqual(shop.tables.sites.map((row) => row.id), ["site-1"]);
+
+    const shown = customerNow();
+    shop.tables.sites = [];
+    upsertCustomer({
+      ...shown,
+      sites: shown.sites.map((site) => ({ ...site, line1: "NEW" })),
+      updatedAt: now(),
+    });
+    await workspaceWritesSettled();
+    assert.match(getWorkspaceState().saveNotice ?? "", /changed by someone else/);
+    assert.equal(shop.tables.sites.length, 0);
+  });
+
+  const quickEdits: Array<{
+    name: string;
+    change: (value: string) => void;
+    saved: (tables: Record<string, Row[]>) => unknown;
+  }> = [
+    {
+      name: "customer",
+      change: (phone) => upsertCustomer({ ...customerNow(), phone, updatedAt: now() }),
+      saved: (tables) => tables.customers[0]!.phone,
+    },
+    {
+      name: "address",
+      change: (line1) =>
+        upsertCustomer({
+          ...customerNow(),
+          sites: customerNow().sites.map((site) =>
+            site.id === "site-1" ? { ...site, line1 } : site,
+          ),
+          updatedAt: now(),
+        }),
+      saved: (tables) => tables.sites[0]!.line1,
+    },
+    {
+      name: "team member",
+      change: (title) => upsertMember({ ...getWorkspaceState().members[0]!, title }),
+      saved: (tables) => tables.team_members[0]!.title,
+    },
+    {
+      name: "crew",
+      change: (name) => upsertCrew({ ...getWorkspaceState().crews[0]!, name }),
+      saved: (tables) => tables.crews[0]!.name,
+    },
+    {
+      name: "job",
+      change: (title) => upsertJob({ ...getWorkspaceState().jobs[0]!, title }, { skipFlow: true }),
+      saved: (tables) => tables.jobs[0]!.title,
+    },
+    {
+      name: "quote",
+      change: (title) => upsertQuote({ ...getWorkspaceState().quotes[0]!, title }),
+      saved: (tables) => tables.quotes[0]!.title,
+    },
+    {
+      name: "request",
+      change: (title) => upsertRequest({ ...getWorkspaceState().requests[0]!, title }),
+      saved: (tables) => tables.requests[0]!.title,
+    },
+    {
+      name: "settings",
+      change: (phone) => saveSettings({ phone }),
+      saved: (tables) => (tables.organizations[0]!.settings as Row).phone,
+    },
+  ];
+  for (const record of quickEdits) {
+    it(`keeps the last of several quick edits to one ${record.name} field`, async () => {
+      const shop = await openShopWithChildren();
+      record.change("First");
+      await workspaceWritesSettled();
+      record.change("Second");
+      record.change("Third");
+      await workspaceWritesSettled();
+      assert.equal(record.saved(shop.tables), "Third");
+      record.change("Fourth");
+      record.change("Third");
+      await workspaceWritesSettled();
+      assert.equal(record.saved(shop.tables), "Third");
+      assert.equal(getWorkspaceState().saveNotice, null);
+    });
+  }
+
+  it("still refuses a quick second edit when someone else saved that field in between", async () => {
+    const shop = await openShop();
+    shop.controls.afterNextUpdate = () => {
+      shop.tables.customers[0]!.phone = "THEIRS";
+      shop.tables.customers[0]!.version = Number(shop.tables.customers[0]!.version) + 1;
+    };
+    upsertCustomer({ ...customerNow(), phone: "First", updatedAt: now() });
+    upsertCustomer({ ...customerNow(), phone: "Second", updatedAt: now() });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.customers[0]!.phone, "THEIRS");
+    assert.match(getWorkspaceState().saveNotice ?? "", /changed by someone else/);
+  });
+
+  it("does not let a form held open undo an address someone else changed", async () => {
+    const shop = await openShopWithChildren();
+    const held = customerNow();
+    shop.tables.sites[0]!.line1 = "THEIRS";
+    shop.tables.sites[0]!.version = Number(shop.tables.sites[0]!.version ?? 1) + 1;
+    await loadScreenData("/customers/cus-1");
+    upsertCustomer({ ...held, phone: "555-0111", updatedAt: now() });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.customers[0]!.phone, "555-0111");
+    assert.equal(shop.tables.sites[0]!.line1, "THEIRS");
   });
 });

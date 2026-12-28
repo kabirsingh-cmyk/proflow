@@ -11,6 +11,9 @@ import { TEAM_MEMBER_PUBLIC_COLUMNS } from "@/lib/team-pay";
 import { memberFromRow, memberToRow } from "@/lib/workspace/mappers";
 import {
   clearPendingCreate,
+  followOwnWrites,
+  rememberOwnWrite,
+  sameFormatAsServer,
   isDuplicateWrite,
   pendingCreate,
   reconcileChangedFields,
@@ -167,6 +170,8 @@ export async function persistTeamMembers(
     const previous = previousById.get(member.id);
     const row = memberSaveRow(member, orgId, role);
     const version = versionOf(member);
+    const replaced =
+      previous && versionOf(previous) === version ? memberSaveRow(previous, orgId, role) : undefined;
 
     const fetchMember = async () => {
       const table = canWriteTeamPay(role) ? "team_members_visible" : "team_members";
@@ -204,7 +209,11 @@ export async function persistTeamMembers(
         ? { ...insertRow, pay_type: "none", pay_rate_cents: null, pay_notes: "" }
         : insertRow;
       if (!pendingCreate("members", member.id)) {
-        rememberPendingCreate("members", member.id, pendingRow);
+        // The row may already be saved from this tab, with a later step failed.
+        rememberPendingCreate("members", member.id, {
+          ...pendingRow,
+          ...serverCopy("members", member.id, 1),
+        });
       }
       const { error } = await sb.from("team_members").insert(insertRow);
       if (error && !isDuplicateWrite(error)) {
@@ -213,16 +222,22 @@ export async function persistTeamMembers(
       }
       if (error) {
         const server = await fetchMember();
-        const base = pendingCreate("members", member.id);
+        const created = pendingCreate("members", member.id);
         clearPendingCreate("members", member.id);
-        if (!server || !base) {
+        if (!server || !created) {
           outcomes.push({ status: "stale", version: 1 });
           continue;
         }
+        const base = followOwnWrites("members", member.id, created, replaced);
         const serverVersion = Number(server.version ?? 1);
         rememberServerCopy("members", member.id, serverVersion, server);
         const changed = changedFields(base, row);
-        const patch = reconcileChangedFields(base, row, server, changed);
+        const patch = reconcileChangedFields(
+          sameFormatAsServer("members", member.id, created, base, server),
+          row,
+          server,
+          changed,
+        );
         if (!patch) {
           outcomes.push({ status: "stale", version: serverVersion });
           continue;
@@ -235,6 +250,7 @@ export async function persistTeamMembers(
           continue;
         }
         rememberServerCopy("members", member.id, saved, { ...server, ...patch, version: saved });
+        rememberOwnWrite("members", member.id, serverVersion, saved, changed);
         outcomes.push({ status: "saved", version: saved });
         continue;
       }
@@ -249,6 +265,11 @@ export async function persistTeamMembers(
         }
         savedVersion = paid;
         rememberServerCopy("members", member.id, paid, { ...row, version: paid });
+        rememberOwnWrite("members", member.id, 1, paid, {
+          pay_type: member.payType,
+          pay_rate_cents: member.payRateCents,
+          pay_notes: member.payNotes,
+        });
       }
       outcomes.push({ status: "saved", version: savedVersion });
       continue;
@@ -266,12 +287,13 @@ export async function persistTeamMembers(
         memberSaveRow(previous, orgId, role),
       );
     }
-    const base = serverCopy("members", member.id, version);
-    if (!base) {
+    const loaded = serverCopy("members", member.id, version);
+    if (!loaded) {
       outcomes.push({ status: "stale", version });
       continue;
     }
 
+    const base = followOwnWrites("members", member.id, loaded, replaced);
     const changed = changedFields(base, row);
     let expected = version;
     let patch = changed;
@@ -290,6 +312,7 @@ export async function persistTeamMembers(
           ...patch,
           version: written,
         });
+        rememberOwnWrite("members", member.id, expected, written, changed);
         break;
       }
       const server = await fetchMember();
@@ -300,7 +323,12 @@ export async function persistTeamMembers(
       }
       const serverVersion = Number(server.version ?? expected);
       rememberServerCopy("members", member.id, serverVersion, server);
-      const nextPatch = reconcileChangedFields(base, row, server, changed);
+      const nextPatch = reconcileChangedFields(
+        sameFormatAsServer("members", member.id, loaded, base, server),
+        row,
+        server,
+        changed,
+      );
       if (!nextPatch) {
         outcomes.push({ status: "stale", version: serverVersion });
         refused = true;

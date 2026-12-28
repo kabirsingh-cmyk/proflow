@@ -51,6 +51,7 @@ export function clearOwnVersionSteps(): void {
 
 const serverCopies = new Map<string, Record<string, unknown>>();
 const pendingCreates = new Map<string, Record<string, unknown>>();
+const ownWrites = new Map<string, { version: number; fields: Record<string, unknown> }>();
 
 const SAVE_SKIP = new Set([
   "id",
@@ -104,8 +105,70 @@ export function clearPendingCreate(kind: string, id: string): void {
   pendingCreates.delete(`${kind}:${id}`);
 }
 
+/** Remember the values this tab saved, and the version that save made. */
+export function rememberOwnWrite(
+  kind: string,
+  id: string,
+  from: number,
+  to: number,
+  fields: Record<string, unknown>,
+): void {
+  const key = `${kind}:${id}`;
+  const earlier = ownWrites.get(key);
+  // Someone else saved in between, so the earlier values may be gone.
+  const kept = earlier?.version === from ? earlier.fields : {};
+  ownWrites.set(key, { version: to, fields: { ...kept, ...fields } });
+}
+
+/** True when the last save of this record came from this tab. */
+export function isOwnVersion(kind: string, id: string, version: number): boolean {
+  return ownWrites.get(`${kind}:${id}`)?.version === version;
+}
+
+/**
+ * A quick second edit starts from a screen that already shows the first one.
+ * Once the first is saved, compare the second against it, not the loaded copy.
+ * Pass `previous` only when it was the same loaded version as this edit.
+ */
+export function followOwnWrites(
+  kind: string,
+  id: string,
+  base: Record<string, unknown>,
+  previous: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  const own = ownWrites.get(`${kind}:${id}`);
+  if (!own || !previous) return base;
+  const next = { ...base };
+  for (const [key, value] of Object.entries(own.fields)) {
+    if (JSON.stringify(previous[key] ?? null) === JSON.stringify(value ?? null)) next[key] = value;
+  }
+  return next;
+}
+
+const MERGED_BY_PART = new Set(["visits", "tags", "profile", "custom_field_values", "activity"]);
+
+/**
+ * The database can return a saved list with its keys in another order.
+ * When this tab made the server's version, use the server's copy of those values.
+ */
+export function sameFormatAsServer(
+  kind: string,
+  id: string,
+  loaded: Record<string, unknown>,
+  followed: Record<string, unknown>,
+  server: Record<string, unknown>,
+): Record<string, unknown> {
+  if (!isOwnVersion(kind, id, Number(server.version))) return followed;
+  const next = { ...followed };
+  for (const key of Object.keys(followed)) {
+    if (followed[key] !== loaded[key] && !MERGED_BY_PART.has(key)) next[key] = server[key];
+  }
+  return next;
+}
+
 export function clearServerCopies(): void {
   serverCopies.clear();
+  ownWrites.clear();
   pendingCreates.clear();
 }
 
