@@ -6,16 +6,23 @@
 
 import type { MembershipRole } from "@/lib/permissions";
 import type { TeamMember } from "@/lib/team";
-import { memberToRow } from "@/lib/workspace/mappers";
+import { memberFromRow, memberToRow } from "@/lib/workspace/mappers";
 import {
-  expectedVersion,
-  rememberVersionStep,
+  clearPendingCreate,
+  isDuplicateWrite,
+  pendingCreate,
+  reconcileChangedFields,
+  rememberPendingCreate,
+  rememberServerCopy,
+  SAVE_RETRY_LIMIT,
+  serverCopy,
+  changedFields,
   versionOf,
 } from "@/lib/workspace/save-if-unchanged";
 
 const PAY_COLUMNS = ["pay_type", "pay_rate_cents", "pay_notes"] as const;
 
-export type TeamMemberWriteError = { message?: string } | null;
+export type TeamMemberWriteError = { code?: string; message?: string } | null;
 
 type TeamMembersTable = {
   insert: (
@@ -52,7 +59,7 @@ type TeamMembersTable = {
         value: string,
       ) => {
         maybeSingle: () => PromiseLike<{
-          data: { version?: number } | null;
+          data: Record<string, unknown> | null;
           error: TeamMemberWriteError;
         }>;
       };
@@ -154,76 +161,152 @@ export async function persistTeamMembers(
   for (const member of members) {
     const previous = previousById.get(member.id);
     const row = memberRowWithoutPay(member, orgId);
+    const version = versionOf(member);
 
-    if (!previous) {
-      const { error } = await sb.from("team_members").insert(row);
+    const fetchMember = async () => {
+      const fresh = await sb
+        .from("team_members")
+        .select("*")
+        .eq("id", member.id)
+        .eq("organization_id", orgId)
+        .maybeSingle();
+      throwWriteError(fresh.error);
+      if (!fresh.data) return null;
+      const loaded = memberFromRow(fresh.data);
+      return {
+        ...memberRowWithoutPay(loaded, orgId),
+        version: versionOf(loaded) ?? 1,
+      };
+    };
+    const writeMember = async (patch: Record<string, unknown>, expected: number) => {
+      const { data, error } = await sb
+        .from("team_members")
+        .update(patch)
+        .eq("id", member.id)
+        .eq("organization_id", orgId)
+        .eq("version", expected)
+        .select("version");
       throwWriteError(error);
-      let version = 1;
+      if (!data || data.length === 0) return null;
+      return Number(data[0]?.version ?? expected + 1);
+    };
+
+    if (version == null) {
+      if (!pendingCreate("members", member.id)) {
+        rememberPendingCreate("members", member.id, row);
+      }
+      const { error } = await sb.from("team_members").insert(row);
+      if (error && !isDuplicateWrite(error)) throwWriteError(error);
+      if (error) {
+        const server = await fetchMember();
+        const base = pendingCreate("members", member.id);
+        clearPendingCreate("members", member.id);
+        if (!server || !base) {
+          outcomes.push({ status: "stale", version: 1 });
+          continue;
+        }
+        const serverVersion = Number(server.version ?? 1);
+        rememberServerCopy("members", member.id, serverVersion, server);
+        const changed = changedFields(base, row);
+        const patch = reconcileChangedFields(base, row, server, changed);
+        if (!patch) {
+          outcomes.push({ status: "stale", version: serverVersion });
+          continue;
+        }
+        const saved = Object.keys(patch).length
+          ? await writeMember(patch, serverVersion)
+          : serverVersion;
+        if (saved == null) {
+          outcomes.push({ status: "stale", version: serverVersion });
+          continue;
+        }
+        rememberServerCopy("members", member.id, saved, { ...server, ...patch, version: saved });
+        outcomes.push({ status: "saved", version: saved });
+        continue;
+      }
+      clearPendingCreate("members", member.id);
+      rememberServerCopy("members", member.id, 1, { ...row, version: 1 });
+      let savedVersion = 1;
       if (canWriteTeamPay(role) && teamPayChanged(undefined, member)) {
         await writePay(sb, orgId, member);
         const afterPay = await readMemberVersion(sb, orgId, member.id, 2);
-        // Pay adds one. A higher version is someone else's write.
-        if (afterPay === 2) {
-          version = afterPay;
-          rememberVersionStep("members", member.id, 1, version);
-        }
+        if (afterPay === 2) savedVersion = afterPay;
       }
-      outcomes.push({ status: "saved", version });
+      outcomes.push({ status: "saved", version: savedVersion });
       continue;
     }
 
-    const loaded = versionOf(member) ?? versionOf(previous) ?? 1;
-    const expected = expectedVersion("members", member.id, loaded);
-    const updateRow = { ...row };
-    delete updateRow.id;
-    delete updateRow.organization_id;
-    delete updateRow.created_at;
-    const { data, error } = await sb
-      .from("team_members")
-      .update(updateRow)
-      .eq("id", member.id)
-      .eq("organization_id", orgId)
-      .eq("version", expected)
-      .select("version");
-    throwWriteError(error);
+    if (
+      previous &&
+      versionOf(previous) === version &&
+      !serverCopy("members", member.id, version)
+    ) {
+      rememberServerCopy(
+        "members",
+        member.id,
+        version,
+        memberRowWithoutPay(previous, orgId),
+      );
+    }
+    const base = serverCopy("members", member.id, version);
+    if (!base) {
+      outcomes.push({ status: "stale", version });
+      continue;
+    }
 
-    if (data && data.length > 0) {
-      const savedVersion = Number(data[0]?.version ?? expected + 1);
-      rememberVersionStep("members", member.id, expected, savedVersion);
-      let version = savedVersion;
-      if (canWriteTeamPay(role) && teamPayChanged(previous, member)) {
-        await writePay(sb, orgId, member);
-        const afterPay = await readMemberVersion(
-          sb,
-          orgId,
-          member.id,
-          savedVersion + 1,
-        );
-        // Pay adds one. A higher version is someone else's write.
-        if (afterPay === savedVersion + 1) {
-          version = afterPay;
-          rememberVersionStep("members", member.id, savedVersion, version);
-        }
+    const changed = changedFields(base, row);
+    let expected = version;
+    let patch = changed;
+    let known = base;
+    let savedVersion: number | null = null;
+    let refused = false;
+    if (Object.keys(changed).length === 0) {
+      savedVersion = version;
+    }
+    for (let attempt = 0; savedVersion == null && attempt < SAVE_RETRY_LIMIT; attempt += 1) {
+      const written = await writeMember(patch, expected);
+      if (written != null) {
+        savedVersion = written;
+        rememberServerCopy("members", member.id, written, {
+          ...known,
+          ...patch,
+          version: written,
+        });
+        break;
       }
-      outcomes.push({ status: "saved", version });
+      const server = await fetchMember();
+      if (!server) {
+        outcomes.push({ status: "deleted" });
+        refused = true;
+        break;
+      }
+      const serverVersion = Number(server.version ?? expected);
+      rememberServerCopy("members", member.id, serverVersion, server);
+      const nextPatch = reconcileChangedFields(base, row, server, changed);
+      if (!nextPatch) {
+        outcomes.push({ status: "stale", version: serverVersion });
+        refused = true;
+        break;
+      }
+      if (Object.keys(nextPatch).length === 0) {
+        savedVersion = serverVersion;
+        break;
+      }
+      expected = serverVersion;
+      patch = nextPatch;
+      known = server;
+    }
+    if (refused) continue;
+    if (savedVersion == null) {
+      outcomes.push({ status: "stale", version: expected });
       continue;
     }
-
-    const fresh = await sb
-      .from("team_members")
-      .select("version")
-      .eq("id", member.id)
-      .eq("organization_id", orgId)
-      .maybeSingle();
-    throwWriteError(fresh.error);
-    if (!fresh.data) {
-      outcomes.push({ status: "deleted" });
-      continue;
+    if (previous && canWriteTeamPay(role) && teamPayChanged(previous, member)) {
+      await writePay(sb, orgId, member);
+      const afterPay = await readMemberVersion(sb, orgId, member.id, savedVersion + 1);
+      if (afterPay === savedVersion + 1) savedVersion = afterPay;
     }
-    outcomes.push({
-      status: "stale",
-      version: Number(fresh.data.version ?? expected),
-    });
+    outcomes.push({ status: "saved", version: savedVersion });
   }
 
   return outcomes;

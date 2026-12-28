@@ -68,15 +68,24 @@ import {
   hidePayRowsForTechnician,
   TEAM_MEMBER_PUBLIC_COLUMNS,
 } from "@/lib/team-pay";
-import { persistTeamMembers } from "@/lib/workspace/team-member-persist";
 import {
-  changedSettingsFields,
+  memberRowWithoutPay,
+  persistTeamMembers,
+} from "@/lib/workspace/team-member-persist";
+import {
+  changedFields,
   clearOwnVersionSteps,
+  clearPendingCreate,
   deletedSaveNotice,
-  deniedSaveNotice,
   expectedVersion,
+  isDuplicateWrite,
+  pendingCreate,
+  reconcileChangedFields,
+  rememberPendingCreate,
+  rememberServerCopy,
   rememberVersionStep,
-  sameWrittenFields,
+  SAVE_RETRY_LIMIT,
+  serverCopy,
   settingsSaveReply,
   staleSaveNotice,
   versionOf,
@@ -1333,6 +1342,11 @@ async function persistSeed(
   }
 }
 
+/** Test hook for a live job update. */
+export function applyRemoteJobRowForTests(row: Record<string, unknown>) {
+  applyRemoteJobRow(row);
+}
+
 function applyRemoteJobRow(row: Record<string, unknown>) {
   if (!row?.id) return;
   const current = state.jobs.find((job) => job.id === row.id);
@@ -1352,6 +1366,10 @@ function applyRemoteJobRow(row: Record<string, unknown>) {
         "",
     }));
     next.visits = keepSavedVisitStretches(current.visits, next.visits);
+  }
+  const version = versionOf(next);
+  if (version != null && state.orgId) {
+    rememberServerCopy("jobs", next.id, version, jobSaveFields(next, state.orgId));
   }
   const held = readVisitOfflineRecord(next.id);
   if (held?.pending) return;
@@ -2251,7 +2269,7 @@ export async function ensureWorkspace(
         requests: [],
         settings: domain.settings,
       });
-      confirmedSettings = domain.settings;
+      rememberSettingsCopy(domain.settings);
       attachRealtime(organizationId);
       cacheTechVisitJobs(state.jobs);
       rememberTechWorkspace();
@@ -3449,36 +3467,35 @@ export function resetWorkspaceSessionForTests() {
   resetWorkspaceMemory();
 }
 
-type SavedKind = "customers" | "members" | "crews" | "jobs" | "quotes" | "requests";
+type SavedKind = "customers" | "members" | "crews" | "jobs" | "quotes" | "requests" | "settings";
 
-const serverConfirmed: Record<SavedKind, Set<string>> = {
-  customers: new Set(),
-  members: new Set(),
-  crews: new Set(),
-  jobs: new Set(),
-  quotes: new Set(),
-  requests: new Set(),
-};
-
-const lastSentFields = new Map<string, Record<string, unknown>>();
-const lastConfirmedFields = new Map<string, Record<string, unknown>>();
-let confirmedSettings: WorkspaceSettings | null = null;
-
-function saveMemoryKey(kind: SavedKind, id: string): string {
-  return `${kind}:${id}`;
+/** Keep a newer local edit, and take every other field from the saved server copy. */
+function keepNewerFields<T extends object>(latest: T | undefined, saved: T, server: T): T {
+  if (!latest) return server;
+  const next = { ...server };
+  const skip = new Set(["version", "updatedAt", "updated_at"]);
+  for (const key of Object.keys(saved) as Array<keyof T>) {
+    if (skip.has(String(key))) continue;
+    if (JSON.stringify(latest[key]) !== JSON.stringify(saved[key])) {
+      next[key] = latest[key];
+    }
+  }
+  const version = versionOf(server);
+  return version == null ? next : withVersion(next, version);
 }
 
 function clearSaveMemory() {
-  for (const kind of Object.keys(serverConfirmed) as SavedKind[]) {
-    serverConfirmed[kind].clear();
-  }
-  lastSentFields.clear();
-  lastConfirmedFields.clear();
-  confirmedSettings = null;
+  clearOwnVersionSteps();
 }
 
-function confirmLoadedRows(kind: SavedKind, rows: Array<{ id: string }>) {
-  for (const row of rows) serverConfirmed[kind].add(row.id);
+function jobSaveFields(job: Job, orgId: string): Record<string, unknown> {
+  return {
+    ...jobToRow(job, orgId),
+    visit_notes: job.visitNotes,
+    internal_notes: job.internalNotes,
+    diagnose_notes: job.diagnoseNotes ?? "",
+    access_notes: job.accessNotes,
+  };
 }
 
 function rememberLoadedSaveCopies(domain: {
@@ -3491,64 +3508,144 @@ function rememberLoadedSaveCopies(domain: {
   settings?: WorkspaceSettings | null;
 }) {
   const orgId = state.orgId;
-  confirmLoadedRows("customers", domain.customers);
-  confirmLoadedRows("jobs", domain.jobs);
-  confirmLoadedRows("members", domain.members);
-  confirmLoadedRows("crews", domain.crews);
-  confirmLoadedRows("quotes", domain.quotes);
-  confirmLoadedRows("requests", domain.requests);
-  if (orgId) {
-    for (const customer of domain.customers) {
-      lastConfirmedFields.set(
-        saveMemoryKey("customers", customer.id),
-        customerToRow(customer, orgId),
-      );
-    }
-    for (const job of domain.jobs) {
-      lastConfirmedFields.set(saveMemoryKey("jobs", job.id), jobToRow(job, orgId));
-    }
-    for (const crew of domain.crews) {
-      lastConfirmedFields.set(saveMemoryKey("crews", crew.id), crewToRow(crew, orgId));
-    }
-    for (const quote of domain.quotes) {
-      lastConfirmedFields.set(saveMemoryKey("quotes", quote.id), quoteToRow(quote, orgId));
-    }
-    for (const request of domain.requests) {
-      lastConfirmedFields.set(
-        saveMemoryKey("requests", request.id),
-        requestToRow(request, orgId),
-      );
+  if (!orgId) return;
+  for (const customer of domain.customers) {
+    const version = versionOf(customer);
+    if (version != null) {
+      rememberServerCopy("customers", customer.id, version, customerToRow(customer, orgId));
     }
   }
-  if (domain.settings) confirmedSettings = domain.settings;
-}
-
-function rememberConfirmedFields(
-  kind: SavedKind,
-  id: string,
-  fields: Record<string, unknown>,
-) {
-  serverConfirmed[kind].add(id);
-  lastConfirmedFields.set(saveMemoryKey(kind, id), fields);
-}
-
-function writtenFieldsMatch(
-  kind: SavedKind,
-  id: string,
-  serverFields: Record<string, unknown>,
-  which: "sent" | "confirmed",
-): boolean {
-  const saved = (which === "sent" ? lastSentFields : lastConfirmedFields).get(
-    saveMemoryKey(kind, id),
-  );
-  if (!saved) return false;
-  const left: Record<string, unknown> = {};
-  const right: Record<string, unknown> = {};
-  for (const key of Object.keys(saved)) {
-    left[key] = saved[key];
-    right[key] = serverFields[key];
+  for (const job of domain.jobs) {
+    const version = versionOf(job);
+    if (version != null) rememberServerCopy("jobs", job.id, version, jobSaveFields(job, orgId));
   }
-  return sameWrittenFields(left, right);
+  for (const member of domain.members) {
+    const version = versionOf(member);
+    if (version != null) {
+      rememberServerCopy("members", member.id, version, memberRowWithoutPay(member, orgId));
+    }
+  }
+  for (const crew of domain.crews) {
+    const version = versionOf(crew);
+    if (version != null) rememberServerCopy("crews", crew.id, version, crewToRow(crew, orgId));
+  }
+  for (const quote of domain.quotes) {
+    const version = versionOf(quote);
+    if (version != null) rememberServerCopy("quotes", quote.id, version, quoteToRow(quote, orgId));
+  }
+  for (const request of domain.requests) {
+    const version = versionOf(request);
+    if (version != null) {
+      rememberServerCopy("requests", request.id, version, requestToRow(request, orgId));
+    }
+  }
+  if (domain.settings) rememberSettingsCopy(domain.settings);
+}
+
+function rememberSettingsCopy(settings: WorkspaceSettings) {
+  const orgId = state.orgId;
+  const version = versionOf(settings);
+  if (!orgId || version == null) return;
+  rememberServerCopy("settings", orgId, version, {
+    ...(settings as unknown as Record<string, unknown>),
+  });
+}
+
+type VersionedSaveResult =
+  | { status: "saved"; version: number; fields: Record<string, unknown> }
+  | { status: "refused"; server: Record<string, unknown> }
+  | { status: "missing" }
+  | { status: "deleted" };
+
+async function saveVersionedFields(input: {
+  kind: SavedKind;
+  id: string;
+  version: number;
+  base: Record<string, unknown>;
+  next: Record<string, unknown>;
+  write: (
+    patch: Record<string, unknown>,
+    expected: number,
+  ) => Promise<number | null>;
+  fetch: () => Promise<Record<string, unknown> | null>;
+  attempt?: number;
+}): Promise<VersionedSaveResult> {
+  const changed = changedFields(input.base, input.next);
+  if (Object.keys(changed).length === 0) {
+    return { status: "saved", version: input.version, fields: input.base };
+  }
+  let version = input.version;
+  let patch = changed;
+  let known = input.base;
+  for (let attempt = 0; attempt < SAVE_RETRY_LIMIT; attempt += 1) {
+    const savedVersion = await input.write(patch, version);
+    if (savedVersion != null) {
+      const fields = { ...known, ...patch, version: savedVersion };
+      rememberServerCopy(input.kind, input.id, savedVersion, fields);
+      return { status: "saved", version: savedVersion, fields };
+    }
+    const server = await input.fetch();
+    if (!server) return { status: "deleted" };
+    const serverVersion = Number(server.version);
+    if (Number.isFinite(serverVersion)) {
+      rememberServerCopy(input.kind, input.id, serverVersion, server);
+    }
+    const nextPatch = reconcileChangedFields(input.base, input.next, server, changed);
+    if (!nextPatch) return { status: "refused", server };
+    if (Object.keys(nextPatch).length === 0) {
+      return {
+        status: "saved",
+        version: Number.isFinite(serverVersion) ? serverVersion : version,
+        fields: server,
+      };
+    }
+    if (!Number.isFinite(serverVersion)) return { status: "refused", server };
+    version = serverVersion;
+    patch = nextPatch;
+    known = server;
+  }
+  const server = await input.fetch();
+  if (!server) return { status: "deleted" };
+  return { status: "refused", server };
+}
+
+async function insertOrAdopt(input: {
+  kind: SavedKind;
+  id: string;
+  fields: Record<string, unknown>;
+  insert: () => Promise<{ code?: string; message?: string } | null>;
+  fetch: () => Promise<Record<string, unknown> | null>;
+  write: (
+    patch: Record<string, unknown>,
+    expected: number,
+  ) => Promise<number | null>;
+}): Promise<VersionedSaveResult> {
+  if (!pendingCreate(input.kind, input.id)) {
+    rememberPendingCreate(input.kind, input.id, input.fields);
+  }
+  const error = await input.insert();
+  if (!error) {
+    clearPendingCreate(input.kind, input.id);
+    rememberServerCopy(input.kind, input.id, 1, { ...input.fields, version: 1 });
+    return { status: "saved", version: 1, fields: input.fields };
+  }
+  if (!isDuplicateWrite(error)) throw error;
+  const server = await input.fetch();
+  if (!server) return { status: "deleted" };
+  const serverVersion = Number(server.version ?? 1);
+  rememberServerCopy(input.kind, input.id, serverVersion, server);
+  const base = pendingCreate(input.kind, input.id);
+  if (!base) return { status: "missing" };
+  clearPendingCreate(input.kind, input.id);
+  return saveVersionedFields({
+    kind: input.kind,
+    id: input.id,
+    version: serverVersion,
+    base,
+    next: input.fields,
+    write: input.write,
+    fetch: input.fetch,
+  });
 }
 
 function customerSaveLabel(customer: Customer): string {
@@ -3653,105 +3750,107 @@ async function persistCustomerChildren(
   }
 }
 
-async function persistCustomer(
-  customer: Customer,
-  previous?: Customer,
-  attempt = 0,
-) {
+async function fetchCustomerFields(
+  customerId: string,
+  orgId: string,
+): Promise<Record<string, unknown> | null> {
+  const theirs = await reloadCustomerCopy(customerId, orgId);
+  if (!theirs) return null;
+  return { ...customerToRow(theirs, orgId), version: versionOf(theirs) ?? 1 };
+}
+
+async function writeCustomerPatch(
+  customerId: string,
+  orgId: string,
+  patch: Record<string, unknown>,
+  expected: number,
+): Promise<number | null> {
+  const { data, error } = await client()
+    .from("customers")
+    .update(patch)
+    .eq("id", customerId)
+    .eq("organization_id", orgId)
+    .eq("version", expected)
+    .select("version");
+  if (error) throw error;
+  if (!data || data.length === 0) return null;
+  return Number((data[0] as { version?: number }).version ?? expected + 1);
+}
+
+async function persistCustomer(customer: Customer, previous?: Customer) {
   const orgId = requireOrg();
   const sb = client();
   const row = customerToRow(customer, orgId);
   delete row.version;
+  const version = versionOf(customer);
 
-  if (!serverConfirmed.customers.has(customer.id)) {
-    const { error: cErr } = await sb.from("customers").insert(row);
-    if (cErr) throw cErr;
-    rememberConfirmedFields("customers", customer.id, row);
-    await persistCustomerChildren(customer, previous, orgId);
-    const current = state.customers.find((item) => item.id === customer.id);
-    if (current && current === customer) {
-      putCustomerInState(withVersion(customer, 1));
+  const finish = async (result: VersionedSaveResult) => {
+    if (result.status === "saved") {
+      await persistCustomerChildren(customer, previous, orgId);
+      const current = state.customers.find((item) => item.id === customer.id);
+      const theirs = await reloadCustomerCopy(customer.id, orgId);
+      if (theirs) {
+        putCustomerInState(keepNewerFields(current, customer, theirs));
+      } else if (current && (current === customer || versionOf(current) === version)) {
+        putCustomerInState(withVersion(current, result.version));
+      }
+      return true;
     }
-    return;
-  }
-
-  const loaded = versionOf(customer) ?? versionOf(previous) ?? 1;
-  const expected = expectedVersion("customers", customer.id, loaded);
-  const patch = { ...row };
-  delete patch.id;
-  delete patch.organization_id;
-  delete patch.created_at;
-  lastSentFields.set(saveMemoryKey("customers", customer.id), patch);
-  const { data, error: cErr } = await sb
-    .from("customers")
-    .update(patch)
-    .eq("id", customer.id)
-    .eq("organization_id", orgId)
-    .eq("version", expected)
-    .select("version");
-  if (cErr) throw cErr;
-  if (!data || data.length === 0) {
-    const theirs = await reloadCustomerCopy(customer.id, orgId);
-    if (!theirs) {
+    if (result.status === "deleted") {
       setState({
         customers: state.customers.filter((item) => item.id !== customer.id),
         saveNotice: deletedSaveNotice(customerSaveLabel(customer)),
       });
-      return;
+      return false;
     }
-    const serverFields = customerToRow(theirs, orgId);
-    const ownSaveLanded = writtenFieldsMatch(
-      "customers",
-      customer.id,
-      serverFields,
-      "sent",
-    );
-    const onlyServerFieldsChanged = writtenFieldsMatch(
-      "customers",
-      customer.id,
-      serverFields,
-      "confirmed",
-    );
-    if (ownSaveLanded || onlyServerFieldsChanged) {
-      const savedVersion = versionOf(theirs) ?? expected;
-      rememberVersionStep("customers", customer.id, expected, savedVersion);
-      rememberConfirmedFields("customers", customer.id, serverFields);
-      const current = state.customers.find((item) => item.id === customer.id);
-      if (current) putCustomerInState(withVersion(current, savedVersion));
-      const latestFields = customerToRow(current ?? customer, orgId);
-      if (
-        ownSaveLanded &&
-        writtenFieldsMatch("customers", customer.id, latestFields, "sent")
-      ) {
-        await persistCustomerChildren(customer, previous, orgId);
-        return;
-      }
-      if (attempt === 0) {
-        const latest = state.customers.find((item) => item.id === customer.id) ?? customer;
-        await persistCustomer(latest, previous, 1);
-      }
-      return;
+    if (result.status === "refused") {
+      const theirs = await reloadCustomerCopy(customer.id, orgId);
+      if (theirs) putCustomerInState(theirs);
+      setState({ saveNotice: staleSaveNotice(customerSaveLabel(customer)) });
+      return false;
     }
-    putCustomerInState(theirs);
-    rememberConfirmedFields("customers", customer.id, serverFields);
-    setState({
-      saveNotice:
-        versionOf(theirs) === expected
-          ? deniedSaveNotice(customerSaveLabel(customer))
-          : staleSaveNotice(customerSaveLabel(customer)),
+    setState({ saveNotice: staleSaveNotice(customerSaveLabel(customer)) });
+    return false;
+  };
+
+  if (version == null) {
+    const result = await insertOrAdopt({
+      kind: "customers",
+      id: customer.id,
+      fields: row,
+      insert: async () => {
+        const { error } = await sb.from("customers").insert(row);
+        return error;
+      },
+      fetch: () => fetchCustomerFields(customer.id, orgId),
+      write: (patch, expected) => writeCustomerPatch(customer.id, orgId, patch, expected),
     });
+    await finish(result);
     return;
   }
-  const savedVersion = Number(
-    (data[0] as { version?: number } | undefined)?.version ?? expected + 1,
-  );
-  rememberVersionStep("customers", customer.id, expected, savedVersion);
-  rememberConfirmedFields("customers", customer.id, { ...row, ...patch });
-  const current = state.customers.find((item) => item.id === customer.id);
-  if (current && (current === customer || versionOf(current) === loaded)) {
-    putCustomerInState(withVersion(current, savedVersion));
+
+  let base = serverCopy("customers", customer.id, version);
+  if (!base) {
+    const fresh = await fetchCustomerFields(customer.id, orgId);
+    if (fresh && Number(fresh.version) === version) {
+      rememberServerCopy("customers", customer.id, version, fresh);
+      base = fresh;
+    }
   }
-  await persistCustomerChildren(customer, previous, orgId);
+  if (!base) {
+    setState({ saveNotice: staleSaveNotice(customerSaveLabel(customer)) });
+    return;
+  }
+  const result = await saveVersionedFields({
+    kind: "customers",
+    id: customer.id,
+    version,
+    base,
+    next: row,
+    write: (patch, expected) => writeCustomerPatch(customer.id, orgId, patch, expected),
+    fetch: () => fetchCustomerFields(customer.id, orgId),
+  });
+  await finish(result);
 }
 
 /** Adding a job marks the customer active without rewriting the customer. */
@@ -3764,10 +3863,11 @@ export function workspaceMarkCustomerHasJob(customerId: string) {
   const orgId = state.orgId;
   const loaded = versionOf(customer) ?? 1;
   queue(async () => {
-    if (!serverConfirmed.customers.has(customerId)) {
-      const unsaved = state.customers.find((item) => item.id === customerId);
-      if (unsaved) await persistCustomer({ ...unsaved, hasJob: true });
-      if (!serverConfirmed.customers.has(customerId)) return;
+    const unsaved = state.customers.find((item) => item.id === customerId);
+    if (unsaved && versionOf(unsaved) == null) {
+      await persistCustomer({ ...unsaved, hasJob: true });
+      const saved = state.customers.find((item) => item.id === customerId);
+      if (!saved || versionOf(saved) == null) return;
     }
     const expected = expectedVersion("customers", customerId, loaded);
     const { error } = await client()
@@ -3796,12 +3896,15 @@ async function rememberCustomerVersion(
   const saved = Number((data as { version?: number } | null)?.version);
   if (!Number.isFinite(saved) || saved === fromVersion) return;
   // This write adds one. A higher version means the copy in this tab is old.
-  if (saved !== fromVersion + 1) {
-    const theirs = await reloadCustomerCopy(customerId, orgId);
-    if (theirs) {
-      putCustomerInState(theirs);
-      rememberConfirmedFields("customers", customerId, customerToRow(theirs, orgId));
+  const theirs = await reloadCustomerCopy(customerId, orgId);
+  if (theirs) {
+    const version = versionOf(theirs);
+    if (version != null) {
+      rememberServerCopy("customers", customerId, version, customerToRow(theirs, orgId));
     }
+  }
+  if (saved !== fromVersion + 1) {
+    if (theirs) putCustomerInState(theirs);
     return;
   }
   rememberVersionStep("customers", customerId, fromVersion, saved);
@@ -4098,7 +4201,7 @@ export function workspaceUpsertMember(member: TeamMember) {
         client() as never,
         orgId,
         [member],
-        previousMembers.filter((item) => serverConfirmed.members.has(item.id)),
+        previousMembers,
         membershipRole,
       );
       await applyTeamSaveOutcomes([member], outcomes, orgId);
@@ -4117,13 +4220,29 @@ async function applyTeamSaveOutcomes(
     const outcome = outcomes[index];
     if (!outcome || outcome.status === "saved") {
       if (outcome?.status === "saved") {
-        serverConfirmed.members.add(member.id);
         const current = state.members.find((item) => item.id === member.id);
-        if (current) {
-          const membersNext = state.members.map((item) =>
-            item.id === member.id ? withVersion(item, outcome.version) : item,
-          );
-          setState({ members: membersNext }, "team");
+        const { data, error } = await client()
+          .from("team_members_visible")
+          .select("*")
+          .eq("id", member.id)
+          .eq("organization_id", orgId)
+          .maybeSingle();
+        if (error) throw error;
+        if (data) {
+          const theirs = memberFromRow(data as Record<string, unknown>);
+          const merged = keepNewerFields(current, member, {
+            ...theirs,
+            version: outcome.version,
+          });
+          setState({
+            members: state.members.map((item) => (item.id === member.id ? merged : item)),
+          }, "team");
+        } else if (current) {
+          setState({
+            members: state.members.map((item) =>
+              item.id === member.id ? withVersion(item, outcome.version) : item,
+            ),
+          }, "team");
         }
       }
       continue;
@@ -4155,65 +4274,107 @@ async function applyTeamSaveOutcomes(
   }
 }
 
-async function persistCrew(crew: Crew, previous: Crew | undefined, orgId: string) {
-  const sb = client();
-  const row = crewToRow(crew, orgId);
-  delete row.version;
-  if (!previous || !serverConfirmed.crews.has(crew.id)) {
-    const { error } = await sb.from("crews").insert(row);
-    if (error) throw error;
-    rememberConfirmedFields("crews", crew.id, row);
-    return;
-  }
-  const loaded = versionOf(crew) ?? versionOf(previous) ?? 1;
-  const expected = expectedVersion("crews", crew.id, loaded);
-  const patch = { ...row };
-  delete patch.id;
-  delete patch.organization_id;
-  delete patch.created_at;
-  const { data, error } = await sb
+async function fetchCrewFields(crewId: string, orgId: string) {
+  const { data, error } = await client()
+    .from("crews")
+    .select("*")
+    .eq("id", crewId)
+    .eq("organization_id", orgId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const crew = crewFromRow(data as Record<string, unknown>);
+  return { ...crewToRow(crew, orgId), version: versionOf(crew) ?? 1 };
+}
+
+async function writeCrewPatch(
+  crewId: string,
+  orgId: string,
+  patch: Record<string, unknown>,
+  expected: number,
+) {
+  const { data, error } = await client()
     .from("crews")
     .update(patch)
-    .eq("id", crew.id)
+    .eq("id", crewId)
     .eq("organization_id", orgId)
     .eq("version", expected)
     .select("version");
   if (error) throw error;
-  if (data && data.length > 0) {
-    const savedVersion = Number((data[0] as { version?: number }).version ?? expected + 1);
-    rememberConfirmedFields("crews", crew.id, row);
-    rememberVersionStep("crews", crew.id, expected, savedVersion);
-    const current = state.crews.find((item) => item.id === crew.id);
-    if (current) {
+  if (!data || data.length === 0) return null;
+  return Number((data[0] as { version?: number }).version ?? expected + 1);
+}
+
+async function persistCrew(crew: Crew, previous: Crew | undefined, orgId: string) {
+  const sb = client();
+  const row = crewToRow(crew, orgId);
+  delete row.version;
+  const version = versionOf(crew);
+  const label = `Crew ${crew.name || "this crew"}`;
+  const apply = async (result: VersionedSaveResult) => {
+    if (result.status === "saved") {
+      const fresh = await fetchCrewFields(crew.id, orgId);
+      const current = state.crews.find((item) => item.id === crew.id);
       setState({
         crews: state.crews.map((item) =>
-          item.id === crew.id ? withVersion(item, savedVersion) : item,
+          item.id === crew.id
+            ? fresh
+              ? keepNewerFields(current, crew, crewFromRow(fresh))
+              : withVersion(item, result.version)
+            : item,
         ),
       }, "team");
+      return;
     }
-    return;
-  }
-  const { data: fresh, error: freshError } = await sb
-    .from("crews")
-    .select("*")
-    .eq("id", crew.id)
-    .eq("organization_id", orgId)
-    .maybeSingle();
-  if (freshError) throw freshError;
-  const label = `Crew ${crew.name || "this crew"}`;
-  if (!fresh) {
+    if (result.status === "deleted") {
+      setState({
+        crews: state.crews.filter((item) => item.id !== crew.id),
+        saveNotice: deletedSaveNotice(label),
+      });
+      return;
+    }
+    const fresh = await fetchCrewFields(crew.id, orgId);
     setState({
-      crews: state.crews.filter((item) => item.id !== crew.id),
-      saveNotice: deletedSaveNotice(label),
+      crews: fresh
+        ? state.crews.map((item) =>
+            item.id === crew.id ? crewFromRow(fresh) : item,
+          )
+        : state.crews,
+      saveNotice: staleSaveNotice(label),
     });
+  };
+  if (version == null) {
+    await apply(
+      await insertOrAdopt({
+        kind: "crews",
+        id: crew.id,
+        fields: row,
+        insert: async () => {
+          const { error } = await sb.from("crews").insert(row);
+          return error;
+        },
+        fetch: () => fetchCrewFields(crew.id, orgId),
+        write: (patch, expected) => writeCrewPatch(crew.id, orgId, patch, expected),
+      }),
+    );
     return;
   }
-  setState({
-    crews: state.crews.map((item) =>
-      item.id === crew.id ? crewFromRow(fresh as Record<string, unknown>) : item,
-    ),
-    saveNotice: staleSaveNotice(label),
-  });
+  const base = serverCopy("crews", crew.id, version);
+  if (!base) {
+    setState({ saveNotice: staleSaveNotice(label) });
+    return;
+  }
+  await apply(
+    await saveVersionedFields({
+      kind: "crews",
+      id: crew.id,
+      version,
+      base,
+      next: row,
+      write: (patch, expected) => writeCrewPatch(crew.id, orgId, patch, expected),
+      fetch: () => fetchCrewFields(crew.id, orgId),
+    }),
+  );
 }
 
 export function workspaceReplaceTeam(members: TeamMember[], crews: Crew[]) {
@@ -4229,7 +4390,7 @@ export function workspaceReplaceTeam(members: TeamMember[], crews: Crew[]) {
       sb as never,
       orgId,
       members,
-      previousMembers.filter((item) => serverConfirmed.members.has(item.id)),
+      previousMembers,
       membershipRole,
     );
     await applyTeamSaveOutcomes(members, outcomes, orgId);
@@ -4514,7 +4675,6 @@ async function rememberJobVersionAfterWrite(job: Job, orgId: string) {
     .maybeSingle();
   if (error) throw error;
   const saved = Number((data as { version?: number } | null)?.version);
-  serverConfirmed.jobs.add(job.id);
   // This write adds one. A higher version means the copy in this tab is old.
   if (Number.isFinite(saved) && saved === loaded + 1) {
     rememberVersionStep("jobs", job.id, loaded, saved);
@@ -4543,125 +4703,193 @@ async function reloadJobCopy(jobId: string, orgId: string): Promise<Job | null> 
  * this copy was loaded at. New jobs still go through persistJobRow.
  * The tech offline flush keeps calling persistJobRow directly.
  */
+const JOB_STAFF_FIELDS = [
+  "visit_notes",
+  "internal_notes",
+  "diagnose_notes",
+  "access_notes",
+] as const;
+
+async function fetchJobFields(jobId: string, orgId: string) {
+  const theirs = await reloadJobCopy(jobId, orgId);
+  if (!theirs) return null;
+  return { ...jobSaveFields(theirs, orgId), version: versionOf(theirs) ?? 1 };
+}
+
+async function writeJobPatch(
+  job: Job,
+  orgId: string,
+  patch: Record<string, unknown>,
+  expected: number,
+): Promise<number | null> {
+  const theirs = await reloadJobCopy(job.id, orgId);
+  if (!theirs || (versionOf(theirs) ?? 1) !== expected) return null;
+  const staffPatch: Record<string, unknown> = {};
+  const rowPatch: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(patch)) {
+    if ((JOB_STAFF_FIELDS as readonly string[]).includes(key)) staffPatch[key] = value;
+    else rowPatch[key] = value;
+  }
+  if (isFieldTech(state.membershipRole)) {
+    const merged = { ...jobToRow(theirs, orgId), ...rowPatch };
+    const { error } = await client().rpc("save_tech_visit", {
+      p_org: orgId,
+      p_job: techJobRow(merged),
+    });
+    if (error) throw error;
+  } else if (Object.keys(rowPatch).length) {
+    const { data, error } = await client()
+      .from("jobs")
+      .update(rowPatch)
+      .eq("id", job.id)
+      .eq("organization_id", orgId)
+      .eq("version", expected)
+      .select("version");
+    if (error) throw error;
+    if (!data || data.length === 0) return null;
+  }
+  const base = serverCopy("jobs", job.id, expected);
+  if (base) {
+    const serverStaff = jobSaveFields(theirs, orgId);
+    for (const key of JOB_STAFF_FIELDS) {
+      if (!(key in patch)) continue;
+      const serverValue = JSON.stringify(serverStaff[key] ?? null);
+      const baseValue = JSON.stringify(base[key] ?? null);
+      const mineValue = JSON.stringify(patch[key] ?? null);
+      if (serverValue !== baseValue && serverValue !== mineValue) return null;
+    }
+  }
+  if (Object.keys(staffPatch).length) {
+    await updateJobStaff(
+      client(),
+      {
+        ...theirs,
+        visitNotes:
+          typeof staffPatch.visit_notes === "string" ? staffPatch.visit_notes : theirs.visitNotes,
+        internalNotes:
+          typeof staffPatch.internal_notes === "string"
+            ? staffPatch.internal_notes
+            : theirs.internalNotes,
+        diagnoseNotes:
+          typeof staffPatch.diagnose_notes === "string"
+            ? staffPatch.diagnose_notes
+            : theirs.diagnoseNotes,
+        accessNotes:
+          typeof staffPatch.access_notes === "string" ? staffPatch.access_notes : theirs.accessNotes,
+      },
+      orgId,
+    );
+  }
+  const written = await reloadJobCopy(job.id, orgId);
+  return versionOf(written) ?? expected + 1;
+}
+
+async function recordOnlineVisitConflict(job: Job, server: Job, orgId: string) {
+  const officeNote = [server.internalNotes, conflictNote(job, server)]
+    .filter((part) => part.trim())
+    .join("\n\n");
+  const flagged = {
+    ...server,
+    beforePhotos: mergeVisitPhotos(server.beforePhotos, job.beforePhotos),
+    afterPhotos: mergeVisitPhotos(server.afterPhotos, job.afterPhotos),
+    internalNotes: officeNote,
+    updatedAt: new Date().toISOString(),
+  };
+  await persistJobRow(flagged, orgId);
+  markVisitJobConflict(
+    flagged,
+    {
+      officeUpdatedAt: server.updatedAt,
+      officeVisitNotes: server.visitNotes,
+      techVisitNotes: job.visitNotes,
+      techJob: job,
+    },
+    flagged.updatedAt,
+  );
+  setState({
+    jobs: state.jobs.map((item) => (item.id === job.id ? job : item)),
+  }, "jobs");
+}
+
 async function saveJobIfCurrent(
   job: Job,
   previous: Job,
   orgId: string,
-  attempt = 0,
 ): Promise<boolean> {
   const current = state.jobs.find((item) => item.id === job.id);
   const saved = current
     ? { ...job, visits: keepSavedVisitStretches(current.visits, job.visits) }
     : job;
-  const loaded = versionOf(job) ?? versionOf(previous) ?? 1;
-  const expected = expectedVersion("jobs", job.id, loaded);
-
-  if (isFieldTech(state.membershipRole)) {
-    const theirs = await reloadJobCopy(job.id, orgId);
-    if (!theirs || (versionOf(theirs) ?? 1) !== expected) {
-      // Keep the tech's work. The offline queue already holds this visit.
-      rememberVisitJob(job, {
-        pending: true,
-        baseUpdatedAt:
-          readVisitOfflineRecord(job.id)?.baseUpdatedAt ??
-          previous.updatedAt ??
-          job.updatedAt,
-      });
-      return false;
+  const version = versionOf(job) ?? versionOf(previous);
+  if (version == null) {
+    setState({ saveNotice: staleSaveNotice(jobSaveLabel(job)) });
+    return false;
+  }
+  let base = serverCopy("jobs", job.id, version);
+  if (!base) {
+    const fresh = await fetchJobFields(job.id, orgId);
+    if (fresh && Number(fresh.version) === version) {
+      rememberServerCopy("jobs", job.id, version, fresh);
+      base = fresh;
     }
-    await persistJobRow(saved, orgId);
-    const written = await reloadJobCopy(job.id, orgId);
-    if (written && (versionOf(written) ?? expected) === expected + 1) {
-      rememberVersionStep("jobs", job.id, expected, versionOf(written) ?? expected + 1);
-      const latest = state.jobs.find((item) => item.id === job.id);
-      if (latest && (latest === job || versionOf(latest) === loaded)) {
-        setState({
-          jobs: state.jobs.map((item) =>
-            item.id === job.id ? withVersion(latest, versionOf(written) ?? expected + 1) : item,
-          ),
-        }, "jobs");
-      }
+  }
+  if (!base) {
+    setState({ saveNotice: staleSaveNotice(jobSaveLabel(job)) });
+    return false;
+  }
+  const next = jobSaveFields(saved, orgId);
+  const result = await saveVersionedFields({
+    kind: "jobs",
+    id: job.id,
+    version,
+    base,
+    next,
+    write: (patch, expected) => writeJobPatch(saved, orgId, patch, expected),
+    fetch: () => fetchJobFields(job.id, orgId),
+  });
+  if (result.status === "saved") {
+    const latest = state.jobs.find((item) => item.id === job.id);
+    const theirs = await reloadJobCopy(job.id, orgId);
+    if (theirs) {
+      setState({
+        jobs: state.jobs.map((item) =>
+          item.id === job.id ? keepNewerFields(latest, saved, theirs) : item,
+        ),
+      }, "jobs");
+    } else if (latest && (latest === job || versionOf(latest) === version)) {
+      setState({
+        jobs: state.jobs.map((item) =>
+          item.id === job.id ? withVersion(latest, result.version) : item,
+        ),
+      }, "jobs");
     }
     return true;
   }
-
-  const row = jobToRow(saved, orgId);
-  delete row.id;
-  delete row.organization_id;
-  delete row.created_at;
-  delete row.version;
-  lastSentFields.set(saveMemoryKey("jobs", job.id), row);
-  const { data, error } = await client()
-    .from("jobs")
-    .update(row)
-    .eq("id", job.id)
-    .eq("organization_id", orgId)
-    .eq("version", expected)
-    .select("version");
-  if (error) throw error;
-  if (!data || data.length === 0) {
-    const theirs = await reloadJobCopy(job.id, orgId);
-    if (!theirs) {
-      setState({
-        jobs: state.jobs.filter((item) => item.id !== job.id),
-        saveNotice: deletedSaveNotice(jobSaveLabel(job)),
-      });
-      return false;
-    }
-    const serverFields = jobToRow(theirs, orgId);
-    const ownSaveLanded = writtenFieldsMatch("jobs", job.id, serverFields, "sent");
-    const onlyServerFieldsChanged = writtenFieldsMatch(
-      "jobs",
-      job.id,
-      serverFields,
-      "confirmed",
-    );
-    if (ownSaveLanded || onlyServerFieldsChanged) {
-      const savedVersion = versionOf(theirs) ?? expected;
-      rememberVersionStep("jobs", job.id, expected, savedVersion);
-      rememberConfirmedFields("jobs", job.id, serverFields);
-      const latest = state.jobs.find((item) => item.id === job.id);
-      if (latest) {
-        setState({
-          jobs: state.jobs.map((item) =>
-            item.id === job.id ? withVersion(latest, savedVersion) : item,
-          ),
-        }, "jobs");
-      }
-      const currentJob = state.jobs.find((item) => item.id === job.id) ?? job;
-      if (
-        ownSaveLanded &&
-        writtenFieldsMatch("jobs", job.id, jobToRow(currentJob, orgId), "sent")
-      ) {
-        return true;
-      }
-      if (attempt === 0) {
-        return saveJobIfCurrent(currentJob, previous, orgId, 1);
-      }
+  if (result.status === "deleted") {
+    if (isFieldTech(state.membershipRole)) {
+      rememberVisitJob(job, { pending: true });
       return false;
     }
     setState({
-      jobs: state.jobs.map((item) => (item.id === job.id ? theirs : item)),
-      saveNotice:
-        (versionOf(theirs) ?? 1) === expected
-          ? deniedSaveNotice(jobSaveLabel(job))
-          : staleSaveNotice(jobSaveLabel(job)),
+      jobs: state.jobs.filter((item) => item.id !== job.id),
+      saveNotice: deletedSaveNotice(jobSaveLabel(job)),
     });
     return false;
   }
-  const savedVersion = Number((data[0] as { version?: number }).version ?? expected + 1);
-  rememberConfirmedFields("jobs", job.id, jobToRow(saved, orgId));
-  rememberVersionStep("jobs", job.id, expected, savedVersion);
-  await updateJobStaff(client(), saved, orgId);
-  const latest = state.jobs.find((item) => item.id === job.id);
-  if (latest && (latest === job || versionOf(latest) === loaded)) {
-    setState({
-      jobs: state.jobs.map((item) =>
-        item.id === job.id ? withVersion(latest, savedVersion) : item,
-      ),
-    }, "jobs");
+  if (isFieldTech(state.membershipRole)) {
+    const theirs = await reloadJobCopy(job.id, orgId);
+    if (theirs) await recordOnlineVisitConflict(saved, theirs, orgId);
+    else rememberVisitJob(job, { pending: true });
+    return false;
   }
-  return true;
+  const theirs = await reloadJobCopy(job.id, orgId);
+  setState({
+    jobs: theirs
+      ? state.jobs.map((item) => (item.id === job.id ? theirs : item))
+      : state.jobs,
+    saveNotice: staleSaveNotice(jobSaveLabel(job)),
+  });
+  return false;
 }
 
 /**
@@ -4671,7 +4899,7 @@ async function saveJobIfCurrent(
 export async function workspacePersistJobNow(job: Job) {
   if (!state.orgId) return;
   const previous = state.jobs.find((item) => item.id === job.id);
-  if (previous && serverConfirmed.jobs.has(job.id)) {
+  if (previous && versionOf(job) != null) {
     await saveJobIfCurrent(job, previous, state.orgId);
     return;
   }
@@ -4703,11 +4931,41 @@ export function workspaceUpsertJob(job: Job) {
   const orgId = state.orgId;
   queue(async () => {
     try {
-      if (previous && serverConfirmed.jobs.has(job.id)) {
-        const saved = await saveJobIfCurrent(job, previous, orgId);
+      if (job.customerId) {
+        const customer = state.customers.find((item) => item.id === job.customerId);
+        if (customer && versionOf(customer) == null) {
+          await persistCustomer(customer);
+          const savedCustomer = state.customers.find((item) => item.id === job.customerId);
+          if (!savedCustomer || versionOf(savedCustomer) == null) return;
+        }
+      }
+      if (versionOf(job) != null) {
+        const saved = await saveJobIfCurrent(job, previous ?? job, orgId);
         if (!saved) return;
       } else {
-        await persistJobRow(job, orgId);
+        const row = jobToRow(job, orgId);
+        delete row.version;
+        const inserted = await insertOrAdopt({
+          kind: "jobs",
+          id: job.id,
+          fields: jobSaveFields(job, orgId),
+          insert: async () => {
+            const { error } = await client().from("jobs").insert(row);
+            return error;
+          },
+          fetch: () => fetchJobFields(job.id, orgId),
+          write: (patch, expected) => writeJobPatch(job, orgId, patch, expected),
+        });
+        if (inserted.status !== "saved") return;
+        await updateJobStaff(client(), job, orgId);
+        const latestJob = state.jobs.find((item) => item.id === job.id);
+        if (latestJob) {
+          setState({
+            jobs: state.jobs.map((item) =>
+              item.id === job.id ? withVersion(item, inserted.version) : item,
+            ),
+          }, "jobs");
+        }
       }
       const latest = state.jobs.find((item) => item.id === job.id) ?? job;
       settleVisitJob(latest);
@@ -4779,7 +5037,6 @@ export function workspaceDeleteJob(jobId: string) {
 }
 
 export function workspaceUpsertQuote(quote: Quote) {
-  const previous = state.quotes.find((item) => item.id === quote.id);
   const quotes = [...state.quotes];
   const index = quotes.findIndex((item) => item.id === quote.id);
   if (index >= 0) quotes[index] = quote;
@@ -4791,82 +5048,110 @@ export function workspaceUpsertQuote(quote: Quote) {
     const label = `Quote #${quote.number}`;
     const row = quoteToRow(quote, orgId);
     delete row.version;
-    if (!previous || !serverConfirmed.quotes.has(quote.id)) {
-      const { error } = await client()
-        .from("quotes")
-        .insert(row);
-      if (error) throw error;
-      rememberConfirmedFields("quotes", quote.id, row);
-      await updateQuoteStaff(client(), quote, orgId);
-      return;
-    }
-    const loaded = versionOf(quote) ?? versionOf(previous) ?? 1;
-    const expected = expectedVersion("quotes", quote.id, loaded);
-    const patch = { ...row };
-    delete patch.id;
-    delete patch.organization_id;
-    delete patch.created_at;
-    lastSentFields.set(saveMemoryKey("quotes", quote.id), patch);
-    const { data, error } = await client()
-      .from("quotes")
-      .update(patch)
-      .eq("id", quote.id)
-      .eq("organization_id", orgId)
-      .eq("version", expected)
-      .select("version");
-    if (error) throw error;
-    if (!data || data.length === 0) {
-      const { data: fresh, error: freshError } = await client()
+    const fetchQuote = async () => {
+      const { data, error } = await client()
         .from(readTable("quotes", state.membershipRole))
         .select("*")
         .eq("id", quote.id)
         .eq("organization_id", orgId)
         .maybeSingle();
-      if (freshError) throw freshError;
-      if (!fresh) {
-        setState({
-          quotes: state.quotes.filter((item) => item.id !== quote.id),
-          saveNotice: deletedSaveNotice(label),
-        });
+      if (error) throw error;
+      if (!data) return null;
+      const loaded = quoteFromRow(data as Record<string, unknown>);
+      return { ...quoteToRow(loaded, orgId), version: versionOf(loaded) ?? 1 };
+    };
+    const writeQuote = async (patch: Record<string, unknown>, expected: number) => {
+      const { data, error } = await client()
+        .from("quotes")
+        .update(patch)
+        .eq("id", quote.id)
+        .eq("organization_id", orgId)
+        .eq("version", expected)
+        .select("version");
+      if (error) throw error;
+      if (!data || data.length === 0) return null;
+      return Number((data[0] as { version?: number }).version ?? expected + 1);
+    };
+    const version = versionOf(quote);
+    let result: VersionedSaveResult;
+    if (version == null) {
+      result = await insertOrAdopt({
+        kind: "quotes",
+        id: quote.id,
+        fields: row,
+        insert: async () => {
+          const { error } = await client().from("quotes").insert(row);
+          return error;
+        },
+        fetch: fetchQuote,
+        write: writeQuote,
+      });
+    } else {
+      let base = serverCopy("quotes", quote.id, version);
+      if (!base) {
+        const fresh = await fetchQuote();
+        if (fresh && Number(fresh.version ?? 1) === version) {
+          rememberServerCopy("quotes", quote.id, version, fresh);
+          base = fresh;
+        }
+      }
+      if (!base) {
+        setState({ saveNotice: staleSaveNotice(label) });
         return;
       }
-      const staff = await loadOneStaff(client(), "quote_staff", "quote_id", quote.id, orgId);
-      const theirs = quoteFromRow(mergeQuoteStaff(fresh as Record<string, unknown>, staff));
-      if (
-        writtenFieldsMatch("quotes", quote.id, fresh as Record<string, unknown>, "sent") ||
-        writtenFieldsMatch("quotes", quote.id, fresh as Record<string, unknown>, "confirmed")
-      ) {
-        const savedVersion = versionOf(theirs) ?? expected;
-        rememberVersionStep("quotes", quote.id, expected, savedVersion);
-        rememberConfirmedFields("quotes", quote.id, fresh as Record<string, unknown>);
-        setState({
-          quotes: state.quotes.map((item) =>
-            item.id === quote.id ? withVersion(item, savedVersion) : item,
-          ),
-        }, "quotes");
-        return;
-      }
+      result = await saveVersionedFields({
+        kind: "quotes",
+        id: quote.id,
+        version,
+        base,
+        next: row,
+        write: writeQuote,
+        fetch: fetchQuote,
+      });
+    }
+    if (result.status === "saved") {
+      await updateQuoteStaff(client(), quote, orgId);
+      const { data } = await client()
+        .from(readTable("quotes", state.membershipRole))
+        .select("*")
+        .eq("id", quote.id)
+        .eq("organization_id", orgId)
+        .maybeSingle();
+      const staff = data
+        ? await loadOneStaff(client(), "quote_staff", "quote_id", quote.id, orgId)
+        : null;
+      const current = state.quotes.find((item) => item.id === quote.id);
       setState({
-        quotes: state.quotes.map((item) => (item.id === quote.id ? theirs : item)),
-        saveNotice:
-          (versionOf(theirs) ?? 1) === expected
-            ? deniedSaveNotice(label)
-            : staleSaveNotice(label),
+        quotes: state.quotes.map((item) =>
+          item.id === quote.id
+            ? data
+              ? keepNewerFields(
+                  current,
+                  quote,
+                  quoteFromRow(mergeQuoteStaff(data as Record<string, unknown>, staff)),
+                )
+              : withVersion(item, result.version)
+            : item,
+        ),
+      }, "quotes");
+      return;
+    }
+    if (result.status === "deleted") {
+      setState({
+        quotes: state.quotes.filter((item) => item.id !== quote.id),
+        saveNotice: deletedSaveNotice(label),
       });
       return;
     }
-    const savedVersion = Number((data[0] as { version?: number }).version ?? expected + 1);
-    rememberConfirmedFields("quotes", quote.id, row);
-    rememberVersionStep("quotes", quote.id, expected, savedVersion);
-    await updateQuoteStaff(client(), quote, orgId);
-    const current = state.quotes.find((item) => item.id === quote.id);
-    if (current && (current === quote || versionOf(current) === loaded)) {
-      setState({
-        quotes: state.quotes.map((item) =>
-          item.id === quote.id ? withVersion(item, savedVersion) : item,
-        ),
-      }, "quotes");
-    }
+    const fresh = await fetchQuote();
+    setState({
+      quotes: fresh
+        ? state.quotes.map((item) =>
+            item.id === quote.id ? quoteFromRow(fresh) : item,
+          )
+        : state.quotes,
+      saveNotice: staleSaveNotice(label),
+    });
   }, [{ collection: "quotes", id: quote.id }]);
 }
 
@@ -5437,7 +5722,6 @@ export function workspaceUpsertAssessment(assessment: Assessment) {
 }
 
 export function workspaceUpsertRequest(request: ServiceRequest) {
-  const previous = state.requests.find((item) => item.id === request.id);
   const requests = [...state.requests];
   const index = requests.findIndex((item) => item.id === request.id);
   if (index >= 0) requests[index] = request;
@@ -5449,82 +5733,90 @@ export function workspaceUpsertRequest(request: ServiceRequest) {
     const label = `Request ${request.title.trim() || "this request"}`;
     const row = requestToRow(request, orgId);
     delete row.version;
-    if (!previous || !serverConfirmed.requests.has(request.id)) {
-      const { error } = await client().from("requests").insert(row);
-      if (error) throw error;
-      rememberConfirmedFields("requests", request.id, row);
-      return;
-    }
-    const loaded = versionOf(request) ?? versionOf(previous) ?? 1;
-    const expected = expectedVersion("requests", request.id, loaded);
-    const patch = { ...row };
-    delete patch.id;
-    delete patch.organization_id;
-    delete patch.created_at;
-    lastSentFields.set(saveMemoryKey("requests", request.id), patch);
-    const { data, error } = await client()
-      .from("requests")
-      .update(patch)
-      .eq("id", request.id)
-      .eq("organization_id", orgId)
-      .eq("version", expected)
-      .select("version");
-    if (error) throw error;
-    if (!data || data.length === 0) {
-      const { data: fresh, error: freshError } = await client()
+    const fetchRequest = async () => {
+      const { data, error } = await client()
         .from("requests")
         .select("*")
         .eq("id", request.id)
         .eq("organization_id", orgId)
         .maybeSingle();
-      if (freshError) throw freshError;
-      if (!fresh) {
-        setState({
-          requests: state.requests.filter((item) => item.id !== request.id),
-          saveNotice: deletedSaveNotice(label),
-        });
+      if (error) throw error;
+      if (!data) return null;
+      const loaded = requestFromRow(data as Record<string, unknown>);
+      return { ...requestToRow(loaded, orgId), version: versionOf(loaded) ?? 1 };
+    };
+    const writeRequest = async (patch: Record<string, unknown>, expected: number) => {
+      const { data, error } = await client()
+        .from("requests")
+        .update(patch)
+        .eq("id", request.id)
+        .eq("organization_id", orgId)
+        .eq("version", expected)
+        .select("version");
+      if (error) throw error;
+      if (!data || data.length === 0) return null;
+      return Number((data[0] as { version?: number }).version ?? expected + 1);
+    };
+    const version = versionOf(request);
+    let result: VersionedSaveResult;
+    if (version == null) {
+      result = await insertOrAdopt({
+        kind: "requests",
+        id: request.id,
+        fields: row,
+        insert: async () => {
+          const { error } = await client().from("requests").insert(row);
+          return error;
+        },
+        fetch: fetchRequest,
+        write: writeRequest,
+      });
+    } else {
+      const base = serverCopy("requests", request.id, version);
+      if (!base) {
+        setState({ saveNotice: staleSaveNotice(label) });
         return;
       }
-      const theirs = requestFromRow(fresh as Record<string, unknown>);
-      if (
-        writtenFieldsMatch("requests", request.id, fresh as Record<string, unknown>, "sent") ||
-        writtenFieldsMatch(
-          "requests",
-          request.id,
-          fresh as Record<string, unknown>,
-          "confirmed",
-        )
-      ) {
-        const savedVersion = versionOf(theirs) ?? expected;
-        rememberVersionStep("requests", request.id, expected, savedVersion);
-        rememberConfirmedFields("requests", request.id, fresh as Record<string, unknown>);
-        setState({
-          requests: state.requests.map((item) =>
-            item.id === request.id ? withVersion(item, savedVersion) : item,
-          ),
-        }, "requests");
-        return;
-      }
+      result = await saveVersionedFields({
+        kind: "requests",
+        id: request.id,
+        version,
+        base,
+        next: row,
+        write: writeRequest,
+        fetch: fetchRequest,
+      });
+    }
+    if (result.status === "saved") {
+      const fresh = await fetchRequest();
+      const current = state.requests.find((item) => item.id === request.id);
       setState({
-        requests: state.requests.map((item) => (item.id === request.id ? theirs : item)),
-        saveNotice:
-          (versionOf(theirs) ?? 1) === expected
-            ? deniedSaveNotice(label)
-            : staleSaveNotice(label),
+        requests: state.requests.map((item) =>
+          item.id === request.id
+            ? fresh
+              ? keepNewerFields(current, request, requestFromRow(fresh))
+              : withVersion(item, result.version)
+            : item,
+        ),
+      }, "requests");
+      return;
+    }
+    if (result.status === "deleted") {
+      setState({
+        requests: state.requests.filter((item) => item.id !== request.id),
+        saveNotice: deletedSaveNotice(label),
       });
       return;
     }
-    const savedVersion = Number((data[0] as { version?: number }).version ?? expected + 1);
-    rememberConfirmedFields("requests", request.id, row);
-    rememberVersionStep("requests", request.id, expected, savedVersion);
-    const current = state.requests.find((item) => item.id === request.id);
-    if (current && (current === request || versionOf(current) === loaded)) {
-      setState({
-        requests: state.requests.map((item) =>
-          item.id === request.id ? withVersion(item, savedVersion) : item,
-        ),
-      }, "requests");
-    }
+    const fresh = await fetchRequest();
+    setState({
+      requests: fresh
+        ? state.requests.map((item) =>
+            item.id === request.id ? requestFromRow(fresh) : item,
+          )
+        : state.requests,
+      saveNotice: staleSaveNotice(label),
+    });
   }, [{ collection: "requests", id: request.id }]);
 }
 
@@ -5568,96 +5860,104 @@ export function workspaceDeleteAssessment(assessmentId: string) {
   }, [{ collection: "assessments", id: assessmentId }]);
 }
 
+async function fetchSettingsFields(orgId: string) {
+  const { data, error } = await client()
+    .from("organizations")
+    .select("settings,version,name")
+    .eq("id", orgId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  return {
+    ...settingsFromJson(data.settings),
+    businessName:
+      typeof data.name === "string" && data.name
+        ? data.name
+        : state.settings.businessName,
+    version:
+      typeof data.version === "number" && Number.isFinite(data.version)
+        ? data.version
+        : 1,
+  } as unknown as Record<string, unknown>;
+}
+
 async function saveSettingsPatch(
   orgId: string,
   previous: WorkspaceSettings,
   next: WorkspaceSettings,
-  attempt = 0,
 ): Promise<"saved" | "stale" | "slug"> {
-  const baseline = confirmedSettings ?? previous;
-  const patch = changedSettingsFields(
-    baseline as unknown as Record<string, unknown>,
-    next as unknown as Record<string, unknown>,
-  );
-  const loaded = versionOf(next) ?? versionOf(previous) ?? versionOf(baseline) ?? 1;
-  const expected = expectedVersion("settings", orgId, loaded);
-  const nameChanged = baseline.businessName !== next.businessName;
-  lastSentFields.set("settings", {
-    ...patch,
-    ...(nameChanged ? { businessName: next.businessName } : {}),
-  });
-  const { data, error } = await client().rpc("save_organization_settings", {
-    p_org: orgId,
-    p_expected_version: expected,
-    p_patch: patch,
-    p_name: nameChanged ? next.businessName || state.orgName : null,
-  });
-  if (error) {
-    if (contactFormSlugSaveError(error)) return "slug";
-    throw error;
-  }
-  const accepted = settingsSaveReply(data);
-  if (!accepted) {
-    const { data: fresh, error: freshError } = await client()
-      .from("organizations")
-      .select("settings,version,name")
-      .eq("id", orgId)
-      .maybeSingle();
-    if (freshError) throw freshError;
-    if (state.orgId !== orgId) return "stale";
-    const theirs = {
-      ...settingsFromJson(fresh?.settings),
-      businessName:
-        typeof fresh?.name === "string" && fresh.name
-          ? fresh.name
-          : baseline.businessName,
-      version:
-        typeof fresh?.version === "number" && Number.isFinite(fresh.version)
-          ? fresh.version
-          : expected,
-    };
-    const sent = lastSentFields.get("settings") ?? {};
-    const serverSettings = theirs as unknown as Record<string, unknown>;
-    const ownSaveLanded = Object.keys(sent).every(
-      (key) =>
-        JSON.stringify(serverSettings[key] ?? null) ===
-        JSON.stringify(sent[key] ?? null),
-    );
-    if (ownSaveLanded && Object.keys(sent).length > 0) {
-      const savedVersion = versionOf(theirs) ?? expected;
-      rememberVersionStep("settings", orgId, expected, savedVersion);
-      confirmedSettings = { ...theirs, version: savedVersion };
-      if (state.orgId === orgId) {
-        setState({
-          settings: { ...state.settings, version: savedVersion },
-        }, "settings");
-      }
-      const stillSame = changedSettingsFields(
-        confirmedSettings as unknown as Record<string, unknown>,
-        state.settings as unknown as Record<string, unknown>,
-      );
-      if (Object.keys(stillSame).length === 0 || attempt > 0) return "saved";
-      return saveSettingsPatch(orgId, previous, state.settings, attempt + 1);
-    }
-    confirmedSettings = theirs;
-    setState({
-      settings: theirs,
-      saveNotice:
-        (versionOf(theirs) ?? expected) === expected
-          ? deniedSaveNotice("Settings")
-          : staleSaveNotice("Settings"),
-    });
+  const version = versionOf(next) ?? versionOf(previous);
+  if (version == null) {
+    setState({ saveNotice: staleSaveNotice("Settings") });
     return "stale";
   }
-  const savedVersion = accepted.version;
-  rememberVersionStep("settings", orgId, expected, savedVersion);
-  confirmedSettings = { ...next, version: savedVersion };
-  if (state.orgId === orgId && versionOf(state.settings) === loaded) {
-    setState({
-      settings: { ...state.settings, version: savedVersion },
-    }, "settings");
+  const base = serverCopy("settings", orgId, version);
+  if (!base) {
+    setState({ saveNotice: staleSaveNotice("Settings") });
+    return "stale";
   }
-  return "saved";
+  let slug = false;
+  const result = await saveVersionedFields({
+    kind: "settings",
+    id: orgId,
+    version,
+    base,
+    next: next as unknown as Record<string, unknown>,
+    write: async (patch, expected) => {
+      const nameChanged = "businessName" in patch;
+      const settingsPatch = { ...patch };
+      delete settingsPatch.businessName;
+      const { data, error } = await client().rpc("save_organization_settings", {
+        p_org: orgId,
+        p_expected_version: expected,
+        p_patch: settingsPatch,
+        p_name: nameChanged ? next.businessName || state.orgName : null,
+      });
+      if (error) {
+        if (contactFormSlugSaveError(error)) {
+          slug = true;
+          return null;
+        }
+        throw error;
+      }
+      const accepted = settingsSaveReply(data);
+      return accepted ? accepted.version : null;
+    },
+    fetch: () => fetchSettingsFields(orgId),
+  });
+  if (slug) return "slug";
+  if (result.status === "saved") {
+    const savedSettings = {
+      ...(result.fields as unknown as WorkspaceSettings),
+      version: result.version,
+    };
+    rememberSettingsCopy(savedSettings);
+    if (state.orgId === orgId) {
+      const latest = state.settings;
+      const merged = { ...savedSettings };
+      for (const key of Object.keys(latest) as Array<keyof WorkspaceSettings>) {
+        if (key === "version") continue;
+        if (JSON.stringify(latest[key]) !== JSON.stringify(next[key])) {
+          (merged as Record<string, unknown>)[key] = latest[key];
+        }
+      }
+      setState({
+        settings: { ...merged, version: result.version },
+      }, "settings");
+    }
+    return "saved";
+  }
+  const theirs = await fetchSettingsFields(orgId);
+  if (theirs) {
+    rememberSettingsCopy(theirs as unknown as WorkspaceSettings);
+    setState({
+      settings: theirs as unknown as WorkspaceSettings,
+      saveNotice: staleSaveNotice("Settings"),
+    });
+  } else {
+    setState({ saveNotice: staleSaveNotice("Settings") });
+  }
+  return "stale";
 }
 
 export function workspaceSaveSettings(settings: WorkspaceSettings) {

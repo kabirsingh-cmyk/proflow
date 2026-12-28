@@ -4,10 +4,12 @@ import { Window } from "happy-dom";
 import { emptyCustomer, upsertCustomer } from "./customers.ts";
 import { emptyJob, upsertJob } from "./schedule.ts";
 import { saveSettings } from "./settings.ts";
-import { upsertQuote } from "./quotes.ts";
-import { upsertRequest } from "./requests.ts";
-import { upsertMember } from "./team.ts";
+import { emptyQuote, upsertQuote } from "./quotes.ts";
+import { emptyRequest, upsertRequest } from "./requests.ts";
+import { emptyCrew, emptyMember, upsertCrew, upsertMember } from "./team.ts";
+import { readVisitOfflineRecord } from "./visit-offline.ts";
 import {
+  applyRemoteJobRowForTests,
   ensureWorkspace,
   getWorkspaceState,
   loadScreenData,
@@ -15,6 +17,7 @@ import {
   setWorkspaceClientForTests,
   setWorkspaceStateForTests,
   workspaceMarkCustomerHasJob,
+  workspaceSaveSettings,
   workspaceWritesSettled,
 } from "./workspace/store.ts";
 
@@ -97,7 +100,16 @@ function createShop() {
         updated_at: "2026-01-01T00:00:00.000Z",
       },
     ],
-    job_staff: [],
+    job_staff: [
+      {
+        job_id: "job-1",
+        organization_id: "org-review",
+        visit_notes: "",
+        internal_notes: "",
+        diagnose_notes: "",
+        access_notes: "",
+      },
+    ],
     quotes: [
       {
         id: "quo-1",
@@ -140,7 +152,23 @@ function createShop() {
         updated_at: "2026-01-01T00:00:00.000Z",
       },
     ],
-    crews: [],
+    crews: [
+      {
+        id: "crew-1",
+        organization_id: "org-review",
+        name: "North",
+        color: "#111111",
+        start_location: "",
+        end_location: "",
+        work_start: "08:00",
+        work_end: "17:00",
+        work_days: [1, 2, 3, 4, 5],
+        member_ids: [],
+        version: 1,
+        created_at: "2026-01-01T00:00:00.000Z",
+        updated_at: "2026-01-01T00:00:00.000Z",
+      },
+    ],
     organizations: [
       {
         id: "org-review",
@@ -159,9 +187,12 @@ function createShop() {
 
   const controls = {
     failInsert: new Set<string>(),
+    loseInsert: new Set<string>(),
+    loseUpdate: new Set<string>(),
     loseCustomerUpdate: false,
     settingsRefusal: "null" as "null" | "empty",
     failNextSettings: false,
+    loseSettingsReply: false,
   };
 
   function rowsFor(table: string) {
@@ -254,6 +285,14 @@ function createShop() {
             Object.assign(row, patch, { version: nextVersion });
           }
         }
+        const lost =
+          controls.loseUpdate.has(table) ||
+          (table === "customers" && controls.loseCustomerUpdate);
+        if (lost && updated.length) {
+          controls.loseUpdate.delete(table);
+          controls.loseCustomerUpdate = false;
+          return { data: [], error: null };
+        }
         return {
           data: selected ? updated.map((row) => ({ ...row })) : null,
           error: null,
@@ -262,18 +301,27 @@ function createShop() {
       if (call.action === "insert" && controls.failInsert.has(table)) {
         return { data: null, error: { message: "insert failed" } };
       }
-      if (
-        call.action === "update" &&
-        table === "customers" &&
-        controls.loseCustomerUpdate
-      ) {
-        controls.loseCustomerUpdate = false;
-        const patch = call.payload as Row;
-        const updated = rows.filter((row) => matches(row, call.filters));
-        for (const row of updated) {
-          Object.assign(row, patch, { version: Number(row.version ?? 1) + 1 });
+      if (call.action === "insert") {
+        const incomingRows = Array.isArray(call.payload)
+          ? call.payload
+          : [call.payload as Row];
+        const duplicate = incomingRows.some((row) =>
+          rows.some((item) => item.id === row.id),
+        );
+        if (duplicate) {
+          return {
+            data: null,
+            error: { code: "23505", message: "duplicate key value" },
+          };
         }
-        return { data: [], error: null };
+        for (const row of incomingRows) {
+          rows.push({ version: 1, ...row });
+        }
+        if (controls.loseInsert.has(table)) {
+          controls.loseInsert.delete(table);
+          return { data: null, error: { message: "reply lost" } };
+        }
+        return { data: incomingRows, error: null };
       }
       const incoming = Array.isArray(call.payload)
         ? call.payload
@@ -352,6 +400,10 @@ function createShop() {
         org.settings = { ...(org.settings as Row), ...patch };
         if (typeof args?.p_name === "string" && args.p_name) org.name = args.p_name;
         org.version = Number(org.version ?? 1) + 1;
+        if (controls.loseSettingsReply) {
+          controls.loseSettingsReply = false;
+          return { data: null, error: null };
+        }
         return {
           data: {
             id: org.id,
@@ -361,6 +413,15 @@ function createShop() {
           },
           error: null,
         };
+      }
+      if (name === "save_tech_visit") {
+        const job = tables.jobs.find((row) => row.id === (args?.p_job as Row)?.id);
+        if (job) {
+          Object.assign(job, args?.p_job as Row, {
+            version: Number(job.version ?? 1) + 1,
+          });
+        }
+        return { data: null, error: null };
       }
       return { data: null, error: null };
     },
@@ -661,6 +722,7 @@ describe("saves from an old copy", () => {
       ...getWorkspaceState().quotes[0]!,
       id: "quo-new",
       title: "New quote",
+      version: undefined,
     });
     await workspaceWritesSettled();
     shop.controls.failInsert.delete("quotes");
@@ -746,5 +808,499 @@ describe("saves from an old copy", () => {
     );
     assert.equal(shop.tables.jobs[0]!.title, "Office edit");
     assert.doesNotMatch(getWorkspaceState().saveNotice ?? "", /wasn't saved|was deleted/);
+  });
+
+  it("saves each record type after a lost create reply", async () => {
+    const shop = await openShop();
+
+    shop.controls.loseInsert.add("customers");
+    const customer = emptyCustomer();
+    customer.id = "cus-lost";
+    customer.companyName = "Lost create";
+    upsertCustomer(customer);
+    await workspaceWritesSettled();
+    upsertCustomer({
+      ...getWorkspaceState().customers.find((row) => row.id === "cus-lost")!,
+      phone: "555-0188",
+    });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.customers.find((row) => row.id === "cus-lost")?.phone, "555-0188");
+
+    shop.controls.loseInsert.add("team_members");
+    const member = emptyMember({ id: "mem-lost", fullName: "Lost Member" });
+    upsertMember(member);
+    await workspaceWritesSettled();
+    upsertMember({
+      ...getWorkspaceState().members.find((row) => row.id === "mem-lost")!,
+      title: "Lead",
+    });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.team_members.find((row) => row.id === "mem-lost")?.title, "Lead");
+
+    shop.controls.loseInsert.add("crews");
+    const crew = emptyCrew();
+    crew.id = "crew-lost";
+    crew.name = "Lost crew";
+    upsertCrew(crew);
+    await workspaceWritesSettled();
+    upsertCrew({
+      ...getWorkspaceState().crews.find((row) => row.id === "crew-lost")!,
+      name: "Saved crew",
+    });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.crews.find((row) => row.id === "crew-lost")?.name, "Saved crew");
+
+    shop.controls.loseInsert.add("jobs");
+    const job = emptyJob({ id: "job-lost", title: "Lost job", customerId: "cus-1" });
+    upsertJob(job);
+    await workspaceWritesSettled();
+    upsertJob({
+      ...getWorkspaceState().jobs.find((row) => row.id === "job-lost")!,
+      title: "Saved job",
+    });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.jobs.find((row) => row.id === "job-lost")?.title, "Saved job");
+
+    shop.controls.loseInsert.add("quotes");
+    const quote = emptyQuote({ id: "quo-lost", title: "Lost quote", customerId: "cus-1" });
+    upsertQuote(quote);
+    await workspaceWritesSettled();
+    upsertQuote({
+      ...getWorkspaceState().quotes.find((row) => row.id === "quo-lost")!,
+      title: "Saved quote",
+    });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.quotes.find((row) => row.id === "quo-lost")?.title, "Saved quote");
+
+    shop.controls.loseInsert.add("requests");
+    const request = emptyRequest({ id: "req-lost", title: "Lost request", customerId: "cus-1" });
+    upsertRequest(request);
+    await workspaceWritesSettled();
+    upsertRequest({
+      ...getWorkspaceState().requests.find((row) => row.id === "req-lost")!,
+      title: "Saved request",
+    });
+    await workspaceWritesSettled();
+    assert.equal(
+      shop.tables.requests.find((row) => row.id === "req-lost")?.title,
+      "Saved request",
+    );
+  });
+
+  it("saves a different field after a lost update reply", async () => {
+    const shop = await openShop();
+    const customer = getWorkspaceState().customers.find((row) => row.id === "cus-1")!;
+    shop.controls.loseUpdate.add("customers");
+    upsertCustomer({ ...customer, phone: "555-0122" });
+    await workspaceWritesSettled();
+    upsertCustomer({
+      ...getWorkspaceState().customers.find((row) => row.id === "cus-1")!,
+      email: "new@chen.test",
+    });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.customers[0]!.phone, "555-0122");
+    assert.equal(shop.tables.customers[0]!.email, "new@chen.test");
+
+    const member = getWorkspaceState().members.find((row) => row.id === "mem-1")!;
+    shop.controls.loseUpdate.add("team_members");
+    upsertMember({ ...member, title: "Lead" });
+    await workspaceWritesSettled();
+    upsertMember({
+      ...getWorkspaceState().members.find((row) => row.id === "mem-1")!,
+      phone: "555-0190",
+    });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.team_members[0]!.title, "Lead");
+    assert.equal(shop.tables.team_members[0]!.phone, "555-0190");
+
+    const crew = getWorkspaceState().crews.find((row) => row.id === "crew-1")!;
+    shop.controls.loseUpdate.add("crews");
+    upsertCrew({ ...crew, name: "South" });
+    await workspaceWritesSettled();
+    upsertCrew({
+      ...getWorkspaceState().crews.find((row) => row.id === "crew-1")!,
+      startLocation: "Yard",
+    });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.crews[0]!.name, "South");
+    assert.equal(shop.tables.crews[0]!.start_location, "Yard");
+
+    const job = getWorkspaceState().jobs.find((row) => row.id === "job-1")!;
+    shop.controls.loseUpdate.add("jobs");
+    upsertJob({ ...job, title: "Lost title" });
+    await workspaceWritesSettled();
+    upsertJob({
+      ...getWorkspaceState().jobs.find((row) => row.id === "job-1")!,
+      address: "9 Pine",
+    });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.jobs[0]!.title, "Lost title");
+    assert.equal(shop.tables.jobs[0]!.address, "9 Pine");
+
+    const quote = getWorkspaceState().quotes.find((row) => row.id === "quo-1")!;
+    shop.controls.loseUpdate.add("quotes");
+    upsertQuote({ ...quote, title: "Lost quote title" });
+    await workspaceWritesSettled();
+    upsertQuote({
+      ...getWorkspaceState().quotes.find((row) => row.id === "quo-1")!,
+      status: "sent",
+    });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.quotes[0]!.title, "Lost quote title");
+    assert.equal(shop.tables.quotes[0]!.status, "sent");
+
+    const request = getWorkspaceState().requests.find((row) => row.id === "req-1")!;
+    shop.controls.loseUpdate.add("requests");
+    upsertRequest({ ...request, title: "Lost request title" });
+    await workspaceWritesSettled();
+    upsertRequest({
+      ...getWorkspaceState().requests.find((row) => row.id === "req-1")!,
+      details: "Gate code",
+    });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.requests[0]!.title, "Lost request title");
+    assert.equal(shop.tables.requests[0]!.details, "Gate code");
+
+    const heldSettings = getWorkspaceState().settings;
+    shop.controls.loseSettingsReply = true;
+    workspaceSaveSettings({ ...heldSettings, phone: "LOST" });
+    await workspaceWritesSettled();
+    workspaceSaveSettings({ ...getWorkspaceState().settings, timezone: "America/Chicago" });
+    await workspaceWritesSettled();
+    assert.equal((shop.tables.organizations[0]!.settings as Row).phone, "LOST");
+    assert.equal(
+      (shop.tables.organizations[0]!.settings as Row).timezone,
+      "America/Chicago",
+    );
+  });
+
+  it("saves a held form after records reload", async () => {
+    const shop = await openShop();
+    const customer = { ...getWorkspaceState().customers.find((row) => row.id === "cus-1")! };
+    const member = { ...getWorkspaceState().members.find((row) => row.id === "mem-1")! };
+    const crew = { ...getWorkspaceState().crews.find((row) => row.id === "crew-1")! };
+    const job = { ...getWorkspaceState().jobs.find((row) => row.id === "job-1")! };
+    const quote = { ...getWorkspaceState().quotes.find((row) => row.id === "quo-1")! };
+    const request = { ...getWorkspaceState().requests.find((row) => row.id === "req-1")! };
+    const settings = { ...getWorkspaceState().settings };
+
+    shop.tables.customers[0]!.email = "reload@chen.test";
+    shop.tables.customers[0]!.version = 2;
+    shop.tables.team_members[0]!.phone = "555-0177";
+    shop.tables.team_members[0]!.version = 2;
+    shop.tables.crews[0]!.color = "#222222";
+    shop.tables.crews[0]!.version = 2;
+    shop.tables.jobs[0]!.address = "Reload St";
+    shop.tables.jobs[0]!.version = 2;
+    shop.tables.quotes[0]!.status = "sent";
+    shop.tables.quotes[0]!.version = 2;
+    shop.tables.requests[0]!.details = "Reloaded";
+    shop.tables.requests[0]!.version = 2;
+    shop.tables.organizations[0]!.settings = {
+      ...(shop.tables.organizations[0]!.settings as Row),
+      timezone: "America/Denver",
+    };
+    shop.tables.organizations[0]!.version = 2;
+    await loadScreenData("/customers/cus-1");
+    await loadScreenData("/team");
+    await loadScreenData("/schedule");
+    await loadScreenData("/quotes");
+    await loadScreenData("/requests");
+    await loadScreenData("/settings");
+
+    upsertCustomer({ ...customer, phone: "555-0118" });
+    upsertMember({ ...member, title: "Held" });
+    upsertCrew({ ...crew, name: "Held crew" });
+    upsertJob({ ...job, title: "Held job" });
+    upsertQuote({ ...quote, title: "Held quote" });
+    upsertRequest({ ...request, title: "Held request" });
+    workspaceSaveSettings({ ...settings, phone: "HELD" });
+    await workspaceWritesSettled();
+
+    assert.equal(shop.tables.customers[0]!.phone, "555-0118");
+    assert.equal(shop.tables.customers[0]!.email, "reload@chen.test");
+    assert.equal(shop.tables.team_members[0]!.title, "Held");
+    assert.equal(shop.tables.team_members[0]!.phone, "555-0177");
+    assert.equal(shop.tables.crews[0]!.name, "Held crew");
+    assert.equal(shop.tables.crews[0]!.color, "#222222");
+    assert.equal(shop.tables.jobs[0]!.title, "Held job");
+    assert.equal(shop.tables.jobs[0]!.address, "Reload St");
+    assert.equal(shop.tables.quotes[0]!.title, "Held quote");
+    assert.equal(shop.tables.quotes[0]!.status, "sent");
+    assert.equal(shop.tables.requests[0]!.title, "Held request");
+    assert.equal(shop.tables.requests[0]!.details, "Reloaded");
+    assert.equal((shop.tables.organizations[0]!.settings as Row).phone, "HELD");
+    assert.equal((shop.tables.organizations[0]!.settings as Row).timezone, "America/Denver");
+  });
+
+  it("keeps a server-only change and saves the next edit", async () => {
+    const shop = await openShop();
+    shop.tables.customers[0]!.qbo_customer_id = "qb-1";
+    shop.tables.customers[0]!.version = 2;
+    shop.tables.team_members[0]!.version = 2;
+    shop.tables.crews[0]!.version = 2;
+    shop.tables.jobs[0]!.version = 2;
+    shop.tables.quotes[0]!.version = 2;
+    shop.tables.requests[0]!.version = 2;
+    shop.tables.organizations[0]!.version = 2;
+
+    upsertCustomer({
+      ...getWorkspaceState().customers.find((row) => row.id === "cus-1")!,
+      phone: "555-0166",
+    });
+    upsertMember({
+      ...getWorkspaceState().members.find((row) => row.id === "mem-1")!,
+      title: "Server only",
+    });
+    upsertCrew({
+      ...getWorkspaceState().crews.find((row) => row.id === "crew-1")!,
+      name: "Server crew",
+    });
+    upsertJob({
+      ...getWorkspaceState().jobs.find((row) => row.id === "job-1")!,
+      title: "Server job",
+    });
+    upsertQuote({
+      ...getWorkspaceState().quotes.find((row) => row.id === "quo-1")!,
+      title: "Server quote",
+    });
+    upsertRequest({
+      ...getWorkspaceState().requests.find((row) => row.id === "req-1")!,
+      title: "Server request",
+    });
+    saveSettings({ phone: "SERVER" });
+    await workspaceWritesSettled();
+
+    assert.equal(shop.tables.customers[0]!.phone, "555-0166");
+    assert.equal(shop.tables.customers[0]!.qbo_customer_id, "qb-1");
+    assert.equal(shop.tables.team_members[0]!.title, "Server only");
+    assert.equal(shop.tables.crews[0]!.name, "Server crew");
+    assert.equal(shop.tables.jobs[0]!.title, "Server job");
+    assert.equal(shop.tables.quotes[0]!.title, "Server quote");
+    assert.equal(shop.tables.requests[0]!.title, "Server request");
+    assert.equal((shop.tables.organizations[0]!.settings as Row).phone, "SERVER");
+  });
+
+  it("keeps both edits when two people change different fields, and refuses the same field", async () => {
+    const shop = await openShop();
+    const customer = getWorkspaceState().customers.find((row) => row.id === "cus-1")!;
+    shop.tables.customers[0]!.email = "other@chen.test";
+    shop.tables.customers[0]!.version = 2;
+    upsertCustomer({ ...customer, phone: "555-0155" });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.customers[0]!.phone, "555-0155");
+    assert.equal(shop.tables.customers[0]!.email, "other@chen.test");
+
+    const latest = getWorkspaceState().customers.find((row) => row.id === "cus-1")!;
+    shop.tables.customers[0]!.phone = "555-0000";
+    shop.tables.customers[0]!.version = Number(shop.tables.customers[0]!.version) + 1;
+    upsertCustomer({ ...latest, phone: "555-0140" });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.customers[0]!.phone, "555-0000");
+    assert.match(getWorkspaceState().saveNotice ?? "", /changed by someone else/);
+
+    const member = getWorkspaceState().members.find((row) => row.id === "mem-1")!;
+    shop.tables.team_members[0]!.phone = "555-0181";
+    shop.tables.team_members[0]!.version = 2;
+    upsertMember({ ...member, title: "Other field" });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.team_members[0]!.title, "Other field");
+    assert.equal(shop.tables.team_members[0]!.phone, "555-0181");
+    const memberNow = getWorkspaceState().members.find((row) => row.id === "mem-1")!;
+    shop.tables.team_members[0]!.title = "Theirs";
+    shop.tables.team_members[0]!.version = Number(shop.tables.team_members[0]!.version) + 1;
+    upsertMember({ ...memberNow, title: "Mine" });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.team_members[0]!.title, "Theirs");
+
+    const crew = getWorkspaceState().crews.find((row) => row.id === "crew-1")!;
+    shop.tables.crews[0]!.color = "#333333";
+    shop.tables.crews[0]!.version = 2;
+    upsertCrew({ ...crew, name: "Both crew" });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.crews[0]!.name, "Both crew");
+    assert.equal(shop.tables.crews[0]!.color, "#333333");
+    const crewNow = getWorkspaceState().crews.find((row) => row.id === "crew-1")!;
+    shop.tables.crews[0]!.name = "Their crew";
+    shop.tables.crews[0]!.version = Number(shop.tables.crews[0]!.version) + 1;
+    upsertCrew({ ...crewNow, name: "My crew" });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.crews[0]!.name, "Their crew");
+
+    const job = getWorkspaceState().jobs.find((row) => row.id === "job-1")!;
+    shop.tables.jobs[0]!.address = "Other address";
+    shop.tables.jobs[0]!.version = 2;
+    upsertJob({ ...job, title: "Both job" });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.jobs[0]!.title, "Both job");
+    assert.equal(shop.tables.jobs[0]!.address, "Other address");
+    const jobNow = getWorkspaceState().jobs.find((row) => row.id === "job-1")!;
+    shop.tables.jobs[0]!.title = "Their job";
+    shop.tables.jobs[0]!.version = Number(shop.tables.jobs[0]!.version) + 1;
+    upsertJob({ ...jobNow, title: "My job" });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.jobs[0]!.title, "Their job");
+
+    const quote = getWorkspaceState().quotes.find((row) => row.id === "quo-1")!;
+    shop.tables.quotes[0]!.status = "sent";
+    shop.tables.quotes[0]!.version = 2;
+    upsertQuote({ ...quote, title: "Both quote" });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.quotes[0]!.title, "Both quote");
+    assert.equal(shop.tables.quotes[0]!.status, "sent");
+    const quoteNow = getWorkspaceState().quotes.find((row) => row.id === "quo-1")!;
+    shop.tables.quotes[0]!.title = "Their quote";
+    shop.tables.quotes[0]!.version = Number(shop.tables.quotes[0]!.version) + 1;
+    upsertQuote({ ...quoteNow, title: "My quote" });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.quotes[0]!.title, "Their quote");
+
+    const request = getWorkspaceState().requests.find((row) => row.id === "req-1")!;
+    shop.tables.requests[0]!.details = "Other details";
+    shop.tables.requests[0]!.version = 2;
+    upsertRequest({ ...request, title: "Both request" });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.requests[0]!.title, "Both request");
+    assert.equal(shop.tables.requests[0]!.details, "Other details");
+    const requestNow = getWorkspaceState().requests.find((row) => row.id === "req-1")!;
+    shop.tables.requests[0]!.title = "Their request";
+    shop.tables.requests[0]!.version = Number(shop.tables.requests[0]!.version) + 1;
+    upsertRequest({ ...requestNow, title: "My request" });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.requests[0]!.title, "Their request");
+
+    const settings = getWorkspaceState().settings;
+    shop.tables.organizations[0]!.settings = {
+      ...(shop.tables.organizations[0]!.settings as Row),
+      timezone: "America/Denver",
+    };
+    shop.tables.organizations[0]!.version = 2;
+    saveSettings({ phone: "BOTH" });
+    await workspaceWritesSettled();
+    assert.equal((shop.tables.organizations[0]!.settings as Row).phone, "BOTH");
+    assert.equal((shop.tables.organizations[0]!.settings as Row).timezone, "America/Denver");
+    shop.tables.organizations[0]!.settings = {
+      ...(shop.tables.organizations[0]!.settings as Row),
+      phone: "THEIRS",
+    };
+    shop.tables.organizations[0]!.version = Number(shop.tables.organizations[0]!.version) + 1;
+    saveSettings({ phone: "MINE" });
+    await workspaceWritesSettled();
+    assert.equal((shop.tables.organizations[0]!.settings as Row).phone, "THEIRS");
+    assert.equal(settings.phone, "OLD");
+  });
+
+  it("saves a live-update job after someone else changed it", async () => {
+    const shop = await openShop();
+    shop.tables.jobs[0]!.title = "Live title";
+    shop.tables.jobs[0]!.version = 2;
+    shop.tables.jobs[0]!.updated_at = "2026-12-27T00:00:00.000Z";
+    applyRemoteJobRowForTests({ ...shop.tables.jobs[0]! });
+    const live = getWorkspaceState().jobs.find((row) => row.id === "job-1")!;
+    assert.equal(live.title, "Live title");
+    upsertJob({ ...live, address: "Live address" });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.jobs[0]!.title, "Live title");
+    assert.equal(shop.tables.jobs[0]!.address, "Live address");
+  });
+
+  it("edits a server-made change order straight away", async () => {
+    const shop = await openShop();
+    const created = emptyQuote({
+      id: "quo-co",
+      title: "Change order",
+      customerId: "cus-1",
+      kind: "change_order",
+    });
+    shop.tables.quotes.push({
+      id: created.id,
+      organization_id: "org-review",
+      number: created.number,
+      customer_id: "cus-1",
+      site_id: "",
+      status: "draft",
+      title: created.title,
+      kind: "change_order",
+      version: 1,
+    });
+    upsertQuote({ ...created, version: 1 });
+    await workspaceWritesSettled();
+    const saved = getWorkspaceState().quotes.find((row) => row.id === "quo-co")!;
+    upsertQuote({ ...saved, title: "Edited change order" });
+    await workspaceWritesSettled();
+    assert.equal(
+      shop.tables.quotes.find((row) => row.id === "quo-co")?.title,
+      "Edited change order",
+    );
+  });
+
+  it("lets an online tech complete a visit after an office change", async () => {
+    const shop = await openShop();
+    setWorkspaceStateForTests({ membershipRole: "tech" });
+    const loaded = getWorkspaceState().jobs.find((row) => row.id === "job-1")!;
+    shop.tables.jobs[0]!.title = "Office title";
+    shop.tables.jobs[0]!.version = 2;
+    upsertJob({
+      ...loaded,
+      status: "done",
+      completedAt: "2026-12-27T18:00:00.000Z",
+    });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.jobs[0]!.title, "Office title");
+    assert.equal(shop.tables.jobs[0]!.status, "done");
+  });
+
+  it("runs visit conflict handling when an online tech clashes", async () => {
+    const shop = await openShop();
+    setWorkspaceStateForTests({ membershipRole: "tech" });
+    const loaded = getWorkspaceState().jobs.find((row) => row.id === "job-1")!;
+    shop.tables.jobs[0]!.version = 2;
+    shop.tables.jobs[0]!.updated_at = "2026-12-27T19:00:00.000Z";
+    shop.tables.job_staff[0]!.visit_notes = "Office notes";
+    upsertJob({ ...loaded, visitNotes: "Tech notes" });
+    await workspaceWritesSettled();
+    assert.equal(
+      getWorkspaceState().jobs.find((row) => row.id === "job-1")?.visitNotes,
+      "Tech notes",
+    );
+    assert.equal(readVisitOfflineRecord("job-1")?.conflict?.techVisitNotes, "Tech notes");
+  });
+
+  it("keeps a contact-form lead count when settings change afterward", async () => {
+    const shop = await openShop();
+    shop.tables.organizations[0]!.settings = {
+      ...(shop.tables.organizations[0]!.settings as Row),
+      contactFormLeadsReceived: 4,
+    };
+    shop.tables.organizations[0]!.version = 2;
+    saveSettings({ phone: "AFTER LEAD" });
+    await workspaceWritesSettled();
+    assert.equal((shop.tables.organizations[0]!.settings as Row).phone, "AFTER LEAD");
+    assert.equal(
+      (shop.tables.organizations[0]!.settings as Row).contactFormLeadsReceived,
+      4,
+    );
+  });
+
+  it("does not save a job when the new customer save fails", async () => {
+    const shop = await openShop();
+    shop.controls.failInsert.add("customers");
+    const customer = emptyCustomer();
+    customer.id = "cus-fail";
+    customer.companyName = "Unsaved";
+    upsertCustomer(customer);
+    await workspaceWritesSettled();
+    upsertJob(
+      emptyJob({
+        id: "job-fail",
+        title: "Depends",
+        customerId: "cus-fail",
+      }),
+    );
+    await workspaceWritesSettled();
+    assert.equal(
+      shop.tables.jobs.some((row) => row.id === "job-fail"),
+      false,
+    );
   });
 });

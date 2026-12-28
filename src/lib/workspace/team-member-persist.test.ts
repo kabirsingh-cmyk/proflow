@@ -142,9 +142,10 @@ describe("team member persist", () => {
       payType: "hourly",
       payRateCents: 4200,
       payNotes: "Night differential",
+      version: undefined,
     });
     const { inserts } = await save({
-      members: [member, cloneMember({ id: "mem-2", fullName: "Alex" })],
+      members: [member, cloneMember({ id: "mem-2", fullName: "Alex", version: undefined })],
       role: "owner",
     });
 
@@ -173,7 +174,7 @@ describe("team member persist", () => {
       (call) =>
         call.payload &&
         !Array.isArray(call.payload) &&
-        "full_name" in call.payload,
+        "title" in call.payload,
     );
     assert.ok(rowUpdate);
     assert.equal(
@@ -279,6 +280,7 @@ describe("team member persist", () => {
       payType: "hourly",
       payRateCents: 3500,
       payNotes: "",
+      version: undefined,
     });
     const { updates } = await save({
       members: [member],

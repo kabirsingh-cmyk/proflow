@@ -46,7 +46,110 @@ export function rememberVersionStep(
 
 export function clearOwnVersionSteps(): void {
   ownVersionSteps.clear();
+  clearServerCopies();
 }
+
+const serverCopies = new Map<string, Record<string, unknown>>();
+const pendingCreates = new Map<string, Record<string, unknown>>();
+
+const SAVE_SKIP = new Set([
+  "id",
+  "organization_id",
+  "created_at",
+  "updated_at",
+  "updatedAt",
+  "version",
+]);
+
+function copyKey(kind: string, id: string, version: number): string {
+  return `${kind}:${id}:${version}`;
+}
+
+/** Keep one server copy per record id and version. */
+export function rememberServerCopy(
+  kind: string,
+  id: string,
+  version: number,
+  fields: Record<string, unknown>,
+): void {
+  if (!id || !Number.isFinite(version)) return;
+  serverCopies.set(copyKey(kind, id, version), { ...fields, version });
+}
+
+export function serverCopy(
+  kind: string,
+  id: string,
+  version: number,
+): Record<string, unknown> | null {
+  return serverCopies.get(copyKey(kind, id, version)) ?? null;
+}
+
+/** The create payload, kept until the server copy is known. */
+export function rememberPendingCreate(
+  kind: string,
+  id: string,
+  fields: Record<string, unknown>,
+): void {
+  pendingCreates.set(`${kind}:${id}`, { ...fields });
+}
+
+export function pendingCreate(
+  kind: string,
+  id: string,
+): Record<string, unknown> | null {
+  return pendingCreates.get(`${kind}:${id}`) ?? null;
+}
+
+export function clearPendingCreate(kind: string, id: string): void {
+  pendingCreates.delete(`${kind}:${id}`);
+}
+
+export function clearServerCopies(): void {
+  serverCopies.clear();
+  pendingCreates.clear();
+}
+
+export function changedFields(
+  base: Record<string, unknown>,
+  next: Record<string, unknown>,
+): Record<string, unknown> {
+  const patch: Record<string, unknown> = {};
+  for (const key of Object.keys(next)) {
+    if (SAVE_SKIP.has(key)) continue;
+    if (JSON.stringify(base[key] ?? null) !== JSON.stringify(next[key] ?? null)) {
+      patch[key] = next[key];
+    }
+  }
+  return patch;
+}
+
+/**
+ * After a refused save, keep a field only when the server still has the base
+ * value or already has this person's value. Null means someone else changed it.
+ */
+export function reconcileChangedFields(
+  base: Record<string, unknown>,
+  next: Record<string, unknown>,
+  server: Record<string, unknown>,
+  changed: Record<string, unknown>,
+): Record<string, unknown> | null {
+  const patch: Record<string, unknown> = {};
+  for (const key of Object.keys(changed)) {
+    const serverValue = JSON.stringify(server[key] ?? null);
+    const baseValue = JSON.stringify(base[key] ?? null);
+    const mineValue = JSON.stringify(next[key] ?? null);
+    if (serverValue !== baseValue && serverValue !== mineValue) return null;
+    if (serverValue !== mineValue) patch[key] = changed[key];
+  }
+  return patch;
+}
+
+export function isDuplicateWrite(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  return error.code === "23505" || /duplicate key/i.test(error.message ?? "");
+}
+
+export const SAVE_RETRY_LIMIT = 3;
 
 export function changedSettingsFields(
   previous: Record<string, unknown>,
