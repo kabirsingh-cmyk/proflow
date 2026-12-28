@@ -134,6 +134,8 @@ export type Customer = {
   cardOnFile?: CardOnFile | null;
   createdAt: string;
   updatedAt: string;
+  /** Database version of the copy that was loaded. Absent on a new customer. */
+  version?: number;
 };
 
 export const CUSTOMERS_STORAGE_KEY = "proflow.customers.v2";

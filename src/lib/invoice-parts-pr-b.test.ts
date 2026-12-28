@@ -229,7 +229,11 @@ function createShop() {
       return builder;
     };
     builder.eq = (column: string, value: unknown) => {
-      filters.push((row) => String(row[column] ?? "") === String(value));
+      filters.push((row) =>
+        column === "version"
+          ? String(row.version ?? 1) === String(value)
+          : String(row[column] ?? "") === String(value),
+      );
       return builder;
     };
     builder.in = (column: string, values: unknown[]) => {
@@ -300,7 +304,13 @@ function createShop() {
       }
       if (limitCount != null) found = found.slice(0, limitCount);
       if (patch && !found.length && table.endsWith("_staff")) found.push({});
-      if (patch) for (const row of found) Object.assign(row, patch);
+      if (patch) {
+        for (const row of found) {
+          Object.assign(row, patch, {
+            version: Number(row.version ?? 1) + 1,
+          });
+        }
+      }
       if (single) return { data: found[0] ?? null, error: null };
       return { data: found.map((row) => ({ ...row })), error: null };
     };

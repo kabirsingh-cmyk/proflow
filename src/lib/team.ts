@@ -54,6 +54,7 @@ export type Crew = {
   memberIds: string[];
   createdAt: string;
   updatedAt: string;
+  version?: number;
 };
 
 export type MemberHomeAddress = {
@@ -136,6 +137,7 @@ export type TeamMember = {
   notes: string;
   createdAt: string;
   updatedAt: string;
+  version?: number;
 };
 
 export type TeamState = {

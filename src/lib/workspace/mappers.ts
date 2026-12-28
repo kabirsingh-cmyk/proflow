@@ -112,6 +112,7 @@ export function customerFromRows(
     ...customerProfileFromStaff(row.profile),
     createdAt: str(row.created_at, new Date().toISOString()),
     updatedAt: str(row.updated_at, new Date().toISOString()),
+    version: num(row.version, 1),
   };
 }
 
@@ -422,6 +423,7 @@ export function crewFromRow(row: Row): Crew {
       : [],
     createdAt: str(row.created_at, new Date().toISOString()),
     updatedAt: str(row.updated_at, new Date().toISOString()),
+    version: num(row.version, 1),
   };
 }
 
@@ -540,6 +542,7 @@ export function memberFromRow(row: Row): TeamMember {
     notes: str(row.notes),
     createdAt: str(row.created_at, new Date().toISOString()),
     updatedAt: str(row.updated_at, new Date().toISOString()),
+    version: num(row.version, 1),
   };
 }
 
@@ -587,7 +590,7 @@ export function memberToRow(member: TeamMember, organizationId: string): Row {
 }
 
 export function jobFromRow(row: Row): Job {
-  return ensureJobVisits({
+  const job = ensureJobVisits({
     id: str(row.id),
     kind:
       row.kind === "stop" || row.kind === "assessment" ? row.kind : "job",
@@ -699,6 +702,8 @@ export function jobFromRow(row: Row): Job {
     createdAt: str(row.created_at, new Date().toISOString()),
     updatedAt: str(row.updated_at, new Date().toISOString()),
   });
+  // Job's type lives with scheduling. The loaded version rides on the object.
+  return Object.assign(job, { version: num(row.version, 1) });
 }
 
 export function jobToRow(job: Job, organizationId: string): Row {
@@ -881,6 +886,7 @@ export function quoteFromRow(row: Row): Quote {
     customFieldValues: migrateCustomFieldValues(row.custom_field_values),
     createdAt: str(row.created_at, new Date().toISOString()),
     updatedAt: str(row.updated_at, new Date().toISOString()),
+    version: num(row.version, 1),
   };
 }
 
@@ -1248,6 +1254,7 @@ export function requestFromRow(row: Row): ServiceRequest {
     history: requestHistory(row.history),
     createdAt: str(row.created_at, new Date().toISOString()),
     updatedAt: str(row.updated_at, new Date().toISOString()),
+    version: num(row.version, 1),
   };
 }
 

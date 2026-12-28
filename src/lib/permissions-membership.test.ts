@@ -83,6 +83,20 @@ describe("permission migration", () => {
       .split(",")
       .map((column) => column.trim())
       .filter(Boolean);
-    assert.deepEqual(granted, TEAM_MEMBER_PUBLIC_COLUMNS.split(", "));
+    assert.deepEqual(
+      [...granted, "version"],
+      TEAM_MEMBER_PUBLIC_COLUMNS.split(", "),
+    );
+    const versionGrant = readFileSync(
+      new URL(
+        "../../supabase/migrations/20270131010000_stale_save_guards.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    assert.match(
+      versionGrant,
+      /grant select \(version\) on table public\.team_members to anon, authenticated/,
+    );
   });
 });

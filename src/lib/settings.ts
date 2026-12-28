@@ -180,6 +180,8 @@ export type WorkspaceSettings = {
    */
   onboardingComplete: boolean;
   updatedAt: string | null;
+  /** Organization row version. Absent until settings load from the shop. */
+  version?: number;
 };
 
 export const SETTINGS_STORAGE_KEY = "proflow.settings.v1";

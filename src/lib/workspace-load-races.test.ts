@@ -76,6 +76,9 @@ function installBrowser() {
 
 function matches(row: Row, filters: QueryCall["filters"]) {
   return filters.every(([op, column, value]) => {
+    if (op === "eq" && column === "version") {
+      return String(row.version ?? 1) === value;
+    }
     if (op === "eq") return String(row[column] ?? "") === value;
     if (op === "in") return value.split(",").includes(String(row[column] ?? ""));
     return true;
@@ -225,7 +228,10 @@ function createDelayedShop(options: {
           rows.push(created);
           updated = [created];
         } else {
-          for (const row of updated) Object.assign(row, patch);
+          for (const row of updated) {
+            const nextVersion = Number(row.version ?? 1) + 1;
+            Object.assign(row, patch, { version: nextVersion });
+          }
         }
         return { data: updated, error: null };
       }
@@ -471,8 +477,35 @@ describe("workspace load races and gated routes", () => {
     const shop = createDelayedShop({ tables: {} });
     let saved: Row = { contactFormEnabled: true, contactFormSlug: "mine", phone: "OLD" };
     const from = shop.client.from;
+    let settingsVersion = 1;
     const client = {
       ...shop.client,
+      rpc: async (name: string, args?: Record<string, unknown>) => {
+        if (name !== "save_organization_settings") {
+          return shop.client.rpc(name, args);
+        }
+        await sleep(10);
+        const patch = (args?.p_patch ?? {}) as Row;
+        if (patch.contactFormSlug === "taken") {
+          return {
+            data: null,
+            error: {
+              code: "23505",
+              message:
+                'duplicate key value violates unique constraint "organizations_contact_form_slug_uidx"',
+            },
+          };
+        }
+        if (Number(args?.p_expected_version) !== settingsVersion) {
+          return { data: null, error: null };
+        }
+        saved = { ...saved, ...patch };
+        settingsVersion += 1;
+        return {
+          data: { settings: saved, version: settingsVersion, name: "Review Shop" },
+          error: null,
+        };
+      },
       from: (table: string) => {
         if (table !== "organizations") return from(table);
         return {
@@ -481,28 +514,18 @@ describe("workspace load races and gated routes", () => {
             const query = {
               eq: () => query,
               maybeSingle: async () => ({
-                data: { id: "org-review", name: "Review Shop", slug: "review-shop", settings: saved },
+                data: {
+                  id: "org-review",
+                  name: "Review Shop",
+                  slug: "review-shop",
+                  settings: saved,
+                  version: settingsVersion,
+                },
                 error: null,
               }),
             };
             return query;
           },
-          update: (payload: { settings?: Row }) => ({
-            eq: async () => {
-              await sleep(10);
-              if (payload.settings?.contactFormSlug === "taken") {
-                return {
-                  error: {
-                    code: "23505",
-                    message:
-                      'duplicate key value violates unique constraint "organizations_contact_form_slug_uidx"',
-                  },
-                };
-              }
-              if (payload.settings) saved = payload.settings;
-              return { error: null };
-            },
-          }),
         };
       },
     };

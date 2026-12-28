@@ -7,15 +7,19 @@
 import type { MembershipRole } from "@/lib/permissions";
 import type { TeamMember } from "@/lib/team";
 import { memberToRow } from "@/lib/workspace/mappers";
+import {
+  expectedVersion,
+  rememberVersionStep,
+  versionOf,
+} from "@/lib/workspace/save-if-unchanged";
 
 const PAY_COLUMNS = ["pay_type", "pay_rate_cents", "pay_notes"] as const;
 
 export type TeamMemberWriteError = { message?: string } | null;
 
 type TeamMembersTable = {
-  upsert: (
+  insert: (
     values: Record<string, unknown> | Record<string, unknown>[],
-    options: { onConflict: string },
   ) => PromiseLike<{ error: TeamMemberWriteError }>;
   update: (values: Record<string, unknown>) => {
     eq: (
@@ -25,7 +29,33 @@ type TeamMembersTable = {
       eq: (
         column: string,
         value: string,
-      ) => PromiseLike<{ error: TeamMemberWriteError }>;
+      ) => {
+        eq: (
+          column: string,
+          value: string | number,
+        ) => {
+          select: (columns: string) => PromiseLike<{
+            data: Array<{ version?: number }> | null;
+            error: TeamMemberWriteError;
+          }>;
+        } & PromiseLike<{ error: TeamMemberWriteError }>;
+      } & PromiseLike<{ error: TeamMemberWriteError }>;
+    };
+  };
+  select: (columns: string) => {
+    eq: (
+      column: string,
+      value: string,
+    ) => {
+      eq: (
+        column: string,
+        value: string,
+      ) => {
+        maybeSingle: () => PromiseLike<{
+          data: { version?: number } | null;
+          error: TeamMemberWriteError;
+        }>;
+      };
     };
   };
 };
@@ -33,6 +63,11 @@ type TeamMembersTable = {
 export type TeamMembersWriter = {
   from: (table: "team_members") => TeamMembersTable;
 };
+
+export type TeamMemberSaveOutcome =
+  | { status: "saved"; version: number }
+  | { status: "stale"; version: number }
+  | { status: "deleted" };
 
 export function canWriteTeamPay(
   role: MembershipRole | null | undefined,
@@ -48,6 +83,7 @@ export function memberRowWithoutPay(
   for (const column of PAY_COLUMNS) {
     delete row[column];
   }
+  delete row.version;
   return row;
 }
 
@@ -67,38 +103,115 @@ function throwWriteError(error: TeamMemberWriteError): void {
   if (error) throw error;
 }
 
+async function readMemberVersion(
+  sb: TeamMembersWriter,
+  orgId: string,
+  memberId: string,
+  fallback: number,
+): Promise<number> {
+  const fresh = await sb
+    .from("team_members")
+    .select("version")
+    .eq("id", memberId)
+    .eq("organization_id", orgId)
+    .maybeSingle();
+  throwWriteError(fresh.error);
+  const version = Number(fresh.data?.version);
+  return Number.isFinite(version) ? version : fallback;
+}
+
+async function writePay(
+  sb: TeamMembersWriter,
+  orgId: string,
+  member: TeamMember,
+): Promise<void> {
+  const { error } = await sb
+    .from("team_members")
+    .update({
+      pay_type: member.payType,
+      pay_rate_cents: member.payRateCents,
+      pay_notes: member.payNotes,
+    })
+    .eq("id", member.id)
+    .eq("organization_id", orgId);
+  throwWriteError(error);
+}
+
 export async function persistTeamMembers(
   sb: TeamMembersWriter,
   orgId: string,
   members: TeamMember[],
   previousMembers: TeamMember[],
   role: MembershipRole | null | undefined,
-): Promise<void> {
-  if (!members.length) return;
-
-  const rows = members.map((member) => memberRowWithoutPay(member, orgId));
-  const payload = rows.length === 1 ? rows[0] : rows;
-  const { error } = await sb
-    .from("team_members")
-    .upsert(payload, { onConflict: "id" });
-  throwWriteError(error);
-
-  if (!canWriteTeamPay(role)) return;
+): Promise<TeamMemberSaveOutcome[]> {
+  if (!members.length) return [];
 
   const previousById = new Map(
     previousMembers.map((member) => [member.id, member]),
   );
+  const outcomes: TeamMemberSaveOutcome[] = [];
+
   for (const member of members) {
-    if (!teamPayChanged(previousById.get(member.id), member)) continue;
-    const { error: payError } = await sb
+    const previous = previousById.get(member.id);
+    const row = memberRowWithoutPay(member, orgId);
+
+    if (!previous) {
+      const { error } = await sb.from("team_members").insert(row);
+      throwWriteError(error);
+      let version = 1;
+      if (canWriteTeamPay(role) && teamPayChanged(undefined, member)) {
+        await writePay(sb, orgId, member);
+        version = await readMemberVersion(sb, orgId, member.id, 2);
+        rememberVersionStep("members", member.id, 1, version);
+      }
+      outcomes.push({ status: "saved", version });
+      continue;
+    }
+
+    const loaded = versionOf(member) ?? versionOf(previous) ?? 1;
+    const expected = expectedVersion("members", member.id, loaded);
+    const updateRow = { ...row };
+    delete updateRow.id;
+    delete updateRow.organization_id;
+    delete updateRow.created_at;
+    const { data, error } = await sb
       .from("team_members")
-      .update({
-        pay_type: member.payType,
-        pay_rate_cents: member.payRateCents,
-        pay_notes: member.payNotes,
-      })
+      .update(updateRow)
       .eq("id", member.id)
-      .eq("organization_id", orgId);
-    throwWriteError(payError);
+      .eq("organization_id", orgId)
+      .eq("version", expected)
+      .select("version");
+    throwWriteError(error);
+
+    if (data && data.length > 0) {
+      const savedVersion = Number(data[0]?.version ?? expected + 1);
+      rememberVersionStep("members", member.id, expected, savedVersion);
+      let version = savedVersion;
+      if (canWriteTeamPay(role) && teamPayChanged(previous, member)) {
+        await writePay(sb, orgId, member);
+        version = await readMemberVersion(sb, orgId, member.id, savedVersion + 1);
+        rememberVersionStep("members", member.id, savedVersion, version);
+      }
+      outcomes.push({ status: "saved", version });
+      continue;
+    }
+
+    const fresh = await sb
+      .from("team_members")
+      .select("version")
+      .eq("id", member.id)
+      .eq("organization_id", orgId)
+      .maybeSingle();
+    throwWriteError(fresh.error);
+    if (!fresh.data) {
+      outcomes.push({ status: "deleted" });
+      continue;
+    }
+    outcomes.push({
+      status: "stale",
+      version: Number(fresh.data.version ?? expected),
+    });
   }
+
+  return outcomes;
 }

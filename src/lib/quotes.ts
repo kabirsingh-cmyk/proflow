@@ -177,6 +177,7 @@ export type Quote = {
   customFieldValues?: CustomFieldValues;
   createdAt: string;
   updatedAt: string;
+  version?: number;
 };
 
 export type QuotesState = {

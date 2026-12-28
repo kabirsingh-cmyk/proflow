@@ -39,6 +39,7 @@ export const TEAM_MEMBER_PUBLIC_COLUMNS = [
   "notes",
   "created_at",
   "updated_at",
+  "version",
 ].join(", ");
 
 export function hidePayFromTechnician<T extends Pick<TeamMember, "payType" | "payRateCents" | "payNotes">>(
