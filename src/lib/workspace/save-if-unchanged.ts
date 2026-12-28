@@ -80,6 +80,13 @@ const ownWrites = new Map<
   { versions: Set<number>; fields: Map<string, { value: unknown; version: number }> }
 >();
 const triedValues = new Map<string, Record<string, unknown>>();
+type LostWrite = {
+  expected: number;
+  base: Record<string, unknown>;
+  changed: Record<string, unknown>;
+  patch: Record<string, unknown>;
+};
+const lostWrites = new Map<string, LostWrite[]>();
 
 const SAVE_SKIP = new Set([
   "id",
@@ -193,11 +200,83 @@ export function followOwnWrites(
   return next;
 }
 
+/** A save failed without an answer. The server may have saved it anyway. */
+export function rememberLostWrite(kind: string, id: string, write: LostWrite): void {
+  const key = `${kind}:${id}`;
+  lostWrites.set(key, [...(lostWrites.get(key) ?? []), write]);
+}
+
+/** Check the server's copy for saves that landed although their answer was lost. */
+export function confirmLostWrites(
+  kind: string,
+  id: string,
+  server: Record<string, unknown>,
+): void {
+  const key = `${kind}:${id}`;
+  for (const lost of lostWrites.get(key) ?? []) {
+    const landed: Record<string, unknown> = {};
+    let whole = Number(server.version) === lost.expected + 1;
+    for (const [field, sent] of Object.entries(lost.patch)) {
+      const arrived = stable(server[field]) === stable(sent);
+      if (!arrived) whole = false;
+      const value = arrived
+        ? lost.changed[field]
+        : landedValue(lost.base[field], lost.changed[field], server[field]);
+      if (stable(value) !== stable(lost.base[field])) landed[field] = value;
+    }
+    if (!whole && !Object.keys(landed).length) continue;
+    rememberOwnWrite(kind, id, lost.expected + 1, landed);
+    if (!whole) ownWrites.get(key)?.versions.delete(lost.expected + 1);
+  }
+  lostWrites.delete(key);
+}
+
+/** The parts of `tried` the server has now. Every other part stays as in `base`. */
+function landedValue(base: unknown, tried: unknown, server: unknown): unknown {
+  if (stable(tried) === stable(server)) return tried;
+  if (Array.isArray(tried) && Array.isArray(server)) {
+    const byKey = (list: unknown) =>
+      new Map(
+        (Array.isArray(list) ? list : []).map((item, index) => {
+          const record = item as { id?: unknown; index?: unknown } | null;
+          const isObject = record && typeof record === "object";
+          return [isObject ? String(record.id ?? record.index ?? index) : stable(item), item];
+        }),
+      );
+    const before = byKey(base);
+    const theirs = byKey(server);
+    const mine = byKey(tried);
+    const next: unknown[] = [];
+    for (const [key, item] of mine) {
+      if (!before.has(key)) {
+        if (theirs.has(key)) next.push(item);
+      } else next.push(landedValue(before.get(key), item, theirs.get(key)));
+    }
+    for (const [key, item] of before) {
+      if (!mine.has(key) && theirs.has(key)) next.push(item);
+    }
+    return next;
+  }
+  const isRecord = (value: unknown): value is Record<string, unknown> =>
+    Boolean(value) && typeof value === "object" && !Array.isArray(value);
+  if (isRecord(tried) && isRecord(server)) {
+    const before = isRecord(base) ? base : {};
+    const next: Record<string, unknown> = {};
+    for (const key of new Set([...Object.keys(before), ...Object.keys(tried)])) {
+      const value = landedValue(before[key], tried[key], server[key]);
+      if (value !== undefined) next[key] = value;
+    }
+    return next;
+  }
+  return base;
+}
+
 /** Forget a record this tab removed. */
 export function forgetRecord(kind: string, id: string): void {
   const key = `${kind}:${id}`;
   ownWrites.delete(key);
   triedValues.delete(key);
+  lostWrites.delete(key);
   pendingCreates.delete(key);
   for (const copy of [...serverCopies.keys()]) {
     if (copy.startsWith(`${key}:`)) serverCopies.delete(copy);
@@ -208,6 +287,7 @@ export function clearServerCopies(): void {
   serverCopies.clear();
   ownWrites.clear();
   triedValues.clear();
+  lostWrites.clear();
   pendingCreates.clear();
 }
 
@@ -459,4 +539,92 @@ export function deletedSaveNotice(label: string): string {
 
 export function deniedSaveNotice(label: string): string {
   return `You don't have permission to change ${label} — it wasn't saved.`;
+}
+
+export type VersionedSaveResult =
+  | { status: "saved"; version: number; fields: Record<string, unknown>; inserted?: boolean }
+  | { status: "refused"; server: Record<string, unknown> }
+  | { status: "missing" }
+  | { status: "deleted" };
+
+/** Save the changed fields of one record, unless someone else changed them first. */
+export async function saveVersionedFields(input: {
+  kind: string;
+  id: string;
+  version: number;
+  base: Record<string, unknown>;
+  next: Record<string, unknown>;
+  /** The screen copy this edit replaced, when it carried the same version. */
+  screen?: Record<string, unknown>;
+  /** What the screen showed for this edit, when the save adds more to it. */
+  shown?: Record<string, unknown>;
+  reconcile?: typeof reconcileChangedFields;
+  write: (
+    patch: Record<string, unknown>,
+    expected: number,
+  ) => Promise<number | null>;
+  fetch: () => Promise<Record<string, unknown> | null>;
+}): Promise<VersionedSaveResult> {
+  const { kind, id, screen } = input;
+  const key = `${kind}:${id}`;
+  const reconcile = input.reconcile ?? reconcileChangedFields;
+  if (lostWrites.has(key)) {
+    const server = await input.fetch();
+    if (!server) return { status: "deleted" };
+    confirmLostWrites(kind, id, server);
+  }
+  const base = followOwnWrites(kind, id, input.base, screen);
+  const changed = changedFields(base, input.next);
+  const shown = input.shown ?? input.next;
+  const tried = triedValues.get(key) ?? {};
+  // A field put back to its saved value has no change to send, but was still shown.
+  const followed = Object.keys(tried).filter(
+    (field) => screen && field in shown && stable(screen[field]) === stable(tried[field]),
+  );
+  rememberTriedValues(
+    kind,
+    id,
+    Object.fromEntries([...Object.keys(changed), ...followed].map((field) => [field, shown[field]])),
+  );
+  if (Object.keys(changed).length === 0) {
+    return { status: "saved", version: input.version, fields: input.base };
+  }
+  let version = input.version;
+  let patch = changed;
+  let known = input.base;
+  for (let attempt = 0; attempt < SAVE_RETRY_LIMIT; attempt += 1) {
+    let savedVersion: number | null;
+    try {
+      savedVersion = await input.write(patch, version);
+    } catch (error) {
+      rememberLostWrite(kind, id, { expected: version, base, changed, patch });
+      throw error;
+    }
+    if (savedVersion != null) {
+      const fields = { ...known, ...patch, version: savedVersion };
+      rememberServerCopy(kind, id, savedVersion, fields);
+      rememberOwnWrite(kind, id, savedVersion, changed);
+      return { status: "saved", version: savedVersion, fields };
+    }
+    const server = await input.fetch();
+    if (!server) return { status: "deleted" };
+    const serverVersion = Number(server.version);
+    if (Number.isFinite(serverVersion)) rememberServerCopy(kind, id, serverVersion, server);
+    const nextPatch = reconcile(base, input.next, server, changed);
+    if (!nextPatch) return { status: "refused", server };
+    if (Object.keys(nextPatch).length === 0) {
+      return {
+        status: "saved",
+        version: Number.isFinite(serverVersion) ? serverVersion : version,
+        fields: server,
+      };
+    }
+    if (!Number.isFinite(serverVersion)) return { status: "refused", server };
+    version = serverVersion;
+    patch = nextPatch;
+    known = server;
+  }
+  const server = await input.fetch();
+  if (!server) return { status: "deleted" };
+  return { status: "refused", server };
 }

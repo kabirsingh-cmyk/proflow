@@ -13,7 +13,7 @@ import { saveSettings } from "./settings.ts";
 import { emptyQuote, upsertQuote } from "./quotes.ts";
 import { emptyRequest, upsertRequest } from "./requests.ts";
 import { emptyCrew, emptyMember, upsertCrew, upsertMember } from "./team.ts";
-import { readVisitOfflineRecord } from "./visit-offline.ts";
+import { bindVisitOfflineScope, readVisitOfflineRecord } from "./visit-offline.ts";
 import {
   applyRemoteJobRowForTests,
   ensureWorkspace,
@@ -242,6 +242,8 @@ function createShop() {
     loseUpdate: new Set<string>(),
     /** Fail the next insert or update on this table, before it saves. */
     failWriteOnce: new Set<string>(),
+    /** Save the next write on this table or function, then lose the reply. */
+    dropReplyOnce: new Set<string>(),
     /** Runs once, right after the next saved update. Used for another person's save. */
     afterNextUpdate: null as null | (() => void),
     loseCustomerUpdate: false,
@@ -367,6 +369,9 @@ function createShop() {
           controls.loseCustomerUpdate = false;
           return { data: [], error: null };
         }
+        if (controls.dropReplyOnce.delete(table)) {
+          return { data: null, error: { message: "connection lost" } };
+        }
         const reply = selected ? updated.map((row) => ({ ...row })) : null;
         const after = controls.afterNextUpdate;
         controls.afterNextUpdate = null;
@@ -475,6 +480,9 @@ function createShop() {
         org.settings = { ...(org.settings as Row), ...patch };
         if (typeof args?.p_name === "string" && args.p_name) org.name = args.p_name;
         org.version = Number(org.version ?? 1) + 1;
+        if (controls.dropReplyOnce.delete("organizations")) {
+          return { data: null, error: { message: "connection lost" } };
+        }
         if (controls.loseSettingsReply) {
           controls.loseSettingsReply = false;
           return { data: null, error: null };
@@ -495,6 +503,9 @@ function createShop() {
           Object.assign(job, args?.p_job as Row, {
             version: Number(job.version ?? 1) + 1,
           });
+        }
+        if (controls.dropReplyOnce.delete("jobs")) {
+          return { data: null, error: { message: "connection lost" } };
         }
         return { data: null, error: null };
       }
@@ -1936,6 +1947,124 @@ describe("saves from an old copy", () => {
     await workspaceWritesSettled();
     assert.equal(shop.tables.customers[0]!.phone, "Third");
     assert.equal(shop.tables.customers[0]!.last_name, "THEIRS");
+    assert.equal(getWorkspaceState().saveNotice, null);
+  });
+
+  const lostReplyTables: Record<string, string> = {
+    customer: "customers",
+    address: "sites",
+    "team member": "team_members",
+    crew: "crews",
+    job: "jobs",
+    quote: "quotes",
+    request: "requests",
+    settings: "organizations",
+  };
+  for (const record of quickEdits) {
+    it(`keeps the next edit to one ${record.name} field after a save lost its reply`, async () => {
+      for (const next of ["Second", "Third"]) {
+        const shop = await openShopWithChildren();
+        if (next === "Third") {
+          record.change("Original");
+          await workspaceWritesSettled();
+        }
+        shop.controls.dropReplyOnce.add(lostReplyTables[record.name]!);
+        record.change("First");
+        await workspaceWritesSettled();
+        assert.equal(record.saved(shop.tables), "First");
+        const last = next === "Third" ? "Original" : next;
+        record.change(last);
+        await workspaceWritesSettled();
+        assert.equal(record.saved(shop.tables), last);
+        assert.equal(getWorkspaceState().saveNotice, null);
+        resetWorkspace();
+      }
+    });
+  }
+
+  it("still refuses an edit when someone else changed the field after a lost reply", async () => {
+    const shop = await openShop();
+    shop.controls.dropReplyOnce.add("customers");
+    upsertCustomer({ ...customerNow(), phone: "First", updatedAt: now() });
+    await workspaceWritesSettled();
+    shop.tables.customers[0]!.phone = "THEIRS";
+    shop.tables.customers[0]!.version = Number(shop.tables.customers[0]!.version) + 1;
+    upsertCustomer({ ...customerNow(), phone: "Second", updatedAt: now() });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.customers[0]!.phone, "THEIRS");
+    assert.match(getWorkspaceState().saveNotice ?? "", /changed by someone else/);
+  });
+
+  it("keeps an edit after a failed one was put back to the saved value", async () => {
+    const shop = await openShop();
+    upsertCustomer({ ...customerNow(), phone: "First", updatedAt: now() });
+    shop.controls.afterNextUpdate = () => void shop.controls.failWriteOnce.add("customers");
+    upsertCustomer({ ...customerNow(), phone: "Second", updatedAt: now() });
+    upsertCustomer({ ...customerNow(), phone: "First", updatedAt: now() });
+    upsertCustomer({ ...customerNow(), phone: "Third", updatedAt: now() });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.customers[0]!.phone, "Third");
+    assert.equal(getWorkspaceState().saveNotice, null);
+  });
+
+  it("removes an address after its last save lost the reply", async () => {
+    const shop = await openShopWithChildren();
+    shop.controls.dropReplyOnce.add("sites");
+    quickEdits.find((record) => record.name === "address")!.change("NEW");
+    await workspaceWritesSettled();
+    upsertCustomer({
+      ...customerNow(),
+      sites: customerNow().sites.filter((site) => site.id !== "site-1"),
+      updatedAt: now(),
+    });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.sites.some((row) => row.id === "site-1"), false);
+    assert.equal(getWorkspaceState().saveNotice, null);
+  });
+
+  it("finishes a visit after the start lost its reply", async () => {
+    for (const officeChange of [false, true]) {
+      const shop = await openShop();
+      sendTechOut();
+      shop.controls.dropReplyOnce.add("jobs");
+      startVisit("job-1");
+      await workspaceWritesSettled();
+      const job = shop.tables.jobs[0]!;
+      assert.equal(job.status, "in_progress");
+      if (officeChange) {
+        job.address = "THEIRS";
+        job.version = Number(job.version) + 1;
+      }
+      completeVisit("job-1", { visitNotes: "Filter changed" });
+      await workspaceWritesSettled();
+      assert.equal(job.status, "done");
+      if (officeChange) assert.equal(job.address, "THEIRS");
+      assert.equal(shop.tables.job_staff[0]!.visit_notes, "Filter changed");
+      assert.equal(String(shop.tables.job_staff[0]!.internal_notes ?? ""), "");
+      resetWorkspace();
+    }
+  });
+
+  it("finishes a visit after an offline start clashed with an office change", async () => {
+    const shop = await openShop();
+    sendTechOut();
+    bindVisitOfflineScope({ orgId: "org-review", userId: "user-review", cacheJobs: true });
+    const goOnline = (value: boolean) => {
+      Object.defineProperty(browserWindow!.navigator, "onLine", { configurable: true, value });
+      if (value) browserWindow!.dispatchEvent(new browserWindow!.Event("online"));
+    };
+    goOnline(false);
+    startVisit("job-1");
+    const job = shop.tables.jobs[0]!;
+    Object.assign(job, { address: "THEIRS", version: 2, updated_at: now() });
+    goOnline(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.match(String(shop.tables.job_staff[0]!.internal_notes), /Offline conflict/);
+    completeVisit("job-1", { visitNotes: "Filter changed" });
+    await workspaceWritesSettled();
+    assert.equal(job.status, "done");
+    assert.equal(job.address, "THEIRS");
+    assert.equal(shop.tables.job_staff[0]!.visit_notes, "Filter changed");
     assert.equal(getWorkspaceState().saveNotice, null);
   });
 });

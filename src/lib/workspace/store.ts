@@ -80,7 +80,10 @@ import {
   clearOwnVersionSteps,
   followOwnWrites,
   forgetRecord,
+  confirmLostWrites,
   onlyOwnVersionsSince,
+  saveVersionedFields,
+  type VersionedSaveResult,
   stable,
   rememberOwnWrite,
   rememberTriedValues,
@@ -92,11 +95,9 @@ import {
   mergeObjectFields,
   mergeTagLists,
   pendingCreate,
-  reconcileChangedFields,
   rememberPendingCreate,
   rememberServerCopy,
   rememberVersionStep,
-  SAVE_RETRY_LIMIT,
   serverCopy,
   settingsSaveReply,
   staleSaveNotice,
@@ -3683,77 +3684,6 @@ function rememberSettingsCopy(settings: WorkspaceSettings) {
   });
 }
 
-type VersionedSaveResult =
-  | { status: "saved"; version: number; fields: Record<string, unknown>; inserted?: boolean }
-  | { status: "refused"; server: Record<string, unknown> }
-  | { status: "missing" }
-  | { status: "deleted" };
-
-async function saveVersionedFields(input: {
-  kind: SavedKind;
-  id: string;
-  version: number;
-  base: Record<string, unknown>;
-  next: Record<string, unknown>;
-  /** The screen copy this edit replaced, when it carried the same version. */
-  screen?: Record<string, unknown>;
-  /** What the screen showed for this edit, when the save adds more to it. */
-  shown?: Record<string, unknown>;
-  reconcile?: typeof reconcileChangedFields;
-  write: (
-    patch: Record<string, unknown>,
-    expected: number,
-  ) => Promise<number | null>;
-  fetch: () => Promise<Record<string, unknown> | null>;
-}): Promise<VersionedSaveResult> {
-  const reconcile = input.reconcile ?? reconcileChangedFields;
-  const base = followOwnWrites(input.kind, input.id, input.base, input.screen);
-  const changed = changedFields(base, input.next);
-  if (Object.keys(changed).length === 0) {
-    return { status: "saved", version: input.version, fields: input.base };
-  }
-  const shown = input.shown ?? input.next;
-  rememberTriedValues(
-    input.kind,
-    input.id,
-    Object.fromEntries(Object.keys(changed).map((key) => [key, shown[key]])),
-  );
-  let version = input.version;
-  let patch = changed;
-  let known = input.base;
-  for (let attempt = 0; attempt < SAVE_RETRY_LIMIT; attempt += 1) {
-    const savedVersion = await input.write(patch, version);
-    if (savedVersion != null) {
-      const fields = { ...known, ...patch, version: savedVersion };
-      rememberServerCopy(input.kind, input.id, savedVersion, fields);
-      rememberOwnWrite(input.kind, input.id, savedVersion, changed);
-      return { status: "saved", version: savedVersion, fields };
-    }
-    const server = await input.fetch();
-    if (!server) return { status: "deleted" };
-    const serverVersion = Number(server.version);
-    if (Number.isFinite(serverVersion)) {
-      rememberServerCopy(input.kind, input.id, serverVersion, server);
-    }
-    const nextPatch = reconcile(base, input.next, server, changed);
-    if (!nextPatch) return { status: "refused", server };
-    if (Object.keys(nextPatch).length === 0) {
-      return {
-        status: "saved",
-        version: Number.isFinite(serverVersion) ? serverVersion : version,
-        fields: server,
-      };
-    }
-    if (!Number.isFinite(serverVersion)) return { status: "refused", server };
-    version = serverVersion;
-    patch = nextPatch;
-    known = server;
-  }
-  const server = await input.fetch();
-  if (!server) return { status: "deleted" };
-  return { status: "refused", server };
-}
-
 async function insertOrAdopt(input: {
   kind: SavedKind;
   id: string;
@@ -4136,6 +4066,7 @@ async function persistCustomerChildren(
       const existing = await fetchTableRow("sites", "id", site.id, orgId);
       if (!existing) continue;
       const siteVersion = Number(existing.version ?? 1);
+      confirmLostWrites("sites", site.id, existing);
       if (
         site.version != null &&
         !onlyOwnVersionsSince("sites", site.id, site.version, siteVersion)
@@ -4177,6 +4108,7 @@ async function persistCustomerChildren(
       const existing = await fetchTableRow("customer_notes", "id", note.id, orgId);
       if (!existing) continue;
       const noteVersion = Number(existing.version ?? 1);
+      confirmLostWrites("customer_notes", note.id, existing);
       if (
         note.version != null &&
         !onlyOwnVersionsSince("customer_notes", note.id, note.version, noteVersion)
@@ -4634,6 +4566,7 @@ export function workspaceDeleteCustomer(customerId: string) {
       .eq("id", customerId)
       .eq("organization_id", orgId);
     if (error) throw error;
+    forgetRecord("customers", customerId);
   }, [{ collection: "customers", id: customerId }]);
 }
 
@@ -5030,44 +4963,40 @@ async function flushVisitOfflineQueue() {
             updatedAt: new Date().toISOString(),
           };
           await persistJobRow(flagged, orgId);
-          const { data: written } = await client()
-            .from(readTable("jobs", state.membershipRole))
-            .select("updated_at")
-            .eq("id", flagged.id)
-            .eq("organization_id", orgId)
-            .maybeSingle();
-          const writtenAt =
-            written && typeof written.updated_at === "string"
-              ? written.updated_at
-              : flagged.updatedAt;
+          const stored = (await showStoredVisit(record.job, orgId)) ?? flagged;
           markVisitJobConflict(
-            { ...flagged, updatedAt: writtenAt },
+            stored,
             {
               officeUpdatedAt: server.updatedAt,
               officeVisitNotes: server.visitNotes,
               techVisitNotes: uploaded.visitNotes,
               techJob: uploaded,
             },
-            writtenAt,
+            stored.updatedAt,
           );
-          const jobs = state.jobs.map((job) =>
-            job.id === uploaded.id ? flagged : job,
-          );
-          setState({ jobs }, "jobs");
           continue;
         }
       }
       await persistJobRow(uploaded, orgId);
-      settleVisitJob(uploaded);
-      const jobs = state.jobs.map((job) =>
-        job.id === uploaded.id ? uploaded : job,
-      );
-      setState({ jobs }, "jobs");
+      settleVisitJob((await showStoredVisit(record.job, orgId)) ?? uploaded);
     } catch (error) {
       rememberVisitJob(record.job, { pending: true });
       console.error("[proflow workspace] visit offline sync", error);
     }
   }
+}
+
+/** Show the row an offline sync left, so the next edit starts from its version. */
+async function showStoredVisit(synced: Job, orgId: string): Promise<Job | null> {
+  const stored = await reloadJobCopy(synced.id, orgId).catch(() => null);
+  if (!stored) return null;
+  rememberServerCopy("jobs", stored.id, versionOf(stored) ?? 1, jobSaveFields(stored, orgId));
+  setState({
+    jobs: state.jobs.map((job) =>
+      job.id === synced.id ? keepNewerFields(job, synced, stored) : job,
+    ),
+  }, "jobs");
+  return stored;
 }
 
 async function uploadPendingVisitPhotos(job: Job, orgId: string): Promise<Job> {
@@ -5536,6 +5465,7 @@ export function workspaceDeleteJob(jobId: string) {
       .eq("id", jobId)
       .eq("organization_id", orgId);
     if (error) throw error;
+    forgetRecord("jobs", jobId);
   }, [{ collection: "jobs", id: jobId }]);
 }
 
@@ -5696,6 +5626,7 @@ export function workspaceDeleteQuote(quoteId: string) {
       .eq("id", quoteId)
       .eq("organization_id", orgId);
     if (error) throw error;
+    forgetRecord("quotes", quoteId);
   }, [{ collection: "quotes", id: quoteId }]);
 }
 
@@ -6370,6 +6301,7 @@ export function workspaceDeleteRequest(requestId: string) {
       .eq("id", requestId)
       .eq("organization_id", orgId);
     if (error) throw error;
+    forgetRecord("requests", requestId);
   }, [{ collection: "requests", id: requestId }]);
 }
 

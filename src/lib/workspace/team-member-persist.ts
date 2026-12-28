@@ -11,17 +11,16 @@ import { TEAM_MEMBER_PUBLIC_COLUMNS } from "@/lib/team-pay";
 import { memberFromRow, memberToRow } from "@/lib/workspace/mappers";
 import {
   clearPendingCreate,
-  followOwnWrites,
   rememberOwnWrite,
   rememberTriedValues,
+  rememberLostWrite,
+  saveVersionedFields,
+  type VersionedSaveResult,
   isDuplicateWrite,
   pendingCreate,
-  reconcileChangedFields,
   rememberPendingCreate,
   rememberServerCopy,
-  SAVE_RETRY_LIMIT,
   serverCopy,
-  changedFields,
   versionOf,
 } from "@/lib/workspace/save-if-unchanged";
 
@@ -152,6 +151,13 @@ async function writePay(
   return Number(data[0]?.version ?? expected + 1);
 }
 
+function memberOutcome(result: VersionedSaveResult, version: number): TeamMemberSaveOutcome {
+  if (result.status === "deleted") return { status: "deleted" };
+  // A row matched to an earlier add has no version of its own yet.
+  if (result.status === "saved") return { status: "saved", version: result.version || version };
+  return { status: "stale", version };
+}
+
 export async function persistTeamMembers(
   sb: TeamMembersWriter,
   orgId: string,
@@ -230,50 +236,47 @@ export async function persistTeamMembers(
           outcomes.push({ status: "stale", version: 1 });
           continue;
         }
-        const base = followOwnWrites("members", member.id, created, screen);
-        const serverVersion = Number(server.version ?? 1);
-        rememberServerCopy("members", member.id, serverVersion, server);
-        const changed = changedFields(base, row);
-        rememberTriedValues("members", member.id, changed);
-        const patch = reconcileChangedFields(
-          base,
-          row,
-          server,
-          changed,
-        );
-        if (!patch) {
-          outcomes.push({ status: "stale", version: serverVersion });
-          continue;
-        }
-        const saved = Object.keys(patch).length
-          ? await writeMember(patch, serverVersion)
-          : serverVersion;
-        if (saved == null) {
-          outcomes.push({ status: "stale", version: serverVersion });
-          continue;
-        }
-        rememberServerCopy("members", member.id, saved, { ...server, ...patch, version: saved });
-        rememberOwnWrite("members", member.id, saved, changed);
-        outcomes.push({ status: "saved", version: saved });
+        const result = await saveVersionedFields({
+          kind: "members",
+          id: member.id,
+          version: Number(created.version ?? 0),
+          base: created,
+          next: row,
+          screen,
+          write: writeMember,
+          fetch: fetchMember,
+        });
+        outcomes.push(memberOutcome(result, Number(server.version ?? 1)));
         continue;
       }
       clearPendingCreate("members", member.id);
       rememberServerCopy("members", member.id, 1, { ...insertRow, version: 1 });
       let savedVersion = 1;
       if (canWriteTeamPay(role) && teamPayChanged(undefined, member)) {
-        const paid = await writePay(sb, orgId, member, 1);
-        if (paid == null) {
-          outcomes.push({ status: "stale", version: 1 });
-          continue;
-        }
-        savedVersion = paid;
-        rememberServerCopy("members", member.id, paid, { ...row, version: paid });
         const pay = {
           pay_type: member.payType,
           pay_rate_cents: member.payRateCents,
           pay_notes: member.payNotes,
         };
         rememberTriedValues("members", member.id, pay);
+        let paid: number | null;
+        try {
+          paid = await writePay(sb, orgId, member, 1);
+        } catch (error) {
+          rememberLostWrite("members", member.id, {
+            expected: 1,
+            base: pendingRow,
+            changed: pay,
+            patch: pay,
+          });
+          throw error;
+        }
+        if (paid == null) {
+          outcomes.push({ status: "stale", version: 1 });
+          continue;
+        }
+        savedVersion = paid;
+        rememberServerCopy("members", member.id, paid, { ...row, version: paid });
         rememberOwnWrite("members", member.id, paid, pay);
       }
       outcomes.push({ status: "saved", version: savedVersion });
@@ -298,62 +301,17 @@ export async function persistTeamMembers(
       continue;
     }
 
-    const base = followOwnWrites("members", member.id, loaded, screen);
-    const changed = changedFields(base, row);
-    rememberTriedValues("members", member.id, changed);
-    let expected = version;
-    let patch = changed;
-    let known = base;
-    let savedVersion: number | null = null;
-    let refused = false;
-    if (Object.keys(changed).length === 0) {
-      savedVersion = version;
-    }
-    for (let attempt = 0; savedVersion == null && attempt < SAVE_RETRY_LIMIT; attempt += 1) {
-      const written = await writeMember(patch, expected);
-      if (written != null) {
-        savedVersion = written;
-        rememberServerCopy("members", member.id, written, {
-          ...known,
-          ...patch,
-          version: written,
-        });
-        rememberOwnWrite("members", member.id, written, changed);
-        break;
-      }
-      const server = await fetchMember();
-      if (!server) {
-        outcomes.push({ status: "deleted" });
-        refused = true;
-        break;
-      }
-      const serverVersion = Number(server.version ?? expected);
-      rememberServerCopy("members", member.id, serverVersion, server);
-      const nextPatch = reconcileChangedFields(
-        base,
-        row,
-        server,
-        changed,
-      );
-      if (!nextPatch) {
-        outcomes.push({ status: "stale", version: serverVersion });
-        refused = true;
-        break;
-      }
-      if (Object.keys(nextPatch).length === 0) {
-        savedVersion = serverVersion;
-        break;
-      }
-      expected = serverVersion;
-      patch = nextPatch;
-      known = server;
-    }
-    if (refused) continue;
-    if (savedVersion == null) {
-      outcomes.push({ status: "stale", version: expected });
-      continue;
-    }
-    outcomes.push({ status: "saved", version: savedVersion });
+    const result = await saveVersionedFields({
+      kind: "members",
+      id: member.id,
+      version,
+      base: loaded,
+      next: row,
+      screen,
+      write: writeMember,
+      fetch: fetchMember,
+    });
+    outcomes.push(memberOutcome(result, version));
   }
 
   return outcomes;
