@@ -175,14 +175,15 @@ where organization_id in (select public.current_user_org_ids())
 
 create or replace view public.organizations_no_prices with (security_barrier = true) as
 select
-  id, name, slug, seeded_at, created_at, updated_at, version,
+  id, name, slug, seeded_at, created_at, updated_at,
   (
     select coalesce(jsonb_object_agg(s.key, s.value), '{}'::jsonb)
     from jsonb_each(
       case when jsonb_typeof(settings) = 'object' then settings else '{}'::jsonb end
     ) s
     where s.key !~* '(cents|price|cost|margin|markup|rate|fee|bps)'
-  ) as settings
+  ) as settings,
+  version
 from public.organizations
 where id in (select public.current_user_org_ids())
   and (select public.mfa_aal_ok());
