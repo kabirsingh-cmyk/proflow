@@ -984,6 +984,7 @@ describe("expense screen actions", () => {
         (office.host.textContent || "").includes("No receipts this month"),
         false,
       );
+      assert.equal((office.host.textContent || "").includes("$0.00 on jobs"), false);
       await waitFor(() => finish !== null, "office load started");
       finish?.([]);
       await waitFor(
@@ -996,7 +997,7 @@ describe("expense screen actions", () => {
 
     const failing = memoryRemote();
     failing.load = async () => {
-      throw new Error("Could not load receipts.");
+      throw new Error("database exploded");
     };
     setExpenseRemoteForTests(failing);
     const failed = await renderNode(
@@ -1009,13 +1010,15 @@ describe("expense screen actions", () => {
     );
     try {
       await waitFor(
-        () => (failed.host.textContent || "").includes("Could not load receipts."),
+        () => (failed.host.textContent || "").includes("Couldn't load receipts"),
         "office load error",
       );
       const text = failed.host.textContent || "";
       assert.equal(text.includes("No receipts this month"), false);
       assert.equal(text.includes("Showing the last copy"), false);
       assert.equal(text.includes("No receipts on this job yet"), false);
+      assert.equal(text.includes("$0.00 on jobs"), false);
+      assert.equal(text.includes("database exploded"), false);
     } finally {
       failed.root.unmount();
     }
@@ -1082,6 +1085,14 @@ describe("expense screen actions", () => {
       await waitFor(
         () => Boolean(page.host.querySelector("textarea")),
         "typed receipt form",
+      );
+      assert.equal(
+        (page.host.textContent || "").includes("That file is over 10 MB."),
+        false,
+      );
+      assert.equal(
+        (page.host.textContent || "").includes("Use a photo or a PDF."),
+        false,
       );
       const store = [...page.host.querySelectorAll("label.field")].find((row) =>
         (row.textContent || "").includes("Store"),
@@ -1222,6 +1233,125 @@ describe("expense screen actions", () => {
       assert.equal(select.value, "job-cancelled");
     } finally {
       root.unmount();
+    }
+  });
+
+  it("reloads receipts after a save that followed a failed load", async () => {
+    const existing = sample("exp-server", {
+      vendor: "Server Supply",
+      expenseDate: todayIsoDate(),
+      jobId: "job-keep",
+      totalCents: 1500,
+    });
+    const remote = memoryRemote([existing]);
+    let loads = 0;
+    let failLoads = true;
+    remote.load = async () => {
+      loads += 1;
+      if (failLoads) throw new Error("database exploded");
+      return remote.rows
+        .filter((row) => row.status !== "void")
+        .map((row) => ({ ...row }));
+    };
+    setExpenseRemoteForTests(remote);
+    const { ExpensesPage } = await import("../components/expenses/ExpensesPage.tsx");
+    const React = await import("react");
+    const page = await renderNode(React.createElement(ExpensesPage));
+    try {
+      await waitFor(
+        () => (page.host.textContent || "").includes("Couldn't load receipts"),
+        "failed first load",
+      );
+      assert.equal((page.host.textContent || "").includes("Server Supply"), false);
+      assert.equal((page.host.textContent || "").includes("$0.00 on jobs"), false);
+      failLoads = false;
+
+      [...page.host.querySelectorAll("button")]
+        .find((row) => row.textContent === "Add receipt")
+        ?.click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      [...page.host.querySelectorAll("button")]
+        .find((row) => row.textContent === "Type it in instead")
+        ?.click();
+      await waitFor(
+        () => Boolean(page.host.querySelector('input[placeholder="0.00"]')),
+        "typed receipt form",
+      );
+      const store = [...page.host.querySelectorAll("label.field")].find((row) =>
+        (row.textContent || "").includes("Store"),
+      )?.querySelector("input") as HTMLInputElement;
+      setField(store, "Added After Failure");
+      setField(
+        page.host.querySelector('input[placeholder="0.00"]') as HTMLInputElement,
+        "9.00",
+      );
+      [...page.host.querySelectorAll("button")]
+        .find((row) => row.textContent === "Save")
+        ?.click();
+      await waitFor(
+        () =>
+          (page.host.textContent || "").includes("Added After Failure") &&
+          (page.host.textContent || "").includes("Server Supply"),
+        `full list after reload: ${page.host.textContent}`,
+      );
+      assert.equal(
+        (page.host.textContent || "").includes("Couldn't load receipts"),
+        false,
+      );
+      assert.equal(loads >= 2, true);
+    } finally {
+      page.root.unmount();
+    }
+  });
+
+  it("keeps the load error when the reload after a save also fails", async () => {
+    const remote = memoryRemote();
+    remote.load = async () => {
+      throw new Error("database exploded");
+    };
+    setExpenseRemoteForTests(remote);
+    const { ExpensesPage } = await import("../components/expenses/ExpensesPage.tsx");
+    const React = await import("react");
+    const page = await renderNode(React.createElement(ExpensesPage));
+    try {
+      await waitFor(
+        () => (page.host.textContent || "").includes("Couldn't load receipts"),
+        "failed first load",
+      );
+      [...page.host.querySelectorAll("button")]
+        .find((row) => row.textContent === "Add receipt")
+        ?.click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      [...page.host.querySelectorAll("button")]
+        .find((row) => row.textContent === "Type it in instead")
+        ?.click();
+      await waitFor(
+        () => Boolean(page.host.querySelector('input[placeholder="0.00"]')),
+        "typed receipt form",
+      );
+      const store = [...page.host.querySelectorAll("label.field")].find((row) =>
+        (row.textContent || "").includes("Store"),
+      )?.querySelector("input") as HTMLInputElement;
+      setField(store, "Still Unsynced");
+      setField(
+        page.host.querySelector('input[placeholder="0.00"]') as HTMLInputElement,
+        "4.00",
+      );
+      [...page.host.querySelectorAll("button")]
+        .find((row) => row.textContent === "Save")
+        ?.click();
+      await waitFor(
+        () => remote.rows.some((row) => row.vendor === "Still Unsynced"),
+        "receipt saved after failed load",
+      );
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      assert.equal(
+        (page.host.textContent || "").includes("Couldn't load receipts"),
+        true,
+      );
+      assert.equal((page.host.textContent || "").includes("database exploded"), false);
+    } finally {
+      page.root.unmount();
     }
   });
 });

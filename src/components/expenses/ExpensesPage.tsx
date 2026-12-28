@@ -237,8 +237,13 @@ function OfficeExpenses() {
     setReading(false);
   }
 
-  function startManual() {
+  function closeAdd() {
     setAddOpen(false);
+    setPageError(null);
+  }
+
+  function startManual() {
+    closeAdd();
     setExisting(null);
     setDraft(emptyReceiptDraft(createExpenseId()));
   }
@@ -432,12 +437,14 @@ function OfficeExpenses() {
         </>
       )}
 
-      <p className="expenses-month-line">
-        {formatMoney(amounts.onJobs)} on jobs, {formatMoney(amounts.shopCosts)} shop costs
-        {amounts.notOnJob > 0
-          ? `, ${formatMoney(amounts.notOnJob)} not on a job yet.`
-          : "."}
-      </p>
+      {firstLoad || loadFailedEmpty ? null : (
+        <p className="expenses-month-line">
+          {formatMoney(amounts.onJobs)} on jobs, {formatMoney(amounts.shopCosts)} shop costs
+          {amounts.notOnJob > 0
+            ? `, ${formatMoney(amounts.notOnJob)} not on a job yet.`
+            : "."}
+        </p>
+      )}
 
       <div className="expenses-bottom-bar">
         <button type="button" className="btn btn-primary" onClick={() => setAddOpen(true)}>
@@ -466,7 +473,7 @@ function OfficeExpenses() {
         <AppDialog
           title="Add receipt"
           onClose={() => {
-            if (!reading) setAddOpen(false);
+            if (!reading) closeAdd();
           }}
         >
           {pageError ? (
@@ -485,7 +492,7 @@ function OfficeExpenses() {
             <button type="button" className="btn" onClick={startManual}>
               Type it in instead
             </button>
-            <button type="button" className="btn" onClick={() => setAddOpen(false)}>
+            <button type="button" className="btn" onClick={closeAdd}>
               Cancel
             </button>
           </div>

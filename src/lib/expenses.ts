@@ -831,7 +831,6 @@ export async function createExpense(input: CreateExpenseInput): Promise<Expense>
   }
   noteExpenseListChanged();
   if (orgId && getWorkspaceState().orgId !== orgId) {
-    lastSyncError = null;
     return expense;
   }
   const state = readLocal();
@@ -839,8 +838,8 @@ export async function createExpense(input: CreateExpenseInput): Promise<Expense>
     expenses: [expense, ...state.expenses.filter((row) => row.id !== expense.id)],
     updatedAt: nowIso(),
   });
-  lastSyncError = null;
   flowEmitExpenseCreated(expense);
+  await reloadExpensesAfterFailedLoad();
   return expense;
 }
 
@@ -874,7 +873,6 @@ export async function updateExpense(
   }
   noteExpenseListChanged();
   if (orgId && getWorkspaceState().orgId !== orgId) {
-    lastSyncError = null;
     return next;
   }
   const latest = readLocal();
@@ -893,8 +891,8 @@ export async function updateExpense(
     ? latest.expenses.map((row) => (row.id === id ? applied : row))
     : [applied, ...latest.expenses];
   writeLocal({ expenses, updatedAt: nowIso() });
-  lastSyncError = null;
   flowEmitExpenseUpdated(applied);
+  await reloadExpensesAfterFailedLoad();
   return applied;
 }
 
@@ -954,8 +952,8 @@ export async function assignSuggestedExpenseJob(
     expenses: latest.expenses.map((row) => (row.id === id ? applied : row)),
     updatedAt: nowIso(),
   });
-  lastSyncError = null;
   flowEmitExpenseUpdated(applied);
+  await reloadExpensesAfterFailedLoad();
   return applied;
 }
 
@@ -1004,6 +1002,12 @@ export function qboStatusLabel(status: ExpenseQboSyncStatus): string {
   return "Not in QBO";
 }
 
+/** After a save that followed a failed load, try the list again. Only a successful load clears the error. */
+async function reloadExpensesAfterFailedLoad(): Promise<void> {
+  if (!lastSyncError) return;
+  await ensureExpensesHydrated();
+}
+
 export async function ensureExpensesHydrated(): Promise<void> {
   if (typeof window === "undefined") return;
   const ws = getWorkspaceState();
@@ -1039,15 +1043,12 @@ export async function ensureExpensesHydrated(): Promise<void> {
       loadedOrgId = orgId;
       lastSyncError = null;
       reloadAfterHydrate = false;
-    } catch (err) {
+    } catch {
       if (getWorkspaceState().orgId !== orgId) {
         reloadAfterHydrate = true;
         return;
       }
-      lastSyncError =
-        err instanceof Error
-          ? err.message
-          : "Expenses could not sync from Postgres";
+      lastSyncError = "Couldn't load receipts";
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event(EXPENSES_CHANGE_EVENT));
       }

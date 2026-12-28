@@ -95,6 +95,11 @@ export function JobExpensesPanel({ jobId, compact }: Props) {
     setReading(false);
   }
 
+  function closeAdd() {
+    setAddOpen(false);
+    setPageError(null);
+  }
+
   async function startPhoto(file: File) {
     const blocked = receiptFileAllowed(file);
     if (blocked) {
@@ -239,7 +244,7 @@ export function JobExpensesPanel({ jobId, compact }: Props) {
       />
 
       {addOpen ? (
-        <AppDialog title="Add receipt" onClose={() => setAddOpen(false)}>
+        <AppDialog title="Add receipt" onClose={closeAdd}>
           {pageError ? (
             <p className="expenses-error" role="alert">
               {pageError}
@@ -257,14 +262,14 @@ export function JobExpensesPanel({ jobId, compact }: Props) {
               type="button"
               className="btn"
               onClick={() => {
-                setAddOpen(false);
+                closeAdd();
                 setExisting(null);
                 setDraft({ ...emptyReceiptDraft(createExpenseId()), jobId });
               }}
             >
               Type it in instead
             </button>
-            <button type="button" className="btn" onClick={() => setAddOpen(false)}>
+            <button type="button" className="btn" onClick={closeAdd}>
               Cancel
             </button>
           </div>
