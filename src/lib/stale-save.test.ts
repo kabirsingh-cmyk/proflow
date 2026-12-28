@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
 import { after, afterEach, beforeEach, describe, it } from "node:test";
 import { Window } from "happy-dom";
-import { emptyCustomer, upsertCustomer } from "./customers.ts";
-import { emptyJob, upsertJob } from "./schedule.ts";
+import { addCustomersBulk, emptyCustomer, emptySite, upsertCustomer } from "./customers.ts";
+import {
+  completeVisit,
+  emptyJob,
+  rescheduleJobToSlot,
+  startVisit,
+  upsertJob,
+} from "./schedule.ts";
 import { saveSettings } from "./settings.ts";
 import { emptyQuote, upsertQuote } from "./quotes.ts";
 import { emptyRequest, upsertRequest } from "./requests.ts";
@@ -86,7 +92,17 @@ function createShop() {
     ],
     sites: [],
     customer_notes: [],
-    customer_staff: [],
+    customer_staff: [
+      {
+        customer_id: "cus-1",
+        organization_id: "org-review",
+        tags: [],
+        custom_field_values: {},
+        profile: {},
+        version: 1,
+      },
+    ],
+    site_staff: [],
     jobs: [
       {
         id: "job-1",
@@ -95,7 +111,23 @@ function createShop() {
         title: "Tune-up",
         customer_id: "cus-1",
         date: "2026-12-22",
+        start_time: "09:00",
+        duration_minutes: 60,
         status: "scheduled",
+        visits: [
+          {
+            index: 1,
+            kind: "diagnose",
+            status: "scheduled",
+            date: "2026-12-22",
+            startTime: "09:00",
+            durationMinutes: 60,
+            completedAt: null,
+            outcome: null,
+            invoiceId: null,
+            stretches: [],
+          },
+        ],
         version: 1,
         updated_at: "2026-01-01T00:00:00.000Z",
       },
@@ -123,7 +155,16 @@ function createShop() {
         updated_at: "2026-01-01T00:00:00.000Z",
       },
     ],
-    quote_staff: [],
+    quote_staff: [
+      {
+        quote_id: "quo-1",
+        organization_id: "org-review",
+        private_notes: "",
+        activity: [],
+        custom_field_values: {},
+        version: 1,
+      },
+    ],
     requests: [
       {
         id: "req-1",
@@ -212,8 +253,10 @@ function createShop() {
     let maybeSingle = false;
     let selected = false;
     const builder: Record<string, unknown> = {};
-    builder.select = () => {
+    let selectedColumns = "*";
+    builder.select = (columns?: string) => {
       selected = true;
+      selectedColumns = columns ?? "*";
       return builder;
     };
     builder.eq = (column: string, value: string | number) => {
@@ -257,6 +300,12 @@ function createShop() {
       }
       const rows = rowsFor(table === "team_members_visible" ? "team_members" : table);
       if (call.action === "select") {
+        if (table === "team_members" && selectedColumns.split(",").some((column) => column.trim() === "*")) {
+          return {
+            data: null,
+            error: { message: "permission denied for table team_members" },
+          };
+        }
         const found = rows.filter((row) => matches(row, call.filters));
         if (maybeSingle) return { data: found[0] ? { ...found[0] } : null, error: null };
         return { data: found.map((row) => ({ ...row })), error: null };
@@ -270,15 +319,20 @@ function createShop() {
       if (call.action === "update") {
         const patch = call.payload as Row;
         let updated = rows.filter((row) => matches(row, call.filters));
-        if (!updated.length && table.endsWith("_staff")) {
+        const idFilters = call.filters.filter(([column]) => column !== "version");
+        const existing = rows.filter((row) => matches(row, idFilters));
+        if (!updated.length && !existing.length && table.endsWith("_staff")) {
           const idFilter = call.filters.find(([column]) => column.endsWith("_id"));
           const created = {
             ...(idFilter ? { [idFilter[0]]: idFilter[1] } : {}),
             organization_id: "org-review",
+            version: 1,
             ...patch,
           };
           rows.push(created);
           updated = [created];
+        } else if (!updated.length) {
+          return { data: selected ? [] : null, error: null };
         } else {
           for (const row of updated) {
             const nextVersion = Number(row.version ?? 1) + 1;
@@ -1302,5 +1356,214 @@ describe("saves from an old copy", () => {
       shop.tables.jobs.some((row) => row.id === "job-fail"),
       false,
     );
+  });
+
+  it("keeps a renamed business in settings and in the customer email name", async () => {
+    const shop = await openShop();
+    saveSettings({ businessName: "Northwind Service" });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.organizations[0]!.name, "Northwind Service");
+    assert.equal(
+      (shop.tables.organizations[0]!.settings as Row).businessName,
+      "Northwind Service",
+    );
+    resetWorkspace();
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/settings");
+    const settings = getWorkspaceState().settings;
+    assert.equal(settings.businessName, "Northwind Service");
+    const emailName =
+      settings.businessName?.trim() || String(shop.tables.organizations[0]!.name ?? "");
+    assert.equal(emailName, "Northwind Service");
+  });
+
+  it("keeps both team edits, and a later edit after a lost reply", async () => {
+    const shop = await openShop();
+    const member = getWorkspaceState().members.find((row) => row.id === "mem-1")!;
+    shop.tables.team_members[0]!.phone = "555-0166";
+    shop.tables.team_members[0]!.version = 2;
+    upsertMember({ ...member, title: "Dispatcher" });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.team_members[0]!.title, "Dispatcher");
+    assert.equal(shop.tables.team_members[0]!.phone, "555-0166");
+    assert.equal(getWorkspaceState().saveNotice ?? "", "");
+
+    const latest = getWorkspaceState().members.find((row) => row.id === "mem-1")!;
+    shop.controls.loseUpdate.add("team_members");
+    upsertMember({ ...latest, title: "Lead" });
+    await workspaceWritesSettled();
+    upsertMember({
+      ...getWorkspaceState().members.find((row) => row.id === "mem-1")!,
+      phone: "555-0194",
+    });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.team_members[0]!.title, "Lead");
+    assert.equal(shop.tables.team_members[0]!.phone, "555-0194");
+  });
+
+  it("refuses two different pay rates", async () => {
+    const shop = await openShop();
+    shop.tables.team_members[0]!.pay_type = "hourly";
+    shop.tables.team_members[0]!.pay_rate_cents = 4200;
+    shop.tables.team_members[0]!.pay_notes = "";
+    resetWorkspace();
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/team");
+    const member = getWorkspaceState().members.find((row) => row.id === "mem-1")!;
+    shop.tables.team_members[0]!.pay_rate_cents = 5000;
+    shop.tables.team_members[0]!.version = Number(shop.tables.team_members[0]!.version ?? 1) + 1;
+    upsertMember({ ...member, payRateCents: 4800 });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.team_members[0]!.pay_rate_cents, 5000);
+    assert.match(getWorkspaceState().saveNotice ?? "", /changed by someone else/);
+  });
+
+  it("keeps an office reschedule and a tech start and finish", async () => {
+    const shop = await openShop();
+    const stale = structuredClone(
+      getWorkspaceState().jobs.find((row) => row.id === "job-1")!,
+    );
+    const moved = rescheduleJobToSlot("job-1", "2026-12-23", "10:00");
+    assert.equal(moved.ok, true);
+    await workspaceWritesSettled();
+    const serverVisits = shop.tables.jobs[0]!.visits as Row[];
+    if (serverVisits[0]?.date !== "2026-12-23" || serverVisits[0]?.startTime !== "10:00") {
+      shop.tables.jobs[0]!.visits = serverVisits.map((visit, index) =>
+        index === 0 ? { ...visit, date: "2026-12-23", startTime: "10:00" } : visit,
+      );
+      shop.tables.jobs[0]!.version = Number(shop.tables.jobs[0]!.version ?? 1) + 1;
+    }
+    setWorkspaceStateForTests({
+      membershipRole: "tech",
+      jobs: getWorkspaceState().jobs.map((job) => (job.id === "job-1" ? stale : job)),
+    });
+    startVisit("job-1");
+    completeVisit("job-1", { visitNotes: "Filter changed" });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.jobs[0]!.date, "2026-12-23");
+    assert.equal(shop.tables.jobs[0]!.start_time, "10:00");
+    assert.equal(shop.tables.jobs[0]!.status, "done");
+    const visits = shop.tables.jobs[0]!.visits as Row[];
+    assert.equal(visits[0]?.date, "2026-12-23");
+    assert.equal(visits[0]?.startTime, "10:00");
+    assert.equal(visits[0]?.status, "done");
+    assert.ok(Array.isArray(visits[0]?.stretches) && (visits[0]!.stretches as unknown[]).length > 0);
+    const slotNotes = shop.tables.job_staff[0]!.visit_slot_notes as Row | undefined;
+    assert.equal(slotNotes?.["1"] ?? visits[0]?.notes, "Filter changed");
+  });
+
+  it("keeps customer and quote child edits and does not restore a removed address", async () => {
+    const shop = await openShop();
+    const customer = getWorkspaceState().customers.find((row) => row.id === "cus-1")!;
+    const site = {
+      ...emptySite({ isBilling: true, isPrimary: true, kind: "commercial" }),
+      id: "site-1",
+      line1: "10 Main",
+      city: "Salem",
+    };
+    upsertCustomer({
+      ...customer,
+      sites: [site],
+      tags: ["commercial"],
+      extraPhones: [],
+      updatedAt: new Date().toISOString(),
+    });
+    await workspaceWritesSettled();
+    const loaded = getWorkspaceState().customers.find((row) => row.id === "cus-1")!;
+    shop.tables.sites[0]!.city = "Albany";
+    shop.tables.sites[0]!.version = Number(shop.tables.sites[0]!.version ?? 1) + 1;
+    shop.tables.customer_staff[0]!.tags = ["commercial", "vip"];
+    shop.tables.customer_staff[0]!.version =
+      Number(shop.tables.customer_staff[0]!.version ?? 1) + 1;
+    upsertCustomer({
+      ...loaded,
+      sites: loaded.sites.map((item) =>
+        item.id === "site-1" ? { ...item, line1: "12 Main" } : item,
+      ),
+      tags: ["Commercial", "Priority"],
+      extraPhones: ["555-0112"],
+      updatedAt: new Date().toISOString(),
+    });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.sites[0]!.line1, "12 Main");
+    assert.equal(shop.tables.sites[0]!.city, "Albany");
+    assert.deepEqual(shop.tables.customer_staff[0]!.tags, ["commercial", "vip", "Priority"]);
+    assert.deepEqual(
+      (shop.tables.customer_staff[0]!.profile as Row).extraPhones,
+      ["555-0112"],
+    );
+
+    const after = getWorkspaceState().customers.find((row) => row.id === "cus-1")!;
+    shop.tables.sites = [];
+    shop.tables.site_staff = [];
+    upsertCustomer({
+      ...after,
+      notes: [
+        {
+          id: "note-1",
+          body: "Gate code",
+          createdAt: "2026-12-27T00:00:00.000Z",
+          scope: "customer",
+          siteId: null,
+        },
+      ],
+      updatedAt: new Date().toISOString(),
+    });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.sites.length, 0);
+
+    const quote = getWorkspaceState().quotes.find((row) => row.id === "quo-1")!;
+    shop.tables.quote_staff[0]!.private_notes = "Their note";
+    shop.tables.quote_staff[0]!.activity = [
+      { id: "act-theirs", kind: "note", message: "Theirs", createdAt: "2026-12-27T00:00:00.000Z" },
+    ];
+    shop.tables.quote_staff[0]!.version =
+      Number(shop.tables.quote_staff[0]!.version ?? 1) + 1;
+    upsertQuote({
+      ...quote,
+      customFieldValues: { color: "blue" },
+      activity: [
+        ...(quote.activity ?? []),
+        { id: "act-mine", kind: "note", message: "Mine", createdAt: "2026-12-27T01:00:00.000Z" },
+      ],
+    });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.quote_staff[0]!.private_notes, "Their note");
+    assert.equal(
+      (shop.tables.quote_staff[0]!.custom_field_values as Row).color,
+      "blue",
+    );
+    const activity = shop.tables.quote_staff[0]!.activity as Row[];
+    assert.equal(activity.some((entry) => entry.id === "act-theirs"), true);
+    assert.equal(activity.some((entry) => entry.id === "act-mine"), true);
+  });
+
+  it("does not reload a customer after a plain import insert", async () => {
+    const shop = await openShop();
+    const customer = emptyCustomer();
+    customer.id = "cus-import";
+    customer.companyName = "Imported";
+    customer.fromImport = true;
+    customer.sites = [
+      {
+        ...emptySite({ isBilling: true, isPrimary: true }),
+        line1: "9 Oak",
+        city: "Bend",
+      },
+    ];
+    const before = shop.calls.length;
+    addCustomersBulk([customer]);
+    await workspaceWritesSettled();
+    assert.equal(
+      shop.tables.customers.some((row) => row.id === "cus-import"),
+      true,
+    );
+    const reloads = shop.calls.slice(before).filter(
+      (call) =>
+        call.table === "customers" &&
+        call.action === "select" &&
+        call.filters.some(([column, value]) => column === "id" && value === "cus-import"),
+    );
+    assert.equal(reloads.length, 0);
   });
 });

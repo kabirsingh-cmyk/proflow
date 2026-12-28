@@ -109,6 +109,87 @@ export function clearServerCopies(): void {
   pendingCreates.clear();
 }
 
+type VisitRecord = Record<string, unknown> & { index?: unknown };
+
+function visitList(value: unknown): VisitRecord[] | null {
+  if (!Array.isArray(value)) return null;
+  return value.filter((item) => item && typeof item === "object") as VisitRecord[];
+}
+
+function visitIndex(visit: VisitRecord, fallback: number): number {
+  const index = Number(visit.index);
+  return Number.isFinite(index) ? index : fallback;
+}
+
+function visitsDiffer(base: unknown, next: unknown): boolean {
+  const before = visitList(base) ?? [];
+  const after = visitList(next) ?? [];
+  if (before.length !== after.length) return true;
+  const beforeByIndex = new Map(before.map((visit, index) => [visitIndex(visit, index + 1), visit]));
+  for (const [index, visit] of after.entries()) {
+    const previous = beforeByIndex.get(visitIndex(visit, index + 1));
+    if (!previous) return true;
+    const keys = new Set([...Object.keys(previous), ...Object.keys(visit)]);
+    for (const key of keys) {
+      if (JSON.stringify(previous[key] ?? null) !== JSON.stringify(visit[key] ?? null)) return true;
+    }
+  }
+  return false;
+}
+
+/** Keep each visit field from the server unless this save changed that field. */
+export function mergeVisitFields(
+  base: unknown,
+  next: unknown,
+  server: unknown,
+  own?: unknown,
+): unknown[] | null {
+  const before = visitList(base) ?? [];
+  const mine = visitList(next) ?? [];
+  const theirs = visitList(server) ?? [];
+  const beforeByIndex = new Map(before.map((visit, index) => [visitIndex(visit, index + 1), visit]));
+  const serverByIndex = new Map(theirs.map((visit, index) => [visitIndex(visit, index + 1), visit]));
+  const ownVisits = visitList(own) ?? [];
+  const ownByIndex = new Map(ownVisits.map((visit, index) => [visitIndex(visit, index + 1), visit]));
+  const merged: VisitRecord[] = [];
+  const seen = new Set<number>();
+  for (const [index, visit] of mine.entries()) {
+    const slot = visitIndex(visit, index + 1);
+    seen.add(slot);
+    const previous = beforeByIndex.get(slot) ?? {};
+    const current = serverByIndex.get(slot);
+    if (!current) {
+      merged.push({ ...visit, index: slot });
+      continue;
+    }
+    const nextVisit: VisitRecord = { ...current, index: slot };
+    const keys = new Set([...Object.keys(previous), ...Object.keys(visit), ...Object.keys(current)]);
+    for (const key of keys) {
+      if (key === "index") continue;
+      const baseValue = JSON.stringify(previous[key] ?? null);
+      const mineValue = JSON.stringify(visit[key] ?? null);
+      const serverValue = JSON.stringify(current[key] ?? null);
+      if (baseValue === mineValue) continue;
+      const ownVisit = ownByIndex.get(slot);
+      const ownValue = JSON.stringify(ownVisit?.[key] ?? null);
+      if (
+        serverValue !== baseValue &&
+        serverValue !== mineValue &&
+        !(ownVisit && serverValue === ownValue)
+      ) {
+        return null;
+      }
+      nextVisit[key] = visit[key];
+    }
+    merged.push(nextVisit);
+  }
+  for (const visit of theirs) {
+    const slot = visitIndex(visit, merged.length + 1);
+    if (!seen.has(slot) && !beforeByIndex.has(slot)) merged.push(visit);
+  }
+  return merged;
+}
+
 export function changedFields(
   base: Record<string, unknown>,
   next: Record<string, unknown>,
@@ -116,6 +197,10 @@ export function changedFields(
   const patch: Record<string, unknown> = {};
   for (const key of Object.keys(next)) {
     if (SAVE_SKIP.has(key)) continue;
+    if (key === "visits") {
+      if (visitsDiffer(base[key], next[key])) patch[key] = next[key];
+      continue;
+    }
     if (JSON.stringify(base[key] ?? null) !== JSON.stringify(next[key] ?? null)) {
       patch[key] = next[key];
     }
@@ -132,9 +217,16 @@ export function reconcileChangedFields(
   next: Record<string, unknown>,
   server: Record<string, unknown>,
   changed: Record<string, unknown>,
+  own?: Record<string, unknown> | null,
 ): Record<string, unknown> | null {
   const patch: Record<string, unknown> = {};
   for (const key of Object.keys(changed)) {
+    if (key === "visits") {
+      const merged = mergeVisitFields(base[key], next[key], server[key], own?.visits);
+      if (!merged) return null;
+      if (visitsDiffer(server[key], merged)) patch[key] = merged;
+      continue;
+    }
     const serverValue = JSON.stringify(server[key] ?? null);
     const baseValue = JSON.stringify(base[key] ?? null);
     const mineValue = JSON.stringify(next[key] ?? null);
@@ -142,6 +234,81 @@ export function reconcileChangedFields(
     if (serverValue !== mineValue) patch[key] = changed[key];
   }
   return patch;
+}
+
+type ActivityEntry = { id?: unknown };
+
+/** Add this save's new activity entries and keep everyone else's. */
+export function mergeActivityEntries(base: unknown, next: unknown, server: unknown): unknown[] | null {
+  const before = Array.isArray(base) ? (base as ActivityEntry[]) : [];
+  const mine = Array.isArray(next) ? (next as ActivityEntry[]) : [];
+  const theirs = Array.isArray(server) ? [...(server as ActivityEntry[])] : [];
+  const beforeIds = new Set(before.map((entry) => String(entry?.id ?? "")));
+  const serverById = new Map(theirs.map((entry) => [String(entry?.id ?? ""), entry]));
+  for (const entry of mine) {
+    const id = String(entry?.id ?? "");
+    if (!id || beforeIds.has(id)) {
+      const previous = before.find((item) => String(item?.id ?? "") === id);
+      const current = serverById.get(id);
+      if (
+        previous &&
+        current &&
+        JSON.stringify(previous) !== JSON.stringify(entry) &&
+        JSON.stringify(current) !== JSON.stringify(previous) &&
+        JSON.stringify(current) !== JSON.stringify(entry)
+      ) {
+        return null;
+      }
+      continue;
+    }
+    if (!serverById.has(id)) theirs.push(entry);
+  }
+  return theirs;
+}
+
+/** Keep tag adds and removals from both copies. */
+export function mergeTagLists(base: unknown, next: unknown, server: unknown): string[] {
+  const before = new Set(
+    (Array.isArray(base) ? base : []).filter((tag): tag is string => typeof tag === "string"),
+  );
+  const mine = new Set(
+    (Array.isArray(next) ? next : []).filter((tag): tag is string => typeof tag === "string"),
+  );
+  const theirs = (Array.isArray(server) ? server : []).filter(
+    (tag): tag is string => typeof tag === "string",
+  );
+  const removed = new Set([...before].filter((tag) => !mine.has(tag)));
+  const added = [...mine].filter((tag) => !before.has(tag));
+  const merged = theirs.filter((tag) => !removed.has(tag));
+  for (const tag of added) {
+    if (!merged.includes(tag)) merged.push(tag);
+  }
+  return merged;
+}
+
+/** Compare an object field by key, so two people can change different keys. */
+export function mergeObjectFields(
+  base: unknown,
+  next: unknown,
+  server: unknown,
+): Record<string, unknown> | null {
+  const before = base && typeof base === "object" && !Array.isArray(base) ? (base as Record<string, unknown>) : {};
+  const mine = next && typeof next === "object" && !Array.isArray(next) ? (next as Record<string, unknown>) : {};
+  const theirs =
+    server && typeof server === "object" && !Array.isArray(server)
+      ? { ...(server as Record<string, unknown>) }
+      : {};
+  const keys = new Set([...Object.keys(before), ...Object.keys(mine)]);
+  for (const key of keys) {
+    const baseValue = JSON.stringify(before[key] ?? null);
+    const mineValue = JSON.stringify(mine[key] ?? null);
+    if (baseValue === mineValue) continue;
+    const serverValue = JSON.stringify(theirs[key] ?? null);
+    if (serverValue !== baseValue && serverValue !== mineValue) return null;
+    if (mineValue === JSON.stringify(null) && !(key in mine)) delete theirs[key];
+    else theirs[key] = mine[key];
+  }
+  return theirs;
 }
 
 export function isDuplicateWrite(error: { code?: string; message?: string } | null): boolean {

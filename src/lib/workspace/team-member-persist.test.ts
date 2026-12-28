@@ -59,10 +59,11 @@ function fakeWriter(options?: {
   const inserts: WriteCall[] = [];
   const updates: WriteCall[] = [];
   let version = 1;
+  const member = { ...DEFAULT_MEMBERS[0], version: 1 } as unknown as Record<string, unknown>;
 
   const writer: TeamMembersWriter = {
     from(table) {
-      assert.equal(table, "team_members");
+      assert.ok(table === "team_members" || table === "team_members_visible");
       return {
         insert(payload) {
           inserts.push({ payload, filters: [] });
@@ -77,6 +78,7 @@ function fakeWriter(options?: {
               settled = true;
               updates.push(call);
               if (!options?.updateError) version += 1;
+              member.version = version;
             }
             return {
               data: [{ version }],
@@ -97,16 +99,34 @@ function fakeWriter(options?: {
           };
           return chain as never;
         },
-        select() {
+        select(columns: string) {
+          if (table === "team_members" && columns.split(",").some((column) => column.trim() === "*")) {
+            const denied = {
+              data: null,
+              error: { message: "permission denied for table team_members" },
+            };
+            const chain = {
+              eq() {
+                return queryResult(denied, chain);
+              },
+              select() {
+                return queryResult(denied, chain);
+              },
+              maybeSingle() {
+                return queryResult(denied, chain);
+              },
+            };
+            return chain as never;
+          }
           const chain = {
             eq() {
-              return queryResult({ data: { version }, error: null }, chain);
+              return queryResult({ data: { ...member, version }, error: null }, chain);
             },
             select() {
-              return queryResult({ data: { version }, error: null }, chain);
+              return queryResult({ data: { ...member, version }, error: null }, chain);
             },
             maybeSingle() {
-              return queryResult({ data: { version }, error: null }, chain);
+              return queryResult({ data: { ...member, version }, error: null }, chain);
             },
           };
           return chain as never;
@@ -213,13 +233,13 @@ describe("team member persist", () => {
     );
     assert.ok(payUpdate);
     assert.deepEqual(payUpdate.payload, {
-      pay_type: "hourly",
       pay_rate_cents: 4800,
       pay_notes: "Lead rate",
     });
     assert.deepEqual(payUpdate.filters, [
       { column: "id", value: previous.id },
       { column: "organization_id", value: "org-1" },
+      { column: "version", value: "1" },
     ]);
   });
 
@@ -293,6 +313,11 @@ describe("team member persist", () => {
       pay_rate_cents: 3500,
       pay_notes: "",
     });
+    assert.deepEqual(updates[0].filters, [
+      { column: "id", value: "mem-new" },
+      { column: "organization_id", value: "org-1" },
+      { column: "version", value: "1" },
+    ]);
   });
 
   it("throws when the pay update fails", async () => {
@@ -314,6 +339,18 @@ describe("team member persist", () => {
             error.message === "pay failed",
         ),
     );
+  });
+
+  it("refuses a select of every team_members column", async () => {
+    const fake = fakeWriter();
+    const denied = await fake.writer
+      .from("team_members")
+      .select("*")
+      .eq("id", "mem-1")
+      .eq("organization_id", "org-1")
+      .maybeSingle();
+    assert.equal(denied.data, null);
+    assert.match(denied.error?.message ?? "", /permission denied/);
   });
 
   it("keeps store.ts team saves on the pay-safe persist path", () => {

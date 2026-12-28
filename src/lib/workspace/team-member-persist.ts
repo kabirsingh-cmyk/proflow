@@ -2,10 +2,12 @@
  * team_members writes that stay compatible with column-level SELECT grants.
  * Authenticated cannot read pay_type, pay_rate_cents, or pay_notes on the
  * base table, so INSERT…ON CONFLICT DO UPDATE cannot include those columns.
+ * Reads use the public columns, or team_members_visible when pay is allowed.
  */
 
 import type { MembershipRole } from "@/lib/permissions";
 import type { TeamMember } from "@/lib/team";
+import { TEAM_MEMBER_PUBLIC_COLUMNS } from "@/lib/team-pay";
 import { memberFromRow, memberToRow } from "@/lib/workspace/mappers";
 import {
   clearPendingCreate,
@@ -68,7 +70,7 @@ type TeamMembersTable = {
 };
 
 export type TeamMembersWriter = {
-  from: (table: "team_members") => TeamMembersTable;
+  from: (table: "team_members" | "team_members_visible") => TeamMembersTable;
 };
 
 export type TeamMemberSaveOutcome =
@@ -94,6 +96,21 @@ export function memberRowWithoutPay(
   return row;
 }
 
+function memberSaveRow(
+  member: TeamMember,
+  organizationId: string,
+  role: MembershipRole | null | undefined,
+): Record<string, unknown> {
+  const row = memberRowWithoutPay(member, organizationId);
+  if (!canWriteTeamPay(role)) return row;
+  return {
+    ...row,
+    pay_type: member.payType,
+    pay_rate_cents: member.payRateCents,
+    pay_notes: member.payNotes,
+  };
+}
+
 export function teamPayChanged(
   previous: TeamMember | undefined,
   next: TeamMember,
@@ -110,29 +127,13 @@ function throwWriteError(error: TeamMemberWriteError): void {
   if (error) throw error;
 }
 
-async function readMemberVersion(
-  sb: TeamMembersWriter,
-  orgId: string,
-  memberId: string,
-  fallback: number,
-): Promise<number> {
-  const fresh = await sb
-    .from("team_members")
-    .select("version")
-    .eq("id", memberId)
-    .eq("organization_id", orgId)
-    .maybeSingle();
-  throwWriteError(fresh.error);
-  const version = Number(fresh.data?.version);
-  return Number.isFinite(version) ? version : fallback;
-}
-
 async function writePay(
   sb: TeamMembersWriter,
   orgId: string,
   member: TeamMember,
-): Promise<void> {
-  const { error } = await sb
+  expected: number,
+): Promise<number | null> {
+  const { data, error } = await sb
     .from("team_members")
     .update({
       pay_type: member.payType,
@@ -140,8 +141,12 @@ async function writePay(
       pay_notes: member.payNotes,
     })
     .eq("id", member.id)
-    .eq("organization_id", orgId);
+    .eq("organization_id", orgId)
+    .eq("version", expected)
+    .select("version");
   throwWriteError(error);
+  if (!data || data.length === 0) return null;
+  return Number(data[0]?.version ?? expected + 1);
 }
 
 export async function persistTeamMembers(
@@ -160,13 +165,15 @@ export async function persistTeamMembers(
 
   for (const member of members) {
     const previous = previousById.get(member.id);
-    const row = memberRowWithoutPay(member, orgId);
+    const row = memberSaveRow(member, orgId, role);
     const version = versionOf(member);
 
     const fetchMember = async () => {
+      const table = canWriteTeamPay(role) ? "team_members_visible" : "team_members";
+      const columns = canWriteTeamPay(role) ? "*" : TEAM_MEMBER_PUBLIC_COLUMNS;
       const fresh = await sb
-        .from("team_members")
-        .select("*")
+        .from(table)
+        .select(columns)
         .eq("id", member.id)
         .eq("organization_id", orgId)
         .maybeSingle();
@@ -174,7 +181,7 @@ export async function persistTeamMembers(
       if (!fresh.data) return null;
       const loaded = memberFromRow(fresh.data);
       return {
-        ...memberRowWithoutPay(loaded, orgId),
+        ...memberSaveRow(loaded, orgId, role),
         version: versionOf(loaded) ?? 1,
       };
     };
@@ -192,11 +199,18 @@ export async function persistTeamMembers(
     };
 
     if (version == null) {
+      const insertRow = memberRowWithoutPay(member, orgId);
+      const pendingRow = canWriteTeamPay(role)
+        ? { ...insertRow, pay_type: "none", pay_rate_cents: null, pay_notes: "" }
+        : insertRow;
       if (!pendingCreate("members", member.id)) {
-        rememberPendingCreate("members", member.id, row);
+        rememberPendingCreate("members", member.id, pendingRow);
       }
-      const { error } = await sb.from("team_members").insert(row);
-      if (error && !isDuplicateWrite(error)) throwWriteError(error);
+      const { error } = await sb.from("team_members").insert(insertRow);
+      if (error && !isDuplicateWrite(error)) {
+        const landed = await fetchMember();
+        if (!landed) throwWriteError(error);
+      }
       if (error) {
         const server = await fetchMember();
         const base = pendingCreate("members", member.id);
@@ -225,12 +239,16 @@ export async function persistTeamMembers(
         continue;
       }
       clearPendingCreate("members", member.id);
-      rememberServerCopy("members", member.id, 1, { ...row, version: 1 });
+      rememberServerCopy("members", member.id, 1, { ...insertRow, version: 1 });
       let savedVersion = 1;
       if (canWriteTeamPay(role) && teamPayChanged(undefined, member)) {
-        await writePay(sb, orgId, member);
-        const afterPay = await readMemberVersion(sb, orgId, member.id, 2);
-        if (afterPay === 2) savedVersion = afterPay;
+        const paid = await writePay(sb, orgId, member, 1);
+        if (paid == null) {
+          outcomes.push({ status: "stale", version: 1 });
+          continue;
+        }
+        savedVersion = paid;
+        rememberServerCopy("members", member.id, paid, { ...row, version: paid });
       }
       outcomes.push({ status: "saved", version: savedVersion });
       continue;
@@ -245,7 +263,7 @@ export async function persistTeamMembers(
         "members",
         member.id,
         version,
-        memberRowWithoutPay(previous, orgId),
+        memberSaveRow(previous, orgId, role),
       );
     }
     const base = serverCopy("members", member.id, version);
@@ -300,11 +318,6 @@ export async function persistTeamMembers(
     if (savedVersion == null) {
       outcomes.push({ status: "stale", version: expected });
       continue;
-    }
-    if (previous && canWriteTeamPay(role) && teamPayChanged(previous, member)) {
-      await writePay(sb, orgId, member);
-      const afterPay = await readMemberVersion(sb, orgId, member.id, savedVersion + 1);
-      if (afterPay === savedVersion + 1) savedVersion = afterPay;
     }
     outcomes.push({ status: "saved", version: savedVersion });
   }

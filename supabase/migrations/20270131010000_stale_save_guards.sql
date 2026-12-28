@@ -29,6 +29,23 @@ alter table public.requests
 alter table public.organizations
   add column if not exists version bigint not null default 1;
 
+-- Addresses, notes, and staff rows have no version yet. Two saves close
+-- together need the same check as the parent record.
+alter table public.sites
+  add column if not exists version bigint not null default 1;
+
+alter table public.customer_notes
+  add column if not exists version bigint not null default 1;
+
+alter table public.customer_staff
+  add column if not exists version bigint not null default 1;
+
+alter table public.site_staff
+  add column if not exists version bigint not null default 1;
+
+alter table public.quote_staff
+  add column if not exists version bigint not null default 1;
+
 create or replace function public.bump_row_version()
 returns trigger
 language plpgsql
@@ -73,6 +90,31 @@ create trigger requests_bump_version
 drop trigger if exists organizations_bump_version on public.organizations;
 create trigger organizations_bump_version
   before update on public.organizations
+  for each row execute function public.bump_row_version();
+
+drop trigger if exists sites_bump_version on public.sites;
+create trigger sites_bump_version
+  before update on public.sites
+  for each row execute function public.bump_row_version();
+
+drop trigger if exists customer_notes_bump_version on public.customer_notes;
+create trigger customer_notes_bump_version
+  before update on public.customer_notes
+  for each row execute function public.bump_row_version();
+
+drop trigger if exists customer_staff_bump_version on public.customer_staff;
+create trigger customer_staff_bump_version
+  before update on public.customer_staff
+  for each row execute function public.bump_row_version();
+
+drop trigger if exists site_staff_bump_version on public.site_staff;
+create trigger site_staff_bump_version
+  before update on public.site_staff
+  for each row execute function public.bump_row_version();
+
+drop trigger if exists quote_staff_bump_version on public.quote_staff;
+create trigger quote_staff_bump_version
+  before update on public.quote_staff
   for each row execute function public.bump_row_version();
 
 -- Pay stays hidden. version is readable so a save can name the copy it loaded.
