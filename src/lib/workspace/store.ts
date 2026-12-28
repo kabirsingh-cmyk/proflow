@@ -4767,7 +4767,22 @@ export function workspaceDeleteCustomer(customerId: string) {
       .delete()
       .eq("id", customerId)
       .eq("organization_id", orgId);
-    if (error) throw error;
+    if (error) {
+      const message =
+        typeof error === "object" && error && "message" in error
+          ? String((error as { message: unknown }).message)
+          : "";
+      if (message === "customer_has_records") {
+        const theirs = await reloadCustomerCopy(customerId, orgId);
+        if (theirs) putCustomerInState(theirs);
+        const name = customer ? displayName(customer) : "This customer";
+        setState({
+          saveNotice: `${name} wasn't deleted because they have jobs, quotes, invoices, assessments or linked customers. You can archive them instead.`,
+        });
+        return;
+      }
+      throw error;
+    }
     forgetRecord("customers", customerId);
   }, [{ collection: "customers", id: customerId }], customer ? customerSaveLabel(customer) : "Customer", `customers:${customerId}`);
 }
