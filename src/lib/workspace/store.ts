@@ -3583,6 +3583,8 @@ function jobSaveFields(job: Job, orgId: string): Record<string, unknown> {
     internal_notes: job.internalNotes,
     diagnose_notes: job.diagnoseNotes ?? "",
     access_notes: job.accessNotes,
+    activity: job.activity ?? [],
+    custom_field_values: job.customFieldValues ?? {},
   };
 }
 
@@ -5347,6 +5349,8 @@ const JOB_STAFF_FIELDS = [
   "internal_notes",
   "diagnose_notes",
   "access_notes",
+  "activity",
+  "custom_field_values",
 ] as const;
 
 async function fetchJobFields(
@@ -5399,6 +5403,13 @@ async function writeJobPatch(
     const serverStaff = jobSaveFields(theirs, orgId);
     for (const key of JOB_STAFF_FIELDS) {
       if (!(key in patch)) continue;
+      if (key === "activity" || key === "custom_field_values") {
+        const merge = key === "activity" ? mergeActivityEntries : mergeObjectFields;
+        const merged = merge(base[key], patch[key], serverStaff[key]);
+        if (!merged) return null;
+        staffPatch[key] = merged;
+        continue;
+      }
       const serverValue = stable(serverStaff[key] ?? null);
       const baseValue = stable(base[key] ?? null);
       const mineValue = stable(patch[key] ?? null);
@@ -5432,6 +5443,11 @@ async function writeJobPatch(
             : theirs.diagnoseNotes,
         accessNotes:
           typeof staffPatch.access_notes === "string" ? staffPatch.access_notes : theirs.accessNotes,
+        activity: "activity" in staffPatch ? (staffPatch.activity as Job["activity"]) : theirs.activity,
+        customFieldValues:
+          "custom_field_values" in staffPatch
+            ? (staffPatch.custom_field_values as Job["customFieldValues"])
+            : theirs.customFieldValues,
       },
       orgId,
     );

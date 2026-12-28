@@ -2560,4 +2560,92 @@ describe("saves from an old copy", () => {
     assert.equal(shop.tables.crews[0]!.name, "South");
     assert.deepEqual(getWorkspaceState().failedSaveLabels, []);
   });
+
+  it("saves a job custom field for an owner and for a tech, including the next edits", async () => {
+    for (const role of ["owner", "tech"]) {
+      const shop = await openShop();
+      if (role === "tech") setWorkspaceStateForTests({ membershipRole: "tech" });
+      const jobNow = () => getWorkspaceState().jobs.find((row) => row.id === "job-1")!;
+      upsertJob({ ...jobNow(), customFieldValues: { color: "blue" } }, { skipFlow: true });
+      await workspaceWritesSettled();
+      assert.equal((shop.tables.job_staff[0]!.custom_field_values as Row | undefined)?.color, "blue");
+      upsertJob(
+        {
+          ...jobNow(),
+          customFieldValues: { ...jobNow().customFieldValues, color: "green" },
+        },
+        { skipFlow: true },
+      );
+      await workspaceWritesSettled();
+      upsertJob(
+        {
+          ...jobNow(),
+          customFieldValues: { ...jobNow().customFieldValues, size: "small" },
+        },
+        { skipFlow: true },
+      );
+      upsertJob(
+        {
+          ...jobNow(),
+          customFieldValues: { ...jobNow().customFieldValues, size: "large" },
+        },
+        { skipFlow: true },
+      );
+      await workspaceWritesSettled();
+      const saved = shop.tables.job_staff[0]!.custom_field_values as Row | undefined;
+      assert.equal(saved?.color, "green");
+      assert.equal(saved?.size, "large");
+      assert.equal(getWorkspaceState().saveNotice, null);
+      resetWorkspace();
+    }
+  });
+
+  it("keeps a job custom field and activity when someone else added different ones", async () => {
+    const shop = await openShop();
+    const job = getWorkspaceState().jobs.find((row) => row.id === "job-1")!;
+    shop.tables.job_staff[0]!.custom_field_values = { size: "large" };
+    shop.tables.job_staff[0]!.activity = [
+      { id: "act-theirs", at: "2026-12-27T00:00:00.000Z", label: "Theirs" },
+    ];
+    shop.tables.job_staff[0]!.version = Number(shop.tables.job_staff[0]!.version ?? 1) + 1;
+    upsertJob(
+      {
+        ...job,
+        customFieldValues: { color: "blue" },
+        activity: [
+          ...(job.activity ?? []),
+          { id: "act-mine", at: "2026-12-27T01:00:00.000Z", label: "Mine" },
+        ],
+      },
+      { skipFlow: true },
+    );
+    await workspaceWritesSettled();
+    const fields = shop.tables.job_staff[0]!.custom_field_values as Row | undefined;
+    assert.equal(fields?.color, "blue");
+    assert.equal(fields?.size, "large");
+    const activity = (shop.tables.job_staff[0]!.activity as Row[] | undefined) ?? [];
+    assert.equal(activity.some((entry) => entry.id === "act-theirs"), true);
+    assert.equal(activity.some((entry) => entry.id === "act-mine"), true);
+    assert.equal(getWorkspaceState().saveNotice, null);
+  });
+
+  it("retries a job title and custom field after the staff write fails", async () => {
+    const shop = await openShop();
+    shop.controls.failWriteOnce.add("job_staff");
+    upsertJob(
+      {
+        ...getWorkspaceState().jobs[0]!,
+        title: "New title",
+        customFieldValues: { color: "blue" },
+      },
+      { skipFlow: true },
+    );
+    await workspaceWritesSettled();
+    assert.match((getWorkspaceState().failedSaveLabels ?? []).join(" "), /Job /);
+    retryFailedSaves();
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.jobs[0]!.title, "New title");
+    assert.equal((shop.tables.job_staff[0]!.custom_field_values as Row | undefined)?.color, "blue");
+    assert.deepEqual(getWorkspaceState().failedSaveLabels ?? [], []);
+  });
 });
