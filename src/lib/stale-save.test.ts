@@ -2337,8 +2337,8 @@ describe("saves from an old copy", () => {
   const recordLabels: Record<string, RegExp> = {
     customer: /Customer Chen HVAC/,
     address: /Customer Chen HVAC/,
-    "team member": /Team member Alex Tech/,
-    crew: /Crew /,
+    "team member": /^Team changes$/,
+    crew: /^Team changes$/,
     job: /Job /,
     quote: /Quote #1040/,
     request: /Request /,
@@ -2530,5 +2530,34 @@ describe("saves from an old copy", () => {
     dismissFailedSaves();
     assert.equal(workspaceHasUnsavedSaves(), false);
     shop.controls.offline = false;
+  });
+
+  it("names a failed team save Team changes even when several people and a crew are on the team", async () => {
+    const shop = await openShopWithChildren();
+    upsertMember({ ...emptyMember(), id: "mem-2", fullName: "Blair Tech", email: "blair@shop.test" });
+    upsertMember({ ...emptyMember(), id: "mem-3", fullName: "Casey Tech", email: "casey@shop.test" });
+    await workspaceWritesSettled();
+    assert.equal(getWorkspaceState().members.length >= 3, true);
+    assert.equal(getWorkspaceState().crews.length >= 1, true);
+    shop.controls.failWriteOnce.add("team_members");
+    upsertMember({ ...getWorkspaceState().members.find((member) => member.id === "mem-1")!, title: "Lead" });
+    await workspaceWritesSettled();
+    assert.deepEqual(getWorkspaceState().failedSaveLabels, ["Team changes"]);
+  });
+
+  it("shows Team changes once when a member edit and a crew edit both fail, and one Retry saves both", async () => {
+    const shop = await openShopWithChildren();
+    shop.controls.failWriteOnce.add("team_members");
+    upsertMember({ ...getWorkspaceState().members[0]!, title: "Lead" });
+    await workspaceWritesSettled();
+    shop.controls.failWriteOnce.add("crews");
+    upsertCrew({ ...getWorkspaceState().crews[0]!, name: "South" });
+    await workspaceWritesSettled();
+    assert.deepEqual(getWorkspaceState().failedSaveLabels, ["Team changes"]);
+    retryFailedSaves();
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.team_members.find((row) => row.id === "mem-1")!.title, "Lead");
+    assert.equal(shop.tables.crews[0]!.name, "South");
+    assert.deepEqual(getWorkspaceState().failedSaveLabels, []);
   });
 });

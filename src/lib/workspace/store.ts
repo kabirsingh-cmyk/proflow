@@ -4625,6 +4625,7 @@ function publishFailedSaves() {
 }
 
 function failedKeys(rows: PendingRowWrite["rows"], key: string) {
+  if (key === "team") return [key];
   return rows.length ? rows.map((row) => rowKey(row.collection, row.id)) : [key];
 }
 
@@ -4662,10 +4663,12 @@ function rememberFailedSave(
   label: string,
   key: string,
 ) {
-  if (!rows.length) failedSaves.set(key, { task, rows, label, key });
-  for (const row of rows) {
-    const itemKey = rowKey(row.collection, row.id);
-    failedSaves.set(itemKey, { task, rows, label: labelForRow(row, label), key: itemKey });
+  if (!rows.length || key === "team") failedSaves.set(key, { task, rows, label, key });
+  else {
+    for (const row of rows) {
+      const itemKey = rowKey(row.collection, row.id);
+      failedSaves.set(itemKey, { task, rows, label: labelForRow(row, label), key: itemKey });
+    }
   }
   publishFailedSaves();
 }
@@ -5038,7 +5041,7 @@ export function workspaceReplaceTeam(members: TeamMember[], crews: Crew[]) {
   }, [
     ...members.map((member) => ({ collection: "members" as const, id: member.id })),
     ...crews.map((crew) => ({ collection: "crews" as const, id: crew.id })),
-  ], "Team", "team");
+  ], "Team changes", "team");
 }
 
 export function workspaceDeleteMember(memberId: string) {
