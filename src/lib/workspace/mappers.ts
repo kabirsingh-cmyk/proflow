@@ -112,6 +112,8 @@ export function customerFromRows(
     ...customerProfileFromStaff(row.profile),
     createdAt: str(row.created_at, new Date().toISOString()),
     updatedAt: str(row.updated_at, new Date().toISOString()),
+    version: num(row.version, 1),
+    staffVersion: num(row.staff_version, 1),
   };
 }
 
@@ -272,6 +274,8 @@ export function siteFromRow(row: Row): Site {
     lat: typeof row.lat === "number" && Number.isFinite(row.lat) ? row.lat : null,
     lng: typeof row.lng === "number" && Number.isFinite(row.lng) ? row.lng : null,
     placeId: typeof row.place_id === "string" ? row.place_id : null,
+    version: num(row.version, 1),
+    staffVersion: num(row.staff_version, 1),
   };
 }
 
@@ -282,6 +286,7 @@ export function noteFromRow(row: Row): CustomerNote {
     createdAt: str(row.created_at, new Date().toISOString()),
     scope: row.scope === "site" ? "site" : "customer",
     siteId: typeof row.site_id === "string" ? row.site_id : null,
+    version: num(row.version, 1),
   };
 }
 
@@ -307,6 +312,7 @@ export function mergeCustomerStaff(row: Row, staff: Row | null | undefined): Row
     tags: staff.tags,
     custom_field_values: staff.custom_field_values,
     profile: staff.profile,
+    staff_version: staff.version,
   };
 }
 
@@ -384,6 +390,7 @@ export function mergeSiteStaff(row: Row, staff: Row | null | undefined): Row {
     ...row,
     access_notes: staff.access_notes,
     note: staff.note,
+    staff_version: staff.version,
   };
 }
 
@@ -422,6 +429,7 @@ export function crewFromRow(row: Row): Crew {
       : [],
     createdAt: str(row.created_at, new Date().toISOString()),
     updatedAt: str(row.updated_at, new Date().toISOString()),
+    version: num(row.version, 1),
   };
 }
 
@@ -540,6 +548,7 @@ export function memberFromRow(row: Row): TeamMember {
     notes: str(row.notes),
     createdAt: str(row.created_at, new Date().toISOString()),
     updatedAt: str(row.updated_at, new Date().toISOString()),
+    version: num(row.version, 1),
   };
 }
 
@@ -587,7 +596,7 @@ export function memberToRow(member: TeamMember, organizationId: string): Row {
 }
 
 export function jobFromRow(row: Row): Job {
-  return ensureJobVisits({
+  const job = ensureJobVisits({
     id: str(row.id),
     kind:
       row.kind === "stop" || row.kind === "assessment" ? row.kind : "job",
@@ -699,6 +708,8 @@ export function jobFromRow(row: Row): Job {
     createdAt: str(row.created_at, new Date().toISOString()),
     updatedAt: str(row.updated_at, new Date().toISOString()),
   });
+  // Job's type lives with scheduling. The loaded version rides on the object.
+  return Object.assign(job, { version: num(row.version, 1) });
 }
 
 export function jobToRow(job: Job, organizationId: string): Row {
@@ -881,6 +892,8 @@ export function quoteFromRow(row: Row): Quote {
     customFieldValues: migrateCustomFieldValues(row.custom_field_values),
     createdAt: str(row.created_at, new Date().toISOString()),
     updatedAt: str(row.updated_at, new Date().toISOString()),
+    version: num(row.version, 1),
+    staffVersion: num(row.staff_version, 1),
   };
 }
 
@@ -934,6 +947,7 @@ export function mergeQuoteStaff(row: Row, staff: Row | null | undefined): Row {
     private_notes: staff.private_notes,
     activity: staff.activity,
     custom_field_values: staff.custom_field_values,
+    staff_version: staff.version,
   };
 }
 
@@ -1248,6 +1262,7 @@ export function requestFromRow(row: Row): ServiceRequest {
     history: requestHistory(row.history),
     createdAt: str(row.created_at, new Date().toISOString()),
     updatedAt: str(row.updated_at, new Date().toISOString()),
+    version: num(row.version, 1),
   };
 }
 

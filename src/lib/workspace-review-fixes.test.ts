@@ -81,6 +81,9 @@ function installBrowser(online: boolean, resetStorage = false) {
 
 function matches(row: Row, filters: QueryCall["filters"]) {
   return filters.every(([op, column, value]) => {
+    if (op === "eq" && column === "version") {
+      return String(row.version ?? 1) === value;
+    }
     if (op === "eq") return String(row[column] ?? "") === value;
     if (op === "in") return value.split(",").includes(String(row[column] ?? ""));
     return true;
@@ -204,7 +207,10 @@ function createShopClient(options: {
           rows.push(created);
           updated = [created];
         } else {
-          for (const row of updated) Object.assign(row, patch);
+          for (const row of updated) {
+            const nextVersion = Number(row.version ?? 1) + 1;
+            Object.assign(row, patch, { version: nextVersion });
+          }
         }
         return { data: updated, error: null };
       }
@@ -366,7 +372,7 @@ describe("screen-scoped review fixes", () => {
     await waitFor(
       () =>
         shop.calls.some(
-          (call) => call.table === "customers" && call.action === "upsert",
+          (call) => call.table === "customers" && call.action === "update",
         ),
       "customer save did not reach Postgres",
     );

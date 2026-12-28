@@ -177,6 +177,9 @@ export type Quote = {
   customFieldValues?: CustomFieldValues;
   createdAt: string;
   updatedAt: string;
+  version?: number;
+  /** Database version of the staff row loaded with this quote. */
+  staffVersion?: number;
 };
 
 export type QuotesState = {

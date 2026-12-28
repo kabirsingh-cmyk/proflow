@@ -63,6 +63,10 @@ export type Site = {
   lng: number | null;
   /** Google Place ID when resolved via Places autocomplete. */
   placeId: string | null;
+  /** Database version of the copy that was loaded. Absent on a new address. */
+  version?: number;
+  /** Database version of the staff row loaded with this address. */
+  staffVersion?: number;
 };
 
 export type CustomerNote = {
@@ -71,6 +75,8 @@ export type CustomerNote = {
   createdAt: string;
   scope: "customer" | "site";
   siteId: string | null;
+  /** Database version of the copy that was loaded. Absent on a new note. */
+  version?: number;
 };
 
 export type AdditionalContact = {
@@ -134,6 +140,10 @@ export type Customer = {
   cardOnFile?: CardOnFile | null;
   createdAt: string;
   updatedAt: string;
+  /** Database version of the copy that was loaded. Absent on a new customer. */
+  version?: number;
+  /** Database version of the staff row loaded with this customer. */
+  staffVersion?: number;
 };
 
 export const CUSTOMERS_STORAGE_KEY = "proflow.customers.v2";

@@ -7,10 +7,7 @@ import {
   upsertAssessment,
   type Assessment,
 } from "@/lib/assessments";
-import {
-  getCustomersSnapshot,
-  upsertCustomer,
-} from "@/lib/customers";
+import { getCustomersSnapshot } from "@/lib/customers";
 import { createEntityId } from "@/lib/ids";
 import {
   cancelThisVisit,
@@ -22,6 +19,7 @@ import { shopDateFromIso, shopToday } from "@/lib/request-intake";
 import {
   getWorkspaceState,
   subscribeWorkspace,
+  workspaceMarkCustomerHasJob,
   workspaceUpsertRequest,
 } from "@/lib/workspace/store";
 
@@ -74,6 +72,7 @@ export type ServiceRequest = {
   history: RequestHistoryEntry[];
   createdAt: string;
   updatedAt: string;
+  version?: number;
 };
 
 export type RequestsState = {
@@ -604,11 +603,7 @@ export function convertRequestToJob(
     (item) => item.id === request.customerId,
   );
   if (customer && !customer.hasJob) {
-    upsertCustomer({
-      ...customer,
-      hasJob: true,
-      updatedAt: new Date().toISOString(),
-    });
+    workspaceMarkCustomerHasJob(customer.id);
   }
   const today = requestToday();
   const next = appendHistory(
