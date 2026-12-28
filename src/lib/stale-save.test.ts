@@ -2011,6 +2011,97 @@ describe("saves from an old copy", () => {
     });
   }
 
+  const otherField: Record<string, [table: string, field: string]> = {
+    customer: ["customers", "last_name"],
+    address: ["sites", "city"],
+    "team member": ["team_members", "full_name"],
+    crew: ["crews", "color"],
+    job: ["jobs", "address"],
+    quote: ["quotes", "customer_message"],
+    request: ["requests", "details"],
+  };
+  const changeOther = (shop: Awaited<ReturnType<typeof openShop>>, name: string, value: string) => {
+    const [table, field] = otherField[name]!;
+    const row = shop.tables[table]![0]!;
+    row[field] = value;
+    row.version = Number(row.version ?? 1) + 1;
+  };
+  for (const record of quickEdits.filter((item) => item.name in otherField)) {
+    it(`keeps later ${record.name} edits after a save showed someone else's change`, async () => {
+      const shop = await openShopWithChildren();
+      record.change("First");
+      await workspaceWritesSettled();
+      for (const value of ["Second", "Third"]) {
+        changeOther(shop, record.name, `THEIRS ${value}`);
+        // Saves with nothing changed, then shows their version.
+        record.change(String(record.saved(shop.tables)));
+        await workspaceWritesSettled();
+        record.change(value);
+        await workspaceWritesSettled();
+        assert.equal(record.saved(shop.tables), value);
+        assert.equal(getWorkspaceState().saveNotice, null);
+        const [table, field] = otherField[record.name]!;
+        assert.equal(shop.tables[table]![0]![field], `THEIRS ${value}`);
+      }
+    });
+  }
+
+  it("lets me edit a crew or teammate that changed while I saved another one", async () => {
+    const shop = await openShopWithChildren();
+    const rename = (name: string) => upsertCrew({ ...getWorkspaceState().crews[0]!, name });
+    const retitle = (title: string) => upsertMember({ ...getWorkspaceState().members[0]!, title });
+    Object.assign(shop.tables.crews[0]!, { name: "THEIRS", version: Number(shop.tables.crews[0]!.version) + 1 });
+    retitle("Lead");
+    await workspaceWritesSettled();
+    assert.equal(getWorkspaceState().crews[0]!.name, "THEIRS");
+    rename("Mine");
+    await workspaceWritesSettled();
+    Object.assign(shop.tables.team_members[0]!, {
+      title: "THEIRS",
+      version: Number(shop.tables.team_members[0]!.version) + 1,
+    });
+    rename("Mine again");
+    await workspaceWritesSettled();
+    assert.equal(getWorkspaceState().members[0]!.title, "THEIRS");
+    retitle("Boss");
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.crews[0]!.name, "Mine again");
+    assert.equal(shop.tables.team_members[0]!.title, "Boss");
+    assert.equal(getWorkspaceState().saveNotice, null);
+  });
+
+  const clashes: Record<string, { both: () => void; next: () => void }> = {
+    "team member": {
+      both: () => upsertMember({ ...getWorkspaceState().members[0]!, fullName: "Mine" }),
+      next: () => upsertMember({ ...getWorkspaceState().members[0]!, title: "Second" }),
+    },
+    crew: {
+      both: () => upsertCrew({ ...getWorkspaceState().crews[0]!, color: "Mine" }),
+      next: () => upsertCrew({ ...getWorkspaceState().crews[0]!, name: "Second" }),
+    },
+    request: {
+      both: () => upsertRequest({ ...getWorkspaceState().requests[0]!, details: "Mine" }),
+      next: () => upsertRequest({ ...getWorkspaceState().requests[0]!, title: "Second" }),
+    },
+  };
+  for (const record of quickEdits.filter((item) => item.name in clashes)) {
+    it(`does not replace someone else's ${record.name} change with my edit that never saved`, async () => {
+      const shop = await openShopWithChildren();
+      const [table, field] = otherField[record.name]!;
+      shop.controls.afterNextUpdate = () => {
+        changeOther(shop, record.name, "THEIRS");
+        shop.controls.failWriteOnce.add(table);
+      };
+      record.change("First");
+      clashes[record.name]!.both();
+      await workspaceWritesSettled();
+      clashes[record.name]!.next();
+      await workspaceWritesSettled();
+      assert.equal(shop.tables[table]![0]![field], "THEIRS");
+      assert.match(getWorkspaceState().saveNotice ?? "", /changed by someone else/);
+    });
+  }
+
   // One save can cover several records. When an early one fails, the rest are never sent.
   const editSeveral = (customer: Partial<ReturnType<typeof customerNow>>, line1: string) =>
     upsertCustomer({

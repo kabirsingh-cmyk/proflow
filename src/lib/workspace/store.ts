@@ -3521,6 +3521,21 @@ function keepNewerFields<T extends object>(
   return version == null ? next : withVersion(next, version);
 }
 
+/**
+ * Show the server's copy after a save. While the screen still has a newer edit,
+ * keep the version this save made, so a change someone else made since is noticed.
+ */
+function showServerCopy<T extends { id: string }>(
+  latest: T | undefined,
+  saved: T,
+  server: T,
+  savedVersion: number,
+): T {
+  const next = keepNewerFields(latest, saved, server);
+  if (editFingerprint(next) === editFingerprint(server)) return next;
+  return withVersion(next, savedVersion);
+}
+
 function clearSaveMemory() {
   clearOwnVersionSteps();
 }
@@ -4724,10 +4739,9 @@ async function applyTeamSaveOutcomes(
         if (error) throw error;
         if (data) {
           const theirs = memberFromRow(data as Record<string, unknown>);
-          const merged = keepNewerFields(current, member, {
-            ...theirs,
-            version: outcome.version,
-          });
+          const version = versionOf(theirs) ?? outcome.version;
+          rememberServerCopy("members", member.id, version, memberSaveFields(theirs, orgId));
+          const merged = showServerCopy(current, member, { ...theirs, version }, outcome.version);
           setState({
             members: state.members.map((item) => (item.id === member.id ? merged : item)),
           }, "team");
@@ -4758,6 +4772,10 @@ async function applyTeamSaveOutcomes(
     if (error) throw error;
     if (data) {
       const theirs = memberFromRow(data as Record<string, unknown>);
+      const version = versionOf(theirs);
+      if (version != null) {
+        rememberServerCopy("members", member.id, version, memberSaveFields(theirs, orgId));
+      }
       setState({
         members: state.members.map((item) => (item.id === member.id ? theirs : item)),
         saveNotice: staleSaveNotice(label),
@@ -4778,7 +4796,10 @@ async function fetchCrewFields(crewId: string, orgId: string) {
   if (error) throw error;
   if (!data) return null;
   const crew = crewFromRow(data as Record<string, unknown>);
-  return { ...crewToRow(crew, orgId), version: versionOf(crew) ?? 1 };
+  const version = versionOf(crew) ?? 1;
+  const fields = { ...crewToRow(crew, orgId), version };
+  rememberServerCopy("crews", crewId, version, fields);
+  return fields;
 }
 
 async function writeCrewPatch(
@@ -4825,7 +4846,7 @@ async function persistCrew(crew: Crew, previous: Crew | undefined, orgId: string
         crews: state.crews.map((item) =>
           item.id === crew.id
             ? fresh
-              ? keepNewerFields(current, crew, crewFromRow(fresh))
+              ? showServerCopy(current, crew, crewFromRow(fresh), result.version)
               : withVersion(item, result.version)
             : item,
         ),
@@ -6313,7 +6334,10 @@ export function workspaceUpsertRequest(request: ServiceRequest) {
       if (error) throw error;
       if (!data) return null;
       const loaded = requestFromRow(data as Record<string, unknown>);
-      return { ...requestToRow(loaded, orgId), version: versionOf(loaded) ?? 1 };
+      const version = versionOf(loaded) ?? 1;
+      const fields = { ...requestToRow(loaded, orgId), version };
+      rememberServerCopy("requests", request.id, version, fields);
+      return fields;
     };
     const writeRequest = async (patch: Record<string, unknown>, expected: number) => {
       const { data, error } = await client()
@@ -6366,7 +6390,7 @@ export function workspaceUpsertRequest(request: ServiceRequest) {
         requests: state.requests.map((item) =>
           item.id === request.id
             ? fresh
-              ? keepNewerFields(current, request, requestFromRow(fresh))
+              ? showServerCopy(current, request, requestFromRow(fresh), result.version)
               : withVersion(item, result.version)
             : item,
         ),
