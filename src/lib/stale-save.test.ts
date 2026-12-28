@@ -2197,6 +2197,22 @@ describe("saves from an old copy", () => {
     });
   }
 
+  for (const record of quickEdits) {
+    it(`keeps the saved ${record.name} value on screen when I save again after a lost reply`, async () => {
+      const shop = await openShopWithChildren();
+      shop.controls.dropReplyOnce.add(lostReplyTables[record.name]!);
+      record.change("First");
+      await workspaceWritesSettled();
+      record.change("First");
+      await workspaceWritesSettled();
+      if (record.name === "settings") assert.equal(getWorkspaceState().settings.phone, "First");
+      record.change("Second");
+      await workspaceWritesSettled();
+      assert.equal(record.saved(shop.tables), "Second");
+      assert.equal(getWorkspaceState().saveNotice, null);
+    });
+  }
+
   it("still refuses an edit when someone else changed the field after a lost reply", async () => {
     const shop = await openShop();
     shop.controls.dropReplyOnce.add("customers");

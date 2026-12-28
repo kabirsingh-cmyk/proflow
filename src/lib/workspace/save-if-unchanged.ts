@@ -629,7 +629,7 @@ export async function saveVersionedFields(input: {
   const changed = changedFields(base, input.next);
   rememberShownValues(kind, id, screen, input.shown ?? input.next, changed);
   if (Object.keys(changed).length === 0) {
-    return { status: "saved", version: input.version, fields: input.base };
+    return { status: "saved", version: input.version, fields: base };
   }
   let version = input.version;
   let patch = changed;
