@@ -261,6 +261,8 @@ export type WorkspaceState = {
   updatedAt: string | null;
   /** Invoice save problem to show the office (conflict, permission, error). */
   saveNotice: string | null;
+  /** Labels of records whose last queued save failed and can be retried. */
+  failedSaveLabels: string[];
 };
 
 const EMPTY: WorkspaceState = {
@@ -289,6 +291,7 @@ const EMPTY: WorkspaceState = {
   settings: UNREADY_SETTINGS,
   updatedAt: null,
   saveNotice: null,
+  failedSaveLabels: [],
 };
 
 let state: WorkspaceState = { ...EMPTY };
@@ -3450,6 +3453,7 @@ function resetWorkspaceMemory() {
   pendingSideWrites.clear();
   invoiceSaveChains.clear();
   ownInvoiceVersionSteps.clear();
+  failedSaves.clear();
   clearOwnVersionSteps();
   clearSaveMemory();
   workspaceWriteTail = Promise.resolve();
@@ -4385,7 +4389,7 @@ export function workspaceMarkCustomerHasJob(customerId: string) {
       .eq("organization_id", orgId);
     if (error) throw error;
     await rememberCustomerVersion(customerId, orgId, expected);
-  }, [{ collection: "customers", id: customerId }]);
+  }, [{ collection: "customers", id: customerId }], customer ? customerSaveLabel(customer) : "Customer", `customers:${customerId}`);
 }
 
 /** A side write bumped the customer row. Follow that version in this tab. */
@@ -4515,7 +4519,7 @@ export function workspaceUpsertServiceAgreement(agreement: ServiceAgreement) {
       .from("service_agreements")
       .upsert(agreementToRow(agreement, orgId), { onConflict: "id" });
     if (error && !missingServiceAgreementsTable(error.message)) throw error;
-  });
+  }, [], `Agreement ${agreement.name || "this agreement"}`, `service-agreements:${agreement.id}`);
 }
 
 function clearStoredInviteToken() {
@@ -4606,9 +4610,104 @@ let workspaceWriteTail: Promise<void> = Promise.resolve();
 const pendingSideWrites = new Set<Promise<void>>();
 const pendingCustomerBalances = new Map<string, number>();
 
+type FailedSave = {
+  task: () => Promise<void>;
+  rows: PendingRowWrite["rows"];
+  label: string;
+  key: string;
+};
+const failedSaves = new Map<string, FailedSave>();
+
+function publishFailedSaves() {
+  setState({
+    failedSaveLabels: [...new Set([...failedSaves.values()].map((item) => item.label))],
+  });
+}
+
+function failedKeys(rows: PendingRowWrite["rows"], key: string) {
+  if (key === "team") return [key];
+  return rows.length ? rows.map((row) => rowKey(row.collection, row.id)) : [key];
+}
+
+function labelForRow(row: PendingRowWrite["rows"][number], fallback: string) {
+  if (row.collection === "customers") {
+    const customer = state.customers.find((item) => item.id === row.id);
+    return customer ? customerSaveLabel(customer) : fallback;
+  }
+  if (row.collection === "members") {
+    const member = state.members.find((item) => item.id === row.id);
+    return `Team member ${member?.fullName || "this person"}`;
+  }
+  if (row.collection === "crews") {
+    const crew = state.crews.find((item) => item.id === row.id);
+    return `Crew ${crew?.name || "this crew"}`;
+  }
+  if (row.collection === "jobs") {
+    const job = state.jobs.find((item) => item.id === row.id);
+    return job ? jobSaveLabel(job) : fallback;
+  }
+  if (row.collection === "quotes") {
+    const quote = state.quotes.find((item) => item.id === row.id);
+    return quote ? `Quote #${quote.number}` : fallback;
+  }
+  if (row.collection === "requests") {
+    const request = state.requests.find((item) => item.id === row.id);
+    return `Request ${request?.title.trim() || "this request"}`;
+  }
+  return fallback;
+}
+
+function rememberFailedSave(
+  task: () => Promise<void>,
+  rows: PendingRowWrite["rows"],
+  label: string,
+  key: string,
+) {
+  if (!rows.length || key === "team") failedSaves.set(key, { task, rows, label, key });
+  else {
+    for (const row of rows) {
+      const itemKey = rowKey(row.collection, row.id);
+      failedSaves.set(itemKey, { task, rows, label: labelForRow(row, label), key: itemKey });
+    }
+  }
+  publishFailedSaves();
+}
+
+function forgetFailedSaves(rows: PendingRowWrite["rows"], key: string) {
+  let changed = false;
+  for (const itemKey of failedKeys(rows, key)) {
+    if (failedSaves.delete(itemKey)) changed = true;
+  }
+  if (changed) publishFailedSaves();
+}
+
+/** True while a queued save is running or a failed save is waiting. */
+export function workspaceHasUnsavedSaves(): boolean {
+  return pendingRowWrites.length > 0 || failedSaves.size > 0;
+}
+
+export function retryFailedSaves() {
+  const pending = [...failedSaves.values()];
+  failedSaves.clear();
+  publishFailedSaves();
+  const seen = new Set<() => Promise<void>>();
+  for (const item of pending) {
+    if (seen.has(item.task)) continue;
+    seen.add(item.task);
+    queue(item.task, item.rows, item.label, item.key);
+  }
+}
+
+export function dismissFailedSaves() {
+  failedSaves.clear();
+  publishFailedSaves();
+}
+
 function queue(
   task: () => Promise<void>,
-  rows: PendingRowWrite["rows"] = [],
+  rows: PendingRowWrite["rows"],
+  label: string,
+  key: string,
 ) {
   let finish: () => void = () => {};
   const done = new Promise<void>((resolve) => {
@@ -4618,11 +4717,14 @@ function queue(
   pendingRowWrites.push(pending);
   workspaceWriteTail = workspaceWriteTail
     .then(task)
+    .then(() => {
+      forgetFailedSaves(rows, key);
+    })
     .catch((error) => {
       console.error("[proflow workspace]", error);
-      setState({
-        error: error instanceof Error ? error.message : "Save failed",
-      });
+      const message = error instanceof Error ? error.message : "Save failed";
+      setState({ error: message });
+      if (message !== CONTACT_FORM_SLUG_TAKEN) rememberFailedSave(task, rows, label, key);
     })
     .finally(() => {
       const index = pendingRowWrites.indexOf(pending);
@@ -4648,9 +4750,10 @@ export async function workspaceWritesSettled(): Promise<void> {
 }
 
 export function workspaceDeleteCustomer(customerId: string) {
+  const customer = state.customers.find((item) => item.id === customerId);
   setState(
     {
-      customers: state.customers.filter((customer) => customer.id !== customerId),
+      customers: state.customers.filter((item) => item.id !== customerId),
     },
     "customers",
   );
@@ -4664,7 +4767,7 @@ export function workspaceDeleteCustomer(customerId: string) {
       .eq("organization_id", orgId);
     if (error) throw error;
     forgetRecord("customers", customerId);
-  }, [{ collection: "customers", id: customerId }]);
+  }, [{ collection: "customers", id: customerId }], customer ? customerSaveLabel(customer) : "Customer", `customers:${customerId}`);
 }
 
 export function workspaceUpsertCustomer(customer: Customer) {
@@ -4677,7 +4780,7 @@ export function workspaceUpsertCustomer(customer: Customer) {
   if (state.orgId) {
     queue(() => persistCustomer(customer, previous), [
       { collection: "customers", id: customer.id },
-    ]);
+    ], customerSaveLabel(customer), `customers:${customer.id}`);
   }
 }
 
@@ -4692,7 +4795,7 @@ export function workspaceReplaceCustomers(customers: Customer[]) {
     for (const customer of changed) {
       await persistCustomer(customer, previousById.get(customer.id));
     }
-  }, changed.map((customer) => ({ collection: "customers" as const, id: customer.id })));
+  }, changed.map((customer) => ({ collection: "customers" as const, id: customer.id })), changed.map(customerSaveLabel).join(", "), `customers:${changed.map((customer) => customer.id).join(",")}`);
 }
 
 export function workspaceUpsertMember(member: TeamMember) {
@@ -4715,7 +4818,7 @@ export function workspaceUpsertMember(member: TeamMember) {
       );
       await applyTeamSaveOutcomes([member], outcomes, orgId);
       syncBillingSeats(orgId);
-    }, [{ collection: "members", id: member.id }]);
+    }, [{ collection: "members", id: member.id }], `Team member ${member.fullName || "this person"}`, `members:${member.id}`);
   }
 }
 
@@ -4938,12 +5041,13 @@ export function workspaceReplaceTeam(members: TeamMember[], crews: Crew[]) {
   }, [
     ...members.map((member) => ({ collection: "members" as const, id: member.id })),
     ...crews.map((crew) => ({ collection: "crews" as const, id: crew.id })),
-  ]);
+  ], "Team changes", "team");
 }
 
 export function workspaceDeleteMember(memberId: string) {
+  const member = state.members.find((item) => item.id === memberId);
   setState(
-    { members: state.members.filter((member) => member.id !== memberId) },
+    { members: state.members.filter((item) => item.id !== memberId) },
     "team",
   );
   if (!state.orgId) return;
@@ -4956,7 +5060,7 @@ export function workspaceDeleteMember(memberId: string) {
       .eq("organization_id", orgId);
     if (error) throw error;
     syncBillingSeats(orgId);
-  }, [{ collection: "members", id: memberId }]);
+  }, [{ collection: "members", id: memberId }], `Team member ${member?.fullName || "this person"}`, `members:${memberId}`);
 }
 
 export function workspaceUpsertCrew(crew: Crew) {
@@ -4970,11 +5074,12 @@ export function workspaceUpsertCrew(crew: Crew) {
   const orgId = state.orgId;
   queue(() => persistCrew(crew, previous, orgId), [
     { collection: "crews", id: crew.id },
-  ]);
+  ], `Crew ${crew.name || "this crew"}`, `crews:${crew.id}`);
 }
 
 export function workspaceDeleteCrew(crewId: string) {
-  setState({ crews: state.crews.filter((crew) => crew.id !== crewId) }, "team");
+  const crew = state.crews.find((item) => item.id === crewId);
+  setState({ crews: state.crews.filter((item) => item.id !== crewId) }, "team");
   if (!state.orgId) return;
   const orgId = state.orgId;
   queue(async () => {
@@ -4984,7 +5089,7 @@ export function workspaceDeleteCrew(crewId: string) {
       .eq("id", crewId)
       .eq("organization_id", orgId);
     if (error) throw error;
-  }, [{ collection: "crews", id: crewId }]);
+  }, [{ collection: "crews", id: crewId }], `Crew ${crew?.name || "this crew"}`, `crews:${crewId}`);
 }
 
 /**
@@ -5479,7 +5584,7 @@ export function workspaceUpsertJob(job: Job) {
       job.updatedAt,
   });
   if (!state.orgId) return;
-  if (browserIsOffline()) return;
+  if (browserIsOffline() && visitOfflineCacheEnabled()) return;
   const orgId = state.orgId;
   queue(async () => {
     try {
@@ -5525,7 +5630,7 @@ export function workspaceUpsertJob(job: Job) {
       rememberVisitJob(job, { pending: true });
       throw error;
     }
-  }, [{ collection: "jobs", id: job.id }]);
+  }, [{ collection: "jobs", id: job.id }], jobSaveLabel(job), `jobs:${job.id}`);
 }
 
 export function workspaceReplaceJobs(jobs: Job[]) {
@@ -5550,7 +5655,7 @@ export function workspaceReplaceJobs(jobs: Job[]) {
     }
   }
   if (!state.orgId) return;
-  if (browserIsOffline()) return;
+  if (browserIsOffline() && visitOfflineCacheEnabled()) return;
   const orgId = state.orgId;
   const changedJobs = jobs.filter((job) => rowsChanged(previousById.get(job.id), job));
   if (!changedJobs.length) return;
@@ -5571,11 +5676,12 @@ export function workspaceReplaceJobs(jobs: Job[]) {
         throw error;
       }
     }
-  }, changedJobs.map((job) => ({ collection: "jobs" as const, id: job.id })));
+  }, changedJobs.map((job) => ({ collection: "jobs" as const, id: job.id })), changedJobs.map(jobSaveLabel).join(", "), `jobs:${changedJobs.map((job) => job.id).join(",")}`);
 }
 
 export function workspaceDeleteJob(jobId: string) {
-  setState({ jobs: state.jobs.filter((job) => job.id !== jobId) }, "jobs");
+  const job = state.jobs.find((item) => item.id === jobId);
+  setState({ jobs: state.jobs.filter((item) => item.id !== jobId) }, "jobs");
   if (!state.orgId) return;
   const orgId = state.orgId;
   queue(async () => {
@@ -5586,7 +5692,7 @@ export function workspaceDeleteJob(jobId: string) {
       .eq("organization_id", orgId);
     if (error) throw error;
     forgetRecord("jobs", jobId);
-  }, [{ collection: "jobs", id: jobId }]);
+  }, [{ collection: "jobs", id: jobId }], job ? jobSaveLabel(job) : "Job", `jobs:${jobId}`);
 }
 
 export function workspaceUpsertQuote(quote: Quote) {
@@ -5737,12 +5843,13 @@ export function workspaceUpsertQuote(quote: Quote) {
         : state.quotes,
       saveNotice: staleSaveNotice(label),
     });
-  }, [{ collection: "quotes", id: quote.id }]);
+  }, [{ collection: "quotes", id: quote.id }], `Quote #${quote.number}`, `quotes:${quote.id}`);
 }
 
 export function workspaceDeleteQuote(quoteId: string) {
+  const quote = state.quotes.find((item) => item.id === quoteId);
   setState(
-    { quotes: state.quotes.filter((quote) => quote.id !== quoteId) },
+    { quotes: state.quotes.filter((item) => item.id !== quoteId) },
     "quotes",
   );
   if (!state.orgId) return;
@@ -5755,7 +5862,7 @@ export function workspaceDeleteQuote(quoteId: string) {
       .eq("organization_id", orgId);
     if (error) throw error;
     forgetRecord("quotes", quoteId);
-  }, [{ collection: "quotes", id: quoteId }]);
+  }, [{ collection: "quotes", id: quoteId }], quote ? `Quote #${quote.number}` : "Quote", `quotes:${quoteId}`);
 }
 
 /** Saves per invoice run one after another (see workspaceUpsertInvoice). */
@@ -5811,7 +5918,7 @@ export function workspaceUpsertInvoice(invoice: Invoice) {
         .upsert(invoiceTableRow(invoice, orgId), { onConflict: "id" });
       if (error) throw error;
       await updateInvoiceStaff(client(), invoice, orgId);
-    }, [{ collection: "invoices", id: invoice.id }]);
+    }, [{ collection: "invoices", id: invoice.id }], `Invoice ${formatNoticeNumber(invoice)}`, `invoices:${invoice.id}`);
     return;
   }
 
@@ -6273,9 +6380,10 @@ export function workspaceDeletePayment(
 }
 
 export function workspaceDeleteInvoice(invoiceId: string) {
+  const invoice = state.invoices.find((item) => item.id === invoiceId);
   setState(
     {
-      invoices: state.invoices.filter((invoice) => invoice.id !== invoiceId),
+      invoices: state.invoices.filter((item) => item.id !== invoiceId),
     },
     "invoices",
   );
@@ -6288,7 +6396,7 @@ export function workspaceDeleteInvoice(invoiceId: string) {
       .eq("id", invoiceId)
       .eq("organization_id", orgId);
     if (error) throw error;
-  }, [{ collection: "invoices", id: invoiceId }]);
+  }, [{ collection: "invoices", id: invoiceId }], invoice ? `Invoice ${formatNoticeNumber(invoice)}` : "Invoice", `invoices:${invoiceId}`);
 }
 
 export function workspaceUpsertAssessment(assessment: Assessment) {
@@ -6304,7 +6412,7 @@ export function workspaceUpsertAssessment(assessment: Assessment) {
       .from("assessments")
       .upsert(assessmentToRow(assessment, orgId), { onConflict: "id" });
     if (error) throw error;
-  }, [{ collection: "assessments", id: assessment.id }]);
+  }, [{ collection: "assessments", id: assessment.id }], "Assessment", `assessments:${assessment.id}`);
 }
 
 export function workspaceUpsertRequest(request: ServiceRequest) {
@@ -6413,13 +6521,14 @@ export function workspaceUpsertRequest(request: ServiceRequest) {
         : state.requests,
       saveNotice: staleSaveNotice(label),
     });
-  }, [{ collection: "requests", id: request.id }]);
+  }, [{ collection: "requests", id: request.id }], `Request ${request.title.trim() || "this request"}`, `requests:${request.id}`);
 }
 
 export function workspaceDeleteRequest(requestId: string) {
+  const request = state.requests.find((item) => item.id === requestId);
   setState(
     {
-      requests: state.requests.filter((request) => request.id !== requestId),
+      requests: state.requests.filter((item) => item.id !== requestId),
     },
     "requests",
   );
@@ -6433,7 +6542,7 @@ export function workspaceDeleteRequest(requestId: string) {
       .eq("organization_id", orgId);
     if (error) throw error;
     forgetRecord("requests", requestId);
-  }, [{ collection: "requests", id: requestId }]);
+  }, [{ collection: "requests", id: requestId }], `Request ${request?.title.trim() || "this request"}`, `requests:${requestId}`);
 }
 
 export function workspaceDeleteAssessment(assessmentId: string) {
@@ -6454,7 +6563,7 @@ export function workspaceDeleteAssessment(assessmentId: string) {
       .eq("id", assessmentId)
       .eq("organization_id", orgId);
     if (error) throw error;
-  }, [{ collection: "assessments", id: assessmentId }]);
+  }, [{ collection: "assessments", id: assessmentId }], "Assessment", `assessments:${assessmentId}`);
 }
 
 async function fetchSettingsFields(orgId: string) {
@@ -6593,7 +6702,7 @@ export function workspaceSaveSettings(settings: WorkspaceSettings) {
     if (retry === "slug") {
       throw new Error(slugError);
     }
-  });
+  }, [], "Settings", "settings");
 }
 
 export async function uploadVisitPhoto(input: {
