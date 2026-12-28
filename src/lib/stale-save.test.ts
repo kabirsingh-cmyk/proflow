@@ -16,6 +16,7 @@ import { emptyCrew, emptyMember, upsertCrew, upsertMember } from "./team.ts";
 import { bindVisitOfflineScope, readVisitOfflineRecord } from "./visit-offline.ts";
 import {
   applyRemoteJobRowForTests,
+  dismissSaveNotice,
   ensureWorkspace,
   getWorkspaceState,
   loadScreenData,
@@ -244,6 +245,8 @@ function createShop() {
     failWriteOnce: new Set<string>(),
     /** Save the next write on this table or function, then lose the reply. */
     dropReplyOnce: new Set<string>(),
+    /** Fail every read and save until this is turned off. */
+    offline: false,
     /** Runs once, right after the next saved update. Used for another person's save. */
     afterNextUpdate: null as null | (() => void),
     loseCustomerUpdate: false,
@@ -306,6 +309,7 @@ function createShop() {
     };
     const execute = () => {
       calls.push({ ...call, filters: [...call.filters] });
+      if (controls.offline) return { data: null, error: { message: "connection failed" } };
       if (table === "organization_members") {
         return {
           data: maybeSingle
@@ -441,6 +445,7 @@ function createShop() {
       }),
     },
     rpc: async (name: string, args?: Record<string, unknown>) => {
+      if (controls.offline) return { data: null, error: { message: "connection failed" } };
       if (name === "god_active_support_session") return { data: [], error: null };
       if (name === "org_quickbooks_connected") return { data: false, error: null };
       if (name === "get_portal_organization") {
@@ -1976,6 +1981,125 @@ describe("saves from an old copy", () => {
         record.change(last);
         await workspaceWritesSettled();
         assert.equal(record.saved(shop.tables), last);
+        assert.equal(getWorkspaceState().saveNotice, null);
+        resetWorkspace();
+      }
+    });
+  }
+
+  for (const record of quickEdits) {
+    it(`keeps a ${record.name} edit made after a lost reply and a failed save`, async () => {
+      for (const [second, third] of [["Second", "Third"], ["Original", "Third"], ["Second", "First"]]) {
+        const shop = await openShopWithChildren();
+        record.change("Original");
+        await workspaceWritesSettled();
+        shop.controls.dropReplyOnce.add(lostReplyTables[record.name]!);
+        record.change("First");
+        await workspaceWritesSettled();
+        shop.controls.offline = true;
+        record.change(second!);
+        await workspaceWritesSettled();
+        shop.controls.offline = false;
+        assert.equal(record.saved(shop.tables), "First");
+        dismissSaveNotice();
+        record.change(third!);
+        await workspaceWritesSettled();
+        assert.equal(record.saved(shop.tables), third);
+        assert.equal(getWorkspaceState().saveNotice, null);
+        resetWorkspace();
+      }
+    });
+  }
+
+  // One save can cover several records. When an early one fails, the rest are never sent.
+  const editSeveral = (customer: Partial<ReturnType<typeof customerNow>>, line1: string) =>
+    upsertCustomer({
+      ...customerNow(),
+      ...customer,
+      sites: customerNow().sites.map((site) => (site.id === "site-1" ? { ...site, line1 } : site)),
+      updatedAt: now(),
+    });
+  const severalRecords: Array<{
+    name: string;
+    table: string;
+    first: () => void;
+    second: () => void;
+    third: () => void;
+    saved: (tables: Record<string, Row[]>) => unknown[];
+    expected: unknown[];
+  }> = [
+    {
+      name: "a customer and an address",
+      table: "sites",
+      first: () => editSeveral({}, "First"),
+      second: () => editSeveral({ phone: "555-0109" }, "Second"),
+      third: () => editSeveral({}, "Third"),
+      saved: (tables) => [tables.customers[0]!.phone, tables.sites[0]!.line1],
+      expected: ["555-0109", "Third"],
+    },
+    {
+      name: "a quote and its private notes",
+      table: "quote_staff",
+      first: () => upsertQuote({ ...getWorkspaceState().quotes[0]!, privateNotes: "First" }),
+      second: () =>
+        upsertQuote({ ...getWorkspaceState().quotes[0]!, title: "Fall", privateNotes: "Second" }),
+      third: () => upsertQuote({ ...getWorkspaceState().quotes[0]!, privateNotes: "Third" }),
+      saved: (tables) => [tables.quotes[0]!.title, tables.quote_staff[0]!.private_notes],
+      expected: ["Fall", "Third"],
+    },
+    {
+      name: "a new team member and a crew",
+      table: "crews",
+      first: () => upsertCrew({ ...getWorkspaceState().crews[0]!, name: "First" }),
+      second: () => {
+        upsertMember({ ...emptyMember(), id: "mem-new", fullName: "Sam New" });
+        upsertCrew({ ...getWorkspaceState().crews[0]!, name: "Second" });
+      },
+      third: () => upsertCrew({ ...getWorkspaceState().crews[0]!, name: "Third" }),
+      saved: (tables) => [
+        tables.team_members.some((row) => row.id === "mem-new"),
+        tables.crews[0]!.name,
+      ],
+      expected: [true, "Third"],
+    },
+    {
+      name: "two team members",
+      table: "team_members",
+      first: () => memberTitle("mem-1", "First"),
+      second: () => {
+        upsertMember({ ...emptyMember(), id: "mem-new", fullName: "Sam New" });
+        memberTitle("mem-1", "Second");
+      },
+      third: () => memberTitle("mem-1", "Third"),
+      saved: (tables) => [
+        tables.team_members.some((row) => row.id === "mem-new"),
+        tables.team_members.find((row) => row.id === "mem-1")!.title,
+      ],
+      expected: [true, "Third"],
+    },
+  ];
+  const memberTitle = (id: string, title: string) =>
+    upsertMember({ ...getWorkspaceState().members.find((member) => member.id === id)!, title });
+  for (const record of severalRecords) {
+    it(`keeps the next edit to ${record.name} after a save stopped partway`, async () => {
+      for (const lostReply of [true, false]) {
+        const shop = await openShopWithChildren();
+        if (lostReply) {
+          shop.controls.dropReplyOnce.add(record.table);
+          record.first();
+          await workspaceWritesSettled();
+          shop.controls.offline = true;
+        } else {
+          shop.controls.afterNextUpdate = () => void (shop.controls.offline = true);
+          record.first();
+        }
+        record.second();
+        await workspaceWritesSettled();
+        shop.controls.offline = false;
+        dismissSaveNotice();
+        record.third();
+        await workspaceWritesSettled();
+        assert.deepEqual(record.saved(shop.tables), record.expected);
         assert.equal(getWorkspaceState().saveNotice, null);
         resetWorkspace();
       }

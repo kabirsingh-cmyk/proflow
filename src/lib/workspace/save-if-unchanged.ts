@@ -547,6 +547,52 @@ export type VersionedSaveResult =
   | { status: "missing" }
   | { status: "deleted" };
 
+function rememberShownValues(
+  kind: string,
+  id: string,
+  screen: Record<string, unknown> | undefined,
+  shown: Record<string, unknown>,
+  changed: Record<string, unknown>,
+): void {
+  const tried = triedValues.get(`${kind}:${id}`) ?? {};
+  // A field put back to its saved value has no change to send, but was still shown.
+  const followed = Object.keys(tried).filter(
+    (field) => screen && field in shown && stable(screen[field]) === stable(tried[field]),
+  );
+  rememberTriedValues(
+    kind,
+    id,
+    Object.fromEntries([...Object.keys(changed), ...followed].map((field) => [field, shown[field]])),
+  );
+}
+
+export type RecordEdit = {
+  kind: string;
+  id: string;
+  version: number | undefined;
+  /** The copy to compare with, when the save already found it. */
+  base?: Record<string, unknown>;
+  next: Record<string, unknown>;
+  screen?: Record<string, unknown>;
+  shown?: Record<string, unknown>;
+};
+
+/**
+ * An earlier step failed, so this edit was never sent. The screen still shows
+ * it, and the next edit starts from there. Safe to repeat for one edit.
+ */
+export function rememberUnsentEdit(edit: RecordEdit): void {
+  const { kind, id, version, screen, next } = edit;
+  const base =
+    edit.base ??
+    (version == null
+      ? (serverCopy(kind, id, 1) ?? pendingCreate(kind, id))
+      : serverCopy(kind, id, version));
+  if (!base) return;
+  const changed = changedFields(followOwnWrites(kind, id, base, screen), next);
+  rememberShownValues(kind, id, screen, edit.shown ?? next, changed);
+}
+
 /** Save the changed fields of one record, unless someone else changed them first. */
 export async function saveVersionedFields(input: {
   kind: string;
@@ -569,23 +615,19 @@ export async function saveVersionedFields(input: {
   const key = `${kind}:${id}`;
   const reconcile = input.reconcile ?? reconcileChangedFields;
   if (lostWrites.has(key)) {
-    const server = await input.fetch();
+    let server: Record<string, unknown> | null;
+    try {
+      server = await input.fetch();
+    } catch (error) {
+      rememberUnsentEdit(input);
+      throw error;
+    }
     if (!server) return { status: "deleted" };
     confirmLostWrites(kind, id, server);
   }
   const base = followOwnWrites(kind, id, input.base, screen);
   const changed = changedFields(base, input.next);
-  const shown = input.shown ?? input.next;
-  const tried = triedValues.get(key) ?? {};
-  // A field put back to its saved value has no change to send, but was still shown.
-  const followed = Object.keys(tried).filter(
-    (field) => screen && field in shown && stable(screen[field]) === stable(tried[field]),
-  );
-  rememberTriedValues(
-    kind,
-    id,
-    Object.fromEntries([...Object.keys(changed), ...followed].map((field) => [field, shown[field]])),
-  );
+  rememberShownValues(kind, id, screen, input.shown ?? input.next, changed);
   if (Object.keys(changed).length === 0) {
     return { status: "saved", version: input.version, fields: input.base };
   }

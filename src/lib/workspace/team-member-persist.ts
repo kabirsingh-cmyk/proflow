@@ -13,6 +13,7 @@ import {
   clearPendingCreate,
   rememberOwnWrite,
   rememberTriedValues,
+  rememberUnsentEdit,
   rememberLostWrite,
   saveVersionedFields,
   type VersionedSaveResult,
@@ -158,7 +159,45 @@ function memberOutcome(result: VersionedSaveResult, version: number): TeamMember
   return { status: "stale", version };
 }
 
+function memberEdit(
+  member: TeamMember,
+  previous: TeamMember | undefined,
+  orgId: string,
+  role: MembershipRole | null | undefined,
+) {
+  const version = versionOf(member);
+  return {
+    kind: "members" as const,
+    id: member.id,
+    version,
+    next: memberSaveRow(member, orgId, role),
+    screen:
+      previous && versionOf(previous) === version
+        ? memberSaveRow(previous, orgId, role)
+        : undefined,
+  };
+}
+
 export async function persistTeamMembers(
+  sb: TeamMembersWriter,
+  orgId: string,
+  members: TeamMember[],
+  previousMembers: TeamMember[],
+  role: MembershipRole | null | undefined,
+): Promise<TeamMemberSaveOutcome[]> {
+  try {
+    return await persistMemberRows(sb, orgId, members, previousMembers, role);
+  } catch (error) {
+    // The members after the one that failed were never sent.
+    const previousById = new Map(previousMembers.map((member) => [member.id, member]));
+    for (const member of members) {
+      rememberUnsentEdit(memberEdit(member, previousById.get(member.id), orgId, role));
+    }
+    throw error;
+  }
+}
+
+async function persistMemberRows(
   sb: TeamMembersWriter,
   orgId: string,
   members: TeamMember[],
@@ -174,12 +213,7 @@ export async function persistTeamMembers(
 
   for (const member of members) {
     const previous = previousById.get(member.id);
-    const row = memberSaveRow(member, orgId, role);
-    const version = versionOf(member);
-    const screen =
-      previous && versionOf(previous) === version
-        ? memberSaveRow(previous, orgId, role)
-        : undefined;
+    const { next: row, version, screen } = memberEdit(member, previous, orgId, role);
 
     const fetchMember = async () => {
       const table = canWriteTeamPay(role) ? "team_members_visible" : "team_members";

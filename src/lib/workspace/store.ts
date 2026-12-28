@@ -87,6 +87,8 @@ import {
   stable,
   rememberOwnWrite,
   rememberTriedValues,
+  rememberUnsentEdit,
+  type RecordEdit,
   clearPendingCreate,
   deletedSaveNotice,
   expectedVersion,
@@ -3684,7 +3686,7 @@ function rememberSettingsCopy(settings: WorkspaceSettings) {
   });
 }
 
-async function insertOrAdopt(input: {
+type InsertOrAdoptInput = {
   kind: SavedKind;
   id: string;
   fields: Record<string, unknown>;
@@ -3695,7 +3697,19 @@ async function insertOrAdopt(input: {
     patch: Record<string, unknown>,
     expected: number,
   ) => Promise<number | null>;
-}): Promise<VersionedSaveResult> {
+};
+
+async function insertOrAdopt(input: InsertOrAdoptInput): Promise<VersionedSaveResult> {
+  try {
+    return await insertOrAdoptRow(input);
+  } catch (error) {
+    const { kind, id, screen } = input;
+    rememberUnsentEdit({ kind, id, version: undefined, next: input.fields, screen });
+    throw error;
+  }
+}
+
+async function insertOrAdoptRow(input: InsertOrAdoptInput): Promise<VersionedSaveResult> {
   // This tab already added the row, but a later step failed. Never add it twice.
   const landed = serverCopy(input.kind, input.id, 1);
   if (!landed) {
@@ -4005,6 +4019,98 @@ async function saveChildRow(input: {
   return result.status === "saved";
 }
 
+function customerStaffEdit(customer: Customer, previous: Customer | undefined) {
+  return {
+    kind: "customer_staff" as const,
+    id: customer.id,
+    version: customer.staffVersion ?? previous?.staffVersion,
+    next: customerStaffFields(customer),
+    screen:
+      previous && previous.staffVersion === customer.staffVersion
+        ? customerStaffFields(previous)
+        : undefined,
+  };
+}
+
+function siteEdits(
+  customer: Customer,
+  previous: Customer | undefined,
+  orgId: string,
+  index: number,
+) {
+  const site = customer.sites[index]!;
+  const previousSite = previous?.sites.find(
+    (item) => item.id === site.id && item.version === site.version,
+  );
+  return {
+    row: {
+      kind: "sites" as const,
+      id: site.id,
+      version: site.version,
+      next: siteSaveFields(site, customer.id, orgId, index),
+      screen: previousSite ? siteSaveFields(previousSite, customer.id, orgId, index) : undefined,
+    },
+    staff: {
+      kind: "site_staff" as const,
+      id: site.id,
+      version: site.staffVersion,
+      next: siteStaffFields(site),
+      screen:
+        previousSite && previousSite.staffVersion === site.staffVersion
+          ? siteStaffFields(previousSite)
+          : undefined,
+    },
+  };
+}
+
+function noteEdit(
+  note: Customer["notes"][number],
+  customer: Customer,
+  previous: Customer | undefined,
+  orgId: string,
+) {
+  const previousNote = previous?.notes.find(
+    (item) => item.id === note.id && item.version === note.version,
+  );
+  return {
+    kind: "customer_notes" as const,
+    id: note.id,
+    version: note.version,
+    next: noteSaveFields(note, customer.id, orgId),
+    screen: previousNote ? noteSaveFields(previousNote, customer.id, orgId) : undefined,
+  };
+}
+
+/** A customer save stopped partway. Remember every part the screen still shows. */
+function rememberUnsentCustomer(
+  customer: Customer,
+  previous: Customer | undefined,
+  orgId: string,
+) {
+  const version = versionOf(customer);
+  const edits: RecordEdit[] = [
+    {
+      kind: "customers",
+      id: customer.id,
+      version,
+      next: customerToRow(customer, orgId),
+      screen:
+        previous && versionOf(previous) === version ? customerToRow(previous, orgId) : undefined,
+    },
+    customerStaffEdit(customer, previous),
+  ];
+  if (customer.sitesLoaded !== false) {
+    for (const index of customer.sites.keys()) {
+      const { row, staff } = siteEdits(customer, previous, orgId, index);
+      edits.push(row, staff);
+    }
+  }
+  if (customer.notesLoaded !== false) {
+    for (const note of customer.notes) edits.push(noteEdit(note, customer, previous, orgId));
+  }
+  edits.forEach(rememberUnsentEdit);
+}
+
 async function persistCustomerChildren(
   customer: Customer,
   previous: Customer | undefined,
@@ -4012,17 +4118,10 @@ async function persistCustomerChildren(
   fresh: boolean,
 ): Promise<boolean> {
   const staffSaved = await saveStaffFields({
-    kind: "customer_staff",
+    ...customerStaffEdit(customer, previous),
     table: "customer_staff",
     idColumn: "customer_id",
-    id: customer.id,
     orgId,
-    version: customer.staffVersion ?? previous?.staffVersion,
-    next: customerStaffFields(customer),
-    screen:
-      previous && previous.staffVersion === customer.staffVersion
-        ? customerStaffFields(previous)
-        : undefined,
     fresh,
   });
   if (!staffSaved) return false;
@@ -4030,33 +4129,14 @@ async function persistCustomerChildren(
   const sitesLoaded = customer.sitesLoaded !== false;
   if (sitesLoaded) {
     for (const [index, site] of customer.sites.entries()) {
-      const previousSite = previous?.sites.find(
-        (item) => item.id === site.id && item.version === site.version,
-      );
-      const saved = await saveChildRow({
-        kind: "sites",
-        table: "sites",
-        id: site.id,
-        orgId,
-        version: site.version,
-        next: siteSaveFields(site, customer.id, orgId, index),
-        screen: previousSite
-          ? siteSaveFields(previousSite, customer.id, orgId, index)
-          : undefined,
-      });
+      const edits = siteEdits(customer, previous, orgId, index);
+      const saved = await saveChildRow({ ...edits.row, table: "sites", orgId });
       if (!saved) return false;
       const staffSavedSite = await saveStaffFields({
-        kind: "site_staff",
+        ...edits.staff,
         table: "site_staff",
         idColumn: "site_id",
-        id: site.id,
         orgId,
-        version: site.staffVersion,
-        next: siteStaffFields(site),
-        screen:
-          previousSite && previousSite.staffVersion === site.staffVersion
-            ? siteStaffFields(previousSite)
-            : undefined,
         fresh: site.version == null,
       });
       if (!staffSavedSite) return false;
@@ -4089,17 +4169,10 @@ async function persistCustomerChildren(
   const notesLoaded = customer.notesLoaded !== false;
   if (notesLoaded) {
     for (const note of customer.notes) {
-      const previousNote = previous?.notes.find(
-        (item) => item.id === note.id && item.version === note.version,
-      );
       const saved = await saveChildRow({
-        kind: "customer_notes",
+        ...noteEdit(note, customer, previous, orgId),
         table: "customer_notes",
-        id: note.id,
         orgId,
-        version: note.version,
-        next: noteSaveFields(note, customer.id, orgId),
-        screen: previousNote ? noteSaveFields(previousNote, customer.id, orgId) : undefined,
       });
       if (!saved) return false;
     }
@@ -4158,6 +4231,15 @@ async function writeCustomerPatch(
 }
 
 async function persistCustomer(customer: Customer, previous?: Customer) {
+  try {
+    await persistCustomerRows(customer, previous);
+  } catch (error) {
+    if (state.orgId) rememberUnsentCustomer(customer, previous, state.orgId);
+    throw error;
+  }
+}
+
+async function persistCustomerRows(customer: Customer, previous?: Customer) {
   const orgId = requireOrg();
   const sb = client();
   const row = customerToRow(customer, orgId);
@@ -4717,13 +4799,23 @@ async function writeCrewPatch(
   return Number((data[0] as { version?: number }).version ?? expected + 1);
 }
 
+function crewEdit(crew: Crew, previous: Crew | undefined, orgId: string) {
+  const next = crewToRow(crew, orgId);
+  delete next.version;
+  const version = versionOf(crew);
+  return {
+    kind: "crews" as const,
+    id: crew.id,
+    version,
+    next,
+    screen:
+      previous && versionOf(previous) === version ? crewToRow(previous, orgId) : undefined,
+  };
+}
+
 async function persistCrew(crew: Crew, previous: Crew | undefined, orgId: string) {
   const sb = client();
-  const row = crewToRow(crew, orgId);
-  delete row.version;
-  const version = versionOf(crew);
-  const screen =
-    previous && versionOf(previous) === version ? crewToRow(previous, orgId) : undefined;
+  const { next: row, version, screen } = crewEdit(crew, previous, orgId);
   const label = `Crew ${crew.name || "this crew"}`;
   const apply = async (result: VersionedSaveResult) => {
     if (result.status === "saved") {
@@ -4802,17 +4894,24 @@ export function workspaceReplaceTeam(members: TeamMember[], crews: Crew[]) {
   const orgId = state.orgId;
   queue(async () => {
     const sb = client();
-    const outcomes = await persistTeamMembers(
-      sb as never,
-      orgId,
-      members,
-      previousMembers,
-      membershipRole,
-    );
-    await applyTeamSaveOutcomes(members, outcomes, orgId);
     const previousCrewById = new Map(previousCrews.map((crew) => [crew.id, crew]));
-    for (const crew of crews) {
-      await persistCrew(crew, previousCrewById.get(crew.id), orgId);
+    try {
+      const outcomes = await persistTeamMembers(
+        sb as never,
+        orgId,
+        members,
+        previousMembers,
+        membershipRole,
+      );
+      await applyTeamSaveOutcomes(members, outcomes, orgId);
+      for (const crew of crews) {
+        await persistCrew(crew, previousCrewById.get(crew.id), orgId);
+      }
+    } catch (error) {
+      for (const crew of crews) {
+        rememberUnsentEdit(crewEdit(crew, previousCrewById.get(crew.id), orgId));
+      }
+      throw error;
     }
     syncBillingSeats(orgId);
   }, [
@@ -5511,57 +5610,65 @@ export function workspaceUpsertQuote(quote: Quote) {
       return Number((data[0] as { version?: number }).version ?? expected + 1);
     };
     const version = versionOf(quote);
+    const staffEdit = {
+      kind: "quote_staff" as const,
+      id: quote.id,
+      version: quote.staffVersion ?? previousQuote?.staffVersion,
+      next: quoteStaffFields(quote),
+      screen:
+        previousQuote && previousQuote.staffVersion === quote.staffVersion
+          ? quoteStaffFields(previousQuote)
+          : undefined,
+    };
     let result: VersionedSaveResult;
-    if (version == null) {
-      result = await insertOrAdopt({
-        kind: "quotes",
-        id: quote.id,
-        fields: row,
-        screen,
-        insert: async () => {
-          const { error } = await client().from("quotes").insert(row);
-          return error;
-        },
-        fetch: fetchQuote,
-        write: writeQuote,
-      });
-    } else {
-      let base = serverCopy("quotes", quote.id, version);
-      if (!base) {
-        const fresh = await fetchQuote();
-        if (fresh && Number(fresh.version ?? 1) === version) {
-          rememberServerCopy("quotes", quote.id, version, fresh);
-          base = fresh;
+    try {
+      if (version == null) {
+        result = await insertOrAdopt({
+          kind: "quotes",
+          id: quote.id,
+          fields: row,
+          screen,
+          insert: async () => {
+            const { error } = await client().from("quotes").insert(row);
+            return error;
+          },
+          fetch: fetchQuote,
+          write: writeQuote,
+        });
+      } else {
+        let base = serverCopy("quotes", quote.id, version);
+        if (!base) {
+          const fresh = await fetchQuote();
+          if (fresh && Number(fresh.version ?? 1) === version) {
+            rememberServerCopy("quotes", quote.id, version, fresh);
+            base = fresh;
+          }
         }
+        if (!base) {
+          setState({ saveNotice: staleSaveNotice(label) });
+          return;
+        }
+        result = await saveVersionedFields({
+          kind: "quotes",
+          id: quote.id,
+          version,
+          base,
+          next: row,
+          screen,
+          write: writeQuote,
+          fetch: fetchQuote,
+        });
       }
-      if (!base) {
-        setState({ saveNotice: staleSaveNotice(label) });
-        return;
-      }
-      result = await saveVersionedFields({
-        kind: "quotes",
-        id: quote.id,
-        version,
-        base,
-        next: row,
-        screen,
-        write: writeQuote,
-        fetch: fetchQuote,
-      });
+    } catch (error) {
+      rememberUnsentEdit(staffEdit);
+      throw error;
     }
     if (result.status === "saved") {
       const staffSaved = await saveStaffFields({
-        kind: "quote_staff",
+        ...staffEdit,
         table: "quote_staff",
         idColumn: "quote_id",
-        id: quote.id,
         orgId,
-        version: quote.staffVersion ?? previousQuote?.staffVersion,
-        next: quoteStaffFields(quote),
-        screen:
-          previousQuote && previousQuote.staffVersion === quote.staffVersion
-            ? quoteStaffFields(previousQuote)
-            : undefined,
         fresh: version == null,
       });
       if (!staffSaved) {
