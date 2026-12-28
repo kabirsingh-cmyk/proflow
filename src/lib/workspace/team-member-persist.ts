@@ -161,8 +161,12 @@ export async function persistTeamMembers(
       let version = 1;
       if (canWriteTeamPay(role) && teamPayChanged(undefined, member)) {
         await writePay(sb, orgId, member);
-        version = await readMemberVersion(sb, orgId, member.id, 2);
-        rememberVersionStep("members", member.id, 1, version);
+        const afterPay = await readMemberVersion(sb, orgId, member.id, 2);
+        // Pay adds one. A higher version is someone else's write.
+        if (afterPay === 2) {
+          version = afterPay;
+          rememberVersionStep("members", member.id, 1, version);
+        }
       }
       outcomes.push({ status: "saved", version });
       continue;
@@ -189,8 +193,17 @@ export async function persistTeamMembers(
       let version = savedVersion;
       if (canWriteTeamPay(role) && teamPayChanged(previous, member)) {
         await writePay(sb, orgId, member);
-        version = await readMemberVersion(sb, orgId, member.id, savedVersion + 1);
-        rememberVersionStep("members", member.id, savedVersion, version);
+        const afterPay = await readMemberVersion(
+          sb,
+          orgId,
+          member.id,
+          savedVersion + 1,
+        );
+        // Pay adds one. A higher version is someone else's write.
+        if (afterPay === savedVersion + 1) {
+          version = afterPay;
+          rememberVersionStep("members", member.id, savedVersion, version);
+        }
       }
       outcomes.push({ status: "saved", version });
       continue;

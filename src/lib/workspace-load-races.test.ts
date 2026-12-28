@@ -502,7 +502,12 @@ describe("workspace load races and gated routes", () => {
         saved = { ...saved, ...patch };
         settingsVersion += 1;
         return {
-          data: { settings: saved, version: settingsVersion, name: "Review Shop" },
+          data: {
+            id: "org-review",
+            settings: saved,
+            version: settingsVersion,
+            name: "Review Shop",
+          },
           error: null,
         };
       },

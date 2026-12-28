@@ -199,13 +199,17 @@ grant select on public.organizations_no_prices to authenticated, service_role;
 
 -- Settings saves send only the keys that changed. The row updates only when
 -- version still matches. A null name leaves the shop name alone.
-create or replace function public.save_organization_settings(
+-- jsonb, not the organizations row: a refused composite comes back as an
+-- object whose fields are all null, which looks like a saved row.
+drop function if exists public.save_organization_settings(uuid, bigint, jsonb, text);
+
+create function public.save_organization_settings(
   p_org uuid,
   p_expected_version bigint,
   p_patch jsonb,
   p_name text default null
 )
-returns public.organizations
+returns jsonb
 language plpgsql
 security invoker
 set search_path = public
@@ -227,7 +231,12 @@ begin
   if not found then
     return null;
   end if;
-  return v_row;
+  return jsonb_build_object(
+    'id', v_row.id,
+    'version', v_row.version,
+    'name', v_row.name,
+    'settings', v_row.settings
+  );
 end;
 $$;
 

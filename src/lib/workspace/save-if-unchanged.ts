@@ -62,6 +62,33 @@ export function changedSettingsFields(
   return patch;
 }
 
+/** A settings save counts only when the reply names the row and its version. */
+export function settingsSaveReply(
+  data: unknown,
+): { id: string; version: number } | null {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  const row = data as { id?: unknown; version?: unknown };
+  if (typeof row.id !== "string" || !row.id) return null;
+  const version = Number(row.version);
+  if (!Number.isFinite(version)) return null;
+  return { id: row.id, version };
+}
+
+/** True when every field this save writes still matches the other copy. */
+export function sameWrittenFields(
+  left: Record<string, unknown>,
+  right: Record<string, unknown>,
+): boolean {
+  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
+  for (const key of keys) {
+    if (key === "updated_at" || key === "version" || key === "created_at") continue;
+    if (JSON.stringify(left[key] ?? null) !== JSON.stringify(right[key] ?? null)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function staleSaveNotice(label: string): string {
   return `${label} was changed by someone else, so your change wasn't saved. Their version is showing now — redo your change if it's still needed.`;
 }
