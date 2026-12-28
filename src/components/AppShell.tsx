@@ -45,13 +45,16 @@ import {
 import { needsOnboarding } from "@/lib/onboarding";
 import { todayIsoDate } from "@/lib/schedule";
 import {
+  dismissFailedSaves,
   dismissSaveNotice,
   ensureWorkspace,
   getServerWorkspaceState,
   getWorkspaceState,
   resetWorkspace,
+  retryFailedSaves,
   setDemoMembershipRole,
   subscribeWorkspace,
+  workspaceHasUnsavedSaves,
 } from "@/lib/workspace/store";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -267,6 +270,16 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     });
   }, [supportHint, workspace.supportActive, workspace.orgId, router]);
 
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!workspaceHasUnsavedSaves()) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
+
   if (isAuthRoute || isGodRoute || isContactFormRoute) {
     return <>{children}</>;
   }
@@ -294,6 +307,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   }
 
   async function signOut() {
+    if (
+      workspaceHasUnsavedSaves() &&
+      !window.confirm("Some changes haven't saved. Sign out anyway?")
+    ) {
+      return;
+    }
     if (isSupabaseConfigured()) {
       const supabase = createClient();
       await supabase.auth.signOut();
@@ -905,6 +924,25 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 type="button"
                 className="btn btn-ghost"
                 onClick={dismissSaveNotice}
+              >
+                Dismiss
+              </button>
+            </div>
+          ) : null}
+          {workspace.failedSaveLabels?.length ? (
+            <div className="save-notice panel settings-panel" role="alert">
+              <p>{`Didn't save: ${workspace.failedSaveLabels.join(". ")}.`}</p>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={retryFailedSaves}
+              >
+                Retry
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={dismissFailedSaves}
               >
                 Dismiss
               </button>

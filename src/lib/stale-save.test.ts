@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { after, afterEach, beforeEach, describe, it } from "node:test";
 import { Window } from "happy-dom";
 import { addCustomersBulk, emptyCustomer, emptySite, upsertCustomer } from "./customers.ts";
@@ -16,17 +17,21 @@ import { emptyCrew, emptyMember, upsertCrew, upsertMember } from "./team.ts";
 import { bindVisitOfflineScope, readVisitOfflineRecord } from "./visit-offline.ts";
 import {
   applyRemoteJobRowForTests,
+  dismissFailedSaves,
   dismissSaveNotice,
   ensureWorkspace,
   getWorkspaceState,
   loadScreenData,
   resetWorkspace,
+  retryFailedSaves,
   setWorkspaceClientForTests,
   setWorkspaceStateForTests,
+  workspaceHasUnsavedSaves,
   workspaceMarkCustomerHasJob,
   workspaceSaveSettings,
   workspaceWritesSettled,
 } from "./workspace/store.ts";
+import { fetchWithRestTimeout, setRestTimeoutMsForTests } from "./supabase/client.ts";
 
 type Row = Record<string, unknown>;
 
@@ -253,6 +258,8 @@ function createShop() {
     settingsRefusal: "null" as "null" | "empty",
     failNextSettings: false,
     loseSettingsReply: false,
+    /** Leave the next write unanswered until the request is aborted. */
+    hangOnce: false,
   };
 
   function rowsFor(table: string) {
@@ -309,6 +316,15 @@ function createShop() {
     };
     const execute = () => {
       calls.push({ ...call, filters: [...call.filters] });
+      if (controls.hangOnce && (call.action === "insert" || call.action === "update" || call.action === "upsert")) {
+        controls.hangOnce = false;
+        return fetchWithRestTimeout("https://example.supabase.co/rest/v1/hang").then(
+          () => ({ data: null, error: { message: "hung request finished" } }),
+          (error: unknown) => {
+            throw error;
+          },
+        );
+      }
       if (controls.offline) return { data: null, error: { message: "connection failed" } };
       if (table === "organization_members") {
         return {
@@ -445,6 +461,15 @@ function createShop() {
       }),
     },
     rpc: async (name: string, args?: Record<string, unknown>) => {
+      if (controls.hangOnce && (name === "save_organization_settings" || name === "save_tech_visit")) {
+        controls.hangOnce = false;
+        return fetchWithRestTimeout("https://example.supabase.co/rest/v1/rpc/hang").then(
+          () => ({ data: null, error: { message: "hung request finished" } }),
+          (error: unknown) => {
+            throw error;
+          },
+        );
+      }
       if (controls.offline) return { data: null, error: { message: "connection failed" } };
       if (name === "god_active_support_session") return { data: [], error: null };
       if (name === "org_quickbooks_connected") return { data: false, error: null };
@@ -558,6 +583,7 @@ describe("saves from an old copy", () => {
   afterEach(async () => {
     resetWorkspace();
     setWorkspaceClientForTests(null);
+    setRestTimeoutMsForTests(null);
     await browserWindow?.happyDOM.close();
     browserWindow = null;
     if (previousUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -2297,5 +2323,212 @@ describe("saves from an old copy", () => {
     assert.equal(job.address, "THEIRS");
     assert.equal(shop.tables.job_staff[0]!.visit_notes, "Filter changed");
     assert.equal(getWorkspaceState().saveNotice, null);
+  });
+
+  const failTables: Record<string, string> = {
+    customer: "customers",
+    address: "sites",
+    "team member": "team_members",
+    crew: "crews",
+    job: "jobs",
+    quote: "quotes",
+    request: "requests",
+  };
+  const recordLabels: Record<string, RegExp> = {
+    customer: /Customer Chen HVAC/,
+    address: /Customer Chen HVAC/,
+    "team member": /Team member Alex Tech/,
+    crew: /Crew /,
+    job: /Job /,
+    quote: /Quote #1040/,
+    request: /Request /,
+    settings: /Settings/,
+  };
+  const failNext = (shop: Awaited<ReturnType<typeof openShop>>, name: string) => {
+    if (name === "settings") shop.controls.failNextSettings = true;
+    else shop.controls.failWriteOnce.add(failTables[name]!);
+  };
+  const failedLabels = () => getWorkspaceState().failedSaveLabels ?? [];
+  const clashSameField = (shop: Awaited<ReturnType<typeof openShop>>, name: string) => {
+    if (name === "settings") {
+      const org = shop.tables.organizations[0]!;
+      (org.settings as Row).phone = "THEIRS";
+      org.version = Number(org.version ?? 1) + 1;
+      return;
+    }
+    const table = failTables[name]!;
+    const field =
+      name === "customer" ? "phone"
+      : name === "address" ? "line1"
+      : name === "team member" ? "title"
+      : name === "crew" ? "name"
+      : "title";
+    const row = shop.tables[table]![0]!;
+    row[field] = "THEIRS";
+    row.version = Number(row.version ?? 1) + 1;
+  };
+
+  for (const record of quickEdits) {
+    it(`shows a failed ${record.name} save, retries it, and saves the next edit`, async () => {
+      const shop = await openShopWithChildren();
+      failNext(shop, record.name);
+      record.change("First");
+      await workspaceWritesSettled();
+      assert.equal(record.saved(shop.tables) === "First", false);
+      assert.match(failedLabels().join(" "), recordLabels[record.name]!);
+      retryFailedSaves();
+      await workspaceWritesSettled();
+      assert.equal(record.saved(shop.tables), "First");
+      assert.deepEqual(failedLabels(), []);
+      record.change("Second");
+      await workspaceWritesSettled();
+      assert.equal(record.saved(shop.tables), "Second");
+      assert.deepEqual(failedLabels(), []);
+    });
+  }
+
+  for (const record of quickEdits) {
+    it(`retries a ${record.name} save whose reply was lost without a clash notice`, async () => {
+      const shop = await openShopWithChildren();
+      shop.controls.dropReplyOnce.add(lostReplyTables[record.name]!);
+      record.change("First");
+      await workspaceWritesSettled();
+      assert.equal(record.saved(shop.tables), "First");
+      assert.match(failedLabels().join(" "), recordLabels[record.name]!);
+      retryFailedSaves();
+      await workspaceWritesSettled();
+      assert.equal(record.saved(shop.tables), "First");
+      assert.doesNotMatch(getWorkspaceState().saveNotice ?? "", /changed by someone else/);
+      assert.deepEqual(failedLabels(), []);
+    });
+  }
+
+  for (const record of quickEdits) {
+    it(`retries the second of two failed ${record.name} edits`, async () => {
+      const shop = await openShopWithChildren();
+      failNext(shop, record.name);
+      record.change("First");
+      await workspaceWritesSettled();
+      failNext(shop, record.name);
+      record.change("Second");
+      await workspaceWritesSettled();
+      assert.equal(record.saved(shop.tables) === "Second", false);
+      retryFailedSaves();
+      await workspaceWritesSettled();
+      assert.equal(record.saved(shop.tables), "Second");
+      assert.deepEqual(failedLabels(), []);
+    });
+  }
+
+  for (const record of quickEdits) {
+    it(`clears a failed ${record.name} save when a newer edit lands`, async () => {
+      const shop = await openShopWithChildren();
+      failNext(shop, record.name);
+      record.change("First");
+      await workspaceWritesSettled();
+      assert.match(failedLabels().join(" "), recordLabels[record.name]!);
+      record.change("Second");
+      await workspaceWritesSettled();
+      assert.equal(record.saved(shop.tables), "Second");
+      assert.deepEqual(failedLabels(), []);
+      retryFailedSaves();
+      await workspaceWritesSettled();
+      assert.equal(record.saved(shop.tables), "Second");
+    });
+  }
+
+  for (const record of quickEdits) {
+    it(`keeps someone else's ${record.name} value when Retry runs after their change`, async () => {
+      const shop = await openShopWithChildren();
+      failNext(shop, record.name);
+      record.change("First");
+      await workspaceWritesSettled();
+      clashSameField(shop, record.name);
+      retryFailedSaves();
+      await workspaceWritesSettled();
+      assert.equal(record.saved(shop.tables), "THEIRS");
+      assert.match(getWorkspaceState().saveNotice ?? "", /changed by someone else/);
+    });
+  }
+
+  it("shows a failed office job edit made while the browser is offline, and Retry saves it", async () => {
+    const shop = await openShopWithChildren();
+    Object.defineProperty(browserWindow!.navigator, "onLine", { configurable: true, value: false });
+    shop.controls.offline = true;
+    upsertJob({ ...getWorkspaceState().jobs[0]!, title: "Offline office" }, { skipFlow: true });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.jobs[0]!.title, "Tune-up");
+    assert.match(failedLabels().join(" "), /Job /);
+    shop.controls.offline = false;
+    Object.defineProperty(browserWindow!.navigator, "onLine", { configurable: true, value: true });
+    retryFailedSaves();
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.jobs[0]!.title, "Offline office");
+    assert.deepEqual(failedLabels(), []);
+  });
+
+  it("keeps a tech job edit on the phone while offline and shows no failed-save bar", async () => {
+    const shop = await openShopWithChildren();
+    sendTechOut();
+    bindVisitOfflineScope({ orgId: "org-review", userId: "user-review", cacheJobs: true });
+    Object.defineProperty(browserWindow!.navigator, "onLine", { configurable: true, value: false });
+    shop.controls.offline = true;
+    upsertJob({ ...getWorkspaceState().jobs[0]!, title: "Offline tech" }, { skipFlow: true });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.jobs[0]!.title, "Tune-up");
+    assert.equal(readVisitOfflineRecord("job-1")?.job.title, "Offline tech");
+    assert.equal(readVisitOfflineRecord("job-1")?.pending, true);
+    assert.deepEqual(failedLabels(), []);
+  });
+
+  it("fails a request that never answers and lets the next save through", async () => {
+    const shop = await openShopWithChildren();
+    setRestTimeoutMsForTests(40);
+    const previousFetch = globalThis.fetch;
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("/rest/v1/")) {
+        return new Promise((_, reject) => {
+          const abort = () => reject(init?.signal?.reason ?? new Error("aborted"));
+          if (init?.signal?.aborted) abort();
+          else init?.signal?.addEventListener("abort", abort, { once: true });
+        });
+      }
+      return previousFetch(input, init);
+    }) as typeof fetch;
+    shop.controls.hangOnce = true;
+    upsertCustomer({ ...customerNow(), phone: "Stuck", updatedAt: now() });
+    const started = Date.now();
+    await Promise.race([
+      workspaceWritesSettled(),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("save did not fail")), 800),
+      ),
+    ]);
+    assert.ok(Date.now() - started < 1000);
+    assert.equal(shop.tables.customers[0]!.phone, "555-0100");
+    assert.match(failedLabels().join(" "), /Customer Chen HVAC/);
+    setRestTimeoutMsForTests(null);
+    globalThis.fetch = previousFetch;
+    upsertCustomer({ ...customerNow(), phone: "After hang", updatedAt: now() });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.customers[0]!.phone, "After hang");
+  });
+
+  it("warns before leaving only while a save is running or waiting", async () => {
+    const shop = await openShopWithChildren();
+    assert.equal(workspaceHasUnsavedSaves(), false);
+    shop.controls.offline = true;
+    upsertCustomer({ ...customerNow(), phone: "Unsaved", updatedAt: now() });
+    assert.equal(workspaceHasUnsavedSaves(), true);
+    await workspaceWritesSettled();
+    assert.equal(workspaceHasUnsavedSaves(), true);
+    const shell = readFileSync(new URL("../components/AppShell.tsx", import.meta.url), "utf8");
+    assert.match(shell, /beforeunload/);
+    assert.match(shell, /Some changes haven't saved\. Sign out anyway\?/);
+    assert.match(shell, /Didn't save:/);
+    dismissFailedSaves();
+    assert.equal(workspaceHasUnsavedSaves(), false);
+    shop.controls.offline = false;
   });
 });
