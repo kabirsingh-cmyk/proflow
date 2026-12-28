@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChangeEvent, useState, useSyncExternalStore, useTransition } from "react";
+import { ChangeEvent, useEffect, useState, useSyncExternalStore, useTransition } from "react";
 import {
   SAMPLE_CSV,
   addCustomersBulk,
@@ -14,12 +14,20 @@ import type {
   CustomerImportMode,
   CustomerImportRow,
 } from "@/lib/ai/customer-import-types";
+import { matchCustomerByContact } from "@/lib/request-intake";
 import {
   getServerSettingsSnapshot,
   getSettingsSnapshot,
   subscribeSettings,
 } from "@/lib/settings";
-import { getWorkspaceState } from "@/lib/workspace/store";
+import {
+  getScreenLoadState,
+  getServerScreenLoadState,
+  getServerWorkspaceState,
+  getWorkspaceState,
+  loadScreenData,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 function importRowsToCsv(rows: CustomerImportRow[]): CsvRow[] {
   return rows.map((row) => ({
@@ -70,6 +78,27 @@ function isCsvFile(file: File): boolean {
   return type === "text/csv" || name.endsWith(".csv");
 }
 
+function duplicateReason(
+  row: CsvRow,
+  index: number,
+  rows: CsvRow[],
+  customers: Array<{ id: string; phone: string; email: string; archived: boolean }>,
+): "Already a customer" | "Repeated in this file" | null {
+  if (matchCustomerByContact(customers, row.phone, row.email)) {
+    return "Already a customer";
+  }
+  const earlier = rows.slice(0, index).map((item, earlierIndex) => ({
+    id: String(earlierIndex),
+    phone: item.phone,
+    email: item.email,
+    archived: false,
+  }));
+  if (matchCustomerByContact(earlier, row.phone, row.email)) {
+    return "Repeated in this file";
+  }
+  return null;
+}
+
 export function CustomerImport() {
   const router = useRouter();
   const settings = useSyncExternalStore(
@@ -77,7 +106,18 @@ export function CustomerImport() {
     getSettingsSnapshot,
     getServerSettingsSnapshot,
   );
+  const workspace = useSyncExternalStore(
+    subscribeWorkspace,
+    getWorkspaceState,
+    getServerWorkspaceState,
+  );
+  const screen = useSyncExternalStore(
+    subscribeWorkspace,
+    getScreenLoadState,
+    getServerScreenLoadState,
+  );
   const [rows, setRows] = useState<CsvRow[]>([]);
+  const [selected, setSelected] = useState<boolean[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
   const [fileName, setFileName] = useState<string | null>(null);
   const [extractMode, setExtractMode] = useState<CustomerImportMode | null>(
@@ -87,6 +127,22 @@ export function CustomerImport() {
   const [warning, setWarning] = useState<string | null>(null);
   const [extracting, setExtracting] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const customersReady =
+    workspace.ready &&
+    (!workspace.orgId ||
+      (screen.status === "ready" && (screen.key ?? "").startsWith("/customers/import")));
+  const reasons = customersReady
+    ? rows.map((row, index) => duplicateReason(row, index, rows, workspace.customers))
+    : [];
+  const checked = rows.map((_, index) =>
+    selected.length === rows.length ? selected[index] === true : !reasons[index],
+  );
+  const selectedCount = checked.filter(Boolean).length;
+
+  useEffect(() => {
+    if (!workspace.ready) return;
+    void loadScreenData("/customers/import");
+  }, [workspace.ready, workspace.orgId]);
 
   function resetMeta() {
     setExtractMode(null);
@@ -106,6 +162,7 @@ export function CustomerImport() {
       const text = await file.text();
       const parsed = parseCustomerCsv(text);
       setRows(parsed.rows);
+      setSelected([]);
       setErrors(parsed.errors);
       setExtractMode("live");
       return;
@@ -113,6 +170,7 @@ export function CustomerImport() {
 
     setExtracting(true);
     setRows([]);
+    setSelected([]);
     try {
       const { base64, mimeType } = await fileToBase64(file);
       let mime = mimeType;
@@ -143,6 +201,7 @@ export function CustomerImport() {
       }
       const csvRows = importRowsToCsv(data.rows);
       setRows(csvRows);
+      setSelected([]);
       setExtractMode(data.mode || "live");
       setOcrMode(data.ocrMode === "live" || data.ocrMode === "demo" ? data.ocrMode : null);
       if (data.warning) setWarning(data.warning);
@@ -151,6 +210,7 @@ export function CustomerImport() {
       }
     } catch (err) {
       setRows([]);
+      setSelected([]);
       setErrors([err instanceof Error ? err.message : "Extract failed"]);
     } finally {
       setExtracting(false);
@@ -161,6 +221,7 @@ export function CustomerImport() {
     const parsed = parseCustomerCsv(SAMPLE_CSV);
     setFileName("sample-customers.csv");
     setRows(parsed.rows);
+    setSelected([]);
     setErrors(parsed.errors);
     resetMeta();
     setExtractMode("live");
@@ -170,9 +231,10 @@ export function CustomerImport() {
     extractMode === "demo" || ocrMode === "demo";
 
   function importRows() {
-    if (rows.length === 0 || isDemoExtract) return;
+    const chosen = rows.filter((_, index) => checked[index]);
+    if (chosen.length === 0 || isDemoExtract || !customersReady) return;
     startTransition(() => {
-      addCustomersBulk(csvRowsToCustomers(rows, settings.industries));
+      addCustomersBulk(csvRowsToCustomers(chosen, settings.industries));
       router.push("/customers");
     });
   }
@@ -257,7 +319,10 @@ export function CustomerImport() {
         ) : null}
       </section>
 
-      {rows.length > 0 ? (
+      {rows.length > 0 && !customersReady ? (
+        <p className="body-copy">Loading customers…</p>
+      ) : null}
+      {rows.length > 0 && customersReady ? (
         <section className="panel settings-panel">
           <div className="panel-head panel-head-spread">
             <div>
@@ -271,16 +336,17 @@ export function CustomerImport() {
             <button
               type="button"
               className="btn btn-primary"
-              disabled={isPending || extracting || isDemoExtract}
+              disabled={isPending || extracting || isDemoExtract || selectedCount === 0}
               onClick={importRows}
             >
-              {isPending ? "Importing…" : "Confirm import"}
+              {isPending ? "Importing…" : `Import ${selectedCount} customers`}
             </button>
           </div>
           <div className="import-table-wrap">
             <table className="import-table">
               <thead>
                 <tr>
+                  <th>Import</th>
                   <th>Company</th>
                   <th>Type</th>
                   <th>Contact</th>
@@ -292,6 +358,18 @@ export function CustomerImport() {
               <tbody>
                 {rows.map((row, index) => (
                   <tr key={`${row.companyName}-${row.firstName}-${row.lastName}-${index}`}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        checked={checked[index] === true}
+                        onChange={(event) => {
+                          const next = [...checked];
+                          next[index] = event.target.checked;
+                          setSelected(next);
+                        }}
+                      />
+                      {reasons[index] ? ` ${reasons[index]}` : null}
+                    </td>
                     <td>{row.companyName || "—"}</td>
                     <td>
                       {row.customerType === "commercial"

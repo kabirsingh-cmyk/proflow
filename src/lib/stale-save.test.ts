@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, afterEach, beforeEach, describe, it } from "node:test";
 import { Window } from "happy-dom";
-import { addCustomersBulk, emptyCustomer, emptySite, upsertCustomer } from "./customers.ts";
+import { addCustomersBulk, displayName, emptyCustomer, emptySite, upsertCustomer } from "./customers.ts";
 import {
   completeVisit,
   emptyJob,
@@ -26,6 +26,7 @@ import {
   retryFailedSaves,
   setWorkspaceClientForTests,
   setWorkspaceStateForTests,
+  workspaceDeleteCustomer,
   workspaceHasUnsavedSaves,
   workspaceMarkCustomerHasJob,
   workspaceSaveSettings,
@@ -260,6 +261,11 @@ function createShop() {
     loseSettingsReply: false,
     /** Leave the next write unanswered until the request is aborted. */
     hangOnce: false,
+    /** Refuse a customer delete with the keep-with-records error. */
+    refuseCustomerDelete: false,
+    /** After this many successful customer inserts, later customer inserts fail. */
+    failCustomerInsertAfter: null as number | null,
+    customerInserts: 0,
   };
 
   function rowsFor(table: string) {
@@ -353,6 +359,9 @@ function createShop() {
         return { data: found.map(asPostgres), error: null };
       }
       if (call.action === "delete") {
+        if (table === "customers" && controls.refuseCustomerDelete) {
+          return { data: null, error: { message: "customer_has_records" } };
+        }
         const keep = rows.filter((row) => !matches(row, call.filters));
         if (table === "team_members_visible") tables.team_members = keep;
         else tables[table] = keep;
@@ -401,7 +410,16 @@ function createShop() {
       if (call.action === "insert" && controls.failInsert.has(table)) {
         return { data: null, error: { message: "insert failed" } };
       }
+      if (
+        call.action === "insert" &&
+        table === "customers" &&
+        controls.failCustomerInsertAfter != null &&
+        controls.customerInserts >= controls.failCustomerInsertAfter
+      ) {
+        return { data: null, error: { message: "insert failed" } };
+      }
       if (call.action === "insert") {
+        if (table === "customers") controls.customerInserts += 1;
         const incomingRows = Array.isArray(call.payload)
           ? call.payload
           : [call.payload as Row];
@@ -2646,6 +2664,97 @@ describe("saves from an old copy", () => {
     await workspaceWritesSettled();
     assert.equal(shop.tables.jobs[0]!.title, "New title");
     assert.equal((shop.tables.job_staff[0]!.custom_field_values as Row | undefined)?.color, "blue");
+    assert.deepEqual(getWorkspaceState().failedSaveLabels ?? [], []);
+  });
+
+  it("puts a customer back and explains a refused delete, with no Retry", async () => {
+    const shop = await openShop();
+    const customer = getWorkspaceState().customers.find((row) => row.id === "cus-1");
+    assert.ok(customer);
+    const name = displayName(customer);
+    shop.controls.refuseCustomerDelete = true;
+    workspaceDeleteCustomer("cus-1");
+    assert.equal(
+      getWorkspaceState().customers.some((row) => row.id === "cus-1"),
+      false,
+    );
+    await workspaceWritesSettled();
+    assert.equal(
+      getWorkspaceState().customers.some((row) => row.id === "cus-1"),
+      true,
+    );
+    assert.equal(shop.tables.customers.some((row) => row.id === "cus-1"), true);
+    assert.equal(
+      getWorkspaceState().saveNotice,
+      `${name} wasn't deleted because they have jobs, quotes, invoices, assessments or linked customers. You can archive them instead.`,
+    );
+    assert.deepEqual(getWorkspaceState().failedSaveLabels ?? [], []);
+  });
+
+  it("retries a new customer whose address failed, leaving one customer and one address", async () => {
+    const shop = await openShop();
+    const customer = emptyCustomer();
+    customer.id = "cus-retry-address";
+    customer.companyName = "Address Retry";
+    customer.sites = [
+      {
+        ...emptySite({ isBilling: true, isPrimary: true }),
+        id: "site-retry-address",
+        line1: "4 Pine",
+      },
+    ];
+    shop.controls.failWriteOnce.add("sites");
+    upsertCustomer(customer);
+    await workspaceWritesSettled();
+    assert.equal(
+      shop.tables.customers.filter((row) => row.id === "cus-retry-address").length,
+      1,
+    );
+    assert.equal(
+      shop.tables.sites.filter((row) => row.id === "site-retry-address").length,
+      0,
+    );
+    retryFailedSaves();
+    await workspaceWritesSettled();
+    assert.equal(
+      shop.tables.customers.filter((row) => row.id === "cus-retry-address").length,
+      1,
+    );
+    assert.equal(
+      shop.tables.sites.filter((row) => row.id === "site-retry-address").length,
+      1,
+    );
+    assert.equal(shop.tables.sites.find((row) => row.id === "site-retry-address")?.line1, "4 Pine");
+    assert.deepEqual(getWorkspaceState().failedSaveLabels ?? [], []);
+  });
+
+  it("retries an import of 20 customers that stopped partway and leaves exactly 20", async () => {
+    const shop = await openShop();
+    const imported = Array.from({ length: 20 }, (_, index) => {
+      const customer = emptyCustomer();
+      customer.id = `cus-import-${index + 1}`;
+      customer.companyName = `Import ${index + 1}`;
+      customer.fromImport = true;
+      return customer;
+    });
+    shop.controls.failCustomerInsertAfter = 7;
+    addCustomersBulk(imported);
+    await workspaceWritesSettled();
+    const savedAfterStop = shop.tables.customers.filter((row) =>
+      String(row.id).startsWith("cus-import-"),
+    ).length;
+    assert.equal(savedAfterStop > 0 && savedAfterStop < 20, true);
+    shop.controls.failCustomerInsertAfter = null;
+    retryFailedSaves();
+    await workspaceWritesSettled();
+    assert.equal(
+      shop.tables.customers.filter((row) => String(row.id).startsWith("cus-import-")).length,
+      20,
+    );
+    assert.equal(
+      getWorkspaceState().customers.filter((row) => row.id.startsWith("cus-import-")).length,
+      20,
+    );
     assert.deepEqual(getWorkspaceState().failedSaveLabels ?? [], []);
   });
 });
