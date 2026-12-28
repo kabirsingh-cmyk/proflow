@@ -10,6 +10,7 @@ import {
   shouldSkipReceiptRead,
   shrinkReceiptForRead,
 } from "@/lib/expense-receipt";
+import { receiptDateForSave } from "@/lib/expense-month";
 import { todayIsoDate } from "@/lib/schedule";
 
 export type ReceiptRead = {
@@ -98,7 +99,7 @@ export async function readExpenseReceipt(file: File): Promise<ReceiptRead> {
       !data.vendor && data.totalCents == null && !(data.lineHints || []).length;
     return {
       vendor: data.vendor || "",
-      expenseDate: data.expenseDate || todayIsoDate(),
+      expenseDate: receiptDateForSave(data.expenseDate, todayIsoDate()),
       totalCents: data.totalCents ?? 0,
       currency: data.currency || "USD",
       lineHints: data.lineHints || [],

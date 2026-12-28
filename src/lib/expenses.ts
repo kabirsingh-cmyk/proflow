@@ -8,7 +8,9 @@ import {
   flowEmitExpenseUpdated,
 } from "@/lib/flow/emitters";
 import { formatMoney as formatInvoiceMoney } from "@/lib/invoices";
+import { receiptDateForSave } from "@/lib/expense-month";
 import { isFieldTech } from "@/lib/permissions";
+import { todayIsoDate } from "@/lib/schedule";
 import { linkedTeamMemberId } from "@/lib/timesheets";
 import { getTeamSnapshot, memberDisplayName } from "@/lib/team";
 import {
@@ -322,6 +324,50 @@ export function getExpensesSyncError(): string | null {
   return lastSyncError;
 }
 
+export type ExpensesLoadState = {
+  phase: "loading" | "ready" | "error";
+  error: string | null;
+  hasSavedCopy: boolean;
+};
+
+const SERVER_LOAD: ExpensesLoadState = {
+  phase: "loading",
+  error: null,
+  hasSavedCopy: false,
+};
+let loadSnapshot: ExpensesLoadState = SERVER_LOAD;
+
+function expensesNeedRemote(): boolean {
+  const ws = getWorkspaceState();
+  return Boolean(ws.orgId && (isSupabaseConfigured() || testRemote));
+}
+
+/** Load state for the Expenses screens. A new object is published when it changes. */
+export function getExpensesLoadState(): ExpensesLoadState {
+  if (typeof window === "undefined") return SERVER_LOAD;
+  const ws = getWorkspaceState();
+  const hasSavedCopy =
+    ws.ready && getExpensesSnapshot().expenses.length > 0;
+  let phase: ExpensesLoadState["phase"] = "ready";
+  if (!ws.ready) phase = "loading";
+  else if (expensesNeedRemote() && lastSyncError) phase = "error";
+  else if (expensesNeedRemote() && loadedOrgId !== ws.orgId) phase = "loading";
+  const error = phase === "error" ? lastSyncError : null;
+  if (
+    loadSnapshot.phase === phase &&
+    loadSnapshot.error === error &&
+    loadSnapshot.hasSavedCopy === hasSavedCopy
+  ) {
+    return loadSnapshot;
+  }
+  loadSnapshot = { phase, error, hasSavedCopy };
+  return loadSnapshot;
+}
+
+export function getServerExpensesLoadState(): ExpensesLoadState {
+  return SERVER_LOAD;
+}
+
 function storageKey(): string {
   const orgId = getWorkspaceState().orgId;
   return orgId ? `${EXPENSES_STORAGE_KEY}.${orgId}` : EXPENSES_STORAGE_KEY;
@@ -574,6 +620,9 @@ let testRemote: ExpenseRemote | null = null;
 
 export function setExpenseRemoteForTests(remote: ExpenseRemote | null) {
   testRemote = remote;
+  loadedOrgId = undefined;
+  lastSyncError = null;
+  loadSnapshot = SERVER_LOAD;
 }
 
 function remoteStore(): ExpenseRemote | null {
@@ -741,7 +790,9 @@ export async function createExpense(input: CreateExpenseInput): Promise<Expense>
   const expense: Expense = {
     id: input.id || createExpenseId(),
     vendor: input.vendor.trim(),
-    expenseDate: input.expenseDate,
+    expenseDate: input.expenseDate
+      ? receiptDateForSave(input.expenseDate, todayIsoDate())
+      : input.expenseDate,
     totalCents: Math.max(0, Math.round(input.totalCents || 0)),
     currency: (input.currency || "USD").trim() || "USD",
     category: (input.category || "").trim(),

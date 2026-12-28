@@ -113,6 +113,12 @@ export function ReceiptDialog({
     existing?.receiptPath ?? null,
   );
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
+  const [photoLoad, setPhotoLoad] = useState<{
+    path: string;
+    attempt: number;
+    status: "ready" | "failed";
+  } | null>(null);
+  const [photoAttempt, setPhotoAttempt] = useState(0);
   const [runningVisit, setRunningVisit] = useState(draft.runningVisit);
 
   const today = todayIsoDate();
@@ -128,15 +134,19 @@ export function ReceiptDialog({
     let cancelled = false;
     void signedExpenseReceiptUrl(path)
       .then((url) => {
-        if (!cancelled) setSignedUrl(url);
+        if (cancelled) return;
+        setSignedUrl(url);
+        setPhotoLoad({ path, attempt: photoAttempt, status: "ready" });
       })
       .catch(() => {
-        if (!cancelled) setSignedUrl(null);
+        if (cancelled) return;
+        setSignedUrl(null);
+        setPhotoLoad({ path, attempt: photoAttempt, status: "failed" });
       });
     return () => {
       cancelled = true;
     };
-  }, [existing?.receiptPath, draft.previewUrl]);
+  }, [existing?.receiptPath, draft.previewUrl, photoAttempt]);
 
   function closeIfIdle() {
     if (savingRef.current) return;
@@ -180,7 +190,23 @@ export function ReceiptDialog({
     ? getScheduleSnapshot().jobs.find((job) => job.id === suggestion.jobId)
     : null;
 
-  const preview = draft.previewUrl || signedUrl;
+  const savedPhotoPath =
+    existing?.receiptPath && !draft.previewUrl ? existing.receiptPath : null;
+  const photoReady =
+    Boolean(savedPhotoPath) &&
+    photoLoad?.path === savedPhotoPath &&
+    photoLoad.attempt === photoAttempt &&
+    photoLoad.status === "ready";
+  const photoStatus = !savedPhotoPath
+    ? "none"
+    : photoReady
+      ? "ready"
+      : photoLoad?.path === savedPhotoPath &&
+          photoLoad.attempt === photoAttempt &&
+          photoLoad.status === "failed"
+        ? "failed"
+        : "loading";
+  const preview = draft.previewUrl || (photoReady ? signedUrl : null);
   const mime = draft.mimeType || existing?.receiptMime || null;
   const canShow = Boolean(preview && browserCanShowReceipt(mime));
 
@@ -236,7 +262,8 @@ export function ReceiptDialog({
         const expense = await createExpense({
           id: draft.expenseId,
           vendor,
-          expenseDate: expenseDate || today,
+          expenseDate:
+            !expenseDate || expenseDate > today ? today : expenseDate,
           totalCents: tech ? draft.totalCents : totalCents,
           currency: draft.currency || "USD",
           category,
@@ -265,8 +292,11 @@ export function ReceiptDialog({
         patch.totalCents = totalCents;
       }
       if (notes !== existing.notes) patch.notes = notes;
-      if (choice.jobId !== existing.jobId) patch.jobId = choice.jobId;
-      if (choice.isShopCost !== existing.isShopCost) {
+      if (
+        choice.jobId !== existing.jobId ||
+        choice.isShopCost !== existing.isShopCost
+      ) {
+        patch.jobId = choice.jobId;
         patch.isShopCost = choice.isShopCost;
       }
       if (Object.keys(patch).length === 0) {
@@ -324,14 +354,13 @@ export function ReceiptDialog({
           onChange={(event) => chooseJob(event.target.value)}
         >
           <option value="">Choose a job</option>
-          <option value="shop">
-            {tech ? "Not for a job" : "Shop cost, no job"}
-          </option>
+          {tech ? null : <option value="shop">Shop cost, no job</option>}
           {jobs.map((job) => (
             <option key={job.id} value={job.id}>
               {jobLabel(job)}
             </option>
           ))}
+          {tech ? <option value="shop">Not for a job</option> : null}
         </select>
       </label>
       {tech && runningVisit ? (
@@ -368,6 +397,19 @@ export function ReceiptDialog({
             <a className="text-link" href={preview} target="_blank" rel="noreferrer">
               Open file
             </a>
+          ) : photoStatus === "loading" ? (
+            <p className="field-hint">Loading photo…</p>
+          ) : photoStatus === "failed" ? (
+            <div>
+              <p className="field-hint">Couldn&apos;t load the photo</p>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setPhotoAttempt((count) => count + 1)}
+              >
+                Try again
+              </button>
+            </div>
           ) : (
             <p className="field-hint">No photo saved</p>
           )}
@@ -394,7 +436,7 @@ export function ReceiptDialog({
                 type="date"
                 className="field-control"
                 value={expenseDate}
-                max={today}
+                max={expenseDate > today ? undefined : today}
                 onChange={(event) => onDateChange(event.target.value)}
               />
             </label>

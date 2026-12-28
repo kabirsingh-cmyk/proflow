@@ -42,6 +42,40 @@ export function expenseDay(
   return shopLocalDay(expense.createdAt, timeZone);
 }
 
+/** A new receipt cannot keep a date after today in the shop time zone. */
+export function receiptDateForSave(
+  date: string | null | undefined,
+  today: string,
+): string {
+  if (!date || date > today) return today;
+  return date;
+}
+
+/** Show a receipt date as "Dec 22". */
+export function expenseDateLabel(day: string): string {
+  const [year, month, date] = day.split("-").map(Number);
+  if (!year || !month || !date) return day;
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(year, month - 1, date)));
+}
+
+/**
+ * Month a receipt is listed in. An existing date after today stays reachable
+ * in the current month so office can correct it.
+ */
+export function expenseListMonth(
+  expense: Pick<ExpenseMonthRow, "expenseDate" | "createdAt">,
+  today: string,
+  timeZone = SCHEDULE_TZ,
+): string {
+  const day = expenseDay(expense, timeZone);
+  if (day > today) return currentExpenseMonth(today);
+  return day.slice(0, 7);
+}
+
 export function expenseMonthKey(
   expense: Pick<ExpenseMonthRow, "expenseDate" | "createdAt">,
   timeZone = SCHEDULE_TZ,
@@ -180,14 +214,18 @@ export function olderReceiptsToFix<T extends ExpenseMonthRow>(
   expenses: T[],
   month: string,
   timeZone = SCHEDULE_TZ,
+  today?: string,
 ): { count: number; month: string } | null {
+  const listMonth = (expense: T) =>
+    today
+      ? expenseListMonth(expense, today, timeZone)
+      : expenseMonthKey(expense, timeZone);
   const older = expenses.filter(
-    (expense) =>
-      expenseIsToFix(expense) && expenseMonthKey(expense, timeZone) < month,
+    (expense) => expenseIsToFix(expense) && listMonth(expense) < month,
   );
   if (!older.length) return null;
   const latest = older
-    .map((expense) => expenseMonthKey(expense, timeZone))
+    .map((expense) => listMonth(expense))
     .sort()
     .at(-1);
   if (!latest) return null;
@@ -202,12 +240,15 @@ export function expensesInMonth<T extends ExpenseMonthRow>(
   expenses: T[],
   month: string,
   timeZone = SCHEDULE_TZ,
+  today?: string,
 ): T[] {
+  const listMonth = (expense: T) =>
+    today
+      ? expenseListMonth(expense, today, timeZone)
+      : expenseMonthKey(expense, timeZone);
   return expenses
     .filter(
-      (expense) =>
-        expense.status !== "void" &&
-        expenseMonthKey(expense, timeZone) === month,
+      (expense) => expense.status !== "void" && listMonth(expense) === month,
     )
     .sort((a, b) => {
       const day = expenseDay(b, timeZone).localeCompare(expenseDay(a, timeZone));
@@ -302,8 +343,9 @@ export function expenseJobOptions(
 ): ExpenseJobOption[] {
   const start = shiftIsoDate(today, -daysBack);
   const picked = jobs.filter((job) => {
-    if (job.kind !== "job" || job.status === "cancelled") return false;
+    if (job.kind !== "job") return false;
     if (currentJobId && job.id === currentJobId) return true;
+    if (job.status === "cancelled") return false;
     const open = job.status !== "done";
     if (open) return true;
     return jobTouchesRange(job, start, today);

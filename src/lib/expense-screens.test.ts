@@ -146,6 +146,7 @@ function installDom() {
     "URL",
     "Blob",
     "File",
+    "FileReader",
     "MutationObserver",
   ] as const) {
     if (browserWindow[key] != null) scope[key] = browserWindow[key];
@@ -781,6 +782,446 @@ describe("expense screen actions", () => {
       );
     } finally {
       root2.unmount();
+    }
+  });
+
+  function setField(
+    field: HTMLInputElement | HTMLTextAreaElement,
+    value: string,
+  ) {
+    const proto = Object.getOwnPropertyDescriptor(
+      field instanceof window.HTMLTextAreaElement
+        ? window.HTMLTextAreaElement.prototype
+        : window.HTMLInputElement.prototype,
+      "value",
+    );
+    proto?.set?.call(field, value);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  async function waitFor(check: () => boolean, label: string) {
+    for (let tries = 0; tries < 50; tries += 1) {
+      if (check()) return;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assert.fail(label);
+  }
+
+  async function renderNode(node: unknown) {
+    const React = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    root.render(node as never);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return { host, root, React };
+  }
+
+  function jpegFile(name = "receipt.jpg") {
+    return new File([new Uint8Array([1, 2, 3, 4])], name, { type: "image/jpeg" });
+  }
+
+  function chooseFile(host: HTMLElement, file: File) {
+    const input = host.querySelector('input[type="file"]') as HTMLInputElement;
+    Object.defineProperty(input, "files", { configurable: true, value: [file] });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  it("saves a reader future date as today and keeps an existing future receipt in this month", async () => {
+    const today = todayIsoDate();
+    const future = "2099-01-15";
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      ({
+        ok: true,
+        json: async () => ({
+          ok: true,
+          vendor: "Future Mart",
+          expenseDate: future,
+          totalCents: 1800,
+          currency: "USD",
+          lineHints: [],
+          mode: "live",
+        }),
+      }) as Response) as typeof fetch;
+    const remote = memoryRemote([
+      sample("exp-future", {
+        vendor: "Old future receipt",
+        expenseDate: future,
+        jobId: "job-keep",
+        totalCents: 900,
+      }),
+    ]);
+    setExpenseRemoteForTests(remote);
+    await ensureExpensesHydrated();
+    const { ExpensesPage } = await import("../components/expenses/ExpensesPage.tsx");
+    const { JobExpensesPanel } = await import(
+      "../components/expenses/JobExpensesPanel.tsx"
+    );
+    const React = await import("react");
+    try {
+      const office = await renderNode(React.createElement(ExpensesPage));
+      try {
+        assert.equal(
+          (office.host.textContent || "").includes("Old future receipt"),
+          true,
+        );
+        const add = [...office.host.querySelectorAll("button")].find(
+          (row) => row.textContent === "Add receipt",
+        );
+        add?.click();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        chooseFile(office.host, jpegFile());
+        await waitFor(
+          () => Boolean(office.host.querySelector('input[type="date"]')),
+          "office receipt dialog",
+        );
+        const date = office.host.querySelector(
+          'input[type="date"]',
+        ) as HTMLInputElement;
+        assert.equal(date.value, today);
+        const save = [...office.host.querySelectorAll("button")].find(
+          (row) => row.textContent === "Save",
+        );
+        save?.click();
+        await waitFor(
+          () => remote.rows.some((row) => row.vendor === "Future Mart"),
+          "office future-date save",
+        );
+        assert.equal(
+          remote.rows.find((row) => row.vendor === "Future Mart")?.expenseDate,
+          today,
+        );
+      } finally {
+        office.root.unmount();
+      }
+
+      setWorkspaceStateForTests({ membershipRole: "tech" });
+      const tech = await renderNode(React.createElement(ExpensesPage));
+      try {
+        chooseFile(tech.host, jpegFile("tech.jpg"));
+        await waitFor(
+          () =>
+            [...tech.host.querySelectorAll("button")].some(
+              (row) => row.textContent === "Save",
+            ),
+          "tech receipt dialog",
+        );
+        [...tech.host.querySelectorAll("button")]
+          .find((row) => row.textContent === "Save")
+          ?.click();
+        await waitFor(
+          () => remote.rows.filter((row) => row.vendor === "Future Mart").length === 2,
+          "tech future-date save",
+        );
+        assert.equal(
+          remote.rows.filter((row) => row.vendor === "Future Mart").at(-1)
+            ?.expenseDate,
+          today,
+        );
+      } finally {
+        tech.root.unmount();
+      }
+
+      setWorkspaceStateForTests({ membershipRole: "office" });
+      const job = await renderNode(
+        React.createElement(JobExpensesPanel, { jobId: "job-keep" }),
+      );
+      try {
+        [...job.host.querySelectorAll("button")]
+          .find((row) => row.textContent === "Scan receipt")
+          ?.click();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        chooseFile(job.host, jpegFile("job.jpg"));
+        await waitFor(
+          () => Boolean(job.host.querySelector('input[type="date"]')),
+          "job receipt dialog",
+        );
+        assert.equal(
+          (job.host.querySelector('input[type="date"]') as HTMLInputElement).value,
+          today,
+        );
+        [...job.host.querySelectorAll("button")]
+          .find((row) => row.textContent === "Save")
+          ?.click();
+        await waitFor(
+          () => remote.rows.filter((row) => row.vendor === "Future Mart").length === 3,
+          "job future-date save",
+        );
+        assert.equal(
+          remote.rows.filter((row) => row.vendor === "Future Mart").at(-1)
+            ?.expenseDate,
+          today,
+        );
+      } finally {
+        job.root.unmount();
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("shows loading, then a load error, without the empty-month copy", async () => {
+    let finish: ((rows: Expense[]) => void) | null = null;
+    const remote = memoryRemote();
+    remote.load = () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      });
+    setExpenseRemoteForTests(remote);
+    const { ExpensesPage } = await import("../components/expenses/ExpensesPage.tsx");
+    const { JobExpensesPanel } = await import(
+      "../components/expenses/JobExpensesPanel.tsx"
+    );
+    const React = await import("react");
+
+    const office = await renderNode(React.createElement(ExpensesPage));
+    try {
+      assert.equal((office.host.textContent || "").includes("Loading receipts…"), true);
+      assert.equal(
+        (office.host.textContent || "").includes("No receipts this month"),
+        false,
+      );
+      await waitFor(() => finish !== null, "office load started");
+      finish?.([]);
+      await waitFor(
+        () => (office.host.textContent || "").includes("No receipts this month"),
+        `office empty month after load: ${office.host.textContent}`,
+      );
+    } finally {
+      office.root.unmount();
+    }
+
+    const failing = memoryRemote();
+    failing.load = async () => {
+      throw new Error("Could not load receipts.");
+    };
+    setExpenseRemoteForTests(failing);
+    const failed = await renderNode(
+      React.createElement(
+        "div",
+        null,
+        React.createElement(ExpensesPage),
+        React.createElement(JobExpensesPanel, { jobId: "job-1" }),
+      ),
+    );
+    try {
+      await waitFor(
+        () => (failed.host.textContent || "").includes("Could not load receipts."),
+        "office load error",
+      );
+      const text = failed.host.textContent || "";
+      assert.equal(text.includes("No receipts this month"), false);
+      assert.equal(text.includes("Showing the last copy"), false);
+      assert.equal(text.includes("No receipts on this job yet"), false);
+    } finally {
+      failed.root.unmount();
+    }
+
+    setWorkspaceStateForTests({ membershipRole: "tech" });
+    let releaseTech: ((rows: Expense[]) => void) | null = null;
+    const techRemote = memoryRemote();
+    techRemote.load = () =>
+      new Promise((resolve) => {
+        releaseTech = resolve;
+      });
+    setExpenseRemoteForTests(techRemote);
+    const tech = await renderNode(React.createElement(ExpensesPage));
+    try {
+      assert.equal((tech.host.textContent || "").includes("Loading receipts…"), true);
+      assert.equal((tech.host.textContent || "").includes("No receipts yet"), false);
+      await waitFor(() => releaseTech !== null, "tech load started");
+      releaseTech?.([]);
+      await waitFor(
+        () => (tech.host.textContent || "").includes("No receipts yet"),
+        "tech empty after load",
+      );
+    } finally {
+      tech.root.unmount();
+    }
+  });
+
+  it("rejects a bad file and still saves a typed receipt", async () => {
+    const remote = memoryRemote();
+    setExpenseRemoteForTests(remote);
+    await ensureExpensesHydrated();
+    const { ExpensesPage } = await import("../components/expenses/ExpensesPage.tsx");
+    const React = await import("react");
+    const page = await renderNode(React.createElement(ExpensesPage));
+    try {
+      [...page.host.querySelectorAll("button")]
+        .find((row) => row.textContent === "Add receipt")
+        ?.click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      chooseFile(
+        page.host,
+        new File([new Uint8Array(10 * 1024 * 1024 + 1)], "big.jpg", {
+          type: "image/jpeg",
+        }),
+      );
+      await waitFor(
+        () => (page.host.textContent || "").includes("That file is over 10 MB."),
+        "oversize file reason",
+      );
+      assert.equal(page.host.querySelector('input[type="date"]'), null);
+
+      chooseFile(
+        page.host,
+        new File(["nope"], "notes.txt", { type: "text/plain" }),
+      );
+      await waitFor(
+        () => (page.host.textContent || "").includes("Use a photo or a PDF."),
+        "wrong type reason",
+      );
+
+      [...page.host.querySelectorAll("button")]
+        .find((row) => row.textContent === "Type it in instead")
+        ?.click();
+      await waitFor(
+        () => Boolean(page.host.querySelector("textarea")),
+        "typed receipt form",
+      );
+      const store = [...page.host.querySelectorAll("label.field")].find((row) =>
+        (row.textContent || "").includes("Store"),
+      )?.querySelector("input") as HTMLInputElement;
+      setField(store, "Typed Supply");
+      const total = page.host.querySelector(
+        'input[placeholder="0.00"]',
+      ) as HTMLInputElement;
+      setField(total, "12.50");
+      [...page.host.querySelectorAll("button")]
+        .find((row) => row.textContent === "Save")
+        ?.click();
+      await waitFor(
+        () => remote.rows.some((row) => row.vendor === "Typed Supply"),
+        `typed save after bad file: ${page.host.textContent}`,
+      );
+      assert.equal(
+        remote.rows.find((row) => row.vendor === "Typed Supply")?.totalCents,
+        1250,
+      );
+    } finally {
+      page.root.unmount();
+    }
+  });
+
+  it("loads a saved photo, retries a failed load, and says when none is saved", async () => {
+    const withPhoto = sample("exp-photo", {
+      vendor: "Photo house",
+      receiptPath: "org-a/user-a/exp-photo.jpg",
+      receiptMime: "image/jpeg",
+      jobId: "job-keep",
+    });
+    const remote = memoryRemote([withPhoto, sample("exp-plain", { vendor: "No photo" })]);
+    let calls = 0;
+    remote.signUrl = async (path) => {
+      calls += 1;
+      if (calls === 1) {
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        throw new Error("sign failed");
+      }
+      return `https://files.example/${path}`;
+    };
+    setExpenseRemoteForTests(remote);
+    await ensureExpensesHydrated();
+    const { host, root } = await renderDialog(false, withPhoto);
+    try {
+      assert.equal((host.textContent || "").includes("Loading photo…"), true);
+      assert.equal((host.textContent || "").includes("No photo saved"), false);
+      await waitFor(
+        () => (host.textContent || "").includes("Couldn't load the photo"),
+        "photo load failure",
+      );
+      [...host.querySelectorAll("button")]
+        .find((row) => row.textContent === "Try again")
+        ?.click();
+      await waitFor(
+        () => Boolean(host.querySelector("img")),
+        "photo after retry",
+      );
+      assert.equal(
+        (host.querySelector("img") as HTMLImageElement).getAttribute("src"),
+        "https://files.example/org-a/user-a/exp-photo.jpg",
+      );
+    } finally {
+      root.unmount();
+    }
+
+    const plain = await renderDialog(false, sample("exp-plain", { vendor: "No photo" }));
+    try {
+      assert.equal((plain.host.textContent || "").includes("No photo saved"), true);
+      assert.equal((plain.host.textContent || "").includes("Loading photo…"), false);
+    } finally {
+      plain.root.unmount();
+    }
+  });
+
+  it("sends the job and shop cost together when the job choice changes", async () => {
+    const existing = sample("exp-shop", {
+      vendor: "Shop receipt",
+      jobId: null,
+      isShopCost: true,
+      totalCents: 800,
+    });
+    const remote = memoryRemote([existing]);
+    setExpenseRemoteForTests(remote);
+    await ensureExpensesHydrated();
+    upsertJob(
+      emptyJob({
+        id: "job-keep",
+        title: "Keep this job",
+        kind: "job",
+        status: "scheduled",
+        date: todayIsoDate(),
+      }),
+    );
+    const { host, root } = await renderDialog(false, existing);
+    try {
+      const select = host.querySelector("select") as HTMLSelectElement;
+      setSelect(select, "job-keep");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      [...host.querySelectorAll("button")]
+        .find((row) => row.textContent === "Save")
+        ?.click();
+      await waitFor(() => remote.updates.length > 0, "job choice save");
+      const patch = remote.updates.at(-1) || {};
+      assert.equal(patch.job_id, "job-keep");
+      assert.equal(patch.is_shop_cost, false);
+    } finally {
+      root.unmount();
+    }
+  });
+
+  it("keeps a cancelled current job in the Job list", async () => {
+    upsertJob(
+      emptyJob({
+        id: "job-cancelled",
+        title: "Cancelled visit",
+        kind: "job",
+        status: "cancelled",
+        date: todayIsoDate(),
+      }),
+    );
+    const existing = sample("exp-cancelled", {
+      vendor: "Old job receipt",
+      jobId: "job-cancelled",
+      totalCents: 600,
+    });
+    const remote = memoryRemote([existing]);
+    setExpenseRemoteForTests(remote);
+    await ensureExpensesHydrated();
+    const { host, root } = await renderDialog(false, existing);
+    try {
+      const select = host.querySelector("select") as HTMLSelectElement;
+      assert.equal(
+        [...select.options].some((option) => option.value === "job-cancelled"),
+        true,
+      );
+      assert.equal(select.value, "job-cancelled");
+    } finally {
+      root.unmount();
     }
   });
 });

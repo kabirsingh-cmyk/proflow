@@ -15,6 +15,7 @@ import { displayName, getCustomersSnapshot } from "@/lib/customers";
 import { expenseAddedByName, expenseJobFill } from "@/lib/expense-job-fill";
 import {
   currentExpenseMonth,
+  expenseDateLabel,
   expenseDay,
   expenseHref,
   expenseIsToFix,
@@ -34,12 +35,14 @@ import {
   techDayHeading,
   techReceipts,
 } from "@/lib/expense-month";
+import { receiptFileAllowed } from "@/lib/expense-receipt";
 import {
   createExpenseId,
   ensureExpensesHydrated,
   formatMoney,
+  getExpensesLoadState,
   getExpensesSnapshot,
-  getExpensesSyncError,
+  getServerExpensesLoadState,
   getServerExpensesSnapshot,
   subscribeExpenses,
   assignSuggestedExpenseJob,
@@ -128,6 +131,12 @@ function OfficeExpenses() {
   const [savingId, setSavingId] = useState<string | null>(null);
   const savingRef = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const readId = useRef(0);
+  const load = useSyncExternalStore(
+    subscribeExpenses,
+    getExpensesLoadState,
+    getServerExpensesLoadState,
+  );
 
   useEffect(() => {
     void ensureExpensesHydrated();
@@ -157,8 +166,8 @@ function OfficeExpenses() {
     void state;
     void schedule;
     void team;
-    return expensesInMonth(state.expenses, month);
-  }, [state, schedule, team, month]);
+    return expensesInMonth(state.expenses, month, undefined, today);
+  }, [state, schedule, team, month, today]);
 
   const visible = monthRows.filter((expense) => {
     if (toFixOnly && !expenseIsToFix(expense)) return false;
@@ -175,19 +184,36 @@ function OfficeExpenses() {
     needsJob,
     needsTotal,
   });
-  const older = olderReceiptsToFix(state.expenses, month);
+  const older = olderReceiptsToFix(state.expenses, month, undefined, today);
   const amounts = expenseMonthAmounts(monthRows);
   const footerCents = visible.reduce((sum, row) => sum + row.totalCents, 0);
   const caption = expenseMonthCaption(month, today);
-  const syncError = getExpensesSyncError();
   const currentMonth = currentExpenseMonth(today);
+  const firstLoad = load.phase === "loading" && !load.hasSavedCopy;
+  const loadFailedEmpty = load.phase === "error" && !load.hasSavedCopy;
+
+  function cancelRead() {
+    readId.current += 1;
+    setReading(false);
+  }
 
   async function startPhoto(file: File) {
+    const blocked = receiptFileAllowed(file);
+    if (blocked) {
+      setPageError(blocked);
+      if (!draft) setAddOpen(true);
+      return;
+    }
+    const id = ++readId.current;
     setAddOpen(false);
     setReading(true);
     setPageError(null);
     const previewUrl = URL.createObjectURL(file);
     const read = await readExpenseReceipt(file);
+    if (id !== readId.current) {
+      URL.revokeObjectURL(previewUrl);
+      return;
+    }
     const firstLine = read.lineHints[0]?.description || "";
     setExisting(null);
     setDraft({
@@ -294,8 +320,15 @@ function OfficeExpenses() {
         </button>
       </header>
 
-      {syncError ? (
-        <p className="expenses-warn">{syncError}. Showing the last copy for this shop.</p>
+      {load.phase === "error" && load.hasSavedCopy ? (
+        <p className="expenses-warn">
+          {load.error}. Showing the last copy for this shop.
+        </p>
+      ) : null}
+      {loadFailedEmpty ? (
+        <p className="expenses-error" role="alert">
+          {load.error}
+        </p>
       ) : null}
       {pageError ? (
         <p className="expenses-error" role="alert">
@@ -304,9 +337,9 @@ function OfficeExpenses() {
       ) : null}
 
       <section className="expenses-next">
-        <h2>{heading.heading}</h2>
-        <p>{heading.line}</p>
-        {older ? (
+        <h2>{firstLoad ? "Loading receipts…" : loadFailedEmpty ? "Receipts" : heading.heading}</h2>
+        {firstLoad || loadFailedEmpty ? null : <p>{heading.line}</p>}
+        {older && !firstLoad && !loadFailedEmpty ? (
           <button
             type="button"
             className="btn btn-ghost"
@@ -318,7 +351,7 @@ function OfficeExpenses() {
       </section>
 
       <div className="expenses-filters">
-        <label className="field">
+        <label className="field expenses-search">
           <span className="field-label">Search</span>
           <input
             className="field-control"
@@ -345,7 +378,9 @@ function OfficeExpenses() {
         </div>
       </div>
 
-      {visible.length === 0 ? (
+      {firstLoad ? (
+        <p className="field-hint">Loading receipts…</p>
+      ) : loadFailedEmpty ? null : visible.length === 0 ? (
         <p className="field-hint">
           {query.trim()
             ? "No receipts match your search."
@@ -434,6 +469,11 @@ function OfficeExpenses() {
             if (!reading) setAddOpen(false);
           }}
         >
+          {pageError ? (
+            <p className="expenses-error" role="alert">
+              {pageError}
+            </p>
+          ) : null}
           <div className="timesheets-dialog-actions">
             <button
               type="button"
@@ -453,7 +493,7 @@ function OfficeExpenses() {
       ) : null}
 
       {reading ? (
-        <AppDialog title="Reading…" onClose={() => undefined}>
+        <AppDialog title="Reading…" onClose={cancelRead}>
           <p>Reading…</p>
         </AppDialog>
       ) : null}
@@ -502,9 +542,9 @@ function OfficeRow({
   const note = receiptNote(expense.notes, expense.lineHints[0]?.description);
   return (
     <tr>
-      <td>{expenseDay(expense)}</td>
+      <td>{expenseDateLabel(expenseDay(expense))}</td>
       <td>
-        <button type="button" className="btn btn-ghost expenses-store" onClick={onOpen}>
+        <button type="button" className="text-link expenses-store" onClick={onOpen}>
           {expense.vendor || "No store"}
         </button>
         {note ? <span className="field-hint">{note}</span> : null}
@@ -517,7 +557,7 @@ function OfficeRow({
         {expense.totalCents > 0 ? (
           formatMoney(expense.totalCents, expense.currency)
         ) : (
-          <span className="chip">Missing</span>
+          <span className="chip expenses-flag">Missing</span>
         )}
       </td>
       <td>
@@ -550,18 +590,20 @@ function OfficeBlock({
   const note = receiptNote(expense.notes, expense.lineHints[0]?.description);
   return (
     <article className="expenses-block">
-      <button type="button" className="btn btn-ghost expenses-store" onClick={onOpen}>
+      <button type="button" className="text-link expenses-store" onClick={onOpen}>
         {expense.vendor || "No store"}
       </button>
       {note ? <p className="field-hint">{note}</p> : null}
       <p>
-        {expenseDay(expense)} ·{" "}
+        {expenseDateLabel(expenseDay(expense))} ·{" "}
         {expenseAddedByName(expense.createdByUserId, getTeamSnapshot().members)}
       </p>
       <p>
-        {expense.totalCents > 0
-          ? formatMoney(expense.totalCents, expense.currency)
-          : "Missing"}
+        {expense.totalCents > 0 ? (
+          formatMoney(expense.totalCents, expense.currency)
+        ) : (
+          <span className="expenses-flag">Missing</span>
+        )}
       </p>
       <JobCell expense={expense} jobTitle={job?.title || ""} suggested={suggested?.title || ""} />
       <RowAction
@@ -595,8 +637,8 @@ function JobCell({
   }
   if (expense.isShopCost) return <span>Shop cost</span>;
   return (
-    <span>
-      <span className="chip">Needs a job</span>
+    <span className="expenses-job-need">
+      <span className="chip expenses-flag">Needs a job</span>
       {suggested ? <span className="field-hint">Suggested: {suggested}</span> : null}
     </span>
   );
@@ -665,7 +707,14 @@ function TechReceipts() {
   const [reading, setReading] = useState(false);
   const [draft, setDraft] = useState<ReceiptDraft | null>(null);
   const [existing, setExisting] = useState<Expense | null>(null);
+  const [pageError, setPageError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const readId = useRef(0);
+  const load = useSyncExternalStore(
+    subscribeExpenses,
+    getExpensesLoadState,
+    getServerExpensesLoadState,
+  );
 
   useEffect(() => {
     void ensureExpensesHydrated();
@@ -689,6 +738,14 @@ function TechReceipts() {
     return techReceipts(own, today);
   }, [state, schedule, today]);
 
+  const firstLoad = load.phase === "loading" && !load.hasSavedCopy;
+  const loadFailedEmpty = load.phase === "error" && !load.hasSavedCopy;
+
+  function cancelRead() {
+    readId.current += 1;
+    setReading(false);
+  }
+
   const groups: Array<{ day: string; rows: Expense[] }> = [];
   for (const expense of rows) {
     const day = expenseDay(expense);
@@ -698,9 +755,20 @@ function TechReceipts() {
   }
 
   async function startPhoto(file: File) {
+    const blocked = receiptFileAllowed(file);
+    if (blocked) {
+      setPageError(blocked);
+      return;
+    }
+    const id = ++readId.current;
     setReading(true);
+    setPageError(null);
     const previewUrl = URL.createObjectURL(file);
     const read = await readExpenseReceipt(file);
+    if (id !== readId.current) {
+      URL.revokeObjectURL(previewUrl);
+      return;
+    }
     const fill = expenseJobFill({
       memberId: linkedTeamMemberId(),
       expenseDate: read.expenseDate,
@@ -744,8 +812,6 @@ function TechReceipts() {
     });
   }
 
-  const syncError = getExpensesSyncError();
-
   return (
     <div className="profile-page settings-page expenses-page expenses-tech-page is-ready">
       <header className="expenses-top">
@@ -758,10 +824,24 @@ function TechReceipts() {
           Scan receipt
         </button>
       </header>
-      {syncError ? (
-        <p className="expenses-warn">{syncError}. Showing the last copy for this shop.</p>
+      {load.phase === "error" && load.hasSavedCopy ? (
+        <p className="expenses-warn">
+          {load.error}. Showing the last copy for this shop.
+        </p>
       ) : null}
-      {rows.length === 0 ? (
+      {loadFailedEmpty ? (
+        <p className="expenses-error" role="alert">
+          {load.error}
+        </p>
+      ) : null}
+      {pageError ? (
+        <p className="expenses-error" role="alert">
+          {pageError}
+        </p>
+      ) : null}
+      {firstLoad ? (
+        <p className="field-hint">Loading receipts…</p>
+      ) : loadFailedEmpty ? null : rows.length === 0 ? (
         <p className="field-hint">No receipts yet. Scan one to add it.</p>
       ) : (
         groups.map((group) => (
@@ -813,7 +893,7 @@ function TechReceipts() {
         }}
       />
       {reading ? (
-        <AppDialog title="Reading…" onClose={() => undefined}>
+        <AppDialog title="Reading…" onClose={cancelRead}>
           <p>Reading…</p>
         </AppDialog>
       ) : null}

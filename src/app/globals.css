@@ -12436,10 +12436,12 @@ a.god-stat:hover {
   .expenses-page .btn,
   .expenses-page a,
   .expenses-page .chip,
+  .expenses-page .expenses-store,
   .expenses-month-nav .btn,
   .expenses-tech-receipt,
   .job-expenses-panel .btn,
-  .job-expenses-panel a {
+  .job-expenses-panel a,
+  .job-expenses-panel .expenses-store {
     min-height: 44px;
     min-width: 44px;
   }
@@ -12614,7 +12616,14 @@ a.god-stat:hover {
 
 .expenses-top {
   justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.85rem 1rem;
   margin-bottom: 1rem;
+}
+
+.expenses-top > div {
+  display: grid;
+  gap: 0.7rem;
 }
 
 .expenses-month-caption,
@@ -12645,6 +12654,23 @@ a.god-stat:hover {
 .expenses-filters {
   justify-content: space-between;
   margin-bottom: 1rem;
+}
+
+.expenses-search {
+  flex: 1 1 18rem;
+  min-width: min(100%, 18rem);
+}
+
+.expenses-search .field-control {
+  width: 100%;
+}
+
+@media (max-width: 720px) {
+  .expenses-search {
+    flex: none;
+    width: 100%;
+    min-width: 0;
+  }
 }
 
 .expenses-tech-page {
@@ -12693,8 +12719,38 @@ a.god-stat:hover {
 }
 
 .expenses-store {
-  padding-left: 0;
-  justify-content: flex-start;
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.expenses-job-need {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: start;
+}
+
+.expenses-job-need .field-hint {
+  display: block;
+  margin: 0;
+}
+
+.expenses-flag {
+  color: var(--warn);
+  background: var(--chip-warn-bg);
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
+}
+
+.expenses-receipt-form {
+  display: grid;
+  gap: 0.95rem;
+}
+
+.expenses-receipt-form .timesheets-dialog-actions {
+  margin-top: 0.45rem;
 }
 
 .job-expenses-panel .expenses-job-list li {

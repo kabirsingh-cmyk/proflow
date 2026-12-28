@@ -10,13 +10,16 @@ import {
   type ReceiptDraft,
 } from "@/components/expenses/ReceiptDialog";
 import { readExpenseReceipt } from "@/components/expenses/readReceipt";
-import { expenseDay } from "@/lib/expense-month";
+import { expenseDateLabel, expenseDay } from "@/lib/expense-month";
+import { receiptFileAllowed } from "@/lib/expense-receipt";
 import {
   createExpenseId,
   ensureExpensesHydrated,
   expensesForJob,
   formatMoney,
+  getExpensesLoadState,
   getExpensesSnapshot,
+  getServerExpensesLoadState,
   getServerExpensesSnapshot,
   subscribeExpenses,
   type Expense,
@@ -44,11 +47,27 @@ export function JobExpensesPanel({ jobId, compact }: Props) {
   const [reading, setReading] = useState(false);
   const [draft, setDraft] = useState<ReceiptDraft | null>(null);
   const [existing, setExisting] = useState<Expense | null>(null);
+  const [pageError, setPageError] = useState<string | null>(null);
+  const [phone, setPhone] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const readId = useRef(0);
+  const load = useSyncExternalStore(
+    subscribeExpenses,
+    getExpensesLoadState,
+    getServerExpensesLoadState,
+  );
 
   useEffect(() => {
     void ensureExpensesHydrated();
   }, [jobId]);
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 720px)");
+    const sync = () => setPhone(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
 
   const rows = useMemo(() => {
     void state;
@@ -66,14 +85,33 @@ export function JobExpensesPanel({ jobId, compact }: Props) {
   }, [jobId, state, tech]);
 
   const totalCents = rows.reduce((sum, row) => sum + row.totalCents, 0);
+  const firstLoad = load.phase === "loading" && !load.hasSavedCopy;
+  const loadFailedEmpty = load.phase === "error" && !load.hasSavedCopy;
 
   if (!canSee) return null;
 
+  function cancelRead() {
+    readId.current += 1;
+    setReading(false);
+  }
+
   async function startPhoto(file: File) {
+    const blocked = receiptFileAllowed(file);
+    if (blocked) {
+      setPageError(blocked);
+      if (!draft) setAddOpen(true);
+      return;
+    }
+    const id = ++readId.current;
     setAddOpen(false);
     setReading(true);
+    setPageError(null);
     const previewUrl = URL.createObjectURL(file);
     const read = await readExpenseReceipt(file);
+    if (id !== readId.current) {
+      URL.revokeObjectURL(previewUrl);
+      return;
+    }
     setExisting(null);
     setDraft({
       ...emptyReceiptDraft(createExpenseId()),
@@ -132,7 +170,24 @@ export function JobExpensesPanel({ jobId, compact }: Props) {
         </div>
       </div>
 
-      {rows.length === 0 ? (
+      {load.phase === "error" && load.hasSavedCopy ? (
+        <p className="expenses-warn">
+          {load.error}. Showing the last copy for this shop.
+        </p>
+      ) : null}
+      {loadFailedEmpty ? (
+        <p className="expenses-error" role="alert">
+          {load.error}
+        </p>
+      ) : null}
+      {pageError ? (
+        <p className="expenses-error" role="alert">
+          {pageError}
+        </p>
+      ) : null}
+      {firstLoad ? (
+        <p className="job-cost-empty">Loading receipts…</p>
+      ) : loadFailedEmpty ? null : rows.length === 0 ? (
         <p className="job-cost-empty">
           No receipts on this job yet. Scan a parts-house ticket to attach cost.
         </p>
@@ -147,12 +202,16 @@ export function JobExpensesPanel({ jobId, compact }: Props) {
               <li key={expense.id}>
                 <button
                   type="button"
-                  className="btn btn-ghost expenses-store"
+                  className="text-link expenses-store"
                   onClick={() => openReceipt(expense)}
                 >
                   {expense.vendor || "No store"}
                 </button>
-                <span className="field-hint">{expense.expenseDate || "No date"}</span>
+                <span className="field-hint">
+                  {expense.expenseDate
+                    ? expenseDateLabel(expense.expenseDate)
+                    : "No date"}
+                </span>
                 {canSeePrices ? (
                   <span>{formatMoney(expense.totalCents, expense.currency)}</span>
                 ) : null}
@@ -165,7 +224,12 @@ export function JobExpensesPanel({ jobId, compact }: Props) {
       <input
         ref={fileRef}
         type="file"
-        accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf"
+        accept={
+          phone
+            ? "image/*"
+            : "image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf"
+        }
+        capture={phone ? "environment" : undefined}
         className="sr-only"
         onChange={(event) => {
           const file = event.target.files?.[0];
@@ -176,13 +240,18 @@ export function JobExpensesPanel({ jobId, compact }: Props) {
 
       {addOpen ? (
         <AppDialog title="Add receipt" onClose={() => setAddOpen(false)}>
+          {pageError ? (
+            <p className="expenses-error" role="alert">
+              {pageError}
+            </p>
+          ) : null}
           <div className="timesheets-dialog-actions">
             <button
               type="button"
               className="btn btn-primary"
               onClick={() => fileRef.current?.click()}
             >
-              Choose a photo or PDF
+              {phone ? "Take a photo" : "Choose a photo or PDF"}
             </button>
             <button
               type="button"
@@ -203,7 +272,7 @@ export function JobExpensesPanel({ jobId, compact }: Props) {
       ) : null}
 
       {reading ? (
-        <AppDialog title="Reading…" onClose={() => undefined}>
+        <AppDialog title="Reading…" onClose={cancelRead}>
           <p>Reading…</p>
         </AppDialog>
       ) : null}
