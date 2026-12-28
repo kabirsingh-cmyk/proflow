@@ -1032,53 +1032,54 @@ describe("receipts you can trust", () => {
       )) as typeof fetch;
     const React = await import("react");
     const { createRoot } = await import("react-dom/client");
-    const { ReceiptScanSheet } = await import(
-      "../components/expenses/ReceiptScanSheet.tsx"
+    const { ReceiptDialog, emptyReceiptDraft } = await import(
+      "../components/expenses/ReceiptDialog.tsx"
     );
+    const { readExpenseReceipt } = await import(
+      "../components/expenses/readReceipt.ts"
+    );
+    const photo = new File([new Uint8Array([1, 2, 3])], "receipt.jpg", {
+      type: "image/jpeg",
+    });
+    const read = await readExpenseReceipt(photo);
+    assert.equal(read.error?.includes("couldn't read this receipt"), true);
     const host = document.createElement("div");
     document.body.appendChild(host);
     const root = createRoot(host);
     try {
       root.render(
-        React.createElement(ReceiptScanSheet, {
-          open: true,
+        React.createElement(ReceiptDialog, {
+          draft: {
+            ...emptyReceiptDraft("exp-manual"),
+            file: photo,
+            fileName: photo.name,
+            mimeType: "image/jpeg",
+            previewUrl: "blob:receipt",
+            readError: read.error,
+            ocrMode: "manual",
+          },
+          existing: null,
+          tech: false,
           onClose() {},
           onSaved() {},
         }),
       );
-      await waitFor(() => Boolean(host.querySelector('input[type="file"]')));
-      const input = host.querySelector(
-        'input[type="file"]',
-      ) as HTMLInputElement;
-      const photo = new File([new Uint8Array([1, 2, 3])], "receipt.jpg", {
-        type: "image/jpeg",
-      });
-      Object.defineProperty(input, "files", {
-        configurable: true,
-        value: [photo],
-      });
-      input.dispatchEvent(new Event("change", { bubbles: true }));
-      for (let tries = 0; tries < 40; tries += 1) {
-        if (
-          [...host.querySelectorAll("p")].some((row) =>
-            row.textContent?.includes("couldn't read this receipt"),
-          )
-        ) {
-          break;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 25));
-      }
+      await waitFor(() =>
+        [...host.querySelectorAll("p")].some((row) =>
+          row.textContent?.includes("couldn't read this receipt"),
+        ),
+      );
       assert.equal(
         [...host.querySelectorAll("p")].some((row) =>
           row.textContent?.includes("couldn't read this receipt"),
         ),
         true,
       );
-      const vendor = [...host.querySelectorAll("input")].find(
-        (row) => row.getAttribute("placeholder") === "Johnstone Supply",
-      ) as HTMLInputElement;
+      const vendor = [...host.querySelectorAll("label")]
+        .find((row) => row.textContent?.includes("Store"))
+        ?.querySelector("input") as HTMLInputElement;
       const total = [...host.querySelectorAll("input")].find(
-        (row) => row.getAttribute("placeholder") === "186.45",
+        (row) => row.getAttribute("placeholder") === "0.00",
       ) as HTMLInputElement;
       const setValue = (element: HTMLInputElement, value: string) => {
         const proto = Object.getOwnPropertyDescriptor(
@@ -1091,8 +1092,8 @@ describe("receipts you can trust", () => {
       };
       setValue(vendor, "Fuel stop");
       setValue(total, "12.00");
-      const save = [...host.querySelectorAll("button")].find((row) =>
-        row.textContent?.includes("Save expense"),
+      const save = [...host.querySelectorAll("button")].find(
+        (row) => row.textContent === "Save",
       );
       save?.click();
       for (let tries = 0; tries < 40; tries += 1) {

@@ -8,7 +8,9 @@ import {
   flowEmitExpenseUpdated,
 } from "@/lib/flow/emitters";
 import { formatMoney as formatInvoiceMoney } from "@/lib/invoices";
+import { receiptDateForSave } from "@/lib/expense-month";
 import { isFieldTech } from "@/lib/permissions";
+import { todayIsoDate } from "@/lib/schedule";
 import { linkedTeamMemberId } from "@/lib/timesheets";
 import { getTeamSnapshot, memberDisplayName } from "@/lib/team";
 import {
@@ -322,6 +324,50 @@ export function getExpensesSyncError(): string | null {
   return lastSyncError;
 }
 
+export type ExpensesLoadState = {
+  phase: "loading" | "ready" | "error";
+  error: string | null;
+  hasSavedCopy: boolean;
+};
+
+const SERVER_LOAD: ExpensesLoadState = {
+  phase: "loading",
+  error: null,
+  hasSavedCopy: false,
+};
+let loadSnapshot: ExpensesLoadState = SERVER_LOAD;
+
+function expensesNeedRemote(): boolean {
+  const ws = getWorkspaceState();
+  return Boolean(ws.orgId && (isSupabaseConfigured() || testRemote));
+}
+
+/** Load state for the Expenses screens. A new object is published when it changes. */
+export function getExpensesLoadState(): ExpensesLoadState {
+  if (typeof window === "undefined") return SERVER_LOAD;
+  const ws = getWorkspaceState();
+  const hasSavedCopy =
+    ws.ready && getExpensesSnapshot().expenses.length > 0;
+  let phase: ExpensesLoadState["phase"] = "ready";
+  if (!ws.ready) phase = "loading";
+  else if (expensesNeedRemote() && lastSyncError) phase = "error";
+  else if (expensesNeedRemote() && loadedOrgId !== ws.orgId) phase = "loading";
+  const error = phase === "error" ? lastSyncError : null;
+  if (
+    loadSnapshot.phase === phase &&
+    loadSnapshot.error === error &&
+    loadSnapshot.hasSavedCopy === hasSavedCopy
+  ) {
+    return loadSnapshot;
+  }
+  loadSnapshot = { phase, error, hasSavedCopy };
+  return loadSnapshot;
+}
+
+export function getServerExpensesLoadState(): ExpensesLoadState {
+  return SERVER_LOAD;
+}
+
 function storageKey(): string {
   const orgId = getWorkspaceState().orgId;
   return orgId ? `${EXPENSES_STORAGE_KEY}.${orgId}` : EXPENSES_STORAGE_KEY;
@@ -562,12 +608,21 @@ export type ExpenseRemote = {
     patch: Record<string, unknown>,
   ) => Promise<number>;
   upload: (path: string, file: Blob, mimeType: string) => Promise<void>;
+  assignJobIfUnset?: (
+    orgId: string,
+    id: string,
+    jobId: string,
+  ) => Promise<number>;
+  signUrl?: (path: string, expiresIn: number) => Promise<string>;
 };
 
 let testRemote: ExpenseRemote | null = null;
 
 export function setExpenseRemoteForTests(remote: ExpenseRemote | null) {
   testRemote = remote;
+  loadedOrgId = undefined;
+  lastSyncError = null;
+  loadSnapshot = SERVER_LOAD;
 }
 
 function remoteStore(): ExpenseRemote | null {
@@ -610,6 +665,33 @@ function remoteStore(): ExpenseRemote | null {
         upsert: false,
       });
       if (error) throw error;
+    },
+    async assignJobIfUnset(orgId, id, jobId) {
+      const sb = createClient();
+      const { data, error } = await sb
+        .from("expenses")
+        .update({
+          job_id: jobId,
+          is_shop_cost: false,
+          updated_at: nowIso(),
+        })
+        .eq("organization_id", orgId)
+        .eq("id", id)
+        .is("job_id", null)
+        .eq("is_shop_cost", false)
+        .neq("status", "void")
+        .select("id");
+      if (error) throw error;
+      return data?.length ?? 0;
+    },
+    async signUrl(path, expiresIn) {
+      const sb = createClient();
+      const { data, error } = await sb.storage
+        .from("expense-receipts")
+        .createSignedUrl(path, expiresIn);
+      if (error) throw error;
+      if (!data?.signedUrl) throw new Error("This receipt photo could not be opened.");
+      return data.signedUrl;
     },
   };
 }
@@ -708,7 +790,9 @@ export async function createExpense(input: CreateExpenseInput): Promise<Expense>
   const expense: Expense = {
     id: input.id || createExpenseId(),
     vendor: input.vendor.trim(),
-    expenseDate: input.expenseDate,
+    expenseDate: input.expenseDate
+      ? receiptDateForSave(input.expenseDate, todayIsoDate())
+      : input.expenseDate,
     totalCents: Math.max(0, Math.round(input.totalCents || 0)),
     currency: (input.currency || "USD").trim() || "USD",
     category: (input.category || "").trim(),
@@ -747,7 +831,6 @@ export async function createExpense(input: CreateExpenseInput): Promise<Expense>
   }
   noteExpenseListChanged();
   if (orgId && getWorkspaceState().orgId !== orgId) {
-    lastSyncError = null;
     return expense;
   }
   const state = readLocal();
@@ -755,8 +838,8 @@ export async function createExpense(input: CreateExpenseInput): Promise<Expense>
     expenses: [expense, ...state.expenses.filter((row) => row.id !== expense.id)],
     updatedAt: nowIso(),
   });
-  lastSyncError = null;
   flowEmitExpenseCreated(expense);
+  await reloadExpensesAfterFailedLoad();
   return expense;
 }
 
@@ -790,7 +873,6 @@ export async function updateExpense(
   }
   noteExpenseListChanged();
   if (orgId && getWorkspaceState().orgId !== orgId) {
-    lastSyncError = null;
     return next;
   }
   const latest = readLocal();
@@ -809,13 +891,79 @@ export async function updateExpense(
     ? latest.expenses.map((row) => (row.id === id ? applied : row))
     : [applied, ...latest.expenses];
   writeLocal({ expenses, updatedAt: nowIso() });
-  lastSyncError = null;
   flowEmitExpenseUpdated(applied);
+  await reloadExpensesAfterFailedLoad();
   return applied;
 }
 
 export async function voidExpense(id: string): Promise<Expense | null> {
   return updateExpense(id, { status: "void" });
+}
+
+export const EXPENSE_JOB_ALREADY_SET =
+  "This receipt already has a job or is a shop cost.";
+
+/**
+ * Save the suggested job only while the server row still has no job and is not a shop cost.
+ * The job id is the one the button showed.
+ */
+export async function assignSuggestedExpenseJob(
+  id: string,
+  jobId: string,
+): Promise<Expense> {
+  const ws = getWorkspaceState();
+  const orgId = ws.orgId;
+  const remote = remoteStore();
+  const hideAmounts = isFieldTech(ws.membershipRole);
+
+  const stillOpen = (row: Expense | undefined) =>
+    Boolean(row && row.status !== "void" && !row.jobId && !row.isShopCost);
+
+  if (remote && orgId) {
+    const rows = await remote.load(orgId, hideAmounts);
+    const current = rows.find((row) => row.id === id);
+    if (!stillOpen(current)) {
+      throw new Error(EXPENSE_JOB_ALREADY_SET);
+    }
+    const changed = remote.assignJobIfUnset
+      ? await remote.assignJobIfUnset(orgId, id, jobId)
+      : await remote.update(orgId, id, {
+          job_id: jobId,
+          is_shop_cost: false,
+          updated_at: nowIso(),
+        });
+    if (changed === 0) throw new Error(EXPENSE_JOB_ALREADY_SET);
+  } else {
+    const current = readLocal().expenses.find((row) => row.id === id);
+    if (!stillOpen(current)) throw new Error(EXPENSE_JOB_ALREADY_SET);
+  }
+
+  noteExpenseListChanged();
+  const latest = readLocal();
+  const prev = latest.expenses.find((row) => row.id === id);
+  if (!prev) throw new Error("This receipt was not saved.");
+  const applied: Expense = {
+    ...prev,
+    jobId,
+    isShopCost: false,
+    updatedAt: nowIso(),
+  };
+  writeLocal({
+    expenses: latest.expenses.map((row) => (row.id === id ? applied : row)),
+    updatedAt: nowIso(),
+  });
+  flowEmitExpenseUpdated(applied);
+  await reloadExpensesAfterFailedLoad();
+  return applied;
+}
+
+/** One-hour link, made when the receipt is opened. */
+export async function signedExpenseReceiptUrl(path: string): Promise<string> {
+  const remote = remoteStore();
+  if (!remote?.signUrl) {
+    throw new Error("This receipt photo could not be opened.");
+  }
+  return remote.signUrl(path, 60 * 60);
 }
 
 export async function markExpenseQboStubbed(id: string): Promise<Expense | null> {
@@ -854,6 +1002,12 @@ export function qboStatusLabel(status: ExpenseQboSyncStatus): string {
   return "Not in QBO";
 }
 
+/** After a save that followed a failed load, try the list again. Only a successful load clears the error. */
+async function reloadExpensesAfterFailedLoad(): Promise<void> {
+  if (!lastSyncError) return;
+  await ensureExpensesHydrated();
+}
+
 export async function ensureExpensesHydrated(): Promise<void> {
   if (typeof window === "undefined") return;
   const ws = getWorkspaceState();
@@ -889,15 +1043,12 @@ export async function ensureExpensesHydrated(): Promise<void> {
       loadedOrgId = orgId;
       lastSyncError = null;
       reloadAfterHydrate = false;
-    } catch (err) {
+    } catch {
       if (getWorkspaceState().orgId !== orgId) {
         reloadAfterHydrate = true;
         return;
       }
-      lastSyncError =
-        err instanceof Error
-          ? err.message
-          : "Expenses could not sync from Postgres";
+      lastSyncError = "Couldn't load receipts";
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event(EXPENSES_CHANGE_EVENT));
       }

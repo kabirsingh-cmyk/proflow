@@ -4,16 +4,13 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   useEffect,
-  useId,
   useMemo,
-  useRef,
   useState,
   useSyncExternalStore,
   type FormEvent,
-  type ReactNode,
 } from "react";
+import { AppDialog } from "@/components/AppDialog";
 import { useCan, useMembershipRole } from "@/components/auth/RoleGate";
-import { isDialogEscapeKey } from "@/lib/dialog-escape";
 import {
   displayName,
   getCustomersSnapshot,
@@ -146,70 +143,6 @@ function openVisitSubmitNote(
   }
   const count = running.length + paused.length;
   return `${parts.join(", and ")}, so ${count === 1 ? "it is" : "they are"} not included. Submit ${count === 1 ? "it" : "them"} once ${count === 1 ? "it is" : "they are"} done.`;
-}
-
-function TimesheetDialog({
-  title,
-  onClose,
-  children,
-}: {
-  title: string;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const titleId = useId();
-  const sheetRef = useRef<HTMLDivElement>(null);
-  const returnFocus = useRef<HTMLElement | null>(null);
-  const onCloseRef = useRef(onClose);
-
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
-
-  useEffect(() => {
-    returnFocus.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    const sheet = sheetRef.current;
-    const focusable =
-      sheet?.querySelector<HTMLElement>("input, select, textarea") ||
-      sheet?.querySelector<HTMLElement>("button");
-    focusable?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (!isDialogEscapeKey(event)) return;
-      event.preventDefault();
-      onCloseRef.current();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      returnFocus.current?.focus();
-    };
-  }, []);
-
-  return (
-    <div className="modal-backdrop timesheets-dialog-backdrop" role="presentation" onClick={onClose}>
-      <div
-        ref={sheetRef}
-        className="modal-sheet timesheets-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="modal-head">
-          <h2 id={titleId} className="panel-title">
-            {title}
-          </h2>
-          <button type="button" className="btn" onClick={onClose}>
-            Close
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
 }
 
 type PersonGroup = {
@@ -1119,7 +1052,7 @@ export function TimesheetsPage() {
       ) : null}
 
       {manualOpen ? (
-        <TimesheetDialog title="Add time" onClose={() => setManualOpen(false)}>
+        <AppDialog title="Add time" onClose={() => setManualOpen(false)}>
           <form className="timesheets-manual-form" onSubmit={onAddManual}>
             {!fieldTech ? (
               <label className="field">
@@ -1178,11 +1111,11 @@ export function TimesheetsPage() {
               Save
             </button>
           </form>
-        </TimesheetDialog>
+        </AppDialog>
       ) : null}
 
       {lockOpen ? (
-        <TimesheetDialog title="Lock this week?" onClose={() => setLockOpen(false)}>
+        <AppDialog title="Lock this week?" onClose={() => setLockOpen(false)}>
           <p>{lockCopy.body}</p>
           {lockCopy.stayOpen ? <p>{lockCopy.stayOpen}</p> : null}
           {dialogError ? (
@@ -1203,11 +1136,11 @@ export function TimesheetsPage() {
               Lock week
             </button>
           </div>
-        </TimesheetDialog>
+        </AppDialog>
       ) : null}
 
       {submitOpen ? (
-        <TimesheetDialog title="Submit your week?" onClose={() => setSubmitOpen(false)}>
+        <AppDialog title="Submit your week?" onClose={() => setSubmitOpen(false)}>
           <p>
             {techDrafts.length} finished {techDrafts.length === 1 ? "entry" : "entries"},{" "}
             {formatWeekHours(techDraftHours, true)}. Office reviews it next. To
@@ -1234,7 +1167,7 @@ export function TimesheetsPage() {
               Submit my week
             </button>
           </div>
-        </TimesheetDialog>
+        </AppDialog>
       ) : null}
 
       {toast ? <div className="toast">{toast}</div> : null}
