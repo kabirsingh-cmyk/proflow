@@ -3239,9 +3239,15 @@ export function minutesFromMidnight(hhmm: string): number {
   return h * 60 + m;
 }
 
-export function addMonthsIso(isoDate: string, months: number): string {
-  const [y, m, d] = isoDate.split("-").map(Number);
-  const date = new Date(Date.UTC(y, m - 1 + months, d));
+/** Move by calendar months. A month without that day uses its last day. */
+export function addMonthsIso(
+  isoDate: string,
+  months: number,
+  dayOfMonth = Number(isoDate.slice(8, 10)),
+): string {
+  const [y, m] = isoDate.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(y, m + months, 0)).getUTCDate();
+  const date = new Date(Date.UTC(y, m - 1 + months, Math.min(dayOfMonth, lastDay)));
   return date.toISOString().slice(0, 10);
 }
 
