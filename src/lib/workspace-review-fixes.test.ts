@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { upsertCustomer } from "./customers.ts";
 import { upsertInvoice } from "./invoices.ts";
-import { completeVisit } from "./schedule.ts";
+import { addDaysIso, completeVisit, todayIsoDate } from "./schedule.ts";
 import { syncExpiredServiceAgreements } from "./service-agreements.ts";
 import {
   bindVisitOfflineScope,
@@ -545,6 +545,9 @@ describe("screen-scoped review fixes", () => {
   });
 
   it("ends an expired agreement after sign-in", async () => {
+    const today = todayIsoDate();
+    const start = addDaysIso(today, -60);
+    const end = addDaysIso(today, -20);
     const shop = createShopClient({
       tables: {
         customers: [customerRow()],
@@ -554,9 +557,9 @@ describe("screen-scoped review fixes", () => {
             organization_id: "org-review",
             customer_id: "cus-1",
             name: "Quarterly",
-            start_date: "2026-01-01",
-            term_start_date: "2026-01-01",
-            end_date: "2026-12-01",
+            start_date: start,
+            term_start_date: start,
+            end_date: end,
             visit_allowance: 4,
             status: "active",
             series_id: "series-1",
@@ -571,7 +574,7 @@ describe("screen-scoped review fixes", () => {
             kind: "job",
             title: "Anchor",
             customer_id: "cus-1",
-            date: "2026-12-01",
+            date: end,
             status: "done",
             recurrence: "monthly",
             series_id: "series-1",
@@ -582,7 +585,7 @@ describe("screen-scoped review fixes", () => {
             kind: "job",
             title: "Future visit",
             customer_id: "cus-1",
-            date: "2026-12-28",
+            date: addDaysIso(today, 7),
             status: "scheduled",
             recurrence: "monthly",
             series_id: "series-1",
@@ -593,7 +596,7 @@ describe("screen-scoped review fixes", () => {
     setWorkspaceClientForTests(shop.client as never);
     await ensureWorkspace({ force: true });
     await loadOfficeAgreementRows();
-    const ended = syncExpiredServiceAgreements("2026-12-22");
+    const ended = syncExpiredServiceAgreements(today);
     assert.equal(ended, 1);
     await waitFor(
       () => shop.tables.service_agreements[0]?.status === "ended",

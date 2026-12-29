@@ -3,12 +3,10 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { siteTitle, type Customer } from "@/lib/customers";
-import {
-  generateUpcomingVisits,
-  seriesAnchorJob,
-} from "@/lib/recurring";
+import { renewSeriesVisits } from "@/lib/recurring";
 import { RECURRENCE_LABELS } from "@/lib/schedule";
 import {
+  agreementIsEnded,
   agreementsForCustomer,
   agreementSiteLabel,
   createServiceAgreement,
@@ -21,6 +19,7 @@ import {
   visitsUsedLabel,
 } from "@/lib/service-agreements";
 import { todayIsoDate } from "@/lib/schedule";
+import { loadSeriesVisits } from "@/lib/workspace/store";
 
 type Props = {
   customer: Customer;
@@ -40,6 +39,7 @@ export function CustomerAgreementsPanel({ customer, canEdit, onToast }: Props) {
   const [renewingId, setRenewingId] = useState<string | null>(null);
   const [renewEnd, setRenewEnd] = useState("");
   const [renewAllowance, setRenewAllowance] = useState("12");
+  const [renewBusy, setRenewBusy] = useState(false);
 
   useEffect(() => {
     syncExpiredServiceAgreements();
@@ -103,9 +103,25 @@ export function CustomerAgreementsPanel({ customer, canEdit, onToast }: Props) {
     setRenewAllowance(String(currentAllowance));
   }
 
-  function handleRenew(event: FormEvent) {
+  async function handleRenew(event: FormEvent) {
     event.preventDefault();
-    if (!canEdit || !renewingId) return;
+    if (!canEdit || !renewingId || renewBusy) return;
+    const linkedSeriesId = agreements.find((item) => item.id === renewingId)?.seriesId;
+    if (linkedSeriesId) {
+      setRenewBusy(true);
+      try {
+        await loadSeriesVisits(linkedSeriesId);
+      } catch {
+        onToast(
+          "Could not load every visit in this series, so nothing was changed. Try again.",
+        );
+        return;
+      } finally {
+        setRenewBusy(false);
+      }
+    }
+    const before = agreementsForCustomer(customer.id).find((item) => item.id === renewingId);
+    const wasEnded = Boolean(before && agreementIsEnded(before, todayIsoDate()));
     const result = renewServiceAgreement(renewingId, {
       endDate: renewEnd,
       visitAllowance: Number(renewAllowance),
@@ -114,10 +130,8 @@ export function CustomerAgreementsPanel({ customer, canEdit, onToast }: Props) {
       onToast(result.reason);
       return;
     }
-    const seriesIdRenewed = result.agreement.seriesId;
-    if (seriesIdRenewed) {
-      const anchor = seriesAnchorJob(seriesIdRenewed);
-      if (anchor) generateUpcomingVisits(anchor.id, { rebuildScheduled: false });
+    if (result.agreement.seriesId) {
+      renewSeriesVisits(result.agreement.seriesId, result.agreement.endDate, wasEnded);
     }
     setRenewingId(null);
     refresh();
@@ -244,12 +258,13 @@ export function CustomerAgreementsPanel({ customer, canEdit, onToast }: Props) {
             />
           </label>
           <div className="site-card-actions">
-            <button type="submit" className="btn btn-primary">
+            <button type="submit" className="btn btn-primary" disabled={renewBusy}>
               Save renewal
             </button>
             <button
               type="button"
               className="btn btn-ghost"
+              disabled={renewBusy}
               onClick={() => setRenewingId(null)}
             >
               Cancel

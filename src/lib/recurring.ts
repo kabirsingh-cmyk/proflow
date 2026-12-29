@@ -273,6 +273,10 @@ export function generateUpcomingVisits(
     newPattern?: boolean;
     /** Series settings to use when this visit keeps its own. */
     settings?: SeriesSettings;
+    /** Renewing an agreement: fill these days instead of stepping from this visit. */
+    renewalDates?: Iterable<string>;
+    /** Leave days with a cancelled visit empty without rebuilding. */
+    keepCancelled?: boolean;
   },
 ): GenerateSeriesResult {
   const stored = getJob(jobId);
@@ -361,7 +365,7 @@ export function generateUpcomingVisits(
   }
 
   const horizonEnd = addDaysIso(job.date, DEFAULT_SERIES_HORIZON_DAYS);
-  const desired = listRecurrenceDates(startDate, job.recurrence, {
+  const desired = opts?.renewalDates ?? listRecurrenceDates(startDate, job.recurrence, {
     endDate:
       job.recurrenceEndDate && job.recurrenceEndDate < horizonEnd
         ? job.recurrenceEndDate
@@ -373,23 +377,27 @@ export function generateUpcomingVisits(
       : seriesDayOfMonth(patternDate ?? startDate, onPattern),
   }).filter((date) => date > afterDate);
 
-  // A rebuild leaves cancelled days and moved visits' first days empty.
+  // A rebuild leaves cancelled days and moved visits' first days empty. Renewing an
+  // ended agreement fills cancelled days again, since ending it cancelled its visits,
+  // but still leaves a moved visit's first day empty, even if that visit is cancelled.
   const existing = new Set(
-    jobsInSeries(seriesId)
-      .filter((item) => opts?.rebuildScheduled || item.status !== "cancelled")
-      .flatMap((item) =>
-        opts?.rebuildScheduled && item.rescheduledFrom
-          ? [item.date, item.rescheduledFrom]
-          : [item.date],
-      ),
+    jobsInSeries(seriesId).flatMap((item) => [
+      ...(opts?.rebuildScheduled || opts?.keepCancelled || item.status !== "cancelled"
+        ? [item.date]
+        : []),
+      ...((opts?.rebuildScheduled || opts?.renewalDates) && item.rescheduledFrom
+        ? [item.rescheduledFrom]
+        : []),
+    ]),
   );
   // Always keep the anchor day occupied.
-  existing.add(job.date);
+  if (!opts?.renewalDates) existing.add(job.date);
 
   const created: Job[] = [];
   const skippedDates: string[] = [];
 
   for (const date of desired) {
+    if (created.length >= MAX_SERIES_GENERATED) break;
     if (existing.has(date)) {
       skippedDates.push(date);
       continue;
@@ -422,6 +430,62 @@ export function generateUpcomingVisits(
     skippedDates,
     seriesId,
   };
+}
+
+/** Days on the pattern `day` belongs to, before and after it, within the range. */
+function* patternDates(
+  day: string,
+  kind: RecurrenceKind,
+  dayOfMonth: number,
+  from: string,
+  through: string,
+): Generator<string> {
+  const step = recurrenceStepDays(kind);
+  const at = (count: number) =>
+    step ? addDaysIso(day, count * step) : addMonthsIso(day, count, dayOfMonth);
+  let count = 0;
+  while (at(count) > from) count -= 1;
+  while (at(count) < from) count += 1;
+  for (; at(count) <= through; count += 1) yield at(count);
+}
+
+/**
+ * Fill a renewed agreement's series from today through the new end date.
+ * Cancelled days come back only when the agreement had ended.
+ */
+export function renewSeriesVisits(
+  seriesId: string,
+  endDate: string,
+  wasEnded: boolean,
+): void {
+  const visits = jobsInSeries(seriesId).filter((item) =>
+    isRecurringCadence(item.recurrence),
+  );
+  // The first visit can still carry an older pattern or details, so follow the last one.
+  const last = visits.at(-1);
+  if (!last) return;
+  const samePattern = visits.filter((item) => item.recurrence === last.recurrence);
+  const unmoved = samePattern.filter((item) => !item.rescheduledFrom);
+  const day = unmoved.at(-1)?.date ?? last.rescheduledFrom ?? last.date;
+  const firstDay = samePattern[0].rescheduledFrom ?? samePattern[0].date;
+  const today = todayIsoDate();
+  const seriesEnd = last.recurrenceEndDate;
+
+  generateUpcomingVisits(last.id, {
+    keepCancelled: !wasEnded,
+    settings: {
+      recurrence: last.recurrence,
+      recurrenceEndDate: seriesEnd && seriesEnd < endDate ? endDate : seriesEnd,
+      visitBillingMode: last.visitBillingMode,
+    },
+    renewalDates: patternDates(
+      day,
+      last.recurrence,
+      seriesDayOfMonth(day, unmoved),
+      firstDay > today ? firstDay : today,
+      endDate,
+    ),
+  });
 }
 
 /**
