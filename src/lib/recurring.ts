@@ -371,9 +371,10 @@ export function generateUpcomingVisits(
       : seriesDayOfMonth(startDate, onPattern),
   }).filter((date) => date > afterDate);
 
+  // A rebuild leaves cancelled days empty.
   const existing = new Set(
     jobsInSeries(seriesId)
-      .filter((item) => item.status !== "cancelled")
+      .filter((item) => opts?.rebuildScheduled || item.status !== "cancelled")
       .map((item) => item.date),
   );
   // Always keep the anchor day occupied.

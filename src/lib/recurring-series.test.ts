@@ -470,6 +470,44 @@ describe("repeating job series", () => {
     });
   });
 
+  describe("rebuilding keeps cancelled days empty", () => {
+    const end = { recurrenceEndDate: "2027-02-15" };
+    const series = () => [
+      visit("visit-1", "2027-01-04", end),
+      visit("visit-2", "2027-01-11", end),
+      visit("visit-3", "2027-01-18", { ...end, status: "cancelled" }),
+      visit("visit-4", "2027-01-25", end),
+      visit("visit-5", "2027-02-01", { ...end, status: "cancelled" }),
+    ];
+    const openDates = (rows: Row[]) =>
+      datesOf(rows.filter((row) => row.status !== "cancelled"));
+
+    it("on Rebuild chain, including cancelled visits this screen had not loaded", async () => {
+      const shop = createShop(series());
+      show([shop.jobs[0]]);
+      const panel = await openPanel(shop.jobs[0]);
+      await panel.click("Rebuild chain");
+      panel.unmount();
+      assert.deepEqual(openDates(shop.jobs), [
+        "2027-01-04",
+        "2027-01-11",
+        "2027-01-25",
+        "2027-02-08",
+        "2027-02-15",
+      ]);
+    });
+
+    it("on Save schedule with a new pattern", async () => {
+      const shop = createShop(series());
+      show(shop.jobs);
+      const panel = await openPanel(shop.jobs[0]);
+      await panel.frequency("biweekly");
+      await panel.click("Save schedule");
+      panel.unmount();
+      assert.deepEqual(openDates(shop.jobs), ["2027-01-04", "2027-02-15"]);
+    });
+  });
+
   describe("monthly repeats", () => {
     it("uses the last day of shorter months and returns to the original day", () => {
       assert.deepEqual(
