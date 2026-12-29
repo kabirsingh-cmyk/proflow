@@ -97,12 +97,31 @@ export async function notifyVisitReminder(
 }
 
 /** On-my-way when tech marks En route. */
+const enRouteInFlight = new Set<string>();
+
 export async function notifyEnRoute(
   jobId: string,
   opts?: { force?: boolean },
 ): Promise<EmitNotifyResult | null> {
   const job = getJob(jobId);
   if (!job || job.kind === "stop") return null;
+  const dedupeKey = `en_route:${job.id}:v${job.currentVisitIndex || 1}:${todayBucket()}`;
+  if (!opts?.force && enRouteInFlight.has(dedupeKey)) {
+    return { ok: false, provider: "mock", skipped: true, reason: "already_sent", entry: null };
+  }
+  enRouteInFlight.add(dedupeKey);
+  try {
+    return await sendEnRoute(job, dedupeKey, opts);
+  } finally {
+    enRouteInFlight.delete(dedupeKey);
+  }
+}
+
+function sendEnRoute(
+  job: Job,
+  dedupeKey: string,
+  opts?: { force?: boolean },
+): Promise<EmitNotifyResult> {
 
   const customer = customerForJob(job);
   const channel = channelForCustomer(customer);
@@ -131,7 +150,7 @@ export async function notifyEnRoute(
     fields,
     entityId: job.id,
     customerId: job.customerId,
-    dedupeKey: `en_route:${job.id}`,
+    dedupeKey,
     meta: {
       liveEtaMinutes: job.liveEtaMinutes,
       liveEtaStatus: job.liveEtaStatus,

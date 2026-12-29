@@ -26,6 +26,8 @@ import {
   getWorkspaceState,
   subscribeWorkspace,
   workspaceDeleteJob,
+  workspaceDeleteJobChecked,
+  workspaceJobStatusSaved,
   workspaceReplaceJobs,
   workspaceUpsertJob,
 } from "@/lib/workspace/store";
@@ -167,7 +169,7 @@ export type Job = {
   crewId: string | null;
   /** Primary assigned tech; optional when only a crew is set. */
   assigneeId: string | null;
-  /** Calendar day in America/Los_Angeles — YYYY-MM-DD. */
+  /** Calendar day in the shop's time zone — YYYY-MM-DD. */
   date: string;
   /** Local wall time HH:mm. */
   startTime: string;
@@ -292,7 +294,11 @@ export const SCHEDULE_STORAGE_KEY = "proflow.schedule.v4";
 export const SCHEDULE_STORAGE_KEY_LEGACY = "proflow.schedule.v3";
 export const SCHEDULE_STORAGE_KEY_LEGACY_V1 = "proflow.schedule.v2";
 export const SCHEDULE_STORAGE_KEY_LEGACY_V0 = "proflow.schedule.v1";
-export const SCHEDULE_TZ = "America/Los_Angeles";
+/** The shop's time zone from Settings. */
+export function scheduleTimeZone(): string {
+  const ws = getWorkspaceState();
+  return (ws.ready && ws.settings?.timezone) || "America/Los_Angeles";
+}
 
 /** Day-of Dispatch board densify (Dec 4) — upserted into already-seeded orgs. */
 export const DAY_OF_BOARD_SEED_IDS = [
@@ -352,7 +358,7 @@ export function createJobId(): string {
   return id("job");
 }
 
-export function todayIsoDate(timeZone = SCHEDULE_TZ): string {
+export function todayIsoDate(timeZone = scheduleTimeZone()): string {
   try {
     return new Intl.DateTimeFormat("en-CA", {
       timeZone,
@@ -2099,7 +2105,10 @@ export function upsertJob(
   const saved = before
     ? handoffVisitStretch(before, { ...job, updatedAt: now })
     : { ...job, updatedAt: now };
-  const nextJob: Job = { ...saved, updatedAt: now };
+  const stopsClock = Boolean(before && stopsVisitClock(before, job.status));
+  const nextJob: Job = stopsClock
+    ? stopVisitClock(before!, { ...saved, updatedAt: now })
+    : { ...saved, updatedAt: now };
   workspaceUpsertJob(nextJob);
   if (!existed && !opts?.skipFlow) {
     void import("@/lib/flow").then(({ flowEmitJobCreated }) =>
@@ -2107,9 +2116,10 @@ export function upsertJob(
     );
   }
   if (
-    before &&
-    (before.assigneeId ?? null) !== (nextJob.assigneeId ?? null) &&
-    (before.status === "in_progress" || before.status === "paused")
+    stopsClock ||
+    (before &&
+      (before.assigneeId ?? null) !== (nextJob.assigneeId ?? null) &&
+      (before.status === "in_progress" || before.status === "paused"))
   ) {
     syncVisitTimesheet(job.id);
   }
@@ -2290,6 +2300,36 @@ export function deleteJob(jobId: string): ScheduleState {
   return getScheduleSnapshot();
 }
 
+/** Delete a job from its page. False when the job was kept. */
+export async function deleteJobChecked(jobId: string): Promise<boolean> {
+  const job = getJob(jobId);
+  if (!job) return false;
+  if (getWorkspaceState().orgId) return workspaceDeleteJobChecked(jobId);
+  const [
+    { getInvoicesSnapshot },
+    { getTimesheetsSnapshot },
+    { getExpensesSnapshot },
+    { getInventorySnapshot },
+    { getPartsRequestsSnapshot },
+  ] = await Promise.all([
+    import("@/lib/invoices"),
+    import("@/lib/timesheets"),
+    import("@/lib/expenses"),
+    import("@/lib/inventory"),
+    import("@/lib/parts-requests"),
+  ]);
+  const linked = (row: { jobId?: string | null }) => row.jobId === jobId;
+  const hasRecords =
+    (job.onSiteAccumulatedMs || 0) > 0 ||
+    (job.status === "in_progress" && Boolean(job.startedAt)) ||
+    getInvoicesSnapshot().invoices.some(linked) ||
+    getTimesheetsSnapshot().entries.some(linked) ||
+    getExpensesSnapshot().expenses.some(linked) ||
+    getInventorySnapshot().movements.some(linked) ||
+    getPartsRequestsSnapshot().requests.some(linked);
+  return workspaceDeleteJobChecked(jobId, hasRecords);
+}
+
 /** Persist a duplicated job (office+ via `action.createJobs` / RLS insert). */
 export function duplicateJob(
   sourceId: string,
@@ -2328,9 +2368,27 @@ function clearedLiveEtaFields(): Pick<
   };
 }
 
+function stopsVisitClock(before: Job, status: JobStatus): boolean {
+  return (
+    activeVisit(before) &&
+    (status === "scheduled" || status === "rescheduled" || status === "en_route")
+  );
+}
+
+/** Stop a running or paused visit's clock and keep the time worked. */
+function stopVisitClock(before: Job, next: Job): Job {
+  const elapsed = visitStretchClockMs(before);
+  return closeOpenVisitStretch(
+    { ...next, onSiteAccumulatedMs: elapsed, pausedAt: null },
+    elapsed,
+  );
+}
+
 export function setJobStatus(jobId: string, status: JobStatus): ScheduleState {
   const state = readStorage();
   const nowIso = new Date().toISOString();
+  const before = state.jobs.find((job) => job.id === jobId);
+  const stopsClock = Boolean(before && stopsVisitClock(before, status));
   const jobs = state.jobs.map((job) => {
     if (job.id !== jobId) return job;
     const dropLiveEta =
@@ -2374,6 +2432,15 @@ export function setJobStatus(jobId: string, status: JobStatus): ScheduleState {
         elapsed,
       );
     }
+    if (stopsClock) {
+      return stopVisitClock(job, {
+        ...job,
+        ...dropLiveEta,
+        status,
+        completedAt: null,
+        updatedAt: nowIso,
+      });
+    }
     if (status === "scheduled" || status === "en_route") {
       return {
         ...job,
@@ -2396,7 +2463,7 @@ export function setJobStatus(jobId: string, status: JobStatus): ScheduleState {
       : next;
   });
   const next = writeStorage({ ...state, jobs });
-  if (status === "done" || status === "cancelled") {
+  if (stopsClock || status === "done" || status === "cancelled") {
     syncVisitTimesheet(jobId);
   }
   return next;
@@ -2682,7 +2749,7 @@ export function formatWallTimeIso(iso: string | null | undefined): string {
       hour: "numeric",
       minute: "2-digit",
       hour12: true,
-      timeZone: SCHEDULE_TZ,
+      timeZone: scheduleTimeZone(),
     }).format(new Date(iso));
   } catch {
     return "—";
@@ -2909,13 +2976,45 @@ export function markEnRoute(
     );
   }
   // Customer on-my-way via notify bus (Resend email or Twilio SMS).
-  void import("@/lib/notify")
-    .then(({ notifyEnRoute }) => notifyEnRoute(jobId))
-    .then((result) => {
-      onNotify?.(result);
+  void workspaceJobStatusSaved(jobId, "en_route")
+    .then(async (saved) => {
+      if (!saved) return { ok: false, reason: "status_not_saved" };
+      const { notifyEnRoute } = await import("@/lib/notify");
+      return notifyEnRoute(jobId);
     })
-    .catch(() => undefined);
+    .then(
+      (result) => onNotify?.(result),
+      () => onNotify?.({ ok: false, reason: "provider_error" }),
+    );
   return next;
+}
+
+/** One on-my-way claim per visit of a job. The first visit keeps the job id. */
+export function enRouteClaimId(jobId: string, visitIndex: number | null | undefined): string {
+  return visitIndex && visitIndex > 1 ? `${jobId}:v${visitIndex}` : jobId;
+}
+
+/** What to tell the user when an on-my-way message wasn't sent. */
+export function enRouteNotSentMessage(
+  result: { ok: boolean; reason?: string } | null,
+): string | null {
+  if (!result || result.ok) return null;
+  const reason = result.reason ?? "";
+  const why =
+    reason === "status_not_saved"
+      ? "the status didn't save"
+      : reason === "already_sent" || reason.includes("already sent today")
+        ? "one was already sent for this visit today"
+        : reason === "proflow_messages_off" || reason.startsWith("Turn on customer messages")
+          ? "customer messages are off in Settings"
+          : reason === "event_disabled"
+            ? "en route messages are off in Settings"
+            : reason === "missing_recipient"
+              ? "the customer has no email or phone for it"
+              : "";
+  return why
+    ? `The on-my-way message wasn't sent because ${why}.`
+    : "The on-my-way message wasn't sent.";
 }
 
 export function updateVisitFields(

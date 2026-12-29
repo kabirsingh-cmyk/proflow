@@ -81,6 +81,7 @@ export function AddStopSheet({
         .filter((job) => {
           if (job.date !== date) return false;
           if (isGhostStatus(job.status) || job.status === "done") return false;
+          if (job.status === "in_progress" || job.status === "paused") return false;
           if (job.kind === "stop") return false;
           // Already on this lane — skip
           if (crewId && job.crewId === crewId) return false;

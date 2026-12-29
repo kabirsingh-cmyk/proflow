@@ -51,9 +51,14 @@ where slug in ('edwards-hvac', 'simply-simp');
 ```sql
 -- DESTRUCTIVE — demo org only. Do not run against real customer tenants.
 begin;
+delete from public.invoices where organization_id = :org_id;
+delete from public.timesheet_entries where organization_id = :org_id;
+delete from public.expenses where organization_id = :org_id;
+delete from public.inventory_movements where organization_id = :org_id and job_id is not null;
+delete from public.parts_requests where organization_id = :org_id;
+update public.jobs set status = 'cancelled', on_site_accumulated_ms = 0 where organization_id = :org_id;
 delete from public.jobs where organization_id = :org_id;
 delete from public.quotes where organization_id = :org_id;
-delete from public.invoices where organization_id = :org_id;
 delete from public.assessments where organization_id = :org_id;
 delete from public.customer_notes where organization_id = :org_id;
 delete from public.sites where organization_id = :org_id;

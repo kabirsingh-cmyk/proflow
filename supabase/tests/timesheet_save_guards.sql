@@ -162,7 +162,10 @@ from ids, (values
   ('ts-fk-locked', 'locked')
 ) as v(id, status);
 
+-- Jobs with hours are kept, so lift that guard to check the foreign-key clear.
+alter table public.jobs disable trigger jobs_keep_with_records;
 delete from public.jobs where id = 'job-fk';
+alter table public.jobs enable trigger jobs_keep_with_records;
 delete from public.team_members where id = 'mem-other';
 
 select pg_temp.check(

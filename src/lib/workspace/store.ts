@@ -5740,6 +5740,25 @@ export function workspaceReplaceJobs(jobs: Job[]) {
   }, changedJobs.map((job) => ({ collection: "jobs" as const, id: job.id })), changedJobs.map(jobSaveLabel).join(", "), `jobs:${changedJobs.map((job) => job.id).join(",")}`);
 }
 
+/** Wait for queued writes, then check that the stored job has this status. */
+export async function workspaceJobStatusSaved(jobId: string, status: Job["status"]): Promise<boolean> {
+  await workspaceWritesSettled();
+  const orgId = state.orgId;
+  if (!orgId) return state.jobs.find((item) => item.id === jobId)?.status === status;
+  const { data, error } = await client()
+    .from(readTable("jobs", state.membershipRole))
+    .select("status")
+    .eq("id", jobId)
+    .eq("organization_id", orgId)
+    .maybeSingle();
+  return !error && (data as { status?: string } | null)?.status === status;
+}
+
+function jobHasRecordsNotice(job: Job | undefined): string {
+  const name = job?.title.trim() || "This job";
+  return `${name} wasn't deleted because it has invoices, hours, receipts or parts. You can cancel it instead.`;
+}
+
 export function workspaceDeleteJob(jobId: string) {
   const job = state.jobs.find((item) => item.id === jobId);
   setState({ jobs: state.jobs.filter((item) => item.id !== jobId) }, "jobs");
@@ -5751,9 +5770,52 @@ export function workspaceDeleteJob(jobId: string) {
       .delete()
       .eq("id", jobId)
       .eq("organization_id", orgId);
-    if (error) throw error;
+    if (error) {
+      if (error.message === "job_has_records") {
+        const theirs = await reloadJobCopy(jobId, orgId);
+        if (theirs && !state.jobs.some((item) => item.id === jobId)) {
+          setState({ jobs: [...state.jobs, theirs] }, "jobs");
+        }
+        setState({ saveNotice: jobHasRecordsNotice(job) });
+        return;
+      }
+      throw error;
+    }
     forgetRecord("jobs", jobId);
   }, [{ collection: "jobs", id: jobId }], job ? jobSaveLabel(job) : "Job", `jobs:${jobId}`);
+}
+
+/** Delete a job and keep it on screen unless the delete went through. */
+export async function workspaceDeleteJobChecked(jobId: string, hasRecords = false): Promise<boolean> {
+  const job = state.jobs.find((item) => item.id === jobId);
+  if (!job) return false;
+  const orgId = state.orgId;
+  if (!orgId) {
+    if (hasRecords) {
+      setState({ saveNotice: jobHasRecordsNotice(job) });
+      return false;
+    }
+    workspaceDeleteJob(jobId);
+    return true;
+  }
+  await workspaceWritesSettled();
+  const { data, error } = await client()
+    .from("jobs")
+    .delete()
+    .eq("id", jobId)
+    .eq("organization_id", orgId)
+    .select("id");
+  if (error?.message === "job_has_records") {
+    setState({ saveNotice: jobHasRecordsNotice(job) });
+    return false;
+  }
+  if (error || !data?.length) {
+    setState({ saveNotice: `${job.title.trim() || "This job"} wasn't deleted. Try again.` });
+    return false;
+  }
+  forgetRecord("jobs", jobId);
+  setState({ jobs: state.jobs.filter((item) => item.id !== jobId) }, "jobs");
+  return true;
 }
 
 export function workspaceUpsertQuote(quote: Quote) {

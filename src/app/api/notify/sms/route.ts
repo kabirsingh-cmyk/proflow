@@ -25,7 +25,7 @@ import {
   quoteHasTiers,
   quoteTotalCents,
 } from "@/lib/quotes";
-import type { Job } from "@/lib/schedule";
+import { enRouteClaimId, type Job } from "@/lib/schedule";
 import { invoiceWithCredits } from "@/lib/credit-memo-server";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -132,7 +132,7 @@ async function buildTrustedSms(input: {
   origin: string;
   variant?: "standard" | "late_update";
 }): Promise<
-  | { orgId: string; to: string; rendered: RenderedSms; variant: string }
+  | { orgId: string; to: string; rendered: RenderedSms; variant: string; claimEntityId?: string }
   | { status: number; reason: string; error: string }
 > {
   const table = smsEntityTable(input.kind);
@@ -255,6 +255,10 @@ async function buildTrustedSms(input: {
             ? "late_update"
             : "standard"
           : "",
+      claimEntityId:
+        input.kind === "en_route" && input.variant !== "late_update"
+          ? enRouteClaimId(job.id, job.currentVisitIndex)
+          : undefined,
     };
   }
 
@@ -437,7 +441,7 @@ export async function POST(request: Request) {
   const held = await holdSmsSend(sb, {
     orgId: built.orgId,
     kind: parsed.kind,
-    entityId: parsed.entityId,
+    entityId: built.claimEntityId ?? parsed.entityId,
     variant: built.variant,
   });
   if (!held.ok) {

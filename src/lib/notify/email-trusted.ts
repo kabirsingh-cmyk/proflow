@@ -23,7 +23,7 @@ import {
   quoteTotalCents,
   type Quote,
 } from "@/lib/quotes";
-import type { Job } from "@/lib/schedule";
+import { enRouteClaimId, type Job } from "@/lib/schedule";
 import type { TeamMember } from "@/lib/team";
 import { TEAM_MEMBER_PUBLIC_COLUMNS } from "@/lib/team-pay";
 import {
@@ -52,6 +52,7 @@ export type TrustedEmailResult =
       message: NotifyMessage;
       organizationId: string;
       shopDisplayName: string;
+      claimEntityId?: string;
     }
   | { error: string; status?: number };
 
@@ -271,7 +272,15 @@ async function resolveJobEmail(
       dedupeKey: request.dedupeKey,
     });
     if ("error" in message) return message;
-    return { message, organizationId: orgId, shopDisplayName: org.shop };
+    return {
+      message,
+      organizationId: orgId,
+      shopDisplayName: org.shop,
+      claimEntityId:
+        request.variant === "late_update"
+          ? job.id
+          : enRouteClaimId(job.id, job.currentVisitIndex),
+    };
   }
 
   // service_report
