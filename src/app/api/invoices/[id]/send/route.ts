@@ -546,6 +546,17 @@ export async function POST(
       break;
     }
     const current = invoiceFromRow(mergeInvoiceStaff(fresh as Row, freshStaff));
+    if (current.status === "void" || current.status === "paid") {
+      return reply(200, {
+        ok: true,
+        deferred,
+        reason: "not_marked_sent",
+        message: `Sent to ${to}, but the invoice was ${
+          current.status === "void" ? "voided" : "paid"
+        } while it was sending, so it stays ${current.status}.`,
+        sent,
+      });
+    }
     const next = invoiceAsSent(current, channel, { live, to });
     let saved: Row | null = null;
     if (current.jobId) {
@@ -556,11 +567,7 @@ export async function POST(
         p_sent_via: next.sentVia,
       });
       if (marked.error) {
-        return reply(409, {
-          ok: false,
-          reason: "release_refused",
-          message: invoiceSaveErrorMessage(marked.error.message),
-        });
+        break;
       }
       if (marked.data && typeof marked.data === "object") saved = marked.data as Row;
     } else {
