@@ -1510,6 +1510,7 @@ export type BatchSendOutcome = {
     channel: "text" | "email";
     recipient: string;
     totalCents: number;
+    quickbooksMessage?: string;
   }>;
   skipped: Array<{
     invoiceId: string;
@@ -1601,6 +1602,10 @@ export async function sendInvoiceBatch(
       channel: delivery.channel,
       recipient: delivery.recipient,
       totalCents: invoiceTotalCents(result.invoice),
+      ...(result.quickbooks &&
+      (result.quickbooks.outcome === "failed" || result.quickbooks.outcome === "pending")
+        ? { quickbooksMessage: result.quickbooks.message }
+        : {}),
     });
   }
 

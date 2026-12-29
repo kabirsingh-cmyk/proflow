@@ -2,10 +2,13 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-/** Transpile TSX for node --test. Type stripping alone cannot load JSX. */
+/** Transpile TSX, and TS that uses parameter properties, for node --test. */
 export async function load(url, context, nextLoad) {
-  if (url.startsWith("file:") && url.endsWith(".tsx")) {
+  if (url.startsWith("file:") && (url.endsWith(".tsx") || url.endsWith(".ts"))) {
     const source = await readFile(fileURLToPath(url), "utf8");
+    if (url.endsWith(".ts") && !source.includes("readonly ") && !/constructor\s*\([^)]*\b(public|private|protected|readonly)\b/.test(source)) {
+      return nextLoad(url, context);
+    }
     const { outputText } = ts.transpileModule(source, {
       compilerOptions: {
         jsx: ts.JsxEmit.ReactJSX,

@@ -24,6 +24,15 @@ export function invoiceMarker(invoiceId: string): string {
   return `JobsFlow invoice ${invoiceId}`;
 }
 
+/** The JobsFlow invoice id on the first line of a private note, if any. */
+export function invoiceIdFromPrivateNote(note: string | null | undefined): string | null {
+  const first = note?.split("\n")[0]?.trim() ?? "";
+  const prefix = "JobsFlow invoice ";
+  if (!first.startsWith(prefix)) return null;
+  const id = first.slice(prefix.length).trim();
+  return id || null;
+}
+
 function money(cents: number): number {
   return Math.round(cents) / 100;
 }

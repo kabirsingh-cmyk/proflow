@@ -49,6 +49,7 @@ export async function runQuickBooksSync(
   }
   if (changed) await writeConnection(scope, fresh);
 
+  const pulledAt = new Date().toISOString();
   const pulled = await pullQuickBooksData(fresh);
   const scoped = scopeQuickBooksRecords(
     {
@@ -65,6 +66,7 @@ export async function runQuickBooksSync(
       ? await importQuickBooksForOrg(scope.sb, scope.orgId, {
           ...scoped,
           paymentsComplete: pulled.paymentsComplete,
+          pulledAt,
         }, scope.idKey)
       : null;
 
