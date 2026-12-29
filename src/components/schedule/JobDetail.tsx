@@ -44,6 +44,7 @@ import {
   markEnRoute,
   pauseVisit,
   resumeVisit,
+  scheduleTimeZone,
   startVisit,
   statusTone,
   updateVisitFields,
@@ -190,7 +191,7 @@ function formatActivityTime(iso: string): string {
   const ms = Date.parse(iso);
   if (Number.isNaN(ms)) return "";
   return new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Los_Angeles",
+    timeZone: scheduleTimeZone(),
     month: "short",
     day: "numeric",
     hour: "numeric",

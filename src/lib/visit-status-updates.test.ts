@@ -332,6 +332,16 @@ describe("visit status updates", () => {
       assert.equal(formatWallTimeIso("2026-12-30T06:00:00Z"), "1:00 AM");
       assert.equal(todayIsoDate("America/Los_Angeles"), "2026-12-29");
     });
+
+    it("shows job activity in the time zone from Settings", async () => {
+      setWorkspaceStateForTests({
+        settings: { ...getWorkspaceState().settings, timezone: "America/New_York" },
+      });
+      seedJob({ createdAt: "2026-12-30T06:00:00Z" });
+      const view = await openJobPage();
+      const time = view.host.querySelector('.visit-activity-list time[datetime="2026-12-30T06:00:00Z"]');
+      assert.equal(time?.textContent?.replace(/\s/g, " "), "Dec 30, 1:00 AM");
+    });
   });
 
   describe("e) deleting a job", () => {
