@@ -2066,6 +2066,15 @@ export type RescheduleDateResult =
   | { ok: true; state: ScheduleState; fromDate: string }
   | { ok: false; reason: string };
 
+/** The visit's first day, kept through later moves. Null while it is on that day. */
+export function movedFrom(
+  job: Pick<Job, "date" | "rescheduledFrom">,
+  nextDate: string,
+): string | null {
+  const firstDay = job.rescheduledFrom || job.date;
+  return firstDay === nextDate ? null : firstDay;
+}
+
 /** Move a visit to another calendar day (Jobber-style month drag / day pick). */
 export function rescheduleJobToDate(
   jobId: string,
@@ -2091,7 +2100,7 @@ export function rescheduleJobToDate(
   const next: Job = {
     ...job,
     date: nextDate,
-    rescheduledFrom: job.date,
+    rescheduledFrom: movedFrom(job, nextDate),
     updatedAt: now,
   };
   workspaceUpsertJob(next);
@@ -2160,7 +2169,7 @@ export function rescheduleJobToSlot(
     date: nextDate,
     startTime,
     sortOrder: sortOrderForStartTime(nextDate, startTime, job.id, state.jobs),
-    rescheduledFrom: nextDate !== fromDate ? fromDate : job.rescheduledFrom,
+    rescheduledFrom: movedFrom(job, nextDate),
     updatedAt: now,
   };
   workspaceUpsertJob(next);
@@ -3302,6 +3311,7 @@ export function dispatchJobs(
     return handoffVisitStretch(job, {
       ...job,
       date: opts.date,
+      rescheduledFrom: movedFrom(job, opts.date),
       crewId,
       assigneeId,
       status: active ? job.status : ("scheduled" as JobStatus),

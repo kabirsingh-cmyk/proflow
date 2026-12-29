@@ -334,6 +334,7 @@ export function generateUpcomingVisits(
     (item) => item.recurrence === job.recurrence && !item.rescheduledFrom,
   );
   let startDate = job.date;
+  let patternDate: string | null = null;
   let afterDate = job.date;
   if (opts?.afterLastVisit) {
     startDate = onPattern.at(-1)?.date ?? job.date;
@@ -347,9 +348,10 @@ export function generateUpcomingVisits(
     job.rescheduledFrom &&
     !opts?.newPattern
   ) {
-    startDate =
-      onPattern.filter((item) => item.date <= job.date).at(-1)?.date ??
-      job.rescheduledFrom;
+    const earlier = onPattern.filter((item) => item.date <= job.date).at(-1);
+    startDate = earlier?.date ?? job.rescheduledFrom;
+    // The visit may have moved before it repeated monthly, so trust the other visits' day first.
+    patternDate = (earlier ?? onPattern[0])?.date ?? null;
   }
 
   if (opts?.rebuildScheduled) {
@@ -368,14 +370,18 @@ export function generateUpcomingVisits(
     max: opts?.max ?? MAX_SERIES_GENERATED,
     dayOfMonth: opts?.newPattern
       ? undefined
-      : seriesDayOfMonth(startDate, onPattern),
+      : seriesDayOfMonth(patternDate ?? startDate, onPattern),
   }).filter((date) => date > afterDate);
 
-  // A rebuild leaves cancelled days empty.
+  // A rebuild leaves cancelled days and moved visits' first days empty.
   const existing = new Set(
     jobsInSeries(seriesId)
       .filter((item) => opts?.rebuildScheduled || item.status !== "cancelled")
-      .map((item) => item.date),
+      .flatMap((item) =>
+        opts?.rebuildScheduled && item.rescheduledFrom
+          ? [item.date, item.rescheduledFrom]
+          : [item.date],
+      ),
   );
   // Always keep the anchor day occupied.
   existing.add(job.date);

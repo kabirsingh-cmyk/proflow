@@ -6,7 +6,16 @@ mock.module("next/navigation", {
 });
 import { Window } from "happy-dom";
 import { listRecurrenceDates } from "./recurring.ts";
-import { emptyJob, type Job } from "./schedule.ts";
+import {
+  dispatchJobs,
+  emptyJob,
+  getJob,
+  getScheduleSnapshot,
+  rescheduleJobToDate,
+  rescheduleJobToSlot,
+  subscribeSchedule,
+  type Job,
+} from "./schedule.ts";
 import { jobFromRow, jobToRow } from "./workspace/mappers.ts";
 import {
   resetWorkspace,
@@ -34,6 +43,7 @@ function createShop(rows: Row[]) {
     let series: string[] | null = null;
     const equals: Array<[string, string]> = [];
     const execute = () => {
+      if (table === "job_staff" && action === "update") return { data: [{}], error: null };
       if (table !== "jobs") return { data: single ? null : [], error: null };
       if (series && shop.failSeriesLoad) {
         return { data: null, error: { message: "network down" } };
@@ -508,6 +518,151 @@ describe("repeating job series", () => {
     });
   });
 
+  describe("a moved visit keeps its first day", () => {
+    const dayOf = (id = "visit-1") => {
+      const job = getJob(id)!;
+      return [job.date, job.rescheduledFrom];
+    };
+    function start(patch: Partial<Job> = {}) {
+      const shop = createShop([visit("visit-1", "2027-01-18", patch)]);
+      show(shop.jobs);
+      return shop;
+    }
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 20));
+    async function type(host: HTMLElement, value: string, event: string) {
+      const node = host.querySelector('input[type="date"]') as HTMLInputElement;
+      const proto = Object.getPrototypeOf(node);
+      Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(node, value);
+      node.dispatchEvent(new Event("input", { bubbles: true }));
+      await pause();
+      if (event) node.dispatchEvent(new Event(event, { bubbles: true }));
+      await pause();
+    }
+
+    it("when moved again on the calendar", () => {
+      start();
+      rescheduleJobToDate("visit-1", "2027-01-20");
+      rescheduleJobToDate("visit-1", "2027-01-21");
+      assert.deepEqual(dayOf(), ["2027-01-21", "2027-01-18"]);
+      rescheduleJobToSlot("visit-1", "2027-01-22", "10:00");
+      assert.deepEqual(dayOf(), ["2027-01-22", "2027-01-18"]);
+    });
+
+    it("when a drag changes the day and the person together", () => {
+      start();
+      dispatchJobs(["visit-1"], { date: "2027-01-20", mode: "solo", assigneeId: "tech-1" });
+      rescheduleJobToSlot("visit-1", "2027-01-20", "09:00");
+      assert.deepEqual(dayOf(), ["2027-01-20", "2027-01-18"]);
+    });
+
+    it("and is no longer a moved visit once it is back on that day", () => {
+      start();
+      rescheduleJobToDate("visit-1", "2027-01-20");
+      rescheduleJobToDate("visit-1", "2027-01-18");
+      assert.deepEqual(dayOf(), ["2027-01-18", null]);
+    });
+
+    it("when moved twice from the job side panel", async () => {
+      const shop = start();
+      const React = await import("react");
+      const { createRoot } = await import("react-dom/client");
+      const { JobRightNav } = await import("../components/schedule/JobRightNav.tsx");
+      const Panel = () =>
+        React.createElement(JobRightNav, {
+          job: React.useSyncExternalStore(subscribeSchedule, getScheduleSnapshot).jobs[0],
+          canEdit: true,
+          onClose() {},
+          onStatusChange() {},
+        });
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      const root = createRoot(host);
+      root.render(React.createElement(Panel));
+      await pause();
+      for (const date of ["2027-01-20", "2027-01-21"]) {
+        mock.timers.tick(1000);
+        await type(host, date, "focusout");
+      }
+      root.unmount();
+      await workspaceWritesSettled();
+      assert.deepEqual(
+        [shop.jobs[0].date, shop.jobs[0].rescheduled_from],
+        ["2027-01-21", "2027-01-18"],
+      );
+    });
+
+    async function editDate(shop: { jobs: Row[] }, date: string) {
+      const React = await import("react");
+      const { createRoot } = await import("react-dom/client");
+      const { JobForm } = await import("../components/schedule/JobForm.tsx");
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      const root = createRoot(host);
+      root.render(
+        React.createElement(JobForm, { mode: "edit", initial: getJob("visit-1")! }),
+      );
+      await pause();
+      await type(host, date, "");
+      host
+        .querySelector("form")!
+        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await pause();
+      root.unmount();
+      host.remove();
+      await workspaceWritesSettled();
+      return [shop.jobs[0].date, shop.jobs[0].rescheduled_from];
+    }
+
+    it("when its date changes on the Edit page, once or again", async () => {
+      const shop = start({ customerId: "customer-1" });
+      assert.deepEqual(await editDate(shop, "2027-01-20"), ["2027-01-20", "2027-01-18"]);
+      assert.deepEqual(await editDate(shop, "2027-01-21"), ["2027-01-21", "2027-01-18"]);
+      assert.deepEqual(await editDate(shop, "2027-01-18"), ["2027-01-18", null]);
+    });
+  });
+
+  describe("rebuilding keeps a moved visit's first day empty", () => {
+    const end = { recurrenceEndDate: "2027-02-15" };
+    const series = () => [
+      visit("visit-1", "2027-01-04", end),
+      visit("visit-2", "2027-01-11", end),
+      visit("visit-3", "2027-01-20", { ...end, rescheduledFrom: "2027-01-18" }),
+      visit("visit-4", "2027-01-25", end),
+    ];
+
+    it("on Rebuild chain, including moved visits this screen had not loaded", async () => {
+      const shop = createShop(series());
+      show([shop.jobs[0]]);
+      const panel = await openPanel(shop.jobs[0]);
+      await panel.click("Rebuild chain");
+      panel.unmount();
+      assert.deepEqual(datesOf(shop.jobs), [
+        "2027-01-04",
+        "2027-01-11",
+        "2027-01-20",
+        "2027-01-25",
+        "2027-02-01",
+        "2027-02-08",
+        "2027-02-15",
+      ]);
+    });
+
+    it("on Save schedule with a new pattern", async () => {
+      const shop = createShop(series());
+      show(shop.jobs);
+      const panel = await openPanel(shop.jobs[0]);
+      await panel.frequency("biweekly");
+      await panel.click("Save schedule");
+      panel.unmount();
+      assert.deepEqual(datesOf(shop.jobs), [
+        "2027-01-04",
+        "2027-01-20",
+        "2027-02-01",
+        "2027-02-15",
+      ]);
+    });
+  });
+
   describe("monthly repeats", () => {
     it("uses the last day of shorter months and returns to the original day", () => {
       assert.deepEqual(
@@ -559,6 +714,27 @@ describe("repeating job series", () => {
         "2027-04-30",
         "2027-05-31",
       ]);
+    });
+
+    it("keeps the new day when a visit moved before it became monthly is rebuilt", async () => {
+      const shop = createShop([
+        visit("visit-1", "2027-01-15", {
+          recurrence: "one_off",
+          seriesId: null,
+          recurrenceEndDate: null,
+          rescheduledFrom: "2027-01-10",
+        }),
+      ]);
+      show(shop.jobs);
+      const panel = await openPanel(shop.jobs[0]);
+      await panel.frequency("monthly");
+      await panel.endDate("2027-04-30");
+      await panel.click("Save schedule");
+      const saved = datesOf(shop.jobs);
+      await panel.click("Rebuild chain");
+      panel.unmount();
+      assert.deepEqual(saved, ["2027-01-15", "2027-02-15", "2027-03-15", "2027-04-15"]);
+      assert.deepEqual(datesOf(shop.jobs), saved);
     });
   });
 });
