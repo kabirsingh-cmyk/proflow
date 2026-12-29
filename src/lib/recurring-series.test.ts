@@ -5,6 +5,7 @@ mock.module("next/navigation", {
   namedExports: { useRouter: () => ({ push() {}, replace() {} }) },
 });
 import { Window } from "happy-dom";
+import { emptyCustomer } from "./customers.ts";
 import { listRecurrenceDates } from "./recurring.ts";
 import {
   dispatchJobs,
@@ -83,7 +84,7 @@ function createShop(rows: Row[]) {
       series = filter.match(/series_id\.in\.\(([^)]*)\)/)?.[1].split(",") ?? null;
       return builder;
     };
-    for (const name of ["insert", "update", "delete"]) {
+    for (const name of ["insert", "update", "delete", "upsert"]) {
       builder[name] = (next?: Row) => {
         action = name;
         payload = next ?? {};
@@ -735,6 +736,333 @@ describe("repeating job series", () => {
       panel.unmount();
       assert.deepEqual(saved, ["2027-01-15", "2027-02-15", "2027-03-15", "2027-04-15"]);
       assert.deepEqual(datesOf(shop.jobs), saved);
+    });
+  });
+
+  describe("renewing an agreement", () => {
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+    /** Renew through the real customer panel. Returns the visits it added. */
+    async function renew(
+      rows: Row[],
+      endDate: string,
+      opts: {
+        endFirst?: boolean;
+        loaded?: Row[];
+        failLoad?: boolean;
+        doubleClick?: boolean;
+      } = {},
+    ) {
+      const React = await import("react");
+      const { createRoot } = await import("react-dom/client");
+      const { CustomerAgreementsPanel } = await import(
+        "../components/customers/CustomerAgreementsPanel.tsx"
+      );
+      const { agreementsForCustomer } = await import("./service-agreements.ts");
+      const shop = createShop(rows);
+      shop.failSeriesLoad = Boolean(opts.failLoad);
+      const customer = {
+        ...emptyCustomer(),
+        id: "customer-1",
+        agreements: [
+          {
+            id: "agreement-1",
+            customerId: "customer-1",
+            name: "Filter plan",
+            siteId: null,
+            startDate: "2026-01-05",
+            termStartDate: "2026-01-05",
+            endDate: "2027-01-31",
+            visitAllowance: 12,
+            status: "active" as const,
+            seriesId: SERIES,
+            renewedAt: null,
+            endedAt: null,
+            createdAt: "2026-01-05T00:00:00.000Z",
+            updatedAt: "2026-01-05T00:00:00.000Z",
+          },
+        ],
+        agreementsLoaded: true,
+      };
+      show(opts.loaded ?? rows);
+      setWorkspaceStateForTests({ customers: [customer] });
+      const before = new Set(rows.map((row) => row.id));
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      const root = createRoot(host);
+      const messages: string[] = [];
+      root.render(
+        React.createElement(CustomerAgreementsPanel, {
+          customer,
+          canEdit: true,
+          onToast: (message: string) => messages.push(message),
+        }),
+      );
+      await pause();
+      const click = async (label: string) => {
+        const button = [...host.querySelectorAll("button")].find(
+          (item) => item.textContent === label,
+        );
+        assert.ok(button, `${label} button`);
+        button.click();
+        await pause();
+      };
+      if (opts.endFirst) {
+        await click("End agreement");
+        await workspaceWritesSettled();
+      }
+      await click("Renew");
+      const form = host.querySelector("form")!;
+      const input = form.querySelector('input[type="date"]') as HTMLInputElement;
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(
+        input,
+        endDate,
+      );
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await pause();
+      messages.length = 0;
+      const save = [...form.querySelectorAll("button")].find(
+        (item) => item.textContent === "Save renewal",
+      )!;
+      save.click();
+      if (opts.doubleClick) {
+        await Promise.resolve();
+        save.click();
+      }
+      for (let turn = 0; turn < 100 && !messages.length; turn += 1) await pause();
+      await workspaceWritesSettled();
+      await pause();
+      root.unmount();
+      return {
+        shop,
+        messages,
+        agreement: agreementsForCustomer("customer-1")[0],
+        added: shop.jobs.filter((row) => !before.has(row.id)),
+      };
+    }
+
+    function weeklyDates(first: string, count: number) {
+      return Array.from({ length: count }, (_, index) => {
+        const date = new Date(`${first}T00:00:00Z`);
+        date.setUTCDate(date.getUTCDate() + index * 7);
+        return date.toISOString().slice(0, 10);
+      });
+    }
+
+    describe("adds visits through the new end date", () => {
+      it("when the first visit is over a year old", async () => {
+        const { added } = await renew(
+          [
+            visit("visit-1", "2025-01-06", { status: "done" }),
+            visit("visit-2", "2026-12-28", { status: "done" }),
+          ],
+          "2027-02-01",
+        );
+        assert.deepEqual(datesOf(added), weeklyDates("2027-01-04", 5));
+      });
+
+      it("when the new end date is more than a year away", async () => {
+        const { added } = await renew(
+          [visit("visit-1", "2026-12-15", { recurrence: "monthly", status: "done" })],
+          "2028-03-20",
+        );
+        assert.deepEqual(
+          datesOf(added),
+          Array.from({ length: 15 }, (_, index) =>
+            new Date(Date.UTC(2027, index, 15)).toISOString().slice(0, 10),
+          ),
+        );
+      });
+
+      it("when the series had its own earlier end date, which moves with it", async () => {
+        const { added } = await renew(
+          [
+            visit("visit-1", "2026-12-28", {
+              recurrenceEndDate: "2027-01-11",
+              status: "done",
+            }),
+          ],
+          "2027-02-01",
+        );
+        assert.deepEqual(datesOf(added), weeklyDates("2027-01-04", 5));
+        assert.ok(added.every((row) => row.recurrence_end_date === "2027-02-01"));
+      });
+
+      it("and no further when the series runs longer", async () => {
+        for (const recurrenceEndDate of [null, "2027-06-28"]) {
+          resetWorkspace();
+          const { added } = await renew(
+            [visit("visit-1", "2026-12-28", { recurrenceEndDate, status: "done" })],
+            "2027-01-20",
+          );
+          assert.deepEqual(datesOf(added), ["2027-01-04", "2027-01-11", "2027-01-18"]);
+          assert.ok(added.every((row) => row.recurrence_end_date === recurrenceEndDate));
+        }
+      });
+
+      it("up to 52 new visits, not counting past days or visits already there", async () => {
+        const { added } = await renew(
+          [
+            visit("visit-1", "2025-01-06", { status: "done" }),
+            visit("visit-2", "2027-01-04"),
+            visit("visit-3", "2027-01-11"),
+          ],
+          "2029-01-01",
+          { doubleClick: true },
+        );
+        assert.deepEqual(datesOf(added), weeklyDates("2027-01-18", 52));
+      });
+    });
+
+    describe("keeps to the series' pattern", () => {
+      it("with the same alternate weeks after a moved first visit", async () => {
+        const { added } = await renew(
+          [
+            visit("visit-1", "2026-12-23", {
+              recurrence: "biweekly",
+              recurrenceEndDate: "2027-02-20",
+              rescheduledFrom: "2026-12-21",
+              status: "done",
+            }),
+          ],
+          "2027-02-20",
+        );
+        assert.deepEqual(datesOf(added), ["2027-01-04", "2027-01-18", "2027-02-01", "2027-02-15"]);
+      });
+
+      it("with the original day after a short month", async () => {
+        const monthly = {
+          recurrence: "monthly",
+          recurrenceEndDate: "2027-04-30",
+          status: "done",
+        } as const;
+        const { added } = await renew(
+          [
+            visit("visit-1", "2025-10-31", monthly),
+            visit("visit-2", "2025-11-30", monthly),
+          ],
+          "2027-04-30",
+        );
+        assert.deepEqual(datesOf(added), ["2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30"]);
+      });
+
+      it("following later visits when the first one has an older pattern", async () => {
+        const end = { recurrenceEndDate: "2027-02-12" };
+        const later = { ...end, recurrence: "biweekly", visitBillingMode: "manual" } as const;
+        const { added } = await renew(
+          [
+            visit("visit-1", "2026-11-02", { ...end, status: "done" }),
+            visit("visit-2", "2026-12-16", { ...later, status: "done" }),
+            visit("visit-3", "2026-12-30", { ...later, status: "done" }),
+          ],
+          "2027-02-12",
+        );
+        assert.deepEqual(
+          added.map((row) => [row.date, row.recurrence, row.visit_billing_mode]),
+          ["2027-01-13", "2027-01-27", "2027-02-10"].map((date) => [date, "biweekly", "manual"]),
+        );
+      });
+
+      it("without starting before the first visit", async () => {
+        const { added } = await renew(
+          [visit("visit-1", "2027-01-18", { recurrenceEndDate: "2027-02-01" })],
+          "2027-02-01",
+        );
+        assert.deepEqual(datesOf(added), ["2027-01-25", "2027-02-01"]);
+      });
+    });
+
+    const end = { recurrenceEndDate: "2027-01-18" };
+
+    it("adds nothing in the past", async () => {
+      const { added } = await renew(
+        [
+          visit("visit-1", "2026-11-02", { ...end, status: "done" }),
+          visit("visit-2", "2026-11-23", { ...end, status: "cancelled" }),
+        ],
+        "2027-01-18",
+      );
+      assert.deepEqual(datesOf(added), ["2027-01-04", "2027-01-11", "2027-01-18"]);
+    });
+
+    it("keeps a moved visit's original day empty", async () => {
+      const { added } = await renew(
+        [
+          visit("visit-1", "2026-12-28", { ...end, status: "done" }),
+          visit("visit-2", "2027-01-04", end),
+          visit("visit-3", "2027-01-13", { ...end, rescheduledFrom: "2027-01-11" }),
+        ],
+        "2027-01-18",
+      );
+      assert.deepEqual(datesOf(added), ["2027-01-18"]);
+    });
+
+    it("leaves a week empty when its visit was moved and then cancelled", async () => {
+      const { added } = await renew(
+        [
+          visit("visit-1", "2026-12-28", { ...end, status: "done" }),
+          visit("visit-2", "2027-01-04", end),
+          visit("visit-3", "2027-01-13", { ...end, rescheduledFrom: "2027-01-11" }),
+          visit("visit-4", "2027-01-18", end),
+        ],
+        "2027-01-18",
+        { endFirst: true },
+      );
+      assert.deepEqual(datesOf(added), ["2027-01-04", "2027-01-18"]);
+    });
+
+    it("puts back the future visits that ending the agreement cancelled", async () => {
+      const { added, shop, agreement } = await renew(
+        [
+          visit("visit-1", "2026-12-28", { ...end, status: "done" }),
+          visit("visit-2", "2027-01-04", end),
+          visit("visit-3", "2027-01-11", end),
+          visit("visit-4", "2027-01-18", end),
+        ],
+        "2027-01-18",
+        { endFirst: true },
+      );
+      assert.deepEqual(
+        shop.jobs.slice(0, 4).map((row) => row.status),
+        ["done", "cancelled", "cancelled", "cancelled"],
+      );
+      assert.deepEqual(datesOf(added), ["2027-01-04", "2027-01-11", "2027-01-18"]);
+      assert.ok(added.every((row) => row.status === "scheduled"));
+      assert.equal(agreement.status, "active");
+    });
+
+    it("puts back the first visit too when ending the agreement cancelled it", async () => {
+      const { added } = await renew(
+        [visit("visit-1", "2027-01-11", end), visit("visit-2", "2027-01-18", end)],
+        "2027-01-18",
+        { endFirst: true },
+      );
+      assert.deepEqual(datesOf(added), ["2027-01-11", "2027-01-18"]);
+    });
+
+    describe("loads the whole series first", () => {
+      const series = () => [
+        visit("visit-1", "2026-12-28", { ...end, status: "done" }),
+        visit("visit-2", "2027-01-04", end),
+        visit("visit-3", "2027-01-11", end),
+      ];
+
+      it("and does not repeat visits this screen had not loaded", async () => {
+        const rows = series();
+        const { added } = await renew(rows, "2027-01-18", { loaded: [rows[0]] });
+        assert.deepEqual(datesOf(added), ["2027-01-18"]);
+      });
+
+      it("and changes nothing and says so when the load fails", async () => {
+        const { shop, messages, agreement } = await renew(series(), "2027-01-18", {
+          failLoad: true,
+        });
+        assert.deepEqual(shop.writes, []);
+        assert.equal(agreement.endDate, "2027-01-31");
+        assert.deepEqual(messages, [
+          "Could not load every visit in this series, so nothing was changed. Try again.",
+        ]);
+      });
     });
   });
 });
