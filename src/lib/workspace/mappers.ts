@@ -771,6 +771,13 @@ export function jobToRow(job: Job, organizationId: string): Row {
       outcome: visit.outcome,
       invoiceId: visit.invoiceId,
       stretches: visit.stretches ?? [],
+      ...(visit.onSiteMs !== undefined ? { onSiteMs: visit.onSiteMs } : {}),
+      ...(visit.beforePhotos ? { beforePhotos: visit.beforePhotos } : {}),
+      ...(visit.afterPhotos ? { afterPhotos: visit.afterPhotos } : {}),
+      ...(visit.customerReportNotes !== undefined
+        ? { customerReportNotes: visit.customerReportNotes }
+        : {}),
+      ...(visit.bookLineIds ? { bookLineIds: visit.bookLineIds } : {}),
     })),
     parts_request_id: job.partsRequestId,
     parts_quote_id: job.partsQuoteId,
@@ -982,6 +989,7 @@ export function invoiceFromRow(row: Row): Invoice {
     jobId: typeof row.job_id === "string" ? row.job_id : null,
     changeOrderId:
       typeof row.change_order_id === "string" ? row.change_order_id : null,
+    ...(num(row.visit_index, 1) > 1 ? { visitIndex: num(row.visit_index, 1) } : {}),
     status:
       row.status === "sent" ||
       row.status === "paid" ||

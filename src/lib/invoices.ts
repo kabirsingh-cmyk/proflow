@@ -8,6 +8,7 @@ import {
   getJob,
   upsertJob,
   type Job,
+  type JobVisit,
 } from "@/lib/schedule";
 import {
   getSettingsSnapshot,
@@ -25,6 +26,7 @@ import {
   subscribeWorkspace,
   loadCustomerInvoicesForBalance,
   loadInvoicesForJob,
+  loadJobInvoicesIntoWorkspace,
   workspaceCreateInvoice,
   workspaceDeleteInvoice,
   workspaceSetCustomerUnpaidCents,
@@ -93,6 +95,8 @@ export type Invoice = {
   jobId: string | null;
   /** Set when this invoice bills one change order after the job invoice was sent. */
   changeOrderId?: string | null;
+  /** Set when this invoice bills a later visit on the job. Absent means the first. */
+  visitIndex?: number;
   status: InvoiceStatus;
   /** ISO date YYYY-MM-DD */
   issueDate: string;
@@ -819,10 +823,35 @@ export function laborHoursFromMs(ms: number): number {
   return Math.max(0.25, Math.round(hours * 4) / 4);
 }
 
+function isWorkInvoice(invoice: Invoice, jobId: string): boolean {
+  return (
+    invoice.jobId === jobId &&
+    invoice.status !== "void" &&
+    !invoice.changeOrderId &&
+    !invoice.isRetentionRelease
+  );
+}
+
+/** Earlier visits on this job whose work no live invoice bills yet. */
+function unbilledEarlierVisits(job: Job, invoices: Invoice[]): JobVisit[] {
+  const current = job.currentVisitIndex || 1;
+  if (current <= 1) return [];
+  const live = invoices.filter((invoice) => isWorkInvoice(invoice, job.id));
+  return (job.visits || []).filter((visit) => {
+    if (visit.index >= current) return false;
+    if (visit.invoiceId && live.some((invoice) => invoice.id === visit.invoiceId)) return false;
+    return !live.some((invoice) => (invoice.visitIndex ?? 1) >= visit.index);
+  });
+}
+
 /** Hours a T&M job would bill as labor (0 for flat-rate jobs). */
 export function billableLaborHours(job: Job): number {
   if (job.billingType === "flat_rate") return 0;
-  return laborHoursFromMs(job.onSiteAccumulatedMs || 0);
+  const earlier = unbilledEarlierVisits(job, getWorkspaceState().invoices).reduce(
+    (sum, visit) => sum + laborHoursFromMs(visit.onSiteMs || 0),
+    0,
+  );
+  return earlier + laborHoursFromMs(job.onSiteAccumulatedMs || 0);
 }
 
 function invoiceLineFromBookLine(
@@ -871,6 +900,7 @@ function appendBookLines(
 export function buildInvoiceLinesFromJob(
   job: Job,
   laborRateCents: number,
+  invoices: Invoice[] = getWorkspaceState().invoices,
 ): InvoiceLineItem[] {
   const lines: InvoiceLineItem[] = [];
   const bookLines = job.priceBookLines || [];
@@ -887,17 +917,21 @@ export function buildInvoiceLinesFromJob(
       });
     }
   } else {
-    const laborHours = laborHoursFromMs(job.onSiteAccumulatedMs || 0);
-
-    if (laborHours > 0) {
-      const serviceLabel = job.service || job.title || "Service";
+    const serviceLabel = job.service || job.title || "Service";
+    const addLabor = (ms: number, label: string) => {
+      const laborHours = laborHoursFromMs(ms);
+      if (laborHours <= 0) return;
       lines.push({
         id: createLineId(),
-        description: `Labor — ${serviceLabel} (${laborHours}h @ ${formatMoney(laborRateCents)}/hr · ${formatOnSiteClock(job.onSiteAccumulatedMs || 0)} on site)`,
+        description: `Labor — ${label} (${laborHours}h @ ${formatMoney(laborRateCents)}/hr · ${formatOnSiteClock(ms)} on site)`,
         quantity: laborHours,
         unitCents: laborRateCents,
       });
+    };
+    for (const visit of unbilledEarlierVisits(job, invoices)) {
+      addLabor(visit.onSiteMs || 0, `${serviceLabel} · Visit ${visit.index}`);
     }
+    addLabor(job.onSiteAccumulatedMs || 0, serviceLabel);
 
     appendBookLines(lines, bookLines);
   }
@@ -937,6 +971,84 @@ export function buildInvoiceLinesFromJob(
   }
 
   return lines;
+}
+
+function visitLinePrefix(index: number): string {
+  return `visit-${index}-`;
+}
+
+/** The live invoice that already bills the job's current visit. */
+export function invoiceForCurrentVisit(invoices: Invoice[], job: Job): Invoice | null {
+  const current = job.currentVisitIndex || 1;
+  const live = invoices.filter((invoice) => isWorkInvoice(invoice, job.id));
+  const slot = (job.visits || []).find((visit) => visit.index === current);
+  const prefix = visitLinePrefix(current);
+  return (
+    live.find((invoice) => invoice.id === job.invoiceId) ??
+    live.find((invoice) => invoice.id === slot?.invoiceId) ??
+    live.find((invoice) => (invoice.visitIndex ?? 1) === current) ??
+    (current > 1
+      ? live.find((invoice) => invoice.lineItems.some((line) => line.id?.startsWith(prefix)))
+      : undefined) ??
+    null
+  );
+}
+
+/** The job with only the work no earlier invoice billed. */
+function newWorkOnVisit(job: Job, invoices: Invoice[]): Job {
+  const current = job.currentVisitIndex || 1;
+  const live = invoices.filter((invoice) => invoice.jobId === job.id && invoice.status !== "void");
+  const billedLines = live.flatMap((invoice) => invoice.lineItems);
+  const billedChangeOrders = new Set(
+    [...live.map((invoice) => invoice.changeOrderId), ...billedLines.map((line) => line.changeOrderId)].filter(Boolean),
+  );
+  const unbilled = new Set(unbilledEarlierVisits(job, invoices).map((visit) => visit.index));
+  const billedVisits = (job.visits || []).filter(
+    (visit) => visit.index < current && !unbilled.has(visit.index),
+  );
+  const billedIds = new Set(billedVisits.flatMap((visit) => visit.bookLineIds ?? []));
+  // Visits left before book line ids were kept: match against the invoices.
+  const legacy = billedVisits.some((visit) => !visit.bookLineIds);
+  const priceBookLines = (job.priceBookLines || []).filter((line) => {
+    if (billedIds.has(line.id)) return false;
+    if (line.changeOrderId && billedChangeOrders.has(line.changeOrderId)) return false;
+    if (!legacy) return true;
+    const description = invoiceLineFromBookLine(line).description;
+    return !billedLines.some(
+      (billed) =>
+        billed.description === description ||
+        (Boolean(line.priceBookItemId) && billed.priceBookItemId === line.priceBookItemId),
+    );
+  });
+  return { ...job, priceBookLines, priceCents: null };
+}
+
+function newWorkLines(job: Job, invoices: Invoice[], laborRateCents: number): InvoiceLineItem[] {
+  const prefix = visitLinePrefix(job.currentVisitIndex || 1);
+  return buildInvoiceLinesFromJob(newWorkOnVisit(job, invoices), laborRateCents, invoices)
+    .filter((line) => line.description.trim() || line.unitCents !== 0)
+    .map((line) => ({ ...line, id: `${prefix}${line.id}` }));
+}
+
+/** A finished later visit with work that none of the job's invoices bills. */
+export function laterVisitNeedsInvoice(job: Job, invoices: Invoice[]): boolean {
+  if ((job.currentVisitIndex || 1) <= 1 || job.status !== "done") return false;
+  if (!invoices.some((invoice) => isWorkInvoice(invoice, job.id))) return false;
+  if (invoiceForCurrentVisit(invoices, job)) return false;
+  return newWorkLines(job, invoices, 0).length > 0;
+}
+
+/** Link this invoice to the current visit and any earlier visit it bills. */
+function linkInvoicedVisits(jobId: string, invoiceId: string) {
+  const job = getJob(jobId);
+  if (!job) return;
+  const current = job.currentVisitIndex || 1;
+  const others = getWorkspaceState().invoices.filter((invoice) => invoice.id !== invoiceId);
+  const earlier = new Set(unbilledEarlierVisits(job, others).map((visit) => visit.index));
+  const visits = (job.visits || []).map((visit) =>
+    visit.index === current || earlier.has(visit.index) ? { ...visit, invoiceId } : visit,
+  );
+  upsertJob({ ...job, visits, invoiceId });
 }
 
 export type CreateOrOpenInvoiceResult = {
@@ -1100,6 +1212,34 @@ export async function createOrOpenInvoiceForJob(
     };
   }
 
+  const laterVisit = (job.currentVisitIndex || 1) > 1;
+  if (laterVisit) {
+    try {
+      await loadJobInvoicesIntoWorkspace(jobId);
+    } catch {
+      return {
+        invoice: emptyInvoice(),
+        created: false,
+        ok: false,
+        reason: "Couldn't load this job's invoices. Try again.",
+      };
+    }
+    const running = laterVisitBilling.get(jobId);
+    if (running) {
+      const billed = await running;
+      if (billed) return { ...billed, created: false };
+    } else {
+      const run = billLaterVisit(jobId, opts?.justUsedMovementIds);
+      laterVisitBilling.set(jobId, run);
+      try {
+        const billed = await run;
+        if (billed) return billed;
+      } finally {
+        laterVisitBilling.delete(jobId);
+      }
+    }
+  }
+
   const { invoices } = getInvoicesSnapshot();
 
   const existing = liveInvoiceForJob(invoices, job);
@@ -1187,10 +1327,142 @@ export async function createOrOpenInvoiceForJob(
     );
   }
   const latestJob = getJob(jobId);
-  if (latestJob && latestJob.invoiceId !== invoice.id) {
+  if (laterVisit && result.created) {
+    linkInvoicedVisits(jobId, invoice.id);
+  } else if (latestJob && latestJob.invoiceId !== invoice.id) {
     upsertJob({ ...latestJob, invoiceId: invoice.id });
   }
   return { invoice, created: result.created, ok: true };
+}
+
+const laterVisitBilling = new Map<string, Promise<CreateOrOpenInvoiceResult | null>>();
+
+async function addVisitToDraft(
+  draft: Invoice,
+  jobId: string,
+  lines: InvoiceLineItem[],
+): Promise<CreateOrOpenInvoiceResult> {
+  const prefix = visitLinePrefix(getJob(jobId)?.currentVisitIndex || 1);
+  const hasVisit = (invoice: Invoice) =>
+    invoice.lineItems.some((line) => line.id?.startsWith(prefix));
+  const current = getInvoicesSnapshot().invoices.find((row) => row.id === draft.id) ?? draft;
+  if (!hasVisit(current)) {
+    const work = current.lineItems.filter((line) => !line.isRetention);
+    const held = current.lineItems.filter((line) => line.isRetention);
+    upsertInvoice({
+      ...current,
+      lineItems: [
+        ...work.filter((line) => line.description.trim() || line.unitCents !== 0),
+        ...lines,
+        ...held,
+      ],
+      updatedAt: new Date().toISOString(),
+    });
+    await workspaceWritesSettled();
+  }
+  let saved = getInvoicesSnapshot().invoices.find((row) => row.id === current.id) ?? current;
+  if (getWorkspaceState().orgId) {
+    try {
+      const stored = (await loadInvoicesForJob(jobId)).find((row) => row.id === current.id);
+      if (stored) saved = { ...saved, ...stored, notes: saved.notes, activity: saved.activity };
+    } catch {
+      saved = current;
+    }
+  }
+  if (!hasVisit(saved)) {
+    return {
+      invoice: saved,
+      created: false,
+      ok: false,
+      reason: `This visit wasn't added to ${formatInvoiceNumber(saved.number)}. Try again.`,
+    };
+  }
+  linkInvoicedVisits(jobId, saved.id);
+  return { invoice: saved, created: false, ok: true };
+}
+
+/**
+ * Bill a finished later visit when the job already has an invoice.
+ * Null hands the job to the usual one-invoice path.
+ */
+async function billLaterVisit(
+  jobId: string,
+  justUsedMovementIds: string[] | undefined,
+): Promise<CreateOrOpenInvoiceResult | null> {
+  const job = getJob(jobId);
+  if (!job?.customerId) return null;
+  const { invoices } = getInvoicesSnapshot();
+  const live = invoices
+    .filter((invoice) => isWorkInvoice(invoice, jobId))
+    .sort((a, b) => (b.visitIndex ?? 1) - (a.visitIndex ?? 1));
+  if (!live.length) return null;
+
+  const covering = invoiceForCurrentVisit(invoices, job);
+  if (covering) {
+    if (job.invoiceId !== covering.id) linkInvoicedVisits(jobId, covering.id);
+    const invoice = await withJustUsedParts(covering, jobId, justUsedMovementIds);
+    return { invoice, created: false, ok: true };
+  }
+  if (job.status !== "done") return { invoice: live[0], created: false, ok: true };
+
+  const laborRateCents = laborRateCentsFor(
+    getCustomersSnapshot().customers.find((item) => item.id === job.customerId),
+  );
+  if (laborRateCents == null && billableLaborHours(job) > 0) {
+    return { invoice: emptyInvoice(), created: false, ok: false, reason: LABOR_RATE_MISSING_REASON };
+  }
+  const visitIndex = job.currentVisitIndex;
+  const lines = newWorkLines(job, invoices, laborRateCents ?? 0);
+  let partLines: InvoiceLineItem[];
+  try {
+    partLines = (await loadUnbilledPartLines(jobId, lines)).map((line) => ({
+      ...line,
+      id: `${visitLinePrefix(visitIndex)}${line.id}`,
+    }));
+  } catch {
+    return {
+      invoice: emptyInvoice(),
+      created: false,
+      ok: false,
+      reason: "Couldn't load the parts used on this job, so no invoice was created. Try again.",
+    };
+  }
+  const work = [...lines, ...partLines];
+  if (!work.length) {
+    upsertJob({ ...(getJob(jobId) ?? job), invoiceId: live[0].id });
+    return { invoice: live[0], created: false, ok: true };
+  }
+
+  const draft = live.find(canAddPartLines);
+  if (draft) return addVisitToDraft(draft, jobId, work);
+
+  const base = emptyInvoice({
+    customerId: job.customerId,
+    siteId: job.siteId,
+    jobId,
+    visitIndex,
+    lineItems: work,
+    notes: [`Visit ${visitIndex} on this job.`, job.visitNotes, job.internalNotes]
+      .map((value) => value.trim())
+      .filter(Boolean)
+      .join("\n"),
+    memo: job.customerReportNotes || "",
+  });
+  const result = await createInvoiceRecord({
+    ...base,
+    dueDate: customerDueDate(job.customerId, base.issueDate),
+  });
+  if (!result.ok) return result;
+  if (!result.created) {
+    const theirs = result.invoice;
+    if (!invoiceForCurrentVisit([theirs], job) && canAddPartLines(theirs)) {
+      return addVisitToDraft(theirs, jobId, work);
+    }
+    linkInvoicedVisits(jobId, theirs.id);
+    return { invoice: theirs, created: false, ok: true };
+  }
+  linkInvoicedVisits(jobId, result.invoice.id);
+  return result;
 }
 
 /**

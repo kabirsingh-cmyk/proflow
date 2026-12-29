@@ -9,6 +9,7 @@ import {
   effectiveStatus as invoiceStatus,
   invoiceTotalCents,
   isoDateDiffDays,
+  laterVisitNeedsInvoice,
   readyToInvoiceSummary,
   type Invoice,
 } from "./invoices";
@@ -62,8 +63,9 @@ export function jobsNeedingInvoice(jobs: Job[], invoices: Invoice[]): Job[] {
     if (job.kind !== "job" || job.status !== "done" || !job.customerId) return false;
     const linked = job.invoiceId ? byId.get(job.invoiceId) : undefined;
     const own = byJob.get(job.id) ?? [];
+    const related = linked ? [linked, ...own] : own;
     return (
-      !liveInvoiceForJob(linked ? [linked, ...own] : own, job) &&
+      (!liveInvoiceForJob(related, job) || laterVisitNeedsInvoice(job, related)) &&
       !agreementCoversVisit(job)
     );
   });

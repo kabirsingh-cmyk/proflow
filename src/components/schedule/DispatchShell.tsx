@@ -24,6 +24,7 @@ import {
 } from "@/lib/checklists";
 import { useCan } from "@/components/auth/RoleGate";
 import { createOrOpenInvoiceForJob } from "@/lib/invoices";
+import { closePartsRequestOnReturn } from "@/lib/parts-requests";
 import { shouldAutoInvoiceOnComplete } from "@/lib/recurring";
 import {
   conflictsForJob,
@@ -215,6 +216,7 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
       return;
     }
     completeVisit(job.id);
+    closePartsRequestOnReturn(job);
     if (
       job.kind === "job" &&
       job.customerId &&

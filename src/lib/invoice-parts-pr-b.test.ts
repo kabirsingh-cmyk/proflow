@@ -20,7 +20,7 @@ import {
   upsertInvoice,
 } from "./invoices.ts";
 import { missingPartsReason } from "./job-parts-billing.ts";
-import { getJob } from "./schedule.ts";
+import { completeVisit, getJob, scheduleReturnVisitOnJob, upsertJob } from "./schedule.ts";
 import {
   ensurePriceBookHydrated,
   invalidatePriceBookHydration,
@@ -835,4 +835,44 @@ describe("PR B billing and parts", () => {
       false,
     );
   });
+  for (const status of ["draft", "sent"] as const) {
+    it(`bills a later visit from the board when the first invoice is ${status}`, async () => {
+      completeVisit("job-1");
+      const first = await createOrOpenInvoiceForJob("job-1");
+      await workspaceWritesSettled();
+      const stored = shop.tables.invoices.find((row) => row.id === first.invoice.id)!;
+      stored.status = status;
+      assert.equal(
+        scheduleReturnVisitOnJob({ jobId: "job-1", date: today, startTime: "13:00" }).ok,
+        true,
+      );
+      upsertJob({
+        ...getJob("job-1")!,
+        charges: [{ id: "c-2", label: "Repair fee", amountCents: 4000, kind: "charge", priceBookItemId: null }],
+      });
+      completeVisit("job-1");
+      await workspaceWritesSettled();
+      await loadScreenData(`/jobs?view=day&date=${today}`);
+
+      const result = await createOrOpenInvoiceForJob("job-1");
+      await workspaceWritesSettled();
+      assert.equal(result.ok, true, result.reason);
+      const rows = shop.tables.invoices.filter((row) => row.job_id === "job-1");
+      const billed = rows.find((row) => row.id === result.invoice.id)!;
+      const labels = (billed.line_items as Array<{ description: string }>).map((l) => l.description);
+      assert.ok(labels.includes("Repair fee"));
+      if (status === "draft") {
+        assert.equal(rows.length, 1);
+        assert.equal(result.invoice.id, first.invoice.id);
+      } else {
+        assert.equal(rows.length, 2);
+        assert.equal(billed.visit_index, 2);
+        assert.deepEqual(labels, ["Repair fee"]);
+      }
+      assert.equal(shop.tables.jobs[0].invoice_id, result.invoice.id);
+      const again = await createOrOpenInvoiceForJob("job-1");
+      assert.equal(again.invoice.id, result.invoice.id);
+      assert.equal(again.invoice.lineItems.length, labels.length);
+    });
+  }
 });

@@ -57,6 +57,7 @@ import {
 import {
   createOrOpenInvoiceForJob,
   formatInvoiceNumber,
+  laterVisitNeedsInvoice,
   liveInvoiceForJob,
   formatMoney as formatInvoiceMoney,
   effectiveStatus,
@@ -101,7 +102,7 @@ import {
   ensurePartsDemoSeeds,
   getPartsRequestsSnapshot,
   linesForRequest,
-  markRequestFulfilledOnReturn,
+  closePartsRequestOnReturn,
 } from "@/lib/parts-requests";
 import {
   EnRouteEtaSecureContextNote,
@@ -869,9 +870,7 @@ export function JobDetail({ jobId }: Props) {
       ? "Parts will save when you're back online."
       : null;
 
-    if (isReturnRepair && job.partsRequestId) {
-      markRequestFulfilledOnReturn(job.id);
-    }
+    closePartsRequestOnReturn(job);
 
     const shouldEmailReport =
       emailReport &&
@@ -1168,7 +1167,9 @@ export function JobDetail({ jobId }: Props) {
     job.status === "scheduled" || job.status === "en_route";
   const chargeTotal = chargesTotalCents(job);
   const scheduleHref = `/jobs?view=day&date=${encodeURIComponent(job.date)}`;
-  const linkedInvoice = liveInvoiceForJob(invoices.invoices, job);
+  const linkedInvoice = laterVisitNeedsInvoice(job, invoices.invoices)
+    ? null
+    : liveInvoiceForJob(invoices.invoices, job);
   const canInvoice =
     canInvoiceMoney && job.kind === "job" && Boolean(job.customerId);
   const duplicateBlockReason = getDuplicateJobBlockReason(job);
