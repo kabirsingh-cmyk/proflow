@@ -6387,9 +6387,11 @@ function paymentArgs(input: InvoicePaymentInput) {
 export function workspaceRecordPayment(
   invoiceId: string,
   input: InvoicePaymentInput,
+  paymentId: string,
 ): Promise<WorkspacePaymentResult> {
   return runPaymentRpc("record_invoice_payment", {
     p_invoice_id: invoiceId,
+    p_payment_id: paymentId,
     ...paymentArgs(input),
   });
 }
