@@ -6,6 +6,7 @@ import { siteTitle, type Customer } from "@/lib/customers";
 import { renewSeriesVisits } from "@/lib/recurring";
 import { RECURRENCE_LABELS } from "@/lib/schedule";
 import {
+  agreementIsEnded,
   agreementsForCustomer,
   agreementSiteLabel,
   createServiceAgreement,
@@ -119,6 +120,8 @@ export function CustomerAgreementsPanel({ customer, canEdit, onToast }: Props) {
         setRenewBusy(false);
       }
     }
+    const before = agreementsForCustomer(customer.id).find((item) => item.id === renewingId);
+    const wasEnded = Boolean(before && agreementIsEnded(before, todayIsoDate()));
     const result = renewServiceAgreement(renewingId, {
       endDate: renewEnd,
       visitAllowance: Number(renewAllowance),
@@ -128,7 +131,7 @@ export function CustomerAgreementsPanel({ customer, canEdit, onToast }: Props) {
       return;
     }
     if (result.agreement.seriesId) {
-      renewSeriesVisits(result.agreement.seriesId, result.agreement.endDate);
+      renewSeriesVisits(result.agreement.seriesId, result.agreement.endDate, wasEnded);
     }
     setRenewingId(null);
     refresh();

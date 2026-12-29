@@ -275,6 +275,8 @@ export function generateUpcomingVisits(
     settings?: SeriesSettings;
     /** Renewing an agreement: fill these days instead of stepping from this visit. */
     renewalDates?: Iterable<string>;
+    /** Leave days with a cancelled visit empty without rebuilding. */
+    keepCancelled?: boolean;
   },
 ): GenerateSeriesResult {
   const stored = getJob(jobId);
@@ -375,12 +377,14 @@ export function generateUpcomingVisits(
       : seriesDayOfMonth(patternDate ?? startDate, onPattern),
   }).filter((date) => date > afterDate);
 
-  // A rebuild leaves cancelled days and moved visits' first days empty. A renewal
-  // fills cancelled days again, since ending the agreement cancelled its visits, but
-  // still leaves a moved visit's first day empty, even if that visit is cancelled.
+  // A rebuild leaves cancelled days and moved visits' first days empty. Renewing an
+  // ended agreement fills cancelled days again, since ending it cancelled its visits,
+  // but still leaves a moved visit's first day empty, even if that visit is cancelled.
   const existing = new Set(
     jobsInSeries(seriesId).flatMap((item) => [
-      ...(opts?.rebuildScheduled || item.status !== "cancelled" ? [item.date] : []),
+      ...(opts?.rebuildScheduled || opts?.keepCancelled || item.status !== "cancelled"
+        ? [item.date]
+        : []),
       ...((opts?.rebuildScheduled || opts?.renewalDates) && item.rescheduledFrom
         ? [item.rescheduledFrom]
         : []),
@@ -445,15 +449,21 @@ function* patternDates(
   for (; at(count) <= through; count += 1) yield at(count);
 }
 
-/** Fill a renewed agreement's series from today through the new end date. */
-export function renewSeriesVisits(seriesId: string, endDate: string): void {
-  const anchor = seriesAnchorJob(seriesId);
+/**
+ * Fill a renewed agreement's series from today through the new end date.
+ * Cancelled days come back only when the agreement had ended.
+ */
+export function renewSeriesVisits(
+  seriesId: string,
+  endDate: string,
+  wasEnded: boolean,
+): void {
   const visits = jobsInSeries(seriesId).filter((item) =>
     isRecurringCadence(item.recurrence),
   );
-  // The first visit can still carry an older pattern, so follow the last one.
+  // The first visit can still carry an older pattern or details, so follow the last one.
   const last = visits.at(-1);
-  if (!anchor || !last) return;
+  if (!last) return;
   const samePattern = visits.filter((item) => item.recurrence === last.recurrence);
   const unmoved = samePattern.filter((item) => !item.rescheduledFrom);
   const day = unmoved.at(-1)?.date ?? last.rescheduledFrom ?? last.date;
@@ -461,7 +471,8 @@ export function renewSeriesVisits(seriesId: string, endDate: string): void {
   const today = todayIsoDate();
   const seriesEnd = last.recurrenceEndDate;
 
-  generateUpcomingVisits(anchor.id, {
+  generateUpcomingVisits(last.id, {
+    keepCancelled: !wasEnded,
     settings: {
       recurrence: last.recurrence,
       recurrenceEndDate: seriesEnd && seriesEnd < endDate ? endDate : seriesEnd,

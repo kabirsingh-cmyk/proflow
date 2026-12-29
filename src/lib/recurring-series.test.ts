@@ -751,6 +751,8 @@ describe("repeating job series", () => {
         loaded?: Row[];
         failLoad?: boolean;
         doubleClick?: boolean;
+        /** Advance the clock after the panel opens, so an expired agreement is still "active". */
+        laterMs?: number;
       } = {},
     ) {
       const React = await import("react");
@@ -811,6 +813,7 @@ describe("repeating job series", () => {
         await click("End agreement");
         await workspaceWritesSettled();
       }
+      if (opts.laterMs) mock.timers.tick(opts.laterMs);
       await click("Renew");
       const form = host.querySelector("form")!;
       const input = form.querySelector('input[type="date"]') as HTMLInputElement;
@@ -1029,6 +1032,76 @@ describe("repeating job series", () => {
       assert.deepEqual(datesOf(added), ["2027-01-04", "2027-01-11", "2027-01-18"]);
       assert.ok(added.every((row) => row.status === "scheduled"));
       assert.equal(agreement.status, "active");
+    });
+
+    it("leaves a cancelled day empty when the agreement was still active", async () => {
+      const { added } = await renew(
+        [
+          visit("visit-1", "2026-12-28", { ...end, status: "done" }),
+          visit("visit-2", "2027-01-04", end),
+          visit("visit-3", "2027-01-11", { ...end, status: "cancelled" }),
+        ],
+        "2027-01-18",
+      );
+      assert.deepEqual(datesOf(added), ["2027-01-18"]);
+    });
+
+    it("puts back cancelled visits when the agreement is past its end date but still marked active", async () => {
+      const later = { recurrenceEndDate: "2027-02-08" };
+      const { added } = await renew(
+        [
+          visit("visit-1", "2026-12-28", { ...later, status: "done" }),
+          visit("visit-2", "2027-02-01", { ...later, status: "cancelled" }),
+        ],
+        "2027-02-08",
+        { laterMs: 28 * 24 * 60 * 60 * 1000 },
+      );
+      assert.deepEqual(datesOf(added), ["2027-02-01", "2027-02-08"]);
+    });
+
+    it("copies visit details from the latest visit in the series", async () => {
+      const details = {
+        priceCents: 25000,
+        priceBookLines: [
+          {
+            id: "line-1",
+            priceBookItemId: "item-1",
+            name: "Filter",
+            description: "",
+            quantity: 2,
+            unitCents: 12500,
+            itemType: "other" as const,
+            changeOrderId: null,
+          },
+        ],
+        startTime: "13:30",
+        durationMinutes: 90,
+        crewId: "crew-2",
+        assigneeId: "tech-2",
+        address: "2 New Street",
+        notes: "Bring filters",
+      };
+      const { added } = await renew(
+        [
+          visit("visit-1", "2026-12-28", { ...end, status: "done", priceCents: 10000 }),
+          visit("visit-2", "2027-01-04", { ...end, ...details }),
+        ],
+        "2027-01-18",
+      );
+      assert.equal(added.length, 2);
+      for (const row of added) {
+        const job = jobFromRow({ ...row });
+        assert.equal(job.seriesId, SERIES);
+        assert.deepEqual(
+          {
+            ...Object.fromEntries(
+              Object.keys(details).map((key) => [key, job[key as keyof Job]]),
+            ),
+            priceBookLines: job.priceBookLines.map((line) => ({ ...line, id: "line-1" })),
+          },
+          details,
+        );
+      }
     });
 
     it("puts back the first visit too when ending the agreement cancelled it", async () => {
