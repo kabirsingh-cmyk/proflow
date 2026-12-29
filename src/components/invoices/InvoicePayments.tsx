@@ -21,6 +21,7 @@ import {
   type InvoicePaymentInput,
   type InvoicePaymentMethod,
 } from "@/lib/payments";
+import { createEntityId } from "@/lib/ids";
 import {
   getWorkspaceState,
   subscribeWorkspace,
@@ -72,12 +73,13 @@ function PaymentForm({
   initial: FormState;
   submitLabel: string;
   maxCents: number;
-  onSubmit: (input: InvoicePaymentInput) => Promise<string | null>;
+  onSubmit: (input: InvoicePaymentInput, paymentId: string) => Promise<string | null>;
   onCancel: () => void;
 }) {
   const [form, setForm] = useState<FormState>(initial);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [paymentId] = useState(() => createEntityId("pay"));
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -94,7 +96,7 @@ function PaymentForm({
       amountCents,
       receivedOn: form.receivedOn,
       reference: form.reference.trim(),
-    });
+    }, paymentId);
     setSaving(false);
     if (problem) setError(problem);
   }
@@ -326,8 +328,8 @@ export function InvoicePaymentsPanel({
           submitLabel="Record payment"
           maxCents={balance}
           onCancel={() => onFormOpenChange(false)}
-          onSubmit={async (input) => {
-            const result = await workspaceRecordPayment(invoice.id, input);
+          onSubmit={async (input, paymentId) => {
+            const result = await workspaceRecordPayment(invoice.id, input, paymentId);
             if (!result.ok) return result.reason;
             onFormOpenChange(false);
             onFlash(
