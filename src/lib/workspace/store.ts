@@ -6231,7 +6231,11 @@ export async function workspaceCreateInvoice(
     return { ok: true, invoice, created: true };
   }
   const { data, error } = await client().rpc("create_invoice", {
-    p_invoice: invoiceToRow(invoice, state.orgId),
+    p_invoice: {
+      ...invoiceToRow(invoice, state.orgId),
+      ...(invoice.visitIndex ? { visit_index: invoice.visitIndex } : {}),
+      ...(invoice.billedJobItems ? { billed_job_items: invoice.billedJobItems } : {}),
+    },
   });
   if (error) return { ok: false, reason: error.message };
   const payload = data as { invoice?: Record<string, unknown>; created?: boolean };
@@ -6268,6 +6272,26 @@ export async function loadInvoicesForJob(jobId: string): Promise<Invoice[]> {
     return data ?? [];
   });
   return rows.map((row) => invoiceFromRow(row as Record<string, unknown>));
+}
+
+/** Load a job's invoices into the workspace. Throws when the load fails. */
+export async function loadJobInvoicesIntoWorkspace(jobId: string): Promise<void> {
+  const orgId = state.orgId;
+  if (!orgId) return;
+  await workspaceWritesSettled();
+  const scope: DomainLoadScope = {
+    ...emptyDomainScope(),
+    invoices: { kind: "job", jobId },
+  };
+  const loadClock = await beginStoreLoad(scope);
+  const domain = await loadDomain(orgId, scope);
+  if (state.orgId !== orgId) throw new Error("Could not load this job's invoices.");
+  applyLoadedDomain(
+    domain,
+    { key: "job-invoices", scope, replace: {}, invoicesComplete: false },
+    scope,
+    loadClock,
+  );
 }
 
 async function reloadInvoicePayments(invoiceId: string) {

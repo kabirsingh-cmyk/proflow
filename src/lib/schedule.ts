@@ -30,6 +30,7 @@ import {
   workspaceUpsertJob,
 } from "@/lib/workspace/store";
 import { createEntityId, isDemoSeedOrgSlug } from "@/lib/ids";
+import { billedJobItemsForJob, billedJobItemsOf } from "@/lib/invoice-job-reuse";
 import {
   buildDuplicatedJob,
   getDuplicateJobBlockReason,
@@ -130,6 +131,15 @@ export type JobVisit = {
   invoiceId: string | null;
   /** Work stretches on this visit, measured on the visit clock. */
   stretches?: VisitStretch[];
+  /** Kept from this visit once a later visit is scheduled. */
+  onSiteMs?: number;
+  beforePhotos?: VisitPhotoStub[];
+  afterPhotos?: VisitPhotoStub[];
+  customerReportNotes?: string;
+  /** Job price book lines billed when this visit was left. */
+  bookLineIds?: string[];
+  /** Visit 1 bills only its diagnostic; the fixed price waits for the return visit. */
+  diagnosticOnly?: boolean;
 };
 
 export const MAX_JOB_VISITS = 5;
@@ -614,6 +624,7 @@ export function closeVisitPartsNeeded(
     visitNotes?: string;
     customerReportNotes?: string;
     diagnoseNotes?: string;
+    diagnosticOnly?: boolean;
   },
 ): ScheduleState {
   const state = readStorage();
@@ -631,6 +642,7 @@ export function closeVisitPartsNeeded(
             outcome: "parts_needed" as const,
             notes: opts?.diagnoseNotes || opts?.visitNotes || visit.notes,
             invoiceId: withVisits.invoiceId,
+            ...(opts?.diagnosticOnly ? { diagnosticOnly: true } : {}),
           }
         : visit,
     );
@@ -689,6 +701,16 @@ export function linkVisitInvoice(
   return writeStorage({ ...state, jobs });
 }
 
+/** A return visit is on the board and has not been finished or cancelled. */
+export function hasWaitingReturnVisit(job: Job): boolean {
+  const current = job.currentVisitIndex || 1;
+  const waiting = (status: JobStatus) => status !== "done" && status !== "cancelled";
+  if (current > 1 && waiting(job.status)) return true;
+  return (job.visits || []).some((v) => v.index > current && waiting(v.status));
+}
+
+export const WAITING_RETURN_VISIT_REASON = "A return visit is already scheduled";
+
 /** Schedule Visit 2+ on the same WO after parts ready + quote accepted. */
 export function scheduleReturnVisitOnJob(opts: {
   jobId: string;
@@ -701,6 +723,9 @@ export function scheduleReturnVisitOnJob(opts: {
   const job = state.jobs.find((item) => item.id === opts.jobId);
   if (!job) return { ok: false, reason: "Job not found" };
   const withVisits = ensureJobVisits(job);
+  if (hasWaitingReturnVisit(withVisits)) {
+    return { ok: false, reason: WAITING_RETURN_VISIT_REASON };
+  }
   const nextIndex = Math.min(
     MAX_JOB_VISITS,
     (withVisits.currentVisitIndex || 1) + 1,
@@ -726,8 +751,37 @@ export function scheduleReturnVisitOnJob(opts: {
     invoiceId: null,
     stretches: [],
   };
+  const currentIndex = withVisits.currentVisitIndex || 1;
+  const { invoices } = getWorkspaceState();
+  const linked = invoices.find((item) => item.id === withVisits.invoiceId);
+  const billed = Boolean(withVisits.invoiceId) && linked?.status !== "void";
+  const recorded = billed && linked && billedJobItemsOf(linked)
+    ? billedJobItemsForJob(invoices, withVisits.id)
+    : null;
+  // Without the invoice loaded, the database drops the billed charges.
+  const charges = !billed || !linked
+    ? withVisits.charges || []
+    : recorded
+      ? (withVisits.charges || []).filter((c) => !recorded.has(`charge:${c.id}`))
+      : [];
   const visits = [
-    ...withVisits.visits.filter((v) => v.index !== nextIndex),
+    ...withVisits.visits
+      .filter((v) => v.index !== nextIndex)
+      .map((v) =>
+        v.index === currentIndex
+          ? {
+              ...v,
+              invoiceId: billed ? withVisits.invoiceId : null,
+              onSiteMs: onSiteElapsedMs(withVisits, Date.now()),
+              beforePhotos: withVisits.beforePhotos || [],
+              afterPhotos: withVisits.afterPhotos || [],
+              customerReportNotes: withVisits.customerReportNotes || "",
+              bookLineIds: (withVisits.priceBookLines || [])
+                .map((line) => line.id)
+                .filter((id) => !recorded || recorded.has(`book:${id}`)),
+            }
+          : v,
+      ),
     newVisit,
   ].sort((a, b) => a.index - b.index);
 
@@ -760,7 +814,7 @@ export function scheduleReturnVisitOnJob(opts: {
         textValue: "",
       })),
     })),
-    charges: [],
+    charges,
     beforePhotos: [],
     afterPhotos: [],
     visitNotes: "",

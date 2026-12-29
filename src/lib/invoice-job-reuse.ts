@@ -36,3 +36,42 @@ export function liveInvoiceForJob<
     ) ?? null
   );
 }
+
+/** Job items and charges an invoice recorded as billed. Null when it kept no record. */
+export function billedJobItemsOf(invoice: {
+  billedJobItems?: string[];
+  lineItems: Array<{ jobItemId?: string }>;
+}): string[] | null {
+  if (!invoice.billedJobItems) return null;
+  return [
+    ...new Set([
+      ...invoice.billedJobItems,
+      ...invoice.lineItems.flatMap((line) => (line.jobItemId ? [line.jobItemId] : [])),
+    ]),
+  ];
+}
+
+/** Everything recorded as billed on a job's live work invoices. */
+export function billedJobItemsForJob(
+  invoices: Array<{
+    jobId: string | null;
+    status: string;
+    changeOrderId?: string | null;
+    isRetentionRelease?: boolean;
+    billedJobItems?: string[];
+    lineItems: Array<{ jobItemId?: string }>;
+  }>,
+  jobId: string,
+): Set<string> {
+  return new Set(
+    invoices
+      .filter(
+        (invoice) =>
+          invoice.jobId === jobId &&
+          invoice.status !== "void" &&
+          !invoice.changeOrderId &&
+          !invoice.isRetentionRelease,
+      )
+      .flatMap((invoice) => billedJobItemsOf(invoice) ?? []),
+  );
+}

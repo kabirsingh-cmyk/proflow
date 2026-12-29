@@ -40,6 +40,7 @@ import {
   attachedChecklistsReady,
   requiredChecklistBlockers,
 } from "@/lib/checklists";
+import { closePartsRequestOnReturn } from "@/lib/parts-requests";
 import { shouldAutoInvoiceOnComplete } from "@/lib/recurring";
 import { canRescheduleVisit } from "@/lib/week-grid-dnd";
 import {
@@ -320,6 +321,7 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
       return;
     }
     completeVisit(job.id);
+    closePartsRequestOnReturn(job);
     if (
       job.kind === "job" &&
       job.customerId &&

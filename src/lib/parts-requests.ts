@@ -25,7 +25,9 @@ import {
   ensureJobVisits,
   getJob,
   getScheduleSnapshot,
+  hasWaitingReturnVisit,
   scheduleReturnVisitOnJob,
+  WAITING_RETURN_VISIT_REASON,
   setWorkOrderPhase,
   upsertJob,
   type Job,
@@ -1142,6 +1144,15 @@ export function returnVisitGate(jobId: string): ReturnVisitGate {
       quoteStatus: quote?.status ?? null,
     };
   }
+  if (hasWaitingReturnVisit(job)) {
+    return {
+      ok: false,
+      reason: WAITING_RETURN_VISIT_REASON,
+      checks,
+      quoteId: request.quoteId,
+      quoteStatus: quote?.status ?? null,
+    };
+  }
   if (!checks.slotsAvailable) {
     return {
       ok: false,
@@ -1179,6 +1190,20 @@ export function scheduleReturnVisit(opts: {
   const gate = canScheduleReturnVisit(opts.jobId);
   if (!gate.ok) return { ok: false, reason: gate.reason || "Locked" };
   return scheduleReturnVisitOnJob(opts);
+}
+
+/** After a visit is finished, close the parts request a return visit served. */
+export function closePartsRequestOnReturn(job: Job): void {
+  const isReturnRepair =
+    (job.currentVisitIndex || 1) > 1 || job.workOrderPhase === "return_scheduled";
+  if (!isReturnRepair || !job.partsRequestId) return;
+  const { orgId } = getWorkspaceState();
+  if (!orgId || !isSupabaseConfigured() || (hydratedFromRemote && hydratedOrgId === orgId)) {
+    markRequestFulfilledOnReturn(job.id);
+    return;
+  }
+  // The board may not have loaded parts requests yet.
+  void ensurePartsRequestsHydrated().then(() => markRequestFulfilledOnReturn(job.id));
 }
 
 export function markRequestFulfilledOnReturn(jobId: string): MutationResult {

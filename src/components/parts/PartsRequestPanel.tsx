@@ -38,6 +38,7 @@ import {
   linkVisitInvoice,
   todayIsoDate,
   upsertJob,
+  WAITING_RETURN_VISIT_REASON,
   type Job,
 } from "@/lib/schedule";
 import {
@@ -246,9 +247,13 @@ export function PartsRequestPanel({
           ));
     const label = book?.name || "Diagnostic visit";
     const amountCents = canSeePrices ? (book?.unitCents ?? 9500) : 0;
-    const description =
-      book?.description ||
-      "On-site diagnose — flat rate, waived if repair booked same trip.";
+    const diagnosticIds = [
+      "pbi-diagnostic",
+      orgScopedSeedId("pbi-diagnostic", orgId ?? "", orgSlug),
+    ];
+    if (current.priceBookLines.some((l) => diagnosticIds.includes(l.priceBookItemId))) {
+      return current;
+    }
     const next: Job = {
       ...current,
       charges: [
@@ -261,23 +266,6 @@ export function PartsRequestPanel({
           priceBookItemId: canSeePrices ? "pbi-diagnostic" : (book?.id ?? null),
         },
       ],
-      priceBookLines: current.priceBookLines.some(
-        (l) => l.priceBookItemId === "pbi-diagnostic",
-      )
-        ? current.priceBookLines
-        : [
-            ...current.priceBookLines,
-            {
-              id: createEntityId("jpbl"),
-              priceBookItemId: "pbi-diagnostic",
-              name: label,
-              description,
-              quantity: 1,
-              unitCents: amountCents,
-              itemType: "labor",
-            },
-          ],
-      priceCents: current.priceCents ?? amountCents,
     };
     upsertJob(next, { skipFlow: true });
     return next;
@@ -295,6 +283,8 @@ export function PartsRequestPanel({
     }
 
     closeVisitPartsNeeded(working.id, {
+      diagnosticOnly:
+        billDiagnostic && working.charges.some((c) => c.kind === "charge"),
       visitNotes: problemNotes,
       diagnoseNotes: problemNotes,
       customerReportNotes:
@@ -436,6 +426,29 @@ export function PartsRequestPanel({
           ) : (
             <p className="field-hint">No visit notes yet.</p>
           )}
+          {focusedVisit.customerReportNotes ? (
+            <p className="field-hint pre-wrap">
+              Customer report: {focusedVisit.customerReportNotes}
+            </p>
+          ) : null}
+          {[...(focusedVisit.beforePhotos || []), ...(focusedVisit.afterPhotos || [])]
+            .length ? (
+            <ul className="visit-photo-list">
+              {[...(focusedVisit.beforePhotos || []), ...(focusedVisit.afterPhotos || [])].map(
+                (photo) => (
+                  <li key={photo.id}>
+                    {photo.url ? (
+                      <a href={photo.url} target="_blank" rel="noreferrer">
+                        {photo.label}
+                      </a>
+                    ) : (
+                      photo.label
+                    )}
+                  </li>
+                ),
+              )}
+            </ul>
+          ) : null}
           {!canSeePrices ? null : focusedVisit.invoiceId ? (
             <Link
               href={`/invoices/${focusedVisit.invoiceId}`}
@@ -751,7 +764,14 @@ export function PartsRequestPanel({
                 </li>
               </ul>
 
-              {!gate.ok ? (
+              {!gate.ok && gate.reason === WAITING_RETURN_VISIT_REASON ? (
+                <>
+                  <p className="field-hint parts-lock-hint">{gate.reason}</p>
+                  <button type="button" className="btn btn-primary" disabled>
+                    Schedule Visit {(job.currentVisitIndex || 1) + 1}
+                  </button>
+                </>
+              ) : !gate.ok ? (
                 <p className="field-hint parts-lock-hint">{gate.reason}</p>
               ) : (
                 <>

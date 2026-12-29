@@ -9,6 +9,7 @@ import {
   type Customer,
 } from "@/lib/customers";
 import { createEntityId } from "@/lib/ids";
+import { laterVisitNeedsInvoice } from "@/lib/invoices";
 import { isOfficeOrAbove } from "@/lib/permissions";
 import {
   cancelThisVisit,
@@ -424,8 +425,10 @@ export function agreementCoversVisit(job: Job): boolean {
 }
 
 function liveInvoiceExists(job: Job): boolean {
+  const { invoices } = getWorkspaceState();
+  if (laterVisitNeedsInvoice(job, invoices)) return false;
   if (job.invoiceId) return true;
-  return getWorkspaceState().invoices.some(
+  return invoices.some(
     (invoice) => invoice.jobId === job.id && invoice.status !== "void",
   );
 }
