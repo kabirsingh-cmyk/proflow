@@ -3797,6 +3797,16 @@ function putCustomerInState(customer: Customer) {
   setState({ customers }, "customers");
 }
 
+/** A reloaded customer has no agreements, so keep the ones already shown. */
+function putReloadedCustomerInState(customer: Customer, removed?: Customer) {
+  const shown = state.customers.find((item) => item.id === customer.id) ?? removed;
+  putCustomerInState(
+    shown
+      ? { ...customer, agreements: shown.agreements, agreementsLoaded: shown.agreementsLoaded }
+      : customer,
+  );
+}
+
 async function reloadCustomerCopy(
   customerId: string,
   orgId: string,
@@ -4299,7 +4309,7 @@ async function persistCustomerRows(customer: Customer, previous?: Customer) {
       );
       if (!childrenSaved) {
         const theirs = await reloadCustomerCopy(customer.id, orgId);
-        if (theirs) putCustomerInState(theirs);
+        if (theirs) putReloadedCustomerInState(theirs);
         setState({ saveNotice: staleSaveNotice(customerSaveLabel(customer)) });
         return false;
       }
@@ -4321,7 +4331,7 @@ async function persistCustomerRows(customer: Customer, previous?: Customer) {
       }
       const theirs = await reloadCustomerCopy(customer.id, orgId);
       if (theirs) {
-        putCustomerInState(keepNewerFields(current, customer, theirs, previous));
+        putReloadedCustomerInState(keepNewerFields(current, customer, theirs, previous));
         rememberCustomerChildCopies(theirs, orgId);
       } else if (current && (current === customer || versionOf(current) === version)) {
         putCustomerInState(withVersion(current, result.version));
@@ -4337,7 +4347,7 @@ async function persistCustomerRows(customer: Customer, previous?: Customer) {
     }
     if (result.status === "refused") {
       const theirs = await reloadCustomerCopy(customer.id, orgId);
-      if (theirs) putCustomerInState(theirs);
+      if (theirs) putReloadedCustomerInState(theirs);
       setState({ saveNotice: staleSaveNotice(customerSaveLabel(customer)) });
       return false;
     }
@@ -4438,7 +4448,7 @@ async function rememberCustomerVersion(
     }
   }
   if (saved !== fromVersion + 1) {
-    if (theirs) putCustomerInState(theirs);
+    if (theirs) putReloadedCustomerInState(theirs);
     return;
   }
   rememberVersionStep("customers", customerId, fromVersion, saved);
@@ -4794,7 +4804,7 @@ export function workspaceDeleteCustomer(customerId: string) {
           : "";
       if (message === "customer_has_records") {
         const theirs = await reloadCustomerCopy(customerId, orgId);
-        if (theirs) putCustomerInState(theirs);
+        if (theirs) putReloadedCustomerInState(theirs, customer);
         const name = customer ? displayName(customer) : "This customer";
         setState({
           saveNotice: `${name} wasn't deleted because they have jobs, quotes, invoices, assessments or linked customers. You can archive them instead.`,
