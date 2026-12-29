@@ -25,6 +25,8 @@ import {
   STATUS_LABELS,
   VISIT_BILLING_MODE_LABELS,
   emptyJob,
+  getJob,
+  movedFrom,
   nextSortOrderForDate,
   sortOrderForStartTime,
   upsertJob,
@@ -185,6 +187,7 @@ export function JobForm({ initial, mode, defaultDate }: Props) {
       internalNotes: job.internalNotes.trim(),
       accessNotes: job.accessNotes.trim(),
       sortOrder,
+      rescheduledFrom: movedFrom(getJob(job.id) ?? job, job.date),
       durationMinutes: Math.max(15, Number(job.durationMinutes) || 60),
       driveMinutes:
         job.driveMinutes === null || job.driveMinutes === undefined

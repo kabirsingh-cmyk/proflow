@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ClickableRow } from "@/components/ClickableRow";
 import {
-  generateUpcomingVisits,
   isRecurringCadence,
   previewSeriesCount,
   upcomingSeriesJobs,
@@ -23,6 +22,7 @@ import {
 import {
   formatDayShort,
   formatTime,
+  getJob,
   todayIsoDate,
   RECURRENCE_LABELS,
   STATUS_LABELS,
@@ -30,6 +30,7 @@ import {
   type Job,
   type RecurrenceKind,
 } from "@/lib/schedule";
+import { loadSeriesVisits } from "@/lib/workspace/store";
 
 type Props = {
   job: Job;
@@ -53,6 +54,8 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
   const [billingMode, setBillingMode] = useState<VisitBillingMode>(
     job.visitBillingMode || "per_visit",
   );
+  /** What the form started from, so a save sends only what was changed here. */
+  const [saved, setSaved] = useState({ frequency, endDate, billingMode });
   const [busy, setBusy] = useState(false);
   /** Bump after writes so upcoming re-reads the workspace snapshot. */
   const [listEpoch, setListEpoch] = useState(0);
@@ -78,58 +81,82 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
     syncExpiredServiceAgreements();
   }, [job.id, seriesId]);
 
-  function saveSchedule(rebuild: boolean) {
-    if (!canEdit) return;
+  async function applySchedule(opts?: { rebuild?: boolean; generate?: boolean }) {
     setBusy(true);
+    try {
+      await loadSeriesVisits(job.id);
+    } catch {
+      onFlash(
+        "Could not load every visit in this series, so nothing was changed. Try again.",
+      );
+      return null;
+    } finally {
+      setBusy(false);
+    }
     const result = updateSeriesSchedule(
       job.id,
       {
-        recurrence: frequency,
-        recurrenceEndDate: endDate || null,
-        visitBillingMode: billingMode,
+        recurrence: frequency !== saved.frequency ? frequency : undefined,
+        recurrenceEndDate: endDate !== saved.endDate ? endDate || null : undefined,
+        visitBillingMode:
+          billingMode !== saved.billingMode ? billingMode : undefined,
       },
-      { rebuild },
+      opts,
     );
-    setBusy(false);
     setListEpoch((n) => n + 1);
+    if (result.ok) setSaved({ frequency, endDate, billingMode });
+    return result;
+  }
+
+  async function saveSchedule(rebuild = false) {
+    if (!canEdit) return;
+    const result = await applySchedule({ rebuild });
+    if (!result) return;
     if (!result.ok) {
       onFlash(result.reason || "Could not update schedule");
-      setFrequency(job.recurrence);
-      setEndDate(job.recurrenceEndDate || "");
-      setBillingMode(job.visitBillingMode || "per_visit");
+      setFrequency(saved.frequency);
+      setEndDate(saved.endDate);
+      setBillingMode(saved.billingMode);
       return;
     }
+    const current = getJob(job.id);
+    const keptOwn =
+      current &&
+      current.status !== "scheduled" &&
+      current.status !== "rescheduled" &&
+      (current.recurrence !== frequency ||
+        (isRecurringCadence(frequency) &&
+          ((current.recurrenceEndDate || "") !== endDate ||
+            current.visitBillingMode !== billingMode)))
+        ? " · this visit kept its own settings"
+        : "";
     if (!isRecurringCadence(frequency)) {
-      onFlash(result.reason || "Schedule cleared to one-off.");
+      onFlash((result.reason || "Schedule cleared to one-off.") + keptOwn);
       return;
     }
-    const nextCount = upcomingSeriesJobs(result.seriesId).length;
+    const visits = upcomingSeriesJobs(result.seriesId);
+    const pastEnd = endDate
+      ? visits.filter((visit) => visit.date > endDate).length
+      : 0;
     onFlash(
-      result.created.length
+      (result.created.length
         ? `Schedule saved · ${result.created.length} upcoming visit${
             result.created.length === 1 ? "" : "s"
           } on the board`
-        : `Schedule saved · ${nextCount} visit${
-            nextCount === 1 ? "" : "s"
-          } on the board`,
+        : `Schedule saved · ${visits.length} visit${
+            visits.length === 1 ? "" : "s"
+          } on the board`) +
+        (pastEnd
+          ? ` · ${pastEnd} ${pastEnd === 1 ? "is" : "are"} after the end date`
+          : "") +
+        keptOwn,
     );
   }
 
-  function generateOnly() {
+  async function generateOnly() {
     if (!canEdit) return;
-    setBusy(true);
-    updateSeriesSchedule(
-      job.id,
-      {
-        recurrence: frequency,
-        recurrenceEndDate: endDate || null,
-        visitBillingMode: billingMode,
-      },
-      { rebuild: false },
-    );
-    const result = generateUpcomingVisits(job.id, { rebuildScheduled: false });
-    setBusy(false);
-    setListEpoch((n) => n + 1);
+    const result = await applySchedule({ generate: true });
+    if (!result) return;
     if (!result.ok) {
       onFlash(result.reason || "Could not generate visits");
       return;
@@ -149,7 +176,7 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
       "Rebuild upcoming scheduled visits from this cadence? Completed and started visits stay put.",
     );
     if (!ok) return;
-    saveSchedule(true);
+    void saveSchedule(true);
   }
 
   const showUpcomingBlock =
@@ -256,7 +283,7 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
             type="button"
             className="btn btn-primary btn-tiny"
             disabled={busy || Boolean(agreementBlock)}
-            onClick={() => saveSchedule(isRecurringCadence(frequency))}
+            onClick={() => void saveSchedule()}
           >
             {busy ? "Saving…" : "Save schedule"}
           </button>
@@ -266,7 +293,7 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
                 type="button"
                 className="btn btn-ghost btn-tiny"
                 disabled={busy || Boolean(agreementBlock)}
-                onClick={generateOnly}
+                onClick={() => void generateOnly()}
               >
                 Generate upcoming
               </button>
@@ -315,7 +342,11 @@ export function RecurringSchedulePanel({ job, canEdit, onFlash }: Props) {
           ) : (
             <p className="field-hint recurring-upcoming-empty">
               No future visits on the board yet
-              {canEdit ? " — Save schedule or Generate upcoming." : "."}
+              {!canEdit
+                ? "."
+                : frequency === saved.frequency
+                  ? " — Generate upcoming."
+                  : " — Save schedule or Generate upcoming."}
             </p>
           )}
           {upcoming.length > 12 ? (

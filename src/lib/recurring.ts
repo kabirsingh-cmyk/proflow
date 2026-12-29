@@ -74,6 +74,8 @@ export function listRecurrenceDates(
     includeStart?: boolean;
     max?: number;
     horizonDays?: number;
+    /** Monthly only: the series' day, when the start date is a shortened one. */
+    dayOfMonth?: number;
   },
 ): string[] {
   if (!isRecurringCadence(kind)) return [];
@@ -100,7 +102,7 @@ export function listRecurrenceDates(
   let guard = 0;
   while (dates.length < max && guard++ < MAX_SERIES_GENERATED + 2) {
     if (kind === "monthly") {
-      cursor = addMonthsIso(cursor, 1);
+      cursor = addMonthsIso(startDate, guard, opts?.dayOfMonth);
     } else {
       const step = recurrenceStepDays(kind);
       if (!step) break;
@@ -146,6 +148,46 @@ export function upcomingSeriesJobs(
       job.status !== "done" &&
       job.status !== "cancelled",
   );
+}
+
+/** Done, cancelled, and running visits keep what they have. */
+function isOpenVisit(job: Job): boolean {
+  return job.status === "scheduled" || job.status === "rescheduled";
+}
+
+/** The other visits in the series from this one on. */
+function laterVisits(job: Job, seriesId: string): Job[] {
+  const at = (item: Job) => `${item.date} ${item.startTime}`;
+  return jobsInSeries(seriesId).filter(
+    (item) => item.id !== job.id && at(item) >= at(job),
+  );
+}
+
+/** Blank scheduled clones a rebuild replaces. Anything started, moved, or worked on stays. */
+function replaceableVisits(job: Job, seriesId: string): Job[] {
+  const today = todayIsoDate();
+  return laterVisits(job, seriesId).filter(
+    (item) =>
+      item.id !== seriesId &&
+      item.date >= today &&
+      item.status === "scheduled" &&
+      !item.startedAt &&
+      !item.completedAt &&
+      !item.invoiceId &&
+      !(item.charges || []).length &&
+      !(item.beforePhotos || []).length &&
+      !(item.afterPhotos || []).length &&
+      !(item.visitNotes || "").trim() &&
+      !(item.customerReportNotes || "").trim() &&
+      !item.rescheduledFrom,
+  );
+}
+
+/** A visit on the last day of a month may stand in for a longer month's 29th to 31st. */
+function seriesDayOfMonth(date: string, visits: Job[]): number {
+  const day = Number(date.slice(8));
+  if (!addDaysIso(date, 1).endsWith("-01")) return day;
+  return Math.max(day, ...visits.map((item) => Number(item.date.slice(8))));
 }
 
 function occurrenceTemplate(anchor: Job, date: string): Job {
@@ -211,15 +253,30 @@ export type GenerateSeriesResult = {
   seriesId: string | null;
 };
 
+type SeriesSettings = Pick<
+  Job,
+  "recurrence" | "recurrenceEndDate" | "visitBillingMode"
+>;
+
 /**
  * Ensure the job is a series anchor, then create missing future occurrence jobs.
  * Does not delete or rewrite started / completed / rescheduled visits.
  */
 export function generateUpcomingVisits(
   jobId: string,
-  opts?: { rebuildScheduled?: boolean; max?: number },
+  opts?: {
+    rebuildScheduled?: boolean;
+    max?: number;
+    /** Only add dates after the last visit in the series, moved and cancelled ones included. */
+    afterLastVisit?: boolean;
+    /** The repeat pattern just changed, so dates step from this visit's own day. */
+    newPattern?: boolean;
+    /** Series settings to use when this visit keeps its own. */
+    settings?: SeriesSettings;
+  },
 ): GenerateSeriesResult {
-  const job = getJob(jobId);
+  const stored = getJob(jobId);
+  const job = stored && { ...stored, ...opts?.settings };
   if (!job) {
     return {
       ok: false,
@@ -259,15 +316,9 @@ export function generateUpcomingVisits(
       seriesId,
     };
   }
-  const anchor =
-    seriesAnchorJob(seriesId) ||
-    ({
-      ...job,
-      seriesId,
-    } as Job);
 
-  // Persist series identity + cadence onto the edited job when missing.
-  if (job.seriesId !== seriesId || job.id === seriesId) {
+  // Persist series identity onto the job when missing.
+  if (job.seriesId !== seriesId) {
     upsertJob(
       {
         ...job,
@@ -278,43 +329,62 @@ export function generateUpcomingVisits(
     );
   }
 
+  const visits = jobsInSeries(seriesId);
+  const onPattern = visits.filter(
+    (item) => item.recurrence === job.recurrence && !item.rescheduledFrom,
+  );
+  let startDate = job.date;
+  let patternDate: string | null = null;
+  let afterDate = job.date;
+  if (opts?.afterLastVisit) {
+    startDate = onPattern.at(-1)?.date ?? job.date;
+    for (const item of visits) {
+      for (const date of [item.date, item.rescheduledFrom]) {
+        if (date && date > afterDate) afterDate = date;
+      }
+    }
+  } else if (
+    job.recurrence === "monthly" &&
+    job.rescheduledFrom &&
+    !opts?.newPattern
+  ) {
+    const earlier = onPattern.filter((item) => item.date <= job.date).at(-1);
+    startDate = earlier?.date ?? job.rescheduledFrom;
+    // The visit may have moved before it repeated monthly, so trust the other visits' day first.
+    patternDate = (earlier ?? onPattern[0])?.date ?? null;
+  }
+
   if (opts?.rebuildScheduled) {
-    const removable = upcomingSeriesJobs(seriesId).filter((item) => {
-      if (item.id === job.id || item.id === seriesId) return false;
-      // Only wipe blank scheduled clones — keep anything started or moved.
-      const pristine =
-        item.status === "scheduled" &&
-        !item.startedAt &&
-        !item.completedAt &&
-        !item.invoiceId &&
-        !(item.charges || []).length &&
-        !(item.beforePhotos || []).length &&
-        !(item.afterPhotos || []).length &&
-        !(item.visitNotes || "").trim() &&
-        !(item.customerReportNotes || "").trim() &&
-        !item.rescheduledFrom;
-      return pristine;
-    });
-    for (const item of removable) {
+    for (const item of replaceableVisits(job, seriesId)) {
       deleteJob(item.id);
     }
   }
 
-  const freshAnchor = getJob(job.id) || getJob(seriesId) || anchor;
-  const startDate = freshAnchor.date;
-  const desired = listRecurrenceDates(startDate, freshAnchor.recurrence, {
-    endDate: freshAnchor.recurrenceEndDate,
+  const horizonEnd = addDaysIso(job.date, DEFAULT_SERIES_HORIZON_DAYS);
+  const desired = listRecurrenceDates(startDate, job.recurrence, {
+    endDate:
+      job.recurrenceEndDate && job.recurrenceEndDate < horizonEnd
+        ? job.recurrenceEndDate
+        : horizonEnd,
     includeStart: false,
     max: opts?.max ?? MAX_SERIES_GENERATED,
-  });
+    dayOfMonth: opts?.newPattern
+      ? undefined
+      : seriesDayOfMonth(patternDate ?? startDate, onPattern),
+  }).filter((date) => date > afterDate);
 
+  // A rebuild leaves cancelled days and moved visits' first days empty.
   const existing = new Set(
     jobsInSeries(seriesId)
-      .filter((item) => item.status !== "cancelled")
-      .map((item) => item.date),
+      .filter((item) => opts?.rebuildScheduled || item.status !== "cancelled")
+      .flatMap((item) =>
+        opts?.rebuildScheduled && item.rescheduledFrom
+          ? [item.date, item.rescheduledFrom]
+          : [item.date],
+      ),
   );
   // Always keep the anchor day occupied.
-  existing.add(startDate);
+  existing.add(job.date);
 
   const created: Job[] = [];
   const skippedDates: string[] = [];
@@ -326,7 +396,7 @@ export function generateUpcomingVisits(
     }
     const occurrence = occurrenceTemplate(
       {
-        ...freshAnchor,
+        ...job,
         seriesId,
       },
       date,
@@ -338,10 +408,10 @@ export function generateUpcomingVisits(
 
   if (created.length) {
     void import("@/lib/flow").then(({ flowEmitSeriesGenerated }) =>
-      flowEmitSeriesGenerated(freshAnchor, {
+      flowEmitSeriesGenerated(job, {
         seriesId,
         createdCount: created.length,
-        recurrence: freshAnchor.recurrence,
+        recurrence: job.recurrence,
       }),
     );
   }
@@ -354,7 +424,10 @@ export function generateUpcomingVisits(
   };
 }
 
-/** Apply cadence / billing / end-date on all open series members, then generate. */
+/**
+ * Apply changed settings to the open visits from this one on, in place.
+ * Pass only the fields that changed. A changed repeat pattern also rebuilds.
+ */
 export function updateSeriesSchedule(
   jobId: string,
   patch: {
@@ -366,7 +439,12 @@ export function updateSeriesSchedule(
     crewId?: string | null;
     assigneeId?: string | null;
   },
-  opts?: { rebuild?: boolean },
+  opts?: {
+    /** Rebuild even when the pattern stayed the same. */
+    rebuild?: boolean;
+    /** Add dates after the last visit instead of rebuilding. */
+    generate?: boolean;
+  },
 ): GenerateSeriesResult {
   const job = getJob(jobId);
   if (!job) {
@@ -379,62 +457,59 @@ export function updateSeriesSchedule(
     };
   }
 
-  const seriesId = job.seriesId || (isRecurringCadence(patch.recurrence || job.recurrence) ? job.id : null);
   const nextRecurrence = patch.recurrence ?? job.recurrence;
-  const nextBilling = normalizeVisitBillingMode(
-    patch.visitBillingMode ?? job.visitBillingMode,
+  const recurring = isRecurringCadence(nextRecurrence);
+  const seriesId =
+    job.seriesId ||
+    (recurring || isRecurringCadence(job.recurrence) ? job.id : null);
+  const blocked = recurring ? generateBlockReasonForSeries(seriesId) : null;
+  if (blocked) {
+    return {
+      ok: false,
+      reason: blocked,
+      created: [],
+      skippedDates: [],
+      seriesId,
+    };
+  }
+
+  const later = seriesId ? laterVisits(job, seriesId).filter(isOpenVisit) : [];
+  const newPattern =
+    patch.recurrence !== undefined &&
+    [job, ...later].some((item) => item.recurrence !== patch.recurrence);
+  const rebuild =
+    recurring && !opts?.generate && (Boolean(opts?.rebuild) || newPattern);
+
+  const changes: Partial<Job> = Object.fromEntries(
+    Object.entries(patch).filter(([, value]) => value !== undefined),
   );
-  const nextEnd =
-    patch.recurrenceEndDate !== undefined
-      ? patch.recurrenceEndDate
-      : job.recurrenceEndDate;
-
-  const members = seriesId ? jobsInSeries(seriesId) : [job];
-  const targets = members.length ? members : [job];
-
-  for (const member of targets) {
-    const isOpen =
-      member.status === "scheduled" ||
-      member.status === "rescheduled" ||
-      member.id === job.id;
-    if (!isOpen && member.id !== job.id) continue;
-    upsertJob(
-      {
-        ...member,
-        seriesId:
-          isRecurringCadence(nextRecurrence) ? seriesId || member.id : null,
-        recurrence: nextRecurrence,
-        onDemand: nextRecurrence === "on_demand",
-        recurrenceEndDate: isRecurringCadence(nextRecurrence) ? nextEnd : null,
-        visitBillingMode: nextBilling,
-        startTime: patch.startTime ?? member.startTime,
-        durationMinutes: patch.durationMinutes ?? member.durationMinutes,
-        crewId: patch.crewId !== undefined ? patch.crewId : member.crewId,
-        assigneeId:
-          patch.assigneeId !== undefined ? patch.assigneeId : member.assigneeId,
-      },
-      { skipFlow: true },
-    );
+  if (patch.recurrence !== undefined) {
+    changes.onDemand = patch.recurrence === "on_demand";
+  }
+  if (!recurring) {
+    changes.seriesId = null;
+    changes.recurrenceEndDate = null;
   }
 
-  // Always refresh the edited job (in case it wasn't in members yet).
-  const edited = getJob(jobId);
-  if (edited) {
-    upsertJob(
-      {
-        ...edited,
-        seriesId:
-          isRecurringCadence(nextRecurrence) ? seriesId || edited.id : null,
-        recurrence: nextRecurrence,
-        onDemand: nextRecurrence === "on_demand",
-        recurrenceEndDate: isRecurringCadence(nextRecurrence) ? nextEnd : null,
-        visitBillingMode: nextBilling,
-      },
-      { skipFlow: true },
-    );
+  // A rebuild deletes these, so there is no point saving them first.
+  const replaced = new Set(
+    rebuild && seriesId
+      ? replaceableVisits(job, seriesId).map((item) => item.id)
+      : [],
+  );
+  const targets = later.filter((item) => !replaced.has(item.id));
+  // A visit outside any series has to be written to start one.
+  if (isOpenVisit(job) || !job.seriesId) {
+    targets.unshift(recurring ? { ...job, seriesId } : job);
+  }
+  for (const visit of targets) {
+    const next = { ...visit, ...changes };
+    const stored = getJob(visit.id);
+    if (JSON.stringify(next) === JSON.stringify(stored)) continue;
+    upsertJob(next, { skipFlow: true });
   }
 
-  if (!isRecurringCadence(nextRecurrence)) {
+  if (!recurring) {
     return {
       ok: true,
       created: [],
@@ -443,21 +518,24 @@ export function updateSeriesSchedule(
       reason: "Cleared to one-off / on-demand — no chain generated",
     };
   }
-
-  const blockSeriesId = seriesId || job.id;
-  const blocked = generateBlockReasonForSeries(blockSeriesId);
-  if (blocked) {
-    return {
-      ok: false,
-      reason: blocked,
-      created: [],
-      skippedDates: [],
-      seriesId: blockSeriesId,
-    };
+  if (!rebuild && !opts?.generate) {
+    return { ok: true, created: [], skippedDates: [], seriesId };
   }
 
+  // An earlier visit can still carry the old settings, so Generate follows the last open one.
+  const source = (opts?.generate && later.at(-1)) || job;
   return generateUpcomingVisits(jobId, {
-    rebuildScheduled: opts?.rebuild !== false,
+    rebuildScheduled: rebuild,
+    afterLastVisit: opts?.generate,
+    newPattern,
+    settings: {
+      recurrence: patch.recurrence ?? source.recurrence,
+      recurrenceEndDate:
+        patch.recurrenceEndDate !== undefined
+          ? patch.recurrenceEndDate
+          : source.recurrenceEndDate,
+      visitBillingMode: patch.visitBillingMode ?? source.visitBillingMode,
+    },
   });
 }
 

@@ -3420,6 +3420,26 @@ export async function loadVisitAgreementContext(jobId: string): Promise<void> {
   );
 }
 
+/** Load every visit in a repeating series before its schedule changes. Throws when the load fails. */
+export async function loadSeriesVisits(jobId: string): Promise<void> {
+  const orgId = state.orgId;
+  if (!orgId) return;
+  const seriesId = state.jobs.find((item) => item.id === jobId)?.seriesId || jobId;
+  const scope: DomainLoadScope = {
+    ...emptyDomainScope(),
+    jobs: { kind: "series", seriesIds: [seriesId] },
+  };
+  const loadClock = await beginStoreLoad(scope);
+  const domain = await loadDomain(orgId, scope);
+  if (state.orgId !== orgId) throw new Error("Could not load this series.");
+  applyLoadedDomain(
+    domain,
+    { key: "series-visits", scope, replace: {}, invoicesComplete: false },
+    scope,
+    loadClock,
+  );
+}
+
 /**
  * Test hook: replace in-memory workspace rows and mark the store ready.
  * Does not boot Supabase or load demo seeds.
