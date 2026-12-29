@@ -30,6 +30,7 @@ import {
   workspaceUpsertJob,
 } from "@/lib/workspace/store";
 import { createEntityId, isDemoSeedOrgSlug } from "@/lib/ids";
+import { billedJobItemsForJob, billedJobItemsOf } from "@/lib/invoice-job-reuse";
 import {
   buildDuplicatedJob,
   getDuplicateJobBlockReason,
@@ -135,8 +136,10 @@ export type JobVisit = {
   beforePhotos?: VisitPhotoStub[];
   afterPhotos?: VisitPhotoStub[];
   customerReportNotes?: string;
-  /** Job price book lines present when this visit was left. */
+  /** Job price book lines billed when this visit was left. */
   bookLineIds?: string[];
+  /** Visit 1 bills only its diagnostic; the fixed price waits for the return visit. */
+  diagnosticOnly?: boolean;
 };
 
 export const MAX_JOB_VISITS = 5;
@@ -621,6 +624,7 @@ export function closeVisitPartsNeeded(
     visitNotes?: string;
     customerReportNotes?: string;
     diagnoseNotes?: string;
+    diagnosticOnly?: boolean;
   },
 ): ScheduleState {
   const state = readStorage();
@@ -638,6 +642,7 @@ export function closeVisitPartsNeeded(
             outcome: "parts_needed" as const,
             notes: opts?.diagnoseNotes || opts?.visitNotes || visit.notes,
             invoiceId: withVisits.invoiceId,
+            ...(opts?.diagnosticOnly ? { diagnosticOnly: true } : {}),
           }
         : visit,
     );
@@ -747,10 +752,18 @@ export function scheduleReturnVisitOnJob(opts: {
     stretches: [],
   };
   const currentIndex = withVisits.currentVisitIndex || 1;
-  const billed =
-    Boolean(withVisits.invoiceId) &&
-    getWorkspaceState().invoices.find((item) => item.id === withVisits.invoiceId)
-      ?.status !== "void";
+  const { invoices } = getWorkspaceState();
+  const linked = invoices.find((item) => item.id === withVisits.invoiceId);
+  const billed = Boolean(withVisits.invoiceId) && linked?.status !== "void";
+  const recorded = billed && linked && billedJobItemsOf(linked)
+    ? billedJobItemsForJob(invoices, withVisits.id)
+    : null;
+  // Without the invoice loaded, the database drops the billed charges.
+  const charges = !billed || !linked
+    ? withVisits.charges || []
+    : recorded
+      ? (withVisits.charges || []).filter((c) => !recorded.has(`charge:${c.id}`))
+      : [];
   const visits = [
     ...withVisits.visits
       .filter((v) => v.index !== nextIndex)
@@ -763,7 +776,9 @@ export function scheduleReturnVisitOnJob(opts: {
               beforePhotos: withVisits.beforePhotos || [],
               afterPhotos: withVisits.afterPhotos || [],
               customerReportNotes: withVisits.customerReportNotes || "",
-              bookLineIds: (withVisits.priceBookLines || []).map((line) => line.id),
+              bookLineIds: (withVisits.priceBookLines || [])
+                .map((line) => line.id)
+                .filter((id) => !recorded || recorded.has(`book:${id}`)),
             }
           : v,
       ),
@@ -799,7 +814,7 @@ export function scheduleReturnVisitOnJob(opts: {
         textValue: "",
       })),
     })),
-    charges: billed ? [] : withVisits.charges || [],
+    charges,
     beforePhotos: [],
     afterPhotos: [],
     visitNotes: "",

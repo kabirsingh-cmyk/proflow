@@ -875,4 +875,33 @@ describe("PR B billing and parts", () => {
       assert.equal(again.invoice.lineItems.length, labels.length);
     });
   }
+
+  it("saves what a first invoice billed while the return visit waits", async () => {
+    const fee = (id: string, label: string) =>
+      ({ id, label, amountCents: 2000, kind: "charge" as const, priceBookItemId: null });
+    upsertJob({ ...getJob("job-1")!, charges: [fee("c-1", "Trip fee")] });
+    completeVisit("job-1");
+    assert.equal(scheduleReturnVisitOnJob({ jobId: "job-1", date: today, startTime: "13:00" }).ok, true);
+    await workspaceWritesSettled();
+
+    const first = await createOrOpenInvoiceForJob("job-1");
+    await workspaceWritesSettled();
+    const row = shop.tables.jobs[0];
+    assert.equal(row.invoice_id ?? null, null);
+    const visits = row.visits as Array<{ invoiceId: string | null }>;
+    assert.equal(visits[0].invoiceId, first.invoice.id);
+    assert.equal(visits[1].invoiceId, null);
+    const stored = shop.tables.invoices.find((item) => item.id === first.invoice.id)!;
+    assert.ok((stored.billed_job_items as string[]).includes("charge:c-1"));
+    stored.status = "sent";
+
+    upsertJob({ ...getJob("job-1")!, charges: [...getJob("job-1")!.charges, fee("c-2", "Repair fee")] });
+    completeVisit("job-1");
+    await workspaceWritesSettled();
+    await loadScreenData(`/jobs?view=day&date=${today}`);
+    const result = await createOrOpenInvoiceForJob("job-1");
+    await workspaceWritesSettled();
+    assert.equal(result.created, true, result.reason);
+    assert.deepEqual(result.invoice.lineItems.map((l) => l.description), ["Repair fee"]);
+  });
 });

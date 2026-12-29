@@ -283,6 +283,8 @@ export function PartsRequestPanel({
     }
 
     closeVisitPartsNeeded(working.id, {
+      diagnosticOnly:
+        billDiagnostic && working.charges.some((c) => c.kind === "charge"),
       visitNotes: problemNotes,
       diagnoseNotes: problemNotes,
       customerReportNotes:

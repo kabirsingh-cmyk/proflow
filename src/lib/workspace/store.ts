@@ -6234,6 +6234,7 @@ export async function workspaceCreateInvoice(
     p_invoice: {
       ...invoiceToRow(invoice, state.orgId),
       ...(invoice.visitIndex ? { visit_index: invoice.visitIndex } : {}),
+      ...(invoice.billedJobItems ? { billed_job_items: invoice.billedJobItems } : {}),
     },
   });
   if (error) return { ok: false, reason: error.message };

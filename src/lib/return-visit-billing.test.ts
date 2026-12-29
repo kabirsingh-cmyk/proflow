@@ -364,6 +364,122 @@ describe("return visits and billing", () => {
     });
   });
 
+  describe("work added after the first invoice", () => {
+    const book = (id: string, name: string) => ({
+      id, priceBookItemId: `pbi-${id}`, name, description: "", quantity: 1, unitCents: 1500, itemType: "material" as const,
+    });
+
+    for (const status of ["draft", "sent"] as const) {
+      it(`bills items and charges added after a ${status} invoice with the next visit`, async () => {
+        seedJob({ priceBookLines: [book("b1", "Filter")] });
+        await invoiceFirstVisit(status);
+        upsertJob(
+          {
+            ...job(),
+            priceBookLines: [...job().priceBookLines, book("b2", "Capacitor")],
+            charges: [...job().charges, charge("c9", "Late fee", 1200)],
+          },
+          { skipFlow: true },
+        );
+        assert.equal(scheduleReturn().ok, true);
+        assert.deepEqual(job().charges.map((c) => c.id), ["c9"]);
+        workReturnVisit();
+
+        const result = await createOrOpenInvoiceForJob(JOB);
+        const billed = labels(result.invoice);
+        assert.ok(billed.includes("Capacitor"));
+        assert.ok(billed.includes("Late fee"));
+        const all = invoices().flatMap(labels);
+        assert.equal(all.filter((l) => l === "Filter").length, 1);
+        assert.equal(all.filter((l) => l === "Trip fee").length, 1);
+      });
+    }
+
+    it("does not bill again what was added to a draft", async () => {
+      seedJob();
+      await invoiceFirstVisit("draft");
+      assert.equal(scheduleReturn().ok, true);
+      upsertJob({ ...job(), priceBookLines: [book("b2", "Capacitor")] }, { skipFlow: true });
+      workReturnVisit();
+      await createOrOpenInvoiceForJob(JOB);
+      upsertJob(
+        { ...job(), charges: [...job().charges, charge("c9", "Late fee", 1200)] },
+        { skipFlow: true },
+      );
+      assert.equal(scheduleReturn().ok, true);
+      assert.deepEqual(job().charges.map((c) => c.id), ["c9"]);
+      completeVisit(JOB);
+      const third = await createOrOpenInvoiceForJob(JOB);
+      const billed = labels(third.invoice);
+      assert.equal(billed.filter((l) => l === "Capacitor").length, 1);
+      assert.equal(billed.filter((l) => l === "Repair fee").length, 1);
+      assert.equal(billed.filter((l) => l === "Late fee").length, 1);
+    });
+  });
+
+  describe("first invoice while the return visit waits", () => {
+    for (const status of ["draft", "sent", "paid"] as const) {
+      it(`links only the earlier visit and bills the return visit when ${status}`, async () => {
+        seedJob();
+        closeVisitPartsNeeded(JOB);
+        assert.equal(scheduleReturn().ok, true);
+        const [first, twice] = await Promise.all([
+          createOrOpenInvoiceForJob(JOB),
+          createOrOpenInvoiceForJob(JOB),
+        ]);
+        assert.equal(job().invoiceId, null);
+        assert.equal(job().visits[0].invoiceId, first.invoice.id);
+        assert.equal(job().visits[1].invoiceId, null);
+        assert.equal(twice.invoice.id, first.invoice.id);
+        assert.equal(invoices().length, 1);
+        if (status !== "draft") upsertInvoice({ ...first.invoice, status });
+
+        workReturnVisit();
+        const result = await createOrOpenInvoiceForJob(JOB);
+        assert.ok(labels(result.invoice).includes("Repair fee"));
+        const all = invoices().flatMap(labels);
+        assert.equal(all.filter((l) => l === "Trip fee").length, 1);
+        assert.deepEqual(invoices().flatMap(labor).map((l) => l.quantity).sort(), [1, 2]);
+        if (status === "draft") {
+          assert.equal(result.invoice.id, first.invoice.id);
+          assert.equal(invoices().length, 1);
+        } else {
+          assert.equal(result.created, true);
+          assert.equal(invoices().length, 2);
+        }
+        const again = await createOrOpenInvoiceForJob(JOB);
+        assert.equal(again.invoice.id, result.invoice.id);
+      });
+    }
+  });
+
+  describe("diagnostic on a fixed-price flat-rate job", () => {
+    for (const status of ["draft", "sent"] as const) {
+      it(`bills the fixed price once with the return visit when the diagnostic is ${status}`, async () => {
+        seedJob({ billingType: "flat_rate", priceCents: 30000, charges: [], onSiteAccumulatedMs: 0 });
+        readyPartsRequest();
+        const panel = await openPartsPanel();
+        panel.button("Close Visit 1 as parts needed")!.click();
+        await until(() => panel.messages.length > 0, "close did not finish");
+        const first = invoices()[0];
+        assert.deepEqual(first.lineItems.map((l) => l.unitCents), [9500]);
+        if (status !== "draft") upsertInvoice({ ...first, status });
+
+        assert.equal(scheduleReturn().ok, true);
+        completeVisit(JOB);
+        const result = await createOrOpenInvoiceForJob(JOB);
+        assert.ok(result.invoice.lineItems.some((l) => l.unitCents === 30000));
+        await createOrOpenInvoiceForJob(JOB);
+
+        assert.equal(scheduleReturn().ok, true);
+        completeVisit(JOB);
+        await createOrOpenInvoiceForJob(JOB);
+        const amounts = invoices().flatMap((row) => row.lineItems.map((l) => l.unitCents));
+        assert.deepEqual(amounts.sort((a, b) => a - b), [9500, 30000]);
+      });
+    }
+  });
+
   describe("e) finishing from the board", () => {
     it("closes the linked parts request", async () => {
       seedJob({ visitBillingMode: "manual" });

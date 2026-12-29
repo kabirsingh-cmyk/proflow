@@ -15,6 +15,41 @@ alter table public.invoices
   add constraint invoices_visit_index_range
   check (visit_index >= 1 and visit_index <= 5);
 
+-- Job price book lines, charges and fixed price this invoice billed.
+-- Null on invoices made before this was recorded.
+alter table public.invoices
+  add column if not exists billed_job_items jsonb;
+
+-- Work added to an invoice joins its record, and stays recorded if the line
+-- is later edited away.
+create or replace function public.invoices_record_billed_job_items()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if jsonb_typeof(new.billed_job_items) is distinct from 'array' then
+    return new;
+  end if;
+  new.billed_job_items := new.billed_job_items || coalesce((
+    select jsonb_agg(distinct l->>'jobItemId')
+    from jsonb_array_elements(
+      case when jsonb_typeof(new.line_items) = 'array' then new.line_items else '[]'::jsonb end
+    ) l
+    where nullif(l->>'jobItemId', '') is not null
+      and not new.billed_job_items ? (l->>'jobItemId')
+  ), '[]'::jsonb);
+  return new;
+end;
+$$;
+
+revoke all on function public.invoices_record_billed_job_items() from public, anon, authenticated;
+
+drop trigger if exists invoices_record_billed_job_items on public.invoices;
+create trigger invoices_record_billed_job_items
+  before insert or update of line_items on public.invoices
+  for each row execute function public.invoices_record_billed_job_items();
+
 drop index if exists public.invoices_one_live_per_job;
 create unique index if not exists invoices_one_live_per_visit
   on public.invoices (organization_id, job_id, visit_index)
@@ -41,6 +76,7 @@ declare
   v_visit integer := nullif(p_invoice->>'visit_index', '')::integer;
   v_job_row public.jobs;
   v_slot_invoice text;
+  v_earlier_only boolean := false;
 begin
   if v_org is null then
     raise exception 'organization_id is required' using errcode = '22023';
@@ -52,6 +88,11 @@ begin
   -- Job row before the invoice-number lock, matching bill and send.
   if v_job is not null then
     v_job_row := public.lock_job_retention(v_job);
+    -- While a return visit waits, a first invoice bills the earlier visits.
+    v_earlier_only := v_change_order is null
+      and coalesce(v_visit, 1) <= 1
+      and coalesce(v_job_row.current_visit_index, 1) > 1
+      and coalesce(v_job_row.status, '') not in ('done', 'cancelled');
   end if;
 
   perform pg_advisory_xact_lock(hashtextextended('create_invoice:' || v_org::text, 0));
@@ -140,10 +181,12 @@ begin
     order by (id = v_job_row.invoice_id) desc nulls last, created_at
     limit 1;
     if found then
-      update public.jobs
-      set invoice_id = v_existing.id
-      where id = v_job and organization_id = v_org
-        and invoice_id is distinct from v_existing.id;
+      if not v_earlier_only then
+        update public.jobs
+        set invoice_id = v_existing.id
+        where id = v_job and organization_id = v_org
+          and invoice_id is distinct from v_existing.id;
+      end if;
       return jsonb_build_object(
         'invoice', public.invoice_json_with_staff(v_existing),
         'created', false
@@ -162,7 +205,7 @@ begin
     id, organization_id, number, customer_id, site_id, job_id, change_order_id, status,
     issue_date, due_date, line_items, tax_rate_bps, memo,
     sent_via, sent_at, paid_at, payment_method, payment_intent_id,
-    created_at, updated_at, visit_index
+    created_at, updated_at, visit_index, billed_job_items
   ) values (
     p_invoice->>'id',
     v_org,
@@ -184,7 +227,12 @@ begin
     nullif(p_invoice->>'payment_intent_id', ''),
     coalesce((p_invoice->>'created_at')::timestamptz, now()),
     coalesce((p_invoice->>'updated_at')::timestamptz, now()),
-    case when v_job is not null and v_change_order is null and v_visit > 1 then v_visit else 1 end
+    case when v_job is not null and v_change_order is null and v_visit > 1 then v_visit else 1 end,
+    case
+      when v_job is not null and v_change_order is null
+        and jsonb_typeof(p_invoice->'billed_job_items') = 'array'
+      then p_invoice->'billed_job_items'
+    end
   )
   returning * into v_row;
 
@@ -204,7 +252,21 @@ begin
     reminders_paused_reason = excluded.reminders_paused_reason,
     updated_at = now();
 
-  if v_job is not null and v_change_order is null then
+  if v_earlier_only then
+    update public.jobs
+    set visits = coalesce((
+      select jsonb_agg(
+        case
+          when (v->>'index')::integer < current_visit_index
+          then v || jsonb_build_object('invoiceId', v_row.id)
+          else v
+        end order by n)
+      from jsonb_array_elements(
+        case when jsonb_typeof(visits) = 'array' then visits else '[]'::jsonb end
+      ) with ordinality as x(v, n)
+    ), '[]'::jsonb)
+    where id = v_job and organization_id = v_org;
+  elsif v_job is not null and v_change_order is null then
     update public.jobs
     set invoice_id = v_row.id
     where id = v_job and organization_id = v_org;
@@ -232,14 +294,50 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+  v_recorded jsonb;
+  v_billed text[];
 begin
   if new.current_visit_index <= old.current_visit_index or old.invoice_id is null then
     return new;
   end if;
-  if exists (
-    select 1 from public.invoices
-    where id = old.invoice_id and organization_id = old.organization_id and status <> 'void'
-  ) then
+  select billed_job_items into v_recorded from public.invoices
+  where id = old.invoice_id and organization_id = old.organization_id and status <> 'void';
+  if found and jsonb_typeof(v_recorded) = 'array' then
+    select coalesce(array_agg(item), '{}') into v_billed
+    from public.invoices i
+    cross join lateral jsonb_array_elements_text(i.billed_job_items) item
+    where i.organization_id = old.organization_id
+      and i.job_id = old.id
+      and i.status <> 'void'
+      and i.change_order_id is null
+      and not i.is_retention_release
+      and jsonb_typeof(i.billed_job_items) = 'array';
+    new.charges := coalesce((
+      select jsonb_agg(c order by n)
+      from jsonb_array_elements(
+        case when jsonb_typeof(new.charges) = 'array' then new.charges else '[]'::jsonb end
+      ) with ordinality as x(c, n)
+      where not ('charge:' || coalesce(c->>'id', '')) = any (v_billed)
+    ), '[]'::jsonb);
+    if jsonb_typeof(new.visits) = 'array' then
+      new.visits := coalesce((
+        select jsonb_agg(
+          case
+            when v->>'index' = old.current_visit_index::text then v || jsonb_build_object(
+              'bookLineIds', coalesce((
+                select jsonb_agg(b->>'id' order by m)
+                from jsonb_array_elements(
+                  case when jsonb_typeof(old.price_book_lines) = 'array' then old.price_book_lines else '[]'::jsonb end
+                ) with ordinality as y(b, m)
+                where ('book:' || coalesce(b->>'id', '')) = any (v_billed)
+              ), '[]'::jsonb))
+            else v
+          end order by n)
+        from jsonb_array_elements(new.visits) with ordinality as x(v, n)
+      ), '[]'::jsonb);
+    end if;
+  elsif found then
     new.charges := coalesce((
       select jsonb_agg(c order by n)
       from jsonb_array_elements(

@@ -151,4 +151,84 @@ reset role;
 select pg_temp.check('a tech''s next visit starts unbilled',
   (select invoice_id is null and charges = '[]'::jsonb from public.jobs where id = 'vi-job'));
 
+-- Charges the invoice did not bill carry over to the next visit.
+insert into public.jobs (id, organization_id, kind, title, customer_id, date, status, charges, price_book_lines)
+select 'vi-carry', org, 'job', 'Carry', 'vi-cus', current_date, 'done',
+  '[{"id":"c1","label":"Trip fee","kind":"charge","amountCents":2500}]',
+  '[{"id":"b1","name":"Filter","quantity":1,"unitCents":1500}]' from ids;
+
+create function pg_temp.bill(p_id text, p_job text, p_items jsonb, p_visit integer default null)
+returns jsonb language sql as $$
+  select public.create_invoice(jsonb_build_object(
+    'id', p_id,
+    'organization_id', (select org from ids),
+    'customer_id', 'vi-cus',
+    'job_id', p_job,
+    'status', 'draft',
+    'issue_date', current_date::text,
+    'due_date', current_date::text,
+    'line_items', '[{"id":"l1","description":"Work","quantity":1,"unitCents":5000}]'::jsonb,
+    'billed_job_items', p_items,
+    'visit_index', p_visit,
+    'tax_rate_bps', 0
+  ))
+$$;
+do $$ begin
+  execute format(
+    'grant execute on function %s.bill(text, text, jsonb, integer) to authenticated',
+    pg_my_temp_schema()::regnamespace
+  );
+end $$;
+
+select pg_temp.act_as((select office from ids));
+set local role authenticated;
+select pg_temp.bill('vc-1', 'vi-carry', '["charge:c1","book:b1"]');
+reset role;
+
+update public.jobs
+set charges = charges || '[{"id":"c2","label":"Late fee","kind":"charge","amountCents":1200}]',
+    price_book_lines = price_book_lines || '[{"id":"b2","name":"Capacitor","quantity":1,"unitCents":1500}]'
+where id = 'vi-carry';
+update public.jobs
+set current_visit_index = 2, invoice_id = null, status = 'scheduled',
+    visits = '[{"index":1,"invoiceId":"vc-1","bookLineIds":["b1","b2"]},{"index":2,"invoiceId":null}]'
+where id = 'vi-carry';
+
+select pg_temp.check('only billed charges stay behind',
+  (select charges->0->>'id' = 'c2' and jsonb_array_length(charges) = 1 from public.jobs where id = 'vi-carry'));
+select pg_temp.check('only billed items are marked billed',
+  (select visits->0->'bookLineIds' = '["b1"]'::jsonb from public.jobs where id = 'vi-carry'));
+
+update public.invoices
+set line_items = line_items || '[{"id":"visit-2-x","description":"Late fee","quantity":1,"unitCents":1200,"jobItemId":"charge:c2"}]'
+where id = 'vc-1';
+update public.invoices
+set line_items = '[{"id":"l1","description":"Work","quantity":1,"unitCents":5000}]'
+where id = 'vc-1';
+select pg_temp.check('work added to a draft stays recorded',
+  (select to_jsonb(i)->'billed_job_items' ? 'charge:c2' from public.invoices i where id = 'vc-1'));
+
+-- A first invoice while the return visit waits belongs to the earlier visit.
+insert into public.jobs (id, organization_id, kind, title, customer_id, date, status, current_visit_index, visits)
+select 'vi-wait', org, 'job', 'Wait', 'vi-cus', current_date, 'scheduled', 2,
+  '[{"index":1,"status":"done","invoiceId":null},{"index":2,"status":"scheduled","invoiceId":null}]' from ids;
+set local role authenticated;
+select pg_temp.check('the earlier visit is invoiced while the return waits',
+  (pg_temp.bill('vw-1', 'vi-wait', '[]')->>'created')::boolean);
+select pg_temp.check('a retry keeps that invoice',
+  (pg_temp.bill('vw-1b', 'vi-wait', '[]')->'invoice'->>'id') = 'vw-1');
+reset role;
+select pg_temp.check('only the earlier visit is linked',
+  (select invoice_id is null and visits->0->>'invoiceId' = 'vw-1' and visits->1->>'invoiceId' is null
+   from public.jobs where id = 'vi-wait'));
+
+update public.jobs set status = 'done' where id = 'vi-wait';
+update public.invoices set status = 'sent', sent_at = now() where id = 'vw-1';
+set local role authenticated;
+select pg_temp.check('the finished return visit gets its own invoice',
+  (pg_temp.bill('vw-2', 'vi-wait', '[]', 2)->>'created')::boolean);
+select pg_temp.check('the finished return visit keeps one invoice',
+  (pg_temp.bill('vw-2b', 'vi-wait', '[]', 2)->'invoice'->>'id') = 'vw-2');
+reset role;
+
 rollback;
