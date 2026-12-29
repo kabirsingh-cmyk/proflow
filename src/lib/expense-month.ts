@@ -1,6 +1,6 @@
 /** Month, to-fix, and total helpers for the Expenses screens. */
 
-import { SCHEDULE_TZ } from "./schedule";
+import { scheduleTimeZone } from "./schedule";
 
 export type ExpenseMonthRow = {
   id: string;
@@ -17,7 +17,7 @@ export type ExpenseMonthRow = {
 
 export function shopLocalDay(
   iso: string,
-  timeZone = SCHEDULE_TZ,
+  timeZone = scheduleTimeZone(),
 ): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso.slice(0, 10);
@@ -36,7 +36,7 @@ export function shopLocalDay(
 /** The day a receipt belongs to. A missing date uses the shop-local day it was added. */
 export function expenseDay(
   expense: Pick<ExpenseMonthRow, "expenseDate" | "createdAt">,
-  timeZone = SCHEDULE_TZ,
+  timeZone = scheduleTimeZone(),
 ): string {
   if (expense.expenseDate) return expense.expenseDate;
   return shopLocalDay(expense.createdAt, timeZone);
@@ -69,7 +69,7 @@ export function expenseDateLabel(day: string): string {
 export function expenseListMonth(
   expense: Pick<ExpenseMonthRow, "expenseDate" | "createdAt">,
   today: string,
-  timeZone = SCHEDULE_TZ,
+  timeZone = scheduleTimeZone(),
 ): string {
   const day = expenseDay(expense, timeZone);
   if (day > today) return currentExpenseMonth(today);
@@ -78,7 +78,7 @@ export function expenseListMonth(
 
 export function expenseMonthKey(
   expense: Pick<ExpenseMonthRow, "expenseDate" | "createdAt">,
-  timeZone = SCHEDULE_TZ,
+  timeZone = scheduleTimeZone(),
 ): string {
   return expenseDay(expense, timeZone).slice(0, 7);
 }
@@ -213,7 +213,7 @@ export function expenseMonthHeading(opts: {
 export function olderReceiptsToFix<T extends ExpenseMonthRow>(
   expenses: T[],
   month: string,
-  timeZone = SCHEDULE_TZ,
+  timeZone = scheduleTimeZone(),
   today?: string,
 ): { count: number; month: string } | null {
   const listMonth = (expense: T) =>
@@ -239,7 +239,7 @@ export function olderReceiptsLinkLabel(count: number): string {
 export function expensesInMonth<T extends ExpenseMonthRow>(
   expenses: T[],
   month: string,
-  timeZone = SCHEDULE_TZ,
+  timeZone = scheduleTimeZone(),
   today?: string,
 ): T[] {
   const listMonth = (expense: T) =>
@@ -369,7 +369,7 @@ export function shiftIsoDate(isoDate: string, days: number): string {
 export function techReceipts<T extends ExpenseMonthRow>(
   expenses: T[],
   today: string,
-  timeZone = SCHEDULE_TZ,
+  timeZone = scheduleTimeZone(),
 ): T[] {
   const start = shiftIsoDate(today, -60);
   return expenses

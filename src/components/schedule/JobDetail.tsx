@@ -29,7 +29,8 @@ import {
   chargesTotalCents,
   completeVisit,
   createJobId,
-  deleteJob,
+  deleteJobChecked,
+  enRouteNotSentMessage,
   duplicateJob,
   endTime,
   formatDayHeading,
@@ -396,6 +397,7 @@ export function JobDetail({ jobId }: Props) {
   );
 
   const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<number | undefined>(undefined);
   const [moreOpen, setMoreOpen] = useState(false);
   const [completeOpen, setCompleteOpen] = useState(false);
   const [bookOpen, setBookOpen] = useState(false);
@@ -539,11 +541,12 @@ export function JobDetail({ jobId }: Props) {
     ensurePartsDemoSeeds();
   }, []);
 
-  function flash(message: string) {
+  function flash(message: string, long = false) {
     setToast(message);
-    window.setTimeout(
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(
       () => setToast(null),
-      message === MESSAGING_NOT_APPROVED_MESSAGE ? 6000 : 2200,
+      long || message === MESSAGING_NOT_APPROVED_MESSAGE ? 6000 : 2200,
     );
   }
 
@@ -622,7 +625,10 @@ export function JobDetail({ jobId }: Props) {
     markEnRoute(job.id, (result) => {
       if (result && !result.ok && isMessagingNotApproved(result.reason)) {
         flash(MESSAGING_NOT_APPROVED_MESSAGE);
+        return;
       }
+      const notSent = enRouteNotSentMessage(result);
+      if (notSent) flash(notSent, true);
     });
     flash("Marked en route — on-my-way notify queued (mock).");
   }
@@ -986,12 +992,12 @@ export function JobDetail({ jobId }: Props) {
     flash("Visit cancelled.");
   }
 
-  function onDelete() {
-    if (!job) return;
+  async function onDelete() {
+    if (!job || !canEditSchedule) return;
     if (!window.confirm("Delete this job permanently from the org schedule?"))
       return;
-    deleteJob(job.id);
-    router.push("/jobs?view=day");
+    setMoreOpen(false);
+    if (await deleteJobChecked(job.id)) router.push("/jobs?view=day");
   }
 
   function onDuplicate() {
@@ -1433,9 +1439,11 @@ export function JobDetail({ jobId }: Props) {
                 Cancel this visit
               </button>
             ) : null}
-            <button type="button" className="is-danger" onClick={onDelete}>
-              Delete job
-            </button>
+            {canEditSchedule ? (
+              <button type="button" className="is-danger" onClick={onDelete}>
+                Delete job
+              </button>
+            ) : null}
           </div>
         ) : null}
 

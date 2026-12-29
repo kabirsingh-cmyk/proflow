@@ -64,6 +64,7 @@ import {
   formatMonthHeading,
   formatWeekRange,
   isGhostStatus,
+  enRouteNotSentMessage,
   markEnRoute,
   monthMatrix,
   pauseVisit,
@@ -346,8 +347,12 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
     }
     if (route.kind === "en_route") {
       markEnRoute(job.id, (result) => {
-        if (result && !result.ok && isMessagingNotApproved(result.reason)) {
-          setBoardToast(MESSAGING_NOT_APPROVED_MESSAGE);
+        const message =
+          result && !result.ok && isMessagingNotApproved(result.reason)
+            ? MESSAGING_NOT_APPROVED_MESSAGE
+            : enRouteNotSentMessage(result);
+        if (message) {
+          setBoardToast(message);
           window.setTimeout(() => setBoardToast(null), 6000);
         }
       });
@@ -743,7 +748,7 @@ export function SchedulePage({ viewTabs }: { viewTabs?: ReactNode } = {}) {
       ) : null}
 
       {boardToast ? (
-        <p className="month-toast" role="status">
+        <p className="month-toast" role="status" style={{ position: "fixed" }}>
           {boardToast}
         </p>
       ) : null}

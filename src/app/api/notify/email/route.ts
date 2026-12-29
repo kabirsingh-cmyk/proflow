@@ -265,6 +265,7 @@ export async function POST(request: Request) {
   let shopDisplayName: string | null = null;
   let orgRoles = auth.roles;
   let enRouteVariant: string | undefined;
+  let claimEntityId: string | undefined;
 
   if (auth.sb && auth.userId) {
     const trusted = parseTrustedEmailRequest(body);
@@ -295,6 +296,7 @@ export async function POST(request: Request) {
     organizationId = resolved.organizationId;
     shopDisplayName = resolved.shopDisplayName;
     enRouteVariant = trusted.variant;
+    claimEntityId = resolved.claimEntityId;
     orgRoles = await rolesForOrg(auth.sb, auth.userId, organizationId);
     if (orgRoles.length === 0) {
       return NextResponse.json(
@@ -373,7 +375,7 @@ export async function POST(request: Request) {
     const held = await holdEmailSend(auth.sb, {
       orgId: organizationId,
       kind: parsed.kind,
-      entityId: parsed.entityId,
+      entityId: claimEntityId ?? parsed.entityId,
       variant: enRouteVariant,
     });
     if (!held.ok) {

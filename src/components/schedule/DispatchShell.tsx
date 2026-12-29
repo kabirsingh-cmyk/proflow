@@ -35,6 +35,7 @@ import {
   formatDayHeading,
   isGhostStatus,
   loadLevelLabel,
+  enRouteNotSentMessage,
   markEnRoute,
   moveJobInLane,
   pauseVisit,
@@ -181,8 +182,12 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
   function showEnRouteNotify(
     result: { ok: boolean; reason?: string } | null,
   ) {
-    if (result && !result.ok && isMessagingNotApproved(result.reason)) {
-      setNotifyMessage(MESSAGING_NOT_APPROVED_MESSAGE);
+    const message =
+      result && !result.ok && isMessagingNotApproved(result.reason)
+        ? MESSAGING_NOT_APPROVED_MESSAGE
+        : enRouteNotSentMessage(result);
+    if (message) {
+      setNotifyMessage(message);
       window.setTimeout(() => setNotifyMessage(null), 6000);
     }
   }
@@ -196,7 +201,11 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
   }
 
   function selectLane(lane: DispatchLane) {
-    setSelected(lane.jobs.map((job) => job.id));
+    setSelected(
+      lane.jobs
+        .filter((job) => job.status !== "done" && job.status !== "cancelled")
+        .map((job) => job.id),
+    );
   }
 
   function openAssignFor(jobIds: string[]) {
@@ -234,7 +243,7 @@ export function DispatchShell({ date, onOpenOnDemand }: Props) {
   return (
     <div className="dispatch-shell">
       {notifyMessage ? (
-        <p className="lane-conflict-banner" role="status">
+        <p className="month-toast" role="status" style={{ position: "fixed" }}>
           {notifyMessage}
         </p>
       ) : null}

@@ -16,6 +16,7 @@ import {
   type PaymentTerms,
 } from "@/lib/settings";
 
+import { changeOrderSubtotalCents, changeOrderTotalCents } from "@/lib/change-orders";
 import { balanceAfterCredits } from "@/lib/credit-memo-math";
 import { customerInvoiceTerms } from "@/lib/customer-profile";
 import { invoiceRevenueCents as revenueCentsFromLines } from "@/lib/retention";
@@ -912,12 +913,67 @@ function returnVisitWaiting(job: Job): boolean {
   return (job.currentVisitIndex || 1) > 1 && job.status !== "done" && job.status !== "cancelled";
 }
 
+const loadedChangeOrderTotals = new Map<string, number>();
+
+function changeOrderIdsOn(job: Job): string[] {
+  return [...new Set((job.priceBookLines || []).flatMap((line) => (line.changeOrderId ? [line.changeOrderId] : [])))];
+}
+
+function hasOriginalItems(job: Job): boolean {
+  return (job.priceBookLines || []).some((line) => !line.changeOrderId);
+}
+
+/** The amount approving this change order added to the job's price. */
+function addedByChangeOrder(job: Job, changeOrderId: string): number {
+  const quote = getWorkspaceState().quotes.find((row) => row.id === changeOrderId);
+  if (quote) return changeOrderTotalCents(quote);
+  const loaded = loadedChangeOrderTotals.get(changeOrderId);
+  if (loaded != null) return loaded;
+  const label = (job.activity || []).find((entry) => entry.id === `jact_${changeOrderId}`)?.label;
+  const amount = label?.match(/\(([+−]?)\$([\d,.]+)\)$/);
+  if (amount) {
+    const cents = Math.round(Number(amount[2].replace(/,/g, "")) * 100);
+    return amount[1] === "−" ? -cents : cents;
+  }
+  return changeOrderSubtotalCents({
+    services: (job.priceBookLines || []).filter((line) => line.changeOrderId === changeOrderId),
+  });
+}
+
+/** The job's fixed price without the change orders added to it. */
+function fixedPriceCents(job: Job): number {
+  const added = changeOrderIdsOn(job).reduce((sum, id) => sum + addedByChangeOrder(job, id), 0);
+  return (job.priceCents ?? 0) - added;
+}
+
+async function loadChangeOrderTotals(job: Job): Promise<void> {
+  const { orgId, quotes } = getWorkspaceState();
+  if (!orgId || job.billingType !== "flat_rate" || hasOriginalItems(job)) return;
+  const missing = changeOrderIdsOn(job).filter((id) => !quotes.some((row) => row.id === id));
+  if (!missing.length) return;
+  const { data, error } = await workspaceClient()
+    .from("quotes")
+    .select("id, services, tax_rate_bps")
+    .eq("organization_id", orgId)
+    .in("id", missing);
+  if (error) throw error;
+  for (const row of (data ?? []) as Array<{ id: string; services: unknown; tax_rate_bps: number | null }>) {
+    loadedChangeOrderTotals.set(
+      row.id,
+      changeOrderTotalCents({
+        services: Array.isArray(row.services) ? row.services : [],
+        taxRateBps: Number(row.tax_rate_bps ?? 875),
+      }),
+    );
+  }
+}
+
 /** A fixed-price flat-rate job whose first visit bills only the diagnostic. */
 function fixedPriceWaitsForReturn(job: Job): boolean {
   return (
     job.billingType === "flat_rate" &&
-    !(job.priceBookLines || []).length &&
-    Boolean(job.priceCents && job.priceCents > 0) &&
+    !hasOriginalItems(job) &&
+    fixedPriceCents(job) > 0 &&
     (job.visits || []).some((visit) => visit.index === 1 && visit.diagnosticOnly)
   );
 }
@@ -932,20 +988,21 @@ export function buildInvoiceLinesFromJob(
   const isFlat = job.billingType === "flat_rate";
 
   if (isFlat) {
-    appendBookLines(lines, bookLines);
     const diagnosticFirst =
       fixedPriceWaitsForReturn(job) &&
       ((job.currentVisitIndex || 1) === 1 || returnVisitWaiting(job)) &&
       (job.charges || []).some((charge) => charge.kind === "charge");
-    if (lines.length === 0 && job.priceCents && job.priceCents > 0 && !diagnosticFirst) {
+    const fixedCents = hasOriginalItems(job) ? 0 : fixedPriceCents(job);
+    if (fixedCents > 0 && !diagnosticFirst) {
       lines.push({
         id: createLineId(),
         description: job.service || job.title || "Flat-rate service",
         quantity: 1,
-        unitCents: job.priceCents,
+        unitCents: fixedCents,
         jobItemId: "price",
       });
     }
+    appendBookLines(lines, bookLines);
   } else {
     const serviceLabel = job.service || job.title || "Service";
     const addLabor = (ms: number, label: string) => {
@@ -989,12 +1046,13 @@ export function buildInvoiceLinesFromJob(
     }
   }
 
-  if (lines.length === 0 && job.priceCents && job.priceCents > 0) {
+  const fallbackCents = isFlat ? fixedPriceCents(job) : (job.priceCents ?? 0);
+  if (lines.length === 0 && fallbackCents > 0) {
     lines.push({
       id: createLineId(),
       description: job.service || job.title || "Service visit",
       quantity: 1,
-      unitCents: job.priceCents,
+      unitCents: fallbackCents,
       jobItemId: "price",
     });
   }
@@ -1064,7 +1122,14 @@ function newWorkOnVisit(job: Job, invoices: Invoice[]): Job {
   const charges = (job.charges || []).filter((charge) => !recorded.has(`charge:${charge.id}`));
   const priceDue =
     fixedPriceWaitsForReturn(job) && !unrecorded.length && !recorded.has("price");
-  return { ...job, priceBookLines, charges, priceCents: priceDue ? job.priceCents : null };
+  // buildInvoiceLinesFromJob takes off the change orders still on this copy.
+  const kept = { ...job, priceBookLines };
+  const keptAdded = (job.priceCents ?? 0) - fixedPriceCents(kept);
+  return {
+    ...kept,
+    charges,
+    priceCents: priceDue ? fixedPriceCents(job) + keptAdded : null,
+  };
 }
 
 function newWorkLines(job: Job, invoices: Invoice[], laborRateCents: number): InvoiceLineItem[] {
@@ -1264,6 +1329,16 @@ export async function createOrOpenInvoiceForJob(
 
   const customerId = job.customerId;
   const laterVisit = (job.currentVisitIndex || 1) > 1;
+  try {
+    await loadChangeOrderTotals(job);
+  } catch {
+    return {
+      invoice: emptyInvoice(),
+      created: false,
+      ok: false,
+      reason: "Couldn't load this job's change orders. Try again.",
+    };
+  }
   if (laterVisit) {
     try {
       await loadJobInvoicesIntoWorkspace(jobId);
