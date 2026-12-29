@@ -10,7 +10,10 @@ import {
 import { connectCheckoutAccountMatches } from "@/lib/stripe/connect-checkout-account";
 import { jobPaymentIds } from "@/lib/stripe/job-payment";
 import { stripeRecordFailureNeedsRefund } from "@/lib/stripe/portal-checkout-guard";
-import { syncConnectChargeBooks } from "@/lib/stripe/sync-charge-books";
+import {
+  stripeChargeCollectedOnAccount,
+  syncConnectChargeBooks,
+} from "@/lib/stripe/sync-charge-books";
 import {
   verifyStripeWebhookEvent,
   warnStripeWebhookSecrets,
@@ -218,26 +221,102 @@ async function handleCheckoutCompleted(
   if (amount <= 0) return;
 
   const receivedOn = new Date().toISOString().slice(0, 10);
+  const paymentIntentId =
+    typeof session.payment_intent === "string"
+      ? session.payment_intent
+      : session.payment_intent?.id;
+  if (!paymentIntentId) {
+    throw new Error("Paid card session has no payment intent");
+  }
+  const intent = await stripe.paymentIntents.retrieve(
+    paymentIntentId,
+    { expand: ["latest_charge"] },
+    { stripeAccount: connectedAccountId },
+  );
+  let charge = intent.latest_charge;
+  if (typeof charge === "string" && charge.trim()) {
+    charge = await stripe.charges.retrieve(charge, {
+      stripeAccount: connectedAccountId,
+    });
+  }
+  if (!charge || typeof charge === "string") {
+    throw new Error("Paid card session has no charge");
+  }
+  const collected = await stripeChargeCollectedOnAccount(
+    stripe,
+    connectedAccountId,
+    charge,
+  );
+  const recordCents = Math.min(collected, amount);
+  if (recordCents <= 0) {
+    await rememberUncollectedCheckout(
+      admin,
+      orgId,
+      invoiceId,
+      session.id,
+      amount,
+      receivedOn,
+    );
+    return;
+  }
+
   const { error } = await admin.rpc("record_stripe_invoice_payment", {
     p_org: orgId,
     p_invoice_id: invoiceId,
-    p_amount_cents: amount,
+    p_amount_cents: recordCents,
     p_received_on: receivedOn,
     p_stripe_session_id: session.id,
   });
   if (error) {
     // Money was taken. Do not report success when the payment row is missing.
     if (stripeRecordFailureNeedsRefund(error.message)) {
-      await refundUnrecordedCheckout(stripe, session, connectedAccountId);
+      await refundUnrecordedCheckout(
+        stripe,
+        admin,
+        session,
+        connectedAccountId,
+        orgId,
+        invoiceId,
+        amount,
+        receivedOn,
+      );
+      return;
     }
     throw new Error(error.message);
   }
 }
 
+async function rememberUncollectedCheckout(
+  admin: NonNullable<ReturnType<typeof createAdminClient>>,
+  orgId: string,
+  invoiceId: string,
+  sessionId: string,
+  originalCents: number,
+  receivedOn: string,
+) {
+  const { error } = await admin.from("stripe_invoice_charges").upsert(
+    {
+      organization_id: orgId,
+      session_id: sessionId,
+      invoice_id: invoiceId,
+      original_cents: originalCents,
+      last_collected_cents: 0,
+      received_on: receivedOn,
+    },
+    { onConflict: "organization_id,session_id", ignoreDuplicates: true },
+  );
+  if (error) throw new Error(error.message);
+}
+
 async function refundUnrecordedCheckout(
   stripe: Stripe,
+  admin: NonNullable<ReturnType<typeof createAdminClient>>,
   session: Stripe.Checkout.Session,
   connectedAccountId: string,
+  orgId: string,
+  invoiceId: string,
+  originalCents: number,
+  receivedOn: string,
 ) {
   const paymentIntent =
     typeof session.payment_intent === "string"
@@ -258,9 +337,22 @@ async function refundUnrecordedCheckout(
     );
   } catch (err) {
     const message = err instanceof Error ? err.message : "Refund failed";
-    if (/already been refunded|charge_already_refunded/i.test(message)) return;
-    throw new Error(
-      `Card payment could not be recorded and the refund failed: ${message}`,
-    );
+    if (!/already been refunded|charge_already_refunded/i.test(message)) {
+      throw new Error(
+        `Card payment could not be recorded and the refund failed: ${message}`,
+      );
+    }
   }
+  await rememberUncollectedCheckout(
+    admin,
+    orgId,
+    invoiceId,
+    session.id,
+    originalCents,
+    receivedOn,
+  );
+  console.warn(
+    "[stripe webhook] refunded a card payment that could not be recorded",
+    session.id,
+  );
 }

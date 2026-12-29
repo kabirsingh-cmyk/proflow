@@ -19,6 +19,23 @@ function paymentIntentId(
   return null;
 }
 
+/** Cents Stripe still holds for the shop on this charge, after refunds and disputes. */
+export async function stripeChargeCollectedOnAccount(
+  stripe: Stripe,
+  connectedAccountId: string,
+  charge: Stripe.Charge,
+): Promise<number> {
+  const disputes = await stripe.disputes.list(
+    { charge: charge.id, limit: 20 },
+    { stripeAccount: connectedAccountId },
+  );
+  return stripeChargeCollectedCents({
+    amountCents: charge.amount,
+    amountRefundedCents: charge.amount_refunded,
+    disputeHeldCents: disputeHeldCents(disputes.data),
+  });
+}
+
 function chargeId(value: string | Stripe.Charge | null | undefined): string | null {
   if (typeof value === "string" && value.trim()) return value.trim();
   if (value && typeof value === "object" && typeof value.id === "string") {
@@ -78,15 +95,11 @@ export async function syncConnectChargeBooks(
     return;
   }
 
-  const disputes = await stripe.disputes.list(
-    { charge: charge.id, limit: 20 },
-    { stripeAccount: accountId },
+  const collected = await stripeChargeCollectedOnAccount(
+    stripe,
+    accountId,
+    charge,
   );
-  const collected = stripeChargeCollectedCents({
-    amountCents: charge.amount,
-    amountRefundedCents: charge.amount_refunded,
-    disputeHeldCents: disputeHeldCents(disputes.data),
-  });
 
   const { error } = await admin.rpc("sync_stripe_invoice_payment", {
     p_org: ids.workspaceId,
