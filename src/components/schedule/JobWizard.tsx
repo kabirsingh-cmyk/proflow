@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { RequestReference } from "@/components/requests/RequestReference";
 import { SitePickerList } from "@/components/customers/SitePickerList";
@@ -154,6 +154,7 @@ export function JobWizard({ defaultDate, requestId }: Props) {
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const createdRef = useRef(false);
 
   const bookTotal = priceBookLinesTotalCents(priceBookLines);
 
@@ -298,10 +299,12 @@ export function JobWizard({ defaultDate, requestId }: Props) {
   }
 
   function create() {
+    if (createdRef.current) return;
     if (!customerId || !siteId || !title.trim()) {
       setError("Finish customer, site, and title.");
       return;
     }
+    createdRef.current = true;
     setSaving(true);
     const site = selectedCustomer?.sites.find((item) => item.id === siteId);
     const coords = site
