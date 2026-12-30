@@ -11219,6 +11219,11 @@ a.portal-chip.is-link {
   margin-top: 1rem;
 }
 
+.portal-reply-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 .portal-profile {
   display: grid;
   gap: 0.65rem;

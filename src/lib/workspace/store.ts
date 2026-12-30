@@ -97,6 +97,7 @@ import {
   mergeObjectFields,
   mergeTagLists,
   pendingCreate,
+  reconcileChangedFields,
   rememberPendingCreate,
   rememberServerCopy,
   rememberVersionStep,
@@ -3734,6 +3735,7 @@ type InsertOrAdoptInput = {
   id: string;
   fields: Record<string, unknown>;
   screen?: Record<string, unknown>;
+  reconcile?: typeof reconcileChangedFields;
   insert: () => Promise<{ code?: string; message?: string } | null>;
   fetch: () => Promise<Record<string, unknown> | null>;
   write: (
@@ -3779,6 +3781,7 @@ async function insertOrAdoptRow(input: InsertOrAdoptInput): Promise<VersionedSav
     base,
     next: input.fields,
     screen: input.screen,
+    reconcile: input.reconcile,
     write: input.write,
     fetch: input.fetch,
   });
@@ -5823,6 +5826,28 @@ export async function workspaceDeleteJobChecked(jobId: string, hasRecords = fals
 /** Numbers given to new quotes whose first number was taken, so an older copy keeps them. */
 const renumberedQuotes = new Map<string, number>();
 
+const APPROVED_QUOTE_FIELDS = ["services", "tax_rate_bps", "deposit_cents", "title"];
+
+/** A copy loaded before the quote was approved can't change what was approved. */
+function reconcileQuotePatch(
+  base: Record<string, unknown>,
+  next: Record<string, unknown>,
+  server: Record<string, unknown>,
+  changed: Record<string, unknown>,
+): Record<string, unknown> | null {
+  const patch = reconcileChangedFields(base, next, server, changed);
+  if (
+    patch &&
+    server.status === "accepted" &&
+    base.status !== "accepted" &&
+    APPROVED_QUOTE_FIELDS.some((field) => field in patch) &&
+    !onlyOwnVersionsSince("quotes", String(server.id), Number(base.version), Number(server.version))
+  ) {
+    return null;
+  }
+  return patch;
+}
+
 export function workspaceUpsertQuote(quote: Quote) {
   const renumbered = renumberedQuotes.get(quote.id);
   if (renumbered != null && quote.number !== renumbered) quote = { ...quote, number: renumbered };
@@ -5886,6 +5911,7 @@ export function workspaceUpsertQuote(quote: Quote) {
           id: quote.id,
           fields: row,
           screen,
+          reconcile: reconcileQuotePatch,
           insert: async () => {
             let { error } = await client().from("quotes").insert(row);
             for (let attempt = 0; isDuplicateWrite(error); attempt += 1) {
@@ -5937,6 +5963,7 @@ export function workspaceUpsertQuote(quote: Quote) {
           base,
           next: row,
           screen,
+          reconcile: reconcileQuotePatch,
           write: writeQuote,
           fetch: fetchQuote,
         });
@@ -5999,6 +6026,33 @@ export function workspaceUpsertQuote(quote: Quote) {
       saveNotice: staleSaveNotice(label),
     });
   }, [{ collection: "quotes", id: quote.id }], `Quote #${quote.number}`, `quotes:${quote.id}`);
+}
+
+/** Show a change the database already made to a quote without saving it again. */
+export function workspaceShowQuote(quote: Quote) {
+  const version = versionOf(quote);
+  if (state.orgId && version != null) {
+    rememberServerCopy("quotes", quote.id, version, quoteToRow(quote, state.orgId));
+  }
+  setState({
+    quotes: state.quotes.map((item) => (item.id === quote.id ? quote : item)),
+  }, "quotes");
+}
+
+/** Read one quote from the server and show it. Null when it can't be read. */
+export async function workspaceReloadQuote(quoteId: string): Promise<Quote | null> {
+  const orgId = state.orgId;
+  if (!orgId) return null;
+  const { data, error } = await client()
+    .from(readTable("quotes", state.membershipRole))
+    .select("*")
+    .eq("id", quoteId)
+    .eq("organization_id", orgId)
+    .maybeSingle();
+  if (error || !data || state.orgId !== orgId) return null;
+  const quote = quoteFromRow(data as Record<string, unknown>);
+  workspaceShowQuote(quote);
+  return quote;
 }
 
 export function workspaceDeleteQuote(quoteId: string) {

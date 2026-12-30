@@ -125,6 +125,10 @@ export async function POST(
   const selectedIds = Array.isArray(body.selectedServiceIds)
     ? body.selectedServiceIds.filter((value): value is string => typeof value === "string")
     : null;
+  const expectedVersion =
+    typeof body.expectedVersion === "number" && Number.isFinite(body.expectedVersion)
+      ? body.expectedVersion
+      : null;
 
   if (accept && quote.status !== "accepted") {
     const blocked = await changeOrderCreditBlock(sb, quote, orgId);
@@ -148,6 +152,7 @@ export async function POST(
         p_quote_id: quote.id,
         p_accept: accept,
         p_selected_service_ids: accept ? selectedIds : null,
+        p_expected_version: expectedVersion,
       },
     );
     if (respondError) {
@@ -155,7 +160,7 @@ export async function POST(
       const status = /not found/i.test(message) ? 404 : 409;
       return reply(status, {
         ok: false,
-        reason: "respond_failed",
+        reason: /quote changed/i.test(message) ? "quote_changed" : "respond_failed",
         message,
         quote: null,
       });

@@ -37,7 +37,10 @@ import { isOfficeOrAbove } from "@/lib/permissions";
 import {
   getWorkspaceState,
   subscribeWorkspace,
+  workspaceReloadQuote,
+  workspaceShowQuote,
 } from "@/lib/workspace/store";
+import { quoteFromRow } from "@/lib/workspace/mappers";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 
@@ -257,6 +260,18 @@ export function paymentMethodLabel(method: PaymentMethod | null): string {
   }
 }
 
+export type PortalQuoteReply =
+  | { ok: true; quote: Quote }
+  | { ok: false; reason: "quote_changed" | "failed"; quote: Quote };
+
+async function reloadPortalQuote(quoteId: string): Promise<Quote | null> {
+  try {
+    return await workspaceReloadQuote(quoteId);
+  } catch {
+    return null;
+  }
+}
+
 export async function portalRespondToQuote(
   quote: Quote,
   accept: boolean,
@@ -264,7 +279,7 @@ export async function portalRespondToQuote(
     selectedOptionalIds?: ReadonlySet<string>;
     selectedTier?: QuoteTier;
   },
-): Promise<Quote> {
+): Promise<PortalQuoteReply> {
   const withSelections = accept
     ? applyApprovalSelections(quote, {
         selectedTier:
@@ -282,10 +297,13 @@ export async function portalRespondToQuote(
     workspace.portalOnly &&
     isSupabaseConfigured()
   ) {
+    let saved: Quote | null = null;
+    let changed = false;
     try {
       const selectedIds = accept
         ? withSelections.services.map((service) => service.id)
         : null;
+      const expectedVersion = quote.version ?? null;
       if (isChangeOrder(quote)) {
         const res = await fetch(
           `/api/quotes/${encodeURIComponent(quote.id)}/portal-respond`,
@@ -295,35 +313,46 @@ export async function portalRespondToQuote(
             body: JSON.stringify({
               accept,
               selectedServiceIds: selectedIds,
+              expectedVersion,
             }),
           },
         );
         const json = (await res.json().catch(() => null)) as {
           ok?: boolean;
+          reason?: string;
           quote?: Quote;
         } | null;
-        if (json?.quote) upsertQuote(json.quote);
-        if (res.ok && json?.ok && json.quote) return json.quote;
-        return json?.quote ?? quote;
-      }
-      const supabase = createClient();
-      const { error } = await supabase.rpc("portal_respond_to_quote", {
-        p_quote_id: quote.id,
-        p_accept: accept,
-        p_selected_service_ids: selectedIds,
-      });
-      if (!error) {
-        const next = accept
-          ? markQuoteAccepted(withSelections, { approvedVia: "customer_portal" })
-          : markQuoteDeclined(quote);
-        upsertQuote(next);
-        return next;
+        if (res.ok && json?.ok && json.quote) saved = json.quote;
+        else changed = json?.reason === "quote_changed";
+      } else {
+        const supabase = createClient();
+        const { data, error } = await supabase.rpc("portal_respond_to_quote", {
+          p_quote_id: quote.id,
+          p_accept: accept,
+          p_selected_service_ids: selectedIds,
+          p_expected_version: expectedVersion,
+        });
+        if (!error) {
+          const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null;
+          saved = row ? quoteFromRow(row) : quote;
+        } else {
+          changed = /quote changed/i.test(error.message ?? "");
+        }
       }
     } catch {
-      // A signed-in portal reply for a change order stays on the server path.
-      if (isChangeOrder(quote)) return quote;
+      saved = null;
     }
-    if (isChangeOrder(quote)) return quote;
+    if (saved) {
+      const fresh = await reloadPortalQuote(quote.id);
+      if (fresh) return { ok: true, quote: fresh };
+      workspaceShowQuote(saved);
+      return { ok: true, quote: saved };
+    }
+    if (changed) {
+      const fresh = await reloadPortalQuote(quote.id);
+      if (fresh) return { ok: false, reason: "quote_changed", quote: fresh };
+    }
+    return { ok: false, reason: "failed", quote };
   }
 
   const next = accept
@@ -334,7 +363,7 @@ export async function portalRespondToQuote(
     const { applyChangeOrderLocally } = await import("@/lib/change-order-local");
     applyChangeOrderLocally(next);
   }
-  return next;
+  return { ok: true, quote: next };
 }
 
 /** Staff / local preview: bind the demo portal customer to the signed-in user. */
