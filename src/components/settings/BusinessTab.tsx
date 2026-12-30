@@ -39,7 +39,6 @@ import {
 import { CONTACT_FORM_SLUG_TAKEN } from "@/lib/contact-form-slug";
 import { INDUSTRIES, LICENSE_SUGGESTIONS, type Industry } from "@/lib/industries";
 import {
-  OVERDUE_AT_OPTIONS,
   TIMEZONE_OPTIONS,
   createLicenseId,
   DEFAULT_PARTS_MARKUP_TIERS,
@@ -56,11 +55,9 @@ import {
   saveSettings,
   zeroRateQuoteFeePackLines,
   type LicenseEntry,
-  type OverdueAt,
   type PartsMarkupTier,
   type PaymentTerms,
   type QuoteFeePackLine,
-  type TipMode,
   type WorkspaceSettings,
 } from "@/lib/settings";
 
@@ -85,12 +82,7 @@ type InvoiceFields = {
   paymentTerms: PaymentTerms;
   customDueDays: number;
   nextInvoiceNumber: number;
-  lateFeeEnabled: boolean;
-  lateFeePercent: number;
-  lateFeeGraceDays: number;
   showOverdueToCustomers: boolean;
-  requireRatingBeforePay: boolean;
-  tipMode: TipMode;
 };
 
 function businessFromSettings(settings: WorkspaceSettings): BusinessFields {
@@ -109,12 +101,7 @@ function invoiceFromSettings(settings: WorkspaceSettings): InvoiceFields {
     paymentTerms: settings.paymentTerms,
     customDueDays: settings.customDueDays,
     nextInvoiceNumber: settings.nextInvoiceNumber,
-    lateFeeEnabled: settings.lateFeeEnabled,
-    lateFeePercent: settings.lateFeePercent,
-    lateFeeGraceDays: settings.lateFeeGraceDays,
     showOverdueToCustomers: settings.showOverdueToCustomers,
-    requireRatingBeforePay: settings.requireRatingBeforePay,
-    tipMode: settings.tipMode,
   };
 }
 
@@ -130,6 +117,35 @@ function parseDollarsToCents(raw: string): number | null {
   return Math.round(n * 100);
 }
 
+type MarkupTierDraft = {
+  id: string;
+  minCost: string;
+  maxCost: string;
+  markupPercent: string;
+};
+
+function markupDraftsFromTiers(tiers: PartsMarkupTier[]): MarkupTierDraft[] {
+  return normalizePartsMarkupTiers(tiers).map((tier) => ({
+    id: tier.id,
+    minCost: centsInputValue(tier.minCostCents),
+    maxCost: tier.maxCostCents == null ? "" : centsInputValue(tier.maxCostCents),
+    markupPercent: String(tier.markupPercent),
+  }));
+}
+
+function tiersFromMarkupDrafts(drafts: MarkupTierDraft[]): PartsMarkupTier[] {
+  return normalizePartsMarkupTiers(
+    drafts.map((draft) => ({
+      id: draft.id,
+      minCostCents: parseDollarsToCents(draft.minCost) ?? 0,
+      maxCostCents: draft.maxCost.trim()
+        ? parseDollarsToCents(draft.maxCost)
+        : null,
+      markupPercent: Number(draft.markupPercent),
+    })),
+  );
+}
+
 function PartsMarkupCard({
   settings,
   flash,
@@ -138,9 +154,11 @@ function PartsMarkupCard({
   flash: (message: string) => void;
 }) {
   const [enabled, setEnabled] = useState(settings.partsMarkupEnabled);
-  const [tiers, setTiers] = useState<PartsMarkupTier[]>(() =>
-    normalizePartsMarkupTiers(settings.partsMarkupTiers),
+  const [tiers, setTiers] = useState<MarkupTierDraft[]>(() =>
+    markupDraftsFromTiers(settings.partsMarkupTiers),
   );
+  const [enabledEdited, setEnabledEdited] = useState(false);
+  const [tiersEdited, setTiersEdited] = useState(false);
   const [targetMarginDraft, setTargetMarginDraft] = useState<string | null>(
     null,
   );
@@ -150,20 +168,26 @@ function PartsMarkupCard({
       ? String(settings.targetMarginBps / 100)
       : "");
 
-  const markupSyncKey = `${settings.partsMarkupEnabled}:${settings.updatedAt}:${JSON.stringify(settings.partsMarkupTiers)}`;
-  const [syncedMarkupKey, setSyncedMarkupKey] = useState(markupSyncKey);
-  if (markupSyncKey !== syncedMarkupKey) {
-    setSyncedMarkupKey(markupSyncKey);
-    setEnabled(settings.partsMarkupEnabled);
-    setTiers(normalizePartsMarkupTiers(settings.partsMarkupTiers));
+  const enabledKey = String(settings.partsMarkupEnabled);
+  const tiersKey = JSON.stringify(settings.partsMarkupTiers);
+  const [syncedEnabledKey, setSyncedEnabledKey] = useState(enabledKey);
+  const [syncedTiersKey, setSyncedTiersKey] = useState(tiersKey);
+  if (enabledKey !== syncedEnabledKey) {
+    setSyncedEnabledKey(enabledKey);
+    if (!enabledEdited) setEnabled(settings.partsMarkupEnabled);
+  }
+  if (tiersKey !== syncedTiersKey) {
+    setSyncedTiersKey(tiersKey);
+    if (!tiersEdited) setTiers(markupDraftsFromTiers(settings.partsMarkupTiers));
   }
 
-  function updateTier(next: PartsMarkupTier[]) {
-    setTiers(normalizePartsMarkupTiers(next));
+  function updateTier(next: MarkupTierDraft[]) {
+    setTiersEdited(true);
+    setTiers(next);
   }
 
   function save() {
-    const normalized = normalizePartsMarkupTiers(tiers);
+    const normalized = tiersFromMarkupDrafts(tiers);
     for (let i = 0; i < normalized.length; i++) {
       const t = normalized[i]!;
       if (t.maxCostCents != null && t.maxCostCents <= t.minCostCents) {
@@ -186,7 +210,9 @@ function PartsMarkupCard({
       partsMarkupTiers: normalized,
       targetMarginBps,
     });
-    setTiers(normalized);
+    setTiers(markupDraftsFromTiers(normalized));
+    setEnabledEdited(false);
+    setTiersEdited(false);
     setTargetMarginDraft(null);
     flash(
       enabled
@@ -210,7 +236,10 @@ function PartsMarkupCard({
         label="Suggest sell from rate card"
         description="When on, changing cost on a part fills sell from the matching tier (you can still override)."
         checked={enabled}
-        onChange={setEnabled}
+        onChange={(next) => {
+          setEnabledEdited(true);
+          setEnabled(next);
+        }}
       />
       <Field
         label="Target margin (%)"
@@ -236,13 +265,22 @@ function PartsMarkupCard({
               className="field-control"
               inputMode="decimal"
               aria-label={`Tier ${index + 1} min cost`}
-              value={centsInputValue(tier.minCostCents)}
+              value={tier.minCost}
               onChange={(e) => {
-                const cents = parseDollarsToCents(e.target.value);
+                updateTier(
+                  tiers.map((t) =>
+                    t.id === tier.id ? { ...t, minCost: e.target.value } : t,
+                  ),
+                );
+              }}
+              onBlur={() => {
+                const cents = parseDollarsToCents(tier.minCost);
                 if (cents == null) return;
                 updateTier(
                   tiers.map((t) =>
-                    t.id === tier.id ? { ...t, minCostCents: cents } : t,
+                    t.id === tier.id
+                      ? { ...t, minCost: centsInputValue(cents) }
+                      : t,
                   ),
                 );
               }}
@@ -252,17 +290,20 @@ function PartsMarkupCard({
               inputMode="decimal"
               aria-label={`Tier ${index + 1} max cost`}
               placeholder="Open"
-              value={
-                tier.maxCostCents == null
-                  ? ""
-                  : centsInputValue(tier.maxCostCents)
-              }
+              value={tier.maxCost}
               onChange={(e) => {
-                const raw = e.target.value.trim();
+                updateTier(
+                  tiers.map((t) =>
+                    t.id === tier.id ? { ...t, maxCost: e.target.value } : t,
+                  ),
+                );
+              }}
+              onBlur={() => {
+                const raw = tier.maxCost.trim();
                 if (!raw) {
                   updateTier(
                     tiers.map((t) =>
-                      t.id === tier.id ? { ...t, maxCostCents: null } : t,
+                      t.id === tier.id ? { ...t, maxCost: "" } : t,
                     ),
                   );
                   return;
@@ -271,7 +312,9 @@ function PartsMarkupCard({
                 if (cents == null) return;
                 updateTier(
                   tiers.map((t) =>
-                    t.id === tier.id ? { ...t, maxCostCents: cents } : t,
+                    t.id === tier.id
+                      ? { ...t, maxCost: centsInputValue(cents) }
+                      : t,
                   ),
                 );
               }}
@@ -280,13 +323,13 @@ function PartsMarkupCard({
               className="field-control"
               inputMode="decimal"
               aria-label={`Tier ${index + 1} markup percent`}
-              value={String(tier.markupPercent)}
+              value={tier.markupPercent}
               onChange={(e) => {
-                const n = Number(e.target.value);
-                if (!Number.isFinite(n) || n < 0) return;
                 updateTier(
                   tiers.map((t) =>
-                    t.id === tier.id ? { ...t, markupPercent: n } : t,
+                    t.id === tier.id
+                      ? { ...t, markupPercent: e.target.value }
+                      : t,
                   ),
                 );
               }}
@@ -295,7 +338,14 @@ function PartsMarkupCard({
               type="button"
               className="btn btn-ghost btn-tiny"
               disabled={tiers.length <= 1}
-              title={formatTierBand(tier)}
+              title={formatTierBand({
+                id: tier.id,
+                minCostCents: parseDollarsToCents(tier.minCost) ?? 0,
+                maxCostCents: tier.maxCost.trim()
+                  ? parseDollarsToCents(tier.maxCost)
+                  : null,
+                markupPercent: Number(tier.markupPercent) || 0,
+              })}
               onClick={() =>
                 updateTier(tiers.filter((t) => t.id !== tier.id))
               }
@@ -314,9 +364,9 @@ function PartsMarkupCard({
               ...tiers,
               {
                 id: createPartsMarkupTierId(),
-                minCostCents: tiers[tiers.length - 1]?.maxCostCents ?? 0,
-                maxCostCents: null,
-                markupPercent: 25,
+                minCost: tiers[tiers.length - 1]?.maxCost || "0.00",
+                maxCost: "",
+                markupPercent: "25",
               },
             ])
           }
@@ -327,8 +377,9 @@ function PartsMarkupCard({
           type="button"
           className="btn btn-ghost btn-tiny"
           onClick={() => {
+            setEnabledEdited(true);
             setEnabled(true);
-            updateTier(DEFAULT_PARTS_MARKUP_TIERS.map((t) => ({ ...t })));
+            updateTier(markupDraftsFromTiers(DEFAULT_PARTS_MARKUP_TIERS));
           }}
         >
           Reset defaults
@@ -342,6 +393,38 @@ function PartsMarkupCard({
   );
 }
 
+type FeePackDraft = QuoteFeePackLine & {
+  quantityText: string;
+  rateText: string;
+};
+
+function feePackDraftsFromLines(lines: QuoteFeePackLine[]): FeePackDraft[] {
+  return normalizeQuoteFeePackLines(lines).map((line) => ({
+    ...line,
+    quantityText: String(line.quantity),
+    rateText: centsInputValue(line.unitCents),
+  }));
+}
+
+function feePackLinesFromDrafts(drafts: FeePackDraft[]): QuoteFeePackLine[] {
+  return drafts.map((draft) => {
+    const quantity = Number(draft.quantityText);
+    const unitCents = parseDollarsToCents(draft.rateText);
+    return {
+      id: draft.id,
+      name: draft.name,
+      description: draft.description,
+      quantity:
+        Number.isFinite(quantity) && quantity > 0
+          ? Math.round(quantity * 100) / 100
+          : draft.quantity,
+      unitCents: unitCents ?? draft.unitCents,
+      itemType: draft.itemType,
+      priceBookItemId: draft.priceBookItemId,
+    };
+  });
+}
+
 function QuoteFeePackCard({
   settings,
   flash,
@@ -349,18 +432,22 @@ function QuoteFeePackCard({
   settings: WorkspaceSettings;
   flash: (message: string) => void;
 }) {
-  const [lines, setLines] = useState<QuoteFeePackLine[]>(() =>
-    normalizeQuoteFeePackLines(settings.quoteFeePackLines),
+  const [lines, setLines] = useState<FeePackDraft[]>(() =>
+    feePackDraftsFromLines(settings.quoteFeePackLines),
   );
+  const [linesEdited, setLinesEdited] = useState(false);
 
-  const feePackSyncKey = `${settings.updatedAt}:${JSON.stringify(settings.quoteFeePackLines)}`;
+  const feePackSyncKey = JSON.stringify(settings.quoteFeePackLines);
   const [syncedFeePackKey, setSyncedFeePackKey] = useState(feePackSyncKey);
   if (feePackSyncKey !== syncedFeePackKey) {
     setSyncedFeePackKey(feePackSyncKey);
-    setLines(normalizeQuoteFeePackLines(settings.quoteFeePackLines));
+    if (!linesEdited) {
+      setLines(feePackDraftsFromLines(settings.quoteFeePackLines));
+    }
   }
 
-  function updateLines(next: QuoteFeePackLine[]) {
+  function updateLines(next: FeePackDraft[]) {
+    setLinesEdited(true);
     setLines(next);
   }
 
@@ -370,10 +457,11 @@ function QuoteFeePackCard({
       flash("Each fee pack line needs a name");
       return;
     }
-    const normalized = normalizeQuoteFeePackLines(lines);
+    const normalized = normalizeQuoteFeePackLines(feePackLinesFromDrafts(lines));
     const zeroCount = zeroRateQuoteFeePackLines(normalized).length;
     saveSettings({ quoteFeePackLines: normalized });
-    setLines(normalized);
+    setLines(feePackDraftsFromLines(normalized));
+    setLinesEdited(false);
     if (!normalized.length) {
       flash("Fee pack cleared");
       return;
@@ -385,7 +473,7 @@ function QuoteFeePackCard({
     );
   }
 
-  const zeroRateLines = zeroRateQuoteFeePackLines(lines);
+  const zeroRateLines = zeroRateQuoteFeePackLines(feePackLinesFromDrafts(lines));
   const hasProcessingFee = lines.some((line) =>
     /processing/i.test(line.name),
   );
@@ -453,17 +541,12 @@ function QuoteFeePackCard({
                 className="field-control"
                 inputMode="decimal"
                 aria-label={`Fee pack line ${index + 1} quantity`}
-                value={String(line.quantity)}
+                value={line.quantityText}
                 onChange={(e) => {
-                  const n = Number(e.target.value);
-                  if (!Number.isFinite(n) || n <= 0) return;
                   updateLines(
                     lines.map((row) =>
                       row.id === line.id
-                        ? {
-                            ...row,
-                            quantity: Math.round(n * 100) / 100,
-                          }
+                        ? { ...row, quantityText: e.target.value }
                         : row,
                     ),
                   );
@@ -473,13 +556,28 @@ function QuoteFeePackCard({
                 className="field-control"
                 inputMode="decimal"
                 aria-label={`Fee pack line ${index + 1} rate`}
-                value={centsInputValue(line.unitCents)}
+                value={line.rateText}
                 onChange={(e) => {
-                  const cents = parseDollarsToCents(e.target.value);
+                  updateLines(
+                    lines.map((row) =>
+                      row.id === line.id
+                        ? { ...row, rateText: e.target.value }
+                        : row,
+                    ),
+                  );
+                }}
+                onBlur={() => {
+                  const cents = parseDollarsToCents(line.rateText);
                   if (cents == null) return;
                   updateLines(
                     lines.map((row) =>
-                      row.id === line.id ? { ...row, unitCents: cents } : row,
+                      row.id === line.id
+                        ? {
+                            ...row,
+                            unitCents: cents,
+                            rateText: centsInputValue(cents),
+                          }
+                        : row,
                     ),
                   );
                 }}
@@ -504,11 +602,15 @@ function QuoteFeePackCard({
           onClick={() =>
             updateLines([
               ...lines,
-              emptyQuoteFeePackLine({
-                id: createQuoteFeePackLineId(),
-                name: "",
-                itemType: "other",
-              }),
+              {
+                ...emptyQuoteFeePackLine({
+                  id: createQuoteFeePackLineId(),
+                  name: "",
+                  itemType: "other",
+                }),
+                quantityText: "1",
+                rateText: "0.00",
+              },
             ])
           }
         >
@@ -518,9 +620,7 @@ function QuoteFeePackCard({
           type="button"
           className="btn btn-ghost btn-tiny"
           onClick={() =>
-            updateLines(
-              STARTER_QUOTE_FEE_PACK_LINES.map((line) => ({ ...line })),
-            )
+            updateLines(feePackDraftsFromLines(STARTER_QUOTE_FEE_PACK_LINES))
           }
         >
           Load starter fees
@@ -1252,33 +1352,6 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
           </Field>
         </div>
         <ToggleRow
-          label="Charge a late fee automatically"
-          checked={invoice.lateFeeEnabled}
-          onChange={(lateFeeEnabled) => patchInvoice({ lateFeeEnabled })}
-        />
-        {invoice.lateFeeEnabled ? (
-          <div className="field-grid-2">
-            <Field label="Late fee %">
-              <TextInput
-                type="number"
-                value={String(invoice.lateFeePercent)}
-                onChange={(value) =>
-                  patchInvoice({ lateFeePercent: Number(value) || 0 })
-                }
-              />
-            </Field>
-            <Field label="Days after the due date">
-              <TextInput
-                type="number"
-                value={String(invoice.lateFeeGraceDays)}
-                onChange={(value) =>
-                  patchInvoice({ lateFeeGraceDays: Number(value) || 0 })
-                }
-              />
-            </Field>
-          </div>
-        ) : null}
-        <ToggleRow
           label="Show overdue status to customers"
           description="Customers see the due date and past-due wording."
           checked={invoice.showOverdueToCustomers}
@@ -1286,25 +1359,6 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
             patchInvoice({ showOverdueToCustomers })
           }
         />
-        <div className="subhead">Service ratings</div>
-        <ToggleRow
-          label="Require service rating before paying"
-          checked={invoice.requireRatingBeforePay}
-          onChange={(requireRatingBeforePay) =>
-            patchInvoice({ requireRatingBeforePay })
-          }
-        />
-        <Field label="Tips">
-          <SelectInput
-            value={invoice.tipMode}
-            onChange={(value) => patchInvoice({ tipMode: value as TipMode })}
-            options={[
-              { value: "off", label: "Don't ask for a tip" },
-              { value: "suggested", label: "Suggested percentages" },
-              { value: "custom_only", label: "Custom amount only" },
-            ]}
-          />
-        </Field>
       </SectionCard>
 
       <SectionCard
@@ -1339,7 +1393,7 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
       <SectionCard
         id="scheduling"
         title="Scheduling"
-        description="Timezone, overdue timing, and route optimization behavior for your team."
+        description="Timezone and customer visit visibility for your team."
       >
         <Field label="Timezone">
           <SelectInput
@@ -1354,69 +1408,6 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
             }))}
           />
         </Field>
-        <Field
-          label="Mark visits Overdue at"
-          hint="A visit still scheduled at this time on its date shows as Overdue everywhere. Midnight means the end of the visit's day."
-        >
-          <SelectInput
-            value={settings.overdueAt}
-            onChange={(value) => {
-              const overdueAt = value as OverdueAt;
-              saveSettings({ overdueAt });
-              const label =
-                OVERDUE_AT_OPTIONS.find((item) => item.value === overdueAt)?.label ??
-                overdueAt;
-              flash(`Visits now show as Overdue at ${label}`);
-            }}
-            options={OVERDUE_AT_OPTIONS.map((item) => ({
-              value: item.value,
-              label: item.label,
-            }))}
-          />
-        </Field>
-        <div className="subhead">Drive time buffer</div>
-        <p className="body-copy">
-          Pads estimated drive times to account for traffic or delays.
-        </p>
-        <div className="choice-row">
-          {(
-            [
-              ["none", "None"],
-              ["25", "Add 25%"],
-              ["50", "Add 50%"],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              className={`choice-pill${settings.driveTimeBuffer === value ? " is-selected" : ""}`}
-              onClick={() => {
-                if (settings.driveTimeBuffer === value) return;
-                const ok = window.confirm(
-                  `Change the drive time buffer to ${label}?\nThis changes the times Jobsflow suggests from now on. It won't move anything already booked.`,
-                );
-                if (!ok) return;
-                saveSettings({ driveTimeBuffer: value });
-                flash(`Drive time buffer: ${label}`);
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <ToggleRow
-          label="Optimize my routes automatically"
-          description="Automatically reorders stops when jobs are added or updated to minimize drive time. Pinned stops will not be moved. Multi-crew schedules may reassign jobs between crews."
-          checked={settings.autoOptimizeRoutes}
-          onChange={(autoOptimizeRoutes) => {
-            saveSettings({ autoOptimizeRoutes });
-            flash(
-              autoOptimizeRoutes
-                ? "Automatic route optimization on"
-                : "Automatic route optimization off",
-            );
-          }}
-        />
         <ToggleRow
           label="Show upcoming visits on customer pages"
           description="Displays scheduled visit dates to customers in their portal. Arrival times remain hidden."

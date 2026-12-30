@@ -4691,11 +4691,13 @@ function labelForRow(row: PendingRowWrite["rows"][number], fallback: string) {
   }
   if (row.collection === "members") {
     const member = state.members.find((item) => item.id === row.id);
-    return `Team member ${member?.fullName || "this person"}`;
+    return member
+      ? `Team member ${member.fullName || "this person"}`
+      : fallback;
   }
   if (row.collection === "crews") {
     const crew = state.crews.find((item) => item.id === row.id);
-    return `Crew ${crew?.name || "this crew"}`;
+    return crew ? `Crew ${crew.name || "this crew"}` : fallback;
   }
   if (row.collection === "jobs") {
     const job = state.jobs.find((item) => item.id === row.id);
