@@ -21,6 +21,8 @@ type InvitePokePanelProps = {
   initialInviteUrl?: string | null;
   initialMembershipRole?: string | null;
   initialExpiresAt?: string | null;
+  /** Show the link and Copy only. Refresh and Revoke stay hidden. */
+  shareOnly?: boolean;
   onToast?: (message: string) => void;
   onRevoke?: () => void;
 };
@@ -31,6 +33,7 @@ export function InvitePokePanel({
   initialInviteUrl = null,
   initialMembershipRole = null,
   initialExpiresAt = null,
+  shareOnly = false,
   onToast,
   onRevoke,
 }: InvitePokePanelProps) {
@@ -188,6 +191,9 @@ export function InvitePokePanel({
   }
 
   const roleHint = membershipRole ? ` as ${membershipRole}` : "";
+  const joinsAs = membershipRole
+    ? `Joins as ${membershipRole.slice(0, 1).toUpperCase()}${membershipRole.slice(1)}`
+    : "";
   const invitedLabel = member.invitedAt
     ? `Invited ${formatShortDate(member.invitedAt)}`
     : "Pending invite";
@@ -230,6 +236,8 @@ export function InvitePokePanel({
         />
       </label>
 
+      {shareOnly && joinsAs ? <p className="field-hint">{joinsAs}</p> : null}
+
       {expiresAt ? (
         <p className="field-hint invite-poke-expiry">
           Expires {formatShortDate(expiresAt)} · signup uses {member.email}
@@ -250,54 +258,58 @@ export function InvitePokePanel({
           disabled={isPending}
           onClick={onCopy}
         >
-          {copied ? "Copied" : "Copy link"}
+          {copied ? "Copied" : shareOnly ? "Copy" : "Copy link"}
         </button>
-        <button
-          type="button"
-          className="btn btn-ghost"
-          disabled={isPending || !member.email.trim()}
-          onClick={onEmailPoke}
-        >
-          Email poke
-        </button>
-        <button
-          type="button"
-          className="btn btn-ghost"
-          disabled={
-            isPending ||
-            notifyLoading ||
-            !resendReady ||
-            !member.email.trim()
-          }
-          title={
-            resendReady
-              ? "Send invite via Resend"
-              : notifyStatus.resend.keyPresent
-                ? "Set RESEND_FROM_EMAIL to enable Send email"
-                : "Configure Resend to enable Send email"
-          }
-          onClick={onSendEmail}
-        >
-          {resendReady ? "Send email" : "Send email (Resend)"}
-        </button>
-        <button
-          type="button"
-          className="btn btn-ghost"
-          disabled={isPending}
-          onClick={onRefresh}
-        >
-          Refresh link
-        </button>
-        {onRevoke ? (
-          <button
-            type="button"
-            className="btn btn-ghost danger-text"
-            disabled={isPending}
-            onClick={onRevoke}
-          >
-            Revoke
-          </button>
-        ) : null}
+        {shareOnly ? null : (
+          <>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={isPending || !member.email.trim()}
+              onClick={onEmailPoke}
+            >
+              Email poke
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={
+                isPending ||
+                notifyLoading ||
+                !resendReady ||
+                !member.email.trim()
+              }
+              title={
+                resendReady
+                  ? "Send invite via Resend"
+                  : notifyStatus.resend.keyPresent
+                    ? "Set RESEND_FROM_EMAIL to enable Send email"
+                    : "Configure Resend to enable Send email"
+              }
+              onClick={onSendEmail}
+            >
+              {resendReady ? "Send email" : "Send email (Resend)"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={isPending}
+              onClick={onRefresh}
+            >
+              Refresh link
+            </button>
+            {onRevoke ? (
+              <button
+                type="button"
+                className="btn btn-ghost danger-text"
+                disabled={isPending}
+                onClick={onRevoke}
+              >
+                Revoke
+              </button>
+            ) : null}
+          </>
+        )}
       </div>
     </div>
   );

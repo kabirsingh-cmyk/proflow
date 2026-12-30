@@ -26,13 +26,15 @@ import {
   memberDisplayName,
   memberInitials,
   needsAccountInvite,
+  peekCachedInviteLink,
   PAY_TYPE_LABELS,
   PERMISSION_GROUP_LABELS,
+  deactivateMember,
+  reactivateMember,
   removeMember,
   revokeInvite,
   roleLabel,
   roleOf,
-  setMemberStatus,
   SHIFT_LABELS,
   statusLabel,
   subscribeTeam,
@@ -64,6 +66,7 @@ export function MemberDetail({ memberId }: { memberId: string }) {
     [state.members, memberId],
   );
   const [toast, setToast] = useState<string | null>(null);
+  const [inviteTick, setInviteTick] = useState(0);
   const [isPending, startTransition] = useTransition();
   const canInvite = useCan("action.inviteMembers");
   const canManageTeam = useCan("action.manageTeam");
@@ -196,23 +199,35 @@ export function MemberDetail({ memberId }: { memberId: string }) {
                   return;
                 }
                 startTransition(() => {
-                  setMemberStatus(member.id, "deactivated");
-                  flash("Member deactivated");
+                  void deactivateMember(member.id).then((result) => {
+                    flash(result.error || "Member deactivated");
+                  });
                 });
               }}
             >
               Deactivate
             </button>
           ) : null}
-          {!isOwner && member.status === "deactivated" && canManageTeam ? (
+          {!isOwner &&
+          member.status === "deactivated" &&
+          (member.authUserId ? canInvite : canManageTeam) ? (
             <button
               type="button"
               className="btn btn-primary"
               disabled={isPending}
               onClick={() => {
                 startTransition(() => {
-                  setMemberStatus(member.id, "active");
-                  flash("Reactivated — re-add crews if needed");
+                  void reactivateMember(member.id).then((result) => {
+                    if (result.error) {
+                      flash(result.error);
+                      return;
+                    }
+                    if (!result.inviteUrl) {
+                      flash("Reactivated — re-add crews if needed");
+                      return;
+                    }
+                    setInviteTick((value) => value + 1);
+                  });
                 });
               }}
             >
@@ -221,6 +236,29 @@ export function MemberDetail({ memberId }: { memberId: string }) {
           ) : null}
         </div>
       </section>
+
+      {member.status === "deactivated" &&
+      member.authUserId &&
+      canInvite &&
+      !peekCachedInviteLink(member.id).inviteUrl ? (
+        <p className="field-hint">Press Reactivate for a new link.</p>
+      ) : null}
+
+      {inviteTick >= 0 &&
+      member.status === "deactivated" &&
+      member.authUserId &&
+      canInvite &&
+      peekCachedInviteLink(member.id).inviteUrl ? (
+        <section className="panel settings-panel member-pending-banner">
+          <InvitePokePanel
+            member={member}
+            shareOnly
+            initialInviteUrl={peekCachedInviteLink(member.id).inviteUrl}
+            initialMembershipRole={peekCachedInviteLink(member.id).membershipRole}
+            onToast={flash}
+          />
+        </section>
+      ) : null}
 
       {needsAccountInvite(member) ? (
         <section
@@ -686,8 +724,9 @@ export function MemberDetail({ memberId }: { memberId: string }) {
                   ) {
                     return;
                   }
-                  setMemberStatus(member.id, "deactivated");
-                  flash("Member deactivated");
+                  void deactivateMember(member.id).then((result) => {
+                    flash(result.error || "Member deactivated");
+                  });
                 }}
               >
                 Deactivate member
@@ -704,9 +743,14 @@ export function MemberDetail({ memberId }: { memberId: string }) {
                 ) {
                   return;
                 }
-                removeMember(member.id);
-                flash("Member removed");
-                router.push("/team");
+                void removeMember(member.id).then((result) => {
+                  if (result.error) {
+                    flash(result.error);
+                    return;
+                  }
+                  flash("Member removed");
+                  router.push("/team");
+                });
               }}
             >
               Remove from team

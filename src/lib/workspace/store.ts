@@ -2169,6 +2169,21 @@ export async function ensureWorkspace(
         if (requireJoin && (joinSlug || inviteToken)) {
           throw new Error("Workspace not found");
         }
+        const accessResponse = await fetch("/api/team/access-status");
+        const accessBody = (await accessResponse.json().catch(() => ({}))) as {
+          deactivated?: boolean;
+          message?: string | null;
+          error?: string | null;
+        };
+        if (!accessResponse.ok) {
+          throw new Error(accessBody.error || "Could not check shop access.");
+        }
+        if (accessBody.deactivated) {
+          throw new Error(
+            accessBody.message ||
+              "Your access to this shop is turned off. Ask the owner.",
+          );
+        }
         const { data: orgId, error: bootError } = await sb.rpc(
           "bootstrap_organization",
           {
