@@ -18,6 +18,7 @@ import { saveSettings } from "./settings.ts";
 import { emptyQuote, upsertQuote } from "./quotes.ts";
 import { emptyRequest, upsertRequest } from "./requests.ts";
 import { emptyCrew, emptyMember, upsertCrew, upsertMember } from "./team.ts";
+import { getTimesheetsSnapshot } from "./timesheets.ts";
 import {
   bindVisitOfflineScope,
   clearVisitOfflineCache,
@@ -3201,5 +3202,37 @@ describe("saves from an old copy", () => {
     await workspaceWritesSettled();
     assert.equal(shop.calls.length, laterCalls);
     assert.ok(firstCalls >= 0);
+  });
+
+  it("syncs a crew visit finished offline with that tech's hours", async () => {
+    const shop = await openShop();
+    shop.tables.team_members[0]!.auth_user_id = "user-review";
+    shop.tables.team_members[0]!.crew_ids = ["crew-1"];
+    shop.tables.jobs[0]!.crew_id = "crew-1";
+    shop.tables.jobs[0]!.assignee_id = null;
+    await loadScreenData("/team");
+    await loadScreenData("/schedule");
+    sendTechWithCache();
+    goOnline(false);
+    startVisit("job-1");
+    completeVisit("job-1", { visitNotes: "Crew finished" });
+    goOnline(true);
+    await waitUntil(
+      () => shop.tables.jobs[0]!.status === "done",
+      "offline crew visit did not sync",
+    );
+    assert.equal(readVisitOfflineRecord("job-1")?.refused, false);
+    assert.equal(readVisitOfflineRecord("job-1")?.pending, false);
+    assert.equal(shop.tables.jobs[0]!.crew_id, "crew-1");
+    assert.equal(shop.tables.jobs[0]!.assignee_id ?? null, null);
+    const rows = getTimesheetsSnapshot().entries.filter(
+      (entry) => entry.source === "visit" && entry.jobId === "job-1",
+    );
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]?.memberId, "mem-1");
+    retryFailedSaves();
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.jobs[0]!.status, "done");
+    assert.equal(readVisitOfflineRecord("job-1")?.refused ?? false, false);
   });
 });

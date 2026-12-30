@@ -506,6 +506,13 @@ function entryFromJob(
   };
 }
 
+/** Who is working this visit: the open stretch, or the named tech when none is open. */
+function visitWorkerId(job: Job): string | null {
+  const open = currentVisitStretches(job).find((stretch) => stretch.toMs == null);
+  if (open) return open.memberId ?? null;
+  return job.assigneeId;
+}
+
 /** True when this visit-sourced row still has a running on-site clock. */
 export function visitTimerIsRunning(
   entry: Pick<
@@ -518,7 +525,8 @@ export function visitTimerIsRunning(
   if (!job || job.status !== "in_progress") return false;
   const visitIndex = job.currentVisitIndex || 1;
   if (entry.visitIndex != null && entry.visitIndex !== visitIndex) return false;
-  if (entry.memberId && job.assigneeId && entry.memberId !== job.assigneeId) {
+  const workerId = visitWorkerId(job);
+  if (entry.memberId && workerId && entry.memberId !== workerId) {
     return false;
   }
   if ("endedAt" in entry && entry.endedAt) return false;
@@ -963,11 +971,12 @@ function writeVisitTimesheetLocally(jobId: string): TimesheetEntry | null {
   let entries = state.entries;
   let focus: TimesheetEntry | null = null;
   const members = stretchMemberIds(job);
-  if (!members.length && job.assigneeId) members.push(job.assigneeId);
+  const workerId = visitWorkerId(job);
+  if (!members.length && workerId) members.push(workerId);
 
   for (const memberId of members) {
     const durationMs = memberStretchMs(job, memberId, clock);
-    const currentTech = Boolean(memberId) && memberId === job.assigneeId;
+    const currentTech = Boolean(memberId) && memberId === workerId;
     if (durationMs <= 0 && !(visitIsOpen(job) && currentTech)) {
       if (!memberId) {
         const empty = entries.find(
@@ -990,12 +999,12 @@ function writeVisitTimesheetLocally(jobId: string): TimesheetEntry | null {
     );
     if (existing && rowIsFrozen(existing.status)) {
       // Submitted, approved, and locked rows stay as saved, even after a reassignment.
-      if (!focus || memberId === job.assigneeId) focus = existing;
+      if (!focus || memberId === workerId) focus = existing;
       continue;
     }
     // A tech device never writes another tech's row, and never writes unassigned time.
     if (!deviceMaySaveTimesheet({ memberId } as TimesheetEntry)) {
-      if (existing && memberId === job.assigneeId) focus = existing;
+      if (existing && memberId === workerId) focus = existing;
       continue;
     }
     const nextId = rowIdForMember(job, memberId, visitRowsForJob(entries, job.id, visitIndex));
@@ -1017,7 +1026,7 @@ function writeVisitTimesheetLocally(jobId: string): TimesheetEntry | null {
       existing.endedAt !== merged.endedAt;
     if (timesheetRemote() && changed) rememberPendingSaves([merged.id]);
     if (!existing) flowEmitTimesheetCreated(merged);
-    if (memberId === job.assigneeId || (!job.assigneeId && memberId == null)) {
+    if (memberId === workerId || (!workerId && memberId == null)) {
       focus = merged;
     }
   }
@@ -1077,8 +1086,9 @@ export function openVisitClocksWithoutTimesheet(): Job[] {
     if (job.kind === "stop" || job.kind === "assessment") return false;
     if (!visitClockIsOpen(job)) return false;
     const visitIndex = job.currentVisitIndex || 1;
+    const workerId = visitWorkerId(job);
     return !visitRowsForJob(entries, job.id, visitIndex).some(
-      (entry) => !job.assigneeId || entry.memberId === job.assigneeId,
+      (entry) => !workerId || entry.memberId === workerId,
     );
   });
 }
