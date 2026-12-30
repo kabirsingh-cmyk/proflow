@@ -563,4 +563,154 @@ describe("settings page", () => {
     assert.match(memberLabels, /Pat Pending/);
     assert.equal(memberLabels.includes("this person"), false);
   });
+
+  it("saves 35% typed one key at a time as 35", async () => {
+    const host = await openSettings("business");
+    const markup = host.querySelector(
+      'input[aria-label="Tier 1 markup percent"]',
+    ) as HTMLInputElement | null;
+    await typeKeys(markup ?? undefined, "35%");
+    cardButton(host, "parts-markup", "Save").click();
+    await until(() => {
+      const tier = getWorkspaceState().settings.partsMarkupTiers[0];
+      return tier?.markupPercent === 35;
+    }, "parts markup did not save 35");
+  });
+
+  it("does not save a blank or non-number markup", async () => {
+    const host = await openSettings("business");
+    const before = getWorkspaceState().settings.partsMarkupTiers[0]?.markupPercent;
+    const markup = host.querySelector(
+      'input[aria-label="Tier 1 markup percent"]',
+    ) as HTMLInputElement | null;
+    await typeKeys(markup ?? undefined, "abc");
+    cardButton(host, "parts-markup", "Save").click();
+    await until(
+      () =>
+        (host.textContent ?? "").includes(
+          "Tier 1 markup must be a number, like 35",
+        ),
+      "abc markup message missing",
+    );
+    assert.equal(
+      getWorkspaceState().settings.partsMarkupTiers[0]?.markupPercent,
+      before,
+    );
+    assert.equal(
+      (
+        host.querySelector(
+          'input[aria-label="Tier 1 markup percent"]',
+        ) as HTMLInputElement | null
+      )?.value,
+      "abc",
+    );
+
+    await setValue(
+      host.querySelector(
+        'input[aria-label="Tier 1 markup percent"]',
+      ) as HTMLInputElement,
+      "",
+    );
+    cardButton(host, "parts-markup", "Save").click();
+    await until(
+      () =>
+        (host.textContent ?? "").includes(
+          "Tier 1 markup must be a number, like 35",
+        ),
+      "blank markup message missing",
+    );
+    assert.equal(
+      getWorkspaceState().settings.partsMarkupTiers[0]?.markupPercent,
+      before,
+    );
+    assert.equal(
+      (
+        host.querySelector(
+          'input[aria-label="Tier 1 markup percent"]',
+        ) as HTMLInputElement | null
+      )?.value,
+      "",
+    );
+  });
+
+  it("keeps a typed business phone when another device changes the address", async () => {
+    seedShop({
+      settings: {
+        businessAddress: "1 Old St",
+        businessPhone: "(510) 555-0100",
+      },
+    });
+    const host = await openSettings("business");
+    await setValue(fieldByLabel(host, "Phone"), "(510) 555-0199");
+    setWorkspaceStateForTests({
+      settings: {
+        ...getWorkspaceState().settings,
+        businessAddress: "9 New St",
+        updatedAt: "2026-12-30T18:00:00.000Z",
+      },
+    });
+    await pause();
+    await pause();
+    assert.equal(fieldByLabel(host, "Business address")?.value, "9 New St");
+    assert.equal(fieldByLabel(host, "Phone")?.value, "(510) 555-0199");
+    cardButton(host, "business-profile", "Save").click();
+    await until(
+      () => getWorkspaceState().settings.businessPhone === "(510) 555-0199",
+      "typed phone did not save",
+    );
+    assert.equal(getWorkspaceState().settings.businessAddress, "9 New St");
+  });
+
+  it("keeps a typed payments invoice field when another device changes terms", async () => {
+    seedShop({
+      settings: { paymentTerms: "net_7", nextInvoiceNumber: 321 },
+    });
+    const host = await openSettings("payments");
+    await setValue(fieldByLabel(host, "Next invoice number"), "450");
+    setWorkspaceStateForTests({
+      settings: {
+        ...getWorkspaceState().settings,
+        paymentTerms: "net_30",
+        updatedAt: "2026-12-30T18:00:00.000Z",
+      },
+    });
+    await pause();
+    await pause();
+    const terms = host.querySelector("#invoice-settings-payments select") as
+      | HTMLSelectElement
+      | null;
+    assert.equal(terms?.value, "net_30");
+    assert.equal(fieldByLabel(host, "Next invoice number")?.value, "450");
+    cardButton(host, "invoice-settings-payments", "Save").click();
+    await until(
+      () => getWorkspaceState().settings.nextInvoiceNumber === 450,
+      "typed invoice number did not save",
+    );
+    assert.equal(getWorkspaceState().settings.paymentTerms, "net_30");
+  });
+
+  it("keeps a typed owner phone when another device changes the owner name", async () => {
+    seedShop({
+      settings: { ownerName: "Only The Owner", ownerPhone: "(415) 555-0100" },
+    });
+    const host = await openSettings("me");
+    await setValue(fieldByLabel(host, "Phone"), "(415) 555-0199");
+    setWorkspaceStateForTests({
+      settings: {
+        ...getWorkspaceState().settings,
+        ownerName: "Remote Owner",
+        updatedAt: "2026-12-30T18:00:00.000Z",
+      },
+    });
+    await pause();
+    await pause();
+    assert.equal(fieldByLabel(host, "Name")?.value, "Remote Owner");
+    assert.equal(fieldByLabel(host, "Phone")?.value, "(415) 555-0199");
+    cardButton(host, "profile-information", "Save").click();
+    await until(
+      () => getWorkspaceState().settings.ownerPhone === "(415) 555-0199",
+      "typed owner phone did not save",
+    );
+    assert.equal(getWorkspaceState().settings.ownerName, "Remote Owner");
+  });
 });

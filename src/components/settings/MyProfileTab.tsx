@@ -52,8 +52,8 @@ export function MyProfileTab({ settings }: { settings: WorkspaceSettings }) {
     () => getWorkspaceState().userEmail,
     () => getServerWorkspaceState().userEmail,
   );
-  const [draftState, setDraftState] = useState<OwnerFields | null>(null);
-  const draft = draftState ?? ownerFromSettings(settings);
+  const [draftState, setDraftState] = useState<Partial<OwnerFields>>({});
+  const draft = { ...ownerFromSettings(settings), ...draftState };
   const [toast, setToast] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -63,18 +63,26 @@ export function MyProfileTab({ settings }: { settings: WorkspaceSettings }) {
   }, []);
 
   function patchDraft(patch: Partial<OwnerFields>) {
-    setDraftState((d) => ({ ...(d ?? ownerFromSettings(settings)), ...patch }));
+    setDraftState((d) => ({ ...d, ...patch }));
   }
 
   function saveProfile() {
     startTransition(() => {
-      saveSettings({
-        ownerName: draft.ownerName.trim(),
-        ownerEmail: draft.ownerEmail.trim(),
-        ownerPhone: draft.ownerPhone.trim(),
-        ownerPhotoDataUrl: draft.ownerPhotoDataUrl,
-      });
-      setDraftState(null);
+      const patch: Partial<OwnerFields> = {};
+      if (draftState.ownerName !== undefined) {
+        patch.ownerName = draftState.ownerName.trim();
+      }
+      if (draftState.ownerEmail !== undefined) {
+        patch.ownerEmail = draftState.ownerEmail.trim();
+      }
+      if (draftState.ownerPhone !== undefined) {
+        patch.ownerPhone = draftState.ownerPhone.trim();
+      }
+      if (draftState.ownerPhotoDataUrl !== undefined) {
+        patch.ownerPhotoDataUrl = draftState.ownerPhotoDataUrl;
+      }
+      saveSettings(patch);
+      setDraftState({});
       flash("Saved.");
     });
   }

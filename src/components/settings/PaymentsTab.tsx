@@ -57,8 +57,8 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
   const [stripePending, startStripe] = useTransition();
   const [stripe, setStripe] = useState<StripeConnectionMeta | null>(null);
   const [stripeError, setStripeError] = useState<string | null>(null);
-  const [invoiceDraft, setInvoiceDraft] = useState<InvoiceFields | null>(null);
-  const invoice = invoiceDraft ?? invoiceFromSettings(settings);
+  const [invoiceDraft, setInvoiceDraft] = useState<Partial<InvoiceFields>>({});
+  const invoice = { ...invoiceFromSettings(settings), ...invoiceDraft };
 
   const orgId = useSyncExternalStore(
     subscribeWorkspace,
@@ -72,7 +72,7 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
   }
 
   function patchInvoice(patch: Partial<InvoiceFields>) {
-    setInvoiceDraft((d) => ({ ...(d ?? invoiceFromSettings(settings)), ...patch }));
+    setInvoiceDraft((d) => ({ ...d, ...patch }));
   }
 
   const refreshStripe = useCallback(() => {
@@ -336,8 +336,8 @@ export function PaymentsTab({ settings }: { settings: WorkspaceSettings }) {
                 flash("Custom due days must be between 1 and 180");
                 return;
               }
-              saveSettings({ ...invoice });
-              setInvoiceDraft(null);
+              saveSettings({ ...invoiceDraft });
+              setInvoiceDraft({});
               flash("Invoice settings updated.");
             }}
           >

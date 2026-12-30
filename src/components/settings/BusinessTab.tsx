@@ -133,6 +133,14 @@ function markupDraftsFromTiers(tiers: PartsMarkupTier[]): MarkupTierDraft[] {
   }));
 }
 
+function parseMarkupPercent(raw: string): number | null {
+  const cleaned = raw.trim().replace(/%\s*$/, "").trim();
+  if (!cleaned) return null;
+  const n = Number(cleaned);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return n;
+}
+
 function tiersFromMarkupDrafts(drafts: MarkupTierDraft[]): PartsMarkupTier[] {
   return normalizePartsMarkupTiers(
     drafts.map((draft) => ({
@@ -141,7 +149,7 @@ function tiersFromMarkupDrafts(drafts: MarkupTierDraft[]): PartsMarkupTier[] {
       maxCostCents: draft.maxCost.trim()
         ? parseDollarsToCents(draft.maxCost)
         : null,
-      markupPercent: Number(draft.markupPercent),
+      markupPercent: parseMarkupPercent(draft.markupPercent) ?? 0,
     })),
   );
 }
@@ -187,6 +195,12 @@ function PartsMarkupCard({
   }
 
   function save() {
+    for (let i = 0; i < tiers.length; i++) {
+      if (parseMarkupPercent(tiers[i]!.markupPercent) == null) {
+        flash(`Tier ${i + 1} markup must be a number, like 35`);
+        return;
+      }
+    }
     const normalized = tiersFromMarkupDrafts(tiers);
     for (let i = 0; i < normalized.length; i++) {
       const t = normalized[i]!;
@@ -655,8 +669,10 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
   const canExportRecords = useCan("action.exportRecords");
   const [toast, setToast] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
-  const [businessDraft, setBusinessDraft] = useState<BusinessFields | null>(null);
-  const business = businessDraft ?? businessFromSettings(settings);
+  const [businessDraft, setBusinessDraft] = useState<Partial<BusinessFields>>(
+    {},
+  );
+  const business = { ...businessFromSettings(settings), ...businessDraft };
   const [tradeToAdd, setTradeToAdd] = useState("");
   const [licenseDraft, setLicenseDraft] = useState({
     name: "",
@@ -664,7 +680,7 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
     expires: "",
     details: "",
   });
-  const [invoiceDraft, setInvoiceDraft] = useState<InvoiceFields | null>(null);
+  const [invoiceDraft, setInvoiceDraft] = useState<Partial<InvoiceFields>>({});
   const [nextNumberEdited, setNextNumberEdited] = useState(false);
   const [highestIssued, setHighestIssued] = useState<number | null>(null);
   const invoiceState = useSyncExternalStore(
@@ -686,11 +702,12 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
       ? [{ number: highestIssued }]
       : invoiceState.invoices;
   const shownNextInvoiceNumber =
-    nextNumberEdited && invoiceDraft
+    nextNumberEdited && invoiceDraft.nextInvoiceNumber != null
       ? invoiceDraft.nextInvoiceNumber
       : nextInvoiceNumberToShow(settings.nextInvoiceNumber, issuedNumbers);
   const invoice = {
-    ...(invoiceDraft ?? invoiceFromSettings(settings)),
+    ...invoiceFromSettings(settings),
+    ...invoiceDraft,
     nextInvoiceNumber: shownNextInvoiceNumber,
   };
   /** Labor rate as typed, in dollars ("" = not set). */
@@ -752,11 +769,12 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
 
   function saveBusiness() {
     startTransition(() => {
-      saveSettings({
-        ...business,
-        website: normalizeWebsite(business.website),
-      });
-      setBusinessDraft(null);
+      const patch: Partial<BusinessFields> = { ...businessDraft };
+      if (patch.website !== undefined) {
+        patch.website = normalizeWebsite(patch.website);
+      }
+      saveSettings(patch);
+      setBusinessDraft({});
       flash("Business profile saved");
     });
   }
@@ -764,10 +782,7 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
   async function onPickLogo(file: File) {
     try {
       const dataUrl = await readImageAsDataUrl(file);
-      setBusinessDraft((d) => ({
-        ...(d ?? businessFromSettings(settings)),
-        logoDataUrl: dataUrl,
-      }));
+      setBusinessDraft((d) => ({ ...d, logoDataUrl: dataUrl }));
     } catch {
       flash("Upload a PNG, JPEG, or SVG");
     }
@@ -834,14 +849,11 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
         flash("Labor rate must be a dollar amount per hour, like 125");
         return;
       }
-      saveSettings({
-        ...invoice,
-        nextInvoiceNumber: nextNumberEdited
-          ? invoice.nextInvoiceNumber
-          : settings.nextInvoiceNumber,
-        laborRateCents,
-      });
-      setInvoiceDraft(null);
+      const patch: Partial<WorkspaceSettings> = { ...invoiceDraft };
+      if (nextNumberEdited) patch.nextInvoiceNumber = invoice.nextInvoiceNumber;
+      if (laborRateDraft !== null) patch.laborRateCents = laborRateCents;
+      saveSettings(patch);
+      setInvoiceDraft({});
       setNextNumberEdited(false);
       setLaborRateDraft(null);
       flash("Invoice settings updated");
@@ -849,11 +861,11 @@ export function BusinessTab({ settings }: { settings: WorkspaceSettings }) {
   }
 
   function patchBusiness(patch: Partial<BusinessFields>) {
-    setBusinessDraft((d) => ({ ...(d ?? businessFromSettings(settings)), ...patch }));
+    setBusinessDraft((d) => ({ ...d, ...patch }));
   }
 
   function patchInvoice(patch: Partial<InvoiceFields>) {
-    setInvoiceDraft((d) => ({ ...(d ?? invoiceFromSettings(settings)), ...patch }));
+    setInvoiceDraft((d) => ({ ...d, ...patch }));
   }
 
   return (
