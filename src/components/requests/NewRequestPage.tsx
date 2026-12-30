@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   displayName,
   emptyCustomer,
@@ -49,6 +49,7 @@ export function NewRequestPage() {
   const [details, setDetails] = useState("");
   const [availability, setAvailability] = useState("Any time");
   const [error, setError] = useState<string | null>(null);
+  const createdRef = useRef(false);
 
   const creating = customerId === "__new" || customers.length === 0;
   const selected = customers.find((customer) => customer.id === customerId);
@@ -56,6 +57,7 @@ export function NewRequestPage() {
   const resolvedSiteId = siteId || primarySite(sites)?.id || "";
 
   function save(then?: "quote" | "job") {
+    if (createdRef.current) return;
     if (!title.trim()) {
       setError("Enter a request title.");
       return;
@@ -86,6 +88,7 @@ export function NewRequestPage() {
       setError("Pick a customer and property.");
       return;
     }
+    createdRef.current = true;
     const request = emptyRequest({
       customerId: nextCustomerId,
       siteId: nextSiteId,

@@ -100,6 +100,7 @@ import {
   rememberPendingCreate,
   rememberServerCopy,
   rememberVersionStep,
+  SAVE_RETRY_LIMIT,
   serverCopy,
   settingsSaveReply,
   staleSaveNotice,
@@ -3562,6 +3563,7 @@ function showServerCopy<T extends { id: string }>(
 
 function clearSaveMemory() {
   clearOwnVersionSteps();
+  renumberedQuotes.clear();
 }
 
 function visitsForSave(job: Job): unknown[] {
@@ -5818,7 +5820,12 @@ export async function workspaceDeleteJobChecked(jobId: string, hasRecords = fals
   return true;
 }
 
+/** Numbers given to new quotes whose first number was taken, so an older copy keeps them. */
+const renumberedQuotes = new Map<string, number>();
+
 export function workspaceUpsertQuote(quote: Quote) {
+  const renumbered = renumberedQuotes.get(quote.id);
+  if (renumbered != null && quote.number !== renumbered) quote = { ...quote, number: renumbered };
   const previousQuote = state.quotes.find((item) => item.id === quote.id);
   const quotes = [...state.quotes];
   const index = quotes.findIndex((item) => item.id === quote.id);
@@ -5828,9 +5835,10 @@ export function workspaceUpsertQuote(quote: Quote) {
   if (!state.orgId) return;
   const orgId = state.orgId;
   queue(async () => {
-    const label = `Quote #${quote.number}`;
     const row = quoteToRow(quote, orgId);
     delete row.version;
+    row.number = renumberedQuotes.get(quote.id) ?? row.number;
+    let label = `Quote #${row.number}`;
     const screen =
       previousQuote && versionOf(previousQuote) === versionOf(quote)
         ? quoteToRow(previousQuote, orgId)
@@ -5879,7 +5887,31 @@ export function workspaceUpsertQuote(quote: Quote) {
           fields: row,
           screen,
           insert: async () => {
-            const { error } = await client().from("quotes").insert(row);
+            let { error } = await client().from("quotes").insert(row);
+            for (let attempt = 0; isDuplicateWrite(error); attempt += 1) {
+              if (await fetchQuote()) return error;
+              if (attempt === SAVE_RETRY_LIMIT) throw error;
+              const { data, error: readError } = await client()
+                .from(readTable("quotes", state.membershipRole))
+                .select("number")
+                .eq("organization_id", orgId)
+                .order("number", { ascending: false })
+                .limit(1)
+                .maybeSingle();
+              if (readError) throw readError;
+              const next = Number((data as { number?: number } | null)?.number ?? row.number) + 1;
+              renumberedQuotes.set(quote.id, next);
+              row.number = next;
+              label = `Quote #${next}`;
+              const pending = pendingCreate("quotes", quote.id);
+              if (pending) rememberPendingCreate("quotes", quote.id, { ...pending, number: next });
+              setState({
+                quotes: state.quotes.map((item) =>
+                  item.id === quote.id ? { ...item, number: next } : item,
+                ),
+              }, "quotes");
+              ({ error } = await client().from("quotes").insert(row));
+            }
             return error;
           },
           fetch: fetchQuote,

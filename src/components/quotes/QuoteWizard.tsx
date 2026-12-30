@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { RequestReference } from "@/components/requests/RequestReference";
 import { SiteEditorDialog } from "@/components/customers/SiteEditorDialog";
@@ -71,6 +71,7 @@ export function QuoteWizard() {
   const [siteDialogOpen, setSiteDialogOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const createdRef = useRef(false);
 
   const customers = useMemo(
     () =>
@@ -109,10 +110,12 @@ export function QuoteWizard() {
   }
 
   function openDraft(nextSiteId: string) {
+    if (createdRef.current) return;
     if (!customerId) {
       setError("Pick a customer first.");
       return;
     }
+    createdRef.current = true;
     setSaving(true);
     const draft = createDraftQuote({
       customerId,
