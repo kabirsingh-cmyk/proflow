@@ -216,28 +216,16 @@ export function SettingsPage() {
           <AccessDenied capability={activeMeta.capability} role={role} />
         ) : null}
         {activeTab === "me" && can(role, "nav.profile") ? (
-          <MyProfileTab
-            key={`me-${settings.updatedAt ?? "default"}`}
-            settings={settings}
-          />
+          <MyProfileTab key="me" settings={settings} />
         ) : null}
         {activeTab === "business" && can(role, "settings.business") ? (
-          <BusinessTab
-            key={`business-${settings.updatedAt ?? "default"}`}
-            settings={settings}
-          />
+          <BusinessTab key="business" settings={settings} />
         ) : null}
         {activeTab === "automations" && can(role, "settings.business") ? (
-          <AutomationsTab
-            key={`automations-${settings.updatedAt ?? "default"}`}
-            settings={settings}
-          />
+          <AutomationsTab key="automations" settings={settings} />
         ) : null}
         {activeTab === "payments" && can(role, "settings.payments") ? (
-          <PaymentsTab
-            key={`payments-${settings.updatedAt ?? "default"}`}
-            settings={settings}
-          />
+          <PaymentsTab key="payments" settings={settings} />
         ) : null}
         {activeTab === "billing" && can(role, "settings.payments") ? (
           <BillingTab key="billing" />

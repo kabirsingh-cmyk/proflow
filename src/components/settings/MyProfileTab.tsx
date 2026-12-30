@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useState, useTransition } from "react";
+import { useCallback, useState, useSyncExternalStore, useTransition } from "react";
+import { useMembershipRole } from "@/components/auth/RoleGate";
 import {
   Field,
   FilePicker,
   SectionCard,
   TextInput,
-  ToggleRow,
   Toast,
 } from "@/components/settings/ui";
 import {
@@ -22,6 +22,11 @@ import {
   saveSettings,
   type WorkspaceSettings,
 } from "@/lib/settings";
+import {
+  getServerWorkspaceState,
+  getWorkspaceState,
+  subscribeWorkspace,
+} from "@/lib/workspace/store";
 
 type OwnerFields = {
   ownerName: string;
@@ -40,8 +45,15 @@ function ownerFromSettings(settings: WorkspaceSettings): OwnerFields {
 }
 
 export function MyProfileTab({ settings }: { settings: WorkspaceSettings }) {
-  const [draftState, setDraftState] = useState<OwnerFields | null>(null);
-  const draft = draftState ?? ownerFromSettings(settings);
+  const role = useMembershipRole();
+  const isOwner = role === "owner";
+  const signInEmail = useSyncExternalStore(
+    subscribeWorkspace,
+    () => getWorkspaceState().userEmail,
+    () => getServerWorkspaceState().userEmail,
+  );
+  const [draftState, setDraftState] = useState<Partial<OwnerFields>>({});
+  const draft = { ...ownerFromSettings(settings), ...draftState };
   const [toast, setToast] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -51,18 +63,26 @@ export function MyProfileTab({ settings }: { settings: WorkspaceSettings }) {
   }, []);
 
   function patchDraft(patch: Partial<OwnerFields>) {
-    setDraftState((d) => ({ ...(d ?? ownerFromSettings(settings)), ...patch }));
+    setDraftState((d) => ({ ...d, ...patch }));
   }
 
   function saveProfile() {
     startTransition(() => {
-      saveSettings({
-        ownerName: draft.ownerName.trim(),
-        ownerEmail: draft.ownerEmail.trim(),
-        ownerPhone: draft.ownerPhone.trim(),
-        ownerPhotoDataUrl: draft.ownerPhotoDataUrl,
-      });
-      setDraftState(null);
+      const patch: Partial<OwnerFields> = {};
+      if (draftState.ownerName !== undefined) {
+        patch.ownerName = draftState.ownerName.trim();
+      }
+      if (draftState.ownerEmail !== undefined) {
+        patch.ownerEmail = draftState.ownerEmail.trim();
+      }
+      if (draftState.ownerPhone !== undefined) {
+        patch.ownerPhone = draftState.ownerPhone.trim();
+      }
+      if (draftState.ownerPhotoDataUrl !== undefined) {
+        patch.ownerPhotoDataUrl = draftState.ownerPhotoDataUrl;
+      }
+      saveSettings(patch);
+      setDraftState({});
       flash("Saved.");
     });
   }
@@ -80,100 +100,83 @@ export function MyProfileTab({ settings }: { settings: WorkspaceSettings }) {
     <div className="tab-stack">
       {toast ? <Toast>{toast}</Toast> : null}
 
-      <SectionCard
-        id="profile-information"
-        title="Profile Information"
-        description="Your photo, name, and email — personal to you, not the business."
-        actions={
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={saveProfile}
-            disabled={isPending}
-          >
-            {isPending ? "Saving…" : "Save"}
-          </button>
-        }
-      >
-        <FilePicker
-          label="Choose photo"
-          accept="image/png,image/jpeg,image/webp,image/avif,image/heic,.heic"
-          previewUrl={draft.ownerPhotoDataUrl}
-          initials={initialsFromName(draft.ownerName)}
-          onPick={onPickPhoto}
-          onRemove={() => patchDraft({ ownerPhotoDataUrl: null })}
-        />
-        <div className="fields fields-tight">
-          <Field label="Name">
-            <TextInput
-              value={draft.ownerName}
-              required
-              onChange={(ownerName) => patchDraft({ ownerName })}
-            />
-          </Field>
-          <Field label="Email" hint="Used to sign in. Teammates see your name on the roster.">
-            <TextInput
-              type="email"
-              value={draft.ownerEmail}
-              required
-              onChange={(ownerEmail) => patchDraft({ ownerEmail })}
-            />
-          </Field>
-          <Field label="Phone">
-            <TextInput
-              type="tel"
-              value={draft.ownerPhone}
-              onChange={(ownerPhone) => patchDraft({ ownerPhone })}
-            />
-          </Field>
-        </div>
-      </SectionCard>
+      {isOwner ? (
+        <SectionCard
+          id="profile-information"
+          title="Profile Information"
+          description="Your photo, name, and contact email — personal to you, not the business."
+          actions={
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={saveProfile}
+              disabled={isPending}
+            >
+              {isPending ? "Saving…" : "Save"}
+            </button>
+          }
+        >
+          <FilePicker
+            label="Choose photo"
+            accept="image/png,image/jpeg,image/webp,image/avif,image/heic,.heic"
+            previewUrl={draft.ownerPhotoDataUrl}
+            initials={initialsFromName(draft.ownerName)}
+            onPick={onPickPhoto}
+            onRemove={() => patchDraft({ ownerPhotoDataUrl: null })}
+          />
+          <div className="fields fields-tight">
+            <Field label="Name">
+              <TextInput
+                value={draft.ownerName}
+                required
+                onChange={(ownerName) => patchDraft({ ownerName })}
+              />
+            </Field>
+            <Field label="Contact email" hint="Teammates see your name on the roster.">
+              <TextInput
+                type="email"
+                value={draft.ownerEmail}
+                required
+                onChange={(ownerEmail) => patchDraft({ ownerEmail })}
+              />
+            </Field>
+            <Field label="Phone">
+              <TextInput
+                type="tel"
+                value={draft.ownerPhone}
+                onChange={(ownerPhone) => patchDraft({ ownerPhone })}
+              />
+            </Field>
+          </div>
+        </SectionCard>
+      ) : (
+        <SectionCard
+          id="profile-information"
+          title="Profile Information"
+          description="Your email for this shop."
+        >
+          <div className="fields fields-tight">
+            <Field label="Email">
+              <TextInput
+                type="email"
+                value={signInEmail ?? ""}
+                disabled
+                onChange={() => undefined}
+              />
+            </Field>
+          </div>
+        </SectionCard>
+      )}
 
       <SectionCard
         id="notification-preferences"
         title="Notification Preferences"
         description="Manage how you receive notifications from Jobsflow."
       >
-        <ToggleRow
-          label="SMS notifications"
-          description="Preference for transactional texts. SMS uses Twilio when configured; email notify uses Resend when configured."
-          checked={settings.smsNotifications}
-          onChange={(smsNotifications) => {
-            saveSettings({ smsNotifications });
-            flash("Notification preferences updated");
-          }}
-        />
         <PushNotificationsRow
           checked={settings.pushNotifications}
           flash={flash}
         />
-      </SectionCard>
-
-      <SectionCard
-        id="maps"
-        title="Maps"
-        description="Which app should open when you tap an address or directions link."
-      >
-        <div className="choice-row">
-          {(
-            [
-              ["google", "Google Maps"],
-              ["apple", "Apple Maps"],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              className={`choice-pill${settings.mapsApp === value ? " is-selected" : ""}`}
-              onClick={() => {
-                saveSettings({ mapsApp: value });
-                flash(`${label} selected`);
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
       </SectionCard>
 
       <UpdatePasswordCard flash={flash} />

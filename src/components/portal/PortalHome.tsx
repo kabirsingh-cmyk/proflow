@@ -51,10 +51,15 @@ export function PortalHome() {
     const status = effectiveStatus(invoice);
     return status === "sent" || status === "overdue";
   });
-  const upcomingJobs = portal.jobs
-    .filter((job) => job.status !== "done" && job.status !== "cancelled")
-    .sort((a, b) => `${a.date}${a.startTime}`.localeCompare(`${b.date}${b.startTime}`))
-    .slice(0, 4);
+  const showUpcomingVisits = portal.settings.showUpcomingVisitsOnCustomerPages;
+  const upcomingJobs = showUpcomingVisits
+    ? portal.jobs
+        .filter((job) => job.status !== "done" && job.status !== "cancelled")
+        .sort((a, b) =>
+          `${a.date}${a.startTime}`.localeCompare(`${b.date}${b.startTime}`),
+        )
+        .slice(0, 4)
+    : [];
   const openQuotes = portal.quotes.filter((quote) => {
     const status = quoteEffectiveStatus(quote);
     return status === "sent" || status === "expired";
@@ -105,19 +110,21 @@ export function PortalHome() {
               <span>Quotes to review</span>
             </Link>
           </li>
-          <li>
-            {attention.nextJob ? (
-              <Link href={`/portal/jobs/${attention.nextJob.id}`}>
-                <strong>{attention.nextJob.date}</strong>
-                <span>Next visit · {portalJobTitle(attention.nextJob)}</span>
-              </Link>
-            ) : (
-              <span className="portal-home-attn-static">
-                <strong>—</strong>
-                <span>No upcoming visit</span>
-              </span>
-            )}
-          </li>
+          {showUpcomingVisits ? (
+            <li>
+              {attention.nextJob ? (
+                <Link href={`/portal/jobs/${attention.nextJob.id}`}>
+                  <strong>{attention.nextJob.date}</strong>
+                  <span>Next visit · {portalJobTitle(attention.nextJob)}</span>
+                </Link>
+              ) : (
+                <span className="portal-home-attn-static">
+                  <strong>—</strong>
+                  <span>No upcoming visit</span>
+                </span>
+              )}
+            </li>
+          ) : null}
         </ul>
       </section>
 
@@ -256,40 +263,42 @@ export function PortalHome() {
         )}
       </section>
 
-      <section className="portal-section portal-section-dense">
-        <div className="portal-section-head">
-          <h3>Your jobs</h3>
-          <Link href="/portal/jobs">All</Link>
-        </div>
-        {upcomingJobs.length === 0 ? (
-          <p className="portal-empty">No upcoming visits on the board.</p>
-        ) : (
-          <ul className="portal-list">
-            {upcomingJobs.map((job) => {
-              const site = customer.sites.find((item) => item.id === job.siteId);
-              return (
-                <li key={job.id}>
-                  <Link
-                    href={`/portal/jobs/${job.id}`}
-                    className="portal-row portal-row-dense"
-                  >
-                    <div>
-                      <strong>{portalJobTitle(job)}</strong>
-                      <span>
-                        {job.date} · {job.startTime}
-                        {site ? ` · ${siteAddress(site)}` : ""}
+      {showUpcomingVisits ? (
+        <section className="portal-section portal-section-dense">
+          <div className="portal-section-head">
+            <h3>Your jobs</h3>
+            <Link href="/portal/jobs">All</Link>
+          </div>
+          {upcomingJobs.length === 0 ? (
+            <p className="portal-empty">No upcoming visits on the board.</p>
+          ) : (
+            <ul className="portal-list">
+              {upcomingJobs.map((job) => {
+                const site = customer.sites.find((item) => item.id === job.siteId);
+                return (
+                  <li key={job.id}>
+                    <Link
+                      href={`/portal/jobs/${job.id}`}
+                      className="portal-row portal-row-dense"
+                    >
+                      <div>
+                        <strong>{portalJobTitle(job)}</strong>
+                        <span>
+                          {job.date} · {job.startTime}
+                          {site ? ` · ${siteAddress(site)}` : ""}
+                        </span>
+                      </div>
+                      <span className={`portal-badge status-${job.status}`}>
+                        {job.status.replaceAll("_", " ")}
                       </span>
-                    </div>
-                    <span className={`portal-badge status-${job.status}`}>
-                      {job.status.replaceAll("_", " ")}
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      ) : null}
     </div>
   );
 }

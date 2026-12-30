@@ -2016,8 +2016,8 @@ export async function revokeInvite(
     memberIds: crew.memberIds.filter((idValue) => idValue !== memberId),
   }));
   const synced = syncMembership(members, crews);
-  writeState(synced.members, synced.crews);
   workspaceDeleteMember(memberId);
+  writeState(synced.members, synced.crews);
   return {
     state: getTeamSnapshot(),
     error: null,
@@ -2383,8 +2383,8 @@ export function deleteCrew(crewId: string, reassignToCrewId?: string): TeamState
   });
 
   const synced = syncMembership(members, crews);
-  writeState(synced.members, synced.crews);
   workspaceDeleteCrew(crewId);
+  writeState(synced.members, synced.crews);
   return getTeamSnapshot();
 }
 
