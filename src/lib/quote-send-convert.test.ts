@@ -18,9 +18,12 @@ import {
   upsertQuote,
 } from "./quotes.ts";
 import {
+  addDaysIso,
   closeVisitPartsNeeded,
   emptyJob,
   getJob,
+  rescheduleJobToSlot,
+  resizeJobWindow,
   todayIsoDate,
   upsertJob,
 } from "./schedule.ts";
@@ -157,6 +160,8 @@ function createShop() {
     emailOk: true,
     failStaffSave: false,
     loseJobInsert: false,
+    failJobInsert: false,
+    holdJobInsert: null as Promise<void> | null,
   };
   const rowsOf = (table: string) => (tables[table.replace(/_no_prices$/, "")] ??= []);
   const duplicate = (name: string) => ({
@@ -213,6 +218,11 @@ function createShop() {
     builder.update = (payload: Row) => ((patch = payload), builder);
     const execute = async () => {
       if (write) {
+        if (insert && table === "jobs" && controls.holdJobInsert) await controls.holdJobInsert;
+        if (insert && table === "jobs" && controls.failJobInsert) {
+          controls.failJobInsert = false;
+          return { data: null, error: { message: "insert failed" } };
+        }
         for (const row of [write].flat()) {
           const rows = rowsOf(table);
           if (insert && (table === "jobs" || table === "quotes") && rows.some((item) => item.id === row.id)) {
@@ -613,6 +623,103 @@ describe("sending and converting quotes", () => {
     assert.equal(new Set(shop.tables.jobs.map((row) => row.id)).size, 1);
     assert.equal(shop.tables.jobs.find((row) => row.id === first.job.id)?.title, "Edited condenser");
     assert.equal(staffNotes(first.job.id)?.internal_notes, "Gate code changed");
+  });
+
+  function savedJob(jobId: string) {
+    return shop.tables.jobs.find((row) => row.id === jobId);
+  }
+
+  async function holdFirstJobSave() {
+    let release: () => void = () => undefined;
+    shop.controls.holdJobInsert = new Promise((resolve) => {
+      release = resolve;
+    });
+    return () => {
+      shop.controls.holdJobInsert = null;
+      release();
+    };
+  }
+
+  it("keeps a title and notes saved before the first job save finishes", async () => {
+    await open("/quotes/quo-1");
+    const release = await holdFirstJobSave();
+    const job = emptyJob({
+      id: "job-queued",
+      title: "Original title",
+      customerId: "cus-1",
+      siteId: "site-1",
+      startTime: "09:00",
+      internalNotes: "Original notes",
+    });
+    upsertJob(job);
+    await pause();
+    upsertJob({ ...getJob(job.id)!, title: "Changed title" });
+    upsertJob({ ...getJob(job.id)!, internalNotes: "Changed notes" });
+    release();
+    await workspaceWritesSettled();
+
+    assert.equal(getJob(job.id)?.title, "Changed title");
+    assert.equal(getJob(job.id)?.internalNotes, "Changed notes");
+    assert.equal(savedJob(job.id)?.title, "Changed title");
+    assert.equal(staffNotes(job.id)?.internal_notes, "Changed notes");
+
+    upsertJob({ ...getJob(job.id)!, startTime: "11:00" });
+    await workspaceWritesSettled();
+    assert.equal(getJob(job.id)?.title, "Changed title");
+    assert.equal(getJob(job.id)?.internalNotes, "Changed notes");
+    assert.equal(getJob(job.id)?.startTime, "11:00");
+    assert.equal(savedJob(job.id)?.title, "Changed title");
+    assert.equal(savedJob(job.id)?.start_time, "11:00");
+    assert.equal(staffNotes(job.id)?.internal_notes, "Changed notes");
+  });
+
+  it("keeps a reschedule and resize made before the converted job finishes saving", async () => {
+    await open("/quotes/quo-1");
+    const quote = getWorkspaceState().quotes.find((row) => row.id === "quo-1");
+    assert.ok(quote);
+    const release = await holdFirstJobSave();
+    const { job } = convertQuoteToJob(quote);
+    await pause();
+    const nextDate = addDaysIso(job.date, 1);
+    assert.equal(rescheduleJobToSlot(job.id, nextDate, "13:00").ok, true);
+    assert.equal(resizeJobWindow(job.id, "13:00", 90).ok, true);
+    release();
+    await workspaceWritesSettled();
+
+    assert.equal(getJob(job.id)?.date, nextDate);
+    assert.equal(getJob(job.id)?.startTime, "13:00");
+    assert.equal(getJob(job.id)?.durationMinutes, 90);
+    assert.equal(savedJob(job.id)?.date, nextDate);
+    assert.equal(savedJob(job.id)?.start_time, "13:00");
+    assert.equal(savedJob(job.id)?.duration_minutes, 90);
+  });
+
+  it("keeps three edits made after the first insert fails and Retry runs", async () => {
+    await open("/quotes/quo-1");
+    shop.controls.failJobInsert = true;
+    const job = emptyJob({
+      id: "job-retry-edits",
+      title: "Original title",
+      customerId: "cus-1",
+      siteId: "site-1",
+      startTime: "09:00",
+      internalNotes: "Original notes",
+    });
+    upsertJob(job);
+    await workspaceWritesSettled();
+    upsertJob({ ...getJob(job.id)!, title: "Changed title" });
+    upsertJob({ ...getJob(job.id)!, internalNotes: "Changed notes" });
+    upsertJob({ ...getJob(job.id)!, startTime: "11:00" });
+    await workspaceWritesSettled();
+    retryFailedSaves();
+    await workspaceWritesSettled();
+
+    assert.equal(getJob(job.id)?.title, "Changed title");
+    assert.equal(getJob(job.id)?.internalNotes, "Changed notes");
+    assert.equal(getJob(job.id)?.startTime, "11:00");
+    assert.equal(savedJob(job.id)?.title, "Changed title");
+    assert.equal(savedJob(job.id)?.start_time, "11:00");
+    assert.equal(staffNotes(job.id)?.internal_notes, "Changed notes");
   });
 
   function seedQuotedJob(opts: {

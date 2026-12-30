@@ -298,6 +298,8 @@ const EMPTY: WorkspaceState = {
 
 let state: WorkspaceState = { ...EMPTY };
 let bootPromise: Promise<void> | null = null;
+/** Job ids this tab has tried to add. Cleared with the rest of workspace memory. */
+const jobsThisTabTriedToAdd = new Set<string>();
 let lastInviteAcceptError: string | null = null;
 
 /** Invite accept failure from the last boot, if a member still loaded their workspace. */
@@ -3476,6 +3478,7 @@ function resetWorkspaceMemory() {
   invoiceSaveChains.clear();
   ownInvoiceVersionSteps.clear();
   failedSaves.clear();
+  jobsThisTabTriedToAdd.clear();
   clearOwnVersionSteps();
   clearSaveMemory();
   workspaceWriteTail = Promise.resolve();
@@ -5693,12 +5696,14 @@ export function workspaceUpsertJob(job: Job) {
       } else {
         const row = jobToRow(job, orgId);
         delete row.version;
-        const retrying = Boolean(pendingCreate("jobs", job.id));
+        const retrying = jobsThisTabTriedToAdd.has(job.id);
         // A job this tab never tried to add belongs to whoever saved it first.
         if (!retrying) {
+          jobsThisTabTriedToAdd.add(job.id);
           rememberPendingCreate("jobs", job.id, jobSaveFields(job, orgId));
           const { error } = await client().from("jobs").insert(row);
           if (error && isDuplicateWrite(error)) {
+            jobsThisTabTriedToAdd.delete(job.id);
             clearPendingCreate("jobs", job.id);
             const theirs = await reloadJobCopy(job.id, orgId);
             if (theirs) {
