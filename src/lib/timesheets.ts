@@ -2378,6 +2378,11 @@ async function reconcilePendingVisitsNow(): Promise<void> {
   }
 }
 
+/** Send hours still waiting on this phone. Does not change how hours are counted. */
+export async function sendPendingTimesheetSaves(): Promise<void> {
+  await retryPendingTimesheetSaves();
+}
+
 async function retryPendingTimesheetSaves(): Promise<void> {
   await reconcilePendingVisits();
   const pending = readPendingSaves();

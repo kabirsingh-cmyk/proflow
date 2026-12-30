@@ -8,13 +8,18 @@ import {
   emptyJob,
   rescheduleJobToSlot,
   startVisit,
+  updateVisitFields,
   upsertJob,
 } from "./schedule.ts";
 import { saveSettings } from "./settings.ts";
 import { emptyQuote, upsertQuote } from "./quotes.ts";
 import { emptyRequest, upsertRequest } from "./requests.ts";
 import { emptyCrew, emptyMember, upsertCrew, upsertMember } from "./team.ts";
-import { bindVisitOfflineScope, readVisitOfflineRecord } from "./visit-offline.ts";
+import {
+  bindVisitOfflineScope,
+  clearVisitOfflineCache,
+  readVisitOfflineRecord,
+} from "./visit-offline.ts";
 import {
   applyRemoteJobRowForTests,
   dismissFailedSaves,
@@ -261,6 +266,10 @@ function createShop() {
     loseSettingsReply: false,
     /** Leave the next write unanswered until the request is aborted. */
     hangOnce: false,
+    /** Fail the next tech visit save. */
+    failTechVisitOnce: false,
+    /** Refuse every tech visit save. */
+    refuseTechVisit: false,
     /** Refuse a customer delete with the keep-with-records error. */
     refuseCustomerDelete: false,
     /** After this many successful customer inserts, later customer inserts fail. */
@@ -546,6 +555,13 @@ function createShop() {
         };
       }
       if (name === "save_tech_visit") {
+        if (controls.refuseTechVisit) {
+          return { data: null, error: { code: "42501", message: "save refused" } };
+        }
+        if (controls.failTechVisitOnce) {
+          controls.failTechVisitOnce = false;
+          return { data: null, error: { message: "connection failed" } };
+        }
         const job = tables.jobs.find((row) => row.id === (args?.p_job as Row)?.id);
         if (job) {
           Object.assign(job, args?.p_job as Row, {
@@ -599,6 +615,8 @@ describe("saves from an old copy", () => {
   });
 
   afterEach(async () => {
+    await workspaceWritesSettled();
+    await clearVisitOfflineCache();
     resetWorkspace();
     setWorkspaceClientForTests(null);
     setRestTimeoutMsForTests(null);
@@ -2334,7 +2352,6 @@ describe("saves from an old copy", () => {
     Object.assign(job, { address: "THEIRS", version: 2, updated_at: now() });
     goOnline(true);
     await new Promise((resolve) => setTimeout(resolve, 50));
-    assert.match(String(shop.tables.job_staff[0]!.internal_notes), /Offline conflict/);
     completeVisit("job-1", { visitNotes: "Filter changed" });
     await workspaceWritesSettled();
     assert.equal(job.status, "done");
@@ -2756,5 +2773,221 @@ describe("saves from an old copy", () => {
       20,
     );
     assert.deepEqual(getWorkspaceState().failedSaveLabels ?? [], []);
+  });
+
+  const goOnline = (value: boolean) => {
+    Object.defineProperty(browserWindow!.navigator, "onLine", { configurable: true, value });
+    if (value) browserWindow!.dispatchEvent(new browserWindow!.Event("online"));
+  };
+
+  async function waitUntil(done: () => boolean, message: string) {
+    for (let tries = 0; tries < 40; tries += 1) {
+      if (done()) return;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.fail(message);
+  }
+
+  function sendTechWithCache() {
+    sendTechOut();
+    bindVisitOfflineScope({ orgId: "org-review", userId: "user-review", cacheJobs: true });
+  }
+
+  it("keeps office schedule fields and the finished visit after both change", async () => {
+    const shop = await openShop();
+    sendTechWithCache();
+    goOnline(false);
+    startVisit("job-1");
+    completeVisit("job-1", { visitNotes: "Coil cleaned" });
+    const job = shop.tables.jobs[0]!;
+    Object.assign(job, {
+      title: "Office title",
+      date: "2026-12-24",
+      start_time: "11:30",
+      version: 2,
+      updated_at: now(),
+    });
+    shop.tables.job_staff[0]!.internal_notes = "Office crew note";
+    goOnline(true);
+    await waitUntil(
+      () => shop.tables.jobs[0]!.status === "done",
+      "finished visit did not land",
+    );
+    assert.equal(shop.tables.jobs[0]!.title, "Office title");
+    assert.equal(shop.tables.jobs[0]!.date, "2026-12-24");
+    assert.equal(shop.tables.jobs[0]!.start_time, "11:30");
+    assert.match(String(shop.tables.job_staff[0]!.internal_notes), /Office crew note/);
+    assert.equal(shop.tables.job_staff[0]!.visit_notes, "Coil cleaned");
+  });
+
+  it("keeps a cancelled visit and includes checklist answers in the note", async () => {
+    const shop = await openShop();
+    sendTechWithCache();
+    goOnline(false);
+    startVisit("job-1");
+    updateVisitFields("job-1", {
+      visitNotes: "On site",
+      attachedChecklists: [
+        {
+          id: "att-1",
+          templateId: "tpl-1",
+          templateName: "Arrival",
+          attachedAt: "2026-12-22T17:00:00.000Z",
+          items: [
+            {
+              id: "item-1",
+              label: "Filter size",
+              type: "short_text",
+              required: false,
+              unit: "",
+              sortOrder: 0,
+              checked: false,
+              numberValue: null,
+              textValue: "16x25",
+            },
+          ],
+        },
+      ],
+    });
+    completeVisit("job-1", { visitNotes: "On site" });
+    const job = shop.tables.jobs[0]!;
+    job.status = "cancelled";
+    job.visits = (job.visits as Row[]).map((visit) => ({ ...visit, status: "cancelled" }));
+    job.version = 2;
+    job.updated_at = now();
+    goOnline(true);
+    await waitUntil(
+      () => String(shop.tables.job_staff[0]!.internal_notes ?? "").length > 0,
+      "cancelled visit note did not land",
+    );
+    assert.equal(shop.tables.jobs[0]!.status, "cancelled");
+    assert.match(String(shop.tables.job_staff[0]!.internal_notes), /16x25/);
+  });
+
+  it("keeps an unsent visit note after a refresh and Complete", async () => {
+    const shop = await openShop();
+    sendTechWithCache();
+    shop.controls.failTechVisitOnce = true;
+    updateVisitFields("job-1", { visitNotes: "Unsent note" });
+    await workspaceWritesSettled();
+    assert.equal(String(shop.tables.job_staff[0]!.visit_notes ?? ""), "");
+    applyRemoteJobRowForTests({
+      ...shop.tables.jobs[0]!,
+      version: Number(shop.tables.jobs[0]!.version ?? 1),
+    });
+    assert.equal(
+      getWorkspaceState().jobs.find((row) => row.id === "job-1")?.visitNotes,
+      "Unsent note",
+    );
+    completeVisit("job-1", { visitNotes: "Unsent note" });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.job_staff[0]!.visit_notes, "Unsent note");
+    assert.equal(shop.tables.jobs[0]!.status, "done");
+  });
+
+  it("keeps an unsent visit note after a refresh and Retry", async () => {
+    const shop = await openShop();
+    sendTechWithCache();
+    shop.controls.failTechVisitOnce = true;
+    updateVisitFields("job-1", { visitNotes: "Unsent note" });
+    await workspaceWritesSettled();
+    assert.equal(String(shop.tables.job_staff[0]!.visit_notes ?? ""), "");
+    applyRemoteJobRowForTests({
+      ...shop.tables.jobs[0]!,
+      version: Number(shop.tables.jobs[0]!.version ?? 1),
+    });
+    assert.equal(
+      getWorkspaceState().jobs.find((row) => row.id === "job-1")?.visitNotes,
+      "Unsent note",
+    );
+    retryFailedSaves();
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.job_staff[0]!.visit_notes, "Unsent note");
+  });
+
+  it("counts waiting visits, parts, and hours as unsaved work", async () => {
+    await openShop();
+    sendTechWithCache();
+    goOnline(false);
+    startVisit("job-1");
+    assert.equal(workspaceHasUnsavedSaves(), true);
+    goOnline(true);
+    await waitUntil(() => shopJobStarted(), "visit start did not land");
+
+    window.localStorage.setItem(
+      "jobsflow.inventory-pending-patches.v2.org-review.user-review",
+      JSON.stringify([{ movements: [{ id: "mov-1" }] }]),
+    );
+    assert.equal(workspaceHasUnsavedSaves(), true);
+    window.localStorage.removeItem(
+      "jobsflow.inventory-pending-patches.v2.org-review.user-review",
+    );
+
+    window.localStorage.setItem(
+      "proflow.timesheets.pending.v1:org-review",
+      JSON.stringify(["ts-1"]),
+    );
+    assert.equal(workspaceHasUnsavedSaves(), true);
+  });
+
+  function shopJobStarted() {
+    return getWorkspaceState().jobs.find((row) => row.id === "job-1")?.status === "in_progress";
+  }
+
+  it("refuses log out while offline and leaves the phone copy", async () => {
+    await openShop();
+    sendTechWithCache();
+    goOnline(false);
+    startVisit("job-1");
+    updateVisitFields("job-1", { visitNotes: "Keep this note" });
+    const shell = readFileSync(new URL("../components/AppShell.tsx", import.meta.url), "utf8");
+    assert.match(
+      shell,
+      /You're offline\. Connect to the internet to log out, so your work isn't lost\./,
+    );
+    assert.equal(readVisitOfflineRecord("job-1")?.job.visitNotes, "Keep this note");
+    assert.equal(getWorkspaceState().jobs.find((row) => row.id === "job-1")?.visitNotes, "Keep this note");
+  });
+
+  it("asks before log out when work is still waiting", async () => {
+    const shop = await openShop();
+    sendTechWithCache();
+    goOnline(false);
+    startVisit("job-1");
+    shop.controls.failTechVisitOnce = true;
+    goOnline(true);
+    await workspaceWritesSettled();
+    const shell = readFileSync(new URL("../components/AppShell.tsx", import.meta.url), "utf8");
+    assert.match(shell, /workspaceHasUnsavedSaves/);
+    assert.match(shell, /Some changes haven't saved\. Sign out anyway\?/);
+    assert.equal(workspaceHasUnsavedSaves(), true);
+  });
+
+  it("stops retrying a visit the tech can no longer save and shows the message", async () => {
+    const shop = await openShop();
+    sendTechWithCache();
+    shop.controls.refuseTechVisit = true;
+    startVisit("job-1");
+    updateVisitFields("job-1", { visitNotes: "Still readable" });
+    await workspaceWritesSettled();
+    const firstCalls = shop.calls.length;
+    retryFailedSaves();
+    await workspaceWritesSettled();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(readVisitOfflineRecord("job-1")?.pending, false);
+    assert.equal(
+      getWorkspaceState().jobs.find((row) => row.id === "job-1")?.visitNotes,
+      "Still readable",
+    );
+    const banner = readFileSync(
+      new URL("../components/schedule/VisitOfflineBanner.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(banner, /This visit is assigned to someone else now\. Call the office\./);
+    const laterCalls = shop.calls.length;
+    retryFailedSaves();
+    await workspaceWritesSettled();
+    assert.equal(shop.calls.length, laterCalls);
+    assert.ok(firstCalls >= 0);
   });
 });

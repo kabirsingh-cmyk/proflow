@@ -119,13 +119,16 @@ import {
   deleteVisitPhotoBlob,
   dropMissingVisitPhotos,
   dropStaleVisitJobs,
+  dropVisitOfflineJob,
   isLocalVisitPhoto,
   hasVisitOfflineCache,
   jobHasLocalVisitPhotos,
   listCachedVisitJobs,
   listPendingVisitJobs,
   markVisitJobConflict,
+  markVisitJobRefused,
   markVisitJobSynced,
+  mergeOfflineVisitWork,
   overlayVisitOfflineJobs,
   readVisitOfflineRecord,
   readVisitOfflineScope,
@@ -1389,10 +1392,34 @@ function applyRemoteJobRow(row: Record<string, unknown>) {
   }
   const version = versionOf(next);
   if (version != null && state.orgId) {
-    rememberServerCopy("jobs", next.id, version, jobSaveFields(next, state.orgId));
+    const fields = jobSaveFields(jobFromRow(row), state.orgId);
+    const priorVersion = versionOf(current) ?? version;
+    const prior = serverCopy("jobs", next.id, priorVersion) ?? serverCopy("jobs", next.id, version);
+    if (prior) {
+      for (const key of [
+        "visit_notes",
+        "internal_notes",
+        "diagnose_notes",
+        "access_notes",
+        "activity",
+        "custom_field_values",
+        "visits",
+      ]) {
+        if (key in prior) fields[key] = prior[key];
+      }
+    }
+    rememberServerCopy("jobs", next.id, version, fields);
   }
   const held = readVisitOfflineRecord(next.id);
-  if (held?.pending) return;
+  if (held?.pending || held?.refused) {
+    setState(
+      {
+        jobs: state.jobs.map((job) => (job.id === held.job.id ? held.job : job)),
+      },
+      "jobs",
+    );
+    return;
+  }
   const exists = state.jobs.some((job) => job.id === next.id);
   setState(
     {
@@ -3481,6 +3508,7 @@ function resetWorkspaceMemory() {
   visitOfflineBootedFromCache = false;
   visitOfflineNeedsReload = false;
   visitOfflineSyncStarted = false;
+  visitOfflineSyncTail = Promise.resolve();
   paneAvailabilityToken += 1;
   paneAvailabilitySnapshot = { key: null, status: "idle", error: null };
   officeAgreementRowsOrg = null;
@@ -4738,9 +4766,82 @@ function forgetFailedSaves(rows: PendingRowWrite["rows"], key: string) {
   if (changed) publishFailedSaves();
 }
 
+function storedListHasRows(key: string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const raw = window.localStorage.getItem(key);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed) && parsed.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+function phoneHasWaitingWork(): boolean {
+  if (listPendingVisitJobs().length) return true;
+  const orgId = state.orgId;
+  const userId = state.userId;
+  if (orgId && userId) {
+    if (storedListHasRows(`jobsflow.inventory-pending-patches.v2.${orgId}.${userId}`)) {
+      return true;
+    }
+  }
+  const hoursKey = orgId
+    ? `proflow.timesheets.pending.v1:${orgId}`
+    : "proflow.timesheets.pending.v1";
+  return storedListHasRows(hoursKey);
+}
+
 /** True while a queued save is running or a failed save is waiting. */
 export function workspaceHasUnsavedSaves(): boolean {
-  return pendingRowWrites.length > 0 || failedSaves.size > 0;
+  return pendingRowWrites.length > 0 || failedSaves.size > 0 || phoneHasWaitingWork();
+}
+
+function visitSaveRefused(error: unknown): boolean {
+  const code = (error as { code?: string } | null)?.code;
+  const message =
+    error instanceof Error
+      ? error.message
+      : String((error as { message?: string } | null)?.message ?? "");
+  return code === "42501" || /assigned/i.test(message);
+}
+
+function keepRefusedVisit(job: Job) {
+  markVisitJobRefused(job);
+  setState(
+    {
+      jobs: state.jobs.map((item) => (item.id === job.id ? job : item)),
+    },
+    "jobs",
+  );
+}
+
+/** Send waiting phone work before sign-out. */
+export async function workspaceFlushWaitingWork(): Promise<void> {
+  if (browserIsOffline()) return;
+  retryFailedSaves();
+  await flushVisitOfflineQueue();
+  await workspaceWritesSettled();
+  await import("@/lib/inventory")
+    .then(({ sendQueuedInventoryWrites }) => sendQueuedInventoryWrites())
+    .catch(() => undefined);
+  await import("@/lib/timesheets")
+    .then(({ sendPendingTimesheetSaves }) => sendPendingTimesheetSaves())
+    .catch(() => undefined);
+}
+
+export async function workspaceDropRefusedVisit(jobId: string) {
+  dropVisitOfflineJob(jobId);
+  const orgId = state.orgId;
+  if (!orgId) return;
+  const stored = await reloadJobCopy(jobId, orgId).catch(() => null);
+  if (!stored) return;
+  setState(
+    {
+      jobs: state.jobs.map((job) => (job.id === jobId ? stored : job)),
+    },
+    "jobs",
+  );
 }
 
 /** True when the last save of this row failed and is still waiting. */
@@ -4807,6 +4908,7 @@ function rowsChanged<T extends { id: string }>(previous: T | undefined, next: T)
 
 /** Wait until queued workspace writes and invoice saves have landed. */
 export async function workspaceWritesSettled(): Promise<void> {
+  await visitOfflineSyncTail;
   await workspaceWriteTail;
   await Promise.all([...invoiceSaveChains.values(), ...pendingSideWrites]);
 }
@@ -5202,6 +5304,34 @@ function todayIsoDate(): string {
 let visitOfflineSyncStarted = false;
 let visitOfflineBootedFromCache = false;
 let visitOfflineNeedsReload = false;
+let visitOfflineSyncTail = Promise.resolve();
+let visitOfflineSyncRunning = false;
+
+function enqueueVisitOfflineSync(task: () => Promise<void>) {
+  const run = visitOfflineSyncTail.then(
+    async () => {
+      visitOfflineSyncRunning = true;
+      try {
+        await task();
+      } finally {
+        visitOfflineSyncRunning = false;
+      }
+    },
+    async () => {
+      visitOfflineSyncRunning = true;
+      try {
+        await task();
+      } finally {
+        visitOfflineSyncRunning = false;
+      }
+    },
+  );
+  visitOfflineSyncTail = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
 
 async function restoreVisitPhotosIntoState() {
   const jobs = await restoreLocalVisitPhotos(state.jobs);
@@ -5218,18 +5348,25 @@ function startVisitOfflineSync() {
 }
 
 async function reconnectVisitOffline() {
-  if (visitOfflineBootedFromCache || visitOfflineNeedsReload || !state.orgId) {
-    visitOfflineNeedsReload = true;
-    try {
-      await ensureWorkspace();
-    } catch {
-      // Stay on the cached org and flush what this device still holds.
+  return enqueueVisitOfflineSync(async () => {
+    if (visitOfflineBootedFromCache || visitOfflineNeedsReload || !state.orgId) {
+      visitOfflineNeedsReload = true;
+      try {
+        await ensureWorkspace();
+      } catch {
+        // Stay on the cached org and flush what this device still holds.
+      }
     }
-  }
-  await flushVisitOfflineQueue();
+    await flushVisitOfflineQueueNow();
+  });
 }
 
 async function flushVisitOfflineQueue() {
+  if (visitOfflineSyncRunning) return flushVisitOfflineQueueNow();
+  return enqueueVisitOfflineSync(flushVisitOfflineQueueNow);
+}
+
+async function flushVisitOfflineQueueNow() {
   if (!state.orgId || browserIsOffline()) return;
   const orgId = state.orgId;
   const pending = listPendingVisitJobs();
@@ -5253,35 +5390,47 @@ async function flushVisitOfflineQueue() {
           orgId,
         );
         const server = jobFromRow(mergeJobStaff(serverRow, serverStaff));
-        if (visitOfflineConflict(record.baseUpdatedAt, uploaded, server)) {
-          const officeNote = [server.internalNotes, conflictNote(uploaded, server)]
-            .filter((part) => part.trim())
-            .join("\n\n");
-          const flagged = {
-            ...server,
-            beforePhotos: mergeVisitPhotos(server.beforePhotos, uploaded.beforePhotos),
-            afterPhotos: mergeVisitPhotos(server.afterPhotos, uploaded.afterPhotos),
-            internalNotes: officeNote,
-            updatedAt: new Date().toISOString(),
-          };
-          await persistJobRow(flagged, orgId);
-          const stored = (await showStoredVisit(record.job, orgId)) ?? flagged;
-          markVisitJobConflict(
-            stored,
-            {
-              officeUpdatedAt: server.updatedAt,
-              officeVisitNotes: server.visitNotes,
-              techVisitNotes: uploaded.visitNotes,
-              techJob: uploaded,
-            },
-            stored.updatedAt,
-          );
+        const officeCancelled = server.status === "cancelled";
+        if (!record.startedFrom || officeCancelled) {
+          if (visitOfflineConflict(record.baseUpdatedAt, uploaded, server) || officeCancelled) {
+            const officeNote = [server.internalNotes, conflictNote(uploaded, server)]
+              .filter((part) => part.trim())
+              .join("\n\n");
+            const flagged = {
+              ...server,
+              beforePhotos: mergeVisitPhotos(server.beforePhotos, uploaded.beforePhotos),
+              afterPhotos: mergeVisitPhotos(server.afterPhotos, uploaded.afterPhotos),
+              internalNotes: officeNote,
+              updatedAt: new Date().toISOString(),
+            };
+            await persistJobRow(flagged, orgId);
+            const stored = (await showStoredVisit(record.job, orgId)) ?? flagged;
+            markVisitJobConflict(
+              stored,
+              {
+                officeUpdatedAt: server.updatedAt,
+                officeVisitNotes: server.visitNotes,
+                techVisitNotes: uploaded.visitNotes,
+                techJob: uploaded,
+              },
+              stored.updatedAt,
+            );
+            continue;
+          }
+        } else {
+          const merged = mergeOfflineVisitWork(record.startedFrom, uploaded, server);
+          await persistJobRow(merged, orgId);
+          settleVisitJob((await showStoredVisit(record.job, orgId)) ?? merged);
           continue;
         }
       }
       await persistJobRow(uploaded, orgId);
       settleVisitJob((await showStoredVisit(record.job, orgId)) ?? uploaded);
     } catch (error) {
+      if (visitSaveRefused(error)) {
+        keepRefusedVisit(record.job);
+        continue;
+      }
       rememberVisitJob(record.job, { pending: true });
       console.error("[proflow workspace] visit offline sync", error);
     }
@@ -5693,6 +5842,7 @@ export function workspaceUpsertJob(job: Job) {
       readVisitOfflineRecord(job.id)?.baseUpdatedAt ??
       previous?.updatedAt ??
       job.updatedAt,
+    startedFrom: readVisitOfflineRecord(job.id)?.startedFrom ?? previous,
   });
   if (!state.orgId) return;
   if (browserIsOffline() && visitOfflineCacheEnabled()) return;
@@ -5775,6 +5925,10 @@ export function workspaceUpsertJob(job: Job) {
       const latest = state.jobs.find((item) => item.id === job.id) ?? job;
       settleVisitJob(latest);
     } catch (error) {
+      if (visitSaveRefused(error)) {
+        keepRefusedVisit(job);
+        return;
+      }
       rememberVisitJob(job, { pending: true });
       throw error;
     }
@@ -5799,6 +5953,7 @@ export function workspaceReplaceJobs(jobs: Job[]) {
           readVisitOfflineRecord(job.id)?.baseUpdatedAt ??
           previous?.updatedAt ??
           job.updatedAt,
+        startedFrom: readVisitOfflineRecord(job.id)?.startedFrom ?? previous,
       });
     }
   }
@@ -5820,6 +5975,10 @@ export function workspaceReplaceJobs(jobs: Job[]) {
         const latest = state.jobs.find((item) => item.id === job.id) ?? job;
         settleVisitJob(latest);
       } catch (error) {
+        if (visitSaveRefused(error)) {
+          keepRefusedVisit(job);
+          continue;
+        }
         rememberVisitJob(job, { pending: true });
         throw error;
       }

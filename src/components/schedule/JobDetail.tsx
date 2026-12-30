@@ -13,7 +13,12 @@ import { useRouter } from "next/navigation";
 import { JobRetentionPanel } from "@/components/schedule/JobRetentionPanel";
 import { VisitOfflineBanner } from "@/components/schedule/VisitOfflineBanner";
 import { SmsDeliveryFailures } from "@/components/sms/SmsDeliveryFailures";
-import { rememberVisitJob, restoreLocalVisitPhotos } from "@/lib/visit-offline";
+import {
+  rememberVisitJob,
+  restoreLocalVisitPhotos,
+  techAssignedToJob,
+} from "@/lib/visit-offline";
+import { isFieldTech } from "@/lib/permissions";
 import {
   displayName,
   getCustomersSnapshot,
@@ -1167,6 +1172,12 @@ export function JobDetail({ jobId }: Props) {
           return total;
         })()
       : job.onSiteAccumulatedMs || 0;
+  const signedInMember = workspace.members.find(
+    (member) => member.authUserId && member.authUserId === workspace.userId,
+  );
+  const canRunVisit =
+    !isFieldTech(workspace.membershipRole) ||
+    techAssignedToJob(job, signedInMember);
   const isWorking = job.status === "in_progress";
   const isPaused = job.status === "paused";
   const isDone = job.status === "done";
@@ -1246,7 +1257,7 @@ export function JobDetail({ jobId }: Props) {
           </p>
 
           <div className="visit-action-row">
-            {job.status === "scheduled" ? (
+            {canRunVisit && job.status === "scheduled" ? (
               <>
                 <button type="button" className="btn btn-primary" onClick={onEnRoute}>
                   On my way
@@ -1274,12 +1285,12 @@ export function JobDetail({ jobId }: Props) {
                 continues the same Visit entry.
               </p>
             ) : null}
-            {isEnRoute ? (
+            {canRunVisit && isEnRoute ? (
               <button type="button" className="btn btn-primary" onClick={onStart}>
                 Start
               </button>
             ) : null}
-            {isWorking || isPaused ? (
+            {canRunVisit && (isWorking || isPaused) ? (
               <button
                 type="button"
                 className="btn btn-primary"
@@ -1288,12 +1299,12 @@ export function JobDetail({ jobId }: Props) {
                 Complete visit
               </button>
             ) : null}
-            {isWorking ? (
+            {canRunVisit && isWorking ? (
               <button type="button" className="btn btn-ghost" onClick={onPause}>
                 Pause
               </button>
             ) : null}
-            {isPaused ? (
+            {canRunVisit && isPaused ? (
               <button type="button" className="btn btn-ghost" onClick={onResume}>
                 Resume
               </button>
@@ -1382,7 +1393,7 @@ export function JobDetail({ jobId }: Props) {
 
           {moreOpen ? (
           <div className="visit-more-menu panel">
-            {!isDone && job.status !== "cancelled" ? (
+            {canRunVisit && !isDone && job.status !== "cancelled" ? (
               <button type="button" onClick={openComplete}>
                 Complete visit
               </button>

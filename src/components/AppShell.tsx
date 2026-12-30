@@ -54,8 +54,10 @@ import {
   retryFailedSaves,
   setDemoMembershipRole,
   subscribeWorkspace,
+  workspaceFlushWaitingWork,
   workspaceHasUnsavedSaves,
 } from "@/lib/workspace/store";
+import { browserIsOffline } from "@/lib/visit-offline";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { clearAppLocalStorage } from "@/lib/auth/clear-app-storage";
@@ -307,6 +309,13 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   }
 
   async function signOut() {
+    if (browserIsOffline()) {
+      window.alert(
+        "You're offline. Connect to the internet to log out, so your work isn't lost.",
+      );
+      return;
+    }
+    await workspaceFlushWaitingWork();
     if (
       workspaceHasUnsavedSaves() &&
       !window.confirm("Some changes haven't saved. Sign out anyway?")
