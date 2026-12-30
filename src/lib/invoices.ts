@@ -27,6 +27,8 @@ import {
   partsInvoiceIdPrefix,
 } from "@/lib/invoice-job-reuse";
 import { loadUnbilledPartLines, missingPartsReason } from "@/lib/job-parts-billing";
+import { quoteFromRow } from "@/lib/workspace/mappers";
+import type { Quote } from "@/lib/quotes";
 import {
   getWorkspaceState,
   subscribeWorkspace,
@@ -37,6 +39,7 @@ import {
   workspaceDeleteInvoice,
   workspaceSetCustomerUnpaidCents,
   workspaceShowInvoice,
+  workspaceShowQuote,
   workspaceUpsertInvoice,
   workspaceClient,
   workspaceVoidInvoice,
@@ -946,6 +949,41 @@ function fixedPriceCents(job: Job): number {
   return (job.priceCents ?? 0) - added;
 }
 
+function quoteForJob(job: Job, quotes: Quote[]): Quote | undefined {
+  return (
+    quotes.find((quote) => quote.convertedJobId === job.id) ??
+    (job.partsQuoteId
+      ? quotes.find((quote) => quote.id === job.partsQuoteId)
+      : undefined)
+  );
+}
+
+/** Quote a job came from, loading it when this screen has not. */
+async function loadQuoteForJob(job: Job): Promise<Quote | undefined> {
+  const found = quoteForJob(job, getWorkspaceState().quotes);
+  if (found) return found;
+  const { orgId } = getWorkspaceState();
+  if (!orgId) return undefined;
+  let query = workspaceClient()
+    .from("quotes")
+    .select("*")
+    .eq("organization_id", orgId);
+  query = job.partsQuoteId
+    ? query.or(`converted_job_id.eq.${job.id},id.eq.${job.partsQuoteId}`)
+    : query.eq("converted_job_id", job.id);
+  const { data, error } = await query.limit(1);
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row || typeof row !== "object") return undefined;
+  const quote = quoteFromRow(row as Record<string, unknown>);
+  workspaceShowQuote(quote);
+  return quote;
+}
+
+function taxRateForJobQuote(quote: Quote | undefined, fallback: number): number {
+  return quote && Number.isFinite(quote.taxRateBps) ? quote.taxRateBps : fallback;
+}
+
 async function loadChangeOrderTotals(job: Job): Promise<void> {
   const { orgId, quotes } = getWorkspaceState();
   if (!orgId || job.billingType !== "flat_rate" || hasOriginalItems(job)) return;
@@ -1330,6 +1368,16 @@ export async function createOrOpenInvoiceForJob(
   const customerId = job.customerId;
   const laterVisit = (job.currentVisitIndex || 1) > 1;
   try {
+    await loadQuoteForJob(job);
+  } catch {
+    return {
+      invoice: emptyInvoice(),
+      created: false,
+      ok: false,
+      reason: "Couldn't load this job's quote. Try again.",
+    };
+  }
+  try {
     await loadChangeOrderTotals(job);
   } catch {
     return {
@@ -1433,6 +1481,7 @@ async function openOrCreateJobInvoice(
         "Couldn't load the parts used on this job, so no invoice was created. Try again.",
     };
   }
+  const sourceQuote = quoteForJob(job, getWorkspaceState().quotes);
   const base = emptyInvoice({
     customerId,
     siteId: job.siteId,
@@ -1441,6 +1490,7 @@ async function openOrCreateJobInvoice(
     billedJobItems: billedItemsOn(jobLines),
     notes: privateNotes,
     memo: job.customerReportNotes || "",
+    taxRateBps: taxRateForJobQuote(sourceQuote, 875),
   });
   const draft = withPartLines(
     {
@@ -1574,6 +1624,7 @@ async function billLaterVisit(
   const draft = live.find(canAddPartLines);
   if (draft) return addVisitToDraft(draft, jobId, work);
 
+  const sourceQuote = quoteForJob(job, getWorkspaceState().quotes);
   const base = emptyInvoice({
     customerId: job.customerId,
     siteId: job.siteId,
@@ -1586,6 +1637,7 @@ async function billLaterVisit(
       .filter(Boolean)
       .join("\n"),
     memo: job.customerReportNotes || "",
+    taxRateBps: taxRateForJobQuote(sourceQuote, 875),
   });
   const result = await createInvoiceRecord({
     ...base,

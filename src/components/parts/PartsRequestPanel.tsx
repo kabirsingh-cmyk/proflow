@@ -46,10 +46,10 @@ import {
   formatQuoteNumber,
   getQuotesSnapshot,
   getServerQuotesSnapshot,
-  markQuoteSent,
   subscribeQuotes,
-  upsertQuote,
 } from "@/lib/quotes";
+import { getCustomersSnapshot } from "@/lib/customers";
+import { deliverQuoteSend } from "@/lib/quote-send";
 import {
   createOrOpenInvoiceForJob,
   formatInvoiceNumber,
@@ -333,9 +333,12 @@ export function PartsRequestPanel({
       onFlash("Quote already approved.");
       return;
     }
-    const next = markQuoteSent(quote, "email");
-    upsertQuote(next);
-    onFlash(`${formatQuoteNumber(quote.number)} marked sent — await approval`);
+    const customer =
+      getCustomersSnapshot().customers.find((row) => row.id === job.customerId) ??
+      null;
+    void deliverQuoteSend({ quote, customer, channel: "email" }).then((result) => {
+      onFlash(result.message);
+    });
   }
 
   function onScheduleReturn() {
@@ -743,7 +746,7 @@ export function PartsRequestPanel({
                             className="btn btn-ghost btn-tiny"
                             onClick={onSendQuote}
                           >
-                            {quote.status === "draft" ? "Send quote" : "Resend stub"}
+                            {quote.status === "draft" ? "Send quote" : "Resend quote"}
                           </button>
                         ) : null}
                       </div>
