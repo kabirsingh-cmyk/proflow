@@ -35,6 +35,7 @@ import {
   subscribeWorkspace,
   workspaceDeleteQuote,
   workspaceUpsertQuote,
+  workspaceWritesSettled,
 } from "@/lib/workspace/store";
 import { createEntityId, isDemoSeedOrgSlug } from "@/lib/ids";
 import {
@@ -910,10 +911,17 @@ export function createDraftQuote(input: {
     siteId: input.siteId,
   });
   upsertQuote(quote);
-  void import("@/lib/flow").then(({ flowEmitQuoteCreated }) =>
-    flowEmitQuoteCreated(quote),
+  const saved = savedQuoteNumber(quote);
+  void import("@/lib/flow").then(async ({ flowEmitQuoteCreated }) =>
+    flowEmitQuoteCreated({ ...quote, number: await saved }),
   );
   return quote;
+}
+
+/** Waits for pending saves and returns the number the quote was saved under. */
+export async function savedQuoteNumber(quote: Quote): Promise<number> {
+  await workspaceWritesSettled().catch(() => undefined);
+  return getQuotesSnapshot().quotes.find((row) => row.id === quote.id)?.number ?? quote.number;
 }
 
 export function appendActivity(quote: Quote, label: string): Quote {

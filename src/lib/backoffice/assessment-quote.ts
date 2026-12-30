@@ -44,6 +44,7 @@ import {
   emptyQuote,
   formatQuoteNumber,
   getQuotesSnapshot,
+  savedQuoteNumber,
   upsertQuote,
   type QuoteService,
 } from "@/lib/quotes";
@@ -326,7 +327,7 @@ export async function confirmAssessmentQuoteProposal(
       updatedAt: new Date().toISOString(),
     });
 
-    const number = formatQuoteNumber(withActivity.number);
+    const number = formatQuoteNumber(await savedQuoteNumber(withActivity));
     const deltaNote = deltas.length
       ? ` Price book moved since suggest: ${deltas.join("; ")}.`
       : "";
