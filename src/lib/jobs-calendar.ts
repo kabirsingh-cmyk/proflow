@@ -88,7 +88,9 @@ export function schedulerRowIdForJob(
   soloIds: ReadonlySet<string>,
   crews: ReadonlyArray<{ id: string; memberIds: readonly string[] }> = [],
 ): string {
-  if (job.crewId) return job.crewId;
+  if (job.crewId) {
+    return crews.some((crew) => crew.id === job.crewId) ? job.crewId : "unassigned";
+  }
   if (job.assigneeId && soloIds.has(job.assigneeId)) return job.assigneeId;
   if (job.assigneeId) {
     const crew = crews.find((item) => item.memberIds.includes(job.assigneeId!));

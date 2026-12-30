@@ -3684,7 +3684,21 @@ export function dispatchLanes(
   date: string,
 ): DispatchLane[] {
   const dayJobs = jobs.filter((job) => job.date === date && !isGhostStatus(job.status));
-  const pool = unassignedPool(dayJobs, date);
+  const crewIds = new Set(crews.map((crew) => crew.id));
+  const soloIds = new Set(soloTechs.map((member) => member.id));
+  const placed = new Set<string>();
+  for (const job of dayJobs) {
+    if (job.crewId && crewIds.has(job.crewId)) placed.add(job.id);
+    else if (!job.crewId && job.assigneeId && soloIds.has(job.assigneeId)) {
+      placed.add(job.id);
+    } else if (!job.crewId && !job.assigneeId) {
+      placed.add(job.id);
+    }
+  }
+  const leftover = dayJobs.filter(
+    (job) => job.status !== "done" && !placed.has(job.id),
+  );
+  const pool = [...unassignedPool(dayJobs, date), ...leftover].sort(compareJobs);
   const lanes: DispatchLane[] = [
     {
       kind: "unassigned",

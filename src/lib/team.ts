@@ -5,6 +5,8 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
   getWorkspaceState,
   subscribeWorkspace,
+  workspaceDeleteCrew,
+  workspaceDeleteMember,
   workspaceReplaceTeam,
 } from "@/lib/workspace/store";
 import { membershipAccessForRole } from "@/lib/team-remove";
@@ -1730,23 +1732,45 @@ export async function inviteMember(input: {
 }): Promise<InviteMemberResult> {
   const now = new Date().toISOString();
   const roleId = input.roleId === "owner" ? "admin" : input.roleId;
-  const member = emptyMember({
-    email: input.email.trim().toLowerCase(),
-    fullName: input.fullName.trim(),
-    roleId,
-    status: "pending",
-    crewIds: input.crewIds,
-    invitedAt: now,
-    joinedAt: null,
-    activity: [
-      {
-        id: id("act"),
-        at: now,
-        kind: "invite_sent",
-        summary: "Invitation created — share the invite link so they can join",
-      },
-    ],
-  });
+  const email = input.email.trim().toLowerCase();
+  const pending = getTeamSnapshot().members.find(
+    (item) => item.status === "pending" && item.email === email,
+  );
+  const member = pending
+    ? {
+        ...pending,
+        email,
+        fullName: input.fullName.trim() || pending.fullName,
+        roleId,
+        crewIds: input.crewIds,
+        invitedAt: now,
+        activity: [
+          {
+            id: id("act"),
+            at: now,
+            kind: "invite_sent" as const,
+            summary: "Invitation retried — share the invite link so they can join",
+          },
+          ...pending.activity,
+        ],
+      }
+    : emptyMember({
+        email,
+        fullName: input.fullName.trim(),
+        roleId,
+        status: "pending",
+        crewIds: input.crewIds,
+        invitedAt: now,
+        joinedAt: null,
+        activity: [
+          {
+            id: id("act"),
+            at: now,
+            kind: "invite_sent",
+            summary: "Invitation created — share the invite link so they can join",
+          },
+        ],
+      });
   const state = upsertMember(member);
   const created = await createInviteToken({
     email: member.email,
@@ -1992,8 +2016,10 @@ export async function revokeInvite(
     memberIds: crew.memberIds.filter((idValue) => idValue !== memberId),
   }));
   const synced = syncMembership(members, crews);
+  writeState(synced.members, synced.crews);
+  workspaceDeleteMember(memberId);
   return {
-    state: writeState(synced.members, synced.crews),
+    state: getTeamSnapshot(),
     error: null,
     revokedInDb: db.ok,
   };
@@ -2357,7 +2383,9 @@ export function deleteCrew(crewId: string, reassignToCrewId?: string): TeamState
   });
 
   const synced = syncMembership(members, crews);
-  return writeState(synced.members, synced.crews);
+  writeState(synced.members, synced.crews);
+  workspaceDeleteCrew(crewId);
+  return getTeamSnapshot();
 }
 
 export type MemberFilter = "active" | "pending" | "deactivated" | "all";
