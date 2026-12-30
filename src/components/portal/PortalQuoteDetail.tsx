@@ -29,10 +29,10 @@ import {
   formatQuoteDate,
   formatQuoteNumber,
   quoteHasTiers,
+  quoteApprovalTotalCents,
   quoteOptionalServices,
   quoteSubtotalCents,
   quoteTaxCents,
-  quoteTierTotalCents,
   quoteTotalCents,
   QUOTE_TIER_LABELS,
   QUOTE_TIERS,
@@ -266,7 +266,10 @@ export function PortalQuoteDetail() {
             </p>
             <div className="portal-tier-options">
               {offeredTiers.map((tier) => {
-                const tierTotal = quoteTierTotalCents(currentQuote, tier);
+                const tierTotal = quoteApprovalTotalCents(currentQuote, {
+                  selectedTier: tier,
+                  selectedOptionalIds: selectedOptional,
+                });
                 return (
                   <label
                     key={tier}

@@ -465,6 +465,53 @@ describe("customer quote approval", () => {
     assert.equal(shown(quote.id).status, "accepted");
   });
 
+  it("prices each package with the ticked optional lines", async () => {
+    const quote = emptyQuote({
+      id: "package-price",
+      number: 1201,
+      customerId: "cus-1",
+      siteId: "site-1",
+      status: "sent",
+      validUntil: "2099-01-01",
+      taxRateBps: 0,
+      services: [
+        emptyService({ id: "shared", name: "Diagnostic", unitCents: 10000 }),
+        emptyService({ id: "good", name: "Filter service", unitCents: 20000, tier: "good" }),
+        emptyService({ id: "coat", name: "Coil coat", unitCents: 5000, optional: true }),
+        emptyService({ id: "best", name: "Full rebuild", unitCents: 40000, tier: "best" }),
+      ],
+    });
+    const row = { ...quoteToRow(quote, ORG), version: 3 };
+    shop.tables.quotes.push(row);
+    shop.tables.quote_staff.push({ quote_id: quote.id, organization_id: ORG, version: 1 });
+    const loaded = quoteFromRow(structuredClone(row));
+    rememberServerCopy("quotes", quote.id, 3, quoteToRow(loaded, ORG));
+    store.setWorkspaceStateForTests({ quotes: [loaded] });
+
+    const view = await openPortal(quote.id);
+    const prices = () =>
+      Object.fromEntries(
+        [...view.host.querySelectorAll(".portal-tier-option")].map((label) => [
+          label.querySelector("strong")!.textContent,
+          label.querySelector("strong + span")!.textContent,
+        ]),
+      );
+    const total = () => view.host.querySelector(".portal-totals .is-strong dd")!.textContent;
+    const tick = async () => {
+      view.host.querySelector<HTMLInputElement>(".portal-optional-toggle input")!.click();
+      await pause();
+    };
+
+    assert.deepEqual(prices(), { Good: "$300.00", Best: "$500.00" });
+    assert.equal(total(), "$300.00");
+    await tick();
+    assert.deepEqual(prices(), { Good: "$350.00", Best: "$550.00" });
+    assert.equal(total(), "$350.00");
+    await tick();
+    assert.deepEqual(prices(), { Good: "$300.00", Best: "$500.00" });
+    assert.equal(total(), "$300.00");
+  });
+
   it("keeps an approved quote's price when an older copy saves", async () => {
     store.setWorkspaceStateForTests({ portalOnly: false, membershipRole: "owner" });
     const edits = {
