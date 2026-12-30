@@ -236,6 +236,13 @@ function MemberFormEditor({
         }
         if (result.inviteUrl) {
           flash(`Invite ready — ${result.inviteUrl}`);
+        } else if (
+          initial.status === "deactivated" &&
+          initial.authUserId &&
+          (initial.email.trim().toLowerCase() !== draft.email.trim().toLowerCase() ||
+            initial.roleId !== draft.roleId)
+        ) {
+          flash("Press Reactivate for a new link.");
         }
         router.push(`/team/members/${draft.id}`);
       });
@@ -996,11 +1003,7 @@ function MemberFormEditor({
                       flash(result.error);
                       return;
                     }
-                    flash(
-                      result.inviteUrl
-                        ? `Invite ready — ${result.inviteUrl}`
-                        : "Member reactivated",
-                    );
+                    router.push(`/team/members/${initial.id}`);
                   });
                 }}
               >

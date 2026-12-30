@@ -26,6 +26,7 @@ import {
   memberDisplayName,
   memberInitials,
   needsAccountInvite,
+  peekCachedInviteLink,
   PAY_TYPE_LABELS,
   PERMISSION_GROUP_LABELS,
   deactivateMember,
@@ -65,6 +66,7 @@ export function MemberDetail({ memberId }: { memberId: string }) {
     [state.members, memberId],
   );
   const [toast, setToast] = useState<string | null>(null);
+  const [inviteTick, setInviteTick] = useState(0);
   const [isPending, startTransition] = useTransition();
   const canInvite = useCan("action.inviteMembers");
   const canManageTeam = useCan("action.manageTeam");
@@ -220,11 +222,11 @@ export function MemberDetail({ memberId }: { memberId: string }) {
                       flash(result.error);
                       return;
                     }
-                    flash(
-                      result.inviteUrl
-                        ? `Invite ready — ${result.inviteUrl}`
-                        : "Reactivated — re-add crews if needed",
-                    );
+                    if (!result.inviteUrl) {
+                      flash("Reactivated — re-add crews if needed");
+                      return;
+                    }
+                    setInviteTick((value) => value + 1);
                   });
                 });
               }}
@@ -234,6 +236,29 @@ export function MemberDetail({ memberId }: { memberId: string }) {
           ) : null}
         </div>
       </section>
+
+      {member.status === "deactivated" &&
+      member.authUserId &&
+      canInvite &&
+      !peekCachedInviteLink(member.id).inviteUrl ? (
+        <p className="field-hint">Press Reactivate for a new link.</p>
+      ) : null}
+
+      {inviteTick >= 0 &&
+      member.status === "deactivated" &&
+      member.authUserId &&
+      canInvite &&
+      peekCachedInviteLink(member.id).inviteUrl ? (
+        <section className="panel settings-panel member-pending-banner">
+          <InvitePokePanel
+            member={member}
+            shareOnly
+            initialInviteUrl={peekCachedInviteLink(member.id).inviteUrl}
+            initialMembershipRole={peekCachedInviteLink(member.id).membershipRole}
+            onToast={flash}
+          />
+        </section>
+      ) : null}
 
       {needsAccountInvite(member) ? (
         <section

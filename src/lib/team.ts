@@ -1425,6 +1425,21 @@ function cacheInviteLink(
   inviteLinkCache.set(memberId, { token, membershipRole, expiresAt });
 }
 
+function clearCachedInviteLink(memberId: string) {
+  inviteLinkCache.delete(memberId);
+}
+
+export function peekCachedInviteLink(memberId: string): {
+  inviteUrl: string | null;
+  membershipRole: string | null;
+} {
+  const cached = inviteLinkCache.get(memberId);
+  return {
+    inviteUrl: inviteUrlFromToken(cached?.token),
+    membershipRole: cached?.membershipRole ?? null,
+  };
+}
+
 function readInviteRow(data: unknown): {
   token: string | null;
   membershipRole: string | null;
@@ -2145,6 +2160,14 @@ export async function reactivateMember(memberId: string): Promise<TeamActionResu
     if (!result.ok) {
       return { state: getTeamSnapshot(), error: result.error, inviteUrl: null };
     }
+    if (result.token) {
+      cacheInviteLink(
+        memberId,
+        result.token,
+        membershipAccessForRole(member.roleId),
+        null,
+      );
+    }
     return {
       state: getTeamSnapshot(),
       error: null,
@@ -2190,19 +2213,55 @@ export async function saveMember(member: TeamMember): Promise<TeamActionResult> 
           fullName: member.fullName,
           crewIds: member.crewIds,
         });
-        if (!result.ok) {
+        const token =
+          result.token ?? result.inviteUrl?.split("invite=")[1] ?? null;
+        if (!result.ok || !token) {
+          clearCachedInviteLink(member.id);
           return {
             state: getTeamSnapshot(),
             error: result.error || "Could not create a new invite.",
             inviteUrl: null,
           };
         }
+        cacheInviteLink(
+          member.id,
+          token,
+          membershipAccessForRole(member.roleId),
+          null,
+        );
         const state = upsertMember(member);
         return { state, error: null, inviteUrl: result.inviteUrl };
       } catch (err) {
+        clearCachedInviteLink(member.id);
         return {
           state: getTeamSnapshot(),
           error: err instanceof Error ? err.message : "Could not create a new invite.",
+          inviteUrl: null,
+        };
+      }
+    }
+    if (
+      previous.status === "deactivated" &&
+      previous.authUserId &&
+      (emailChanged || roleChanged)
+    ) {
+      try {
+        const result = await postTeamAction("/api/team/correct", {
+          memberId: member.id,
+          email: member.email,
+          roleId: member.roleId,
+        });
+        if (!result.ok) {
+          clearCachedInviteLink(member.id);
+          return { state: getTeamSnapshot(), error: result.error, inviteUrl: null };
+        }
+        clearCachedInviteLink(member.id);
+        return { state: upsertMember(member), error: null, inviteUrl: null };
+      } catch (err) {
+        clearCachedInviteLink(member.id);
+        return {
+          state: getTeamSnapshot(),
+          error: err instanceof Error ? err.message : "Could not update this person.",
           inviteUrl: null,
         };
       }
