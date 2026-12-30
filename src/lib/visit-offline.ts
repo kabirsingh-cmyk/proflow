@@ -301,6 +301,10 @@ export function listPendingVisitJobs(): VisitOfflineRecord[] {
   );
 }
 
+export function listRefusedVisitJobs(): VisitOfflineRecord[] {
+  return Object.values(readState().jobs).filter((record) => record.refused);
+}
+
 export function listCachedVisitJobs(): Job[] {
   return Object.values(readState().jobs).map((record) => record.job);
 }
@@ -311,7 +315,12 @@ export function hasVisitOfflineCache(): boolean {
 
 export function rememberVisitJob(
   job: Job,
-  opts?: { pending?: boolean; baseUpdatedAt?: string; startedFrom?: Job },
+  opts?: {
+    pending?: boolean;
+    baseUpdatedAt?: string;
+    startedFrom?: Job;
+    refused?: boolean;
+  },
 ) {
   if (!visitOfflineCacheEnabled()) return;
   const state = readState();
@@ -327,7 +336,7 @@ export function rememberVisitJob(
     pending,
     conflict: prev?.conflict ?? null,
     startedFrom: startedFrom ? cloneVisitJob(startedFrom) : undefined,
-    refused: prev?.refused ?? false,
+    refused: opts?.refused ?? prev?.refused ?? false,
   };
   writeState(state);
 }
@@ -586,6 +595,33 @@ const VISIT_MERGE_FIELDS = [
   "workOrderPhase",
 ] as const;
 
+/** Fields a tech can save that are not visit work, assignment, prices, or billing. */
+const TECH_OTHER_FIELDS = [
+  "title",
+  "service",
+  "address",
+  "date",
+  "startTime",
+  "durationMinutes",
+  "priority",
+  "sortOrder",
+  "driveMinutes",
+  "liveEtaMinutes",
+  "liveEtaUpdatedAt",
+  "liveEtaStatus",
+  "lat",
+  "lng",
+  "onDemand",
+  "rescheduledFrom",
+  "notes",
+  "partsRequestId",
+  "diagnoseNotes",
+  "accessNotes",
+  "internalNotes",
+] as const;
+
+const VISIT_NOTE_SKIP = new Set(["visits", "currentVisitIndex", "workOrderPhase"]);
+
 function sameVisitValue(left: unknown, right: unknown): boolean {
   return JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
 }
@@ -594,27 +630,54 @@ function cloneVisitJob(job: Job): Job {
   return JSON.parse(JSON.stringify(job)) as Job;
 }
 
-function officeVisitValueText(value: unknown): string {
+function photoSummary(photos: Job["beforePhotos"] | undefined): string {
+  const list = photos || [];
+  if (!list.length) return "(no photos)";
+  return list.map((photo) => photo.id).join(", ");
+}
+
+function officeVisitValueText(field: string, office: Job): string {
+  if (field === "checklistItems") return checklistSummary(office);
+  if (field === "attachedChecklists") return attachedChecklistSummary(office);
+  if (field === "charges") {
+    const charges = office.charges || [];
+    if (!charges.length) return "(no charges)";
+    return charges.map((charge) => charge.label).join("; ");
+  }
+  if (field === "beforePhotos") return photoSummary(office.beforePhotos);
+  if (field === "afterPhotos") return photoSummary(office.afterPhotos);
+  const value = office[field as keyof Job];
   if (value == null || value === "") return "(none)";
-  if (typeof value === "string" || typeof value === "number") return String(value);
-  return JSON.stringify(value);
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  return "(changed)";
 }
 
 /** Put the tech's visit edits on the current office row. */
 export function mergeOfflineVisitWork(startedFrom: Job, tech: Job, office: Job): Job {
   const merged: Job = { ...office };
   const officeChanges: string[] = [];
+  for (const field of TECH_OTHER_FIELDS) {
+    const techChanged = !sameVisitValue(startedFrom[field], tech[field]);
+    const officeChanged = !sameVisitValue(startedFrom[field], office[field]);
+    if (techChanged && !officeChanged) merged[field] = tech[field] as never;
+  }
   for (const field of VISIT_MERGE_FIELDS) {
     const techChanged = !sameVisitValue(startedFrom[field], tech[field]);
     if (!techChanged) continue;
     merged[field] = tech[field] as never;
     const officeChanged = !sameVisitValue(startedFrom[field], office[field]);
-    if (officeChanged && !sameVisitValue(tech[field], office[field])) {
-      officeChanges.push(`Office ${field}: ${officeVisitValueText(office[field])}`);
+    if (
+      officeChanged &&
+      !sameVisitValue(tech[field], office[field]) &&
+      !VISIT_NOTE_SKIP.has(field)
+    ) {
+      officeChanges.push(`Office ${field}: ${officeVisitValueText(field, office)}`);
     }
   }
   if (officeChanges.length) {
-    merged.internalNotes = [office.internalNotes, ...officeChanges]
+    merged.internalNotes = [merged.internalNotes, ...officeChanges]
       .filter((part) => String(part || "").trim())
       .join("\n\n");
   }
@@ -636,11 +699,11 @@ export function markVisitJobRefused(job: Job) {
   const state = readState();
   const prev = state.jobs[job.id];
   state.jobs[job.id] = {
-    job,
+    job: cloneVisitJob(job),
     baseUpdatedAt: prev?.baseUpdatedAt ?? job.updatedAt,
     pending: false,
     conflict: prev?.conflict ?? null,
-    startedFrom: prev?.startedFrom,
+    startedFrom: prev?.startedFrom ? cloneVisitJob(prev.startedFrom) : undefined,
     refused: true,
   };
   writeState(state);

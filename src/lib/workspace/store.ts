@@ -125,10 +125,12 @@ import {
   jobHasLocalVisitPhotos,
   listCachedVisitJobs,
   listPendingVisitJobs,
+  listRefusedVisitJobs,
   markVisitJobConflict,
   markVisitJobRefused,
   markVisitJobSynced,
   mergeOfflineVisitWork,
+  techAssignedToJob,
   overlayVisitOfflineJobs,
   readVisitOfflineRecord,
   readVisitOfflineScope,
@@ -1411,10 +1413,12 @@ function applyRemoteJobRow(row: Record<string, unknown>) {
     rememberServerCopy("jobs", next.id, version, fields);
   }
   const held = readVisitOfflineRecord(next.id);
-  if (held?.pending || held?.refused) {
+  if (held?.refused) resumeAssignedRefusedVisits([next]);
+  const kept = readVisitOfflineRecord(next.id);
+  if (kept?.pending || kept?.refused) {
     setState(
       {
-        jobs: state.jobs.map((job) => (job.id === held.job.id ? held.job : job)),
+        jobs: state.jobs.map((job) => (job.id === kept.job.id ? kept.job : job)),
       },
       "jobs",
     );
@@ -1737,6 +1741,23 @@ function cacheTechVisitJobs(jobs: Job[]) {
   // Without the roster, caching every visit would keep other techs' jobs.
   if (!assigned.memberId) return;
   cacheTodayVisitJobs(jobs, todayIsoDate(), assigned);
+  resumeAssignedRefusedVisits(jobs);
+}
+
+function resumeAssignedRefusedVisits(jobs: Job[]) {
+  if (!isFieldTech(state.membershipRole)) return;
+  const assigned = techCacheAssignment();
+  if (!assigned.memberId) return;
+  const member = { id: assigned.memberId, crewIds: assigned.crewIds };
+  let resumed = false;
+  for (const job of jobs) {
+    const record = readVisitOfflineRecord(job.id);
+    if (!record?.refused) continue;
+    if (!techAssignedToJob(job, member)) continue;
+    rememberVisitJob(record.job, { pending: true, refused: false });
+    resumed = true;
+  }
+  if (resumed) void flushVisitOfflineQueue();
 }
 
 function restoreCachedVisitRows() {
@@ -4778,7 +4799,7 @@ function storedListHasRows(key: string): boolean {
 }
 
 function phoneHasWaitingWork(): boolean {
-  if (listPendingVisitJobs().length) return true;
+  if (listPendingVisitJobs().length || listRefusedVisitJobs().length) return true;
   const orgId = state.orgId;
   const userId = state.userId;
   if (orgId && userId) {
@@ -4798,12 +4819,11 @@ export function workspaceHasUnsavedSaves(): boolean {
 }
 
 function visitSaveRefused(error: unknown): boolean {
-  const code = (error as { code?: string } | null)?.code;
   const message =
     error instanceof Error
       ? error.message
       : String((error as { message?: string } | null)?.message ?? "");
-  return code === "42501" || /assigned/i.test(message);
+  return message.includes("You are not assigned to this job");
 }
 
 function keepRefusedVisit(job: Job) {

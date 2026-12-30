@@ -315,7 +315,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       );
       return;
     }
-    await workspaceFlushWaitingWork();
+    await Promise.race([
+      workspaceFlushWaitingWork(),
+      new Promise<void>((resolve) => {
+        window.setTimeout(resolve, 5000);
+      }),
+    ]);
     if (
       workspaceHasUnsavedSaves() &&
       !window.confirm("Some changes haven't saved. Sign out anyway?")
