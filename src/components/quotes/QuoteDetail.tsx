@@ -558,11 +558,7 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
     });
   }
 
-  const defaultConvertBilling: JobBillingType = current.services.some(
-    (service) => service.priceBookItemId,
-  )
-    ? "flat_rate"
-    : "time_and_materials";
+  const defaultConvertBilling: JobBillingType = "flat_rate";
   const jobBillingType = convertBillingType ?? defaultConvertBilling;
 
   const convertTiers = QUOTE_TIERS.filter((tier) =>

@@ -13,10 +13,16 @@ import {
   quoteTotalCents,
   markQuoteSent,
   upsertQuote,
+  getQuotesSnapshot,
   type Quote,
   type QuoteSendChannel,
 } from "@/lib/quotes";
 import { getSettingsSnapshot } from "@/lib/settings";
+import {
+  getWorkspaceState,
+  workspaceSaveFailed,
+  workspaceWritesSettled,
+} from "@/lib/workspace/store";
 
 export type QuoteSendResult = {
   ok: boolean;
@@ -59,7 +65,19 @@ export async function deliverQuoteSend(
   }
   sendsInFlight.add(id);
   try {
-    return await sendQuote(input);
+    // The email is built from the saved quote, so a price just edited must land first.
+    await workspaceWritesSettled();
+    if (getWorkspaceState().orgId && workspaceSaveFailed("quotes", id)) {
+      return {
+        ok: false,
+        deferred: false,
+        message: "Quote didn't save, so it was not sent",
+        quote: null,
+      };
+    }
+    const saved =
+      getQuotesSnapshot().quotes.find((row) => row.id === id) ?? input.quote;
+    return await sendQuote({ ...input, quote: saved });
   } finally {
     sendsInFlight.delete(id);
   }

@@ -19,6 +19,7 @@ import {
 import {
   SITE_COORDS,
   emptyJob,
+  getJob,
   sortOrderForStartTime,
   upsertJob,
   type Job,
@@ -987,6 +988,23 @@ export function convertQuoteToJob(
   if (quoteHasTiers(original) && !opts?.tier) {
     throw new Error("Pick a package before converting a tiered quote");
   }
+  const existingId = original.convertedJobId || `job_from_${original.id}`;
+  const existing = getJob(existingId);
+  if (existing) {
+    if (original.convertedJobId === existing.id) return { quote: original, job: existing };
+    const linked = appendActivity(
+      { ...original, convertedJobId: existing.id },
+      "Opened the job already made from this quote",
+    );
+    upsertQuote(linked);
+    return { quote: linked, job: existing };
+  }
+  if (original.convertedJobId) {
+    return {
+      quote: original,
+      job: emptyJob({ id: original.convertedJobId }),
+    };
+  }
   const quote = opts?.tier ? applyTierSelection(original, opts.tier) : original;
   const customer = getCustomersSnapshot().customers.find(
     (item) => item.id === quote.customerId,
@@ -1013,11 +1031,9 @@ export function convertQuoteToJob(
     })
     .join("\n");
 
-  const fromBook = quote.services.filter((service) => service.priceBookItemId);
-  const billingType =
-    opts?.billingType ??
-    (fromBook.length > 0 ? "flat_rate" : "time_and_materials");
+  const billingType = opts?.billingType ?? "flat_rate";
   const job = emptyJob({
+    id: existingId,
     kind: "job",
     title,
     service: serviceNames[0] || "Quoted service",

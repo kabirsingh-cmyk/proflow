@@ -298,6 +298,8 @@ const EMPTY: WorkspaceState = {
 
 let state: WorkspaceState = { ...EMPTY };
 let bootPromise: Promise<void> | null = null;
+/** Job ids this tab has tried to add. Cleared with the rest of workspace memory. */
+const jobsThisTabTriedToAdd = new Set<string>();
 let lastInviteAcceptError: string | null = null;
 
 /** Invite accept failure from the last boot, if a member still loaded their workspace. */
@@ -3491,6 +3493,7 @@ function resetWorkspaceMemory() {
   invoiceSaveChains.clear();
   ownInvoiceVersionSteps.clear();
   failedSaves.clear();
+  jobsThisTabTriedToAdd.clear();
   clearOwnVersionSteps();
   clearSaveMemory();
   workspaceWriteTail = Promise.resolve();
@@ -4738,6 +4741,11 @@ export function workspaceHasUnsavedSaves(): boolean {
   return pendingRowWrites.length > 0 || failedSaves.size > 0;
 }
 
+/** True when the last save of this row failed and is still waiting. */
+export function workspaceSaveFailed(collection: string, id: string): boolean {
+  return failedSaves.has(rowKey(collection, id));
+}
+
 export function retryFailedSaves() {
   const pending = [...failedSaves.values()];
   failedSaves.clear();
@@ -5391,6 +5399,26 @@ function jobSaveLabel(job: Job): string {
   return `Job ${job.title.trim() || "this job"}`;
 }
 
+/** The database adds a blank staff row with every job. Blank does not mean the notes saved. */
+function jobStaffStillBlank(staff: Record<string, unknown> | null): boolean {
+  if (!staff) return true;
+  for (const key of ["internal_notes", "visit_notes", "diagnose_notes", "access_notes"]) {
+    if (String(staff[key] ?? "").trim()) return false;
+  }
+  if (Array.isArray(staff.activity) && staff.activity.length > 0) return false;
+  const custom = staff.custom_field_values;
+  if (custom && typeof custom === "object" && Object.keys(custom).length > 0) return false;
+  const slots = staff.visit_slot_notes;
+  if (
+    slots &&
+    typeof slots === "object" &&
+    Object.values(slots as Record<string, unknown>).some((value) => String(value ?? "").trim())
+  ) {
+    return false;
+  }
+  return true;
+}
+
 async function reloadJobCopy(jobId: string, orgId: string): Promise<Job | null> {
   const { data, error } = await client()
     .from(readTable("jobs", state.membershipRole))
@@ -5683,26 +5711,63 @@ export function workspaceUpsertJob(job: Job) {
       } else {
         const row = jobToRow(job, orgId);
         delete row.version;
-        const inserted = await insertOrAdopt({
-          kind: "jobs",
-          id: job.id,
-          fields: jobSaveFields(job, orgId),
-          insert: async () => {
+        const retrying = jobsThisTabTriedToAdd.has(job.id);
+        // A job this tab never tried to add belongs to whoever saved it first.
+        if (!retrying) {
+          jobsThisTabTriedToAdd.add(job.id);
+          rememberPendingCreate("jobs", job.id, jobSaveFields(job, orgId));
+          const { error } = await client().from("jobs").insert(row);
+          if (error && isDuplicateWrite(error)) {
+            jobsThisTabTriedToAdd.delete(job.id);
+            clearPendingCreate("jobs", job.id);
+            const theirs = await reloadJobCopy(job.id, orgId);
+            if (theirs) {
+              setState({
+                jobs: state.jobs.map((item) => (item.id === job.id ? theirs : item)),
+              }, "jobs");
+            }
+            return;
+          }
+          if (error) throw error;
+          const staff = await loadOneStaff(client(), "job_staff", "job_id", job.id, orgId);
+          if (jobStaffStillBlank(staff)) await updateJobStaff(client(), job, orgId);
+          // The create is not finished until the staff fields have saved.
+          clearPendingCreate("jobs", job.id);
+          rememberServerCopy("jobs", job.id, 1, { ...jobSaveFields(job, orgId), version: 1 });
+          if (state.jobs.some((item) => item.id === job.id)) {
+            setState({
+              jobs: state.jobs.map((item) =>
+                item.id === job.id ? withVersion(item, 1) : item,
+              ),
+            }, "jobs");
+          }
+        } else {
+          if (!(await reloadJobCopy(job.id, orgId))) {
             const { error } = await client().from("jobs").insert(row);
-            return error;
-          },
-          fetch: () => fetchJobFields(job.id, orgId),
-          write: (patch, expected) => writeJobPatch(job, orgId, patch, expected),
-        });
-        if (inserted.status !== "saved") return;
-        await updateJobStaff(client(), job, orgId);
-        const latestJob = state.jobs.find((item) => item.id === job.id);
-        if (latestJob) {
-          setState({
-            jobs: state.jobs.map((item) =>
-              item.id === job.id ? withVersion(item, inserted.version) : item,
-            ),
-          }, "jobs");
+            if (error && !isDuplicateWrite(error)) throw error;
+          }
+          const staff = await loadOneStaff(client(), "job_staff", "job_id", job.id, orgId);
+          // A blank staff row is the one the database adds with the job, not a saved note.
+          if (jobStaffStillBlank(staff)) await updateJobStaff(client(), job, orgId);
+          const inserted = await insertOrAdopt({
+            kind: "jobs",
+            id: job.id,
+            fields: jobSaveFields(job, orgId),
+            insert: async () => {
+              const { error } = await client().from("jobs").insert(row);
+              return error;
+            },
+            fetch: () => fetchJobFields(job.id, orgId),
+            write: (patch, expected) => writeJobPatch(job, orgId, patch, expected),
+          });
+          if (inserted.status !== "saved") return;
+          if (state.jobs.some((item) => item.id === job.id)) {
+            setState({
+              jobs: state.jobs.map((item) =>
+                item.id === job.id ? withVersion(item, inserted.version) : item,
+              ),
+            }, "jobs");
+          }
         }
       }
       const latest = state.jobs.find((item) => item.id === job.id) ?? job;
@@ -6050,7 +6115,9 @@ export function workspaceShowQuote(quote: Quote) {
     rememberServerCopy("quotes", quote.id, version, quoteToRow(quote, state.orgId));
   }
   setState({
-    quotes: state.quotes.map((item) => (item.id === quote.id ? quote : item)),
+    quotes: state.quotes.some((item) => item.id === quote.id)
+      ? state.quotes.map((item) => (item.id === quote.id ? quote : item))
+      : [quote, ...state.quotes],
   }, "quotes");
 }
 
