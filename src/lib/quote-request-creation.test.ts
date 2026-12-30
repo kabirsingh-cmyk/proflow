@@ -3,8 +3,18 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import { after, afterEach, beforeEach, describe, it } from "node:test";
 import { Window } from "happy-dom";
+import { emptyAssessment, getAssessment } from "./assessments.ts";
+import { confirmAssessmentQuoteProposal } from "./backoffice/assessment-quote.ts";
+import { ensureBackofficeHydrated, ensurePendingProposal } from "./backoffice/store.ts";
 import { emptyCustomer, emptySite } from "./customers.ts";
-import { getPartsRequestsSnapshot } from "./parts-requests.ts";
+import { getFlowEventLog } from "./flow/log.ts";
+import {
+  createPartsRequest,
+  draftQuoteForRequest,
+  getPartsRequestsSnapshot,
+  getPartsRequestsSyncError,
+  markRequestFulfilledOnReturn,
+} from "./parts-requests.ts";
 import { createDraftQuote, emptyQuote } from "./quotes.ts";
 import { emptyRequest } from "./requests.ts";
 import { todayIsoDate } from "./schedule.ts";
@@ -17,6 +27,7 @@ import {
   resetWorkspaceSessionForTests,
   setWorkspaceClientForTests,
   setWorkspaceStateForTests,
+  workspaceSetCustomerUnpaidCents,
   workspaceWritesSettled,
 } from "./workspace/store.ts";
 
@@ -114,7 +125,14 @@ function createShop() {
     ],
     quotes: [quoteRow("quo-old", 1040), quoteRow("quo-top", 1045)],
   };
-  const controls = { otherTabInserts: 0 };
+  const controls = {
+    otherTabInserts: 0,
+    failQuoteInserts: false,
+    failPartsWrites: 0,
+    holdParts: null as Promise<void> | null,
+    holdCustomer: null as Promise<void> | null,
+    partsWrites: [] as Array<{ method: string; table: string; url: string; rows: Row[] }>,
+  };
   const rowsOf = (table: string) => (tables[table.replace(/_no_prices$/, "")] ??= []);
   const duplicate = (name: string) => ({
     data: null,
@@ -162,6 +180,7 @@ function createShop() {
         for (const row of [write].flat()) {
           const rows = rowsOf(table);
           if (insert && table === "quotes") {
+            if (controls.failQuoteInserts) return { data: null, error: { code: "XX000", message: "save failed" } };
             if (controls.otherTabInserts > 0) {
               controls.otherTabInserts -= 1;
               rows.push({ ...row, id: `quo-other-${rows.length}`, version: 1 });
@@ -187,6 +206,10 @@ function createShop() {
       }
       let found = rowsOf(table).filter((row) => filters.every((match) => match(row)));
       if (patch) {
+        if (table === "customers" && controls.holdCustomer) {
+          await controls.holdCustomer;
+          return { data: null, error: { code: "XX000", message: "save failed" } };
+        }
         if (table === "quotes" && patch.number != null) {
           const number = patch.number;
           if (rowsOf(table).some((row) => row.number === number && !found.includes(row))) {
@@ -269,12 +292,54 @@ describe("saving new quotes in a signed-in shop", () => {
         new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
       if (!url.includes("/rest/v1/")) return json({ pastDue: false, readOnly: false });
       const table = new URL(url).pathname.split("/rest/v1/")[1];
-      if (init?.method === "POST" && table.startsWith("parts_")) {
+      const { controls } = shop;
+      if (table.startsWith("parts_") && (init?.method === "POST" || init?.method === "PATCH")) {
+        const sent = [JSON.parse(String(init.body)) as Row | Row[]].flat();
+        controls.partsWrites.push({ method: init.method, table, url, rows: sent });
+        if (controls.holdParts) await controls.holdParts;
+        if (controls.failPartsWrites > 0) {
+          controls.failPartsWrites -= 1;
+          return new Response(JSON.stringify({ code: "XX000", message: "save failed" }), {
+            status: 400,
+            headers: { "content-type": "application/json" },
+          });
+        }
         const rows = (shop.tables[table] ??= []);
-        for (const row of [JSON.parse(String(init.body)) as Row | Row[]].flat()) {
-          rows.push(row);
+        if (init.method === "PATCH") {
+          const params = new URL(url).searchParams;
+          for (const row of rows) {
+            const matches = ["id", "request_id", "organization_id"].every(
+              (column) => !params.has(column) || params.get(column) === `eq.${row[column]}`,
+            );
+            if (matches) Object.assign(row, sent[0]);
+          }
+          return new Response(null, { status: 204 });
+        }
+        // A write without the quote link is slow, so a later write could overtake it.
+        if (table === "parts_requests" && sent.some((row) => row.quote_id === null)) await pause();
+        for (const row of sent) {
+          const stored = rows.find((item) => item.id === row.id);
+          if (stored) Object.assign(stored, row);
+          else rows.push(row);
         }
         return new Response(null, { status: 201 });
+      }
+      if (table === "backoffice_proposals") {
+        const rows = (shop.tables[table] ??= []);
+        const accept = new Headers(init?.headers).get("accept") ?? "";
+        const reply = (found: Row[]) => json(accept.includes("vnd.pgrst.object") ? found[0] : found);
+        if (init?.method === "POST") {
+          const row = JSON.parse(String(init.body)) as Row;
+          rows.push(row);
+          return reply([row]);
+        }
+        if (init?.method === "PATCH") {
+          const id = new URL(url).searchParams.get("id");
+          const found = rows.filter((row) => id === `eq.${row.id}`);
+          for (const row of found) Object.assign(row, JSON.parse(String(init.body)));
+          return reply(found);
+        }
+        return reply(rows);
       }
       return json(shop.tables[table] ?? []);
     };
@@ -329,15 +394,135 @@ describe("saving new quotes in a signed-in shop", () => {
     view.button("Add line")!.click();
     await pause();
     view.button("Submit parts request")!.click();
-    await until(() => Boolean(shop.tables.parts_requests?.some((row) => row.quote_id)), "parts request has no quote");
+    const requestWrites = () => shop.controls.partsWrites.filter((write) => write.table === "parts_requests");
+    await until(() => requestWrites().length >= 2, "parts request was not saved");
+    await pause();
+    await pause();
     await workspaceWritesSettled();
-    const quoteId = getPartsRequestsSnapshot().requests.find((row) => row.jobId === "job-1")?.quoteId;
+    const request = getPartsRequestsSnapshot().requests.find((row) => row.jobId === "job-1");
+    const quoteId = request?.quoteId;
     assert.ok(quoteId);
-    assert.ok(shop.tables.parts_requests.some((row) => row.quote_id === quoteId));
+    const stored = shop.tables.parts_requests.find((row) => row.id === request.id);
+    assert.equal(stored?.quote_id, quoteId, "the saved parts request does not point at its quote");
     assertSaved(quoteId, 1046);
     assert.equal(shop.tables.jobs[0].parts_quote_id, quoteId);
   });
+
+  it("keeps later parts request changes after earlier ones", async () => {
+    await open("/jobs/job-1");
+    const writes = shop.controls.partsWrites;
+    const lines = [{ freeTextName: "Capacitor", qty: 1 }];
+
+    shop.controls.failPartsWrites = 1;
+    const made = createPartsRequest({ jobId: "job-1", problemNotes: "Bad capacitor", lines });
+    assert.ok(made.ok);
+    await until(() => writes.length >= 2, "a later parts save did not run");
+    await until(() => Boolean(shop.tables.parts_requests?.length), "a later parts save was not stored");
+    assert.equal(getPartsRequestsSyncError(), null);
+
+    let release = () => {};
+    shop.controls.holdParts = new Promise((resolve) => (release = () => resolve()));
+    const before = writes.length;
+    assert.ok(draftQuoteForRequest(made.request.id).ok);
+    assert.ok(draftQuoteForRequest(made.request.id).ok);
+    assert.ok(markRequestFulfilledOnReturn("job-1").ok);
+    setWorkspaceStateForTests({ orgId: "org-elsewhere", membershipRole: "tech" });
+    shop.controls.holdParts = null;
+    release();
+    await until(
+      () => writes.slice(before).some((write) => write.method === "PATCH" && write.table === "parts_request_lines"),
+      "the finished parts request was not saved",
+    );
+    await pause();
+    const sent = writes.slice(before).filter((write) => write.table === "parts_requests");
+    assert.deepEqual(sent.map((write) => write.method), ["POST", "POST", "PATCH"]);
+    for (const write of sent.slice(0, 2)) {
+      assert.equal(write.rows[0].organization_id, ORG);
+      assert.equal(write.rows[0].quote_id, made.request.quoteId);
+    }
+    assert.match(sent[2].url, new RegExp(`organization_id=eq\\.${ORG}`));
+    assert.equal(shop.tables.parts_requests[0].status, "fulfilled_on_return");
+    setWorkspaceStateForTests({ orgId: ORG, membershipRole: "owner" });
+  });
+
+  it("names a new quote by its saved number in activity", async () => {
+    await open("/jobs/job-1");
+    const quote = createDraftQuote({ customerId: "cus-1", siteId: "site-1" });
+    assert.equal(quote.number, 1040);
+    const created = () => getFlowEventLog().find((event) => event.kind === "quote.created" && event.entityId === quote.id);
+    await until(() => Boolean(created()), "no quote activity");
+    assertSaved(quote.id, 1046);
+    assert.equal(created()!.summary, "Created Q-1046");
+    assert.equal(created()!.payload.number, 1046);
+  });
+
+  it("names an assessment quote by its saved number", async () => {
+    await open("/jobs/job-1");
+    const proposalId = await assessmentProposal();
+    const result = await confirmAssessmentQuoteProposal(proposalId);
+    assert.ok(result.ok, result.ok ? "" : result.reason);
+    const quoteId = getAssessment("asm-1")?.quoteId;
+    await workspaceWritesSettled();
+    assertSaved(quoteId, 1046);
+    assert.match(result.message, /Q-1046/);
+    const confirmed = getFlowEventLog().find(
+      (event) => event.kind === "backoffice.proposal.confirmed" && event.entityId === proposalId,
+    );
+    assert.match(confirmed?.summary ?? "", /Q-1046/);
+  });
+
+  it("still reports a new quote when its save fails", async () => {
+    await open("/jobs/job-1");
+    shop.controls.failQuoteInserts = true;
+    const quote = createDraftQuote({ customerId: "cus-1", siteId: "site-1" });
+    const created = () => getFlowEventLog().find((event) => event.kind === "quote.created" && event.entityId === quote.id);
+    await until(() => Boolean(created()), "no quote activity");
+    assert.equal(created()!.payload.number, quote.number);
+
+    const proposalId = await assessmentProposal();
+    let release = () => {};
+    shop.controls.holdCustomer = new Promise((resolve) => (release = () => resolve()));
+    const side = workspaceSetCustomerUnpaidCents("cus-1", 500).catch(() => undefined);
+    const confirming = confirmAssessmentQuoteProposal(proposalId);
+    await until(() => Boolean(getAssessment("asm-1")?.quoteId), "assessment quote was not made");
+    await pause();
+    release();
+    await side;
+    shop.controls.holdCustomer = null;
+    const result = await confirming;
+    assert.ok(result.ok, result.ok ? "" : result.reason);
+    const shown = getWorkspaceState().quotes.find((row) => row.id === getAssessment("asm-1")?.quoteId);
+    assert.match(result.message, new RegExp(`Q-${shown?.number}`));
+  });
 });
+
+async function assessmentProposal() {
+  const assessment = emptyAssessment({ id: "asm-1", customerId: "cus-1", siteId: "site-1", status: "completed" });
+  setWorkspaceStateForTests({ assessments: [assessment] });
+  await ensureBackofficeHydrated();
+  const created = await ensurePendingProposal({
+    skill: "quote",
+    type: "quote.from_assessment_propose",
+    fingerprint: `assessment:${Math.random()}`,
+    payload: {
+      assessmentId: assessment.id,
+      customerId: "cus-1",
+      customerName: "Chen HVAC",
+      siteId: "site-1",
+      assessmentUpdatedAtAtPropose: assessment.updatedAt,
+      contentRevision: "1",
+      adds: [
+        {
+          name: "Repair", description: "", quantity: 1, unitCentsSnapshot: 10000,
+          priceBookItemId: null, itemType: "labor", needsPricing: false, source: "labor_suggest",
+        },
+      ],
+    },
+    reason: "Follow-up",
+  });
+  assert.ok(created);
+  return created.proposal.id;
+}
 
 describe("creating a record once", () => {
   beforeEach(() => {
@@ -414,5 +599,15 @@ describe("creating a record once", () => {
     await doubleClick(view.button("Create job")!);
     assert.equal(getWorkspaceState().jobs.length, 1);
     assert.equal((scope.__jobsflowTestNavPushes as string[]).length, 1);
+  });
+
+  it("reports new quotes in the local demo", async () => {
+    const quote = createDraftQuote({ customerId: "cus-1", siteId: "site-1" });
+    const created = () => getFlowEventLog().find((event) => event.kind === "quote.created" && event.entityId === quote.id);
+    await until(() => Boolean(created()), "no quote activity");
+    assert.equal(created()!.payload.number, quote.number);
+    const result = await confirmAssessmentQuoteProposal(await assessmentProposal());
+    assert.ok(result.ok, result.ok ? "" : result.reason);
+    assert.match(result.message, new RegExp(`Q-${quote.number + 1}`));
   });
 });

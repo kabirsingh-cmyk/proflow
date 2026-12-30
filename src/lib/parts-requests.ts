@@ -1230,7 +1230,10 @@ export function markRequestFulfilledOnReturn(jobId: string): MutationResult {
     lines: nextLines,
   };
   writeLocal(next);
-  trackSync(persistFulfilled(nextRequest));
+  const { orgId } = getWorkspaceState();
+  if (orgId && isSupabaseConfigured()) {
+    trackSync(() => persistFulfilled(nextRequest, orgId));
+  }
   setWorkOrderPhase(jobId, "completed");
   return { ok: true, state: next, request: nextRequest };
 }
@@ -1428,17 +1431,16 @@ export function getPartsRequestsSyncError(): string | null {
 
 async function persistRemote(
   state: PartsRequestsState,
+  orgId: string,
+  role: MembershipRole | null,
   patch?: { requests?: PartsRequest[]; lines?: PartsRequestLine[] },
 ) {
-  const ws = getWorkspaceState();
-  if (!ws.orgId || !isSupabaseConfigured()) return;
-  const orgId = ws.orgId;
   const sb = createClient();
   const requests = patch?.requests ?? state.requests;
   const lines = patch?.lines ?? state.lines;
   if (requests.length) {
     const { error } = await sb.from("parts_requests").upsert(
-      requests.map((r) => requestToRow(r, orgId, ws.membershipRole)),
+      requests.map((r) => requestToRow(r, orgId, role)),
       { onConflict: "id" },
     );
     if (error) throw error;
@@ -1457,9 +1459,7 @@ async function persistRemote(
  * Saves only that the parts were used. This device may hold an old copy, so
  * the office's item match, supplier and order notes are left alone.
  */
-async function persistFulfilled(request: PartsRequest) {
-  const { orgId } = getWorkspaceState();
-  if (!orgId || !isSupabaseConfigured()) return;
+async function persistFulfilled(request: PartsRequest, orgId: string) {
   const sb = createClient();
   const { error } = await sb
     .from("parts_requests")
@@ -1485,11 +1485,16 @@ function queuePersistRemote(
   state: PartsRequestsState,
   patch?: { requests?: PartsRequest[]; lines?: PartsRequestLine[] },
 ) {
-  trackSync(persistRemote(state, patch));
+  const { orgId, membershipRole } = getWorkspaceState();
+  if (!orgId || !isSupabaseConfigured()) return;
+  trackSync(() => persistRemote(state, orgId, membershipRole, patch));
 }
 
-function trackSync(work: Promise<void>) {
-  void work.catch((err) => {
+let syncTail: Promise<void> = Promise.resolve();
+
+/** Runs saves one at a time, in the order they were made. */
+function trackSync(work: () => Promise<void>) {
+  syncTail = syncTail.then(work).catch((err) => {
     lastSyncError =
       err instanceof Error ? err.message : "Parts requests sync failed";
     if (typeof window !== "undefined") {
@@ -1529,7 +1534,9 @@ export async function ensurePartsRequestsHydrated(): Promise<void> {
       if (isDemoSeedOrgSlug(orgSlug)) {
         const seed = cloneDefault();
         writeLocal(seed);
-        await persistRemote(seed);
+        const seeded = syncTail.then(() => persistRemote(seed, orgId, ws.membershipRole));
+        syncTail = seeded.catch(() => undefined);
+        await seeded;
       } else {
         writeLocal(emptyPartsRequests());
       }
