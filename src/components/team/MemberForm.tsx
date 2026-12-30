@@ -146,6 +146,10 @@ function MemberFormEditor({
   const [isPending, startTransition] = useTransition();
 
   const isOwner = initial.roleId === "owner";
+  const emailRequired =
+    Boolean(initial.authUserId) ||
+    initial.status === "pending" ||
+    Boolean(initial.invitedAt);
   const canEditPay = useCan("action.editPayRates");
   const canInvite = useCan("action.inviteMembers");
   const actorRole = useMembershipRole();
@@ -198,7 +202,7 @@ function MemberFormEditor({
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!draft.email.trim()) {
+    if (emailRequired && !draft.email.trim()) {
       flash("Email is required");
       return;
     }
@@ -387,7 +391,7 @@ function MemberFormEditor({
                 <input
                   className="field-control"
                   type="email"
-                  required
+                  required={emailRequired}
                   value={draft.email}
                   onChange={(event) =>
                     setDraft((current) => ({
