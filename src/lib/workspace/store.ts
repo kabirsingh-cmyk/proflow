@@ -5381,6 +5381,26 @@ function jobSaveLabel(job: Job): string {
   return `Job ${job.title.trim() || "this job"}`;
 }
 
+/** The database adds a blank staff row with every job. Blank does not mean the notes saved. */
+function jobStaffStillBlank(staff: Record<string, unknown> | null): boolean {
+  if (!staff) return true;
+  for (const key of ["internal_notes", "visit_notes", "diagnose_notes", "access_notes"]) {
+    if (String(staff[key] ?? "").trim()) return false;
+  }
+  if (Array.isArray(staff.activity) && staff.activity.length > 0) return false;
+  const custom = staff.custom_field_values;
+  if (custom && typeof custom === "object" && Object.keys(custom).length > 0) return false;
+  const slots = staff.visit_slot_notes;
+  if (
+    slots &&
+    typeof slots === "object" &&
+    Object.values(slots as Record<string, unknown>).some((value) => String(value ?? "").trim())
+  ) {
+    return false;
+  }
+  return true;
+}
+
 async function reloadJobCopy(jobId: string, orgId: string): Promise<Job | null> {
   const { data, error } = await client()
     .from(readTable("jobs", state.membershipRole))
@@ -5673,8 +5693,9 @@ export function workspaceUpsertJob(job: Job) {
       } else {
         const row = jobToRow(job, orgId);
         delete row.version;
+        const retrying = Boolean(pendingCreate("jobs", job.id));
         // A job this tab never tried to add belongs to whoever saved it first.
-        if (!pendingCreate("jobs", job.id)) {
+        if (!retrying) {
           rememberPendingCreate("jobs", job.id, jobSaveFields(job, orgId));
           const { error } = await client().from("jobs").insert(row);
           if (error && isDuplicateWrite(error)) {
@@ -5688,11 +5709,12 @@ export function workspaceUpsertJob(job: Job) {
             return;
           }
           if (error) throw error;
+          const staff = await loadOneStaff(client(), "job_staff", "job_id", job.id, orgId);
+          if (jobStaffStillBlank(staff)) await updateJobStaff(client(), job, orgId);
+          // The create is not finished until the staff fields have saved.
           clearPendingCreate("jobs", job.id);
           rememberServerCopy("jobs", job.id, 1, { ...jobSaveFields(job, orgId), version: 1 });
-          await updateJobStaff(client(), job, orgId);
-          const latestJob = state.jobs.find((item) => item.id === job.id);
-          if (latestJob) {
+          if (state.jobs.some((item) => item.id === job.id)) {
             setState({
               jobs: state.jobs.map((item) =>
                 item.id === job.id ? withVersion(item, 1) : item,
@@ -5700,6 +5722,13 @@ export function workspaceUpsertJob(job: Job) {
             }, "jobs");
           }
         } else {
+          if (!(await reloadJobCopy(job.id, orgId))) {
+            const { error } = await client().from("jobs").insert(row);
+            if (error && !isDuplicateWrite(error)) throw error;
+          }
+          const staff = await loadOneStaff(client(), "job_staff", "job_id", job.id, orgId);
+          // A blank staff row is the one the database adds with the job, not a saved note.
+          if (jobStaffStillBlank(staff)) await updateJobStaff(client(), job, orgId);
           const inserted = await insertOrAdopt({
             kind: "jobs",
             id: job.id,
@@ -5712,13 +5741,7 @@ export function workspaceUpsertJob(job: Job) {
             write: (patch, expected) => writeJobPatch(job, orgId, patch, expected),
           });
           if (inserted.status !== "saved") return;
-          if (inserted.inserted) await updateJobStaff(client(), job, orgId);
-          else {
-            const staff = await loadOneStaff(client(), "job_staff", "job_id", job.id, orgId);
-            if (!staff) await updateJobStaff(client(), job, orgId);
-          }
-          const latestJob = state.jobs.find((item) => item.id === job.id);
-          if (latestJob) {
+          if (state.jobs.some((item) => item.id === job.id)) {
             setState({
               jobs: state.jobs.map((item) =>
                 item.id === job.id ? withVersion(item, inserted.version) : item,

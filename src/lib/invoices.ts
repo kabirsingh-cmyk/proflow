@@ -16,7 +16,7 @@ import {
   type PaymentTerms,
 } from "@/lib/settings";
 
-import { changeOrderSubtotalCents, changeOrderTotalCents } from "@/lib/change-orders";
+import { changeOrderSubtotalCents, changeOrderTotalCents, isChangeOrder } from "@/lib/change-orders";
 import { balanceAfterCredits } from "@/lib/credit-memo-math";
 import { customerInvoiceTerms } from "@/lib/customer-profile";
 import { invoiceRevenueCents as revenueCentsFromLines } from "@/lib/retention";
@@ -949,9 +949,19 @@ function fixedPriceCents(job: Job): number {
   return (job.priceCents ?? 0) - added;
 }
 
+/** The quote this job was converted from, not a parts quote or a change order. */
+function sourceQuoteForJob(job: Job, quotes: Quote[]): Quote | undefined {
+  return quotes.find(
+    (quote) =>
+      quote.convertedJobId === job.id &&
+      quote.id !== job.partsQuoteId &&
+      !isChangeOrder(quote),
+  );
+}
+
 function quoteForJob(job: Job, quotes: Quote[]): Quote | undefined {
   return (
-    quotes.find((quote) => quote.convertedJobId === job.id) ??
+    sourceQuoteForJob(job, quotes) ??
     (job.partsQuoteId
       ? quotes.find((quote) => quote.id === job.partsQuoteId)
       : undefined)
@@ -960,10 +970,11 @@ function quoteForJob(job: Job, quotes: Quote[]): Quote | undefined {
 
 /** Quote a job came from, loading it when this screen has not. */
 async function loadQuoteForJob(job: Job): Promise<Quote | undefined> {
-  const found = quoteForJob(job, getWorkspaceState().quotes);
-  if (found) return found;
+  const loaded = getWorkspaceState().quotes;
+  const source = sourceQuoteForJob(job, loaded);
+  if (source) return source;
   const { orgId } = getWorkspaceState();
-  if (!orgId) return undefined;
+  if (!orgId) return quoteForJob(job, loaded);
   let query = workspaceClient()
     .from("quotes")
     .select("*")
@@ -971,13 +982,14 @@ async function loadQuoteForJob(job: Job): Promise<Quote | undefined> {
   query = job.partsQuoteId
     ? query.or(`converted_job_id.eq.${job.id},id.eq.${job.partsQuoteId}`)
     : query.eq("converted_job_id", job.id);
-  const { data, error } = await query.limit(1);
+  const { data, error } = await query;
   if (error) throw error;
-  const row = Array.isArray(data) ? data[0] : data;
-  if (!row || typeof row !== "object") return undefined;
-  const quote = quoteFromRow(row as Record<string, unknown>);
-  workspaceShowQuote(quote);
-  return quote;
+  const rows = Array.isArray(data) ? data : data ? [data] : [];
+  const quotes = rows
+    .filter((row) => row && typeof row === "object")
+    .map((row) => quoteFromRow(row as Record<string, unknown>));
+  for (const quote of quotes) workspaceShowQuote(quote);
+  return quoteForJob(job, [...quotes, ...getWorkspaceState().quotes]);
 }
 
 function taxRateForJobQuote(quote: Quote | undefined, fallback: number): number {

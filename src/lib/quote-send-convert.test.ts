@@ -26,13 +26,14 @@ import {
 } from "./schedule.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
 import { createPartsRequest, getPartsRequestsSnapshot } from "./parts-requests.ts";
-import { quoteToRow, siteToRow } from "./workspace/mappers.ts";
+import { jobToRow, quoteToRow, siteToRow } from "./workspace/mappers.ts";
 import {
   ensureWorkspace,
   getWorkspaceState,
   loadScreenData,
   resetWorkspace,
   resetWorkspaceSessionForTests,
+  retryFailedSaves,
   setWorkspaceClientForTests,
   setWorkspaceStateForTests,
   workspaceWritesSettled,
@@ -154,6 +155,8 @@ function createShop() {
     emailedTotals: [] as number[],
     emailCalls: 0,
     emailOk: true,
+    failStaffSave: false,
+    loseJobInsert: false,
   };
   const rowsOf = (table: string) => (tables[table.replace(/_no_prices$/, "")] ??= []);
   const duplicate = (name: string) => ({
@@ -170,11 +173,29 @@ function createShop() {
     let write: Row | Row[] | null = null;
     let insert = false;
     let patch: Row | null = null;
+    let limitCount: number | null = null;
     const builder: Record<string, unknown> = {};
     const chain = () => builder;
-    for (const name of ["select", "gte", "lte", "or", "neq", "is", "not", "range", "like", "order", "limit"]) {
+    for (const name of ["select", "gte", "lte", "neq", "is", "not", "range", "like", "order"]) {
       builder[name] = chain;
     }
+    builder.limit = (count: number) => {
+      limitCount = count;
+      return builder;
+    };
+    builder.or = (expression: string) => {
+      const clauses = expression.split(",").map((part) => {
+        const [column, op, ...rest] = part.split(".");
+        return { column, op, value: rest.join(".") };
+      });
+      filters.push((row) =>
+        clauses.some(
+          (clause) =>
+            clause.op === "eq" && String(row[clause.column] ?? "") === clause.value,
+        ),
+      );
+      return builder;
+    };
     builder.eq = (column: string, value: unknown) => {
       filters.push((row) =>
         column === "version"
@@ -203,9 +224,19 @@ function createShop() {
               job_id: row.id,
               organization_id: ORG,
               internal_notes: "",
+              visit_notes: "",
+              diagnose_notes: "",
+              access_notes: "",
+              activity: [],
+              custom_field_values: {},
+              visit_slot_notes: {},
               version: 1,
             });
           }
+        }
+        if (insert && table === "jobs" && controls.loseJobInsert) {
+          controls.loseJobInsert = false;
+          return { data: null, error: { message: "reply lost" } };
         }
         return { data: null, error: null };
       }
@@ -224,9 +255,14 @@ function createShop() {
           error: null,
         };
       }
-      const found = rowsOf(table).filter((row) => filters.every((match) => match(row)));
+      let found = rowsOf(table).filter((row) => filters.every((match) => match(row)));
+      if (limitCount != null) found = found.slice(0, limitCount);
       if (patch) {
         if (table === "quotes" && controls.holdQuoteSave) await controls.holdQuoteSave;
+        if (table === "job_staff" && controls.failStaffSave) {
+          controls.failStaffSave = false;
+          return { data: null, error: { message: "notes save failed" } };
+        }
         for (const row of found) Object.assign(row, patch, { version: Number(row.version ?? 1) + 1 });
       }
       if (single) return { data: found[0] ? { ...found[0] } : null, error: null };
@@ -252,9 +288,14 @@ function createShop() {
         error: null,
       }),
     },
-    rpc: async (name: string) => {
+    rpc: async (name: string, args?: { p_invoice?: Row }) => {
       if (name === "god_active_support_session") return { data: [], error: null };
       if (name === "org_quickbooks_connected") return { data: false, error: null };
+      if (name === "create_invoice" && args?.p_invoice) {
+        const invoice = { version: 1, number: 1001, ...args.p_invoice };
+        rowsOf("invoices").push(invoice);
+        return { data: { invoice, created: true }, error: null };
+      }
       return { data: null, error: null };
     },
     from,
@@ -511,5 +552,258 @@ describe("sending and converting quotes", () => {
     );
     assert.ok(messages.some((message) => /fail|could not|couldn't/i.test(message)));
     assert.equal(getPartsRequestsSnapshot().requests.length > 0, true);
+  });
+
+  function staffNotes(jobId: string) {
+    return shop.tables.job_staff.find((row) => row.job_id === jobId);
+  }
+
+  it("notes save fails once, then Retry saves the notes", async () => {
+    await open("/quotes/quo-1");
+    const quote = getWorkspaceState().quotes.find((row) => row.id === "quo-1");
+    assert.ok(quote);
+    shop.controls.failStaffSave = true;
+    const { job } = convertQuoteToJob(quote);
+    await workspaceWritesSettled();
+    assert.equal(String(staffNotes(job.id)?.internal_notes ?? ""), "");
+    retryFailedSaves();
+    await workspaceWritesSettled();
+    assert.match(String(staffNotes(job.id)?.internal_notes ?? ""), /From /);
+    assert.equal(shop.tables.jobs.filter((row) => row.id === job.id).length, 1);
+  });
+
+  it("lost insert reply, then Retry, keeps one job and saves the notes", async () => {
+    await open("/quotes/quo-1");
+    const quote = getWorkspaceState().quotes.find((row) => row.id === "quo-1");
+    assert.ok(quote);
+    shop.controls.loseJobInsert = true;
+    const { job } = convertQuoteToJob(quote);
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.jobs.filter((row) => row.id === job.id).length, 1);
+    assert.equal(String(staffNotes(job.id)?.internal_notes ?? ""), "");
+    retryFailedSaves();
+    await workspaceWritesSettled();
+    assert.equal(new Set(shop.tables.jobs.map((row) => row.id)).size, 1);
+    assert.match(String(staffNotes(job.id)?.internal_notes ?? ""), /From /);
+  });
+
+  it("a second device keeps the first job's changes and notes", async () => {
+    await open("/quotes/quo-1");
+    const quote = getWorkspaceState().quotes.find((row) => row.id === "quo-1");
+    assert.ok(quote);
+    const first = convertQuoteToJob(quote);
+    await workspaceWritesSettled();
+    const saved = getJob(first.job.id);
+    assert.ok(saved);
+    upsertJob({ ...saved, title: "Edited condenser", internalNotes: "Gate code changed" });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.jobs.find((row) => row.id === first.job.id)?.title, "Edited condenser");
+    assert.equal(staffNotes(first.job.id)?.internal_notes, "Gate code changed");
+
+    const stale = { ...quote, convertedJobId: null, version: quote.version };
+    resetWorkspace();
+    setWorkspaceClientForTests(shop.client as never);
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/quotes/quo-1");
+    setWorkspaceStateForTests({ jobs: [], quotes: [stale] });
+    const second = convertQuoteToJob(stale);
+    await workspaceWritesSettled();
+
+    assert.equal(second.job.id, first.job.id);
+    assert.equal(new Set(shop.tables.jobs.map((row) => row.id)).size, 1);
+    assert.equal(shop.tables.jobs.find((row) => row.id === first.job.id)?.title, "Edited condenser");
+    assert.equal(staffNotes(first.job.id)?.internal_notes, "Gate code changed");
+  });
+
+  function seedQuotedJob(opts: {
+    originalTax: number;
+    partsTax: number;
+    quotes: "both" | "parts" | "none";
+    laterVisit?: boolean;
+  }) {
+    const jobId = "job_from_quo-tax";
+    const original = emptyQuote({
+      id: "quo-tax",
+      number: 1201,
+      customerId: "cus-1",
+      siteId: "site-1",
+      status: "accepted",
+      title: "Quoted work",
+      taxRateBps: opts.originalTax,
+      convertedJobId: jobId,
+      services: [
+        emptyService({ id: "svc-tax", name: "Quoted work", quantity: 1, unitCents: 100000 }),
+      ],
+    });
+    const parts = emptyQuote({
+      id: "quo-parts",
+      number: 1202,
+      customerId: "cus-1",
+      siteId: "site-1",
+      status: "accepted",
+      title: "Parts",
+      taxRateBps: opts.partsTax,
+      convertedJobId: jobId,
+      services: [
+        emptyService({ id: "svc-parts", name: "Capacitor", quantity: 1, unitCents: 8000 }),
+      ],
+    });
+    const job = emptyJob({
+      id: jobId,
+      title: "Quoted work",
+      customerId: "cus-1",
+      siteId: "site-1",
+      status: "done",
+      billingType: "flat_rate",
+      priceCents: 100000,
+      partsQuoteId: parts.id,
+      priceBookLines: [
+        {
+          id: "pbl-tax",
+          priceBookItemId: "",
+          name: "Quoted work",
+          description: "",
+          quantity: 1,
+          unitCents: 100000,
+          itemType: "labor",
+        },
+      ],
+      ...(opts.laterVisit
+        ? {
+            currentVisitIndex: 2,
+            visits: [
+              { index: 1, date: todayIsoDate(), startTime: "09:00", status: "done", invoiceId: "inv-1" },
+              { index: 2, date: todayIsoDate(), startTime: "09:00", status: "done" },
+            ],
+            charges: [{ id: "c-return", label: "Return trip", amountCents: 0, kind: "charge", priceBookItemId: null }],
+          }
+        : {}),
+    });
+    shop.tables.quotes = [
+      { ...quoteToRow(parts, ORG), version: 1 },
+      { ...quoteToRow(original, ORG), version: 1 },
+    ];
+    shop.tables.quote_staff = [
+      { quote_id: parts.id, organization_id: ORG, private_notes: "", activity: [], version: 1 },
+      { quote_id: original.id, organization_id: ORG, private_notes: "", activity: [], version: 1 },
+    ];
+    shop.tables.jobs = [{ ...jobToRow(job, ORG), version: 1 }];
+    shop.tables.job_staff = [
+      {
+        job_id: jobId,
+        organization_id: ORG,
+        internal_notes: "",
+        visit_notes: "",
+        diagnose_notes: "",
+        access_notes: "",
+        activity: [],
+        custom_field_values: {},
+        visit_slot_notes: {},
+        version: 1,
+      },
+    ];
+    if (opts.laterVisit) {
+      shop.tables.invoices = [
+        {
+          id: "inv-1",
+          organization_id: ORG,
+          number: 1000,
+          customer_id: "cus-1",
+          site_id: "site-1",
+          job_id: jobId,
+          status: "sent",
+          tax_rate_bps: opts.originalTax,
+          line_items: [
+            {
+              id: "line-1",
+              description: "Quoted work",
+              quantity: 1,
+              unitCents: 100000,
+              jobItemId: "book:pbl-tax",
+            },
+          ],
+          billed_job_items: ["book:pbl-tax"],
+          visit_index: 1,
+          version: 1,
+        },
+      ];
+      shop.tables.invoice_staff = [
+        { invoice_id: "inv-1", organization_id: ORG, notes: "", activity: [], version: 1 },
+      ];
+    }
+    return { job, original, parts };
+  }
+
+  async function invoiceQuotedJob(quotes: "both" | "parts" | "none", originalTax: number, partsTax: number, laterVisit = false) {
+    const seeded = seedQuotedJob({ originalTax, partsTax, quotes, laterVisit });
+    await open(`/jobs/${seeded.job.id}`);
+    const loaded = getWorkspaceState().quotes;
+    if (quotes === "parts") {
+      setWorkspaceStateForTests({ quotes: loaded.filter((row) => row.id === seeded.parts.id) });
+    } else if (quotes === "none") {
+      setWorkspaceStateForTests({ quotes: [] });
+    } else {
+      const parts = loaded.find((row) => row.id === seeded.parts.id) ?? seeded.parts;
+      const original = loaded.find((row) => row.id === seeded.original.id) ?? seeded.original;
+      setWorkspaceStateForTests({ quotes: [parts, original] });
+    }
+    if (laterVisit) {
+      const current = getJob(seeded.job.id);
+      assert.ok(current);
+      upsertJob({
+        ...current,
+        status: "done",
+        currentVisitIndex: 2,
+        charges: [
+          {
+            id: "c-return",
+            label: "Return trip",
+            amountCents: 2500,
+            kind: "charge",
+            priceBookItemId: null,
+          },
+        ],
+      });
+      await workspaceWritesSettled();
+    }
+    const result = await createOrOpenInvoiceForJob(seeded.job.id);
+    assert.equal(result.ok, true, result.ok ? "" : result.reason);
+    return result.invoice;
+  }
+
+  it("a 0% quote with an 8.75% parts quote invoices at 0% when both quotes are loaded", async () => {
+    const invoice = await invoiceQuotedJob("both", 0, 875);
+    assert.equal(invoice.taxRateBps, 0);
+    assert.equal(invoiceTotalCents(invoice), 100000);
+  });
+
+  it("a 0% quote with an 8.75% parts quote invoices at 0% when only the parts quote is loaded", async () => {
+    const invoice = await invoiceQuotedJob("parts", 0, 875);
+    assert.equal(invoice.taxRateBps, 0);
+    assert.equal(invoiceTotalCents(invoice), 100000);
+  });
+
+  it("a 0% quote with an 8.75% parts quote invoices at 0% when neither quote is loaded", async () => {
+    const invoice = await invoiceQuotedJob("none", 0, 875);
+    assert.equal(invoice.taxRateBps, 0);
+    assert.equal(invoiceTotalCents(invoice), 100000);
+  });
+
+  it("a return-visit invoice uses the 0% quote when both quotes are loaded", async () => {
+    const invoice = await invoiceQuotedJob("both", 0, 875, true);
+    assert.equal(invoice.taxRateBps, 0);
+    assert.equal(invoice.visitIndex, 2);
+  });
+
+  it("an 8.75% quote with a 0% parts quote invoices at 8.75% when both quotes are loaded", async () => {
+    const invoice = await invoiceQuotedJob("both", 875, 0);
+    assert.equal(invoice.taxRateBps, 875);
+    assert.equal(invoiceTotalCents(invoice), 108750);
+  });
+
+  it("an 8.75% quote with a 0% parts quote invoices at 8.75% when neither quote is loaded", async () => {
+    const invoice = await invoiceQuotedJob("none", 875, 0);
+    assert.equal(invoice.taxRateBps, 875);
+    assert.equal(invoiceTotalCents(invoice), 108750);
   });
 });
