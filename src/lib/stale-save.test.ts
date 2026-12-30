@@ -1,20 +1,28 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { register } from "node:module";
 import { after, afterEach, beforeEach, describe, it } from "node:test";
 import { Window } from "happy-dom";
+
+register(new URL("../../scripts/test-next-hooks.mjs", import.meta.url));
 import { addCustomersBulk, displayName, emptyCustomer, emptySite, upsertCustomer } from "./customers.ts";
 import {
   completeVisit,
   emptyJob,
   rescheduleJobToSlot,
   startVisit,
+  updateVisitFields,
   upsertJob,
 } from "./schedule.ts";
 import { saveSettings } from "./settings.ts";
 import { emptyQuote, upsertQuote } from "./quotes.ts";
 import { emptyRequest, upsertRequest } from "./requests.ts";
 import { emptyCrew, emptyMember, upsertCrew, upsertMember } from "./team.ts";
-import { bindVisitOfflineScope, readVisitOfflineRecord } from "./visit-offline.ts";
+import {
+  bindVisitOfflineScope,
+  clearVisitOfflineCache,
+  readVisitOfflineRecord,
+} from "./visit-offline.ts";
 import {
   applyRemoteJobRowForTests,
   dismissFailedSaves,
@@ -45,6 +53,7 @@ type QueryCall = {
 
 let browserWindow: (Window & { happyDOM: { close: () => Promise<void> } }) | null =
   null;
+const mountedRoots: Array<{ unmount: () => void }> = [];
 
 function installBrowser() {
   browserWindow = new Window({ url: "http://localhost/customers" });
@@ -59,6 +68,13 @@ function installBrowser() {
   });
   scope.localStorage = browserWindow.localStorage;
   scope.sessionStorage = browserWindow.sessionStorage;
+  scope.HTMLElement = browserWindow.HTMLElement;
+  scope.Node = browserWindow.Node;
+  scope.MutationObserver = browserWindow.MutationObserver;
+  scope.getComputedStyle = browserWindow.getComputedStyle.bind(browserWindow);
+  scope.requestAnimationFrame = (callback: FrameRequestCallback) =>
+    setTimeout(() => callback(Date.now()), 0) as unknown as number;
+  scope.cancelAnimationFrame = (id: number) => clearTimeout(id);
   Object.defineProperty(globalThis, "navigator", {
     configurable: true,
     value: browserWindow.navigator,
@@ -261,6 +277,17 @@ function createShop() {
     loseSettingsReply: false,
     /** Leave the next write unanswered until the request is aborted. */
     hangOnce: false,
+    /** Fail the next tech visit save. */
+    failTechVisitOnce: false,
+    /** Fail every tech visit save. */
+    failTechVisit: false,
+    /** Refuse every tech visit save. */
+    refuseTechVisit: false,
+    refuseTechVisitMessage: "You are not assigned to this job",
+    /** Leave the next tech visit save unanswered until the test releases it. */
+    hangTechVisit: false,
+    hangTechVisitWaiters: [] as Array<() => void>,
+    releaseTechVisitHang: null as null | (() => void),
     /** Refuse a customer delete with the keep-with-records error. */
     refuseCustomerDelete: false,
     /** After this many successful customer inserts, later customer inserts fail. */
@@ -546,6 +573,27 @@ function createShop() {
         };
       }
       if (name === "save_tech_visit") {
+        if (controls.hangTechVisit) {
+          return new Promise((resolve) => {
+            const finish = () =>
+              resolve({ data: null, error: { message: "connection failed" } });
+            controls.hangTechVisitWaiters.push(finish);
+            controls.releaseTechVisitHang = () => {
+              controls.hangTechVisit = false;
+              for (const waiter of controls.hangTechVisitWaiters.splice(0)) waiter();
+            };
+          });
+        }
+        if (controls.refuseTechVisit) {
+          return {
+            data: null,
+            error: { code: "42501", message: controls.refuseTechVisitMessage },
+          };
+        }
+        if (controls.failTechVisit || controls.failTechVisitOnce) {
+          controls.failTechVisitOnce = false;
+          return { data: null, error: { message: "connection failed" } };
+        }
         const job = tables.jobs.find((row) => row.id === (args?.p_job as Row)?.id);
         if (job) {
           Object.assign(job, args?.p_job as Row, {
@@ -570,8 +618,11 @@ function createShop() {
   return { client, calls, tables, controls };
 }
 
+let openShopHandle: ReturnType<typeof createShop> | null = null;
+
 async function openShop() {
   const shop = createShop();
+  openShopHandle = shop;
   setWorkspaceClientForTests(shop.client as never);
   await ensureWorkspace({ force: true });
   await loadScreenData("/customers/cus-1");
@@ -599,6 +650,12 @@ describe("saves from an old copy", () => {
   });
 
   afterEach(async () => {
+    for (const mounted of mountedRoots.splice(0)) mounted.unmount();
+    openShopHandle?.controls.releaseTechVisitHang?.();
+    if (openShopHandle) openShopHandle.controls.hangTechVisit = false;
+    openShopHandle = null;
+    await workspaceWritesSettled();
+    await clearVisitOfflineCache();
     resetWorkspace();
     setWorkspaceClientForTests(null);
     setRestTimeoutMsForTests(null);
@@ -2334,7 +2391,6 @@ describe("saves from an old copy", () => {
     Object.assign(job, { address: "THEIRS", version: 2, updated_at: now() });
     goOnline(true);
     await new Promise((resolve) => setTimeout(resolve, 50));
-    assert.match(String(shop.tables.job_staff[0]!.internal_notes), /Offline conflict/);
     completeVisit("job-1", { visitNotes: "Filter changed" });
     await workspaceWritesSettled();
     assert.equal(job.status, "done");
@@ -2756,5 +2812,394 @@ describe("saves from an old copy", () => {
       20,
     );
     assert.deepEqual(getWorkspaceState().failedSaveLabels ?? [], []);
+  });
+
+  const goOnline = (value: boolean) => {
+    Object.defineProperty(browserWindow!.navigator, "onLine", { configurable: true, value });
+    if (value) browserWindow!.dispatchEvent(new browserWindow!.Event("online"));
+  };
+
+  async function waitUntil(done: () => boolean, message: string, timeout = 1000) {
+    const started = Date.now();
+    while (Date.now() - started < timeout) {
+      if (done()) return;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.fail(message);
+  }
+
+  function sendTechWithCache() {
+    sendTechOut();
+    bindVisitOfflineScope({ orgId: "org-review", userId: "user-review", cacheJobs: true });
+  }
+
+  it("keeps office schedule fields and the finished visit after both change", async () => {
+    const shop = await openShop();
+    sendTechWithCache();
+    goOnline(false);
+    startVisit("job-1");
+    completeVisit("job-1", { visitNotes: "Coil cleaned" });
+    const job = shop.tables.jobs[0]!;
+    Object.assign(job, {
+      title: "Office title",
+      date: "2026-12-24",
+      start_time: "11:30",
+      version: 2,
+      updated_at: now(),
+    });
+    shop.tables.job_staff[0]!.internal_notes = "Office crew note";
+    goOnline(true);
+    await waitUntil(
+      () => shop.tables.jobs[0]!.status === "done",
+      "finished visit did not land",
+    );
+    assert.equal(shop.tables.jobs[0]!.title, "Office title");
+    assert.equal(shop.tables.jobs[0]!.date, "2026-12-24");
+    assert.equal(shop.tables.jobs[0]!.start_time, "11:30");
+    assert.match(String(shop.tables.job_staff[0]!.internal_notes), /Office crew note/);
+    assert.equal(shop.tables.job_staff[0]!.visit_notes, "Coil cleaned");
+  });
+
+  it("keeps a cancelled visit and includes checklist answers in the note", async () => {
+    const shop = await openShop();
+    sendTechWithCache();
+    goOnline(false);
+    startVisit("job-1");
+    updateVisitFields("job-1", {
+      visitNotes: "On site",
+      attachedChecklists: [
+        {
+          id: "att-1",
+          templateId: "tpl-1",
+          templateName: "Arrival",
+          attachedAt: "2026-12-22T17:00:00.000Z",
+          items: [
+            {
+              id: "item-1",
+              label: "Filter size",
+              type: "short_text",
+              required: false,
+              unit: "",
+              sortOrder: 0,
+              checked: false,
+              numberValue: null,
+              textValue: "16x25",
+            },
+          ],
+        },
+      ],
+    });
+    completeVisit("job-1", { visitNotes: "On site" });
+    const job = shop.tables.jobs[0]!;
+    job.status = "cancelled";
+    job.visits = (job.visits as Row[]).map((visit) => ({ ...visit, status: "cancelled" }));
+    job.version = 2;
+    job.updated_at = now();
+    goOnline(true);
+    await waitUntil(
+      () => String(shop.tables.job_staff[0]!.internal_notes ?? "").length > 0,
+      "cancelled visit note did not land",
+    );
+    assert.equal(shop.tables.jobs[0]!.status, "cancelled");
+    assert.match(String(shop.tables.job_staff[0]!.internal_notes), /16x25/);
+  });
+
+  it("keeps an unsent visit note after a refresh and Complete", async () => {
+    const shop = await openShop();
+    sendTechWithCache();
+    shop.controls.failTechVisitOnce = true;
+    updateVisitFields("job-1", { visitNotes: "Unsent note" });
+    await workspaceWritesSettled();
+    assert.equal(String(shop.tables.job_staff[0]!.visit_notes ?? ""), "");
+    applyRemoteJobRowForTests({
+      ...shop.tables.jobs[0]!,
+      version: Number(shop.tables.jobs[0]!.version ?? 1),
+    });
+    assert.equal(
+      getWorkspaceState().jobs.find((row) => row.id === "job-1")?.visitNotes,
+      "Unsent note",
+    );
+    completeVisit("job-1", { visitNotes: "Unsent note" });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.job_staff[0]!.visit_notes, "Unsent note");
+    assert.equal(shop.tables.jobs[0]!.status, "done");
+  });
+
+  it("keeps an unsent visit note after a refresh and Retry", async () => {
+    const shop = await openShop();
+    sendTechWithCache();
+    shop.controls.failTechVisitOnce = true;
+    updateVisitFields("job-1", { visitNotes: "Unsent note" });
+    await workspaceWritesSettled();
+    assert.equal(String(shop.tables.job_staff[0]!.visit_notes ?? ""), "");
+    applyRemoteJobRowForTests({
+      ...shop.tables.jobs[0]!,
+      version: Number(shop.tables.jobs[0]!.version ?? 1),
+    });
+    assert.equal(
+      getWorkspaceState().jobs.find((row) => row.id === "job-1")?.visitNotes,
+      "Unsent note",
+    );
+    retryFailedSaves();
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.job_staff[0]!.visit_notes, "Unsent note");
+  });
+
+  it("counts waiting visits, parts, and hours as unsaved work", async () => {
+    await openShop();
+    sendTechWithCache();
+    goOnline(false);
+    startVisit("job-1");
+    assert.equal(workspaceHasUnsavedSaves(), true);
+    goOnline(true);
+    await waitUntil(() => shopJobStarted(), "visit start did not land");
+
+    window.localStorage.setItem(
+      "jobsflow.inventory-pending-patches.v2.org-review.user-review",
+      JSON.stringify([{ movements: [{ id: "mov-1" }] }]),
+    );
+    assert.equal(workspaceHasUnsavedSaves(), true);
+    window.localStorage.removeItem(
+      "jobsflow.inventory-pending-patches.v2.org-review.user-review",
+    );
+
+    window.localStorage.setItem(
+      "proflow.timesheets.pending.v1:org-review",
+      JSON.stringify(["ts-1"]),
+    );
+    assert.equal(workspaceHasUnsavedSaves(), true);
+  });
+
+  function shopJobStarted() {
+    return getWorkspaceState().jobs.find((row) => row.id === "job-1")?.status === "in_progress";
+  }
+
+  async function renderShell() {
+    (globalThis as { __jobsflowTestNav?: unknown }).__jobsflowTestNav = {
+      pathname: "/",
+      search: "",
+      params: {},
+    };
+    const React = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    const { AppShell } = await import("../components/AppShell.tsx");
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    mountedRoots.push(root);
+    root.render(
+      React.createElement(AppShell, null, React.createElement("div", null, "home-page")),
+    );
+    await waitUntil(
+      () =>
+        [...host.querySelectorAll("button")].some(
+          (button) => (button.getAttribute("title") ?? "") === "Settings",
+        ),
+      "shell did not show Settings",
+      4000,
+    );
+    const settings = [...host.querySelectorAll("button")].find(
+      (button) => (button.getAttribute("title") ?? "") === "Settings",
+    );
+    assert.ok(settings);
+    settings.click();
+    await waitUntil(
+      () =>
+        [...host.querySelectorAll("button")].some(
+          (button) => (button.getAttribute("title") ?? "") === "Log out",
+        ),
+      "shell did not show Log out",
+      4000,
+    );
+    return host;
+  }
+
+  function clickLogOut(host: HTMLElement) {
+    const button = [...host.querySelectorAll("button")].find(
+      (item) => (item.getAttribute("title") ?? "") === "Log out",
+    );
+    assert.ok(button);
+    button.click();
+  }
+
+  it("leaves crew notes unchanged after an offline visit with no office change", async () => {
+    const shop = await openShop();
+    sendTechWithCache();
+    const notesBefore = String(shop.tables.job_staff[0]!.internal_notes ?? "");
+    goOnline(false);
+    startVisit("job-1");
+    completeVisit("job-1", { visitNotes: "Coil cleaned" });
+    goOnline(true);
+    await waitUntil(
+      () => shop.tables.jobs[0]!.status === "done",
+      "finished visit did not land",
+    );
+    assert.equal(String(shop.tables.job_staff[0]!.internal_notes ?? ""), notesBefore);
+    assert.doesNotMatch(String(shop.tables.job_staff[0]!.internal_notes ?? ""), /Office visits:/);
+    assert.doesNotMatch(String(shop.tables.job_staff[0]!.internal_notes ?? ""), /\[/);
+  });
+
+  it("keeps a tech title edited offline when the office did not change it", async () => {
+    const shop = await openShop();
+    sendTechWithCache();
+    goOnline(false);
+    const loaded = getWorkspaceState().jobs.find((row) => row.id === "job-1");
+    assert.ok(loaded);
+    upsertJob({
+      ...loaded,
+      title: "Tech title",
+      date: "2026-12-23",
+      startTime: "10:15",
+    });
+    goOnline(true);
+    await waitUntil(
+      () => shop.tables.jobs[0]!.title === "Tech title",
+      "offline title did not land",
+    );
+    assert.equal(shop.tables.jobs[0]!.date, "2026-12-23");
+    assert.equal(shop.tables.jobs[0]!.start_time, "10:15");
+  });
+
+  it("keeps a visit pending when the save is refused for another reason", async () => {
+    const shop = await openShop();
+    sendTechWithCache();
+    shop.controls.refuseTechVisit = true;
+    shop.controls.refuseTechVisitMessage =
+      "This workspace is read only until billing is fixed";
+    startVisit("job-1");
+    updateVisitFields("job-1", { visitNotes: "Still waiting" });
+    await workspaceWritesSettled();
+    assert.equal(readVisitOfflineRecord("job-1")?.pending, true);
+    assert.equal(readVisitOfflineRecord("job-1")?.refused, false);
+    assert.equal(
+      getWorkspaceState().jobs.find((row) => row.id === "job-1")?.visitNotes,
+      "Still waiting",
+    );
+  });
+
+  it("asks on log out for a refused visit and sends it after assignment returns", async () => {
+    const shop = await openShop();
+    shop.tables.team_members[0]!.auth_user_id = "user-review";
+    shop.tables.jobs[0]!.assignee_id = "mem-1";
+    await loadScreenData("/team");
+    await loadScreenData("/schedule");
+    sendTechWithCache();
+    shop.controls.refuseTechVisit = true;
+    shop.controls.refuseTechVisitMessage = "You are not assigned to this job";
+    startVisit("job-1");
+    updateVisitFields("job-1", { visitNotes: "Keep this copy" });
+    await workspaceWritesSettled();
+    assert.equal(readVisitOfflineRecord("job-1")?.refused, true);
+    window.localStorage.removeItem("proflow.timesheets.pending.v1:org-review");
+    window.localStorage.removeItem("proflow.timesheets.pending.v1");
+    assert.equal(workspaceHasUnsavedSaves(), true);
+
+    shop.controls.refuseTechVisit = false;
+    shop.tables.jobs[0]!.assignee_id = "mem-1";
+    shop.tables.jobs[0]!.version = Number(shop.tables.jobs[0]!.version ?? 1) + 1;
+    shop.tables.jobs[0]!.updated_at = now();
+    applyRemoteJobRowForTests({ ...shop.tables.jobs[0]! });
+    await waitUntil(
+      () => shop.tables.jobs[0]!.status === "in_progress",
+      "reassigned visit did not send",
+    );
+    assert.equal(readVisitOfflineRecord("job-1")?.refused, false);
+    assert.equal(shop.tables.job_staff[0]!.visit_notes, "Keep this copy");
+  });
+
+  it("refuses log out while offline and leaves the phone copy", async () => {
+    await openShop();
+    sendTechWithCache();
+    goOnline(false);
+    startVisit("job-1");
+    updateVisitFields("job-1", { visitNotes: "Keep this note" });
+    const alerts: string[] = [];
+    window.alert = (message?: string) => {
+      alerts.push(String(message ?? ""));
+    };
+    const host = await renderShell();
+    clickLogOut(host);
+    await waitUntil(() => alerts.length > 0, "offline log out did not alert");
+    assert.match(
+      alerts[0]!,
+      /You're offline\. Connect to the internet to log out, so your work isn't lost\./,
+    );
+    assert.equal(readVisitOfflineRecord("job-1")?.job.visitNotes, "Keep this note");
+    assert.equal(getWorkspaceState().jobs.find((row) => row.id === "job-1")?.visitNotes, "Keep this note");
+    assert.equal(getWorkspaceState().ready, true);
+  });
+
+  it("asks before log out when work is still waiting", async () => {
+    const shop = await openShop();
+    sendTechWithCache();
+    goOnline(false);
+    startVisit("job-1");
+    shop.controls.failTechVisit = true;
+    goOnline(true);
+    await workspaceWritesSettled();
+    assert.equal(workspaceHasUnsavedSaves(), true);
+    const confirms: string[] = [];
+    window.confirm = (message?: string) => {
+      confirms.push(String(message ?? ""));
+      return false;
+    };
+    const host = await renderShell();
+    clickLogOut(host);
+    await waitUntil(() => confirms.length > 0, "log out did not ask");
+    assert.match(confirms[0]!, /Some changes haven't saved\. Sign out anyway\?/);
+    assert.equal(readVisitOfflineRecord("job-1")?.pending, true);
+    assert.equal(getWorkspaceState().ready, true);
+  });
+
+  it("asks before log out when sending waiting work takes too long", async () => {
+    const shop = await openShop();
+    sendTechWithCache();
+    goOnline(false);
+    startVisit("job-1");
+    shop.controls.hangTechVisit = true;
+    goOnline(true);
+    const confirms: string[] = [];
+    window.confirm = (message?: string) => {
+      confirms.push(String(message ?? ""));
+      return false;
+    };
+    const host = await renderShell();
+    const started = Date.now();
+    clickLogOut(host);
+    await waitUntil(() => confirms.length > 0, "slow log out did not ask", 8000);
+    const waited = Date.now() - started;
+    assert.ok(waited >= 4500, `log out asked too soon: ${waited}`);
+    assert.ok(waited < 7500, `log out waited too long: ${waited}`);
+    assert.match(confirms[0]!, /Some changes haven't saved\. Sign out anyway\?/);
+    assert.equal(getWorkspaceState().ready, true);
+    shop.controls.releaseTechVisitHang?.();
+  });
+
+  it("stops retrying a visit the tech can no longer save and shows the message", async () => {
+    const shop = await openShop();
+    sendTechWithCache();
+    shop.controls.refuseTechVisit = true;
+    startVisit("job-1");
+    updateVisitFields("job-1", { visitNotes: "Still readable" });
+    await workspaceWritesSettled();
+    const firstCalls = shop.calls.length;
+    retryFailedSaves();
+    await workspaceWritesSettled();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(readVisitOfflineRecord("job-1")?.pending, false);
+    assert.equal(
+      getWorkspaceState().jobs.find((row) => row.id === "job-1")?.visitNotes,
+      "Still readable",
+    );
+    const banner = readFileSync(
+      new URL("../components/schedule/VisitOfflineBanner.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(banner, /This visit is assigned to someone else now\. Call the office\./);
+    const laterCalls = shop.calls.length;
+    retryFailedSaves();
+    await workspaceWritesSettled();
+    assert.equal(shop.calls.length, laterCalls);
+    assert.ok(firstCalls >= 0);
   });
 });

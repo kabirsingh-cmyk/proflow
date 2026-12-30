@@ -2658,6 +2658,11 @@ function replayInventoryPatches(): Promise<void> {
   return replaying;
 }
 
+/** Send queued parts writes. Used when signing out with work still waiting. */
+export function sendQueuedInventoryWrites(): Promise<void> {
+  return replayInventoryPatches();
+}
+
 async function replayQueued(): Promise<void> {
   const ws = getWorkspaceState();
   if (!ws.orgId || !isSupabaseConfigured()) return;

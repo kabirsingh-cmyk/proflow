@@ -31,6 +31,10 @@ export type VisitOfflineRecord = {
   baseUpdatedAt: string;
   pending: boolean;
   conflict: VisitOfflineConflict | null;
+  /** Job as it was before the first offline edit. Missing on older records. */
+  startedFrom?: Job;
+  /** True when the server will not take this visit from this tech. */
+  refused?: boolean;
 };
 
 export type VisitOfflineWorkspace = {
@@ -55,8 +59,6 @@ type VisitOfflineScope = {
   userId: string;
   cacheJobs: boolean;
 };
-
-const EMPTY: VisitOfflineState = { jobs: {} };
 
 let memoryScope: VisitOfflineScope | null = null;
 
@@ -119,15 +121,15 @@ export function visitOfflineCacheEnabled(): boolean {
 
 function readState(): VisitOfflineState {
   const scope = readVisitOfflineScope();
-  if (!canUseStorage() || !scope) return EMPTY;
+  if (!canUseStorage() || !scope) return { jobs: {} };
   try {
     const raw = localStorage.getItem(jobsKey(scope));
-    if (!raw) return EMPTY;
+    if (!raw) return { jobs: {} };
     const parsed = JSON.parse(raw) as Partial<VisitOfflineState>;
-    if (!parsed.jobs || typeof parsed.jobs !== "object") return EMPTY;
+    if (!parsed.jobs || typeof parsed.jobs !== "object") return { jobs: {} };
     return { jobs: parsed.jobs };
   } catch {
-    return EMPTY;
+    return { jobs: {} };
   }
 }
 
@@ -205,6 +207,31 @@ function checklistSummary(job: Job): string {
     .join("; ");
 }
 
+function attachedChecklistSummary(job: Job): string {
+  const attached = job.attachedChecklists || [];
+  if (!attached.length) return "(no attached checklists)";
+  return attached
+    .map((form) => {
+      const answers = (form.items || [])
+        .map((item) => {
+          const value =
+            item.type === "checkbox"
+              ? item.checked
+                ? "yes"
+                : "no"
+              : item.type === "number"
+                ? item.numberValue == null
+                  ? ""
+                  : String(item.numberValue)
+                : item.textValue;
+          return `${item.label}: ${value || "(blank)"}`;
+        })
+        .join("; ");
+      return `${form.templateName}: ${answers || "(no answers)"}`;
+    })
+    .join(" | ");
+}
+
 function chargeSummary(job: Job): string {
   const charges = job.charges || [];
   if (!charges.length) return "(no charges)";
@@ -228,6 +255,7 @@ export function conflictNote(tech: Job, office: Job): string {
     `Tech visit notes: ${techNotes}`,
     `Tech customer notes: ${tech.customerReportNotes.trim() || "(none)"}`,
     `Tech checklist: ${checklistSummary(tech)}`,
+    `Tech attached checklists: ${attachedChecklistSummary(tech)}`,
     `Tech charges: ${chargeSummary(tech)}`,
     `Office status: ${office.status}`,
     `Office visit notes: ${officeNotes}`,
@@ -268,7 +296,13 @@ export function readVisitOfflineRecord(jobId: string): VisitOfflineRecord | null
 }
 
 export function listPendingVisitJobs(): VisitOfflineRecord[] {
-  return Object.values(readState().jobs).filter((record) => record.pending);
+  return Object.values(readState().jobs).filter(
+    (record) => record.pending && !record.refused,
+  );
+}
+
+export function listRefusedVisitJobs(): VisitOfflineRecord[] {
+  return Object.values(readState().jobs).filter((record) => record.refused);
 }
 
 export function listCachedVisitJobs(): Job[] {
@@ -281,16 +315,28 @@ export function hasVisitOfflineCache(): boolean {
 
 export function rememberVisitJob(
   job: Job,
-  opts?: { pending?: boolean; baseUpdatedAt?: string },
+  opts?: {
+    pending?: boolean;
+    baseUpdatedAt?: string;
+    startedFrom?: Job;
+    refused?: boolean;
+  },
 ) {
   if (!visitOfflineCacheEnabled()) return;
   const state = readState();
   const prev = state.jobs[job.id];
+  const pending = opts?.pending ?? prev?.pending ?? false;
+  const startedFrom =
+    opts?.startedFrom ??
+    prev?.startedFrom ??
+    (pending && prev && !prev.pending ? prev.job : undefined);
   state.jobs[job.id] = {
-    job,
+    job: cloneVisitJob(job),
     baseUpdatedAt: opts?.baseUpdatedAt ?? prev?.baseUpdatedAt ?? job.updatedAt,
-    pending: opts?.pending ?? prev?.pending ?? false,
+    pending,
     conflict: prev?.conflict ?? null,
+    startedFrom: startedFrom ? cloneVisitJob(startedFrom) : undefined,
+    refused: opts?.refused ?? prev?.refused ?? false,
   };
   writeState(state);
 }
@@ -300,10 +346,11 @@ export function markVisitJobSynced(job: Job) {
   const state = readState();
   if (!state.jobs[job.id] && !visitOfflineCacheEnabled()) return;
   state.jobs[job.id] = {
-    job,
+    job: cloneVisitJob(job),
     baseUpdatedAt: job.updatedAt,
     pending: false,
     conflict: null,
+    refused: false,
   };
   writeState(state);
 }
@@ -333,7 +380,7 @@ export function overlayVisitOfflineJobs(jobs: Job[]): Job[] {
   return jobs.map((job) => {
     const record = cached[job.id];
     if (!record) return job;
-    if (record.pending) return record.job;
+    if (record.pending || record.refused) return record.job;
     return job;
   });
 }
@@ -347,7 +394,7 @@ export function dropStaleVisitJobs(today: string) {
   const state = readState();
   let changed = false;
   for (const [id, record] of Object.entries(state.jobs)) {
-    if (record.pending || record.conflict) continue;
+    if (record.pending || record.conflict || record.refused) continue;
     if (record.job.date === today) continue;
     delete state.jobs[id];
     changed = true;
@@ -372,9 +419,9 @@ export function cacheTodayVisitJobs(
       if (!assignedToTech) continue;
     }
     const prev = state.jobs[job.id];
-    if (prev?.pending || prev?.conflict) continue;
+    if (prev?.pending || prev?.conflict || prev?.refused) continue;
     state.jobs[job.id] = {
-      job,
+      job: cloneVisitJob(job),
       baseUpdatedAt: job.updatedAt,
       pending: false,
       conflict: null,
@@ -528,6 +575,145 @@ export async function restoreLocalVisitPhotos(jobs: Job[]): Promise<Job[]> {
     });
   }
   return restored;
+}
+
+const VISIT_MERGE_FIELDS = [
+  "status",
+  "startedAt",
+  "pausedAt",
+  "completedAt",
+  "onSiteAccumulatedMs",
+  "visitNotes",
+  "customerReportNotes",
+  "checklistItems",
+  "attachedChecklists",
+  "beforePhotos",
+  "afterPhotos",
+  "charges",
+  "visits",
+  "currentVisitIndex",
+  "workOrderPhase",
+] as const;
+
+/** Fields a tech can save that are not visit work, assignment, prices, or billing. */
+const TECH_OTHER_FIELDS = [
+  "title",
+  "service",
+  "address",
+  "date",
+  "startTime",
+  "durationMinutes",
+  "priority",
+  "sortOrder",
+  "driveMinutes",
+  "liveEtaMinutes",
+  "liveEtaUpdatedAt",
+  "liveEtaStatus",
+  "lat",
+  "lng",
+  "onDemand",
+  "rescheduledFrom",
+  "notes",
+  "partsRequestId",
+  "diagnoseNotes",
+  "accessNotes",
+  "internalNotes",
+] as const;
+
+const VISIT_NOTE_SKIP = new Set(["visits", "currentVisitIndex", "workOrderPhase"]);
+
+function sameVisitValue(left: unknown, right: unknown): boolean {
+  return JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
+}
+
+function cloneVisitJob(job: Job): Job {
+  return JSON.parse(JSON.stringify(job)) as Job;
+}
+
+function photoSummary(photos: Job["beforePhotos"] | undefined): string {
+  const list = photos || [];
+  if (!list.length) return "(no photos)";
+  return list.map((photo) => photo.id).join(", ");
+}
+
+function officeVisitValueText(field: string, office: Job): string {
+  if (field === "checklistItems") return checklistSummary(office);
+  if (field === "attachedChecklists") return attachedChecklistSummary(office);
+  if (field === "charges") {
+    const charges = office.charges || [];
+    if (!charges.length) return "(no charges)";
+    return charges.map((charge) => charge.label).join("; ");
+  }
+  if (field === "beforePhotos") return photoSummary(office.beforePhotos);
+  if (field === "afterPhotos") return photoSummary(office.afterPhotos);
+  const value = office[field as keyof Job];
+  if (value == null || value === "") return "(none)";
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  return "(changed)";
+}
+
+/** Put the tech's visit edits on the current office row. */
+export function mergeOfflineVisitWork(startedFrom: Job, tech: Job, office: Job): Job {
+  const merged: Job = { ...office };
+  const officeChanges: string[] = [];
+  for (const field of TECH_OTHER_FIELDS) {
+    const techChanged = !sameVisitValue(startedFrom[field], tech[field]);
+    const officeChanged = !sameVisitValue(startedFrom[field], office[field]);
+    if (techChanged && !officeChanged) merged[field] = tech[field] as never;
+  }
+  for (const field of VISIT_MERGE_FIELDS) {
+    const techChanged = !sameVisitValue(startedFrom[field], tech[field]);
+    if (!techChanged) continue;
+    merged[field] = tech[field] as never;
+    const officeChanged = !sameVisitValue(startedFrom[field], office[field]);
+    if (
+      officeChanged &&
+      !sameVisitValue(tech[field], office[field]) &&
+      !VISIT_NOTE_SKIP.has(field)
+    ) {
+      officeChanges.push(`Office ${field}: ${officeVisitValueText(field, office)}`);
+    }
+  }
+  if (officeChanges.length) {
+    merged.internalNotes = [merged.internalNotes, ...officeChanges]
+      .filter((part) => String(part || "").trim())
+      .join("\n\n");
+  }
+  merged.updatedAt = new Date().toISOString();
+  return merged;
+}
+
+export function techAssignedToJob(
+  job: Pick<Job, "assigneeId" | "crewId">,
+  member: { id: string; crewIds: string[] } | null | undefined,
+): boolean {
+  if (!member) return false;
+  if (job.assigneeId && job.assigneeId === member.id) return true;
+  return Boolean(job.crewId && member.crewIds.includes(job.crewId));
+}
+
+export function markVisitJobRefused(job: Job) {
+  if (!readVisitOfflineScope()) return;
+  const state = readState();
+  const prev = state.jobs[job.id];
+  state.jobs[job.id] = {
+    job: cloneVisitJob(job),
+    baseUpdatedAt: prev?.baseUpdatedAt ?? job.updatedAt,
+    pending: false,
+    conflict: prev?.conflict ?? null,
+    startedFrom: prev?.startedFrom ? cloneVisitJob(prev.startedFrom) : undefined,
+    refused: true,
+  };
+  writeState(state);
+}
+
+export function dropVisitOfflineJob(jobId: string) {
+  const state = readState();
+  if (!state.jobs[jobId]) return;
+  delete state.jobs[jobId];
+  writeState(state);
 }
 
 export function browserIsOffline(): boolean {

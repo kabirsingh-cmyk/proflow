@@ -565,7 +565,14 @@ export function ensureJobVisits(job: Job): Job {
       diagnoseNotes: job.diagnoseNotes ?? "",
     };
   }
-  const visits = Array.isArray(job.visits) ? [...job.visits] : [];
+  const visits = Array.isArray(job.visits)
+    ? job.visits.map((visit) => ({
+        ...visit,
+        stretches: Array.isArray(visit.stretches)
+          ? visit.stretches.map((stretch) => ({ ...stretch }))
+          : visit.stretches,
+      }))
+    : [];
   if (!visits.length) {
     visits.push({
       index: 1,
