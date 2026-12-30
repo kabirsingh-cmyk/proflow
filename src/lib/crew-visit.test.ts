@@ -55,6 +55,14 @@ async function settleHours() {
   await syncTimesheetFromJob(JOB);
 }
 
+/** A visit completed in the same millisecond as Start has no on-site time, so no hours row is written. */
+async function letVisitClockAdvance() {
+  const started = Date.now();
+  while (Date.now() <= started) {
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }
+}
+
 function member(id: string, userId: string, crewIds: string[] = []) {
   return {
     ...emptyMember(),
@@ -119,6 +127,7 @@ describe("crew visit hours", () => {
       { skipFlow: true },
     );
     startVisit(JOB);
+    await letVisitClockAdvance();
     completeVisit(JOB);
     await settleHours();
     await waitFor(() => visitRows().length > 0, "crew visit did not write hours");
@@ -143,6 +152,7 @@ describe("crew visit hours", () => {
       { skipFlow: true },
     );
     startVisit(JOB);
+    await letVisitClockAdvance();
     completeVisit(JOB);
     await settleHours();
     await waitFor(() => visitRows().some((row) => row.memberId === "mem-a"), "crew hours missing");
@@ -205,6 +215,7 @@ describe("crew visit hours", () => {
       { skipFlow: true },
     );
     startVisit(JOB);
+    await letVisitClockAdvance();
     completeVisit(JOB);
     await settleHours();
     await waitFor(() => visitRows().length > 0, "office start did not write hours");
@@ -231,6 +242,7 @@ describe("crew visit hours", () => {
       { skipFlow: true },
     );
     startVisit(JOB);
+    await letVisitClockAdvance();
     completeVisit(JOB);
     await settleHours();
     await waitFor(() => visitRows().length > 0, "solo visit did not write hours");

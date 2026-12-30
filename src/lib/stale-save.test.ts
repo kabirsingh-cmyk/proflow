@@ -3215,6 +3215,10 @@ describe("saves from an old copy", () => {
     sendTechWithCache();
     goOnline(false);
     startVisit("job-1");
+    const startedAt = Date.now();
+    while (Date.now() <= startedAt) {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    }
     completeVisit("job-1", { visitNotes: "Crew finished" });
     goOnline(true);
     await waitUntil(
@@ -3225,6 +3229,13 @@ describe("saves from an old copy", () => {
     assert.equal(readVisitOfflineRecord("job-1")?.pending, false);
     assert.equal(shop.tables.jobs[0]!.crew_id, "crew-1");
     assert.equal(shop.tables.jobs[0]!.assignee_id ?? null, null);
+    await waitUntil(
+      () =>
+        getTimesheetsSnapshot().entries.some(
+          (entry) => entry.source === "visit" && entry.jobId === "job-1",
+        ),
+      "offline crew visit did not write hours",
+    );
     const rows = getTimesheetsSnapshot().entries.filter(
       (entry) => entry.source === "visit" && entry.jobId === "job-1",
     );
