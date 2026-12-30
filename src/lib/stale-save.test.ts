@@ -375,8 +375,11 @@ function createShop() {
     refuseTechVisitMessage: "You are not assigned to this job",
     /** Leave the next tech visit save unanswered until the test releases it. */
     hangTechVisit: false,
+    holdTechVisitOnce: false,
     hangTechVisitWaiters: [] as Array<() => void>,
+    holdTechVisitWaiters: [] as Array<() => void>,
     releaseTechVisitHang: null as null | (() => void),
+    releaseTechVisitHold: null as null | (() => void),
     /** Refuse a customer delete with the keep-with-records error. */
     refuseCustomerDelete: false,
     /** After this many successful customer inserts, later customer inserts fail. */
@@ -669,6 +672,15 @@ function createShop() {
         };
       }
       if (name === "save_tech_visit") {
+        if (controls.holdTechVisitOnce) {
+          controls.holdTechVisitOnce = false;
+          await new Promise<void>((resolve) => {
+            controls.holdTechVisitWaiters.push(resolve);
+            controls.releaseTechVisitHold = () => {
+              for (const waiter of controls.holdTechVisitWaiters.splice(0)) waiter();
+            };
+          });
+        }
         if (controls.hangTechVisit) {
           return new Promise((resolve) => {
             const finish = () =>
@@ -772,9 +784,11 @@ describe("saves from an old copy", () => {
   afterEach(async () => {
     for (const mounted of mountedRoots.splice(0)) mounted.unmount();
     openShopHandle?.controls.releaseTechVisitHang?.();
+    openShopHandle?.controls.releaseTechVisitHold?.();
     openShopHandle?.controls.releasePhotoUpload?.();
     if (openShopHandle) {
       openShopHandle.controls.hangTechVisit = false;
+      openShopHandle.controls.holdTechVisitOnce = false;
       openShopHandle.controls.hangPhotoUpload = false;
     }
     setTimesheetRemoteForTests(null);
@@ -3463,6 +3477,8 @@ describe("saves from an old copy", () => {
     const hoursDown = { current: true };
     const rows = installTimesheetRemote(shop, hoursDown);
     startVisit("job-1");
+    await workspaceWritesSettled();
+    await new Promise((resolve) => setTimeout(resolve, 30));
     completeVisit("job-1", { visitNotes: "Hours waiting" });
     await workspaceWritesSettled();
     await waitUntil(
@@ -3538,6 +3554,111 @@ describe("saves from an old copy", () => {
       () => shop.controls.uploadedPhotos.length > 0,
       "waiting photo did not upload later",
       4000,
+    );
+  });
+
+  it("keeps office changes made during a slow photo upload", async () => {
+    const shop = await bootTechShop();
+    startVisit("job-1");
+    await workspaceWritesSettled();
+    shop.controls.hangPhotoUpload = true;
+    const host = await openVisitPage();
+    await addBeforePhoto(host, "coil.jpg");
+    await waitUntil(
+      () => shop.controls.photoUploadWaiters.length >= 1,
+      "photo upload did not start",
+      4000,
+    );
+    const job = shop.tables.jobs[0]!;
+    job.status = "cancelled";
+    job.title = "Office title";
+    job.start_time = "11:30";
+    job.visits = (job.visits as Row[]).map((visit) => ({
+      ...visit,
+      status: "cancelled",
+      startTime: "11:30",
+    }));
+    job.version = Number(job.version ?? 1) + 1;
+    job.updated_at = new Date().toISOString();
+    shop.tables.job_staff[0]!.internal_notes = "Office crew note";
+    shop.controls.releasePhotoUpload?.();
+    await workspaceWritesSettled();
+    await waitUntil(
+      () =>
+        ((shop.tables.jobs[0]!.before_photos as Array<{ label?: string }>) ?? []).some(
+          (photo) => photo.label === "coil.jpg",
+        ),
+      "photo did not land on the job",
+      4000,
+    );
+    assert.equal(shop.tables.jobs[0]!.status, "cancelled");
+    assert.equal(shop.tables.jobs[0]!.title, "Office title");
+    assert.equal(shop.tables.jobs[0]!.start_time, "11:30");
+    assert.match(String(shop.tables.job_staff[0]!.internal_notes ?? ""), /Office crew note/);
+  });
+
+  async function leaveVisitPhotoWaiting(shop: Awaited<ReturnType<typeof bootTechShop>>) {
+    startVisit("job-1");
+    await workspaceWritesSettled();
+    shop.controls.failTechVisit = true;
+    shop.controls.hangPhotoUpload = true;
+    const host = await openVisitPage();
+    await addBeforePhoto(host, "coil.jpg");
+    await waitUntil(
+      () => (getJob("job-1")?.beforePhotos || []).some((photo) => photo.label === "coil.jpg"),
+      "photo was not added",
+      4000,
+    );
+    updateVisitFields("job-1", { visitNotes: "Photo waiting" });
+    await workspaceWritesSettled();
+    shop.controls.releasePhotoUpload?.();
+    await waitUntil(
+      () => shop.controls.uploadedPhotos.length > 0,
+      "photo did not finish uploading",
+      4000,
+    );
+    await workspaceWritesSettled();
+    shop.controls.failTechVisit = false;
+  }
+
+  function serverHasCoilPhoto(shop: Awaited<ReturnType<typeof bootTechShop>>) {
+    return ((shop.tables.jobs[0]!.before_photos as Array<{ label?: string }>) ?? []).some(
+      (photo) => photo.label === "coil.jpg",
+    );
+  }
+
+  it("keeps a visit photo when waiting saves retry first", async () => {
+    const shop = await bootTechShop();
+    await leaveVisitPhotoWaiting(shop);
+    retryFailedSaves();
+    await workspaceWritesSettled();
+    window.dispatchEvent(new Event("online"));
+    await waitUntil(() => serverHasCoilPhoto(shop), "photo did not land on the server job", 4000);
+    assert.equal(
+      String(shop.tables.job_staff[0]!.internal_notes ?? "").includes("[Photo missing]"),
+      false,
+    );
+  });
+
+  it("keeps a visit photo when the later save lands last", async () => {
+    const shop = await bootTechShop();
+    await leaveVisitPhotoWaiting(shop);
+    shop.controls.holdTechVisitOnce = true;
+    retryFailedSaves();
+    await waitUntil(
+      () => shop.controls.holdTechVisitWaiters.length >= 1,
+      "visit save did not start",
+      4000,
+    );
+    window.dispatchEvent(new Event("online"));
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    shop.controls.releaseTechVisitHold?.();
+    await workspaceWritesSettled();
+    await waitUntil(() => serverHasCoilPhoto(shop), "later save removed the photo", 4000);
+    assert.equal(serverHasCoilPhoto(shop), true);
+    assert.equal(
+      String(shop.tables.job_staff[0]!.internal_notes ?? "").includes("[Photo missing]"),
+      false,
     );
   });
 
