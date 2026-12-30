@@ -51,6 +51,7 @@ export function PortalQuoteDetail() {
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
   const [toast, setToast] = useState<string | null>(null);
+  const [replyError, setReplyError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const workspace = useSyncExternalStore(
     subscribeWorkspace,
@@ -128,11 +129,20 @@ export function PortalQuoteDetail() {
   }
 
   function respond(accept: boolean) {
+    setReplyError(null);
     startTransition(() => {
       void portalRespondToQuote(currentQuote, accept, {
         selectedOptionalIds: selectedOptional,
         selectedTier: hasTiers ? selectedTier : undefined,
-      }).then(() => {
+      }).then((reply) => {
+        if (!reply.ok) {
+          setReplyError(
+            reply.reason === "quote_changed"
+              ? `This ${isChangeOrder(currentQuote) ? "change order" : "quote"} changed. Please review it again.`
+              : "We couldn't save your answer. Please try again.",
+          );
+          return;
+        }
         setToast(
           accept
             ? isChangeOrder(currentQuote)
@@ -352,6 +362,11 @@ export function PortalQuoteDetail() {
 
         {actionable ? (
           <div className="portal-actions portal-actions-sticky no-print">
+            {replyError ? (
+              <p className="form-error portal-reply-error" role="alert">
+                {replyError}
+              </p>
+            ) : null}
             <button
               type="button"
               className="btn btn-primary"
