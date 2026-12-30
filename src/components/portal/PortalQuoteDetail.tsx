@@ -47,6 +47,14 @@ import {
   subscribeWorkspace,
 } from "@/lib/workspace/store";
 
+/** "Good", "Good or Best", or "Good, Better, or Best". */
+function packageList(tiers: QuoteTier[]): string {
+  const labels = tiers.map((tier) => QUOTE_TIER_LABELS[tier]);
+  if (labels.length <= 1) return labels[0] ?? "";
+  if (labels.length === 2) return `${labels[0]} or ${labels[1]}`;
+  return `${labels.slice(0, -1).join(", ")}, or ${labels[labels.length - 1]}`;
+}
+
 export function PortalQuoteDetail() {
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
@@ -72,13 +80,26 @@ export function PortalQuoteDetail() {
   const [selectedOptional, setSelectedOptional] = useState<Set<string>>(
     () => new Set(),
   );
-  const [selectedTier, setSelectedTier] = useState<QuoteTier>("better");
+  const offeredTiers = QUOTE_TIERS.filter((tier) =>
+    quote?.services.some((service) => service.tier === tier),
+  );
+  const defaultTier = offeredTiers.includes("better")
+    ? "better"
+    : (offeredTiers[0] ?? "better");
+  const [selectedTier, setSelectedTier] = useState<QuoteTier>(defaultTier);
   const selectedKey = optionalIds.join("|");
   const [syncedKey, setSyncedKey] = useState(selectedKey);
   if (selectedKey !== syncedKey) {
     setSyncedKey(selectedKey);
     setSelectedOptional(new Set());
   }
+  const offeredKey = offeredTiers.join("|");
+  const [syncedTiers, setSyncedTiers] = useState(offeredKey);
+  if (offeredKey !== syncedTiers) {
+    setSyncedTiers(offeredKey);
+    if (!offeredTiers.includes(selectedTier)) setSelectedTier(defaultTier);
+  }
+  const chosenTier = offeredTiers.includes(selectedTier) ? selectedTier : defaultTier;
 
   if (!workspace.ready) {
     return (
@@ -108,7 +129,7 @@ export function PortalQuoteDetail() {
   const displayQuote = hasTiers
     ? {
         ...currentQuote,
-        services: servicesForTier(currentQuote, selectedTier),
+        services: servicesForTier(currentQuote, chosenTier),
       }
     : currentQuote;
   const selectionMode = actionable
@@ -133,7 +154,7 @@ export function PortalQuoteDetail() {
     startTransition(() => {
       void portalRespondToQuote(currentQuote, accept, {
         selectedOptionalIds: selectedOptional,
-        selectedTier: hasTiers ? selectedTier : undefined,
+        selectedTier: hasTiers ? chosenTier : undefined,
       }).then((reply) => {
         if (!reply.ok) {
           setReplyError(
@@ -241,20 +262,20 @@ export function PortalQuoteDetail() {
         {hasTiers && actionable ? (
           <div className="portal-tier-picker" role="radiogroup" aria-label="Package">
             <p className="portal-optional-hint">
-              Pick Good, Better, or Best — totals update before you approve.
+              Pick {packageList(offeredTiers)} — totals update before you approve.
             </p>
             <div className="portal-tier-options">
-              {QUOTE_TIERS.map((tier) => {
+              {offeredTiers.map((tier) => {
                 const tierTotal = quoteTierTotalCents(currentQuote, tier);
                 return (
                   <label
                     key={tier}
-                    className={`portal-tier-option${selectedTier === tier ? " is-selected" : ""}`}
+                    className={`portal-tier-option${chosenTier === tier ? " is-selected" : ""}`}
                   >
                     <input
                       type="radio"
                       name="quote-tier"
-                      checked={selectedTier === tier}
+                      checked={chosenTier === tier}
                       onChange={() => setSelectedTier(tier)}
                     />
                     <span>

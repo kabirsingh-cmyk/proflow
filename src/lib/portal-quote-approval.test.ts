@@ -63,8 +63,23 @@ function respond(args: Row): { data: Row | null; error: { message: string; code:
   if (args.p_expected_version != null && args.p_expected_version !== row.version) {
     return { data: null, error: { message: "Quote changed", code: "P0001" } };
   }
+  let services = row.services as Row[];
+  const offered = new Set(services.map((line) => line.tier).filter(Boolean));
+  if (args.p_accept && offered.size > 0) {
+    const ids = (args.p_selected_service_ids as string[] | null) ?? [];
+    const chosen = new Set(
+      services.filter((line) => line.tier && ids.includes(String(line.id))).map((line) => line.tier),
+    );
+    if (chosen.size !== 1) return { data: null, error: { message: "Pick one package", code: "P0001" } };
+    const [tier] = [...chosen];
+    services = services
+      .filter((line) => line.tier == null || line.tier === tier)
+      .filter((line) => line.optional !== true || ids.includes(String(line.id)))
+      .map((line) => ({ ...line, tier: null }));
+  }
   Object.assign(row, {
     status: args.p_accept ? "accepted" : "declined",
+    services,
     accepted_at: args.p_accept ? "2026-12-29T20:00:00.000Z" : null,
     declined_at: args.p_accept ? null : "2026-12-29T20:00:00.000Z",
     version: Number(row.version) + 1,
@@ -229,7 +244,7 @@ async function openPortal(id: string) {
     await store.workspaceWritesSettled();
     await pause();
   };
-  return { text, click };
+  return { host, text, click };
 }
 
 describe("customer quote approval", () => {
@@ -403,6 +418,51 @@ describe("customer quote approval", () => {
     store.setWorkspaceStateForTests({ orgId: null, userId: null, portalOnly: false });
     await portalRespondToQuote(loaded, true);
     assert.equal(shown("demo").status, "accepted");
+  });
+
+  it("offers only the packages on the quote", async () => {
+    const quote = emptyQuote({
+      id: "packages",
+      number: 1200,
+      customerId: "cus-1",
+      siteId: "site-1",
+      status: "sent",
+      validUntil: "2099-01-01",
+      services: [
+        emptyService({ id: "shared", name: "Diagnostic", unitCents: 9500 }),
+        emptyService({ id: "good", name: "Filter service", unitCents: 18500, tier: "good" }),
+        emptyService({ id: "best", name: "Full rebuild", unitCents: 42000, tier: "best" }),
+      ],
+    });
+    const row = { ...quoteToRow(quote, ORG), version: 3 };
+    shop.tables.quotes.push(row);
+    shop.tables.quote_staff.push({ quote_id: quote.id, organization_id: ORG, version: 1 });
+    const loaded = quoteFromRow(structuredClone(row));
+    rememberServerCopy("quotes", quote.id, 3, quoteToRow(loaded, ORG));
+    store.setWorkspaceStateForTests({ quotes: [loaded] });
+
+    const view = await openPortal(quote.id);
+    const choices = () =>
+      [...view.host.querySelectorAll<HTMLInputElement>('.portal-tier-options input[type="radio"]')].map(
+        (input) => input.closest("label")!,
+      );
+    assert.equal(choices().length, 2);
+    assert.deepEqual(
+      choices().map((label) => label.querySelector("strong")?.textContent),
+      ["Good", "Best"],
+    );
+    const selected = choices().find((label) => label.querySelector<HTMLInputElement>("input")!.checked);
+    assert.equal(selected?.querySelector("strong")?.textContent, "Good");
+    assert.doesNotMatch(view.text(), /Better/);
+    assert.match(view.text(), /Pick Good or Best/);
+
+    await view.click("Approve");
+    await until(() => row.status === "accepted", "the quote was not approved");
+    assert.deepEqual(
+      (row.services as Row[]).map((line) => line.id),
+      ["shared", "good"],
+    );
+    assert.equal(shown(quote.id).status, "accepted");
   });
 
   it("keeps an approved quote's price when an older copy saves", async () => {
