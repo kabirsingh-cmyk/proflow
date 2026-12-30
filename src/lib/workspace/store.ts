@@ -1428,7 +1428,9 @@ function applyRemoteJobRow(row: Record<string, unknown>) {
   setState(
     {
       jobs: exists
-        ? state.jobs.map((job) => (job.id === next.id ? next : job))
+        ? state.jobs.map((job) =>
+            job.id === next.id ? keepPhoneVisitPhotos(job, next) : job,
+          )
         : [...state.jobs, next],
     },
     "jobs",
@@ -1465,6 +1467,9 @@ function startTechJobPoll(orgId: string) {
           )
         : await jobs.limit(1);
       if (error || state.orgId !== orgId) return;
+      if (phoneHasWaitingWork() || failedSaves.size > 0) {
+        void workspaceFlushWaitingWork();
+      }
       const rows = asRows(data);
       const first = newest === null;
       newest = String(rows[0]?.updated_at ?? newest ?? new Date(0).toISOString());
@@ -1792,6 +1797,61 @@ function settleVisitJob(job: Job) {
     return;
   }
   markVisitJobSynced(job);
+  sendWaitingHours();
+}
+
+function sendWaitingHours() {
+  void import("@/lib/timesheets")
+    .then(({ sendPendingTimesheetSaves }) => sendPendingTimesheetSaves())
+    .catch(() => undefined);
+}
+
+const VISIT_PHOTO_UPLOAD_MS = 30_000;
+
+function phonePhotoOnJob(photo: { path?: string; url?: string | null }) {
+  return Boolean(photo.path?.startsWith("local:") || photo.url?.startsWith("blob:"));
+}
+
+function photosForServer(photos: Job["beforePhotos"]) {
+  return (photos || []).filter((photo) => !phonePhotoOnJob(photo));
+}
+
+function keepPhoneVisitPhotos(screen: Job | undefined, shown: Job): Job {
+  if (!screen) return shown;
+  const local = (photos: Job["beforePhotos"]) =>
+    (photos || []).filter((photo) => phonePhotoOnJob(photo));
+  return {
+    ...shown,
+    beforePhotos: mergeVisitPhotos(shown.beforePhotos, local(screen.beforePhotos)),
+    afterPhotos: mergeVisitPhotos(shown.afterPhotos, local(screen.afterPhotos)),
+  };
+}
+
+function jobForServer(job: Job): Job {
+  return {
+    ...job,
+    beforePhotos: photosForServer(job.beforePhotos),
+    afterPhotos: photosForServer(job.afterPhotos),
+    visits: (job.visits ?? []).map((visit) => ({
+      ...visit,
+      ...(visit.beforePhotos ? { beforePhotos: photosForServer(visit.beforePhotos) } : {}),
+      ...(visit.afterPhotos ? { afterPhotos: photosForServer(visit.afterPhotos) } : {}),
+    })),
+  };
+}
+
+async function withVisitPhotoTimeout<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Photo upload timed out")), VISIT_PHOTO_UPLOAD_MS);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 function activateLocalPreview(error: string | null = null) {
@@ -1856,6 +1916,7 @@ function activateLocalPreview(error: string | null = null) {
   startVisitOfflineSync();
   void restoreVisitPhotosIntoState();
   emitWorkspaceReady();
+  sendWaitingHours();
 }
 
 function bootVisitOfflineCache() {
@@ -1888,6 +1949,7 @@ function bootVisitOfflineCache() {
   startVisitOfflineSync();
   void restoreVisitPhotosIntoState();
   emitWorkspaceReady();
+  sendWaitingHours();
   return true;
 }
 
@@ -2362,6 +2424,7 @@ export async function ensureWorkspace(
       startVisitOfflineSync();
       void flushVisitOfflineQueue();
       emitWorkspaceReady();
+      sendWaitingHours();
     } catch (error) {
       if (hasVisitOfflineCache() && bootVisitOfflineCache()) {
         return;
@@ -3537,6 +3600,7 @@ function resetWorkspaceMemory() {
   localRowTouched.clear();
   localRowRemoved.clear();
   pendingRowWrites.length = 0;
+  phoneWorkFlush = null;
   pendingCustomerBalances.clear();
   pendingSideWrites.clear();
   invoiceSaveChains.clear();
@@ -3666,9 +3730,10 @@ function visitSlotNotesFrom(visits: unknown): Record<string, string> {
 }
 
 function jobSaveFields(job: Job, orgId: string): Record<string, unknown> {
+  const saved = jobForServer(job);
   return {
-    ...jobToRow(job, orgId),
-    visits: visitsForSave(job),
+    ...jobToRow(saved, orgId),
+    visits: visitsForSave(saved),
     visit_notes: job.visitNotes,
     internal_notes: job.internalNotes,
     diagnose_notes: job.diagnoseNotes ?? "",
@@ -4836,18 +4901,26 @@ function keepRefusedVisit(job: Job) {
   );
 }
 
+let phoneWorkFlush: Promise<void> | null = null;
+
 /** Send waiting phone work before sign-out. */
 export async function workspaceFlushWaitingWork(): Promise<void> {
   if (browserIsOffline()) return;
-  retryFailedSaves();
-  await flushVisitOfflineQueue();
-  await workspaceWritesSettled();
-  await import("@/lib/inventory")
-    .then(({ sendQueuedInventoryWrites }) => sendQueuedInventoryWrites())
-    .catch(() => undefined);
-  await import("@/lib/timesheets")
-    .then(({ sendPendingTimesheetSaves }) => sendPendingTimesheetSaves())
-    .catch(() => undefined);
+  if (phoneWorkFlush) return phoneWorkFlush;
+  phoneWorkFlush = (async () => {
+    retryFailedSaves();
+    await flushVisitOfflineQueue();
+    await workspaceWritesSettled();
+    await import("@/lib/inventory")
+      .then(({ sendQueuedInventoryWrites }) => sendQueuedInventoryWrites())
+      .catch(() => undefined);
+    await import("@/lib/timesheets")
+      .then(({ sendPendingTimesheetSaves }) => sendPendingTimesheetSaves())
+      .catch(() => undefined);
+  })().finally(() => {
+    phoneWorkFlush = null;
+  });
+  return phoneWorkFlush;
 }
 
 export async function workspaceDropRefusedVisit(jobId: string) {
@@ -4879,6 +4952,7 @@ export function retryFailedSaves() {
     seen.add(item.task);
     queue(item.task, item.rows, item.label, item.key);
   }
+  void workspaceWritesSettled().then(() => sendWaitingHours());
 }
 
 export function dismissFailedSaves() {
@@ -5424,6 +5498,7 @@ async function flushVisitOfflineQueueNow() {
               updatedAt: new Date().toISOString(),
             };
             await persistJobRow(flagged, orgId);
+            await clearUploadedPhotoCopies(record.job, flagged);
             const stored = (await showStoredVisit(record.job, orgId)) ?? flagged;
             markVisitJobConflict(
               stored,
@@ -5440,11 +5515,13 @@ async function flushVisitOfflineQueueNow() {
         } else {
           const merged = mergeOfflineVisitWork(record.startedFrom, uploaded, server);
           await persistJobRow(merged, orgId);
+          await clearUploadedPhotoCopies(record.job, merged);
           settleVisitJob((await showStoredVisit(record.job, orgId)) ?? merged);
           continue;
         }
       }
       await persistJobRow(uploaded, orgId);
+      await clearUploadedPhotoCopies(record.job, uploaded);
       settleVisitJob((await showStoredVisit(record.job, orgId)) ?? uploaded);
     } catch (error) {
       if (visitSaveRefused(error)) {
@@ -5464,7 +5541,9 @@ async function showStoredVisit(synced: Job, orgId: string): Promise<Job | null> 
   rememberServerCopy("jobs", stored.id, versionOf(stored) ?? 1, jobSaveFields(stored, orgId));
   setState({
     jobs: state.jobs.map((job) =>
-      job.id === synced.id ? keepNewerFields(job, synced, stored) : job,
+      job.id === synced.id
+        ? keepPhoneVisitPhotos(job, keepNewerFields(job, synced, stored))
+        : job,
     ),
   }, "jobs");
   return stored;
@@ -5496,11 +5575,10 @@ async function uploadPendingVisitPhotos(job: Job, orgId: string): Promise<Job> {
       const { data: signed } = await client()
         .storage.from("visit-photos")
         .createSignedUrl(path, 60 * 60 * 24 * 7);
-      await deleteVisitPhotoBlob(photo.id);
       next.push({
         ...photo,
         path,
-        url: signed?.signedUrl ?? photo.url ?? null,
+        url: signed?.signedUrl ?? null,
       });
     }
     return next;
@@ -5514,12 +5592,27 @@ async function uploadPendingVisitPhotos(job: Job, orgId: string): Promise<Job> {
   return dropMissingVisitPhotos(uploaded, missing);
 }
 
+async function clearUploadedPhotoCopies(before: Job, after: Job) {
+  const saved = new Set(
+    [...(after.beforePhotos || []), ...(after.afterPhotos || [])]
+      .filter((photo) => photo.path && !photo.path.startsWith("local:"))
+      .map((photo) => photo.id),
+  );
+  for (const photo of [...(before.beforePhotos || []), ...(before.afterPhotos || [])]) {
+    if (isLocalVisitPhoto(photo) && saved.has(photo.id)) {
+      await deleteVisitPhotoBlob(photo.id);
+    }
+  }
+}
+
 async function persistJobRow(job: Job, orgId: string) {
   const sb = client();
   const current = state.jobs.find((item) => item.id === job.id);
-  const saved = current
-    ? { ...job, visits: keepSavedVisitStretches(current.visits, job.visits) }
-    : job;
+  const saved = jobForServer(
+    current
+      ? { ...job, visits: keepSavedVisitStretches(current.visits, job.visits) }
+      : job,
+  );
   const row = jobToRow(saved, orgId);
   if (isFieldTech(state.membershipRole)) {
     // Saves the visit work only. Postgres prices any charge the tech added.
@@ -5644,7 +5737,13 @@ async function writeJobPatch(
     rowPatch.visits = visitsWithoutNotes(rowPatch.visits);
   }
   if (isFieldTech(state.membershipRole)) {
-    const merged = { ...jobToRow(theirs, orgId), ...rowPatch };
+    const merged = { ...jobToRow(jobForServer(theirs), orgId), ...rowPatch };
+    if (Array.isArray(merged.before_photos)) {
+      merged.before_photos = photosForServer(merged.before_photos as Job["beforePhotos"]);
+    }
+    if (Array.isArray(merged.after_photos)) {
+      merged.after_photos = photosForServer(merged.after_photos as Job["afterPhotos"]);
+    }
     if ("visits" in merged) merged.visits = visitsWithoutNotes(merged.visits);
     const { error } = await client().rpc("save_tech_visit", {
       p_org: orgId,
@@ -5785,12 +5884,14 @@ async function saveJobIfCurrent(
     fetch: () => fetchJobFields(job.id, orgId),
   });
   if (result.status === "saved") {
-    const latest = state.jobs.find((item) => item.id === job.id);
     const theirs = await reloadJobCopy(job.id, orgId);
+    const latest = state.jobs.find((item) => item.id === job.id);
     if (theirs) {
       setState({
         jobs: state.jobs.map((item) =>
-          item.id === job.id ? keepNewerFields(latest, saved, theirs) : item,
+          item.id === job.id
+            ? keepPhoneVisitPhotos(latest, keepNewerFields(latest, saved, theirs))
+            : item,
         ),
       }, "jobs");
     } else if (latest && (latest === job || versionOf(latest) === carried)) {
@@ -5881,7 +5982,7 @@ export function workspaceUpsertJob(job: Job) {
         const saved = await saveJobIfCurrent(job, previous ?? job, orgId);
         if (!saved) return;
       } else {
-        const row = jobToRow(job, orgId);
+        const row = jobToRow(jobForServer(job), orgId);
         delete row.version;
         const retrying = jobsThisTabTriedToAdd.has(job.id);
         // A job this tab never tried to add belongs to whoever saved it first.
@@ -7211,41 +7312,75 @@ export async function uploadVisitPhoto(input: {
   const id = `photo-${Math.random().toString(36).slice(2, 10)}`;
   const label = input.file.name || `${input.kind} photo`;
   const createdAt = new Date().toISOString();
-
-  async function keepOnDevice() {
-    await saveVisitPhotoBlob(id, input.file);
-    return {
-      id,
-      label,
-      createdAt,
-      path: `local:${id}`,
-      url: URL.createObjectURL(input.file),
-    };
+  await saveVisitPhotoBlob(id, input.file);
+  const stub = {
+    id,
+    label,
+    createdAt,
+    path: `local:${id}`,
+    url: URL.createObjectURL(input.file),
+  };
+  if (state.orgId && !browserIsOffline()) {
+    void finishVisitPhotoUpload(input.jobId, input.kind, stub, input.file);
   }
+  return stub;
+}
 
-  if (!state.orgId || browserIsOffline()) return keepOnDevice();
-
+async function finishVisitPhotoUpload(
+  jobId: string,
+  kind: "before" | "after",
+  stub: { id: string; label: string; createdAt: string; path: string; url: string | null },
+  file: File,
+) {
   const orgId = state.orgId;
-  const sb = client();
-  const ext = input.file.name.split(".").pop() || "jpg";
-  const path = `${orgId}/${input.jobId}/${input.kind}/${id}.${ext}`;
+  if (!orgId) return;
+  for (let tries = 0; tries < 50; tries += 1) {
+    const listed = state.jobs.find((job) => job.id === jobId);
+    const photos = [...(listed?.beforePhotos || []), ...(listed?.afterPhotos || [])];
+    if (photos.some((photo) => photo.id === stub.id)) break;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  const ext = file.name.split(".").pop() || "jpg";
+  const path = `${orgId}/${jobId}/${kind}/${stub.id}.${ext}`;
   try {
-    const { error } = await sb.storage.from("visit-photos").upload(path, input.file, {
-      upsert: true,
-      contentType: input.file.type || "image/jpeg",
-    });
-    if (error) throw error;
-    const { data: signed } = await sb.storage
-      .from("visit-photos")
+    await withVisitPhotoTimeout(
+      (async () => {
+        const { error } = await client().storage.from("visit-photos").upload(path, file, {
+          upsert: true,
+          contentType: file.type || "image/jpeg",
+        });
+        if (error) throw error;
+      })(),
+    );
+    const { data: signed } = await client()
+      .storage.from("visit-photos")
       .createSignedUrl(path, 60 * 60 * 24 * 7);
-    return {
-      id,
-      label,
-      createdAt,
+    const current = state.jobs.find((job) => job.id === jobId);
+    if (!current) return;
+    const uploaded = {
+      ...stub,
       path,
       url: signed?.signedUrl ?? null,
     };
+    const replace = (photos: Job["beforePhotos"]) =>
+      (photos || []).map((photo) => (photo.id === stub.id ? uploaded : photo));
+    const latest = state.jobs.find((job) => job.id === jobId) ?? current;
+    const next = {
+      ...latest,
+      beforePhotos: replace(latest.beforePhotos),
+      afterPhotos: replace(latest.afterPhotos),
+    };
+    setState(
+      { jobs: state.jobs.map((job) => (job.id === jobId ? next : job)) },
+      "jobs",
+    );
+    rememberVisitJob(next, { pending: true });
+    await persistJobRow(next, orgId);
+    const saved = state.jobs.find((job) => job.id === jobId) ?? next;
+    await clearUploadedPhotoCopies(latest, saved);
+    settleVisitJob(saved);
   } catch {
-    return keepOnDevice();
+    const current = state.jobs.find((job) => job.id === jobId);
+    if (current) rememberVisitJob(current, { pending: true });
   }
 }

@@ -9,11 +9,13 @@ import { addCustomersBulk, displayName, emptyCustomer, emptySite, upsertCustomer
 import {
   completeVisit,
   emptyJob,
+  getJob,
   rescheduleJobToSlot,
   startVisit,
   updateVisitFields,
   upsertJob,
 } from "./schedule.ts";
+import { setTimesheetRemoteForTests } from "./timesheets.ts";
 import { saveSettings } from "./settings.ts";
 import { emptyQuote, upsertQuote } from "./quotes.ts";
 import { emptyRequest, upsertRequest } from "./requests.ts";
@@ -31,6 +33,7 @@ import {
   getWorkspaceState,
   loadScreenData,
   resetWorkspace,
+  resetWorkspaceSessionForTests,
   retryFailedSaves,
   setWorkspaceClientForTests,
   setWorkspaceStateForTests,
@@ -55,6 +58,86 @@ let browserWindow: (Window & { happyDOM: { close: () => Promise<void> } }) | nul
   null;
 const mountedRoots: Array<{ unmount: () => void }> = [];
 
+function memoryIndexedDb() {
+  const databases = new Map<string, Map<string, unknown>>();
+  return {
+    open(name: string) {
+      const request: {
+        result: unknown;
+        onupgradeneeded: ((event: { target: unknown }) => void) | null;
+        onsuccess: ((event: { target: unknown }) => void) | null;
+        onerror: ((event: { target: unknown }) => void) | null;
+      } = { result: null, onupgradeneeded: null, onsuccess: null, onerror: null };
+      queueMicrotask(() => {
+        const created = !databases.has(name);
+        if (created) databases.set(name, new Map());
+        const rows = databases.get(name)!;
+        request.result = {
+          objectStoreNames: { contains: (store: string) => store === "photos" },
+          createObjectStore() {
+            return undefined;
+          },
+          close() {
+            return undefined;
+          },
+          transaction() {
+            const tx: {
+              oncomplete: (() => void) | null;
+              onerror: (() => void) | null;
+              error: Error | null;
+              objectStore: () => {
+                put: (value: unknown, key: string) => void;
+                get: (key: string) => { onsuccess: (() => void) | null; onerror: (() => void) | null; result: unknown };
+                delete: (key: string) => void;
+              };
+            } = {
+              oncomplete: null,
+              onerror: null,
+              error: null,
+              objectStore: () => ({
+                put(value, key) {
+                  rows.set(key, value);
+                  queueMicrotask(() => tx.oncomplete?.());
+                },
+                get(key) {
+                  const read = {
+                    onsuccess: null as (() => void) | null,
+                    onerror: null as (() => void) | null,
+                    result: undefined as unknown,
+                  };
+                  queueMicrotask(() => {
+                    read.result = rows.get(key);
+                    read.onsuccess?.();
+                  });
+                  return read;
+                },
+                delete(key) {
+                  rows.delete(key);
+                  queueMicrotask(() => tx.oncomplete?.());
+                },
+              }),
+            };
+            return tx;
+          },
+        };
+        if (created) request.onupgradeneeded?.({ target: request });
+        request.onsuccess?.({ target: request });
+      });
+      return request;
+    },
+    deleteDatabase(name: string) {
+      databases.delete(name);
+      const request: {
+        onsuccess: (() => void) | null;
+        onerror: (() => void) | null;
+        onblocked: (() => void) | null;
+      } = { onsuccess: null, onerror: null, onblocked: null };
+      queueMicrotask(() => request.onsuccess?.());
+      return request;
+    },
+  };
+}
+
 function installBrowser() {
   browserWindow = new Window({ url: "http://localhost/customers" });
   const scope = globalThis as typeof globalThis & Record<string, unknown>;
@@ -68,6 +151,12 @@ function installBrowser() {
   });
   scope.localStorage = browserWindow.localStorage;
   scope.sessionStorage = browserWindow.sessionStorage;
+  scope.indexedDB = memoryIndexedDb();
+  scope.URL = browserWindow.URL;
+  if (typeof browserWindow.URL.createObjectURL !== "function") {
+    browserWindow.URL.createObjectURL = () => "blob:http://localhost/photo";
+    browserWindow.URL.revokeObjectURL = () => undefined;
+  }
   scope.HTMLElement = browserWindow.HTMLElement;
   scope.Node = browserWindow.Node;
   scope.MutationObserver = browserWindow.MutationObserver;
@@ -293,6 +382,12 @@ function createShop() {
     /** After this many successful customer inserts, later customer inserts fail. */
     failCustomerInsertAfter: null as number | null,
     customerInserts: 0,
+    membershipRole: "owner" as string,
+    failPhotoUpload: false,
+    hangPhotoUpload: false,
+    photoUploadWaiters: [] as Array<() => void>,
+    releasePhotoUpload: null as null | (() => void),
+    uploadedPhotos: [] as string[],
   };
 
   function rowsFor(table: string) {
@@ -324,6 +419,7 @@ function createShop() {
     };
     builder.in = () => builder;
     builder.gte = () => builder;
+    builder.gt = () => builder;
     builder.lte = () => builder;
     builder.or = () => builder;
     builder.order = () => builder;
@@ -362,8 +458,8 @@ function createShop() {
       if (table === "organization_members") {
         return {
           data: maybeSingle
-            ? { organization_id: "org-review", role: "owner" }
-            : [{ organization_id: "org-review", role: "owner" }],
+            ? { organization_id: "org-review", role: controls.membershipRole }
+            : [{ organization_id: "org-review", role: controls.membershipRole }],
           error: null,
         };
       }
@@ -613,6 +709,30 @@ function createShop() {
       return channel;
     },
     removeChannel: async () => undefined,
+    storage: {
+      from: () => ({
+        upload: async (path: string) => {
+          if (controls.hangPhotoUpload) {
+            await new Promise<void>((resolve) => {
+              controls.photoUploadWaiters.push(resolve);
+              controls.releasePhotoUpload = () => {
+                controls.hangPhotoUpload = false;
+                for (const waiter of controls.photoUploadWaiters.splice(0)) waiter();
+              };
+            });
+          }
+          if (controls.failPhotoUpload) {
+            return { data: null, error: { message: "connection failed" } };
+          }
+          controls.uploadedPhotos.push(path);
+          return { data: { path }, error: null };
+        },
+        createSignedUrl: async (path: string) => ({
+          data: { signedUrl: `https://example.supabase.co/signed/${path}` },
+          error: null,
+        }),
+      }),
+    },
   };
 
   return { client, calls, tables, controls };
@@ -652,7 +772,12 @@ describe("saves from an old copy", () => {
   afterEach(async () => {
     for (const mounted of mountedRoots.splice(0)) mounted.unmount();
     openShopHandle?.controls.releaseTechVisitHang?.();
-    if (openShopHandle) openShopHandle.controls.hangTechVisit = false;
+    openShopHandle?.controls.releasePhotoUpload?.();
+    if (openShopHandle) {
+      openShopHandle.controls.hangTechVisit = false;
+      openShopHandle.controls.hangPhotoUpload = false;
+    }
+    setTimesheetRemoteForTests(null);
     openShopHandle = null;
     await workspaceWritesSettled();
     await clearVisitOfflineCache();
@@ -3201,5 +3326,240 @@ describe("saves from an old copy", () => {
     await workspaceWritesSettled();
     assert.equal(shop.calls.length, laterCalls);
     assert.ok(firstCalls >= 0);
+  });
+
+  function photoAddresses(row: Row | undefined) {
+    const photos = [
+      ...((row?.before_photos as Array<{ path?: string; url?: string | null }>) ?? []),
+      ...((row?.after_photos as Array<{ path?: string; url?: string | null }>) ?? []),
+    ];
+    return photos.flatMap((photo) => [photo.path ?? "", photo.url ?? ""]);
+  }
+
+  async function bootTechShop() {
+    const shop = createShop();
+    shop.controls.membershipRole = "tech";
+    shop.tables.team_members[0]!.auth_user_id = "user-review";
+    shop.tables.jobs[0]!.assignee_id = "mem-1";
+    openShopHandle = shop;
+    setWorkspaceClientForTests(shop.client as never);
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/team");
+    await loadScreenData("/schedule");
+    bindVisitOfflineScope({ orgId: "org-review", userId: "user-review", cacheJobs: true });
+    return shop;
+  }
+
+  async function openVisitPage() {
+    const React = await import("react");
+    const { JobDetail } = await import("../components/schedule/JobDetail.tsx");
+    const { createRoot } = await import("react-dom/client");
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    mountedRoots.push(root);
+    root.render(React.createElement(JobDetail, { jobId: "job-1" }));
+    await waitUntil(
+      () => Boolean(host.querySelector(".visit-page-title")),
+      "visit page did not open",
+      4000,
+    );
+    return host;
+  }
+
+  async function addBeforePhoto(host: HTMLElement, name: string) {
+    const expander = [...host.querySelectorAll("button")].find((button) =>
+      (button.textContent ?? "").includes("Before photos"),
+    );
+    assert.ok(expander);
+    if (!host.querySelector(".visit-photo-upload input")) expander.click();
+    await waitUntil(
+      () => Boolean(host.querySelector(".visit-photo-upload input")),
+      "photo input missing",
+    );
+    const input = host.querySelector(".visit-photo-upload input") as HTMLInputElement;
+    const file = new File(["photo-bytes"], name, { type: "image/jpeg" });
+    Object.defineProperty(input, "files", { configurable: true, value: [file] });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  function installTimesheetRemote(shop: Awaited<ReturnType<typeof bootTechShop>>, fail: { current: boolean }) {
+    const rows: Row[] = [];
+    shop.tables.timesheet_entries = rows;
+    setTimesheetRemoteForTests({
+      async loadAll() {
+        return rows.map((row) => ({
+          id: String(row.id),
+          memberId: (row.member_id as string | null) ?? null,
+          jobId: (row.job_id as string | null) ?? null,
+          visitIndex: (row.visit_index as number | null) ?? null,
+          workDate: String(row.work_date ?? "2026-12-22"),
+          startedAt: (row.started_at as string | null) ?? null,
+          endedAt: (row.ended_at as string | null) ?? null,
+          durationMs: Number(row.duration_ms ?? 0),
+          hours: Number(row.hours ?? 0),
+          source: "visit",
+          status: "draft",
+          notes: String(row.notes ?? ""),
+          costRateCents: null,
+          billRateCents: null,
+          createdAt: String(row.created_at ?? now()),
+          updatedAt: String(row.updated_at ?? now()),
+        }));
+      },
+      async loadVisit(jobId, visitIndex) {
+        return (await this.loadAll("org-review")).filter(
+          (entry) => entry.jobId === jobId && (entry.visitIndex || 1) === visitIndex,
+        );
+      },
+      async saveDraft(entry) {
+        if (fail.current) throw new Error("hours could not be saved");
+        const index = rows.findIndex((row) => row.id === entry.id);
+        const saved = {
+          id: entry.id,
+          member_id: entry.memberId,
+          job_id: entry.jobId,
+          visit_index: entry.visitIndex,
+          work_date: entry.workDate,
+          started_at: entry.startedAt,
+          ended_at: entry.endedAt,
+          duration_ms: entry.durationMs,
+          hours: entry.hours,
+          notes: entry.notes,
+          created_at: entry.createdAt,
+          updated_at: entry.updatedAt,
+        };
+        if (index >= 0) rows[index] = saved;
+        else rows.push(saved);
+      },
+      async setStatus() {},
+      async reopen() {},
+      async remove(id) {
+        shop.tables.timesheet_entries = rows.filter((row) => row.id !== id);
+      },
+    });
+    return rows;
+  }
+
+  it("sends waiting work after requests recover, with no tap", async () => {
+    const shop = await bootTechShop();
+    shop.controls.failTechVisit = true;
+    startVisit("job-1");
+    updateVisitFields("job-1", { visitNotes: "Waiting visit" });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.jobs[0]!.status, "scheduled");
+    shop.controls.failTechVisit = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitUntil(
+      () => shop.tables.jobs[0]!.status === "in_progress",
+      "waiting visit did not send after requests recovered",
+      4000,
+    );
+    assert.equal(shop.tables.job_staff[0]!.visit_notes, "Waiting visit");
+  });
+
+  it("sends pending hours once after a restart on the Dashboard", async () => {
+    const shop = await bootTechShop();
+    const hoursDown = { current: true };
+    const rows = installTimesheetRemote(shop, hoursDown);
+    startVisit("job-1");
+    completeVisit("job-1", { visitNotes: "Hours waiting" });
+    await workspaceWritesSettled();
+    await waitUntil(
+      () =>
+        JSON.parse(
+          window.localStorage.getItem("proflow.timesheets.pending.v1:org-review") ?? "[]",
+        ).length > 0,
+      "hours were not left waiting",
+      4000,
+    );
+    assert.equal(rows.length, 0);
+    hoursDown.current = false;
+    resetWorkspaceSessionForTests();
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/");
+    await waitUntil(() => rows.length === 1, "pending hours did not arrive after restart", 4000);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]!.job_id, "job-1");
+  });
+
+  it("keeps both photos when two are added during a slow upload", async () => {
+    const shop = await bootTechShop();
+    startVisit("job-1");
+    await workspaceWritesSettled();
+    shop.controls.hangPhotoUpload = true;
+    const host = await openVisitPage();
+    await addBeforePhoto(host, "first.jpg");
+    await addBeforePhoto(host, "second.jpg");
+    await waitUntil(
+      () => shop.controls.photoUploadWaiters.length >= 1,
+      "photo upload did not start",
+      4000,
+    );
+    shop.controls.releasePhotoUpload?.();
+    await waitUntil(
+      () => (getJob("job-1")?.beforePhotos || []).length === 2,
+      "second photo did not stay on the job",
+      4000,
+    );
+    assert.deepEqual(
+      (getJob("job-1")?.beforePhotos || []).map((photo) => photo.label).sort(),
+      ["first.jpg", "second.jpg"],
+    );
+  });
+
+  it("keeps a waiting photo through Complete and a restart", async () => {
+    const shop = await bootTechShop();
+    startVisit("job-1");
+    await workspaceWritesSettled();
+    shop.controls.hangPhotoUpload = true;
+    const host = await openVisitPage();
+    await addBeforePhoto(host, "coil.jpg");
+    await waitUntil(
+      () => (getJob("job-1")?.beforePhotos || []).some((photo) => photo.label === "coil.jpg"),
+      "waiting photo was not listed",
+      4000,
+    );
+    completeVisit("job-1", { visitNotes: "Photo still here" });
+    await workspaceWritesSettled();
+    resetWorkspaceSessionForTests();
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/schedule");
+    await waitUntil(
+      () => (getJob("job-1")?.beforePhotos || []).some((photo) => photo.label === "coil.jpg"),
+      "photo did not survive the restart",
+      4000,
+    );
+    shop.controls.releasePhotoUpload?.();
+    shop.controls.failPhotoUpload = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitUntil(
+      () => shop.controls.uploadedPhotos.length > 0,
+      "waiting photo did not upload later",
+      4000,
+    );
+  });
+
+  it("does not save a phone photo address on the job", async () => {
+    const shop = await bootTechShop();
+    startVisit("job-1");
+    await workspaceWritesSettled();
+    shop.controls.failPhotoUpload = true;
+    const host = await openVisitPage();
+    await addBeforePhoto(host, "coil.jpg");
+    await waitUntil(
+      () => (getJob("job-1")?.beforePhotos || []).length === 1,
+      "photo was not added",
+      4000,
+    );
+    await workspaceWritesSettled();
+    completeVisit("job-1", { visitNotes: "Saved without a phone path" });
+    await workspaceWritesSettled();
+    const addresses = photoAddresses(shop.tables.jobs[0]);
+    assert.equal(
+      addresses.some((value) => value.startsWith("local:") || value.startsWith("blob:")),
+      false,
+    );
   });
 });
