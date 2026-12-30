@@ -38,9 +38,9 @@ describe("team member removal", () => {
     assert.equal(organizationMembers.has("user-admin"), true);
   });
 
-  it("does not drop membership when the roster delete removes no row", async () => {
+  it("does not drop the roster row when access cannot be ended", async () => {
+    const teamMembers = new Set(["member-tech"]);
     const organizationMembers = new Set(["user-tech"]);
-    let membershipDeletes = 0;
 
     const result = await removeTeamMember({
       officeOrAbove: true,
@@ -51,22 +51,23 @@ describe("team member removal", () => {
         authUserId: "user-tech",
         roleId: "technician",
       }),
-      deleteTeamMember: async () => [],
-      membershipRole: async () => "technician",
-      deleteMembership: async (userId) => {
-        membershipDeletes += 1;
-        organizationMembers.delete(userId);
+      deleteTeamMember: async (memberId) => {
+        teamMembers.delete(memberId);
+        return [memberId];
       },
+      membershipRole: async () => "tech",
+      deleteMembership: async () => [],
     });
 
     assert.equal(result.ok, false);
     if (!result.ok) assert.equal(result.status, 403);
-    assert.equal(membershipDeletes, 0);
+    assert.equal(teamMembers.has("member-tech"), true);
     assert.equal(organizationMembers.has("user-tech"), true);
   });
 
-  it("drops a joined non-owner only after the roster row is deleted", async () => {
+  it("ends access before the roster row is deleted", async () => {
     const organizationMembers = new Set(["user-tech"]);
+    const order: string[] = [];
     const result = await removeTeamMember({
       officeOrAbove: true,
       actorUserId: "user-office",
@@ -76,14 +77,20 @@ describe("team member removal", () => {
         authUserId: "user-tech",
         roleId: "technician",
       }),
-      deleteTeamMember: async () => ["member-tech"],
-      membershipRole: async () => "technician",
+      deleteTeamMember: async () => {
+        order.push("roster");
+        return ["member-tech"];
+      },
+      membershipRole: async () => "tech",
       deleteMembership: async (userId) => {
+        order.push("access");
         organizationMembers.delete(userId);
+        return [userId];
       },
     });
 
     assert.equal(result.ok, true);
+    assert.deepEqual(order, ["access", "roster"]);
     assert.equal(organizationMembers.has("user-tech"), false);
   });
 
@@ -114,6 +121,17 @@ describe("team member removal", () => {
     return { run, deleted };
   }
 
+  it("refuses office removing office staff and deletes nothing", async () => {
+    const { run, deleted } = await removeAs({
+      "user-actor": "office",
+      "user-target": "office",
+    });
+    const result = await run;
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.equal(result.status, 403);
+    assert.deepEqual(deleted, []);
+  });
+
   it("refuses office removing an admin and deletes nothing", async () => {
     const { run, deleted } = await removeAs({
       "user-actor": "office",
@@ -141,7 +159,7 @@ describe("team member removal", () => {
         "user-target": "admin",
       });
       assert.equal((await run).ok, true);
-      assert.deepEqual(deleted, ["member-target", "user-target"]);
+      assert.deepEqual(deleted, ["user-target", "member-target"]);
     }
   });
 

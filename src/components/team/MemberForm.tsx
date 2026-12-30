@@ -10,7 +10,7 @@ import {
   useSyncExternalStore,
   useTransition,
 } from "react";
-import { useCan } from "@/components/auth/RoleGate";
+import { useCan, useMembershipRole } from "@/components/auth/RoleGate";
 import { TagsEditor } from "@/components/customers/TagsEditor";
 import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
 import {
@@ -27,13 +27,15 @@ import {
   getTeamSnapshot,
   memberDisplayName,
   memberInitials,
+  deactivateMember,
+  reactivateMember,
   removeMember,
+  roleChoicesForActor,
   roleOf,
-  setMemberStatus,
+  saveMember,
   SKILL_SUGGESTIONS,
   subscribeTeam,
   uniqueSkills,
-  upsertMember,
   type BuiltInRoleId,
   type Crew,
   type EmploymentStatus,
@@ -145,8 +147,10 @@ function MemberFormEditor({
 
   const isOwner = initial.roleId === "owner";
   const canEditPay = useCan("action.editPayRates");
+  const canInvite = useCan("action.inviteMembers");
+  const actorRole = useMembershipRole();
   const inviteRoles = BUILT_IN_ROLES.filter((role) =>
-    isOwner ? true : role.id !== "owner",
+    roleChoicesForActor(initial.roleId, actorRole).includes(role.id),
   );
 
   function flash(message: string) {
@@ -199,7 +203,7 @@ function MemberFormEditor({
       return;
     }
     startTransition(() => {
-      upsertMember({
+      void saveMember({
         ...draft,
         fullName: draft.fullName.trim(),
         title: draft.title.trim(),
@@ -225,8 +229,16 @@ function MemberFormEditor({
             cred.expires.trim() ||
             cred.details.trim(),
         ),
+      }).then((result) => {
+        if (result.error) {
+          flash(result.error);
+          return;
+        }
+        if (result.inviteUrl) {
+          flash(`Invite ready — ${result.inviteUrl}`);
+        }
+        router.push(`/team/members/${draft.id}`);
       });
-      router.push(`/team/members/${draft.id}`);
     });
   }
 
@@ -961,20 +973,35 @@ function MemberFormEditor({
                   ) {
                     return;
                   }
-                  setMemberStatus(initial.id, "deactivated");
-                  router.push(`/team/members/${initial.id}`);
+                  void deactivateMember(initial.id).then((result) => {
+                    if (result.error) {
+                      flash(result.error);
+                      return;
+                    }
+                    router.push(`/team/members/${initial.id}`);
+                  });
                 }}
               >
                 Deactivate member
               </button>
             ) : null}
-            {initial.status === "deactivated" ? (
+            {initial.status === "deactivated" &&
+            (initial.authUserId ? canInvite : true) ? (
               <button
                 type="button"
                 className="btn btn-primary"
                 onClick={() => {
-                  setMemberStatus(initial.id, "active");
-                  flash("Member reactivated");
+                  void reactivateMember(initial.id).then((result) => {
+                    if (result.error) {
+                      flash(result.error);
+                      return;
+                    }
+                    flash(
+                      result.inviteUrl
+                        ? `Invite ready — ${result.inviteUrl}`
+                        : "Member reactivated",
+                    );
+                  });
                 }}
               >
                 Reactivate member
@@ -991,8 +1018,13 @@ function MemberFormEditor({
                 ) {
                   return;
                 }
-                removeMember(initial.id);
-                router.push("/team");
+                void removeMember(initial.id).then((result) => {
+                  if (result.error) {
+                    flash(result.error);
+                    return;
+                  }
+                  router.push("/team");
+                });
               }}
             >
               Remove from team

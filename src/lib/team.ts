@@ -7,6 +7,7 @@ import {
   subscribeWorkspace,
   workspaceReplaceTeam,
 } from "@/lib/workspace/store";
+import { membershipAccessForRole } from "@/lib/team-remove";
 
 /** Team roster, crews, and role stubs — ProBase-parity surface for 5–30 tech crews. */
 
@@ -2011,31 +2012,224 @@ export function setMemberStatus(
   return writeState(synced.members, synced.crews);
 }
 
-export function removeMember(memberId: string): TeamState {
+export type TeamActionResult = {
+  state: TeamState;
+  error: string | null;
+  inviteUrl: string | null;
+};
+
+async function postTeamAction(
+  path: string,
+  body: Record<string, unknown>,
+): Promise<{ ok: boolean; error: string | null; token: string | null; inviteUrl: string | null }> {
+  const orgId = getWorkspaceState().orgId;
+  const response = await fetch(path, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-jobsflow-org-id": orgId || "",
+    },
+    body: JSON.stringify({ orgId, ...body }),
+  });
+  const payload = (await response.json().catch(() => ({}))) as {
+    ok?: boolean;
+    error?: string;
+    token?: string;
+    inviteUrl?: string;
+  };
+  if (!response.ok || payload.ok === false) {
+    return {
+      ok: false,
+      error: payload.error || "Could not update this person.",
+      token: null,
+      inviteUrl: null,
+    };
+  }
+  return {
+    ok: true,
+    error: null,
+    token: typeof payload.token === "string" ? payload.token : null,
+    inviteUrl:
+      typeof payload.inviteUrl === "string"
+        ? payload.inviteUrl
+        : inviteUrlFromToken(payload.token),
+  };
+}
+
+function dropMemberFromRoster(memberId: string): TeamState {
   const state = getTeamSnapshot();
-  const member = state.members.find((item) => item.id === memberId);
-  if (!member || member.roleId === "owner") return state;
   const members = state.members.filter((item) => item.id !== memberId);
   const crews = state.crews.map((crew) => ({
     ...crew,
     memberIds: crew.memberIds.filter((idValue) => idValue !== memberId),
   }));
   const synced = syncMembership(members, crews);
-  const next = writeState(synced.members, synced.crews);
+  return writeState(synced.members, synced.crews);
+}
+
+export async function removeMember(memberId: string): Promise<TeamActionResult> {
+  const state = getTeamSnapshot();
+  const member = state.members.find((item) => item.id === memberId);
+  if (!member || member.roleId === "owner") {
+    return { state, error: null, inviteUrl: null };
+  }
   const orgId = getWorkspaceState().orgId;
   if (orgId && isSupabaseConfigured()) {
-    void fetch("/api/team/remove", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-jobsflow-org-id": orgId,
-      },
-      body: JSON.stringify({ orgId, memberId }),
-    }).catch(() => {
-      // Membership removal is retried from the roster if the request fails.
-    });
+    try {
+      const result = await postTeamAction("/api/team/remove", { memberId });
+      if (!result.ok) {
+        return { state: getTeamSnapshot(), error: result.error, inviteUrl: null };
+      }
+    } catch (err) {
+      return {
+        state: getTeamSnapshot(),
+        error: err instanceof Error ? err.message : "Could not remove member.",
+        inviteUrl: null,
+      };
+    }
   }
-  return next;
+  return { state: dropMemberFromRoster(memberId), error: null, inviteUrl: null };
+}
+
+export async function deactivateMember(memberId: string): Promise<TeamActionResult> {
+  const state = getTeamSnapshot();
+  const member = state.members.find((item) => item.id === memberId);
+  if (!member || member.roleId === "owner") {
+    return { state, error: null, inviteUrl: null };
+  }
+  const orgId = getWorkspaceState().orgId;
+  if (orgId && isSupabaseConfigured()) {
+    try {
+      const result = await postTeamAction("/api/team/deactivate", { memberId });
+      if (!result.ok) {
+        return { state: getTeamSnapshot(), error: result.error, inviteUrl: null };
+      }
+    } catch (err) {
+      return {
+        state: getTeamSnapshot(),
+        error: err instanceof Error ? err.message : "Could not deactivate member.",
+        inviteUrl: null,
+      };
+    }
+  }
+  return {
+    state: setMemberStatus(memberId, "deactivated"),
+    error: null,
+    inviteUrl: null,
+  };
+}
+
+export async function reactivateMember(memberId: string): Promise<TeamActionResult> {
+  const state = getTeamSnapshot();
+  const member = state.members.find((item) => item.id === memberId);
+  if (!member || member.roleId === "owner") {
+    return { state, error: null, inviteUrl: null };
+  }
+  if (!member.authUserId) {
+    return {
+      state: setMemberStatus(memberId, "active"),
+      error: null,
+      inviteUrl: null,
+    };
+  }
+  const orgId = getWorkspaceState().orgId;
+  if (!(orgId && isSupabaseConfigured())) {
+    return {
+      state,
+      error: "Sign in to a live Jobsflow workspace to invite this person back.",
+      inviteUrl: null,
+    };
+  }
+  try {
+    const result = await postTeamAction("/api/team/reactivate", { memberId });
+    if (!result.ok) {
+      return { state: getTeamSnapshot(), error: result.error, inviteUrl: null };
+    }
+    return {
+      state: getTeamSnapshot(),
+      error: null,
+      inviteUrl: result.inviteUrl,
+    };
+  } catch (err) {
+    return {
+      state: getTeamSnapshot(),
+      error: err instanceof Error ? err.message : "Could not reactivate member.",
+      inviteUrl: null,
+    };
+  }
+}
+
+export function roleChoicesForActor(
+  currentRoleId: BuiltInRoleId,
+  actorRole: string | null | undefined,
+): BuiltInRoleId[] {
+  return BUILT_IN_ROLES.filter((role) => {
+    if (role.id === "owner") return currentRoleId === "owner";
+    if (actorRole === "owner") return true;
+    return membershipAccessForRole(role.id) === membershipAccessForRole(currentRoleId);
+  }).map((role) => role.id);
+}
+
+export async function saveMember(member: TeamMember): Promise<TeamActionResult> {
+  const previous = getTeamSnapshot().members.find((item) => item.id === member.id);
+  const orgId = getWorkspaceState().orgId;
+  if (previous && orgId && isSupabaseConfigured()) {
+    const emailChanged =
+      previous.email.trim().toLowerCase() !== member.email.trim().toLowerCase();
+    const roleChanged = previous.roleId !== member.roleId;
+    const openInvite =
+      !previous.authUserId &&
+      previous.roleId !== "owner" &&
+      (previous.status === "pending" || Boolean(previous.invitedAt));
+    if (openInvite && (emailChanged || roleChanged)) {
+      try {
+        const result = await postTeamAction("/api/team/reinvite", {
+          memberId: member.id,
+          email: member.email,
+          roleId: member.roleId,
+          fullName: member.fullName,
+          crewIds: member.crewIds,
+        });
+        if (!result.ok) {
+          return {
+            state: getTeamSnapshot(),
+            error: result.error || "Could not create a new invite.",
+            inviteUrl: null,
+          };
+        }
+        const state = upsertMember(member);
+        return { state, error: null, inviteUrl: result.inviteUrl };
+      } catch (err) {
+        return {
+          state: getTeamSnapshot(),
+          error: err instanceof Error ? err.message : "Could not create a new invite.",
+          inviteUrl: null,
+        };
+      }
+    }
+    if (
+      previous.authUserId &&
+      roleChanged &&
+      membershipAccessForRole(previous.roleId) !== membershipAccessForRole(member.roleId)
+    ) {
+      try {
+        const result = await postTeamAction("/api/team/role", {
+          memberId: member.id,
+          roleId: member.roleId,
+        });
+        if (!result.ok) {
+          return { state: getTeamSnapshot(), error: result.error, inviteUrl: null };
+        }
+      } catch (err) {
+        return {
+          state: getTeamSnapshot(),
+          error: err instanceof Error ? err.message : "Could not update role.",
+          inviteUrl: null,
+        };
+      }
+    }
+  }
+  return { state: upsertMember(member), error: null, inviteUrl: null };
 }
 
 export function upsertCrew(crew: Crew): TeamState {

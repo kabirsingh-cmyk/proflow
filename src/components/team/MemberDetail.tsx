@@ -28,11 +28,12 @@ import {
   needsAccountInvite,
   PAY_TYPE_LABELS,
   PERMISSION_GROUP_LABELS,
+  deactivateMember,
+  reactivateMember,
   removeMember,
   revokeInvite,
   roleLabel,
   roleOf,
-  setMemberStatus,
   SHIFT_LABELS,
   statusLabel,
   subscribeTeam,
@@ -196,23 +197,35 @@ export function MemberDetail({ memberId }: { memberId: string }) {
                   return;
                 }
                 startTransition(() => {
-                  setMemberStatus(member.id, "deactivated");
-                  flash("Member deactivated");
+                  void deactivateMember(member.id).then((result) => {
+                    flash(result.error || "Member deactivated");
+                  });
                 });
               }}
             >
               Deactivate
             </button>
           ) : null}
-          {!isOwner && member.status === "deactivated" && canManageTeam ? (
+          {!isOwner &&
+          member.status === "deactivated" &&
+          (member.authUserId ? canInvite : canManageTeam) ? (
             <button
               type="button"
               className="btn btn-primary"
               disabled={isPending}
               onClick={() => {
                 startTransition(() => {
-                  setMemberStatus(member.id, "active");
-                  flash("Reactivated — re-add crews if needed");
+                  void reactivateMember(member.id).then((result) => {
+                    if (result.error) {
+                      flash(result.error);
+                      return;
+                    }
+                    flash(
+                      result.inviteUrl
+                        ? `Invite ready — ${result.inviteUrl}`
+                        : "Reactivated — re-add crews if needed",
+                    );
+                  });
                 });
               }}
             >
@@ -686,8 +699,9 @@ export function MemberDetail({ memberId }: { memberId: string }) {
                   ) {
                     return;
                   }
-                  setMemberStatus(member.id, "deactivated");
-                  flash("Member deactivated");
+                  void deactivateMember(member.id).then((result) => {
+                    flash(result.error || "Member deactivated");
+                  });
                 }}
               >
                 Deactivate member
@@ -704,9 +718,14 @@ export function MemberDetail({ memberId }: { memberId: string }) {
                 ) {
                   return;
                 }
-                removeMember(member.id);
-                flash("Member removed");
-                router.push("/team");
+                void removeMember(member.id).then((result) => {
+                  if (result.error) {
+                    flash(result.error);
+                    return;
+                  }
+                  flash("Member removed");
+                  router.push("/team");
+                });
               }}
             >
               Remove from team
