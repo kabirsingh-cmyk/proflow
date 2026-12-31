@@ -111,6 +111,7 @@ import {
   ensurePartsDemoSeeds,
   closePartsRequestOnReturn,
   completePartsDraft,
+  reloadJobPartsRequest,
 } from "@/lib/parts-requests";
 import {
   EnRouteEtaSecureContextNote,
@@ -678,7 +679,7 @@ export function JobDetail({ jobId }: Props) {
     flash("Marked en route — on-my-way notify queued (mock).");
   }
 
-  function openComplete() {
+  async function openComplete() {
     if (!job) return;
     const blockers = requiredChecklistBlockers(job.attachedChecklists);
     if (blockers.length) {
@@ -694,6 +695,9 @@ export function JobDetail({ jobId }: Props) {
     setEmailReport(
       Boolean(email) && jobSupportsServiceReport(job),
     );
+    if (job.partsRequestId) {
+      await reloadJobPartsRequest(job.id);
+    }
     const inv = getInventorySnapshot();
     const truck = truckForPartsUse(inv, job.assigneeId);
     const draft = emptyPartsDraft(truck?.id || "");
@@ -1322,7 +1326,7 @@ export function JobDetail({ jobId }: Props) {
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={openComplete}
+                onClick={() => void openComplete()}
               >
                 Complete visit
               </button>
@@ -1422,7 +1426,7 @@ export function JobDetail({ jobId }: Props) {
           {moreOpen ? (
           <div className="visit-more-menu panel">
             {canRunVisit && !isDone && job.status !== "cancelled" ? (
-              <button type="button" onClick={openComplete}>
+              <button type="button" onClick={() => void openComplete()}>
                 Complete visit
               </button>
             ) : null}

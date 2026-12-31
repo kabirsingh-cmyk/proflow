@@ -1284,7 +1284,15 @@ export function completePartsDraft(opts: {
     if (!line.itemId || line.status === "cancelled" || line.status === "consumed") {
       continue;
     }
-    if (line.stagedLocationId && line.stagedLocationId !== opts.locationId) {
+    const staged = line.stagedLocationId
+      ? inv.locations.find((row) => row.id === line.stagedLocationId)
+      : undefined;
+    const stagedAtWarehouse = staged?.locationType === "warehouse";
+    if (
+      line.stagedLocationId &&
+      line.stagedLocationId !== opts.locationId &&
+      !(returnVisit && stagedAtWarehouse)
+    ) {
       continue;
     }
     const movementId = requestLineUseId(line.id);
@@ -1293,7 +1301,9 @@ export function completePartsDraft(opts: {
       (line.status === "pulled" ||
         line.status === "received" ||
         line.status === "staged") &&
-      (!line.stagedLocationId || line.stagedLocationId === opts.locationId);
+      (!line.stagedLocationId ||
+        line.stagedLocationId === opts.locationId ||
+        (returnVisit && stagedAtWarehouse));
     const unpulled =
       line.status !== "pulled" &&
       line.status !== "received" &&
@@ -1323,12 +1333,22 @@ export function markUsedRequestLinesConsumed(jobId: string): void {
       .map((row) => row.id),
   );
   const now = nowIso();
+  const usedLines = state.lines
+    .filter(
+      (line) =>
+        line.requestId === request.id &&
+        line.status !== "cancelled" &&
+        usedIds.has(requestLineUseId(line.id)),
+    )
+    .map((line) =>
+      line.status === "consumed"
+        ? line
+        : { ...line, status: "consumed" as const, updatedAt: now },
+    );
+  const usedLineIds = new Set(usedLines.map((line) => line.id));
   const nextLines = state.lines.map((line) =>
-    line.requestId === request.id &&
-    line.status !== "cancelled" &&
-    line.status !== "consumed" &&
-    usedIds.has(requestLineUseId(line.id))
-      ? { ...line, status: "consumed" as const, updatedAt: now }
+    usedLineIds.has(line.id)
+      ? (usedLines.find((row) => row.id === line.id) ?? line)
       : line,
   );
   const remaining = nextLines.filter((line) => line.requestId === request.id);
@@ -1356,10 +1376,8 @@ export function markUsedRequestLinesConsumed(jobId: string): void {
   const { orgId } = getWorkspaceState();
   if (orgId && isSupabaseConfigured()) {
     if (done) trackSync(() => persistFulfilled(nextRequest, orgId));
-    else {
-      queuePersistRemote(next, {
-        lines: nextLines.filter((line) => line.requestId === request.id),
-      });
+    else if (usedLines.length) {
+      queuePersistRemote(next, { lines: usedLines });
     }
   }
   if (done) setWorkOrderPhase(jobId, "completed");
@@ -1683,6 +1701,52 @@ let hydratePromise: Promise<void> | null = null;
 export function invalidatePartsRequestsHydration() {
   hydratedFromRemote = false;
   hydratedOrgId = null;
+}
+
+/** Reload one job's parts request. Offline or a failed read keeps the phone copy. */
+export async function reloadJobPartsRequest(jobId: string): Promise<void> {
+  if (typeof window === "undefined") return;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+  const ws = getWorkspaceState();
+  if (!ws.ready || !ws.orgId || !isSupabaseConfigured()) return;
+  try {
+    const sb = createClient();
+    const reqRes = await sb
+      .from("parts_requests")
+      .select("*")
+      .eq("organization_id", ws.orgId)
+      .eq("job_id", jobId);
+    if (reqRes.error) return;
+    const requests = (reqRes.data ?? []).map((row) => requestFromRow(row as Row));
+    const requestIds = requests.map((row) => row.id);
+    const lineRes = requestIds.length
+      ? await sb
+          .from("parts_request_lines")
+          .select("*")
+          .eq("organization_id", ws.orgId)
+          .in("request_id", requestIds)
+      : { data: [], error: null };
+    if (lineRes.error) return;
+    const lines = (lineRes.data ?? []).map((row) => lineFromRow(row as Row));
+    const state = readLocal();
+    const requestIdSet = new Set([
+      ...state.requests.filter((row) => row.jobId === jobId).map((row) => row.id),
+      ...requestIds,
+    ]);
+    writeLocal({
+      ...state,
+      requests: [
+        ...requests,
+        ...state.requests.filter((row) => row.jobId !== jobId),
+      ],
+      lines: [
+        ...lines,
+        ...state.lines.filter((row) => !requestIdSet.has(row.requestId)),
+      ],
+    });
+  } catch {
+    // Keep the copy already on the phone.
+  }
 }
 
 export async function ensurePartsRequestsHydrated(): Promise<void> {

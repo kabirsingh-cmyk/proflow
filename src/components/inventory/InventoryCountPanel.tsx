@@ -3,6 +3,7 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 import {
   bumpCountItem,
+  countDraftUnsaved,
   getInventorySnapshot,
   getServerInventorySnapshot,
   isInventoryHydratedForOrg,
@@ -125,6 +126,11 @@ export function InventoryCountPanel({ countId, onClose, onPosted }: Props) {
           Scan or type counted qty. Posting writes variance movements — it does
           not silently overwrite qty.
         </p>
+        {count.status === "draft" && countDraftUnsaved(countId) ? (
+          <p className="field-hint" role="status">
+            Count not saved yet
+          </p>
+        ) : null}
 
         {count.status === "draft" ? (
           <div className="inventory-count-scan">

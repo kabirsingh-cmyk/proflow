@@ -183,7 +183,7 @@ export function InventoryPage() {
   const locationId = stockLocations.some((l) => l.id === stockLocationId)
     ? stockLocationId
     : "all";
-  const [warehouseName, setWarehouseName] = useState("");
+  const [warehouseName, setWarehouseName] = useState<string | null>(null);
   const [warehouseSaving, setWarehouseSaving] = useState(false);
   const lowFilter = lowOnly && low.length > 0;
   const items = useMemo(
@@ -460,7 +460,7 @@ export function InventoryPage() {
             <span className="field-label">Warehouse name</span>
             <input
               className="field-control"
-              value={warehouseName}
+              value={warehouseName ?? ""}
               onChange={(e) => setWarehouseName(e.target.value)}
               placeholder="Main warehouse"
             />
@@ -490,7 +490,7 @@ export function InventoryPage() {
             <span className="field-label">Warehouse</span>
             <input
               className="field-control"
-              value={warehouseName || warehouse.name}
+              value={warehouseName ?? warehouse.name}
               onChange={(e) => setWarehouseName(e.target.value)}
             />
           </label>
@@ -501,7 +501,7 @@ export function InventoryPage() {
             onClick={() => {
               if (warehouseSaving) return;
               setWarehouseSaving(true);
-              void saveWarehouseLocation(warehouseName || warehouse.name)
+              void saveWarehouseLocation((warehouseName ?? warehouse.name).trim())
                 .then((result) => {
                   flash(result.ok ? "Warehouse renamed" : result.reason);
                 })

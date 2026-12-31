@@ -603,23 +603,6 @@ async function settled() {
   await new Promise((resolve) => setTimeout(resolve, 40));
 }
 
-function moneyToCents(raw: string): number {
-  const cleaned = raw.replace(/[^0-9.]/g, "");
-  if (!cleaned) return 0;
-  const n = Number(cleaned);
-  if (!Number.isFinite(n)) return 0;
-  return Math.round(n * 100);
-}
-
-function centsToInput(cents: number): string {
-  return (cents / 100).toFixed(2);
-}
-
-/** Keep the typed text until blur or save, then convert. */
-function typeCostLikeSheets(keys: string): string {
-  return centsToInput(moneyToCents(keys));
-}
-
 after(() => {
   setImmediate(() => process.exit(process.exitCode ?? 0));
 });
@@ -782,11 +765,116 @@ describe("shop stock", () => {
   });
 
   it("keeps a typed cost of 52.75 on both order sheets", async () => {
-    assert.equal(typeCostLikeSheets("52.75"), "52.75");
-    let qty = 10;
-    qty = Math.max(1, Number("") || 1);
-    qty = Math.max(1, Number("6") || 1);
-    assert.equal(qty, 6);
+    await ensurePriceBookHydrated();
+    const created = await createPurchaseOrder({
+      supplierId: "sup-1",
+      locationId: "wh",
+      lines: [
+        {
+          itemId: "cap",
+          qtyOrdered: 2,
+          unitCostCents: 1400,
+          supplierSku: "",
+        },
+      ],
+    });
+    assert.equal(created.ok, true, created.ok ? "" : created.reason);
+    const po = getInventorySnapshot().purchaseOrders[0];
+    assert.ok(po);
+    const [React, { createRoot }, { InventoryPoSheet }, { InventoryPoReceiveSheet }] =
+      await Promise.all([
+        import("react"),
+        import("react-dom/client"),
+        import("../components/inventory/InventoryPoSheet.tsx"),
+        import("../components/inventory/InventoryPoReceiveSheet.tsx"),
+      ]);
+    const warehouse = getInventorySnapshot().locations.find(
+      (row) => row.locationType === "warehouse",
+    );
+    assert.ok(warehouse);
+    const typeCost = (input: HTMLInputElement) => {
+      const setValue = Object.getOwnPropertyDescriptor(
+        browserWindow!.HTMLInputElement.prototype,
+        "value",
+      )?.set;
+      setValue?.call(input, "");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      for (const ch of "52.75") {
+        setValue?.call(input, `${input.value}${ch}`);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    };
+
+    const orderHost = document.createElement("div");
+    document.body.appendChild(orderHost);
+    const orderRoot = createRoot(orderHost);
+    orderRoot.render(
+      React.createElement(InventoryPoSheet, {
+        suppliers: getInventorySnapshot().suppliers,
+        items: getInventorySnapshot().items,
+        warehouse: warehouse!,
+        onClose: () => undefined,
+        onSubmit: () => undefined,
+      }),
+    );
+    await until(
+      () => Boolean(orderHost.querySelector("input")),
+      "order sheet missing",
+    );
+    const search = orderHost.querySelector(
+      'input[placeholder="Scan or search catalog…"]',
+    ) as HTMLInputElement;
+    const setValue = Object.getOwnPropertyDescriptor(
+      browserWindow!.HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    setValue?.call(search, "CAP-45");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    await until(
+      () =>
+        [...orderHost.querySelectorAll("button")].some((row) =>
+          row.textContent?.includes("CAP-45"),
+        ),
+      "part choice missing",
+    );
+    [...orderHost.querySelectorAll("button")]
+      .find((row) => row.textContent?.includes("CAP-45"))!
+      .click();
+    await until(
+      () => Boolean(orderHost.querySelector('[aria-label="Unit cost"]')),
+      "order cost box missing",
+    );
+    const orderCost = orderHost.querySelector(
+      '[aria-label="Unit cost"]',
+    ) as HTMLInputElement;
+    typeCost(orderCost);
+    await until(() => orderCost.value === "52.75", "order sheet reformatted 52.75");
+    orderRoot.unmount();
+
+    const receiveHost = document.createElement("div");
+    document.body.appendChild(receiveHost);
+    const receiveRoot = createRoot(receiveHost);
+    receiveRoot.render(
+      React.createElement(InventoryPoReceiveSheet, {
+        state: getInventorySnapshot(),
+        po: po!,
+        onClose: () => undefined,
+        onSubmit: () => undefined,
+      }),
+    );
+    await until(
+      () => Boolean(receiveHost.querySelector('[aria-label="Unit cost"]')),
+      "receive cost box missing",
+    );
+    const receiveCost = receiveHost.querySelector(
+      '[aria-label="Unit cost"]',
+    ) as HTMLInputElement;
+    typeCost(receiveCost);
+    await until(
+      () => receiveCost.value === "52.75",
+      "receive sheet reformatted 52.75",
+    );
+    receiveRoot.unmount();
   });
 
   it("keeps count numbers after a reload and a discard", async () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useCan } from "@/components/auth/RoleGate";
 import {
   adjustStock,
@@ -145,6 +145,16 @@ export function InventoryItemDetail({ itemId }: Props) {
   const [skuInput, setSkuInput] = useState("");
   const [categoryInput, setCategoryInput] = useState("");
   const [reorderInput, setReorderInput] = useState("");
+  const openedPart = useRef<{
+    name: string;
+    sku: string;
+    category: string;
+    reorderAt: number;
+    supplierId: string;
+    supplierSku: string;
+    barcode: string;
+    costCents: number;
+  } | null>(null);
   const priceCents = partPriceCents(priceBook.items, itemId);
   const [syncedItem, setSyncedItem] = useState<typeof item>(undefined);
   const [syncedPrice, setSyncedPrice] = useState(priceCents);
@@ -393,7 +403,23 @@ export function InventoryItemDetail({ itemId }: Props) {
               <button
                 type="button"
                 className="btn btn-ghost btn-tiny"
-                onClick={() => setEditingCosts((v) => !v)}
+                onClick={() => {
+                  setEditingCosts((v) => {
+                    if (!v) {
+                      openedPart.current = {
+                        name: nameInput,
+                        sku: skuInput,
+                        category: categoryInput,
+                        reorderAt: Math.max(0, Math.floor(Number(reorderInput) || 0)),
+                        supplierId,
+                        supplierSku,
+                        barcode: barcode.trim(),
+                        costCents: moneyToCents(costInput),
+                      };
+                    }
+                    return !v;
+                  });
+                }}
               >
                 {editingCosts ? "Close" : "Edit"}
               </button>
@@ -584,19 +610,30 @@ export function InventoryItemDetail({ itemId }: Props) {
                 disabled={saving}
                 onClick={async () => {
                   const costCents = moneyToCents(costInput);
+                  const opened = openedPart.current;
+                  const reorderAt = Math.max(0, Math.floor(Number(reorderInput) || 0));
+                  const partial: Parameters<typeof savePart>[0] = { id: item.id };
+                  if (!opened || nameInput !== opened.name) partial.name = nameInput;
+                  if (!opened || skuInput !== opened.sku) partial.sku = skuInput;
+                  if (!opened || categoryInput !== opened.category) {
+                    partial.category = categoryInput;
+                  }
+                  if (!opened || reorderAt !== opened.reorderAt) partial.reorderAt = reorderAt;
+                  if (!opened || supplierId !== opened.supplierId) {
+                    partial.supplierId = supplierId || null;
+                  }
+                  if (!opened || supplierSku !== opened.supplierSku) {
+                    partial.supplierSku = supplierSku;
+                  }
+                  if (!opened || barcode.trim() !== opened.barcode) {
+                    partial.barcode = barcode.trim();
+                  }
+                  if (!opened || costCents !== opened.costCents) {
+                    partial.costCents = costCents;
+                    partial.lastCostCents = costCents;
+                  }
                   setSaving(true);
-                  const result = await savePart({
-                    id: item.id,
-                    name: nameInput,
-                    sku: skuInput,
-                    category: categoryInput,
-                    reorderAt: Math.max(0, Math.floor(Number(reorderInput) || 0)),
-                    supplierId: supplierId || null,
-                    supplierSku,
-                    barcode: barcode.trim(),
-                    costCents,
-                    lastCostCents: costCents,
-                  }, moneyToCents(priceInput));
+                  const result = await savePart(partial, moneyToCents(priceInput));
                   setSaving(false);
                   if (!result.ok) {
                     flash(result.reason);

@@ -575,11 +575,11 @@ export function screenLoadPlan(
     return {
       key,
       scope: {
-        ...withCustomers(emptyDomainScope()),
+        ...withTeam(withCustomers(emptyDomainScope())),
         jobs: { kind: "all" },
         quotes: { kind: "all" },
       },
-      replace: { customers: true, jobs: true, quotes: true },
+      replace: { customers: true, jobs: true, quotes: true, members: true, crews: true },
       invoicesComplete: false,
     };
   }

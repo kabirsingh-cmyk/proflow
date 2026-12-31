@@ -124,6 +124,7 @@ export function UnbilledPartsNotice({
                 });
               }}
             >
+              {line.description.replace(/^Parts — /, "").replace(/ \([^)]*\)$/, "")} × {line.quantity}{" "}
               Not used, put back
             </button>
           ) : null,
@@ -178,6 +179,7 @@ export function UnbilledPartsNotice({
               });
             }}
           >
+            {line.description.replace(/^Parts — /, "").replace(/ \([^)]*\)$/, "")} × {line.quantity}{" "}
             Not used, put back
           </button>
         ) : null,

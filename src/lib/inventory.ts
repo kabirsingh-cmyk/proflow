@@ -1362,11 +1362,66 @@ export function startCount(opts: {
   return { ok: true, state: next };
 }
 
-const unsavedCountIds = new Set<string>();
+type UnsavedCountMark = { id: string; confirmed: boolean };
+
 const countSaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
+function unsavedCountsKey(): string | null {
+  const scope = inventoryScope();
+  return scope
+    ? `proflow.inventory-unsaved-counts.v1:${scope.orgId}:${scope.userId}`
+    : null;
+}
+
+function readUnsavedCounts(): UnsavedCountMark[] {
+  const key = unsavedCountsKey();
+  if (!key || typeof localStorage === "undefined") return [];
+  try {
+    const parsed = JSON.parse(localStorage.getItem(key) || "[]") as UnsavedCountMark[];
+    return Array.isArray(parsed)
+      ? parsed.filter((row) => row && typeof row.id === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeUnsavedCounts(rows: UnsavedCountMark[]) {
+  const key = unsavedCountsKey();
+  if (!key || typeof localStorage === "undefined") return;
+  if (!rows.length) localStorage.removeItem(key);
+  else localStorage.setItem(key, JSON.stringify(rows));
+}
+
+function countIsUnsaved(countId: string): boolean {
+  return readUnsavedCounts().some((row) => row.id === countId);
+}
+
+function confirmCountRow(countId: string) {
+  const rows = readUnsavedCounts();
+  const found = rows.find((row) => row.id === countId);
+  if (!found || found.confirmed) return;
+  writeUnsavedCounts(
+    rows.map((row) => (row.id === countId ? { ...row, confirmed: true } : row)),
+  );
+}
+
+function clearCountUnsaved(countId: string) {
+  writeUnsavedCounts(readUnsavedCounts().filter((row) => row.id !== countId));
+}
+
+export function countDraftUnsaved(countId: string): boolean {
+  return countIsUnsaved(countId);
+}
+
 function markCountUnsaved(countId: string) {
-  unsavedCountIds.add(countId);
+  const rows = readUnsavedCounts();
+  if (!rows.some((row) => row.id === countId)) {
+    writeUnsavedCounts([...rows, { id: countId, confirmed: false }]);
+  }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(INVENTORY_CHANGE_EVENT));
+  }
   const previous = countSaveTimers.get(countId);
   if (previous) clearTimeout(previous);
   countSaveTimers.set(
@@ -1380,12 +1435,21 @@ function markCountUnsaved(countId: string) {
 async function saveCountDraft(countId: string): Promise<boolean> {
   const count = readLocal().counts.find((row) => row.id === countId);
   if (!count || count.status !== "draft") {
-    unsavedCountIds.delete(countId);
+    clearCountUnsaved(countId);
     return true;
   }
   const saved = await persistOfficeSave({ countDrafts: [count] });
-  if (saved.ok) unsavedCountIds.delete(countId);
+  if (saved.ok) clearCountUnsaved(countId);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(INVENTORY_CHANGE_EVENT));
+  }
   return saved.ok;
+}
+
+async function retryUnsavedCounts() {
+  for (const row of readUnsavedCounts()) {
+    await saveCountDraft(row.id);
+  }
 }
 
 export function updateCountLine(
@@ -1514,7 +1578,7 @@ export async function discardCount(
   if (!saved.ok) {
     return { ok: false, reason: saved.reason || "Count didn't discard" };
   }
-  unsavedCountIds.delete(countId);
+  clearCountUnsaved(countId);
   const latest = readLocal();
   const next: InventoryState = {
     ...latest,
@@ -2160,12 +2224,26 @@ export async function putBackJobPart(opts: {
   movementId: string;
 }): Promise<{ ok: true } | { ok: false; reason: string }> {
   const state = readLocal();
-  const used = state.movements.find(
+  let used = state.movements.find(
     (row) =>
       row.id === opts.movementId &&
       row.movementType === "consume" &&
       row.jobId === opts.jobId,
   );
+  if (!used) {
+    const { orgId } = getWorkspaceState();
+    if (orgId && isSupabaseConfigured()) {
+      const { data } = await workspaceClient()
+        .from("inventory_movements")
+        .select("*")
+        .eq("organization_id", orgId)
+        .eq("id", opts.movementId)
+        .eq("job_id", opts.jobId)
+        .eq("movement_type", "consume")
+        .maybeSingle();
+      if (data) used = movementFromRow(data as Row);
+    }
+  }
   if (!used) return { ok: false, reason: "Part use not found" };
   const locationId = used.fromLocationId;
   if (!locationId) return { ok: false, reason: "Original location missing" };
@@ -3155,7 +3233,7 @@ function isDuplicateWrite(error: { message?: string; code?: string } | null) {
 }
 
 /** Parts the database refused to save, by org and job, for this browser session. */
-const refusedParts = new Map<string, string[]>();
+const refusedParts = new Map<string, Array<{ id: string; label: string }>>();
 const refusedMovementIds = new Set<string>();
 
 function refusedPartsKey(jobId: string): string {
@@ -3165,7 +3243,18 @@ function refusedPartsKey(jobId: string): string {
 export function getRefusedPartsMessage(jobId: string): string | null {
   const parts = refusedParts.get(refusedPartsKey(jobId));
   if (!parts?.length) return null;
-  return `Not saved: ${parts.join(", ")}. Add it as a charge so the office can bill it.`;
+  return `Not saved: ${parts.map((part) => part.label).join(", ")}. Add it as a charge so the office can bill it.`;
+}
+
+function forgetRefusedMovements(movementIds: string[]) {
+  if (!movementIds.length) return;
+  const drop = new Set(movementIds);
+  for (const id of drop) refusedMovementIds.delete(id);
+  for (const [key, parts] of refusedParts) {
+    const next = parts.filter((part) => !drop.has(part.id));
+    if (next.length) refusedParts.set(key, next);
+    else refusedParts.delete(key);
+  }
 }
 
 /** Which of these part uses still count: on this device and not refused. */
@@ -3208,7 +3297,7 @@ function rememberRefusedParts(patch?: InventoryPatch) {
     const key = refusedPartsKey(movement.jobId);
     refusedParts.set(key, [
       ...(refusedParts.get(key) ?? []),
-      `${name} × ${movement.qty}`,
+      { id: movement.id, label: `${name} × ${movement.qty}` },
     ]);
   }
 }
@@ -3256,6 +3345,17 @@ async function replayQueued(): Promise<void> {
       refused = true;
     }
     writeInventoryPatches(readInventoryPatches().slice(1));
+    const jobIds = [
+      ...new Set(
+        (queue[0]?.movements ?? [])
+          .filter((row) => row.movementType === "consume" && row.jobId)
+          .map((row) => row.jobId as string),
+      ),
+    ];
+    if (jobIds.length) {
+      const parts = await import("@/lib/parts-requests");
+      for (const jobId of jobIds) parts.markUsedRequestLinesConsumed(jobId);
+    }
   }
   clearInventoryDirty();
   if (refused || reloadOwed) await reloadAfterRefusal();
@@ -3269,10 +3369,13 @@ function bindStockReloadListeners() {
   if (typeof window === "undefined" || boundStockWindow === window) return;
   boundStockWindow = window;
   window.addEventListener("online", () => {
-    if (!inventoryIsDirty() && readInventoryPatches().length === 0) return;
-    void reloadInventoryStock()
-      .then(() => replayInventoryPatches())
-      .catch(() => undefined);
+    void (async () => {
+      if (inventoryIsDirty() || readInventoryPatches().length > 0) {
+        await reloadInventoryStock();
+        await replayInventoryPatches();
+      }
+      await retryUnsavedCounts();
+    })().catch(() => undefined);
   });
   window.addEventListener("focus", () => {
     void reloadInventoryStock().catch(() => undefined);
@@ -3425,10 +3528,16 @@ function restoreWaitingStock(remote: InventoryState): InventoryState {
     }
   }
 
+  for (const remoteCount of remote.counts) confirmCountRow(remoteCount.id);
+
   for (const count of local.counts) {
     if (count.status !== "draft") continue;
-    if (!unsavedCountIds.has(count.id)) continue;
+    if (!countIsUnsaved(count.id)) continue;
     const saved = remote.counts.find((row) => row.id === count.id);
+    if (saved?.status === "posted") {
+      clearCountUnsaved(count.id);
+      continue;
+    }
     if (!saved || saved.status === "draft") {
       counts = [count, ...counts.filter((row) => row.id !== count.id)];
     }
@@ -3567,18 +3676,37 @@ async function persistRemote(
       p_item_costs: (patch?.itemCosts ?? []).map(itemCostToRow),
     });
     if (error) throw error;
+    forgetRefusedMovements(
+      (patch?.movements ?? []).map((row) => row.id),
+    );
     applyReturnedBalances(data);
   }
 
   if (patch?.countDrafts?.length) {
     if (fieldOnly) throw new Error("Cycle counts are office-only");
     for (const count of patch.countDrafts) {
-      const { error } = await sb
+      const { data, error } = await sb
         .from("inventory_counts")
         .update(countToRow(count, orgId))
         .eq("id", count.id)
-        .eq("status", "draft");
+        .eq("status", "draft")
+        .select("id");
       if (error) throw error;
+      if (Array.isArray(data) && data.length) {
+        confirmCountRow(count.id);
+        continue;
+      }
+      const { data: row } = await sb
+        .from("inventory_counts")
+        .select("id, status")
+        .eq("id", count.id)
+        .maybeSingle();
+      const status = (row as { status?: string } | null)?.status;
+      if (status && status !== "draft") {
+        clearCountUnsaved(count.id);
+        continue;
+      }
+      throw new Error("Count didn't save");
     }
   }
   if (patch?.deleteCountIds?.length) {
