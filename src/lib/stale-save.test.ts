@@ -3611,6 +3611,11 @@ describe("saves from an old copy", () => {
     );
     updateVisitFields("job-1", { visitNotes: "Photo waiting" });
     await workspaceWritesSettled();
+    await waitUntil(
+      () => shop.controls.photoUploadWaiters.length >= 1,
+      "photo upload did not start",
+      4000,
+    );
     shop.controls.releasePhotoUpload?.();
     await waitUntil(
       () => shop.controls.uploadedPhotos.length > 0,
