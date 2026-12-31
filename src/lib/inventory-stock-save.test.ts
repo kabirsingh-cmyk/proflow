@@ -671,13 +671,18 @@ describe("stock save", () => {
     await until(() => qty(shop, "wh", "cap") === 15, "receive not saved");
     const movement = shop.tables.inventory_movements[0];
     assert.ok(movement);
+    // A later save already moved the stored total. Sending this movement
+    // again must not write the page total back over that later number.
+    shop.tables.inventory_balances.find(
+      (row) => row.location_id === "wh" && row.item_id === "cap",
+    )!.qty = 20;
     window.localStorage.setItem(
       `jobsflow.inventory-pending-patches.v2.${ORG}.user-review`,
       JSON.stringify([{ movements: [movementFromShop(movement)] }]),
     );
     await sendQueuedInventoryWrites();
     await settled();
-    assert.equal(qty(shop, "wh", "cap"), 15);
+    assert.equal(qty(shop, "wh", "cap"), 20);
     assert.equal(
       shop.tables.inventory_movements.filter((row) => row.id === movement.id).length,
       1,
