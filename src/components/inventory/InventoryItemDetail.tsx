@@ -5,10 +5,13 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useCan } from "@/components/auth/RoleGate";
 import {
   adjustStock,
+  dismissInventoryRefusal,
   ensureInventoryHydrated,
   formatMoney,
+  getInventoryRefusalMessage,
   getInventorySnapshot,
   getInventorySyncError,
+  reloadInventoryStock,
   getServerInventorySnapshot,
   isInventoryHydratedForOrg,
   movementLabel,
@@ -75,6 +78,16 @@ export function InventoryItemDetail({ itemId }: Props) {
     getInventorySnapshot,
     getServerInventorySnapshot,
   );
+  const refusalMessage = useSyncExternalStore(
+    subscribeInventory,
+    getInventoryRefusalMessage,
+    () => null,
+  );
+  const syncMessage = useSyncExternalStore(
+    subscribeInventory,
+    getInventorySyncError,
+    () => null,
+  );
   const hydrated = useSyncExternalStore(
     () => () => undefined,
     () => true,
@@ -100,8 +113,9 @@ export function InventoryItemDetail({ itemId }: Props) {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    void ensureInventoryHydrated();
+    void ensureInventoryHydrated().then(() => reloadInventoryStock());
     void ensurePriceBookHydrated();
+    return () => dismissInventoryRefusal();
   }, [workspace.ready, workspace.orgId]);
 
   const needsOrgCatalog = Boolean(workspace.orgId) && isSupabaseConfigured();
@@ -128,9 +142,14 @@ export function InventoryItemDetail({ itemId }: Props) {
   const [syncedPrice, setSyncedPrice] = useState(priceCents);
   const [syncedCatalogReady, setSyncedCatalogReady] = useState(false);
 
-  if (catalogReady && item && (item !== syncedItem ||
+  if (
+    !editingCosts &&
+    catalogReady &&
+    item &&
+    (item !== syncedItem ||
       priceCents !== syncedPrice ||
-      catalogReady !== syncedCatalogReady)) {
+      catalogReady !== syncedCatalogReady)
+  ) {
     setSyncedItem(item);
     setSyncedPrice(priceCents);
     setSyncedCatalogReady(catalogReady);
@@ -250,6 +269,23 @@ export function InventoryItemDetail({ itemId }: Props) {
     <div
       className={`profile-page settings-page inventory-page${hydrated ? " is-ready" : ""}`}
     >
+      {refusalMessage ? (
+        <p className="module-sync-error" role="status">
+          {refusalMessage}{" "}
+          <button
+            type="button"
+            className="btn btn-ghost btn-tiny"
+            onClick={() => dismissInventoryRefusal()}
+          >
+            Dismiss
+          </button>
+        </p>
+      ) : null}
+      {syncMessage ? (
+        <p className="module-sync-error" role="status">
+          Couldn&apos;t sync inventory: {syncMessage}
+        </p>
+      ) : null}
       <section className="hero-band">
         <div>
           <p className="section-kicker">
@@ -609,8 +645,6 @@ export function InventoryItemDetail({ itemId }: Props) {
               toLocationId: locationId,
               qty,
               note,
-              unitCostCents: item.lastCostCents || item.costCents,
-              supplierSku: item.supplierSku,
             });
             if (!result.ok) {
               flash(result.reason);

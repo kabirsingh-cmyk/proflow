@@ -52,6 +52,9 @@ declare
   v_balances jsonb;
   v_replay boolean := false;
   v_ids text[] := '{}';
+  v_request_line jsonb;
+  v_line_cost integer;
+  v_line_sku text;
 begin
   if p_movements is null or jsonb_typeof(p_movements) <> 'array' then
     p_movements := '[]'::jsonb;
@@ -70,6 +73,106 @@ begin
     raise exception 'Stock change is missing a shop';
   end if;
 
+  select coalesce(array_agg(m->>'id'), '{}')
+    into v_ids
+  from jsonb_array_elements(p_movements) m;
+
+  -- Same change already saved: return current balances and change nothing.
+  if coalesce(array_length(v_ids, 1), 0) > 0
+     and not exists (
+       select 1
+       from unnest(v_ids) as wanted(id)
+       where not exists (
+         select 1 from public.inventory_movements existing
+         where existing.id = wanted.id
+       )
+     )
+  then
+    v_replay := true;
+  end if;
+
+  if p_count is not null and p_count <> 'null'::jsonb then
+    select * into v_count
+    from public.inventory_counts
+    where id = p_count->>'id'
+      and organization_id = v_org
+    for update;
+    if not found then
+      raise exception 'Count not found';
+    end if;
+    if v_count.status = 'posted' then
+      if not exists (
+        select 1
+        from jsonb_array_elements(coalesce(p_count->'lines', '[]'::jsonb)) wanted
+        where not exists (
+          select 1
+          from jsonb_array_elements(coalesce(v_count.lines, '[]'::jsonb)) saved
+          where coalesce(saved->>'itemId', saved->>'item_id')
+              = coalesce(wanted->>'itemId', wanted->>'item_id')
+            and coalesce((saved->>'countedQty')::numeric, (saved->>'counted_qty')::numeric)
+              is not distinct from
+              coalesce((wanted->>'countedQty')::numeric, (wanted->>'counted_qty')::numeric)
+        )
+      ) and (
+        exists (
+          select 1 from public.inventory_movements
+          where count_id = v_count.id
+        )
+        or jsonb_array_length(coalesce(p_count->'lines', '[]'::jsonb)) > 0
+      ) then
+        v_replay := true;
+      else
+        raise exception 'Count already posted';
+      end if;
+    elsif v_count.status is distinct from 'draft' then
+      raise exception 'Count already posted';
+    end if;
+  end if;
+
+  if v_replay then
+    for v_movement in select value from jsonb_array_elements(p_movements)
+    loop
+      if nullif(v_movement->>'from_location_id', '') is not null then
+        v_changed := v_changed || jsonb_build_array(jsonb_build_object(
+          'location_id', v_movement->>'from_location_id',
+          'item_id', v_movement->>'item_id'
+        ));
+      end if;
+      if nullif(v_movement->>'to_location_id', '') is not null then
+        v_changed := v_changed || jsonb_build_array(jsonb_build_object(
+          'location_id', v_movement->>'to_location_id',
+          'item_id', v_movement->>'item_id'
+        ));
+      end if;
+    end loop;
+    if p_count is not null and p_count <> 'null'::jsonb then
+      for v_line in
+        select value from jsonb_array_elements(coalesce(v_count.lines, '[]'::jsonb))
+      loop
+        v_changed := v_changed || jsonb_build_array(jsonb_build_object(
+          'location_id', v_count.location_id,
+          'item_id', coalesce(v_line->>'itemId', v_line->>'item_id')
+        ));
+      end loop;
+    end if;
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'location_id', b.location_id,
+      'item_id', b.item_id,
+      'qty', b.qty,
+      'updated_at', b.updated_at
+    )), '[]'::jsonb)
+      into v_balances
+    from public.inventory_balances b
+    where b.organization_id = v_org
+      and exists (
+        select 1
+        from jsonb_array_elements(v_changed) c
+        where c->>'location_id' = b.location_id
+          and c->>'item_id' = b.item_id
+      );
+    return v_balances;
+  end if;
+
   -- Purchase order receive: lock, check remaining, update there.
   if p_purchase_order is not null and p_purchase_order <> 'null'::jsonb then
     v_po_id := p_purchase_order->>'id';
@@ -83,22 +186,6 @@ begin
     end if;
     if v_po.status not in ('ordered', 'partial') then
       raise exception 'Order is not open for receive';
-    end if;
-
-    select coalesce(array_agg(m->>'id'), '{}')
-      into v_ids
-    from jsonb_array_elements(p_movements) m;
-    if coalesce(array_length(v_ids, 1), 0) > 0
-       and not exists (
-         select 1
-         from unnest(v_ids) as wanted(id)
-         where not exists (
-           select 1 from public.inventory_movements existing
-           where existing.id = wanted.id
-         )
-       )
-    then
-      v_replay := true;
     end if;
 
     if not v_replay then
@@ -122,9 +209,23 @@ begin
         if v_add > v_ordered - v_received then
           raise exception 'Cannot receive % — % remaining', v_add, v_ordered - v_received;
         end if;
+        select value into v_request_line
+        from jsonb_array_elements(coalesce(p_purchase_order->'lines', '[]'::jsonb)) asked
+        where coalesce(asked->>'itemId', asked->>'item_id') = v_item_id
+        limit 1;
+        v_line_cost := coalesce(
+          (v_request_line->>'unitCostCents')::integer,
+          (v_request_line->>'unit_cost_cents')::integer
+        );
+        v_line_sku := coalesce(
+          nullif(v_request_line->>'supplierSku', ''),
+          nullif(v_request_line->>'supplier_sku', '')
+        );
         v_saved := v_saved || jsonb_build_object(
           'qtyReceived', v_received + v_add,
-          'itemId', v_item_id
+          'itemId', v_item_id,
+          'unitCostCents', coalesce(v_line_cost, (v_saved->>'unitCostCents')::integer, (v_saved->>'unit_cost_cents')::integer),
+          'supplierSku', coalesce(v_line_sku, v_saved->>'supplierSku', v_saved->>'supplier_sku', '')
         );
         select coalesce(jsonb_agg(
           case
@@ -183,19 +284,7 @@ begin
   end if;
 
   -- Count post: lock and post only if still a draft.
-  if p_count is not null and p_count <> 'null'::jsonb then
-    select * into v_count
-    from public.inventory_counts
-    where id = p_count->>'id'
-      and organization_id = v_org
-    for update;
-    if not found then
-      raise exception 'Count not found';
-    end if;
-    if v_count.status is distinct from 'draft' then
-      raise exception 'Count already posted';
-    end if;
-  end if;
+  -- A posted count that is the same change already returned above.
 
   -- Insert each movement once. Skip a movement id that already exists.
   -- Count posts compute their own variance from typed lines.

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useCan } from "@/components/auth/RoleGate";
 import { ClickableRow } from "@/components/ClickableRow";
 import {
@@ -15,6 +15,8 @@ import {
   fulfillTransfer,
   formatMoney,
   getInventorySnapshot,
+  dismissInventoryRefusal,
+  getInventoryRefusalMessage,
   getInventorySyncError,
   getServerInventorySnapshot,
   isInventoryHydratedForOrg,
@@ -137,6 +139,7 @@ export function InventoryPage() {
   useEffect(() => {
     void ensureInventoryHydrated().then(() => reloadInventoryStock());
     void ensurePriceBookHydrated();
+    return () => dismissInventoryRefusal();
   }, [workspace.ready, workspace.orgId]);
 
   function selectTab(next: InventoryTab) {
@@ -146,6 +149,14 @@ export function InventoryPage() {
   }
 
   const syncError = hydrated ? getInventorySyncError() : null;
+  const refusalMessage = useSyncExternalStore(
+    subscribeInventory,
+    getInventoryRefusalMessage,
+    () => null,
+  );
+  const refusal = hydrated ? refusalMessage : null;
+  const [poSaving, setPoSaving] = useState(false);
+  const poSavingRef = useRef(false);
   const priceBookError = hydrated && canSeePrices ? getPriceBookSyncError() : null;
   const pricesReady =
     !canSeePrices ||
@@ -323,6 +334,18 @@ export function InventoryPage() {
         </div>
       ) : null}
 
+      {refusal ? (
+        <p className="module-sync-error" role="status">
+          {refusal}{" "}
+          <button
+            type="button"
+            className="btn btn-ghost btn-tiny"
+            onClick={() => dismissInventoryRefusal()}
+          >
+            Dismiss
+          </button>
+        </p>
+      ) : null}
       {syncError ? (
         <p className="module-sync-error" role="status">
           Couldn&apos;t sync inventory: {syncError}
@@ -950,21 +973,30 @@ export function InventoryPage() {
           suppliers={state.suppliers}
           items={state.items}
           warehouse={warehouse}
+          saving={poSaving}
           onClose={() => setPoCreateOpen(false)}
           onSubmit={(payload) => {
-            void createPurchaseOrder(payload).then((result) => {
-              if (!result.ok) {
-                flash(result.reason);
-                return;
-              }
-              setPoCreateOpen(false);
-              selectTab("orders");
-              flash(
-                payload.markOrdered
-                  ? "PO created and marked ordered"
-                  : "Draft PO saved",
-              );
-            });
+            if (poSavingRef.current) return;
+            poSavingRef.current = true;
+            setPoSaving(true);
+            void createPurchaseOrder(payload)
+              .then((result) => {
+                if (!result.ok) {
+                  flash(result.reason);
+                  return;
+                }
+                setPoCreateOpen(false);
+                selectTab("orders");
+                flash(
+                  payload.markOrdered
+                    ? "PO created and marked ordered"
+                    : "Draft PO saved",
+                );
+              })
+              .finally(() => {
+                poSavingRef.current = false;
+                setPoSaving(false);
+              });
           }}
         />
       ) : null}
@@ -1005,14 +1037,11 @@ export function InventoryPage() {
           defaultToId={warehouse.id}
           onClose={() => setReceiveOpen(false)}
           onSubmit={({ itemId, locationId, qty, note }) => {
-            const item = state.items.find((i) => i.id === itemId);
             const result = receiveStock({
               itemId,
               toLocationId: locationId,
               qty,
               note,
-              unitCostCents: item?.lastCostCents || item?.costCents,
-              supplierSku: item?.supplierSku,
             });
             if (!result.ok) {
               flash(result.reason);

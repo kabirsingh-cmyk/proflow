@@ -26,6 +26,7 @@ type Props = {
   items: InventoryItem[];
   warehouse: InventoryLocation;
   defaultSupplierId?: string | null;
+  saving?: boolean;
   onClose: () => void;
   onSubmit: (payload: {
     supplierId: string | null;
@@ -59,6 +60,7 @@ export function InventoryPoSheet({
   items,
   warehouse,
   defaultSupplierId,
+  saving = false,
   onClose,
   onSubmit,
 }: Props) {
@@ -300,8 +302,9 @@ export function InventoryPoSheet({
             <button
               type="button"
               className="btn btn-primary visit-cta-main"
-              disabled={!lines.length}
+              disabled={!lines.length || saving}
               onClick={() => {
+                if (saving) return;
                 onSubmit({
                   supplierId: supplierId || null,
                   locationId: warehouse.id,

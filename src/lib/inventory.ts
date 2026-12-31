@@ -745,6 +745,24 @@ export function getInventorySyncError(): string | null {
   return lastSyncError;
 }
 
+let lastRefusal: string | null = null;
+
+export function getInventoryRefusalMessage(): string | null {
+  return lastRefusal;
+}
+
+export function dismissInventoryRefusal() {
+  if (!lastRefusal) return;
+  lastRefusal = null;
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(INVENTORY_CHANGE_EVENT));
+  }
+}
+
+function rememberStockRefusal() {
+  lastRefusal = "A stock change was refused";
+}
+
 function writeLocal(next: InventoryState) {
   memoryState = { ...next, updatedAt: nowIso() };
   if (typeof window !== "undefined") {
@@ -1820,17 +1838,35 @@ export async function createPurchaseOrder(opts: {
     updatedAt: stamp,
   };
 
-  const saveOnce = async (row: InventoryPurchaseOrder) => {
+  const rememberOrder = (row: InventoryPurchaseOrder) => {
     const latest = readLocal();
-    const next: InventoryState = {
+    writeLocal({
       ...latest,
       purchaseOrders: [
         row,
         ...latest.purchaseOrders.filter((existing) => existing.id !== row.id),
       ],
-    };
-    writeLocal(next);
-    await persistRemote(next, { purchaseOrders: [row] });
+    });
+  };
+
+  const saveOnce = async (row: InventoryPurchaseOrder) => {
+    await persistRemote(readLocal(), { purchaseOrders: [row] });
+    rememberOrder(row);
+  };
+
+  const shopNumbers = async () => {
+    const ws = getWorkspaceState();
+    if (!ws.orgId || !isSupabaseConfigured()) {
+      return readLocal().purchaseOrders.map((row) => row.poNumber);
+    }
+    const { data, error } = await workspaceClient()
+      .from("inventory_purchase_orders")
+      .select("po_number")
+      .eq("organization_id", ws.orgId);
+    if (error) throw error;
+    return ((data ?? []) as Array<{ po_number?: string }>).map((row) =>
+      String(row.po_number ?? ""),
+    );
   };
 
   try {
@@ -1838,47 +1874,32 @@ export async function createPurchaseOrder(opts: {
     return { ok: true, state: readLocal() };
   } catch (err) {
     if (!isDuplicateWrite(err as { message?: string; code?: string })) {
-      const latest = readLocal();
-      writeLocal({
-        ...latest,
-        purchaseOrders: latest.purchaseOrders.filter((row) => row.id !== po.id),
-      });
-      const message = (err as { message?: unknown } | null)?.message;
-      return {
-        ok: false,
-        reason:
-          typeof message === "string" && message
-            ? message
-            : "Order didn't save",
-      };
+      return { ok: false, reason: "Order didn't save" };
     }
   }
 
-  const retryState = readLocal();
-  const retryNumber = nextPoNumber({
-    ...retryState,
-    purchaseOrders: [
-      ...retryState.purchaseOrders.filter((row) => row.id !== po.id),
-      { ...po, poNumber },
-    ],
-  });
-  const retry = { ...po, poNumber: retryNumber, updatedAt: nowIso() };
-  try {
-    await saveOnce(retry);
-    return { ok: true, state: readLocal() };
-  } catch (err) {
-    const latest = readLocal();
-    writeLocal({
-      ...latest,
-      purchaseOrders: latest.purchaseOrders.filter((row) => row.id !== po.id),
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    let numbers: string[];
+    try {
+      numbers = await shopNumbers();
+    } catch {
+      return { ok: false, reason: "Order didn't save" };
+    }
+    const retryNumber = nextPoNumber({
+      ...readLocal(),
+      purchaseOrders: numbers.map((poNumber) => ({ poNumber }) as InventoryPurchaseOrder),
     });
-    const message = (err as { message?: unknown } | null)?.message;
-    return {
-      ok: false,
-      reason:
-        typeof message === "string" && message ? message : "Order didn't save",
-    };
+    const retry = { ...po, poNumber: retryNumber, updatedAt: nowIso() };
+    try {
+      await saveOnce(retry);
+      return { ok: true, state: readLocal() };
+    } catch (err) {
+      if (!isDuplicateWrite(err as { message?: string; code?: string })) {
+        return { ok: false, reason: "Order didn't save" };
+      }
+    }
   }
+  return { ok: false, reason: "That order number is already used. Try again." };
 }
 
 export function markPurchaseOrderOrdered(
@@ -2786,7 +2807,7 @@ async function replayQueued(): Promise<void> {
     } catch (err) {
       if (!isPermanentSaveRefusal(err)) throw err;
       rememberRefusedParts(queue[0]);
-      lastSyncError = syncErrorMessage(err, "A stock change was refused");
+      rememberStockRefusal();
       refused = true;
     }
     writeInventoryPatches(readInventoryPatches().slice(1));
@@ -2832,7 +2853,7 @@ function queuePersistRemote(state: InventoryState, patch?: InventoryPatch) {
     .catch((err) => {
       if (isPermanentSaveRefusal(err)) {
         rememberRefusedParts(patch);
-        lastSyncError = syncErrorMessage(err, "A stock change was refused");
+        rememberStockRefusal();
         void reloadAfterRefusal();
         return;
       }
@@ -2960,25 +2981,10 @@ function restoreWaitingStock(remote: InventoryState): InventoryState {
   }
 
   for (const count of local.counts) {
+    if (count.status !== "draft") continue;
     const saved = remote.counts.find((row) => row.id === count.id);
-    if (!saved || (count.status === "posted" && saved.status !== "posted")) {
-      keepCount(count);
-    } else if (count.status === "draft" && saved.status === "draft") {
+    if (!saved || saved.status === "draft") {
       counts = [count, ...counts.filter((row) => row.id !== count.id)];
-    }
-  }
-  for (const movement of local.movements) keepMovement(movement);
-  for (const transfer of local.transfers) {
-    if (!remote.transfers.some((row) => row.id === transfer.id)) {
-      transfers = [transfer, ...transfers.filter((row) => row.id !== transfer.id)];
-    }
-  }
-  for (const order of local.purchaseOrders) {
-    if (!remote.purchaseOrders.some((row) => row.id === order.id)) {
-      purchaseOrders = [
-        order,
-        ...purchaseOrders.filter((row) => row.id !== order.id),
-      ];
     }
   }
 
@@ -3211,6 +3217,7 @@ export async function reloadInventoryStock(): Promise<void> {
     const remote = await loadRemote(ws.orgId);
     if (!remote) return;
     writeLocal(restoreWaitingStock(remote));
+    lastSyncError = null;
     window.dispatchEvent(new Event(INVENTORY_CHANGE_EVENT));
   } catch (err) {
     lastSyncError = syncErrorMessage(

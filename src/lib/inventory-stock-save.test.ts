@@ -7,16 +7,24 @@ import {
   consumePartsOnJob,
   createPurchaseOrder,
   ensureInventoryHydrated,
+  fulfillTransfer,
+  getInventoryRefusalMessage,
   getInventorySnapshot,
   getInventorySyncError,
   postCount,
   qtyAt,
   receivePurchaseOrder,
   receiveStock,
+  reloadInventoryStock,
+  requestTransfer,
   sendQueuedInventoryWrites,
   startCount,
   updateCountLine,
 } from "./inventory.ts";
+import {
+  ensurePriceBookHydrated,
+  invalidatePriceBookHydration,
+} from "./price-book.ts";
 import {
   ensureWorkspace,
   loadScreenData,
@@ -157,6 +165,17 @@ function createShop() {
     inventory_suppliers: [
       { id: "sup-1", organization_id: ORG, name: "Johnstone", active: true },
     ],
+    price_book_items: [
+      {
+        id: "pbi-cap",
+        organization_id: ORG,
+        name: "Capacitor",
+        unit_cents: 3800,
+        item_type: "material",
+        inventory_item_id: "cap",
+        archived: false,
+      },
+    ],
     inventory_purchase_orders: [
       {
         id: "po-1",
@@ -184,6 +203,8 @@ function createShop() {
   const refusing = new Set<string>();
   const login = { role: "owner" };
   const writes: Array<{ table: string; rows: Row[] }> = [];
+  let holdOrders: Promise<void> | null = null;
+  let releaseOrders: (() => void) | null = null;
   const rowsOf = (table: string) =>
     (tables[table.replace(/_no_prices$/, "")] ??= []);
 
@@ -255,13 +276,70 @@ function createShop() {
       : [];
     const changed = new Set<string>();
     const count = args.p_count as Row | null | undefined;
+    const transfer = args.p_transfer as Row | null | undefined;
+    const po = args.p_purchase_order as Row | null | undefined;
+    const allIds = movements.map((row) => String(row.id));
+    const alreadySaved =
+      allIds.length > 0 &&
+      allIds.every((id) =>
+        rowsOf("inventory_movements").some((row) => row.id === id),
+      );
     if (count?.id) {
       const saved = rowsOf("inventory_counts").find((row) => row.id === count.id);
-      if (!saved || saved.status !== "draft") {
+      if (!saved) return { data: null, error: { message: "Count not found" } };
+      if (saved.status === "posted") {
+        const asked = Array.isArray(count.lines) ? (count.lines as Row[]) : [];
+        const posted = Array.isArray(saved.lines) ? (saved.lines as Row[]) : [];
+        const linesMatch = asked.every((line) =>
+          posted.some(
+            (row) =>
+              String(row.itemId ?? row.item_id) === String(line.itemId ?? line.item_id) &&
+              Number(row.countedQty ?? row.counted_qty) ===
+                Number(line.countedQty ?? line.counted_qty),
+          ),
+        );
+        const countMoves = rowsOf("inventory_movements").some(
+          (row) => row.count_id === count.id,
+        );
+        if (linesMatch && (countMoves || asked.length > 0)) {
+          const balances = rowsOf("inventory_balances").map((row) => ({
+            location_id: row.location_id,
+            item_id: row.item_id,
+            qty: row.qty,
+            updated_at: row.updated_at ?? new Date().toISOString(),
+          }));
+          return { data: balances, error: null };
+        }
         return { data: null, error: { message: "Count already posted" } };
       }
+      if (saved.status !== "draft") {
+        return { data: null, error: { message: "Count already posted" } };
+      }
+    } else if (alreadySaved) {
+      const balances = rowsOf("inventory_balances")
+        .filter((row) =>
+          movements.some(
+            (movement) =>
+              String(movement.item_id) === String(row.item_id) &&
+              (String(movement.from_location_id ?? "") === String(row.location_id) ||
+                String(movement.to_location_id ?? "") === String(row.location_id)),
+          ),
+        )
+        .map((row) => ({
+          location_id: row.location_id,
+          item_id: row.item_id,
+          qty: row.qty,
+          updated_at: row.updated_at ?? new Date().toISOString(),
+        }));
+      return { data: balances, error: null };
     }
-    const po = args.p_purchase_order as Row | null | undefined;
+    if (transfer?.id) {
+      const saved = rowsOf("inventory_transfers").find((row) => row.id === transfer.id);
+      if (!saved) return { data: null, error: { message: "Transfer not found" } };
+      if (saved.status !== "requested") {
+        return { data: null, error: { message: "Transfer is not open" } };
+      }
+    }
     if (po?.id) {
       const order = rowsOf("inventory_purchase_orders").find((row) => row.id === po.id);
       if (!order) {
@@ -271,17 +349,15 @@ function createShop() {
         return { data: null, error: { message: "Order is not open for receive" } };
       }
       const current = Array.isArray(order.lines) ? (order.lines as Row[]) : [];
-      const allIds = movements.map((row) => String(row.id));
-      const alreadySaved =
-        allIds.length > 0 &&
-        allIds.every((id) =>
-          rowsOf("inventory_movements").some((row) => row.id === id),
-        );
+      const asked = Array.isArray(po.lines) ? (po.lines as Row[]) : [];
       if (!alreadySaved) {
         for (const movement of movements) {
           if (String(movement.purchase_order_id ?? "") !== String(po.id)) continue;
           const itemId = String(movement.item_id);
           const saved = current.find(
+            (row) => String(row.itemId ?? row.item_id) === itemId,
+          );
+          const requestLine = asked.find(
             (row) => String(row.itemId ?? row.item_id) === itemId,
           );
           const already = Number(saved?.qtyReceived ?? saved?.qty_received ?? 0);
@@ -295,7 +371,18 @@ function createShop() {
               },
             };
           }
-          if (saved) saved.qtyReceived = already + add;
+          if (saved) {
+            saved.qtyReceived = already + add;
+            if (requestLine?.unitCostCents != null || requestLine?.unit_cost_cents != null) {
+              saved.unitCostCents = Number(
+                requestLine.unitCostCents ?? requestLine.unit_cost_cents,
+              );
+            }
+            const sku = String(
+              requestLine?.supplierSku ?? requestLine?.supplier_sku ?? "",
+            ).trim();
+            if (sku) saved.supplierSku = sku;
+          }
         }
         const lines = current;
         const allReceived = lines.every(
@@ -363,6 +450,10 @@ function createShop() {
       }
       Object.assign(saved, count, { status: "posted" });
     }
+    if (transfer?.id) {
+      const saved = rowsOf("inventory_transfers").find((row) => row.id === transfer.id);
+      if (saved) Object.assign(saved, transfer, { status: "fulfilled" });
+    }
     const costs = Array.isArray(args.p_item_costs)
       ? (args.p_item_costs as Row[])
       : [];
@@ -393,9 +484,19 @@ function createShop() {
     let patch: Row | null = null;
     const builder: Record<string, unknown> = {};
     const chain = () => builder;
-    for (const name of ["select", "gte", "lte", "or", "order", "limit", "neq", "is", "not", "range"]) {
+    let orderBy: { column: string; ascending: boolean } | null = null;
+    let limitCount = 0;
+    for (const name of ["select", "gte", "lte", "or", "neq", "is", "not", "range"]) {
       builder[name] = chain;
     }
+    builder.order = (column: string, opts?: { ascending?: boolean }) => {
+      orderBy = { column, ascending: opts?.ascending !== false };
+      return builder;
+    };
+    builder.limit = (count: number) => {
+      limitCount = count;
+      return builder;
+    };
     builder.eq = (column: string, value: unknown) => {
       filters.push((row) => String(row[column] ?? "") === String(value));
       return builder;
@@ -435,8 +536,17 @@ function createShop() {
           error: null,
         };
       }
-      const found = rowsOf(table).filter((row) => filters.every((match) => match(row)));
+      let found = rowsOf(table).filter((row) => filters.every((match) => match(row)));
       if (patch) for (const row of found) Object.assign(row, patch);
+      if (orderBy) {
+        const { column, ascending } = orderBy;
+        found = [...found].sort((left, right) => {
+          const a = String(left[column] ?? "");
+          const b = String(right[column] ?? "");
+          return ascending ? a.localeCompare(b) : b.localeCompare(a);
+        });
+      }
+      if (limitCount > 0) found = found.slice(0, limitCount);
       if (single) return { data: found[0] ?? null, error: null };
       return { data: found.map((row) => ({ ...row })), error: null };
     };
@@ -445,7 +555,15 @@ function createShop() {
     builder.then = (
       resolve: (value: unknown) => unknown,
       reject?: (reason: unknown) => unknown,
-    ) => Promise.resolve(execute()).then(resolve, reject);
+    ) => {
+      const run = async () => {
+        if (write && table === "inventory_purchase_orders" && holdOrders) {
+          await holdOrders;
+        }
+        return execute();
+      };
+      return run().then(resolve, reject);
+    };
     return builder;
   }
 
@@ -473,7 +591,24 @@ function createShop() {
     },
     removeChannel: async () => undefined,
   };
-  return { tables, failing, refusing, login, writes, client };
+  return {
+    tables,
+    failing,
+    refusing,
+    login,
+    writes,
+    client,
+    holdOrderWrites() {
+      holdOrders = new Promise((resolve) => {
+        releaseOrders = resolve;
+      });
+    },
+    releaseOrderWrites() {
+      releaseOrders?.();
+      holdOrders = null;
+      releaseOrders = null;
+    },
+  };
 }
 
 type Shop = ReturnType<typeof createShop>;
@@ -536,6 +671,7 @@ describe("stock save", () => {
   afterEach(async () => {
     await workspaceWritesSettled();
     resetWorkspace();
+    invalidatePriceBookHydration();
     setWorkspaceClientForTests(null);
     await browserWindow?.happyDOM.close();
     browserWindow = null;
@@ -718,8 +854,8 @@ describe("stock save", () => {
     const message =
       second.ok === false
         ? second.reason
-        : getInventorySyncError() || "";
-    assert.match(message, /remain|already|received|open/i);
+        : getInventoryRefusalMessage() || "";
+    assert.match(message, /refus|remain|already|received|open/i);
   });
 
   it("keeps a newer cost and supplier SKU after a stock move from an older page", async () => {
@@ -819,7 +955,7 @@ describe("stock save", () => {
       true,
     );
     await until(
-      () => Boolean(getInventorySyncError()),
+      () => Boolean(getInventoryRefusalMessage()),
       "refusal not reported",
     );
     shop.refusing.clear();
@@ -846,6 +982,542 @@ describe("stock save", () => {
     await ensureWorkspace({ force: true });
     await loadScreenData("/inventory");
   }
+
+  function rememberMovements(count: number, prefix: string, startQty: number) {
+    const rows = [];
+    for (let index = 0; index < count; index += 1) {
+      const created = new Date(Date.UTC(2026, 0, 1, 0, 0, index)).toISOString();
+      const row = {
+        id: `${prefix}-${index}`,
+        organization_id: ORG,
+        movement_type: "receive",
+        item_id: "cap",
+        from_location_id: null,
+        to_location_id: "wh",
+        qty: 1,
+        actor_name: "Ops",
+        note: "",
+        shortage_reason: "",
+        created_at: created,
+      };
+      shop.tables.inventory_movements.push(row);
+      rows.push(movementFromShop(row));
+    }
+    const balance = shop.tables.inventory_balances.find(
+      (row) => row.location_id === "wh" && row.item_id === "cap",
+    )!;
+    balance.qty = startQty;
+    const raw = snapshotLocal();
+    const local = raw ? JSON.parse(raw) : getInventorySnapshot();
+    local.movements = [...rows].reverse().concat(local.movements ?? []);
+    local.balances = (local.balances ?? []).map((row: { locationId: string; itemId: string; qty: number }) =>
+      row.locationId === "wh" && row.itemId === "cap" ? { ...row, qty: startQty } : row,
+    );
+    restoreLocal(JSON.stringify(local));
+  }
+
+  it("keeps on-hand stock equal to the database after a long history reload", async () => {
+    rememberMovements(600, "old", 610);
+    await reloadInventoryStock();
+    for (let step = 0; step < 3; step += 1) {
+      assert.equal(
+        receiveStock({ itemId: "cap", toLocationId: "wh", qty: 1 }).ok,
+        true,
+      );
+    }
+    await settled();
+    await reloadInventoryStock();
+    assert.equal(qty(shop, "wh", "cap"), 613);
+    assert.equal(qtyAt(getInventorySnapshot(), "wh", "cap"), 613);
+  });
+
+  it("keeps on-hand stock equal after newer movements arrive", async () => {
+    rememberMovements(600, "old", 610);
+    rememberMovements(300, "new", 910);
+    await reloadInventoryStock();
+    assert.equal(qty(shop, "wh", "cap"), 910);
+    assert.equal(qtyAt(getInventorySnapshot(), "wh", "cap"), 910);
+  });
+
+  it("keeps a draft count and its typed numbers after a reload", async () => {
+    const started = startCount({ locationId: "wh", itemIds: ["cap"] });
+    assert.equal(started.ok, true);
+    const countId = started.ok ? started.state.counts[0].id : "";
+    await until(
+      () => shop.tables.inventory_counts.some((row) => row.id === countId),
+      "draft count not saved",
+    );
+    assert.equal(updateCountLine(countId, "cap", 4).ok, true);
+    await reloadInventoryStock();
+    const draft = getInventorySnapshot().counts.find((row) => row.id === countId);
+    assert.equal(draft?.status, "draft");
+    assert.equal(draft?.lines[0]?.countedQty, 4);
+  });
+
+  it("keeps a newer cost and supplier SKU after a plain receive from an older page", async () => {
+    await loadScreenData("/inventory");
+    await ensurePriceBookHydrated();
+    const scope = globalThis as typeof globalThis & Record<string, unknown>;
+    scope.__jobsflowTestNav = { pathname: "/inventory", search: "tab=catalog" };
+    const [React, { createRoot }, { InventoryPage }] = await Promise.all([
+      import("react"),
+      import("react-dom/client"),
+      import("../components/inventory/InventoryPage.tsx"),
+    ]);
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    root.render(React.createElement(InventoryPage));
+    await until(
+      () => (host.textContent ?? "").includes("Capacitor"),
+      "inventory page missing",
+    );
+    await settled();
+    const item = shop.tables.inventory_items.find((row) => row.id === "cap")!;
+    item.cost_cents = 2200;
+    item.last_cost_cents = 2200;
+    item.supplier_sku = "NEW-SKU";
+    await until(
+      () =>
+        [...host.querySelectorAll("button")].some((row) =>
+          row.textContent?.includes("More"),
+        ),
+      "more menu missing",
+    );
+    [...host.querySelectorAll("button")]
+      .find((row) => row.textContent?.includes("More"))!
+      .click();
+    await until(
+      () =>
+        [...host.querySelectorAll("button")].some((row) =>
+          row.textContent?.includes("Receive without an order"),
+        ),
+      "receive action missing",
+    );
+    [...host.querySelectorAll("button")]
+      .find((row) => row.textContent?.includes("Receive without an order"))!
+      .click();
+    await until(() => Boolean(host.querySelector("[role=dialog]")), "receive sheet missing");
+    const dialog = host.querySelector("[role=dialog]")!;
+    const part = dialog.querySelector("select") as HTMLSelectElement;
+    part.value = "cap";
+    part.dispatchEvent(new Event("change", { bubbles: true }));
+    [...dialog.querySelectorAll("button")]
+      .find((row) => row.textContent?.trim() === "Receive")!
+      .click();
+    await until(() => qty(shop, "wh", "cap") === 11, "receive not saved");
+    await settled();
+    assert.equal(item.cost_cents, 2200);
+    assert.equal(item.last_cost_cents, 2200);
+    assert.equal(item.supplier_sku, "NEW-SKU");
+    root.unmount();
+  });
+
+  it("uses the shop's next free order number when this page is behind", async () => {
+    for (const number of ["PO-1042", "PO-1043", "PO-1044"]) {
+      shop.tables.inventory_purchase_orders.push({
+        id: `po-${number}`,
+        organization_id: ORG,
+        po_number: number,
+        supplier_id: "sup-1",
+        status: "ordered",
+        location_id: "wh",
+        lines: [],
+        note: "",
+      });
+    }
+    const created = await createPurchaseOrder({
+      supplierId: "sup-1",
+      locationId: "wh",
+      lines: [
+        {
+          itemId: "flt",
+          qtyOrdered: 1,
+          unitCostCents: 450,
+          supplierSku: "SUP-F1625",
+        },
+      ],
+    });
+    assert.equal(created.ok, true);
+    const saved = shop.tables.inventory_purchase_orders.find(
+      (row) => row.id !== "po-1" && !String(row.id).startsWith("po-PO-"),
+    );
+    assert.equal(saved?.po_number, "PO-1045");
+  });
+
+  it("adds an order to this page only after it saves", async () => {
+    shop.holdOrderWrites();
+    const pending = createPurchaseOrder({
+      supplierId: "sup-1",
+      locationId: "wh",
+      lines: [
+        {
+          itemId: "flt",
+          qtyOrdered: 1,
+          unitCostCents: 450,
+          supplierSku: "SUP-F1625",
+        },
+      ],
+    });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.equal(
+      getInventorySnapshot().purchaseOrders.some((row) => row.poNumber === "PO-1042"),
+      false,
+    );
+    shop.releaseOrderWrites();
+    const created = await pending;
+    assert.equal(created.ok, true);
+    assert.equal(
+      getInventorySnapshot().purchaseOrders.some((row) => row.poNumber === "PO-1042"),
+      true,
+    );
+  });
+
+  it("keeps a plain message when an order number cannot be saved", async () => {
+    const original = shop.client.from;
+    shop.client.from = (table: string) => {
+      const builder = original(table) as Record<string, unknown>;
+      if (table !== "inventory_purchase_orders") return builder;
+      const upsert = builder.upsert as (payload: unknown) => unknown;
+      builder.upsert = (payload: unknown) => {
+        upsert(payload);
+        builder.then = (
+          resolve: (value: unknown) => unknown,
+          reject?: (reason: unknown) => unknown,
+        ) =>
+          Promise.resolve({
+            data: null,
+            error: {
+              code: "23505",
+              message: "duplicate key value violates unique constraint inventory_purchase_orders_org_number",
+            },
+          }).then(resolve, reject);
+        return builder;
+      };
+      return builder;
+    };
+    const created = await createPurchaseOrder({
+      supplierId: "sup-1",
+      locationId: "wh",
+      lines: [
+        {
+          itemId: "flt",
+          qtyOrdered: 1,
+          unitCostCents: 450,
+          supplierSku: "SUP-F1625",
+        },
+      ],
+    });
+    assert.equal(created.ok, false);
+    const reason = created.ok ? "" : created.reason;
+    assert.doesNotMatch(reason, /duplicate key|unique constraint|23505/i);
+    assert.match(reason, /order/i);
+    assert.equal(
+      getInventorySnapshot().purchaseOrders.some((row) => row.id !== "po-1"),
+      false,
+    );
+  });
+
+  it("creates one order when save is clicked twice", async () => {
+    await ensurePriceBookHydrated();
+    const scope = globalThis as typeof globalThis & Record<string, unknown>;
+    scope.__jobsflowTestNav = { pathname: "/inventory", search: "tab=orders" };
+    const [React, { createRoot }, { InventoryPage }] = await Promise.all([
+      import("react"),
+      import("react-dom/client"),
+      import("../components/inventory/InventoryPage.tsx"),
+    ]);
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    root.render(React.createElement(InventoryPage));
+    await until(
+      () =>
+        [...host.querySelectorAll("button")].some((row) =>
+          row.textContent?.includes("New order"),
+        ),
+      "new order missing",
+    );
+    [...host.querySelectorAll("button")]
+      .find((row) => row.textContent?.includes("New order"))!
+      .click();
+    await until(() => Boolean(host.querySelector("[role=dialog]")), "order sheet missing");
+    const search = host.querySelector(
+      '[role=dialog] input[placeholder="Scan or search catalog…"]',
+    ) as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(
+      browserWindow!.HTMLInputElement.prototype,
+      "value",
+    )?.set?.call(search, "FLT-16");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    await until(
+      () =>
+        [...host.querySelectorAll("[role=dialog] button")].some((row) =>
+          row.textContent?.includes("FLT-16"),
+        ),
+      "part choice missing",
+    );
+    [...host.querySelectorAll("[role=dialog] button")]
+      .find((row) => row.textContent?.includes("FLT-16"))!
+      .click();
+    await until(
+      () =>
+        !(host.querySelector("[role=dialog]")?.textContent ?? "").includes(
+          "Add lines from search",
+        ),
+      "order line missing",
+    );
+    shop.holdOrderWrites();
+    const create = [...host.querySelectorAll("[role=dialog] button")].find(
+      (row) => row.textContent?.trim() === "Create PO",
+    ) as HTMLButtonElement | undefined;
+    assert.ok(create);
+    assert.equal(create.disabled, false);
+    create.click();
+    create.click();
+    shop.releaseOrderWrites();
+    await until(
+      () => shop.tables.inventory_purchase_orders.length >= 2,
+      "order not saved",
+    );
+    await settled();
+    assert.equal(shop.tables.inventory_purchase_orders.length, 2);
+    root.unmount();
+  });
+
+  it("accepts the same order receive, transfer, and count when sent twice", async () => {
+    assert.equal(
+      receivePurchaseOrder({
+        poId: "po-1",
+        lines: [{ itemId: "cap", qty: 5, unitCostCents: 1400, supplierSku: "JOH-CAP45" }],
+      }).ok,
+      true,
+    );
+    await settled();
+    const order = shop.tables.inventory_purchase_orders.find((row) => row.id === "po-1")!;
+    const orderMoves = shop.tables.inventory_movements.filter(
+      (row) => row.purchase_order_id === "po-1",
+    );
+    const orderAgain = await shop.client.rpc("save_inventory_stock", {
+      p_movements: orderMoves,
+      p_purchase_order: order,
+      p_item_costs: [],
+    });
+    assert.equal(orderAgain.error, null);
+    assert.equal(qty(shop, "wh", "cap"), 15);
+
+    assert.equal(
+      requestTransfer({
+        fromLocationId: "wh",
+        toLocationId: "truck",
+        lines: [{ itemId: "flt", qty: 1 }],
+      }).ok,
+      true,
+    );
+    await settled();
+    const transferId = String(shop.tables.inventory_transfers[0]?.id ?? "");
+    assert.equal(fulfillTransfer(transferId).ok, true);
+    await settled();
+    const transfer = shop.tables.inventory_transfers.find((row) => row.id === transferId)!;
+    const transferMoves = shop.tables.inventory_movements.filter(
+      (row) => row.transfer_id === transferId,
+    );
+    const transferAgain = await shop.client.rpc("save_inventory_stock", {
+      p_movements: transferMoves,
+      p_transfer: transfer,
+      p_item_costs: [],
+    });
+    assert.equal(transferAgain.error, null);
+    assert.equal(qty(shop, "truck", "flt"), 1);
+
+    const started = startCount({ locationId: "wh", itemIds: ["flt"] });
+    assert.equal(started.ok, true);
+    const countId = started.ok ? started.state.counts[0].id : "";
+    await until(
+      () => shop.tables.inventory_counts.some((row) => row.id === countId),
+      "count not saved",
+    );
+    assert.equal(updateCountLine(countId, "flt", 3).ok, true);
+    assert.equal(postCount(countId).ok, true);
+    await settled();
+    const count = shop.tables.inventory_counts.find((row) => row.id === countId)!;
+    const countMoves = shop.tables.inventory_movements.filter(
+      (row) => row.count_id === countId,
+    );
+    const countAgain = await shop.client.rpc("save_inventory_stock", {
+      p_movements: countMoves,
+      p_count: count,
+      p_item_costs: [],
+    });
+    assert.equal(countAgain.error, null);
+    assert.equal(qty(shop, "wh", "flt"), 3);
+
+    const otherReceive = await shop.client.rpc("save_inventory_stock", {
+      p_movements: [
+        {
+          id: "other-receive",
+          organization_id: ORG,
+          movement_type: "receive",
+          item_id: "cap",
+          to_location_id: "wh",
+          qty: 1,
+          purchase_order_id: "po-1",
+        },
+      ],
+      p_purchase_order: order,
+      p_item_costs: [],
+    });
+    assert.ok(otherReceive.error);
+    assert.equal(qty(shop, "wh", "cap"), 15);
+  });
+
+  it("saves the received cost on the order line", async () => {
+    const order = shop.tables.inventory_purchase_orders.find((row) => row.id === "po-1")!;
+    (order.lines as Array<Record<string, unknown>>)[0].unitCostCents = 4000;
+    await reloadInventoryStock();
+    assert.equal(
+      receivePurchaseOrder({
+        poId: "po-1",
+        lines: [{ itemId: "cap", qty: 2, unitCostCents: 5500, supplierSku: "NEW-LINE" }],
+      }).ok,
+      true,
+    );
+    await settled();
+    await reloadInventoryStock();
+    const line = (
+      shop.tables.inventory_purchase_orders.find((row) => row.id === "po-1")!
+        .lines as Array<Record<string, unknown>>
+    )[0];
+    assert.equal(Number(line.qtyReceived ?? line.qty_received), 2);
+    assert.equal(Number(line.qtyOrdered ?? line.qty_ordered), 5);
+    assert.equal(Number(line.unitCostCents ?? line.unit_cost_cents), 5500);
+    const shown = getInventorySnapshot().purchaseOrders.find((row) => row.id === "po-1");
+    assert.equal(shown?.lines[0]?.qtyReceived, 2);
+    assert.equal(shown?.lines[0]?.qtyOrdered, 5);
+    assert.equal(shown?.lines[0]?.unitCostCents, 5500);
+  });
+
+  it("keeps a typed cost and supplier SKU when the window is focused", async () => {
+    await ensurePriceBookHydrated();
+    const [React, { createRoot }, { InventoryItemDetail }] = await Promise.all([
+      import("react"),
+      import("react-dom/client"),
+      import("../components/inventory/InventoryItemDetail.tsx"),
+    ]);
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    root.render(React.createElement(InventoryItemDetail, { itemId: "cap" }));
+    await until(
+      () =>
+        [...host.querySelectorAll("button")].some((row) => row.textContent?.trim() === "Edit"),
+      "edit missing",
+    );
+    [...host.querySelectorAll("button")]
+      .find((row) => row.textContent?.trim() === "Edit")!
+      .click();
+    await until(
+      () =>
+        [...host.querySelectorAll("label")].some((row) =>
+          row.textContent?.includes("Supplier SKU"),
+        ),
+      "edit form missing",
+    );
+    const sku = [...host.querySelectorAll("label")]
+      .find((row) => row.textContent?.includes("Supplier SKU"))!
+      .querySelector("input") as HTMLInputElement;
+    const cost = [...host.querySelectorAll("label")]
+      .find((row) => row.textContent?.includes("Cost (USD)"))!
+      .querySelector("input") as HTMLInputElement;
+    const setValue = Object.getOwnPropertyDescriptor(
+      browserWindow!.HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    setValue?.call(sku, "TYPED-SKU");
+    sku.dispatchEvent(new Event("input", { bubbles: true }));
+    setValue?.call(cost, "19.50");
+    cost.dispatchEvent(new Event("input", { bubbles: true }));
+    await until(() => sku.value === "TYPED-SKU" && cost.value === "19.50", "typed values missing");
+    window.dispatchEvent(new Event("focus"));
+    await settled();
+    await reloadInventoryStock();
+    assert.equal(sku.value, "TYPED-SKU");
+    assert.equal(cost.value, "19.50");
+    root.unmount();
+  });
+
+  it("keeps a refused message after a later save until it is dismissed", async () => {
+    await ensurePriceBookHydrated();
+    const scope = globalThis as typeof globalThis & Record<string, unknown>;
+    scope.__jobsflowTestNav = { pathname: "/inventory", search: "tab=catalog" };
+    const [React, { createRoot }, { InventoryPage }] = await Promise.all([
+      import("react"),
+      import("react-dom/client"),
+      import("../components/inventory/InventoryPage.tsx"),
+    ]);
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    root.render(React.createElement(InventoryPage));
+    await until(() => Boolean(host.querySelector(".inventory-page")), "inventory page missing");
+    shop.refusing.add("save_inventory_stock");
+    shop.refusing.add("inventory_balances");
+    assert.equal(
+      adjustStock({ itemId: "cap", locationId: "wh", delta: 1, note: "First" }).ok,
+      true,
+    );
+    await until(() => Boolean(getInventoryRefusalMessage()), "refusal not reported");
+    shop.refusing.clear();
+    assert.equal(
+      adjustStock({ itemId: "flt", locationId: "wh", delta: 1, note: "Second" }).ok,
+      true,
+    );
+    await until(() => qty(shop, "wh", "flt") === 9, "later save missing");
+    await until(
+      () => (host.textContent ?? "").includes("A stock change was refused"),
+      "refusal hidden after a later save",
+    );
+    assert.doesNotMatch(host.textContent ?? "", /row-level security/);
+    [...host.querySelectorAll("button")]
+      .find((row) => row.textContent?.trim() === "Dismiss")!
+      .click();
+    await until(
+      () => !(host.textContent ?? "").includes("A stock change was refused"),
+      "refusal still shown after dismiss",
+    );
+    root.unmount();
+  });
+
+  it("clears a reload error after the next good reload", async () => {
+    shop.failing.add("inventory_balances");
+    await reloadInventoryStock();
+    assert.ok(getInventorySyncError());
+    shop.failing.clear();
+    await reloadInventoryStock();
+    assert.equal(getInventorySyncError(), null);
+  });
+
+  it("reloads stock when a part page opens", async () => {
+    await ensurePriceBookHydrated();
+    const balance = shop.tables.inventory_balances.find(
+      (row) => row.location_id === "wh" && row.item_id === "cap",
+    )!;
+    balance.qty = 18;
+    const [React, { createRoot }, { InventoryItemDetail }] = await Promise.all([
+      import("react"),
+      import("react-dom/client"),
+      import("../components/inventory/InventoryItemDetail.tsx"),
+    ]);
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    root.render(React.createElement(InventoryItemDetail, { itemId: "cap" }));
+    await until(
+      () => (host.textContent ?? "").includes("18 ea"),
+      "part page did not reload stock",
+    );
+    root.unmount();
+  });
 });
 
 function movementFromShop(row: Row) {

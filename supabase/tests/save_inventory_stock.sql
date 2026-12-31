@@ -382,4 +382,181 @@ begin
   );
 end $$;
 
+-- The same order receive, transfer, and count sent twice count once.
+-- A partial receive keeps the received cost on the order line.
+do $$
+declare
+  v_org uuid := (select org from ids);
+  reply text;
+  before_qty numeric;
+begin
+  perform pg_temp.act_as((select office from ids));
+  set local role authenticated;
+  perform public.save_inventory_stock(
+    jsonb_build_array(jsonb_build_object(
+      'id', 'st-po-recv',
+      'organization_id', v_org,
+      'movement_type', 'receive',
+      'item_id', 'st-cap',
+      'to_location_id', 'st-wh',
+      'qty', 2,
+      'purchase_order_id', 'st-po'
+    )),
+    jsonb_build_object(
+      'id', 'st-po',
+      'organization_id', v_org,
+      'lines', jsonb_build_array(jsonb_build_object(
+        'itemId', 'st-cap',
+        'qtyOrdered', 5,
+        'qtyReceived', 2,
+        'unitCostCents', 5500,
+        'supplierSku', 'SKU-NEW'
+      ))
+    ),
+    null,
+    null,
+    jsonb_build_array(jsonb_build_object(
+      'item_id', 'st-cap',
+      'cost_cents', 5500,
+      'last_cost_cents', 5500,
+      'supplier_sku', 'SKU-NEW'
+    ))
+  );
+  select qty into before_qty from public.inventory_balances
+    where location_id = 'st-wh' and item_id = 'st-cap';
+  reply := pg_temp.try_save(
+    jsonb_build_array(jsonb_build_object(
+      'id', 'st-po-recv',
+      'organization_id', v_org,
+      'movement_type', 'receive',
+      'item_id', 'st-cap',
+      'to_location_id', 'st-wh',
+      'qty', 2,
+      'purchase_order_id', 'st-po'
+    )),
+    jsonb_build_object('id', 'st-po', 'organization_id', v_org)
+  );
+  reset role;
+  perform pg_temp.check('same order receive sent twice succeeds', reply <> 'refused');
+  perform pg_temp.check(
+    'same order receive sent twice changes stock once',
+    (select qty = before_qty from public.inventory_balances where location_id = 'st-wh' and item_id = 'st-cap')
+  );
+  perform pg_temp.check(
+    'order line keeps received quantity and cost',
+    (select (lines->0->>'qtyReceived')::numeric = 2
+        and (lines->0->>'qtyOrdered')::numeric = 5
+        and (lines->0->>'unitCostCents')::integer = 5500
+       from public.inventory_purchase_orders where id = 'st-po')
+  );
+
+  perform pg_temp.act_as((select office from ids));
+  set local role authenticated;
+  perform public.save_inventory_stock(
+    jsonb_build_array(jsonb_build_object(
+      'id', 'st-xfer-move',
+      'organization_id', v_org,
+      'movement_type', 'transfer',
+      'item_id', 'st-cap',
+      'from_location_id', 'st-wh',
+      'to_location_id', 'st-truck',
+      'qty', 1,
+      'transfer_id', 'st-xfer'
+    )),
+    null,
+    jsonb_build_object('id', 'st-xfer', 'organization_id', v_org, 'status', 'fulfilled'),
+    null,
+    '[]'::jsonb
+  );
+  select qty into before_qty from public.inventory_balances
+    where location_id = 'st-truck' and item_id = 'st-cap';
+  reply := pg_temp.try_save(
+    jsonb_build_array(jsonb_build_object(
+      'id', 'st-xfer-move',
+      'organization_id', v_org,
+      'movement_type', 'transfer',
+      'item_id', 'st-cap',
+      'from_location_id', 'st-wh',
+      'to_location_id', 'st-truck',
+      'qty', 1,
+      'transfer_id', 'st-xfer'
+    )),
+    null,
+    jsonb_build_object('id', 'st-xfer', 'organization_id', v_org, 'status', 'fulfilled')
+  );
+  reset role;
+  perform pg_temp.check('same transfer sent twice succeeds', reply <> 'refused');
+  perform pg_temp.check(
+    'same transfer sent twice changes stock once',
+    (select qty = before_qty from public.inventory_balances where location_id = 'st-truck' and item_id = 'st-cap')
+  );
+
+  perform pg_temp.act_as((select office from ids));
+  set local role authenticated;
+  perform public.save_inventory_stock(
+    jsonb_build_array(jsonb_build_object(
+      'id', 'st-count-move',
+      'organization_id', v_org,
+      'movement_type', 'count_variance',
+      'item_id', 'st-cap',
+      'from_location_id', 'st-wh',
+      'qty', 1,
+      'count_id', 'st-count'
+    )),
+    null,
+    null,
+    jsonb_build_object(
+      'id', 'st-count',
+      'organization_id', v_org,
+      'location_id', 'st-wh',
+      'status', 'posted',
+      'lines', jsonb_build_array(jsonb_build_object(
+        'itemId', 'st-cap', 'systemQty', 10, 'countedQty', 7, 'typed', true
+      ))
+    ),
+    '[]'::jsonb
+  );
+  select qty into before_qty from public.inventory_balances
+    where location_id = 'st-wh' and item_id = 'st-cap';
+  reply := pg_temp.try_save(
+    '[]'::jsonb,
+    null,
+    null,
+    jsonb_build_object(
+      'id', 'st-count',
+      'organization_id', v_org,
+      'location_id', 'st-wh',
+      'status', 'posted',
+      'lines', jsonb_build_array(jsonb_build_object(
+        'itemId', 'st-cap', 'systemQty', 10, 'countedQty', 7, 'typed', true
+      ))
+    )
+  );
+  reset role;
+  perform pg_temp.check('same count sent twice succeeds', reply <> 'refused');
+  perform pg_temp.check(
+    'same count sent twice leaves the counted stock',
+    (select qty = before_qty from public.inventory_balances where location_id = 'st-wh' and item_id = 'st-cap')
+  );
+
+  perform pg_temp.act_as((select office from ids));
+  set local role authenticated;
+  reply := pg_temp.try_save(
+    '[]'::jsonb,
+    null,
+    null,
+    jsonb_build_object(
+      'id', 'st-count',
+      'organization_id', v_org,
+      'location_id', 'st-wh',
+      'status', 'posted',
+      'lines', jsonb_build_array(jsonb_build_object(
+        'itemId', 'st-cap', 'systemQty', 10, 'countedQty', 3, 'typed', true
+      ))
+    )
+  );
+  reset role;
+  perform pg_temp.check('a different count is refused', reply = 'refused');
+end $$;
+
 rollback;
