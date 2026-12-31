@@ -34,6 +34,7 @@ import {
   chargesTotalCents,
   completeVisit,
   createJobId,
+  getJob,
   deleteJobChecked,
   enRouteNotSentMessage,
   duplicateJob,
@@ -190,6 +191,34 @@ function visitJobNumber(jobId: string): string {
     hash = Math.imul(hash, 16777619);
   }
   return `J-${1000 + ((hash >>> 0) % 9000)}`;
+}
+
+let visitPhotoListWrite: Promise<void> = Promise.resolve();
+
+function listVisitPhoto(
+  jobId: string,
+  which: "before" | "after",
+  stub: {
+    id: string;
+    label: string;
+    createdAt: string;
+    path?: string;
+    url?: string | null;
+  },
+) {
+  const done = visitPhotoListWrite.then(() => {
+    const latest = getJob(jobId);
+    if (!latest) return;
+    const key = which === "before" ? "beforePhotos" : "afterPhotos";
+    const photos = [...(latest[key] || [])];
+    if (!photos.some((photo) => photo.id === stub.id)) photos.push(stub);
+    updateVisitFields(jobId, { [key]: photos });
+  });
+  visitPhotoListWrite = done.then(
+    () => undefined,
+    () => undefined,
+  );
+  return done;
 }
 
 function formatActivityTime(iso: string): string {
@@ -1102,18 +1131,13 @@ export function JobDetail({ jobId }: Props) {
           createdAt: new Date().toISOString(),
         };
       }
-      if (which === "before") {
-        updateVisitFields(job.id, {
-          beforePhotos: [...(job.beforePhotos || []), stub],
-        });
-      } else {
-        updateVisitFields(job.id, {
-          afterPhotos: [...(job.afterPhotos || []), stub],
-        });
-      }
+      await listVisitPhoto(job.id, which, stub);
+      const waiting = Boolean(file && stub.path?.startsWith("local:"));
       flash(
         file
-          ? `${which === "before" ? "Before" : "After"} photo uploaded.`
+          ? waiting
+            ? "Waiting to upload"
+            : `${which === "before" ? "Before" : "After"} photo uploaded.`
           : `${which === "before" ? "Before" : "After"} photo stub added.`,
       );
     } catch (error) {
@@ -1793,6 +1817,9 @@ export function JobDetail({ jobId }: Props) {
                       ) : (
                         photo.label
                       )}
+                      {photo.path?.startsWith("local:") ? (
+                        <span> Waiting to upload</span>
+                      ) : null}
                     </li>
                   ))}
                 </ul>
@@ -1843,6 +1870,9 @@ export function JobDetail({ jobId }: Props) {
                       ) : (
                         photo.label
                       )}
+                      {photo.path?.startsWith("local:") ? (
+                        <span> Waiting to upload</span>
+                      ) : null}
                     </li>
                   ))}
                 </ul>
