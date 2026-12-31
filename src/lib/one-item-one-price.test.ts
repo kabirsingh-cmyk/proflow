@@ -189,6 +189,44 @@ function createShop() {
       }),
     },
     rpc: async (name: string, args: Row) => {
+      if (name === "save_inventory_stock") {
+        if (failing.has("inventory_movements") || failing.has("save_inventory_stock")) {
+          return { data: null, error: { message: "inventory_movements failed" } };
+        }
+        if (refusing.has("inventory_balances") || refusing.has("save_inventory_stock")) {
+          return { data: null, error: { code: "42501", message: "row-level security" } };
+        }
+        const movements = Array.isArray(args.p_movements) ? (args.p_movements as Row[]) : [];
+        const changed: Row[] = [];
+        for (const movement of movements) {
+          if (rowsOf("inventory_movements").some((row) => row.id === movement.id)) continue;
+          rowsOf("inventory_movements").push({ ...movement });
+          const qty = Number(movement.qty) || 0;
+          const touch = (locationId: unknown, delta: number) => {
+            if (!locationId) return;
+            const found = rowsOf("inventory_balances").find(
+              (row) => row.location_id === locationId && row.item_id === movement.item_id,
+            );
+            if (found) found.qty = Number(found.qty) + delta;
+            else {
+              rowsOf("inventory_balances").push({
+                organization_id: ORG,
+                location_id: locationId,
+                item_id: movement.item_id,
+                qty: delta,
+              });
+            }
+            changed.push({
+              location_id: locationId,
+              item_id: movement.item_id,
+              qty: found ? found.qty : delta,
+            });
+          };
+          touch(movement.from_location_id, -qty);
+          touch(movement.to_location_id, qty);
+        }
+        return { data: changed, error: null };
+      }
       if (name === "create_invoice") {
         const invoice = { ...(args.p_invoice as Row), organization_id: ORG, number: 101, version: 1 };
         if (rowsOf("invoices").some((row) => row.id === invoice.id)) {

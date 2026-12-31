@@ -148,7 +148,7 @@ export async function confirmPartsPoHintProposal(
     return { ok: false, reason: "Already decided by someone else" };
   }
 
-  const result = createPurchaseOrder({
+  const result = await createPurchaseOrder({
     supplierId: payload.supplierId,
     locationId: payload.locationId,
     lines: [
