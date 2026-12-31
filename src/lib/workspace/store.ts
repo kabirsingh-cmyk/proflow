@@ -2007,6 +2007,7 @@ function bootVisitOfflineCache() {
   });
   visitOfflineBootedFromCache = true;
   startVisitOfflineSync();
+  startVisitOfflineReconnectPoll();
   void restoreVisitPhotosIntoState();
   emitWorkspaceReady();
   sendWaitingHours();
@@ -3655,6 +3656,8 @@ function resetWorkspaceMemory() {
   visitOfflineNeedsReload = false;
   visitOfflineSyncStarted = false;
   visitOfflineSyncTail = Promise.resolve();
+  visitOfflineReconnectInFlight = false;
+  stopVisitOfflineReconnectPoll();
   visitPhotoCopies.clear();
   visitJobSaveTail.clear();
   paneAvailabilityToken += 1;
@@ -5465,6 +5468,9 @@ let visitOfflineBootedFromCache = false;
 let visitOfflineNeedsReload = false;
 let visitOfflineSyncTail = Promise.resolve();
 let visitOfflineSyncRunning = false;
+let visitOfflineReconnectTimer: ReturnType<typeof setInterval> | null = null;
+let visitOfflineReconnectInFlight = false;
+let visitOfflineVisibilityHandler: (() => void) | null = null;
 
 function enqueueVisitOfflineSync(task: () => Promise<void>) {
   const run = visitOfflineSyncTail.then(
@@ -5498,12 +5504,51 @@ async function restoreVisitPhotosIntoState() {
   if (changed) setState({ jobs }, "jobs");
 }
 
+function stopVisitOfflineReconnectPoll() {
+  if (visitOfflineReconnectTimer != null) {
+    clearInterval(visitOfflineReconnectTimer);
+    visitOfflineReconnectTimer = null;
+  }
+  if (visitOfflineVisibilityHandler && typeof document !== "undefined") {
+    document.removeEventListener("visibilitychange", visitOfflineVisibilityHandler);
+    visitOfflineVisibilityHandler = null;
+  }
+}
+
+function maybeReconnectSavedCopy() {
+  if (!visitOfflineBootedFromCache) return;
+  if (visitOfflineReconnectInFlight || visitOfflineSyncRunning) return;
+  visitOfflineReconnectInFlight = true;
+  void reconnectVisitOffline().finally(() => {
+    visitOfflineReconnectInFlight = false;
+    if (!visitOfflineBootedFromCache) stopVisitOfflineReconnectPoll();
+  });
+}
+
+function startVisitOfflineReconnectPoll() {
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  if (visitOfflineReconnectTimer == null) {
+    visitOfflineReconnectTimer = setInterval(() => {
+      maybeReconnectSavedCopy();
+    }, 20000);
+    visitOfflineReconnectTimer.unref?.();
+  }
+  if (!visitOfflineVisibilityHandler) {
+    visitOfflineVisibilityHandler = () => {
+      if (document.visibilityState !== "visible") return;
+      maybeReconnectSavedCopy();
+    };
+    document.addEventListener("visibilitychange", visitOfflineVisibilityHandler);
+  }
+}
+
 function startVisitOfflineSync() {
   if (visitOfflineSyncStarted || typeof window === "undefined") return;
   visitOfflineSyncStarted = true;
   window.addEventListener("online", () => {
     void reconnectVisitOffline();
   });
+  startVisitOfflineReconnectPoll();
 }
 
 async function reconnectVisitOffline() {

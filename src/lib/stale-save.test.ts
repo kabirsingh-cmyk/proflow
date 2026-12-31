@@ -3470,6 +3470,61 @@ describe("saves from an old copy", () => {
     assert.equal(visitHours("mem-2").length, 0);
   });
 
+  it("sends waiting work once after a dead connection recovers", async () => {
+    const shop = await openShop();
+    shop.controls.membershipRole = "tech";
+    resetWorkspaceSessionForTests();
+    await ensureWorkspace({ force: true });
+    await prepareCrewVisit(shop);
+    await loadScreenData("/schedule");
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    shop.tables.jobs[0]!.date = today;
+    const visits = shop.tables.jobs[0]!.visits as Row[];
+    if (visits[0]) visits[0]!.date = today;
+    await loadScreenData("/schedule");
+    sendTechWithCache();
+    await loadScreenData("/");
+    resetWorkspaceSessionForTests();
+    shop.controls.offline = true;
+    Object.defineProperty(browserWindow!.navigator, "onLine", {
+      configurable: true,
+      value: true,
+    });
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/");
+    startVisit("job-1");
+    completeVisit("job-1", { visitNotes: "Coil cleaned" });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.notEqual(shop.tables.jobs[0]!.status, "done");
+    shop.controls.offline = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitUntil(
+      () => shop.tables.jobs[0]!.status === "done",
+      "waiting visit did not send after the connection recovered",
+      4000,
+    );
+    await waitUntil(
+      () =>
+        getTimesheetsSnapshot().entries.filter(
+          (entry) => entry.source === "visit" && entry.jobId === "job-1",
+        ).length === 1,
+      "waiting hours did not send after the connection recovered",
+      4000,
+    );
+    const version = Number(shop.tables.jobs[0]!.version ?? 1);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.equal(shop.tables.jobs[0]!.status, "done");
+    assert.equal(Number(shop.tables.jobs[0]!.version ?? 1), version);
+    assert.equal(
+      getTimesheetsSnapshot().entries.filter(
+        (entry) => entry.source === "visit" && entry.jobId === "job-1",
+      ).length,
+      1,
+    );
+  });
+
   it("closes the starter hours after the app restarts", async () => {
     const shop = await openShop();
     shop.controls.membershipRole = "tech";
