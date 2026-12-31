@@ -77,6 +77,23 @@ begin
     into v_ids
   from jsonb_array_elements(p_movements) m;
 
+  -- Lock the order and transfer before the already-saved check so a second
+  -- copy of the same receive or fulfill waits, then sees the saved movements.
+  if p_purchase_order is not null and p_purchase_order <> 'null'::jsonb then
+    perform 1
+    from public.inventory_purchase_orders
+    where id = p_purchase_order->>'id'
+      and organization_id = v_org
+    for update;
+  end if;
+  if p_transfer is not null and p_transfer <> 'null'::jsonb then
+    perform 1
+    from public.inventory_transfers
+    where id = p_transfer->>'id'
+      and organization_id = v_org
+    for update;
+  end if;
+
   -- Same change already saved: return current balances and change nothing.
   if coalesce(array_length(v_ids, 1), 0) > 0
      and not exists (

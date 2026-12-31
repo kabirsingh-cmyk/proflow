@@ -21,6 +21,7 @@ import {
   startCount,
   updateCountLine,
 } from "./inventory.ts";
+
 import {
   ensurePriceBookHydrated,
   invalidatePriceBookHydration,
@@ -29,6 +30,7 @@ import {
   ensureWorkspace,
   loadScreenData,
   resetWorkspace,
+  resetWorkspaceSessionForTests,
   setWorkspaceClientForTests,
   workspaceWritesSettled,
 } from "./workspace/store.ts";
@@ -205,6 +207,9 @@ function createShop() {
   const writes: Array<{ table: string; rows: Row[] }> = [];
   let holdOrders: Promise<void> | null = null;
   let releaseOrders: (() => void) | null = null;
+  let holdMovements: Promise<void> | null = null;
+  let releaseMovements: (() => void) | null = null;
+  let movementReadsHeld = 0;
   const rowsOf = (table: string) =>
     (tables[table.replace(/_no_prices$/, "")] ??= []);
 
@@ -560,6 +565,14 @@ function createShop() {
         if (write && table === "inventory_purchase_orders" && holdOrders) {
           await holdOrders;
         }
+        if (!write && table === "inventory_movements" && holdMovements) {
+          movementReadsHeld += 1;
+          try {
+            await holdMovements;
+          } finally {
+            movementReadsHeld -= 1;
+          }
+        }
         return execute();
       };
       return run().then(resolve, reject);
@@ -607,6 +620,19 @@ function createShop() {
       releaseOrders?.();
       holdOrders = null;
       releaseOrders = null;
+    },
+    holdMovementReads() {
+      holdMovements = new Promise((resolve) => {
+        releaseMovements = resolve;
+      });
+    },
+    releaseMovementReads() {
+      releaseMovements?.();
+      holdMovements = null;
+      releaseMovements = null;
+    },
+    movementReadsWaiting() {
+      return movementReadsHeld > 0;
     },
   };
 }
@@ -1495,6 +1521,74 @@ describe("stock save", () => {
     shop.failing.clear();
     await reloadInventoryStock();
     assert.equal(getInventorySyncError(), null);
+  });
+
+  it("keeps the new stock after a slow reload", async () => {
+    shop.holdMovementReads();
+    const pending = reloadInventoryStock();
+    try {
+      await until(() => shop.movementReadsWaiting(), "reload did not start");
+      assert.equal(
+        receiveStock({ itemId: "cap", toLocationId: "wh", qty: 5 }).ok,
+        true,
+      );
+      await until(() => qty(shop, "wh", "cap") === 15, "receive not saved");
+      shop.releaseMovementReads();
+      await pending;
+      assert.equal(qtyAt(getInventorySnapshot(), "wh", "cap"), 15);
+    } finally {
+      shop.releaseMovementReads();
+    }
+  });
+
+  it("keeps the new stock when queued work is sent as the page opens", async () => {
+    resetWorkspaceSessionForTests();
+    ORG = `org-${(shopCount += 1)}`;
+    shop = createShop();
+    shop.holdMovementReads();
+    setWorkspaceClientForTests(shop.client as never);
+    await ensureWorkspace({ force: true });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    window.localStorage.setItem(
+      `jobsflow.inventory-pending-patches.v2.${ORG}.user-review`,
+      JSON.stringify([
+        {
+          movements: [
+            {
+              id: "mov-queued-receive",
+              movementType: "receive",
+              itemId: "cap",
+              fromLocationId: null,
+              toLocationId: "wh",
+              qty: 5,
+              jobId: null,
+              transferId: null,
+              countId: null,
+              purchaseOrderId: null,
+              actorName: "Ops",
+              note: "",
+              shortageReason: "",
+              createdAt: new Date().toISOString(),
+            },
+          ],
+        },
+      ]),
+    );
+    window.localStorage.setItem(
+      `jobsflow.inventory-dirty.v2.${ORG}.user-review`,
+      "1",
+    );
+    const opening = ensureInventoryHydrated();
+    try {
+      await until(() => shop.movementReadsWaiting(), "page open did not start");
+      await sendQueuedInventoryWrites();
+      await until(() => qty(shop, "wh", "cap") === 15, "queued receive not saved");
+      shop.releaseMovementReads();
+      await opening;
+      assert.equal(qtyAt(getInventorySnapshot(), "wh", "cap"), 15);
+    } finally {
+      shop.releaseMovementReads();
+    }
   });
 
   it("reloads stock when a part page opens", async () => {

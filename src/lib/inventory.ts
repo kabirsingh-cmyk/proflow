@@ -2384,7 +2384,19 @@ function movementFromRow(row: Row): InventoryMovement {
   };
 }
 
+let finishedStockSaves = 0;
+
 async function loadRemote(orgId: string): Promise<InventoryState | null> {
+  let loaded: InventoryState | null = null;
+  for (let extra = 0; extra <= 3; extra += 1) {
+    const started = finishedStockSaves;
+    loaded = await readRemoteInventory(orgId);
+    if (finishedStockSaves === started) return loaded;
+  }
+  return loaded;
+}
+
+async function readRemoteInventory(orgId: string): Promise<InventoryState | null> {
   if (!isSupabaseConfigured()) return null;
   const sb = workspaceClient();
   const [
@@ -3098,6 +3110,7 @@ async function persistRemote(
       p_item_costs: (patch?.itemCosts ?? []).map(itemCostToRow),
     });
     if (error) throw error;
+    finishedStockSaves += 1;
     applyReturnedBalances(data);
   }
 
