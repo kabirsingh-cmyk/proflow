@@ -13,7 +13,7 @@ import {
   loadUnbilledPartLines,
   partsJobId,
 } from "@/lib/job-parts-billing";
-import { subscribeInventory } from "@/lib/inventory";
+import { putBackJobPart, subscribeInventory } from "@/lib/inventory";
 
 /** Tells the office when parts used on the job are not billed. */
 export function UnbilledPartsNotice({
@@ -104,6 +104,30 @@ export function UnbilledPartsNotice({
         {lines.length} {one ? "part" : "parts"} used on this job{" "}
         {one ? "isn't" : "aren't"} billed yet. Create the invoice to add{" "}
         {one ? "it" : "them"}.
+        {lines.map((line) =>
+          line.inventoryMovementId ? (
+            <button
+              key={line.inventoryMovementId}
+              type="button"
+              className="btn btn-ghost btn-tiny"
+              disabled={adding}
+              onClick={() => {
+                if (!jobId || !line.inventoryMovementId) return;
+                setAdding(true);
+                void putBackJobPart({
+                  jobId,
+                  movementId: line.inventoryMovementId,
+                }).then((result) => {
+                  setAdding(false);
+                  onFlash(result.ok ? "Part put back" : result.reason);
+                  if (result.ok) setStockTick((tick) => tick + 1);
+                });
+              }}
+            >
+              Not used, put back
+            </button>
+          ) : null,
+        )}
       </p>
     );
   }
@@ -133,6 +157,30 @@ export function UnbilledPartsNotice({
             New invoice for {one ? "part" : "parts"}
           </button>
         </>
+      )}
+      {lines.map((line) =>
+        line.inventoryMovementId ? (
+          <button
+            key={line.inventoryMovementId}
+            type="button"
+            className="btn btn-ghost btn-tiny"
+            disabled={adding}
+            onClick={() => {
+              if (!jobId || !line.inventoryMovementId) return;
+              setAdding(true);
+              void putBackJobPart({
+                jobId,
+                movementId: line.inventoryMovementId,
+              }).then((result) => {
+                setAdding(false);
+                onFlash(result.ok ? "Part put back" : result.reason);
+                if (result.ok) setStockTick((tick) => tick + 1);
+              });
+            }}
+          >
+            Not used, put back
+          </button>
+        ) : null,
       )}
     </p>
   );

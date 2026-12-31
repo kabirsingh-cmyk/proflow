@@ -30,10 +30,14 @@ import {
   receivePurchaseOrder,
   receiveStock,
   requestTransfer,
+  saveWarehouseLocation,
   startCount,
+  stockLocationLabel,
   subscribeInventory,
   supplierById,
   totalQty,
+  visibleStockLocations,
+  warehouseLocation,
   type InventoryItem,
   type InventoryPurchaseOrder,
 } from "@/lib/inventory";
@@ -175,10 +179,12 @@ export function InventoryPage() {
   }
 
   const low = useMemo(() => lowStockItems(state), [state]);
-  const stockLocations = state.locations.filter((l) => l.active);
+  const stockLocations = visibleStockLocations(state);
   const locationId = stockLocations.some((l) => l.id === stockLocationId)
     ? stockLocationId
     : "all";
+  const [warehouseName, setWarehouseName] = useState("");
+  const [warehouseSaving, setWarehouseSaving] = useState(false);
   const lowFilter = lowOnly && low.length > 0;
   const items = useMemo(
     () => stockItems(state, { query, locationId, lowOnly: lowFilter }),
@@ -188,7 +194,7 @@ export function InventoryPage() {
 
   const openTransfers = state.transfers.filter((t) => t.status === "requested");
   const draftCounts = state.counts.filter((c) => c.status === "draft");
-  const warehouse = state.locations.find((l) => l.locationType === "warehouse");
+  const warehouse = warehouseLocation(state);
 
   const ledger = useMemo(() => {
     let rows = state.movements;
@@ -216,7 +222,7 @@ export function InventoryPage() {
 
   function locName(id: string | null): string {
     if (!id) return "—";
-    return state.locations.find((l) => l.id === id)?.name ?? id;
+    return stockLocationLabel(state.locations.find((l) => l.id === id));
   }
 
   function itemById(id: string): InventoryItem | undefined {
@@ -224,6 +230,7 @@ export function InventoryPage() {
   }
 
   function receiveNextOrder() {
+    if (needsWarehouse()) return;
     selectTab("orders");
     const next = openPos.find(
       (p) => p.status === "ordered" || p.status === "partial",
@@ -232,8 +239,20 @@ export function InventoryPage() {
     else flash("No orders are waiting to be received");
   }
 
+  function needsWarehouse() {
+    if (warehouse) return false;
+    flash("Add your warehouse to start tracking stock");
+    selectTab("catalog");
+    return true;
+  }
   const addPart = { label: "Add part", onSelect: () => setItemCreateOpen(true) };
-  const newOrder = { label: "New order", onSelect: () => setPoCreateOpen(true) };
+  const newOrder = {
+    label: "New order",
+    onSelect: () => {
+      if (needsWarehouse()) return;
+      setPoCreateOpen(true);
+    },
+  };
   const requestStock = {
     label: "Request transfer",
     onSelect: () => setTransferOpen(true),
@@ -252,10 +271,19 @@ export function InventoryPage() {
     { label: "Receive an order", onSelect: receiveNextOrder },
     {
       label: "Receive without an order",
-      onSelect: () => setReceiveOpen(true),
+      onSelect: () => {
+        if (needsWarehouse()) return;
+        setReceiveOpen(true);
+      },
     },
     requestStock,
-    { label: "Count stock", onSelect: () => selectTab("counts") },
+    {
+      label: "Count stock",
+      onSelect: () => {
+        if (needsWarehouse()) return;
+        selectTab("counts");
+      },
+    },
   ].filter((action) => action !== mainAction);
 
   const tabCounts: Partial<Record<InventoryTab, number>> = {
@@ -381,7 +409,7 @@ export function InventoryPage() {
                 <option value="all">All locations</option>
                 {stockLocations.map((l) => (
                   <option key={l.id} value={l.id}>
-                    {l.name}
+                    {stockLocationLabel(l)}
                   </option>
                 ))}
               </select>
@@ -406,9 +434,9 @@ export function InventoryPage() {
                 onChange={(e) => setLocationFilter(e.target.value)}
               >
                 <option value="all">All locations</option>
-                {state.locations.map((l) => (
+                {visibleStockLocations(state).map((l) => (
                   <option key={l.id} value={l.id}>
-                    {l.name}
+                    {stockLocationLabel(l)}
                   </option>
                 ))}
               </select>
@@ -423,6 +451,66 @@ export function InventoryPage() {
           onAccepted={flash}
           onOpenTransfers={() => selectTab("transfers")}
         />
+      ) : null}
+
+      {tab === "catalog" && canWarehouse && !warehouse ? (
+        <section className="panel inventory-table-panel">
+          <p className="empty-title">Add your warehouse to start tracking stock</p>
+          <label className="field">
+            <span className="field-label">Warehouse name</span>
+            <input
+              className="field-control"
+              value={warehouseName}
+              onChange={(e) => setWarehouseName(e.target.value)}
+              placeholder="Main warehouse"
+            />
+          </label>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={warehouseSaving}
+            onClick={() => {
+              if (warehouseSaving) return;
+              setWarehouseSaving(true);
+              void saveWarehouseLocation(warehouseName || "Warehouse")
+                .then((result) => {
+                  flash(result.ok ? "Warehouse saved" : result.reason);
+                })
+                .finally(() => setWarehouseSaving(false));
+            }}
+          >
+            Add warehouse
+          </button>
+        </section>
+      ) : null}
+
+      {tab === "catalog" && canWarehouse && warehouse ? (
+        <section className="panel">
+          <label className="field">
+            <span className="field-label">Warehouse</span>
+            <input
+              className="field-control"
+              value={warehouseName || warehouse.name}
+              onChange={(e) => setWarehouseName(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className="btn btn-ghost btn-tiny"
+            disabled={warehouseSaving}
+            onClick={() => {
+              if (warehouseSaving) return;
+              setWarehouseSaving(true);
+              void saveWarehouseLocation(warehouseName || warehouse.name)
+                .then((result) => {
+                  flash(result.ok ? "Warehouse renamed" : result.reason);
+                })
+                .finally(() => setWarehouseSaving(false));
+            }}
+          >
+            Rename warehouse
+          </button>
+        </section>
       ) : null}
 
       {tab === "catalog" ? (
@@ -673,7 +761,7 @@ export function InventoryPage() {
           {canWarehouse ? (
             <div className="inventory-count-start-row">
               {state.locations
-                .filter((l) => l.active)
+                .filter((l) => visibleStockLocations(state).some((row) => row.id === l.id) || l.active)
                 .map((loc) => (
                   <button
                     key={loc.id}
@@ -686,7 +774,7 @@ export function InventoryPage() {
                       );
                       if (existing) {
                         setCountLocationId(existing.id);
-                        flash(`Resumed draft count for ${loc.name}`);
+                        flash(`Resumed draft count for ${stockLocationLabel(loc)}`);
                         return;
                       }
                       const result = startCount({ locationId: loc.id });
@@ -699,10 +787,10 @@ export function InventoryPage() {
                           c.locationId === loc.id && c.status === "draft",
                       );
                       setCountLocationId(draft?.id ?? null);
-                      flash(`Cycle count started for ${loc.name}`);
+                      flash(`Cycle count started for ${stockLocationLabel(loc)}`);
                     }}
                   >
-                    Count {loc.name}
+                    Count {stockLocationLabel(loc)}
                   </button>
                 ))}
             </div>
@@ -735,7 +823,7 @@ export function InventoryPage() {
                       >
                         {count.status}
                       </span>
-                      <strong>{loc?.name ?? count.locationId}</strong>
+                      <strong>{loc ? stockLocationLabel(loc) : count.locationId}</strong>
                       <span className="field-hint">
                         {count.lines.length} lines · {variance} abs variance
                       </span>
@@ -775,12 +863,13 @@ export function InventoryPage() {
                           type="button"
                           className="btn btn-ghost btn-tiny"
                           onClick={() => {
-                            const result = discardCount(count.id);
-                            flash(
-                              result.ok
-                                ? "Draft count discarded"
-                                : result.reason,
-                            );
+                            void discardCount(count.id).then((result) => {
+                              flash(
+                                result.ok
+                                  ? "Draft count discarded"
+                                  : result.reason,
+                              );
+                            });
                           }}
                         >
                           Discard

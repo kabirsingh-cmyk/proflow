@@ -7,6 +7,7 @@ import {
   getServerInventorySnapshot,
   qtyAt,
   searchItems,
+  stockLocationLabel,
   subscribeInventory,
   truckForPartsUse,
   warehouseLocation,
@@ -151,7 +152,7 @@ export function JobPartsPicker({
       <div className="job-parts-head">
         <p className="section-kicker">Parts used</p>
         <p className="field-hint">
-          Consume from truck on Complete — shortages need a reason. Parts are added
+          Consume from stock on Complete — shortages need a reason. Parts are added
           when the job is invoiced.
         </p>
       </div>
@@ -167,8 +168,8 @@ export function JobPartsPicker({
             .filter((l) => l.active && (canUseAllStock || l.id === truck?.id))
             .map((l) => (
               <option key={l.id} value={l.id}>
-                {l.name}
-                {truck?.id === l.id ? (canUseAllStock ? " (assignee truck)" : " (your truck)") : ""}
+                {stockLocationLabel(l)}
+                {truck?.id === l.id ? (canUseAllStock ? " (assignee)" : " (yours)") : ""}
               </option>
             ))}
         </select>

@@ -7,6 +7,7 @@ import {
   getServerInventorySnapshot,
   isInventoryHydratedForOrg,
   postCount,
+  stockLocationLabel,
   subscribeInventory,
   updateCountLine,
   zeroCountLines,
@@ -119,7 +120,7 @@ export function InventoryCountPanel({ countId, onClose, onPosted }: Props) {
           </button>
           <span>Cycle count</span>
         </header>
-        <h2 className="visit-complete-title">{location?.name ?? "Location"}</h2>
+        <h2 className="visit-complete-title">{location ? stockLocationLabel(location) : "Location"}</h2>
         <p className="field-hint">
           Scan or type counted qty. Posting writes variance movements — it does
           not silently overwrite qty.
@@ -259,9 +260,10 @@ export function InventoryCountPanel({ countId, onClose, onPosted }: Props) {
             type="button"
             className="btn btn-primary visit-cta-main"
             onClick={() => {
-              const result = postCount(countId);
-              if (!result.ok) return;
-              onPosted();
+              void postCount(countId).then((result) => {
+                if (!result.ok) return;
+                onPosted();
+              });
             }}
           >
             Post count & write variances

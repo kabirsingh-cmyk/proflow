@@ -10,6 +10,7 @@ import {
   workspaceReplaceTeam,
 } from "@/lib/workspace/store";
 import { membershipAccessForRole } from "@/lib/team-remove";
+import { ensureTechStockLocations } from "@/lib/inventory";
 
 /** Team roster, crews, and role stubs — ProBase-parity surface for 5–30 tech crews. */
 
@@ -1772,6 +1773,7 @@ export async function inviteMember(input: {
         ],
       });
   const state = upsertMember(member);
+  void ensureTechStockLocations();
   const created = await createInviteToken({
     email: member.email,
     fullName: member.fullName,
@@ -1859,6 +1861,7 @@ export function addTechnician(input: {
     ],
   });
   const state = upsertMember(member);
+  void ensureTechStockLocations();
   return { state, member, error: null };
 }
 
@@ -2167,11 +2170,13 @@ export async function reactivateMember(memberId: string): Promise<TeamActionResu
     return { state, error: null, inviteUrl: null };
   }
   if (!member.authUserId) {
-    return {
+    const next = {
       state: setMemberStatus(memberId, "active"),
       error: null,
       inviteUrl: null,
     };
+    void ensureTechStockLocations();
+    return next;
   }
   const orgId = getWorkspaceState().orgId;
   if (!(orgId && isSupabaseConfigured())) {
@@ -2194,6 +2199,7 @@ export async function reactivateMember(memberId: string): Promise<TeamActionResu
         null,
       );
     }
+    void ensureTechStockLocations();
     return {
       state: getTeamSnapshot(),
       error: null,

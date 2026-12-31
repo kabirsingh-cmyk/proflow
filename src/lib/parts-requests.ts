@@ -3,11 +3,14 @@
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
+  ensureTechStockLocations,
   getInventorySnapshot,
   qtyAt,
+  saveStockMovements,
   truckForMember,
   warehouseLocation,
   type InventoryItem,
+  type InventoryMovement,
   type InventoryState,
 } from "@/lib/inventory";
 import {
@@ -804,11 +807,11 @@ export function ensureQuoteForRequest(
   return { ok: true, quote };
 }
 
-export function pullLineFromWarehouse(opts: {
+export async function pullLineFromWarehouse(opts: {
   requestId: string;
   lineId: string;
   actorName?: string;
-}): MutationResult {
+}): Promise<MutationResult> {
   const state = readLocal();
   const request = state.requests.find((r) => r.id === opts.requestId);
   if (!request) return { ok: false, reason: "Request not found" };
@@ -822,8 +825,16 @@ export function pullLineFromWarehouse(opts: {
       reason: "Unmatched free-text lines must be ordered from a partner",
     };
   }
+  if (line.status === "pulled" && line.stagedLocationId) {
+    return { ok: true, state, request };
+  }
 
+  await ensureTechStockLocations();
+  const techId = getJob(request.jobId)?.assigneeId;
+  if (!techId) return { ok: false, reason: "Assign a tech first." };
   const inv = getInventorySnapshot();
+  const tech = truckForMember(inv, techId);
+  if (!tech) return { ok: false, reason: "Assign a tech first." };
   const wh = warehouseLocation(inv);
   if (!wh) return { ok: false, reason: "No warehouse location" };
   const available = qtyAt(inv, wh.id, line.itemId);
@@ -834,12 +845,31 @@ export function pullLineFromWarehouse(opts: {
     };
   }
 
+  const movement: InventoryMovement = {
+    id: `pull-${line.id}`,
+    movementType: "transfer",
+    itemId: line.itemId,
+    fromLocationId: wh.id,
+    toLocationId: tech.id,
+    qty: line.qty,
+    jobId: request.jobId,
+    transferId: null,
+    countId: null,
+    purchaseOrderId: null,
+    actorName: opts.actorName || "Shop",
+    note: "Pulled for job",
+    shortageReason: "",
+    createdAt: nowIso(),
+  };
+  const moved = await saveStockMovements([movement]);
+  if (!moved.ok) return { ok: false, reason: moved.reason };
+
   const now = nowIso();
   const updatedLine: PartsRequestLine = {
     ...line,
     status: "pulled",
     fulfillMode: "pull",
-    stagedLocationId: wh.id,
+    stagedLocationId: tech.id,
     updatedAt: now,
   };
   let nextRequest: PartsRequest = {
@@ -857,7 +887,6 @@ export function pullLineFromWarehouse(opts: {
   };
 
   const allLines = linesForRequest(next, nextRequest.id);
-  const techId = getJob(nextRequest.jobId)?.assigneeId;
   if (requestPartsReady(inv, allLines, techId)) {
     nextRequest = {
       ...nextRequest,
@@ -933,10 +962,10 @@ export function markLineOrderFromPartner(opts: {
 }
 
 /** Manual stub: partner order arrived → treat as warehouse-received. */
-export function markLineReceived(opts: {
+export async function markLineReceived(opts: {
   requestId: string;
   lineId: string;
-}): MutationResult {
+}): Promise<MutationResult> {
   const state = readLocal();
   const request = state.requests.find((r) => r.id === opts.requestId);
   if (!request) return { ok: false, reason: "Request not found" };
@@ -944,14 +973,45 @@ export function markLineReceived(opts: {
   if (!line || line.requestId !== opts.requestId) {
     return { ok: false, reason: "Line not found" };
   }
+  if (line.status === "received" && line.stagedLocationId) {
+    return { ok: true, state, request };
+  }
+
+  let stagedLocationId = line.stagedLocationId;
+  if (line.itemId) {
+    await ensureTechStockLocations();
+    const techId = getJob(request.jobId)?.assigneeId;
+    if (!techId) return { ok: false, reason: "Assign a tech first." };
+    const inv = getInventorySnapshot();
+    const tech = truckForMember(inv, techId);
+    if (!tech) return { ok: false, reason: "Assign a tech first." };
+    const movement: InventoryMovement = {
+      id: `recv-${line.id}`,
+      movementType: "receive",
+      itemId: line.itemId,
+      fromLocationId: null,
+      toLocationId: tech.id,
+      qty: line.qty,
+      jobId: request.jobId,
+      transferId: null,
+      countId: null,
+      purchaseOrderId: null,
+      actorName: "Shop",
+      note: "Received for job",
+      shortageReason: "",
+      createdAt: nowIso(),
+    };
+    const moved = await saveStockMovements([movement]);
+    if (!moved.ok) return { ok: false, reason: moved.reason };
+    stagedLocationId = tech.id;
+  }
 
   const inv = getInventorySnapshot();
-  const wh = warehouseLocation(inv);
   const now = nowIso();
   const updatedLine: PartsRequestLine = {
     ...line,
     status: "received",
-    stagedLocationId: wh?.id ?? line.stagedLocationId,
+    stagedLocationId,
     updatedAt: now,
   };
 
@@ -1192,8 +1252,122 @@ export function scheduleReturnVisit(opts: {
   return scheduleReturnVisitOnJob(opts);
 }
 
+export function requestLineUseId(lineId: string): string {
+  return `use-${lineId}`;
+}
+
+/** Lines to fill on Complete for the stock location being used. */
+export function completePartsDraft(opts: {
+  jobId: string;
+  locationId: string;
+  visitIndex: number;
+  returnScheduled?: boolean;
+}): Array<{ itemId: string; qty: number; lineId: string; movementId: string }> {
+  if (!opts.locationId) return [];
+  const state = readLocal();
+  const request = requestForJob(state, opts.jobId);
+  if (!request) return [];
+  const inv = getInventorySnapshot();
+  const usedIds = new Set(
+    inv.movements
+      .filter((row) => row.jobId === opts.jobId && row.movementType === "consume")
+      .map((row) => row.id),
+  );
+  const returnVisit = opts.visitIndex > 1 || Boolean(opts.returnScheduled);
+  const out: Array<{
+    itemId: string;
+    qty: number;
+    lineId: string;
+    movementId: string;
+  }> = [];
+  for (const line of linesForRequest(state, request.id)) {
+    if (!line.itemId || line.status === "cancelled" || line.status === "consumed") {
+      continue;
+    }
+    if (line.stagedLocationId && line.stagedLocationId !== opts.locationId) {
+      continue;
+    }
+    const movementId = requestLineUseId(line.id);
+    if (usedIds.has(movementId)) continue;
+    const pulledHere =
+      (line.status === "pulled" ||
+        line.status === "received" ||
+        line.status === "staged") &&
+      (!line.stagedLocationId || line.stagedLocationId === opts.locationId);
+    const unpulled =
+      line.status !== "pulled" &&
+      line.status !== "received" &&
+      line.status !== "staged";
+    if (pulledHere || (returnVisit && unpulled)) {
+      out.push({
+        itemId: line.itemId,
+        qty: line.qty,
+        lineId: line.id,
+        movementId,
+      });
+    }
+  }
+  return out;
+}
+
+/** Mark lines used on this visit consumed, and close the request when nothing is left. */
+export function markUsedRequestLinesConsumed(jobId: string): void {
+  const state = readLocal();
+  const request = requestForJob(state, jobId);
+  if (!request) return;
+  const usedIds = new Set(
+    getInventorySnapshot()
+      .movements.filter(
+        (row) => row.jobId === jobId && row.movementType === "consume",
+      )
+      .map((row) => row.id),
+  );
+  const now = nowIso();
+  const nextLines = state.lines.map((line) =>
+    line.requestId === request.id &&
+    line.status !== "cancelled" &&
+    line.status !== "consumed" &&
+    usedIds.has(requestLineUseId(line.id))
+      ? { ...line, status: "consumed" as const, updatedAt: now }
+      : line,
+  );
+  const remaining = nextLines.filter((line) => line.requestId === request.id);
+  const done =
+    remaining.length > 0 &&
+    remaining.every(
+      (line) => line.status === "consumed" || line.status === "cancelled",
+    );
+  const nextRequest: PartsRequest = done
+    ? {
+        ...request,
+        status: "fulfilled_on_return",
+        fulfilledAt: now,
+        updatedAt: now,
+      }
+    : request;
+  const next = {
+    ...state,
+    requests: state.requests.map((row) =>
+      row.id === nextRequest.id ? nextRequest : row,
+    ),
+    lines: nextLines,
+  };
+  writeLocal(next);
+  const { orgId } = getWorkspaceState();
+  if (orgId && isSupabaseConfigured()) {
+    if (done) trackSync(() => persistFulfilled(nextRequest, orgId));
+    else {
+      queuePersistRemote(next, {
+        lines: nextLines.filter((line) => line.requestId === request.id),
+      });
+    }
+  }
+  if (done) setWorkOrderPhase(jobId, "completed");
+}
+
 /** After a visit is finished, close the parts request a return visit served. */
 export function closePartsRequestOnReturn(job: Job): void {
+  markUsedRequestLinesConsumed(job.id);
   const isReturnRepair =
     (job.currentVisitIndex || 1) > 1 || job.workOrderPhase === "return_scheduled";
   if (!isReturnRepair || !job.partsRequestId) return;
@@ -1505,6 +1679,11 @@ function trackSync(work: () => Promise<void>) {
 
 let hydratedFromRemote = false;
 let hydratePromise: Promise<void> | null = null;
+
+export function invalidatePartsRequestsHydration() {
+  hydratedFromRemote = false;
+  hydratedOrgId = null;
+}
 
 export async function ensurePartsRequestsHydrated(): Promise<void> {
   if (typeof window === "undefined") return;

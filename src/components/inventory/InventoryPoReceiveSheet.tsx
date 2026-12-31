@@ -10,11 +10,14 @@ import {
   type InventoryState,
   type PoReceiveLineInput,
 } from "@/lib/inventory";
+import { centsToInput, moneyToCents, qtyFromInput } from "@/lib/inventory-input";
 
 type LineDraft = {
   itemId: string;
   qty: number;
   unitCostCents: number;
+  qtyText: string;
+  costText: string;
   supplierSku: string;
 };
 
@@ -24,18 +27,6 @@ type Props = {
   onClose: () => void;
   onSubmit: (lines: PoReceiveLineInput[]) => void;
 };
-
-function moneyToCents(raw: string): number {
-  const cleaned = raw.replace(/[^0-9.]/g, "");
-  if (!cleaned) return 0;
-  const n = Number(cleaned);
-  if (!Number.isFinite(n)) return 0;
-  return Math.round(n * 100);
-}
-
-function centsToInput(cents: number): string {
-  return (cents / 100).toFixed(2);
-}
 
 export function InventoryPoReceiveSheet({
   state,
@@ -52,6 +43,8 @@ export function InventoryPoReceiveSheet({
         itemId: l.itemId,
         qty: l.qtyOrdered - l.qtyReceived,
         unitCostCents: l.unitCostCents,
+        qtyText: String(l.qtyOrdered - l.qtyReceived),
+        costText: centsToInput(l.unitCostCents),
         supplierSku: l.supplierSku,
       })),
   );
@@ -147,26 +140,34 @@ export function InventoryPoReceiveSheet({
                   min={0}
                   max={remaining}
                   step={1}
-                  value={draft.qty}
+                  value={draft.qtyText}
                   onChange={(e) =>
-                    updateDraft(draft.itemId, {
-                      qty: Math.max(
-                        0,
-                        Math.min(remaining, Number(e.target.value) || 0),
-                      ),
-                    })
+                    updateDraft(draft.itemId, { qtyText: e.target.value })
                   }
+                  onBlur={() => {
+                    const qty = qtyFromInput(draft.qtyText, {
+                      min: 0,
+                      max: remaining,
+                      empty: 0,
+                    });
+                    updateDraft(draft.itemId, { qty, qtyText: String(qty) });
+                  }}
                   aria-label="Qty to receive"
                 />
                 <input
                   className="field-control inventory-cost-input"
                   inputMode="decimal"
-                  value={centsToInput(draft.unitCostCents)}
+                  value={draft.costText}
                   onChange={(e) =>
-                    updateDraft(draft.itemId, {
-                      unitCostCents: moneyToCents(e.target.value),
-                    })
+                    updateDraft(draft.itemId, { costText: e.target.value })
                   }
+                  onBlur={() => {
+                    const unitCostCents = moneyToCents(draft.costText);
+                    updateDraft(draft.itemId, {
+                      unitCostCents,
+                      costText: centsToInput(unitCostCents),
+                    });
+                  }}
                   aria-label="Unit cost"
                 />
                 <span className="inventory-mono">
@@ -195,6 +196,18 @@ export function InventoryPoReceiveSheet({
               onClick={() => {
                 onSubmit(
                   drafts
+                    .map((d) => ({
+                      ...d,
+                      qty: qtyFromInput(d.qtyText, {
+                        min: 0,
+                        max: (po.lines.find((l) => l.itemId === d.itemId)
+                          ?.qtyOrdered ?? 0) -
+                          (po.lines.find((l) => l.itemId === d.itemId)
+                            ?.qtyReceived ?? 0),
+                        empty: 0,
+                      }),
+                      unitCostCents: moneyToCents(d.costText),
+                    }))
                     .filter((d) => d.qty > 0)
                     .map((d) => ({
                       itemId: d.itemId,

@@ -109,9 +109,8 @@ import { JobCostPanel } from "@/components/timesheets/JobCostPanel";
 import { ensureTimesheetsHydrated } from "@/lib/timesheets";
 import {
   ensurePartsDemoSeeds,
-  getPartsRequestsSnapshot,
-  linesForRequest,
   closePartsRequestOnReturn,
+  completePartsDraft,
 } from "@/lib/parts-requests";
 import {
   EnRouteEtaSecureContextNote,
@@ -483,7 +482,12 @@ export function JobDetail({ jobId }: Props) {
   const pendingPartMovementIds = useRef<string[]>([]);
   const pendingPartLines = useRef<{
     locationId: string;
-    lines: Array<{ itemId: string; qty: number; shortageReason?: string }>;
+    lines: Array<{
+      itemId: string;
+      qty: number;
+      shortageReason?: string;
+      movementId?: string;
+    }>;
   } | null>(null);
   const [completing, setCompleting] = useState(false);
   const [partsUsedCount, setPartsUsedCount] = useState(0);
@@ -693,27 +697,18 @@ export function JobDetail({ jobId }: Props) {
     const inv = getInventorySnapshot();
     const truck = truckForPartsUse(inv, job.assigneeId);
     const draft = emptyPartsDraft(truck?.id || "");
-    // Prefill consume lines from ready parts request on return visits.
-    if (
-      (truck || workspaceRole !== "tech") &&
-      job.partsRequestId &&
-      ((job.currentVisitIndex || 1) > 1 ||
-        job.workOrderPhase === "return_scheduled")
-    ) {
-      const reqLines = linesForRequest(
-        getPartsRequestsSnapshot(),
-        job.partsRequestId,
-      ).filter(
-        (line) =>
-          line.itemId &&
-          line.status !== "cancelled" &&
-          line.status !== "consumed",
-      );
-      draft.lines = reqLines.map((line) => ({
-        key: line.id,
-        itemId: line.itemId as string,
+    if ((truck || workspaceRole !== "tech") && job.partsRequestId && truck) {
+      draft.lines = completePartsDraft({
+        jobId: job.id,
+        locationId: truck.id,
+        visitIndex: job.currentVisitIndex || 1,
+        returnScheduled: job.workOrderPhase === "return_scheduled",
+      }).map((line) => ({
+        key: line.lineId,
+        itemId: line.itemId,
         qty: line.qty,
         shortageReason: "",
+        movementId: line.movementId,
       }));
     }
     const pending = pendingPartLines.current;
@@ -725,6 +720,7 @@ export function JobDetail({ jobId }: Props) {
           itemId: line.itemId,
           qty: line.qty,
           shortageReason: line.shortageReason || "",
+          movementId: line.movementId,
         })),
       });
     } else {
@@ -876,6 +872,7 @@ export function JobDetail({ jobId }: Props) {
           itemId: line.itemId,
           qty: line.qty,
           shortageReason: line.shortageReason,
+          movementId: line.movementId,
         })),
         actorName: assignee?.fullName || "Tech",
       });
@@ -891,6 +888,7 @@ export function JobDetail({ jobId }: Props) {
           itemId: line.itemId,
           qty: line.qty,
           shortageReason: line.shortageReason,
+          movementId: line.movementId,
         })),
       };
       setPartsUsedCount((count) => count + 1);

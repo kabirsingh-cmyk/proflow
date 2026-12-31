@@ -601,6 +601,26 @@ async function setArchived(
   return saveRow({ ...row, archived, updatedAt: nowIso() });
 }
 
+export async function renameLinkedPriceBookItem(
+  partId: string,
+  name: string,
+): Promise<PriceBookSaveResult> {
+  if (!(await priceBookReady())) return NOT_LOADED;
+  const linked = bookItemForPart(readLocal().items, partId);
+  if (!linked || linked.name === name) return { ok: true, item: linked ?? emptyPriceBookItem() };
+  return saveRow({ ...linked, name, updatedAt: nowIso() });
+}
+
+export async function setLinkedPriceBookArchived(
+  partId: string,
+  archived: boolean,
+): Promise<PriceBookSaveResult> {
+  if (!(await priceBookReady())) return NOT_LOADED;
+  const linked = bookItemForPart(readLocal().items, partId);
+  if (!linked) return { ok: true, item: emptyPriceBookItem() };
+  return saveRow({ ...linked, archived, updatedAt: nowIso() });
+}
+
 export function archivePriceBookItem(
   itemId: string,
 ): Promise<PriceBookSaveResult> {
