@@ -11,6 +11,7 @@ import {
   createPurchaseOrder,
   discardCount,
   ensureInventoryHydrated,
+  reloadInventoryStock,
   fulfillTransfer,
   formatMoney,
   getInventorySnapshot,
@@ -134,7 +135,7 @@ export function InventoryPage() {
   const canSeePrices = useCan("nav.priceBook");
 
   useEffect(() => {
-    void ensureInventoryHydrated();
+    void ensureInventoryHydrated().then(() => reloadInventoryStock());
     void ensurePriceBookHydrated();
   }, [workspace.ready, workspace.orgId]);
 
@@ -951,18 +952,19 @@ export function InventoryPage() {
           warehouse={warehouse}
           onClose={() => setPoCreateOpen(false)}
           onSubmit={(payload) => {
-            const result = createPurchaseOrder(payload);
-            if (!result.ok) {
-              flash(result.reason);
-              return;
-            }
-            setPoCreateOpen(false);
-            selectTab("orders");
-            flash(
-              payload.markOrdered
-                ? "PO created and marked ordered"
-                : "Draft PO saved",
-            );
+            void createPurchaseOrder(payload).then((result) => {
+              if (!result.ok) {
+                flash(result.reason);
+                return;
+              }
+              setPoCreateOpen(false);
+              selectTab("orders");
+              flash(
+                payload.markOrdered
+                  ? "PO created and marked ordered"
+                  : "Draft PO saved",
+              );
+            });
           }}
         />
       ) : null}

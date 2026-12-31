@@ -554,7 +554,7 @@ export async function confirmPartsCatalogizeProposal(
         ? ` Partner order stub: ${payload.partnerName.trim()}.`
         : ` Partner order skipped (${ordered.reason}).`;
     } else if (payload.orderMode === "po_draft" && payload.poLocationId) {
-      const po = createPurchaseOrder({
+      const po = await createPurchaseOrder({
         supplierId: payload.supplierId,
         locationId: payload.poLocationId,
         lines: [

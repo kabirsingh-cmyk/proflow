@@ -144,6 +144,8 @@ export type CountLine = {
   itemId: string;
   systemQty: number;
   countedQty: number;
+  /** True when someone typed or scanned this line. Untouched lines stay unmarked. */
+  typed?: boolean;
 };
 
 export type CountStatus = "draft" | "posted";
@@ -1003,10 +1005,14 @@ export function receiveStock(opts: {
   };
 
   let items = state.items;
+  let itemCosts: InventoryItemCost[] | undefined;
   if (
     typeof opts.unitCostCents === "number" &&
     opts.unitCostCents >= 0
   ) {
+    const supplierSku = opts.supplierSku?.trim()
+      ? opts.supplierSku.trim()
+      : itemRow.supplierSku;
     items = items.map((i) =>
       i.id === opts.itemId
         ? {
@@ -1014,13 +1020,21 @@ export function receiveStock(opts: {
             costCents: opts.unitCostCents!,
             lastCostCents: opts.unitCostCents!,
             lastReceivedAt: receivedAt,
-            supplierSku: opts.supplierSku?.trim()
-              ? opts.supplierSku.trim()
-              : i.supplierSku,
+            supplierSku,
             updatedAt: receivedAt,
           }
         : i,
     );
+    itemCosts = [
+      {
+        itemId: opts.itemId,
+        costCents: opts.unitCostCents,
+        lastCostCents: opts.unitCostCents,
+        lastReceivedAt: receivedAt,
+        supplierId: itemRow.supplierId,
+        supplierSku,
+      },
+    ];
   }
 
   const next: InventoryState = {
@@ -1035,7 +1049,7 @@ export function receiveStock(opts: {
     movements: [movement, ...state.movements],
   };
   writeLocal(next);
-  queuePersistRemote(next, { movements: [movement] });
+  queuePersistRemote(next, { movements: [movement], itemCosts });
   return { ok: true, state: next };
 }
 
@@ -1258,7 +1272,7 @@ export function startCount(opts: {
   // Default counted = system (safe verify). Use zeroCountLines for scan-from-zero recounts.
   const lines: CountLine[] = unique.map((itemId) => {
     const systemQty = qtyAt(state, opts.locationId, itemId);
-    return { itemId, systemQty, countedQty: systemQty };
+    return { itemId, systemQty, countedQty: systemQty, typed: false };
   });
 
   const count: InventoryCount = {
@@ -1298,7 +1312,7 @@ export function updateCountLine(
   const updated: InventoryCount = {
     ...count,
     lines: count.lines.map((line) =>
-      line.itemId === itemId ? { ...line, countedQty } : line,
+      line.itemId === itemId ? { ...line, countedQty, typed: true } : line,
     ),
     updatedAt: nowIso(),
   };
@@ -1347,14 +1361,14 @@ export function bumpCountItem(
   if (existing) {
     countedQty = Math.max(0, existing.countedQty + delta);
     lines = count.lines.map((line) =>
-      line.itemId === item.id ? { ...line, countedQty } : line,
+      line.itemId === item.id ? { ...line, countedQty, typed: true } : line,
     );
   } else {
     const systemQty = qtyAt(state, count.locationId, item.id);
     countedQty = Math.max(0, delta);
     lines = [
       ...count.lines,
-      { itemId: item.id, systemQty, countedQty },
+      { itemId: item.id, systemQty, countedQty, typed: true },
     ];
   }
 
@@ -1381,7 +1395,7 @@ export function zeroCountLines(countId: string): MutationResult {
   }
   const updated: InventoryCount = {
     ...count,
-    lines: count.lines.map((line) => ({ ...line, countedQty: 0 })),
+    lines: count.lines.map((line) => ({ ...line, countedQty: 0, typed: true })),
     updatedAt: nowIso(),
   };
   const next: InventoryState = {
@@ -1423,14 +1437,18 @@ export function postCount(
   const movements: InventoryMovement[] = [];
 
   for (const line of count.lines) {
-    const variance = line.countedQty - line.systemQty;
-    if (variance === 0) continue;
+    const typed =
+      line.typed === true || line.countedQty !== line.systemQty;
+    if (!typed) continue;
+    const current = qtyAt({ ...state, balances }, count.locationId, line.itemId);
+    const variance = line.countedQty - current;
     balances = setBalance(
       balances,
       count.locationId,
       line.itemId,
       line.countedQty,
     );
+    if (variance === 0) continue;
     movements.push({
       id: createInventoryId("mov"),
       movementType: "count_variance",
@@ -1446,7 +1464,7 @@ export function postCount(
       note:
         opts?.note ||
         count.note ||
-        `Cycle count variance (system ${line.systemQty} → counted ${line.countedQty})`,
+        `Cycle count variance (counted ${line.countedQty})`,
       shortageReason: "",
       createdAt: nowIso(),
     });
@@ -1739,7 +1757,7 @@ function nextPoNumber(state: InventoryState): string {
   return `PO-${next}`;
 }
 
-export function createPurchaseOrder(opts: {
+export async function createPurchaseOrder(opts: {
   supplierId: string | null;
   locationId: string;
   lines: Omit<PurchaseOrderLine, "qtyReceived">[];
@@ -1748,7 +1766,7 @@ export function createPurchaseOrder(opts: {
   poNumber?: string;
   createdByName?: string;
   markOrdered?: boolean;
-}): MutationResult {
+}): Promise<MutationResult> {
   const state = readLocal();
   const loc = state.locations.find((l) => l.id === opts.locationId);
   if (!loc) return { ok: false, reason: "Receive location not found" };
@@ -1767,8 +1785,16 @@ export function createPurchaseOrder(opts: {
       return { ok: false, reason: `Unknown item ${line.itemId}` };
     }
   }
-  const poNumber = (opts.poNumber || nextPoNumber(state)).trim();
+  let poNumber = (opts.poNumber || nextPoNumber(state)).trim();
   if (
+    !opts.poNumber &&
+    state.purchaseOrders.some(
+      (p) => p.poNumber.toLowerCase() === poNumber.toLowerCase(),
+    )
+  ) {
+    poNumber = nextPoNumber(state);
+  } else if (
+    opts.poNumber &&
     state.purchaseOrders.some(
       (p) => p.poNumber.toLowerCase() === poNumber.toLowerCase(),
     )
@@ -1793,13 +1819,66 @@ export function createPurchaseOrder(opts: {
     createdAt: stamp,
     updatedAt: stamp,
   };
-  const next: InventoryState = {
-    ...state,
-    purchaseOrders: [po, ...state.purchaseOrders],
+
+  const saveOnce = async (row: InventoryPurchaseOrder) => {
+    const latest = readLocal();
+    const next: InventoryState = {
+      ...latest,
+      purchaseOrders: [
+        row,
+        ...latest.purchaseOrders.filter((existing) => existing.id !== row.id),
+      ],
+    };
+    writeLocal(next);
+    await persistRemote(next, { purchaseOrders: [row] });
   };
-  writeLocal(next);
-  queuePersistRemote(next, { purchaseOrders: [po] });
-  return { ok: true, state: next };
+
+  try {
+    await saveOnce(po);
+    return { ok: true, state: readLocal() };
+  } catch (err) {
+    if (!isDuplicateWrite(err as { message?: string; code?: string })) {
+      const latest = readLocal();
+      writeLocal({
+        ...latest,
+        purchaseOrders: latest.purchaseOrders.filter((row) => row.id !== po.id),
+      });
+      const message = (err as { message?: unknown } | null)?.message;
+      return {
+        ok: false,
+        reason:
+          typeof message === "string" && message
+            ? message
+            : "Order didn't save",
+      };
+    }
+  }
+
+  const retryState = readLocal();
+  const retryNumber = nextPoNumber({
+    ...retryState,
+    purchaseOrders: [
+      ...retryState.purchaseOrders.filter((row) => row.id !== po.id),
+      { ...po, poNumber },
+    ],
+  });
+  const retry = { ...po, poNumber: retryNumber, updatedAt: nowIso() };
+  try {
+    await saveOnce(retry);
+    return { ok: true, state: readLocal() };
+  } catch (err) {
+    const latest = readLocal();
+    writeLocal({
+      ...latest,
+      purchaseOrders: latest.purchaseOrders.filter((row) => row.id !== po.id),
+    });
+    const message = (err as { message?: unknown } | null)?.message;
+    return {
+      ok: false,
+      reason:
+        typeof message === "string" && message ? message : "Order didn't save",
+    };
+  }
 }
 
 export function markPurchaseOrderOrdered(
@@ -1892,6 +1971,7 @@ export function receivePurchaseOrder(opts: {
   let balances = [...state.balances];
   const items = [...state.items];
   const movements: InventoryMovement[] = [];
+  const itemCosts: InventoryItemCost[] = [];
   const stamp = nowIso();
   const lineMap = new Map(po.lines.map((l) => [l.itemId, { ...l }]));
 
@@ -1934,6 +2014,14 @@ export function receivePurchaseOrder(opts: {
       supplierSku,
       updatedAt: stamp,
     };
+    itemCosts.push({
+      itemId: input.itemId,
+      costCents: line.unitCostCents,
+      lastCostCents: line.unitCostCents,
+      lastReceivedAt: stamp,
+      supplierId: po.supplierId ?? items[itemIdx].supplierId,
+      supplierSku,
+    });
 
     movements.push({
       id: createInventoryId("mov"),
@@ -1979,6 +2067,7 @@ export function receivePurchaseOrder(opts: {
   queuePersistRemote(next, {
     movements,
     purchaseOrders: [updated],
+    itemCosts,
   });
   return { ok: true, state: next };
 }
@@ -2490,6 +2579,15 @@ async function seedRemote(orgId: string, orgSlug: string | null): Promise<Invent
   return seed;
 }
 
+type InventoryItemCost = {
+  itemId: string;
+  costCents: number;
+  lastCostCents: number;
+  lastReceivedAt: string | null;
+  supplierId: string | null;
+  supplierSku: string;
+};
+
 type InventoryPatch = {
   movements?: InventoryMovement[];
   transfers?: InventoryTransfer[];
@@ -2497,6 +2595,7 @@ type InventoryPatch = {
   suppliers?: InventorySupplier[];
   purchaseOrders?: InventoryPurchaseOrder[];
   items?: InventoryItem[];
+  itemCosts?: InventoryItemCost[];
 };
 
 function inventoryScope(): { orgId: string; userId: string } | null {
@@ -2610,22 +2709,37 @@ export function partUsesStillCounted(movementIds: string[]): InventoryMovement[]
   );
 }
 
-/** A tech's save the database will never accept, so retrying can't help. */
-function isRefusedTechSave(err: unknown): boolean {
-  return (
-    isFieldTech(getWorkspaceState().membershipRole) &&
-    (err as { code?: string } | null)?.code === "42501"
+function syncErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message) return err.message;
+  const message = (err as { message?: unknown } | null)?.message;
+  return typeof message === "string" && message ? message : fallback;
+}
+
+/** A save the database will never accept, so retrying can't help. */
+function isPermanentSaveRefusal(err: unknown): boolean {
+  const code = (err as { code?: string } | null)?.code;
+  if (
+    code === "42501" ||
+    code === "P0001" ||
+    code === "23502" ||
+    code === "23503" ||
+    code === "23514"
+  ) {
+    return true;
+  }
+  return /row-level security|cannot receive|not open|already posted|not a draft|office-only/i.test(
+    syncErrorMessage(err, ""),
   );
 }
 
 function rememberRefusedParts(patch?: InventoryPatch) {
   const { items } = readLocal();
   for (const movement of patch?.movements ?? []) {
+    refusedMovementIds.add(movement.id);
     if (!movement.jobId) continue;
     const name =
       items.find((item) => item.id === movement.itemId)?.name || "a part";
     const key = refusedPartsKey(movement.jobId);
-    refusedMovementIds.add(movement.id);
     refusedParts.set(key, [
       ...(refusedParts.get(key) ?? []),
       `${name} × ${movement.qty}`,
@@ -2643,8 +2757,7 @@ async function reloadAfterRefusal() {
   reloadOwed = readInventoryPatches().length > 0;
   if (!reloadOwed) {
     clearInventoryDirty();
-    hydratedFromRemote = false;
-    await ensureInventoryHydrated();
+    await reloadInventoryStock();
   }
   window.dispatchEvent(new Event(INVENTORY_CHANGE_EVENT));
 }
@@ -2671,8 +2784,9 @@ async function replayQueued(): Promise<void> {
     try {
       await persistRemote(readLocal(), queue[0]);
     } catch (err) {
-      if (!isRefusedTechSave(err)) throw err;
+      if (!isPermanentSaveRefusal(err)) throw err;
       rememberRefusedParts(queue[0]);
+      lastSyncError = syncErrorMessage(err, "A stock change was refused");
       refused = true;
     }
     writeInventoryPatches(readInventoryPatches().slice(1));
@@ -2682,6 +2796,24 @@ async function replayQueued(): Promise<void> {
 }
 
 let persistInFlight = 0;
+const inFlightPatches: InventoryPatch[] = [];
+let boundStockWindow: Window | null = null;
+
+function bindStockReloadListeners() {
+  if (typeof window === "undefined" || boundStockWindow === window) return;
+  boundStockWindow = window;
+  window.addEventListener("online", () => {
+    if (!inventoryIsDirty() && readInventoryPatches().length === 0) return;
+    void reloadInventoryStock()
+      .then(() => replayInventoryPatches())
+      .catch(() => undefined);
+  });
+  window.addEventListener("focus", () => {
+    void reloadInventoryStock().catch(() => undefined);
+  });
+}
+
+bindStockReloadListeners();
 
 function queuePersistRemote(state: InventoryState, patch?: InventoryPatch) {
   const offline =
@@ -2692,20 +2824,21 @@ function queuePersistRemote(state: InventoryState, patch?: InventoryPatch) {
     return;
   }
   persistInFlight += 1;
+  if (patch) inFlightPatches.push(patch);
   void persistRemote(state, patch)
     .then(() => {
       if (readInventoryPatches().length === 0) clearInventoryDirty();
     })
     .catch((err) => {
-      if (isRefusedTechSave(err)) {
+      if (isPermanentSaveRefusal(err)) {
         rememberRefusedParts(patch);
+        lastSyncError = syncErrorMessage(err, "A stock change was refused");
         void reloadAfterRefusal();
         return;
       }
       enqueueInventoryPatch(patch);
       markInventoryDirty();
-      lastSyncError =
-        err instanceof Error ? err.message : "Inventory sync failed";
+      lastSyncError = syncErrorMessage(err, "Inventory sync failed");
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event(INVENTORY_CHANGE_EVENT));
         if (navigator.onLine) {
@@ -2717,14 +2850,156 @@ function queuePersistRemote(state: InventoryState, patch?: InventoryPatch) {
     })
     .finally(() => {
       persistInFlight -= 1;
+      if (!patch) return;
+      const index = inFlightPatches.indexOf(patch);
+      if (index >= 0) inFlightPatches.splice(index, 1);
     });
 }
 
-if (typeof window !== "undefined") {
-  window.addEventListener("online", () => {
-    if (!inventoryIsDirty() && readInventoryPatches().length === 0) return;
-    void replayInventoryPatches().catch(() => undefined);
-  });
+function itemCostToRow(cost: InventoryItemCost): Row {
+  return {
+    item_id: cost.itemId,
+    cost_cents: cost.costCents,
+    last_cost_cents: cost.lastCostCents,
+    last_received_at: cost.lastReceivedAt,
+    supplier_id: cost.supplierId,
+    supplier_sku: cost.supplierSku,
+  };
+}
+
+function applyReturnedBalances(rows: unknown) {
+  if (!Array.isArray(rows) || !rows.length) return;
+  const latest = readLocal();
+  let balances = latest.balances;
+  for (const raw of rows) {
+    const row = raw as Row;
+    balances = setBalance(
+      balances,
+      str(row.location_id ?? row.locationId),
+      str(row.item_id ?? row.itemId),
+      num(row.qty),
+    );
+  }
+  writeLocal(restoreWaitingStock({ ...latest, balances }));
+}
+
+function waitingPatches(): InventoryPatch[] {
+  return [...inFlightPatches, ...readInventoryPatches()];
+}
+
+/** Keep unsent stock changes on top of the server's numbers. */
+function restoreWaitingStock(remote: InventoryState): InventoryState {
+  const local = readLocal();
+  const savedMoves = new Set(remote.movements.map((row) => row.id));
+  const postedCounts = new Set(
+    remote.counts.filter((row) => row.status === "posted").map((row) => row.id),
+  );
+  let balances = remote.balances;
+  const movements = [...remote.movements];
+  const moveIds = new Set(savedMoves);
+  let counts = [...remote.counts];
+  let transfers = [...remote.transfers];
+  let purchaseOrders = [...remote.purchaseOrders];
+
+  const keepCount = (count: InventoryCount) => {
+    if (postedCounts.has(count.id) && count.status === "posted") return;
+    counts = [count, ...counts.filter((row) => row.id !== count.id)];
+    if (count.status !== "posted") return;
+    postedCounts.add(count.id);
+    for (const line of count.lines) {
+      const typed = line.typed === true || line.countedQty !== line.systemQty;
+      if (!typed) continue;
+      balances = setBalance(
+        balances,
+        count.locationId,
+        line.itemId,
+        line.countedQty,
+      );
+    }
+  };
+
+  const keepMovement = (movement: InventoryMovement) => {
+    if (moveIds.has(movement.id) || refusedMovementIds.has(movement.id)) return;
+    moveIds.add(movement.id);
+    movements.unshift(movement);
+    if (movement.countId && postedCounts.has(movement.countId)) return;
+    if (movement.fromLocationId) {
+      balances = applyDelta(
+        balances,
+        movement.fromLocationId,
+        movement.itemId,
+        -movement.qty,
+      );
+    }
+    if (movement.toLocationId) {
+      balances = applyDelta(
+        balances,
+        movement.toLocationId,
+        movement.itemId,
+        movement.qty,
+      );
+    }
+  };
+
+  for (const patch of waitingPatches()) {
+    for (const count of patch.counts ?? []) keepCount(count);
+    for (const movement of patch.movements ?? []) keepMovement(movement);
+    for (const transfer of patch.transfers ?? []) {
+      const saved = remote.transfers.find((row) => row.id === transfer.id);
+      if (saved?.status === "fulfilled" && transfer.status === "fulfilled") {
+        continue;
+      }
+      transfers = [transfer, ...transfers.filter((row) => row.id !== transfer.id)];
+    }
+    for (const order of patch.purchaseOrders ?? []) {
+      purchaseOrders = [
+        order,
+        ...purchaseOrders.filter((row) => row.id !== order.id),
+      ];
+    }
+  }
+
+  for (const count of local.counts) {
+    const saved = remote.counts.find((row) => row.id === count.id);
+    if (!saved || (count.status === "posted" && saved.status !== "posted")) {
+      keepCount(count);
+    } else if (count.status === "draft" && saved.status === "draft") {
+      counts = [count, ...counts.filter((row) => row.id !== count.id)];
+    }
+  }
+  for (const movement of local.movements) keepMovement(movement);
+  for (const transfer of local.transfers) {
+    if (!remote.transfers.some((row) => row.id === transfer.id)) {
+      transfers = [transfer, ...transfers.filter((row) => row.id !== transfer.id)];
+    }
+  }
+  for (const order of local.purchaseOrders) {
+    if (!remote.purchaseOrders.some((row) => row.id === order.id)) {
+      purchaseOrders = [
+        order,
+        ...purchaseOrders.filter((row) => row.id !== order.id),
+      ];
+    }
+  }
+
+  return {
+    ...remote,
+    balances,
+    movements,
+    counts,
+    transfers,
+    purchaseOrders,
+  };
+}
+
+function patchMovesStock(patch?: InventoryPatch): boolean {
+  if (!patch) return false;
+  if (patch.movements?.length) return true;
+  if (patch.counts?.some((count) => count.status === "posted")) return true;
+  if (patch.transfers?.some((transfer) => transfer.status === "fulfilled")) {
+    return true;
+  }
+  return false;
 }
 
 async function persistRemote(
@@ -2735,8 +3010,8 @@ async function persistRemote(
   if (!ws.orgId || !isSupabaseConfigured()) return;
   const orgId = ws.orgId;
   const sb = workspaceClient();
-  // Techs cannot upsert catalog / warehouse rows — only truck balances +
-  // consume movements (and transfer requests into their van).
+  // Techs cannot upsert catalog / warehouse rows — only truck uses
+  // and transfer requests into their van.
   const fieldOnly = isFieldTech(ws.membershipRole);
 
   if (!fieldOnly && inventoryReplayWritesWholeCatalog(patch)) {
@@ -2752,10 +3027,6 @@ async function persistRemote(
       sb.from("inventory_items").upsert(
         state.items.map((i) => itemToRow(i, orgId)),
         { onConflict: "id" },
-      ),
-      sb.from("inventory_balances").upsert(
-        state.balances.map((b) => balanceToRow(b, orgId)),
-        { onConflict: "location_id,item_id" },
       ),
       sb.from("inventory_purchase_orders").upsert(
         state.purchaseOrders.map((p) => purchaseOrderToRow(p, orgId)),
@@ -2775,7 +3046,10 @@ async function persistRemote(
         ),
       );
     }
-    if (patch.purchaseOrders?.length) {
+    const receiving = Boolean(
+      patch.movements?.some((movement) => movement.purchaseOrderId),
+    );
+    if (patch.purchaseOrders?.length && !receiving) {
       writes.push(
         sb.from("inventory_purchase_orders").upsert(
           patch.purchaseOrders.map((p) => purchaseOrderToRow(p, orgId)),
@@ -2783,46 +3057,11 @@ async function persistRemote(
         ),
       );
     }
-    const itemIds = new Set<string>();
-    for (const item of patch.items ?? []) itemIds.add(item.id);
-    for (const movement of patch.movements ?? []) itemIds.add(movement.itemId);
-    for (const transfer of patch.transfers ?? []) {
-      for (const line of transfer.lines) itemIds.add(line.itemId);
-    }
-    for (const count of patch.counts ?? []) {
-      for (const line of count.lines) itemIds.add(line.itemId);
-    }
-    const queuedItems = new Map((patch.items ?? []).map((item) => [item.id, item]));
-    const items = [...itemIds].map(
-      (id) => queuedItems.get(id) ?? state.items.find((item) => item.id === id),
-    ).filter((item): item is InventoryItem => Boolean(item));
-    if (items.length) {
+    if (patch.items?.length && !patch.movements?.length) {
       writes.push(
         sb.from("inventory_items").upsert(
-          items.map((item) => itemToRow(item, orgId)),
+          patch.items.map((item) => itemToRow(item, orgId)),
           { onConflict: "id" },
-        ),
-      );
-    }
-    const touchedLocations = new Set<string>();
-    for (const movement of patch.movements ?? []) {
-      if (movement.fromLocationId) touchedLocations.add(movement.fromLocationId);
-      if (movement.toLocationId) touchedLocations.add(movement.toLocationId);
-    }
-    for (const transfer of patch.transfers ?? []) {
-      touchedLocations.add(transfer.toLocationId);
-      if (transfer.fromLocationId) touchedLocations.add(transfer.fromLocationId);
-    }
-    for (const count of patch.counts ?? []) touchedLocations.add(count.locationId);
-    const balances = state.balances.filter(
-      (balance) =>
-        touchedLocations.has(balance.locationId) && itemIds.has(balance.itemId),
-    );
-    if (balances.length) {
-      writes.push(
-        sb.from("inventory_balances").upsert(
-          balances.map((balance) => balanceToRow(balance, orgId)),
-          { onConflict: "location_id,item_id" },
         ),
       );
     }
@@ -2830,57 +3069,58 @@ async function persistRemote(
     for (const result of results) {
       if (result.error) throw result.error;
     }
-  } else {
-    if (patch?.suppliers?.length || patch?.purchaseOrders?.length) {
-      throw new Error("Purchase orders and suppliers are office-only");
-    }
-    const touchedLocations = new Set<string>();
-    for (const m of patch?.movements ?? []) {
-      if (m.fromLocationId) touchedLocations.add(m.fromLocationId);
-      if (m.toLocationId) touchedLocations.add(m.toLocationId);
-    }
-    for (const t of patch?.transfers ?? []) {
-      touchedLocations.add(t.toLocationId);
-    }
-    const balSlice = state.balances.filter((b) =>
-      touchedLocations.has(b.locationId),
-    );
-    if (balSlice.length) {
-      const { error } = await sb.from("inventory_balances").upsert(
-        balSlice.map((b) => balanceToRow(b, orgId)),
-        { onConflict: "location_id,item_id" },
-      );
-      if (error) throw error;
-    }
+  } else if (patch?.suppliers?.length || patch?.purchaseOrders?.length) {
+    throw new Error("Purchase orders and suppliers are office-only");
   }
 
-  if (patch?.movements?.length) {
-    // Prefer insert so tech consume rows don't need UPDATE rights on ledger.
-    const { error } = await sb
-      .from("inventory_movements")
-      .insert(patch.movements.map((m) => movementToRow(m, orgId)));
-    if (error && !isDuplicateWrite(error)) throw error;
+  if (patchMovesStock(patch)) {
+    const posted = patch?.counts?.find((count) => count.status === "posted");
+    const fulfilled = patch?.transfers?.find(
+      (transfer) => transfer.status === "fulfilled",
+    );
+    const receiving = patch?.movements?.some(
+      (movement) => movement.purchaseOrderId,
+    );
+    const { data, error } = await sb.rpc("save_inventory_stock", {
+      p_movements: (patch?.movements ?? []).map((m) => movementToRow(m, orgId)),
+      p_purchase_order:
+        receiving && patch?.purchaseOrders?.[0]
+          ? purchaseOrderToRow(patch.purchaseOrders[0], orgId)
+          : null,
+      p_transfer: fulfilled ? transferToRow(fulfilled, orgId) : null,
+      p_count: posted ? countToRow(posted, orgId) : null,
+      p_item_costs: (patch?.itemCosts ?? []).map(itemCostToRow),
+    });
+    if (error) throw error;
+    applyReturnedBalances(data);
   }
-  if (patch?.transfers?.length) {
+
+  const openTransfers = (patch?.transfers ?? []).filter(
+    (transfer) => transfer.status !== "fulfilled",
+  );
+  if (openTransfers.length) {
     if (fieldOnly) {
       const { error } = await sb
         .from("inventory_transfers")
-        .insert(patch.transfers.map((t) => transferToRow(t, orgId)));
+        .insert(openTransfers.map((t) => transferToRow(t, orgId)));
       if (error && !isDuplicateWrite(error)) throw error;
     } else {
       const { error } = await sb.from("inventory_transfers").upsert(
-        patch.transfers.map((t) => transferToRow(t, orgId)),
+        openTransfers.map((t) => transferToRow(t, orgId)),
         { onConflict: "id" },
       );
       if (error) throw error;
     }
   }
-  if (patch?.counts?.length) {
+  const draftCounts = (patch?.counts ?? []).filter(
+    (count) => count.status !== "posted",
+  );
+  if (draftCounts.length) {
     if (fieldOnly) {
       throw new Error("Cycle counts are office-only");
     }
     const { error } = await sb.from("inventory_counts").upsert(
-      patch.counts.map((c) => countToRow(c, orgId)),
+      draftCounts.map((c) => countToRow(c, orgId)),
       { onConflict: "id" },
     );
     if (error) throw error;
@@ -2902,6 +3142,7 @@ export async function ensureInventoryHydrated(): Promise<void> {
 
   const orgId = ws.orgId;
   const orgSlug = ws.orgSlug;
+  bindStockReloadListeners();
   if (hydratedOrgId !== orgId) {
     hydratedFromRemote = false;
     hydratedOrgId = orgId;
@@ -2910,17 +3151,23 @@ export async function ensureInventoryHydrated(): Promise<void> {
   hydratePromise = (async () => {
     try {
       const remote = await loadRemote(orgId);
+      if (remote) {
+        writeLocal(restoreWaitingStock(remote));
+        if (inventoryIsDirty() || readInventoryPatches().length > 0) {
+          hydratedFromRemote = true;
+          hydratedOrgId = orgId;
+          void replayInventoryPatches().catch(() => undefined);
+          return;
+        }
+        hydratedFromRemote = true;
+        hydratedOrgId = orgId;
+        lastSyncError = null;
+        return;
+      }
       if (inventoryIsDirty() || readInventoryPatches().length > 0) {
         hydratedFromRemote = true;
         hydratedOrgId = orgId;
         void replayInventoryPatches().catch(() => undefined);
-        return;
-      }
-      if (remote) {
-        writeLocal(remote);
-        hydratedFromRemote = true;
-        hydratedOrgId = orgId;
-        lastSyncError = null;
         return;
       }
       // Empty remote is valid. Demo orgs may seed; production tenants stay empty.
@@ -2948,4 +3195,28 @@ export async function ensureInventoryHydrated(): Promise<void> {
   });
 
   return hydratePromise;
+}
+
+/** Load the saved stock again, then put any waiting changes back on top. */
+export async function reloadInventoryStock(): Promise<void> {
+  if (typeof window === "undefined") return;
+  const ws = getWorkspaceState();
+  if (!ws.ready || !ws.orgId || !isSupabaseConfigured()) return;
+  bindStockReloadListeners();
+  if (!hydratedFromRemote || hydratedOrgId !== ws.orgId) {
+    await ensureInventoryHydrated();
+    return;
+  }
+  try {
+    const remote = await loadRemote(ws.orgId);
+    if (!remote) return;
+    writeLocal(restoreWaitingStock(remote));
+    window.dispatchEvent(new Event(INVENTORY_CHANGE_EVENT));
+  } catch (err) {
+    lastSyncError = syncErrorMessage(
+      err,
+      "Inventory could not sync from Postgres",
+    );
+    window.dispatchEvent(new Event(INVENTORY_CHANGE_EVENT));
+  }
 }

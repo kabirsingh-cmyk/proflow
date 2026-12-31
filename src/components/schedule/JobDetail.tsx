@@ -87,6 +87,7 @@ import {
 import {
   consumePartsOnJob,
   ensureInventoryHydrated,
+  reloadInventoryStock,
   partUsesStillCounted,
   waitForPartsSave,
   getInventorySnapshot,
@@ -575,6 +576,11 @@ export function JobDetail({ jobId }: Props) {
     void ensureTimesheetsHydrated();
     ensurePartsDemoSeeds();
   }, []);
+
+  useEffect(() => {
+    if (!completeOpen) return;
+    void reloadInventoryStock();
+  }, [completeOpen]);
 
   function flash(message: string, long = false) {
     setToast(message);
