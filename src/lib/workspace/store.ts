@@ -5630,12 +5630,14 @@ async function uploadPendingVisitPhotos(job: Job, orgId: string): Promise<Job> {
       }
       const ext = photo.label.split(".").pop() || "jpg";
       const path = `${orgId}/${job.id}/${kind}/${photo.id}.${ext}`;
-      const { error } = await client()
-        .storage.from("visit-photos")
-        .upload(path, blob, {
-          upsert: true,
-          contentType: blob.type || "image/jpeg",
-        });
+      const { error } = await withVisitPhotoTimeout(
+        client()
+          .storage.from("visit-photos")
+          .upload(path, blob, {
+            upsert: true,
+            contentType: blob.type || "image/jpeg",
+          }),
+      );
       if (error) throw error;
       const { data: signed } = await client()
         .storage.from("visit-photos")

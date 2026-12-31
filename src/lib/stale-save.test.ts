@@ -3561,6 +3561,110 @@ describe("saves from an old copy", () => {
     assert.equal(visitHours("mem-2").length, 0);
   });
 
+  it("does not approve a finished visit at the starter's old short time", async () => {
+    const shop = await openShop();
+    await prepareCrewVisit(shop);
+    sendTechWithCache();
+    startVisit("job-1");
+    await waitUntil(
+      () => visitHours("mem-1").length === 1,
+      "starter hours did not open",
+      4000,
+    );
+    const opened = visitHours("mem-1")[0]!;
+    finishCrewVisitOnServer(shop, 40);
+    resetWorkspaceSessionForTests();
+    shop.controls.membershipRole = "owner";
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/schedule");
+    await loadScreenData("/timesheets");
+
+    const remoteRows = new Map<string, typeof opened>();
+    const short = { ...opened, endedAt: null, durationMs: 1, hours: 0 };
+    remoteRows.set(short.id, short);
+    setTimesheetRemoteForTests({
+      async loadAll() {
+        return [...remoteRows.values()];
+      },
+      async loadVisit(jobId, visitIndex) {
+        return [...remoteRows.values()].filter(
+          (entry) => entry.jobId === jobId && (entry.visitIndex || 1) === visitIndex,
+        );
+      },
+      async saveDraft(entry) {
+        remoteRows.set(entry.id, entry);
+      },
+      async setStatus(id, status) {
+        const row = remoteRows.get(id);
+        if (row) remoteRows.set(id, { ...row, status });
+      },
+      async reopen() {},
+      async remove(id) {
+        remoteRows.delete(id);
+      },
+    });
+
+    const restoreShortDraft = () => {
+      remoteRows.set(short.id, { ...short });
+      window.localStorage.setItem(
+        "proflow.timesheets.v1:org-review",
+        JSON.stringify({
+          entries: [{ ...short }],
+          updatedAt: short.updatedAt,
+        }),
+      );
+    };
+
+    const React = await import("react");
+    const { TimesheetsPage } = await import("../components/timesheets/TimesheetsPage.tsx");
+    const { createRoot } = await import("react-dom/client");
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    mountedRoots.push(root);
+    root.render(React.createElement(TimesheetsPage));
+    await waitUntil(
+      () => Boolean(host.textContent?.includes("Alex Tech")),
+      "timesheets page did not open",
+      4000,
+    );
+    await waitUntil(
+      () => Boolean(visitHours("mem-1")[0]?.endedAt) && (visitHours("mem-1")[0]?.durationMs ?? 0) >= 40,
+      "timesheets load did not close the starter draft",
+      4000,
+    );
+
+    restoreShortDraft();
+    window.dispatchEvent(new Event("focus"));
+    await waitUntil(
+      () => Boolean(visitHours("mem-1")[0]?.endedAt) && (visitHours("mem-1")[0]?.durationMs ?? 0) >= 40,
+      "timesheets focus did not update the starter draft",
+      4000,
+    );
+
+    restoreShortDraft();
+    await waitUntil(
+      () =>
+        [...host.querySelectorAll("button")].some((button) =>
+          (button.textContent ?? "").startsWith("Approve"),
+        ),
+      "approve button missing",
+      4000,
+    );
+    const approve = [...host.querySelectorAll("button")].find((button) =>
+      (button.textContent ?? "").startsWith("Approve"),
+    );
+    assert.ok(approve);
+    approve.click();
+    await waitUntil(
+      () => visitHours("mem-1")[0]?.status === "approved",
+      "approve did not save",
+      4000,
+    );
+    assert.equal((visitHours("mem-1")[0]?.durationMs ?? 0) >= 40, true);
+    assert.equal(visitHours("mem-1").length, 1);
+  });
+
   function photoAddresses(row: Row | undefined) {
     const photos = [
       ...((row?.before_photos as Array<{ path?: string; url?: string | null }>) ?? []),
@@ -3906,5 +4010,81 @@ describe("saves from an old copy", () => {
       addresses.some((value) => value.startsWith("local:") || value.startsWith("blob:")),
       false,
     );
+  });
+
+  it("does not let a hanging photo resend block other waiting work", async () => {
+    const shop = await bootTechShop();
+    const today = new Date().toISOString().slice(0, 10);
+    shop.tables.jobs.push({
+      ...shop.tables.jobs[0]!,
+      id: "job-2",
+      title: "Second visit",
+      date: today,
+      status: "scheduled",
+      assignee_id: "mem-1",
+      visits: [
+        {
+          index: 1,
+          kind: "diagnose",
+          status: "scheduled",
+          date: today,
+          startTime: "11:00",
+          durationMinutes: 60,
+          completedAt: null,
+          outcome: null,
+          invoiceId: null,
+          stretches: [],
+        },
+      ],
+      version: 1,
+      updated_at: new Date().toISOString(),
+    });
+    shop.tables.job_staff.push({
+      job_id: "job-2",
+      organization_id: "org-review",
+      visit_notes: "",
+      internal_notes: "",
+      diagnose_notes: "",
+      access_notes: "",
+    });
+    await loadScreenData("/schedule");
+
+    goOnline(false);
+    startVisit("job-1");
+    const host = await openVisitPage();
+    await addBeforePhoto(host, "coil.jpg");
+    await waitUntil(
+      () => (getJob("job-1")?.beforePhotos || []).some((photo) => photo.label === "coil.jpg"),
+      "photo was not added",
+      4000,
+    );
+    completeVisit("job-1", { visitNotes: "Photo waiting" });
+    startVisit("job-2");
+    updateVisitFields("job-2", { visitNotes: "Other waiting work" });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.jobs[0]!.status, "scheduled");
+    assert.equal(
+      shop.tables.job_staff.find((row) => row.job_id === "job-2")?.visit_notes,
+      "",
+    );
+
+    shop.controls.hangPhotoUpload = true;
+    shop.controls.failTechVisit = true;
+    goOnline(true);
+    await waitUntil(
+      () => shop.controls.photoUploadWaiters.length >= 1,
+      "photo resend did not start",
+      4000,
+    );
+    shop.controls.failTechVisit = false;
+    window.dispatchEvent(new Event("online"));
+    await waitUntil(
+      () =>
+        shop.tables.job_staff.find((row) => row.job_id === "job-2")?.visit_notes ===
+        "Other waiting work",
+      "hanging photo resend blocked the other waiting work",
+      40000,
+    );
+    assert.equal(shop.controls.photoUploadWaiters.length >= 1, true);
   });
 });

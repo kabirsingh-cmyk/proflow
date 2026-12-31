@@ -233,7 +233,7 @@ export function TimesheetsPage() {
   useEffect(() => {
     void ensureTimesheetsHydrated().then(() => syncFinishedVisitDrafts());
     const refresh = () => {
-      void refreshTimesheetsFromRemote();
+      void refreshTimesheetsFromRemote().then(() => syncFinishedVisitDrafts());
     };
     const onVisible = () => {
       if (document.visibilityState === "visible") refresh();
@@ -516,6 +516,7 @@ export function TimesheetsPage() {
     if (!shown || saving) return;
     setSaving(true);
     try {
+      await syncFinishedVisitDrafts();
       const result = await approveTimesheetPerson(group.memberId, period, {
         ids: shown.ids,
         status: shown.status,
@@ -538,6 +539,7 @@ export function TimesheetsPage() {
       .map((entry) => entry.id);
     setSaving(true);
     try {
+      await syncFinishedVisitDrafts();
       const result = await approveAllSubmitted(ids);
       if (!result.ok) {
         setToast(null);
