@@ -1484,6 +1484,7 @@ function startTechJobPoll(orgId: string) {
         changed = true;
       }
       if (changed) {
+        cacheTechVisitJobs(state.jobs);
         void import("@/lib/timesheets")
           .then(({ syncFinishedVisitDrafts }) => syncFinishedVisitDrafts())
           .catch(() => undefined);
@@ -3188,6 +3189,7 @@ export async function loadScreenData(
     cacheTechVisitJobs(state.jobs);
     rememberTechWorkspace();
     closeFinishedVisitHours();
+    if (isFieldTech(state.membershipRole)) sendWaitingHours();
     screenLoadStatus = "ready";
     screenLoadError = null;
     refreshScreenLoadSnapshot();
@@ -5559,6 +5561,9 @@ async function reconnectVisitOffline() {
         await ensureWorkspace();
       } catch {
         // Stay on the cached org and flush what this device still holds.
+      }
+      if (!visitOfflineBootedFromCache && typeof window !== "undefined") {
+        await loadScreenData(window.location.pathname, window.location.search);
       }
     }
     await flushVisitOfflineQueueNow();

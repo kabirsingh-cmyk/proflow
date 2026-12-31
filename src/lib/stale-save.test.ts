@@ -27,7 +27,9 @@ import { emptyCrew, emptyMember, upsertCrew, upsertMember } from "./team.ts";
 import {
   bindVisitOfflineScope,
   clearVisitOfflineCache,
+  listCachedVisitJobs,
   readVisitOfflineRecord,
+  readVisitOfflineWorkspace,
 } from "./visit-offline.ts";
 import {
   applyRemoteJobRowForTests,
@@ -3493,7 +3495,10 @@ describe("saves from an old copy", () => {
     });
     await ensureWorkspace({ force: true });
     await loadScreenData("/");
+    const hoursDown = { current: false };
+    const rows = installTimesheetRemote(shop, hoursDown);
     startVisit("job-1");
+    await new Promise((resolve) => setTimeout(resolve, 40));
     completeVisit("job-1", { visitNotes: "Coil cleaned" });
     await new Promise((resolve) => setTimeout(resolve, 40));
     assert.notEqual(shop.tables.jobs[0]!.status, "done");
@@ -3505,10 +3510,7 @@ describe("saves from an old copy", () => {
       4000,
     );
     await waitUntil(
-      () =>
-        getTimesheetsSnapshot().entries.filter(
-          (entry) => entry.source === "visit" && entry.jobId === "job-1",
-        ).length === 1,
+      () => rows.filter((row) => row.job_id === "job-1").length === 1,
       "waiting hours did not send after the connection recovered",
       4000,
     );
@@ -3517,12 +3519,7 @@ describe("saves from an old copy", () => {
     await new Promise((resolve) => setTimeout(resolve, 80));
     assert.equal(shop.tables.jobs[0]!.status, "done");
     assert.equal(Number(shop.tables.jobs[0]!.version ?? 1), version);
-    assert.equal(
-      getTimesheetsSnapshot().entries.filter(
-        (entry) => entry.source === "visit" && entry.jobId === "job-1",
-      ).length,
-      1,
-    );
+    assert.equal(rows.filter((row) => row.job_id === "job-1").length, 1);
   });
 
   it("closes the starter hours after the app restarts", async () => {
@@ -4141,5 +4138,132 @@ describe("saves from an old copy", () => {
       40000,
     );
     assert.equal(shop.controls.photoUploadWaiters.length >= 1, true);
+  });
+
+  function localToday() {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  }
+
+  async function openTechFromSavedCopy(shop: Awaited<ReturnType<typeof bootTechShop>>) {
+    const today = localToday();
+    const settings = shop.tables.organizations[0]!.settings as Row;
+    settings.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    shop.tables.jobs[0]!.date = today;
+    const visits = shop.tables.jobs[0]!.visits as Row[];
+    if (visits[0]) visits[0]!.date = today;
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/team");
+    await loadScreenData("/schedule");
+    assert.ok(readVisitOfflineWorkspace());
+    assert.ok(listCachedVisitJobs().some((job) => job.id === "job-1"));
+    resetWorkspaceSessionForTests();
+    shop.controls.offline = true;
+    Object.defineProperty(browserWindow!.navigator, "onLine", {
+      configurable: true,
+      value: false,
+    });
+    await ensureWorkspace({ force: true });
+    browserWindow!.happyDOM.setURL("http://localhost/");
+    await loadScreenData("/");
+    assert.equal(getWorkspaceState().jobs.some((job) => job.id === "job-1"), true);
+    assert.equal(getWorkspaceState().members.some((member) => member.id === "mem-1"), true);
+  }
+
+  it("reloads today's jobs and team members after the saved copy reconnects", async () => {
+    const shop = await bootTechShop();
+    await openTechFromSavedCopy(shop);
+    shop.controls.offline = false;
+    Object.defineProperty(browserWindow!.navigator, "onLine", {
+      configurable: true,
+      value: true,
+    });
+    shop.tables.jobs[0]!.title = "Server tune-up";
+    window.dispatchEvent(new Event("online"));
+    await waitUntil(
+      () =>
+        getWorkspaceState().jobs.some(
+          (job) => job.id === "job-1" && job.title === "Server tune-up" && job.date === localToday(),
+        ) && getWorkspaceState().members.some((member) => member.id === "mem-1"),
+      "today's jobs and team members were not loaded after reconnect",
+      4000,
+    );
+  });
+
+  it("reloads today's jobs and team members after the saved copy reconnects with no online event", async () => {
+    const shop = await bootTechShop();
+    await openTechFromSavedCopy(shop);
+    shop.controls.offline = false;
+    Object.defineProperty(browserWindow!.navigator, "onLine", {
+      configurable: true,
+      value: true,
+    });
+    shop.tables.jobs[0]!.title = "Server tune-up";
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitUntil(
+      () =>
+        getWorkspaceState().jobs.some(
+          (job) => job.id === "job-1" && job.title === "Server tune-up" && job.date === localToday(),
+        ) && getWorkspaceState().members.some((member) => member.id === "mem-1"),
+      "today's jobs and team members were not loaded after the connection recovered",
+      4000,
+    );
+  });
+
+  it("sends hours left waiting from an earlier session once after reopening", async () => {
+    const shop = await bootTechShop();
+    const hoursDown = { current: true };
+    const rows = installTimesheetRemote(shop, hoursDown);
+    startVisit("job-1");
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    completeVisit("job-1", { visitNotes: "Hours waiting" });
+    await workspaceWritesSettled();
+    await waitUntil(
+      () =>
+        JSON.parse(
+          window.localStorage.getItem("proflow.timesheets.pending.v1:org-review") ?? "[]",
+        ).length > 0,
+      "hours were not left waiting",
+      4000,
+    );
+    assert.equal(rows.length, 0);
+    hoursDown.current = false;
+    resetWorkspaceSessionForTests();
+    await ensureWorkspace({ force: true });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    assert.equal(getWorkspaceState().members.length, 0);
+    assert.equal(rows.length, 0);
+    await loadScreenData("/schedule");
+    await waitUntil(() => rows.length === 1, "waiting hours did not send after reopening", 1500);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]!.job_id, "job-1");
+  });
+
+  it("adds a job that arrives through the poll to the phone's saved list", async () => {
+    const shop = await bootTechShop();
+    const today = localToday();
+    shop.tables.jobs[0]!.date = today;
+    await loadScreenData("/schedule");
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    shop.tables.jobs.push({
+      ...shop.tables.jobs[0]!,
+      id: "job-2",
+      title: "Added stop",
+      date: today,
+      assignee_id: "mem-1",
+      updated_at: new Date().toISOString(),
+      version: 1,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitUntil(
+      () => getWorkspaceState().jobs.some((job) => job.id === "job-2"),
+      "polled job did not reach the screen",
+      4000,
+    );
+    assert.equal(
+      listCachedVisitJobs().some((job) => job.id === "job-2"),
+      true,
+    );
   });
 });
