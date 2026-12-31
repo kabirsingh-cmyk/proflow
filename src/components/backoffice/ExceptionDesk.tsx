@@ -111,7 +111,7 @@ function transferCopy(p: BackofficeProposal): {
   const payload = p.payload as Partial<PartsTransferPayload>;
   const qty = typeof payload.qty === "number" ? payload.qty : "?";
   const sku = payload.sku ?? payload.itemId ?? "SKU";
-  const truck = payload.truckName ?? "truck";
+  const truck = payload.truckName ?? "tech";
   return {
     title: `${qty} × ${sku} → ${truck}`,
     detail: p.shortReason ?? p.reason,

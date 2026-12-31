@@ -371,7 +371,7 @@ describe("one item, one price", () => {
   it("lets a tech use parts from their own truck only", async () => {
     await signInAsTech();
     const shopStock = use("wh");
-    assert.match(shopStock.ok ? "" : shopStock.reason, /your own truck/);
+    assert.match(shopStock.ok ? "" : shopStock.reason, /your own stock/);
     assert.equal(use("truck").ok, true);
     await until(() => shop.tables.inventory_movements?.length === 1, "part not saved");
     assert.equal(getRefusedPartsMessage("job-1"), null);

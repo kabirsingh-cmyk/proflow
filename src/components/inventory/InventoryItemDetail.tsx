@@ -344,7 +344,7 @@ export function InventoryItemDetail({ itemId }: Props) {
             </>
           ) : (
             <p className="field-hint">
-              Warehouse receive is office-only. Consume from your truck on job
+              Warehouse receive is office-only. Consume from your stock on job
               complete.
             </p>
           )}

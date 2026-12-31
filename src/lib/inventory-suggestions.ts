@@ -258,7 +258,7 @@ function softHvacFallback(
       id: `part-sug-${item.id}`,
       itemId: item.id,
       qty: 1,
-      reason: "Common HVAC truck stock — confirm before consume",
+      reason: "Common HVAC stock — confirm before consume",
       sku: item.sku,
       itemName: item.name,
       score: 1,

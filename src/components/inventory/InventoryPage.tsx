@@ -719,7 +719,7 @@ export function InventoryPage() {
                       </div>
                     ) : (
                       <p className="field-hint">
-                        Warehouse receive is office-only — techs consume from truck.
+                        Warehouse receive is office-only — techs consume from their stock.
                       </p>
                     )}
                   </li>
@@ -796,13 +796,13 @@ export function InventoryPage() {
             </div>
           ) : (
             <p className="field-hint">
-              Cycle counts are office-only — techs consume from truck stock.
+              Cycle counts are office-only — techs consume from their stock.
             </p>
           )}
 
           {!state.counts.length ? (
             <p className="empty-hint">
-              No counts yet — start one for the warehouse or a van.
+              No counts yet — start one for the warehouse or a tech.
             </p>
           ) : (
             <ul className="inventory-transfer-list">
@@ -888,7 +888,7 @@ export function InventoryPage() {
         <section className="panel inventory-table-panel">
           {!state.transfers.length ? (
             <p className="empty-hint">
-              No transfers yet — request warehouse → truck stock from here.
+              No transfers yet — request warehouse → tech stock from here.
             </p>
           ) : (
             <ul className="inventory-transfer-list">

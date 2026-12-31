@@ -76,7 +76,7 @@ export function InventorySuggestionsPanel({
     onOpenTransfers();
     const payload = p.payload as Partial<PartsTransferPayload>;
     onAccepted(
-      `Confirmed proposal: ${payload.qty ?? "?"} × ${payload.sku ?? "SKU"} → ${payload.truckName ?? "truck"} (transfer requested, not auto-fulfilled)`,
+      `Confirmed proposal: ${payload.qty ?? "?"} × ${payload.sku ?? "SKU"} → ${payload.truckName ?? "tech"} (transfer requested, not auto-fulfilled)`,
     );
   }
 
@@ -93,7 +93,7 @@ export function InventorySuggestionsPanel({
     <section className="inventory-suggest-band" aria-label="Transfer suggestions">
       <div className="inventory-suggest-bar">
         <span>
-          {visible.length} van{" "}
+          {visible.length}{" "}
           {visible.length === 1 ? "restock" : "restocks"} suggested
         </span>
         <button

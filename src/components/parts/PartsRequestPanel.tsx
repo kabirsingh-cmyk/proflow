@@ -8,6 +8,7 @@ import {
   getServerInventorySnapshot,
   qtyAt,
   searchItems,
+  stockLocationLabel,
   subscribeInventory,
   truckForMember,
   warehouseLocation,
@@ -508,7 +509,7 @@ export function PartsRequestPanel({
                       </span>
                       <span className="field-hint">
                         WH {available}
-                        {truck ? ` · truck ${truckQty}` : ""} ea
+                        {truck ? ` · ${stockLocationLabel(truck)} ${truckQty}` : ""} ea
                         {canSeePrices
                           ? ` · ${partPriceLabel(book.items, item.id)}`
                           : ""}
@@ -661,8 +662,8 @@ export function PartsRequestPanel({
                         ? " · unmatched"
                         : cover
                           ? whCover
-                            ? " · WH/truck ok"
-                            : " · truck ok"
+                            ? " · WH/stock ok"
+                            : ` · ${truck ? stockLocationLabel(truck) : "stock"} ok`
                           : " · short"}
                     </p>
                   </div>
@@ -755,7 +756,7 @@ export function PartsRequestPanel({
                 </li>
                 <li className={gate.checks.partsReady ? "is-done" : ""}>
                   <span aria-hidden>{gate.checks.partsReady ? "✓" : "○"}</span>
-                  Parts ready (warehouse or truck)
+                  Parts ready (warehouse or tech stock)
                   {!gate.checks.partsReady ? (
                     <>
                       {" · "}

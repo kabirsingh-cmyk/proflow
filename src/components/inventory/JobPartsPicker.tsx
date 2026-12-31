@@ -139,7 +139,7 @@ export function JobPartsPicker({
       <div className="job-parts-picker">
         <p className="section-kicker">Parts used</p>
         <p className="field-hint">
-          You don&apos;t have a truck in Inventory yet, so you can&apos;t record
+          You don&apos;t have stock in Inventory yet, so you can&apos;t record
           parts here. Go back and add what you used as a charge. The office sets
           the price.
         </p>
@@ -213,7 +213,7 @@ export function JobPartsPicker({
       ) : null}
 
       <SkuScanField
-        label="Find part on truck / catalog"
+        label="Find part in stock / catalog"
         value={query}
         onChange={setQuery}
         state={state}

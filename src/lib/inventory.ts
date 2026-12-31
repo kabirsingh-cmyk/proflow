@@ -1630,7 +1630,7 @@ export function consumePartsOnJob(opts: {
     ws.userId &&
     truckForPartsUse(state, null)?.id !== opts.locationId
   ) {
-    return { ok: false, reason: "You can only use parts from your own truck" };
+    return { ok: false, reason: "You can only use parts from your own stock" };
   }
 
   let balances = [...state.balances];
@@ -1655,7 +1655,7 @@ export function consumePartsOnJob(opts: {
     if (available < line.qty && !line.shortageReason?.trim()) {
       return {
         ok: false,
-        reason: `Shortage on ${itemRow.sku}: truck has ${available}, need ${line.qty}. Enter a shortage reason to override.`,
+        reason: `Shortage on ${itemRow.sku}: ${stockLocationLabel(locRow)} has ${available}, need ${line.qty}. Enter a shortage reason to override.`,
       };
     }
     balances = applyDelta(balances, opts.locationId, line.itemId, -line.qty);

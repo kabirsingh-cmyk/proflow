@@ -209,7 +209,7 @@ export function InventoryMoveSheet({
               mode === "receive"
                 ? "PO / delivery ref…"
                 : mode === "transfer"
-                  ? "Why this truck needs stock…"
+                  ? "Why this stock is needed…"
                   : "Damage, found stock, correction…"
             }
           />

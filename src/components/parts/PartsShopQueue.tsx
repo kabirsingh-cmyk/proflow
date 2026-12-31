@@ -349,7 +349,7 @@ export function PartsShopQueue({ embedded = false }: { embedded?: boolean }) {
                 <div className="parts-ready-cta">
                   <p className="section-kicker">Parts ready on WO</p>
                   <p className="field-hint">
-                    Warehouse or truck can cover catalog lines. Schedule the
+                    Warehouse or a tech can cover catalog lines. Schedule the
                     return visit on the same work order
                     {gate && !gate.ok ? ` — still locked: ${gate.reason}` : "."}
                   </p>
@@ -397,7 +397,7 @@ export function PartsShopQueue({ embedded = false }: { embedded?: boolean }) {
                               ? cover
                                 ? whCover
                                   ? " · WH can cover"
-                                  : " · truck can cover"
+                                  : ` · ${truck ? stockLocationLabel(truck) : "stock"} can cover`
                                 : " · short / on order"
                               : line.status === "ordered"
                                 ? " · waiting receive"
@@ -466,8 +466,8 @@ export function PartsShopQueue({ embedded = false }: { embedded?: boolean }) {
               </ul>
 
               <p className="field-hint" style={{ marginTop: "0.85rem" }}>
-                Staging to a truck remains optional via Inventory transfers.
-                Parts-ready flips when WH <em>or</em> truck stock covers every
+                Staging to a tech remains optional via Inventory transfers.
+                Parts-ready flips when WH <em>or</em> tech stock covers every
                 catalog line.
               </p>
             </>

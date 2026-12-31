@@ -1180,7 +1180,7 @@ export function returnVisitGate(jobId: string): ReturnVisitGate {
   if (!checks.partsReady) {
     return {
       ok: false,
-      reason: "Parts are not ready yet (warehouse or truck cover)",
+      reason: "Parts are not ready yet (warehouse or tech stock)",
       checks,
       quoteId: request?.quoteId ?? null,
       quoteStatus: quote?.status ?? null,
