@@ -37,6 +37,8 @@ import {
   buildDuplicatedJob,
   getDuplicateJobBlockReason,
 } from "@/lib/duplicate-job";
+import { isFieldTech } from "@/lib/permissions";
+import { techAssignedToJob } from "@/lib/visit-offline";
 import {
   canRescheduleVisit,
   normalizeHhmm,
@@ -2763,6 +2765,16 @@ export function formatWallTimeIso(iso: string | null | undefined): string {
   }
 }
 
+/** Who the visit clock should credit when Start or Resume is tapped. */
+function visitClockMemberId(job: Job): string | null {
+  const ws = getWorkspaceState();
+  if (isFieldTech(ws.membershipRole) && ws.userId) {
+    const member = ws.members.find((row) => row.authUserId === ws.userId);
+    if (member && techAssignedToJob(job, member)) return member.id;
+  }
+  return job.assigneeId ?? null;
+}
+
 export function startVisit(jobId: string): ScheduleState {
   const current = getJob(jobId);
   if (
@@ -2788,7 +2800,7 @@ export function startVisit(jobId: string): ScheduleState {
         completedAt: null,
         updatedAt: nowIso,
       },
-      job.assigneeId,
+      visitClockMemberId(job),
       clock,
     );
     return started;
@@ -2847,9 +2859,18 @@ export function resumeVisit(jobId: string): ScheduleState {
       completedAt: null,
       updatedAt: nowIso,
     };
-    resumed = currentVisitStretches(job).length
-      ? openVisitStretch(resumedJob, job.assigneeId, Math.max(0, Math.round(elapsed)))
-      : resumedJob;
+    const clock = Math.max(0, Math.round(elapsed));
+    const memberId = visitClockMemberId(job);
+    if (!currentVisitStretches(job).length) {
+      resumed = resumedJob;
+    } else {
+      const open = currentVisitStretches(job).find((stretch) => stretch.toMs == null);
+      const base =
+        open && (open.memberId ?? null) !== (memberId ?? null)
+          ? closeOpenVisitStretch(resumedJob, clock)
+          : resumedJob;
+      resumed = openVisitStretch(base, memberId, clock);
+    }
     return resumed;
   });
   const next = writeStorage({ ...state, jobs });

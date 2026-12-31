@@ -15,7 +15,11 @@ import {
   updateVisitFields,
   upsertJob,
 } from "./schedule.ts";
-import { setTimesheetRemoteForTests } from "./timesheets.ts";
+import {
+  ensureTimesheetsHydrated,
+  getTimesheetsSnapshot,
+  setTimesheetRemoteForTests,
+} from "./timesheets.ts";
 import { saveSettings } from "./settings.ts";
 import { emptyQuote, upsertQuote } from "./quotes.ts";
 import { emptyRequest, upsertRequest } from "./requests.ts";
@@ -3342,6 +3346,325 @@ describe("saves from an old copy", () => {
     assert.ok(firstCalls >= 0);
   });
 
+  it("syncs a crew visit finished offline with that tech's hours", async () => {
+    const shop = await openShop();
+    shop.tables.team_members[0]!.auth_user_id = "user-review";
+    shop.tables.team_members[0]!.crew_ids = ["crew-1"];
+    shop.tables.jobs[0]!.crew_id = "crew-1";
+    shop.tables.jobs[0]!.assignee_id = null;
+    await loadScreenData("/team");
+    await loadScreenData("/schedule");
+    sendTechWithCache();
+    goOnline(false);
+    startVisit("job-1");
+    const startedAt = Date.now();
+    while (Date.now() <= startedAt) {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+    completeVisit("job-1", { visitNotes: "Crew finished" });
+    goOnline(true);
+    await waitUntil(
+      () => shop.tables.jobs[0]!.status === "done",
+      "offline crew visit did not sync",
+    );
+    assert.equal(readVisitOfflineRecord("job-1")?.refused, false);
+    assert.equal(readVisitOfflineRecord("job-1")?.pending, false);
+    assert.equal(shop.tables.jobs[0]!.crew_id, "crew-1");
+    assert.equal(shop.tables.jobs[0]!.assignee_id ?? null, null);
+    await waitUntil(
+      () =>
+        getTimesheetsSnapshot().entries.some(
+          (entry) => entry.source === "visit" && entry.jobId === "job-1",
+        ),
+      "offline crew visit did not write hours",
+    );
+    const rows = getTimesheetsSnapshot().entries.filter(
+      (entry) => entry.source === "visit" && entry.jobId === "job-1",
+    );
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]?.memberId, "mem-1");
+    retryFailedSaves();
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.jobs[0]!.status, "done");
+    assert.equal(readVisitOfflineRecord("job-1")?.refused ?? false, false);
+  });
+
+  async function prepareCrewVisit(shop: Awaited<ReturnType<typeof openShop>>) {
+    shop.tables.team_members[0]!.auth_user_id = "user-review";
+    shop.tables.team_members[0]!.crew_ids = ["crew-1"];
+    shop.tables.team_members.push({
+      id: "mem-2",
+      organization_id: "org-review",
+      full_name: "Blair Tech",
+      title: "Tech",
+      email: "blair@shop.test",
+      phone: "",
+      status: "active",
+      role_id: "crew_standard",
+      crew_ids: ["crew-1"],
+      auth_user_id: "user-blair",
+      version: 1,
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+    });
+    shop.tables.jobs[0]!.crew_id = "crew-1";
+    shop.tables.jobs[0]!.assignee_id = null;
+    await loadScreenData("/team");
+    await loadScreenData("/schedule");
+  }
+
+  function visitHours(memberId: string) {
+    return getTimesheetsSnapshot().entries.filter(
+      (entry) =>
+        entry.source === "visit" &&
+        entry.jobId === "job-1" &&
+        entry.memberId === memberId,
+    );
+  }
+
+  function finishCrewVisitOnServer(shop: Awaited<ReturnType<typeof openShop>>, durationMs: number) {
+    const job = shop.tables.jobs[0]!;
+    const visits = (job.visits as Row[]).map((visit) => ({
+      ...visit,
+      status: "done",
+      completedAt: new Date().toISOString(),
+      stretches: ((visit.stretches as Array<{ id: string; memberId: string | null; fromMs: number; toMs: number | null }>) ?? []).map(
+        (stretch) => ({
+          ...stretch,
+          toMs: stretch.toMs ?? durationMs,
+        }),
+      ),
+    }));
+    job.visits = visits;
+    job.status = "done";
+    job.on_site_accumulated_ms = durationMs;
+    job.completed_at = new Date().toISOString();
+    job.version = Number(job.version ?? 1) + 1;
+    job.updated_at = new Date().toISOString();
+  }
+
+  it("closes the starter hours when another crew member finishes and the app stays open", async () => {
+    const shop = await openShop();
+    shop.controls.membershipRole = "tech";
+    resetWorkspaceSessionForTests();
+    await ensureWorkspace({ force: true });
+    await prepareCrewVisit(shop);
+    sendTechWithCache();
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    startVisit("job-1");
+    await waitUntil(
+      () => visitHours("mem-1").length === 1,
+      "starter hours did not open",
+      4000,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    finishCrewVisitOnServer(shop, 40);
+    assert.equal(getJob("job-1")?.status, "in_progress");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitUntil(
+      () => Boolean(visitHours("mem-1")[0]?.endedAt) && (visitHours("mem-1")[0]?.durationMs ?? 0) >= 40,
+      "starter hours were not closed",
+      4000,
+    );
+    assert.equal(visitHours("mem-1").length, 1);
+    assert.equal(visitHours("mem-2").length, 0);
+  });
+
+  it("closes the starter hours after the app restarts", async () => {
+    const shop = await openShop();
+    shop.controls.membershipRole = "tech";
+    resetWorkspaceSessionForTests();
+    await ensureWorkspace({ force: true });
+    await prepareCrewVisit(shop);
+    sendTechWithCache();
+    startVisit("job-1");
+    await waitUntil(
+      () => visitHours("mem-1").length === 1,
+      "starter hours did not open",
+      4000,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    finishCrewVisitOnServer(shop, 40);
+    resetWorkspaceSessionForTests();
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/schedule");
+    await waitUntil(
+      () => Boolean(visitHours("mem-1")[0]?.endedAt) && (visitHours("mem-1")[0]?.durationMs ?? 0) >= 40,
+      "starter hours stayed open after restart",
+      4000,
+    );
+    assert.equal(visitHours("mem-1").length, 1);
+    assert.equal(visitHours("mem-2").length, 0);
+  });
+
+  it("closes the starter hours when the office opens Timesheets", async () => {
+    const shop = await openShop();
+    await prepareCrewVisit(shop);
+    sendTechWithCache();
+    startVisit("job-1");
+    await waitUntil(
+      () => visitHours("mem-1").length === 1,
+      "starter hours did not open",
+      4000,
+    );
+    const opened = visitHours("mem-1")[0]!;
+    finishCrewVisitOnServer(shop, 40);
+    resetWorkspaceSessionForTests();
+    shop.controls.membershipRole = "owner";
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/schedule");
+    await loadScreenData("/timesheets");
+    window.localStorage.setItem(
+      "proflow.timesheets.v1:org-review",
+      JSON.stringify({ entries: [{ ...opened, endedAt: null, durationMs: 1, hours: 0 }], updatedAt: opened.updatedAt }),
+    );
+    await ensureTimesheetsHydrated();
+    await waitUntil(
+      () => Boolean(visitHours("mem-1")[0]?.endedAt) && (visitHours("mem-1")[0]?.durationMs ?? 0) >= 40,
+      "office Timesheets did not close the starter hours",
+      4000,
+    );
+    assert.equal(visitHours("mem-1").length, 1);
+    assert.equal(visitHours("mem-2").length, 0);
+  });
+
+  it("leaves a submitted starter row unchanged when another crew member finishes", async () => {
+    const shop = await openShop();
+    shop.controls.membershipRole = "tech";
+    resetWorkspaceSessionForTests();
+    await ensureWorkspace({ force: true });
+    await prepareCrewVisit(shop);
+    sendTechWithCache();
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    startVisit("job-1");
+    await waitUntil(
+      () => visitHours("mem-1").length === 1,
+      "starter hours did not open",
+      4000,
+    );
+    const opened = visitHours("mem-1")[0]!;
+    window.localStorage.setItem(
+      "proflow.timesheets.v1:org-review",
+      JSON.stringify({
+        entries: [{ ...opened, status: "submitted", endedAt: null, durationMs: 1, hours: 0 }],
+        updatedAt: opened.updatedAt,
+      }),
+    );
+    finishCrewVisitOnServer(shop, 40);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const row = visitHours("mem-1")[0];
+    assert.equal(row?.status, "submitted");
+    assert.equal(row?.endedAt, null);
+    assert.equal(row?.durationMs, 1);
+    assert.equal(visitHours("mem-1").length, 1);
+    assert.equal(visitHours("mem-2").length, 0);
+  });
+
+  it("does not approve a finished visit at the starter's old short time", async () => {
+    const shop = await openShop();
+    await prepareCrewVisit(shop);
+    sendTechWithCache();
+    startVisit("job-1");
+    await waitUntil(
+      () => visitHours("mem-1").length === 1,
+      "starter hours did not open",
+      4000,
+    );
+    const opened = visitHours("mem-1")[0]!;
+    finishCrewVisitOnServer(shop, 40);
+    resetWorkspaceSessionForTests();
+    shop.controls.membershipRole = "owner";
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/schedule");
+    await loadScreenData("/timesheets");
+
+    const remoteRows = new Map<string, typeof opened>();
+    const short = { ...opened, endedAt: null, durationMs: 1, hours: 0 };
+    remoteRows.set(short.id, short);
+    setTimesheetRemoteForTests({
+      async loadAll() {
+        return [...remoteRows.values()];
+      },
+      async loadVisit(jobId, visitIndex) {
+        return [...remoteRows.values()].filter(
+          (entry) => entry.jobId === jobId && (entry.visitIndex || 1) === visitIndex,
+        );
+      },
+      async saveDraft(entry) {
+        remoteRows.set(entry.id, entry);
+      },
+      async setStatus(id, status) {
+        const row = remoteRows.get(id);
+        if (row) remoteRows.set(id, { ...row, status });
+      },
+      async reopen() {},
+      async remove(id) {
+        remoteRows.delete(id);
+      },
+    });
+
+    const restoreShortDraft = () => {
+      remoteRows.set(short.id, { ...short });
+      window.localStorage.setItem(
+        "proflow.timesheets.v1:org-review",
+        JSON.stringify({
+          entries: [{ ...short }],
+          updatedAt: short.updatedAt,
+        }),
+      );
+    };
+
+    const React = await import("react");
+    const { TimesheetsPage } = await import("../components/timesheets/TimesheetsPage.tsx");
+    const { createRoot } = await import("react-dom/client");
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    mountedRoots.push(root);
+    root.render(React.createElement(TimesheetsPage));
+    await waitUntil(
+      () => Boolean(host.textContent?.includes("Alex Tech")),
+      "timesheets page did not open",
+      4000,
+    );
+    await waitUntil(
+      () => Boolean(visitHours("mem-1")[0]?.endedAt) && (visitHours("mem-1")[0]?.durationMs ?? 0) >= 40,
+      "timesheets load did not close the starter draft",
+      4000,
+    );
+
+    restoreShortDraft();
+    window.dispatchEvent(new Event("focus"));
+    await waitUntil(
+      () => Boolean(visitHours("mem-1")[0]?.endedAt) && (visitHours("mem-1")[0]?.durationMs ?? 0) >= 40,
+      "timesheets focus did not update the starter draft",
+      4000,
+    );
+
+    restoreShortDraft();
+    await waitUntil(
+      () =>
+        [...host.querySelectorAll("button")].some((button) =>
+          (button.textContent ?? "").startsWith("Approve"),
+        ),
+      "approve button missing",
+      4000,
+    );
+    const approve = [...host.querySelectorAll("button")].find((button) =>
+      (button.textContent ?? "").startsWith("Approve"),
+    );
+    assert.ok(approve);
+    approve.click();
+    await waitUntil(
+      () => visitHours("mem-1")[0]?.status === "approved",
+      "approve did not save",
+      4000,
+    );
+    assert.equal((visitHours("mem-1")[0]?.durationMs ?? 0) >= 40, true);
+    assert.equal(visitHours("mem-1").length, 1);
+  });
+
   function photoAddresses(row: Row | undefined) {
     const photos = [
       ...((row?.before_photos as Array<{ path?: string; url?: string | null }>) ?? []),
@@ -3687,5 +4010,81 @@ describe("saves from an old copy", () => {
       addresses.some((value) => value.startsWith("local:") || value.startsWith("blob:")),
       false,
     );
+  });
+
+  it("does not let a hanging photo resend block other waiting work", async () => {
+    const shop = await bootTechShop();
+    const today = new Date().toISOString().slice(0, 10);
+    shop.tables.jobs.push({
+      ...shop.tables.jobs[0]!,
+      id: "job-2",
+      title: "Second visit",
+      date: today,
+      status: "scheduled",
+      assignee_id: "mem-1",
+      visits: [
+        {
+          index: 1,
+          kind: "diagnose",
+          status: "scheduled",
+          date: today,
+          startTime: "11:00",
+          durationMinutes: 60,
+          completedAt: null,
+          outcome: null,
+          invoiceId: null,
+          stretches: [],
+        },
+      ],
+      version: 1,
+      updated_at: new Date().toISOString(),
+    });
+    shop.tables.job_staff.push({
+      job_id: "job-2",
+      organization_id: "org-review",
+      visit_notes: "",
+      internal_notes: "",
+      diagnose_notes: "",
+      access_notes: "",
+    });
+    await loadScreenData("/schedule");
+
+    goOnline(false);
+    startVisit("job-1");
+    const host = await openVisitPage();
+    await addBeforePhoto(host, "coil.jpg");
+    await waitUntil(
+      () => (getJob("job-1")?.beforePhotos || []).some((photo) => photo.label === "coil.jpg"),
+      "photo was not added",
+      4000,
+    );
+    completeVisit("job-1", { visitNotes: "Photo waiting" });
+    startVisit("job-2");
+    updateVisitFields("job-2", { visitNotes: "Other waiting work" });
+    await workspaceWritesSettled();
+    assert.equal(shop.tables.jobs[0]!.status, "scheduled");
+    assert.equal(
+      shop.tables.job_staff.find((row) => row.job_id === "job-2")?.visit_notes,
+      "",
+    );
+
+    shop.controls.hangPhotoUpload = true;
+    shop.controls.failTechVisit = true;
+    goOnline(true);
+    await waitUntil(
+      () => shop.controls.photoUploadWaiters.length >= 1,
+      "photo resend did not start",
+      4000,
+    );
+    shop.controls.failTechVisit = false;
+    window.dispatchEvent(new Event("online"));
+    await waitUntil(
+      () =>
+        shop.tables.job_staff.find((row) => row.job_id === "job-2")?.visit_notes ===
+        "Other waiting work",
+      "hanging photo resend blocked the other waiting work",
+      40000,
+    );
+    assert.equal(shop.controls.photoUploadWaiters.length >= 1, true);
   });
 });
