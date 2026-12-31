@@ -1484,6 +1484,7 @@ function startTechJobPoll(orgId: string) {
         changed = true;
       }
       if (changed) {
+        cacheTechVisitJobs(state.jobs);
         void import("@/lib/timesheets")
           .then(({ syncFinishedVisitDrafts }) => syncFinishedVisitDrafts())
           .catch(() => undefined);
@@ -2007,6 +2008,7 @@ function bootVisitOfflineCache() {
   });
   visitOfflineBootedFromCache = true;
   startVisitOfflineSync();
+  startVisitOfflineReconnectPoll();
   void restoreVisitPhotosIntoState();
   emitWorkspaceReady();
   sendWaitingHours();
@@ -3187,6 +3189,7 @@ export async function loadScreenData(
     cacheTechVisitJobs(state.jobs);
     rememberTechWorkspace();
     closeFinishedVisitHours();
+    if (isFieldTech(state.membershipRole)) sendWaitingHours();
     screenLoadStatus = "ready";
     screenLoadError = null;
     refreshScreenLoadSnapshot();
@@ -3655,6 +3658,8 @@ function resetWorkspaceMemory() {
   visitOfflineNeedsReload = false;
   visitOfflineSyncStarted = false;
   visitOfflineSyncTail = Promise.resolve();
+  visitOfflineReconnectInFlight = false;
+  stopVisitOfflineReconnectPoll();
   visitPhotoCopies.clear();
   visitJobSaveTail.clear();
   paneAvailabilityToken += 1;
@@ -5465,6 +5470,9 @@ let visitOfflineBootedFromCache = false;
 let visitOfflineNeedsReload = false;
 let visitOfflineSyncTail = Promise.resolve();
 let visitOfflineSyncRunning = false;
+let visitOfflineReconnectTimer: ReturnType<typeof setInterval> | null = null;
+let visitOfflineReconnectInFlight = false;
+let visitOfflineVisibilityHandler: (() => void) | null = null;
 
 function enqueueVisitOfflineSync(task: () => Promise<void>) {
   const run = visitOfflineSyncTail.then(
@@ -5498,12 +5506,51 @@ async function restoreVisitPhotosIntoState() {
   if (changed) setState({ jobs }, "jobs");
 }
 
+function stopVisitOfflineReconnectPoll() {
+  if (visitOfflineReconnectTimer != null) {
+    clearInterval(visitOfflineReconnectTimer);
+    visitOfflineReconnectTimer = null;
+  }
+  if (visitOfflineVisibilityHandler && typeof document !== "undefined") {
+    document.removeEventListener("visibilitychange", visitOfflineVisibilityHandler);
+    visitOfflineVisibilityHandler = null;
+  }
+}
+
+function maybeReconnectSavedCopy() {
+  if (!visitOfflineBootedFromCache) return;
+  if (visitOfflineReconnectInFlight || visitOfflineSyncRunning) return;
+  visitOfflineReconnectInFlight = true;
+  void reconnectVisitOffline().finally(() => {
+    visitOfflineReconnectInFlight = false;
+    if (!visitOfflineBootedFromCache) stopVisitOfflineReconnectPoll();
+  });
+}
+
+function startVisitOfflineReconnectPoll() {
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  if (visitOfflineReconnectTimer == null) {
+    visitOfflineReconnectTimer = setInterval(() => {
+      maybeReconnectSavedCopy();
+    }, 20000);
+    visitOfflineReconnectTimer.unref?.();
+  }
+  if (!visitOfflineVisibilityHandler) {
+    visitOfflineVisibilityHandler = () => {
+      if (document.visibilityState !== "visible") return;
+      maybeReconnectSavedCopy();
+    };
+    document.addEventListener("visibilitychange", visitOfflineVisibilityHandler);
+  }
+}
+
 function startVisitOfflineSync() {
   if (visitOfflineSyncStarted || typeof window === "undefined") return;
   visitOfflineSyncStarted = true;
   window.addEventListener("online", () => {
     void reconnectVisitOffline();
   });
+  startVisitOfflineReconnectPoll();
 }
 
 async function reconnectVisitOffline() {
@@ -5514,6 +5561,9 @@ async function reconnectVisitOffline() {
         await ensureWorkspace();
       } catch {
         // Stay on the cached org and flush what this device still holds.
+      }
+      if (!visitOfflineBootedFromCache && typeof window !== "undefined") {
+        await loadScreenData(window.location.pathname, window.location.search);
       }
     }
     await flushVisitOfflineQueueNow();
