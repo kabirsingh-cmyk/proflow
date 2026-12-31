@@ -1078,6 +1078,33 @@ export function syncTimesheetFromCompletedJob(jobId: string): Promise<TimesheetE
   return syncTimesheetFromJob(jobId);
 }
 
+/**
+ * A draft visit row with no end time is stale once that member's stretch has ended.
+ * Recalculate those rows from the job. Frozen rows stay as saved.
+ * A tech phone still writes only that tech's own row.
+ */
+export async function syncFinishedVisitDrafts(): Promise<void> {
+  if (typeof window === "undefined" || !getWorkspaceState().ready) return;
+  const jobIds = new Set<string>();
+  for (const entry of readLocal().entries) {
+    if (entry.source !== "visit" || !entry.jobId) continue;
+    if (entry.status !== "draft" || entry.endedAt) continue;
+    if (!deviceMaySaveTimesheet(entry)) continue;
+    const job = getJob(entry.jobId);
+    if (!job) continue;
+    const stretches = currentVisitStretches(job).filter(
+      (stretch) => (stretch.memberId ?? null) === (entry.memberId ?? null),
+    );
+    if (!stretches.length || stretches.some((stretch) => stretch.toMs == null)) {
+      continue;
+    }
+    jobIds.add(entry.jobId);
+  }
+  for (const jobId of jobIds) {
+    await syncTimesheetFromJob(jobId);
+  }
+}
+
 /** Open visit clocks that have no timesheet row yet. Shown for office review; not saved on load. */
 export function openVisitClocksWithoutTimesheet(): Job[] {
   const { jobs } = getScheduleSnapshot();
@@ -2450,6 +2477,7 @@ export async function ensureTimesheetsHydrated(): Promise<void> {
   const ws = getWorkspaceState();
   if (!ws.ready || !timesheetRemote()) {
     await retryPendingTimesheetSaves().catch(() => undefined);
+    await syncFinishedVisitDrafts().catch(() => undefined);
     return;
   }
   if (hydratePromise) return hydratePromise;
@@ -2473,6 +2501,7 @@ export async function ensureTimesheetsHydrated(): Promise<void> {
         window.dispatchEvent(new Event(TIMESHEETS_CHANGE_EVENT));
       }
     }
+    await syncFinishedVisitDrafts().catch(() => undefined);
   })().finally(() => {
     hydratePromise = null;
   });

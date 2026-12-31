@@ -1471,6 +1471,7 @@ function startTechJobPoll(orgId: string) {
         void workspaceFlushWaitingWork();
       }
       const rows = asRows(data);
+      let changed = false;
       const first = newest === null;
       newest = String(rows[0]?.updated_at ?? newest ?? new Date(0).toISOString());
       if (first) return;
@@ -1480,6 +1481,12 @@ function startTechJobPoll(orgId: string) {
         if (applied.get(id) === updatedAt || rowSavePending("jobs", id)) continue;
         applied.set(id, updatedAt);
         applyRemoteJobRow(row);
+        changed = true;
+      }
+      if (changed) {
+        void import("@/lib/timesheets")
+          .then(({ syncFinishedVisitDrafts }) => syncFinishedVisitDrafts())
+          .catch(() => undefined);
       }
     } finally {
       running = false;
@@ -1849,6 +1856,13 @@ function keepServerVisitPhotos(
 function sendWaitingHours() {
   void import("@/lib/timesheets")
     .then(({ sendPendingTimesheetSaves }) => sendPendingTimesheetSaves())
+    .catch(() => undefined);
+}
+
+function closeFinishedVisitHours() {
+  if (!isFieldTech(state.membershipRole)) return;
+  void import("@/lib/timesheets")
+    .then(({ syncFinishedVisitDrafts }) => syncFinishedVisitDrafts())
     .catch(() => undefined);
 }
 
@@ -3172,6 +3186,7 @@ export async function loadScreenData(
     }
     cacheTechVisitJobs(state.jobs);
     rememberTechWorkspace();
+    closeFinishedVisitHours();
     screenLoadStatus = "ready";
     screenLoadError = null;
     refreshScreenLoadSnapshot();
@@ -3180,6 +3195,7 @@ export async function loadScreenData(
   } catch (error) {
     if (token !== screenLoadToken) return;
     if (restoreCachedVisitRows()) {
+      closeFinishedVisitHours();
       screenLoadStatus = "ready";
       screenLoadError = null;
       refreshScreenLoadSnapshot();

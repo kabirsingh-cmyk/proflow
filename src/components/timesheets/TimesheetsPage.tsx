@@ -20,6 +20,7 @@ import {
   approveTimesheetPerson,
   downloadPayPeriodCsv,
   ensureTimesheetsHydrated,
+  syncFinishedVisitDrafts,
   getServerTimesheetsSnapshot,
   getTimesheetsSnapshot,
   getTimesheetsSyncError,
@@ -230,7 +231,7 @@ export function TimesheetsPage() {
   }, [workspace.userId, team.members, role]);
 
   useEffect(() => {
-    void ensureTimesheetsHydrated();
+    void ensureTimesheetsHydrated().then(() => syncFinishedVisitDrafts());
     const refresh = () => {
       void refreshTimesheetsFromRemote();
     };
