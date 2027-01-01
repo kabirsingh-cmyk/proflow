@@ -569,4 +569,112 @@ describe("fixed price lines", () => {
     assert.equal(plain.job.priceCents, 30000);
     assert.equal(plain.job.priceBookLines.length, 0);
   });
+
+  it("keeps a typed price that matches a picked item", async () => {
+    await stockItems();
+    const React = await import("react");
+    const { JobWizard } = await import("../components/schedule/JobWizard.tsx");
+    const before = new Set(getWorkspaceState().jobs.map((job) => job.id));
+    const view = await render(React.createElement(JobWizard));
+    view.button("Chen HVAC")!.click();
+    await pause();
+    view.button("Continue")!.click();
+    await pause();
+    await type(fieldLabelled(view.host, "Title"), "Filter change");
+    view.button("Flat rate")!.click();
+    await pause();
+    const field = fieldLabelled(view.host, "Price ($)");
+    await type(field, "120");
+    await blur(field);
+    view.button("From book")!.click();
+    await until(
+      () => Boolean(view.host.querySelector(".price-book-picker-row")),
+      "picker did not open",
+    );
+    (
+      [...view.host.querySelectorAll(".price-book-picker-row")].find((row) =>
+        row.textContent?.includes("Add-on visit"),
+      ) as HTMLButtonElement
+    ).click();
+    await pause();
+    while (view.button("Continue")) {
+      view.button("Continue")!.click();
+      await pause();
+    }
+    const confirm = view.host.textContent ?? "";
+    assert.match(confirm, /\$240\.00/);
+    view.button("Create job")!.click();
+    await until(
+      () => getWorkspaceState().jobs.some((job) => !before.has(job.id)),
+      "job was not created",
+    );
+    const job = getWorkspaceState().jobs.find((row) => !before.has(row.id))!;
+    assert.equal(job.priceCents, 24000);
+    assert.equal(job.priceBookLines.length, 2);
+    assert.equal(job.priceBookLines[0]?.id, "price");
+    unmountAll();
+  });
+
+  it("shows the saved book line total on confirm", async () => {
+    await stockItems();
+    const React = await import("react");
+    const { JobWizard } = await import("../components/schedule/JobWizard.tsx");
+
+    async function reachConfirm(
+      billing: "tm" | "flat",
+    ): Promise<{ confirm: string; create: () => Promise<string> }> {
+      const before = new Set(getWorkspaceState().jobs.map((job) => job.id));
+      const view = await render(React.createElement(JobWizard));
+      view.button("Chen HVAC")!.click();
+      await pause();
+      view.button("Continue")!.click();
+      await pause();
+      await type(fieldLabelled(view.host, "Title"), "Filter change");
+      if (billing === "flat") view.button("Flat rate")!.click();
+      else view.button("Time & materials")!.click();
+      await pause();
+      const field = fieldLabelled(view.host, "Price ($)");
+      await type(field, "300");
+      await blur(field);
+      view.button("From book")!.click();
+      await until(
+        () => Boolean(view.host.querySelector(".price-book-picker-row")),
+        "picker did not open",
+      );
+      (
+        [...view.host.querySelectorAll(".price-book-picker-row")].find((row) =>
+          row.textContent?.includes("Add-on visit"),
+        ) as HTMLButtonElement
+      ).click();
+      await pause();
+      while (view.button("Continue")) {
+        view.button("Continue")!.click();
+        await pause();
+      }
+      const confirm = view.host.textContent ?? "";
+      return {
+        confirm,
+        create: async () => {
+          view.button("Create job")!.click();
+          await until(
+            () => getWorkspaceState().jobs.some((job) => !before.has(job.id)),
+            "job was not created",
+          );
+          unmountAll();
+          return getWorkspaceState().jobs.find((job) => !before.has(job.id))!.id;
+        },
+      };
+    }
+
+    const timed = await reachConfirm("tm");
+    assert.match(timed.confirm, /1 book line \(\$120\.00\)/);
+    const timedId = await timed.create();
+    const timedJob = getJob(timedId)!;
+    assert.equal(timedJob.priceCents, 30000);
+    assert.equal(timedJob.priceBookLines.length, 1);
+
+    const flat = await reachConfirm("flat");
+    assert.match(flat.confirm, /2 book lines \(\$420\.00\)/);
+    await flat.create();
+  });
 });

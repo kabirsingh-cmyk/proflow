@@ -185,7 +185,7 @@ export function JobWizard({ defaultDate, requestId }: Props) {
           service: service.trim(),
           billingType,
           priceCents,
-          priceBookLines,
+          priceBookLines: [],
         }),
         priceBookLines,
         billingType,
@@ -880,7 +880,9 @@ export function JobWizard({ defaultDate, requestId }: Props) {
                   {savedJobPrice().priceBookLines.length
                     ? ` · ${savedJobPrice().priceBookLines.length} book line${
                         savedJobPrice().priceBookLines.length === 1 ? "" : "s"
-                      } (${formatPriceBookMoney(savedJobPrice().priceCents ?? 0)})`
+                      } (${formatPriceBookMoney(
+                        priceBookLinesTotalCents(savedJobPrice().priceBookLines),
+                      )})`
                     : savedJobPrice().priceCents != null
                       ? ` · ${formatPriceBookMoney(savedJobPrice().priceCents ?? 0)}`
                       : " · No price yet"}
