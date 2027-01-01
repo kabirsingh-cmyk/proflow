@@ -9,6 +9,7 @@ import {
   type FocusEvent,
   type KeyboardEvent,
 } from "react";
+import { useCan } from "@/components/auth/RoleGate";
 import {
   activeDefinitions,
   coerceCustomFieldValue,
@@ -120,6 +121,11 @@ function FieldControl({
             {option}
           </option>
         ))}
+        {typeof value === "string" &&
+        value &&
+        !definition.options.includes(value) ? (
+          <option value={value}>{value}</option>
+        ) : null}
       </select>
     );
   }
@@ -164,6 +170,7 @@ export function EntityCustomFieldsPanel({
   readOnly = false,
   dense = false,
 }: Props) {
+  const canManage = useCan("settings.business");
   const state = useSyncExternalStore(
     subscribeCustomFields,
     getCustomFieldsSnapshot,
@@ -195,7 +202,7 @@ export function EntityCustomFieldsPanel({
             <h2 className={dense ? "panel-title" : undefined}>Custom fields</h2>
             <p className="field-hint">
               No fields for {appliesTo === "customer" ? "customers" : appliesTo === "job" ? "jobs" : "quotes"} yet.
-              {!readOnly ? (
+              {!readOnly && canManage ? (
                 <>
                   {" "}
                   <Link href="/custom-fields" className="text-link">
@@ -223,7 +230,7 @@ export function EntityCustomFieldsPanel({
             <p className="field-hint">Shop-defined extras for this {appliesTo}.</p>
           ) : null}
         </div>
-        {!readOnly ? (
+        {!readOnly && canManage ? (
           <Link href="/custom-fields" className="text-link">
             Manage
           </Link>

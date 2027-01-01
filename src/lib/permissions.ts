@@ -103,7 +103,6 @@ const TECH_CAPS: Capability[] = [
   "nav.schedule",
   "nav.jobs",
   "nav.parts",
-  "nav.checklists",
   "nav.inventory",
   "nav.expenses",
   "nav.timesheets",

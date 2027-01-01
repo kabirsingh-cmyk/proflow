@@ -240,7 +240,18 @@ function occurrenceTemplate(anchor: Job, date: string): Job {
     beforePhotos: [],
     afterPhotos: [],
     checklistItems: [],
-    attachedChecklists: [],
+    attachedChecklists: (anchor.attachedChecklists || []).map((att) => ({
+      id: createEntityId("att"),
+      templateId: att.templateId,
+      templateName: att.templateName,
+      attachedAt: new Date().toISOString(),
+      items: att.items.map((item) => ({
+        ...item,
+        checked: false,
+        numberValue: null,
+        textValue: "",
+      })),
+    })),
   });
 }
 

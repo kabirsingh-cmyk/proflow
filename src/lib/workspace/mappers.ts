@@ -779,6 +779,9 @@ export function jobToRow(job: Job, organizationId: string): Row {
         : {}),
       ...(visit.bookLineIds ? { bookLineIds: visit.bookLineIds } : {}),
       ...(visit.diagnosticOnly ? { diagnosticOnly: true } : {}),
+      ...(visit.attachedChecklists
+        ? { attachedChecklists: visit.attachedChecklists }
+        : {}),
     })),
     parts_request_id: job.partsRequestId,
     parts_quote_id: job.partsQuoteId,

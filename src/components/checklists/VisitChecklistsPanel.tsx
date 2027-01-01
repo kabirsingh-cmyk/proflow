@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
+import { useCan } from "@/components/auth/RoleGate";
 import {
   activeTemplates,
   attachmentProgress,
@@ -14,7 +15,14 @@ import {
   type JobChecklistAnswerItem,
   type JobChecklistAttachment,
 } from "@/lib/checklists";
-import { updateVisitFields } from "@/lib/schedule";
+import { getJob, syncSeriesVisitChecklists, updateVisitFields } from "@/lib/schedule";
+import { isFieldTech } from "@/lib/permissions";
+import {
+  getWorkspaceState,
+  loadSeriesVisits,
+  workspaceSaveFailed,
+  workspaceWritesSettled,
+} from "@/lib/workspace/store";
 
 type Props = {
   jobId: string;
@@ -34,6 +42,7 @@ export function VisitChecklistsPanel({
     getChecklistsSnapshot,
     getServerChecklistsSnapshot,
   );
+  const canOpenLibrary = useCan("nav.checklists");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(
     attachments[0]?.id ?? null,
@@ -57,15 +66,44 @@ export function VisitChecklistsPanel({
     return { done, total, requiredLeft };
   }, [attachments]);
 
-  function persist(next: JobChecklistAttachment[]) {
+  async function persist(next: JobChecklistAttachment[]) {
+    const previous = attachments;
+    const job = getJob(jobId);
+    const role = getWorkspaceState().membershipRole;
     updateVisitFields(jobId, { attachedChecklists: next });
+    if (
+      !isFieldTech(role) &&
+      job?.seriesId &&
+      JSON.stringify(previous.map((row) => row.templateId)) !==
+        JSON.stringify(next.map((row) => row.templateId))
+    ) {
+      try {
+        await loadSeriesVisits(jobId);
+      } catch {
+        onFlash?.(
+          "Saved on this visit. Later visits in the series could not be loaded.",
+        );
+      }
+    }
+    if (!isFieldTech(role) && job?.seriesId) {
+      const laterIds = syncSeriesVisitChecklists(jobId, previous, next);
+      await workspaceWritesSettled().catch(() => undefined);
+      const failed = laterIds.filter((id) => workspaceSaveFailed("jobs", id));
+      if (failed.length) {
+        onFlash?.(
+          `Saved on this visit. ${failed.length} later visit${
+            failed.length === 1 ? "" : "s"
+          } did not save.`,
+        );
+      }
+    }
   }
 
   function attachTemplate(templateId: string) {
     const template = state.templates.find((t) => t.id === templateId);
     if (!template) return;
     const next = [...attachments, snapshotAttachment(template)];
-    persist(next);
+    void persist(next);
     setExpandedId(next[next.length - 1]?.id ?? null);
     setPickerOpen(false);
     onFlash?.(`Attached “${template.name}”.`);
@@ -74,7 +112,7 @@ export function VisitChecklistsPanel({
 
   function detach(attachmentId: string) {
     if (!window.confirm("Remove this checklist from the visit?")) return;
-    persist(attachments.filter((a) => a.id !== attachmentId));
+    void persist(attachments.filter((a) => a.id !== attachmentId));
     onFlash?.("Checklist removed from visit.");
   }
 
@@ -124,9 +162,11 @@ export function VisitChecklistsPanel({
             >
               + Attach template
             </button>
-            <Link href="/checklists" className="text-link">
-              Library
-            </Link>
+            {canOpenLibrary ? (
+              <Link href="/checklists" className="text-link">
+                Library
+              </Link>
+            ) : null}
           </div>
         ) : null}
       </header>
@@ -219,8 +259,13 @@ export function VisitChecklistsPanel({
               Pick a checklist
             </h2>
             <p className="field-hint">
-              Any template — not locked to a trade.{" "}
-              <Link href="/checklists/new">Create new</Link>
+              Any template — not locked to a trade.
+              {canOpenLibrary ? (
+                <>
+                  {" "}
+                  <Link href="/checklists/new">Create new</Link>
+                </>
+              ) : null}
             </p>
             {available.length === 0 ? (
               <p className="field-hint">
