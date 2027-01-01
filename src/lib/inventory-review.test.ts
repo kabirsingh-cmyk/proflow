@@ -18,6 +18,7 @@ import {
 } from "./price-book.ts";
 import {
   ensureWorkspace,
+  getWorkspaceState,
   loadScreenData,
   resetWorkspace,
   resetWorkspaceSessionForTests,
@@ -121,8 +122,20 @@ function createShop(opts?: {
         assignee_id: "mem-tech",
         current_visit_index: 1,
         parts_request_id: "req-1",
+        work_order_phase: "open",
         price_book_lines: [],
         charges: [],
+        version: 1,
+      },
+    ],
+    job_staff: [
+      {
+        job_id: "job-1",
+        organization_id: ORG,
+        visit_notes: "",
+        internal_notes: "",
+        diagnose_notes: "",
+        access_notes: "",
       },
     ],
     team_members_visible: [
@@ -251,6 +264,8 @@ function createShop(opts?: {
   const login = { role: "owner" as string };
   const writes: Array<{ table: string; rows: Row[] }> = [];
   let insertMode = false;
+  let hangPartsRequests: Promise<void> | null = null;
+  let releasePartsRequests: (() => void) | null = null;
   const rowsOf = (table: string) =>
     (tables[table.replace(/_no_prices$/, "")] ??= []);
 
@@ -525,7 +540,14 @@ function createShop(opts?: {
         );
         return { data: null, error: null };
       }
-      if (patch) for (const row of found) Object.assign(row, patch);
+      if (patch) {
+        for (const row of found) {
+          Object.assign(row, patch);
+          if (table === "jobs" || table === "jobs_no_prices") {
+            row.version = Number(row.version ?? 1) + 1;
+          }
+        }
+      }
       if (orderBy) {
         const { column, ascending } = orderBy;
         found = [...found].sort((left, right) => {
@@ -543,7 +565,21 @@ function createShop(opts?: {
     builder.then = (
       resolve: (value: unknown) => unknown,
       reject?: (reason: unknown) => unknown,
-    ) => Promise.resolve(execute()).then(resolve, reject);
+    ) => {
+      const run = async () => {
+        if (
+          hangPartsRequests &&
+          table === "parts_requests" &&
+          !write &&
+          !patch &&
+          !removing
+        ) {
+          await hangPartsRequests;
+        }
+        return execute();
+      };
+      return run().then(resolve, reject);
+    };
     return builder;
   }
 
@@ -560,6 +596,25 @@ function createShop(opts?: {
     },
     rpc: async (name: string, args: Row = {}) => {
       if (name === "save_inventory_stock") return saveStockChange(args);
+      if (name === "create_invoice") {
+        const invoice = {
+          ...(args.p_invoice as Row),
+          organization_id: ORG,
+          number: 101,
+          version: 1,
+        };
+        if (rowsOf("invoices").some((row) => row.id === invoice.id)) {
+          return { data: null, error: { message: "duplicate key" } };
+        }
+        rowsOf("invoices").push(invoice);
+        const lines = Array.isArray(invoice.line_items)
+          ? (invoice.line_items as Row[])
+          : [];
+        for (const line of lines) {
+          rowsOf("invoice_line_items").push({ ...line, invoice_id: invoice.id });
+        }
+        return { data: { invoice, created: true }, error: null };
+      }
       if (name === "god_active_support_session") return { data: [], error: null };
       if (name === "org_quickbooks_connected") return { data: false, error: null };
       return { data: null, error: null };
@@ -571,13 +626,30 @@ function createShop(opts?: {
     },
     removeChannel: async () => undefined,
   };
-  return { tables, failing, refusing, login, writes, client };
+  return {
+    tables,
+    failing,
+    refusing,
+    login,
+    writes,
+    client,
+    hangPartsRequestReads() {
+      hangPartsRequests = new Promise((resolve) => {
+        releasePartsRequests = resolve;
+      });
+    },
+    releasePartsRequestReads() {
+      releasePartsRequests?.();
+      hangPartsRequests = null;
+      releasePartsRequests = null;
+    },
+  };
 }
 
 type Shop = ReturnType<typeof createShop>;
 
 async function until(done: () => boolean, message: string) {
-  for (let tries = 0; tries < 120; tries += 1) {
+  for (let tries = 0; tries < 250; tries += 1) {
     if (done()) return;
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
@@ -1005,6 +1077,160 @@ describe("stock review", () => {
       null,
       "not-saved message stayed after the retry",
     );
+  });
+
+  it("opens Complete with the phone copy when the parts request read never answers", async () => {
+    await Promise.resolve(
+      (await partsApi()).pullLineFromWarehouse({
+        requestId: "req-1",
+        lineId: "line-1",
+      }),
+    );
+    await settled();
+    shop.tables.jobs[0].status = "in_progress";
+    await loadScreenData("/schedule");
+    const scope = globalThis as typeof globalThis & Record<string, unknown>;
+    scope.requestAnimationFrame = (run: FrameRequestCallback) =>
+      setTimeout(() => run(Date.now()), 0);
+    scope.cancelAnimationFrame = (id: number) => clearTimeout(id);
+    const [React, { createRoot }, { JobDetail }] = await Promise.all([
+      import("react"),
+      import("react-dom/client"),
+      import("../components/schedule/JobDetail.tsx"),
+    ]);
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    root.render(React.createElement(JobDetail, { jobId: "job-1" }));
+    await until(
+      () => (host.textContent ?? "").includes("Complete visit"),
+      "job page missing",
+    );
+
+    shop.hangPartsRequestReads();
+    const complete = [...host.querySelectorAll("button")].find((row) =>
+      row.textContent?.includes("Complete visit"),
+    )!;
+    const started = Date.now();
+    complete.click();
+    complete.click();
+    await until(
+      () =>
+        [...host.querySelectorAll(".job-parts-line")].some((row) =>
+          (row.textContent ?? "").includes("Capacitor"),
+        ),
+      "Complete did not open with the parts already on the phone",
+    );
+    const elapsed = Date.now() - started;
+    assert.ok(
+      elapsed < 4500,
+      `Complete waited ${elapsed}ms for a parts request read that never answered`,
+    );
+    const sheetQty = [...host.querySelectorAll(".job-parts-line")]
+      .find((row) => (row.textContent ?? "").includes("Capacitor"))
+      ?.querySelector("input") as HTMLInputElement | undefined;
+    assert.equal(sheetQty?.value, "2");
+
+    shop.tables.parts_request_lines.find((row) => row.id === "line-1")!.qty = 9;
+    shop.releasePartsRequestReads();
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    const afterLate = [...host.querySelectorAll(".job-parts-line")]
+      .find((row) => (row.textContent ?? "").includes("Capacitor"))
+      ?.querySelector("input") as HTMLInputElement | undefined;
+    assert.equal(
+      afterLate?.value,
+      "2",
+      "a late parts request reply changed the open sheet",
+    );
+    assert.equal(
+      (await partsApi())
+        .getPartsRequestsSnapshot()
+        .lines.find((line) => line.id === "line-1")?.qty,
+      2,
+      "a late parts request reply overwrote the phone copy",
+    );
+    root.unmount();
+  });
+
+  it("finishes a job after another person pulled the part without a false conflict", async () => {
+    shop.tables.jobs[0].status = "in_progress";
+    shop.tables.jobs[0].version = 1;
+    shop.tables.jobs[0].work_order_phase = "open";
+    await loadScreenData("/schedule");
+    const scope = globalThis as typeof globalThis & Record<string, unknown>;
+    scope.requestAnimationFrame = (run: FrameRequestCallback) =>
+      setTimeout(() => run(Date.now()), 0);
+    scope.cancelAnimationFrame = (id: number) => clearTimeout(id);
+    const [React, { createRoot }, { JobDetail }] = await Promise.all([
+      import("react"),
+      import("react-dom/client"),
+      import("../components/schedule/JobDetail.tsx"),
+    ]);
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    root.render(React.createElement(JobDetail, { jobId: "job-1" }));
+    await until(
+      () => (host.textContent ?? "").includes("Complete visit"),
+      "job page missing",
+    );
+
+    const line = shop.tables.parts_request_lines.find((row) => row.id === "line-1")!;
+    line.status = "pulled";
+    line.staged_location_id = "truck";
+    shop.tables.inventory_balances.find(
+      (row) => row.location_id === "wh" && row.item_id === "cap",
+    )!.qty = 18;
+    shop.tables.inventory_balances.find(
+      (row) => row.location_id === "truck" && row.item_id === "cap",
+    )!.qty = 4;
+    shop.tables.jobs[0].work_order_phase = "parts_ready";
+    shop.tables.jobs[0].version = 2;
+
+    [...host.querySelectorAll("button")]
+      .find((row) => row.textContent?.includes("Complete visit"))!
+      .click();
+    await until(
+      () =>
+        [...host.querySelectorAll(".job-parts-line")].some((row) =>
+          (row.textContent ?? "").includes("Capacitor"),
+        ),
+      "Complete did not fill the pulled part",
+    );
+    [...host.querySelectorAll("button")]
+      .find((row) => row.textContent?.includes("Complete & open invoice"))!
+      .click();
+    await until(
+      () => shop.tables.jobs[0].status === "done",
+      "visit was not finished",
+    );
+    await until(
+      () =>
+        shop.tables.jobs[0].work_order_phase === "completed" ||
+        Boolean(getWorkspaceState().saveNotice),
+      "phase was not saved and no conflict message appeared",
+    );
+    await settled();
+    assert.equal(
+      getWorkspaceState().saveNotice,
+      null,
+      getWorkspaceState().saveNotice ?? "",
+    );
+    await until(
+      () => shop.tables.invoice_line_items.length > 0 || shop.tables.invoices.length > 0,
+      "invoice was not drafted",
+    );
+    assert.equal(shop.tables.jobs[0].status, "done");
+    assert.equal(shop.tables.jobs[0].work_order_phase, "completed");
+    const uses = shop.tables.inventory_movements.filter(
+      (row) => row.job_id === "job-1" && row.movement_type === "consume",
+    );
+    assert.equal(uses.length, 1, "part was not used once");
+    const billed = shop.tables.invoice_line_items.filter((row) =>
+      String(row.description ?? row.name ?? "").includes("Capacitor"),
+    );
+    assert.equal(billed.length, 1, "part was not billed once");
+    root.unmount();
   });
 
   it("puts a part back when the use is outside the loaded movements", async () => {

@@ -109,6 +109,7 @@ import { JobCostPanel } from "@/components/timesheets/JobCostPanel";
 import { ensureTimesheetsHydrated } from "@/lib/timesheets";
 import {
   ensurePartsDemoSeeds,
+  abandonJobPartsReload,
   closePartsRequestOnReturn,
   completePartsDraft,
   reloadJobPartsRequest,
@@ -480,6 +481,7 @@ export function JobDetail({ jobId }: Props) {
   );
   const jobRef = useRef(job);
   const completingRef = useRef(false);
+  const openingCompleteRef = useRef(false);
   const pendingPartMovementIds = useRef<string[]>([]);
   const pendingPartLines = useRef<{
     locationId: string;
@@ -681,57 +683,76 @@ export function JobDetail({ jobId }: Props) {
 
   async function openComplete() {
     if (!job) return;
-    const blockers = requiredChecklistBlockers(job.attachedChecklists);
-    if (blockers.length) {
-      flash(`Finish required checklist items first — ${blockers[0]}`);
-      setMoreOpen(false);
-      return;
-    }
-    setPrivateNotes(job.visitNotes || job.internalNotes || "");
-    setReportNotes(job.customerReportNotes || "");
-    const email = customers.customers
-      .find((item) => item.id === job.customerId)
-      ?.email?.trim();
-    setEmailReport(
-      Boolean(email) && jobSupportsServiceReport(job),
-    );
-    if (job.partsRequestId) {
-      await reloadJobPartsRequest(job.id);
-    }
-    const inv = getInventorySnapshot();
-    const truck = truckForPartsUse(inv, job.assigneeId);
-    const draft = emptyPartsDraft(truck?.id || "");
-    if ((truck || workspaceRole !== "tech") && job.partsRequestId && truck) {
-      draft.lines = completePartsDraft({
-        jobId: job.id,
-        locationId: truck.id,
-        visitIndex: job.currentVisitIndex || 1,
-        returnScheduled: job.workOrderPhase === "return_scheduled",
-      }).map((line) => ({
-        key: line.lineId,
-        itemId: line.itemId,
-        qty: line.qty,
-        shortageReason: "",
-        movementId: line.movementId,
-      }));
-    }
-    const pending = pendingPartLines.current;
-    if (pending && partUsesStillCounted(pendingPartMovementIds.current).length) {
-      setPartsDraft({
-        locationId: pending.locationId,
-        lines: pending.lines.map((line, index) => ({
-          key: `pending-${line.itemId}-${index}`,
+    if (openingCompleteRef.current || completeOpen) return;
+    openingCompleteRef.current = true;
+    try {
+      const blockers = requiredChecklistBlockers(job.attachedChecklists);
+      if (blockers.length) {
+        flash(`Finish required checklist items first — ${blockers[0]}`);
+        setMoreOpen(false);
+        return;
+      }
+      setPrivateNotes(job.visitNotes || job.internalNotes || "");
+      setReportNotes(job.customerReportNotes || "");
+      const email = customers.customers
+        .find((item) => item.id === job.customerId)
+        ?.email?.trim();
+      setEmailReport(
+        Boolean(email) && jobSupportsServiceReport(job),
+      );
+      if (job.partsRequestId) {
+        let timedOut = false;
+        let timer = 0;
+        await Promise.race([
+          reloadJobPartsRequest(job.id),
+          new Promise<void>((resolve) => {
+            timer = window.setTimeout(() => {
+              timedOut = true;
+              abandonJobPartsReload(job.id);
+              resolve();
+            }, 3000);
+          }),
+        ]);
+        window.clearTimeout(timer);
+        if (timedOut) abandonJobPartsReload(job.id);
+      }
+      const inv = getInventorySnapshot();
+      const truck = truckForPartsUse(inv, job.assigneeId);
+      const draft = emptyPartsDraft(truck?.id || "");
+      if ((truck || workspaceRole !== "tech") && job.partsRequestId && truck) {
+        draft.lines = completePartsDraft({
+          jobId: job.id,
+          locationId: truck.id,
+          visitIndex: job.currentVisitIndex || 1,
+          returnScheduled: job.workOrderPhase === "return_scheduled",
+        }).map((line) => ({
+          key: line.lineId,
           itemId: line.itemId,
           qty: line.qty,
-          shortageReason: line.shortageReason || "",
+          shortageReason: "",
           movementId: line.movementId,
-        })),
-      });
-    } else {
-      setPartsDraft(draft);
+        }));
+      }
+      const pending = pendingPartLines.current;
+      if (pending && partUsesStillCounted(pendingPartMovementIds.current).length) {
+        setPartsDraft({
+          locationId: pending.locationId,
+          lines: pending.lines.map((line, index) => ({
+            key: `pending-${line.itemId}-${index}`,
+            itemId: line.itemId,
+            qty: line.qty,
+            shortageReason: line.shortageReason || "",
+            movementId: line.movementId,
+          })),
+        });
+      } else {
+        setPartsDraft(draft);
+      }
+      setCompleteOpen(true);
+      setMoreOpen(false);
+    } finally {
+      openingCompleteRef.current = false;
     }
-    setCompleteOpen(true);
-    setMoreOpen(false);
   }
 
   function sendServiceReportNow() {

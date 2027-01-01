@@ -39,6 +39,7 @@ import {
 import {
   getWorkspaceState,
   subscribeWorkspace,
+  workspaceWritesSettled,
 } from "@/lib/workspace/store";
 import { createEntityId, isDemoSeedOrgSlug } from "@/lib/ids";
 import { bookItemForPart, partPriceCents } from "@/lib/item-pricing";
@@ -1380,7 +1381,14 @@ export function markUsedRequestLinesConsumed(jobId: string): void {
       queuePersistRemote(next, { lines: usedLines });
     }
   }
-  if (done) setWorkOrderPhase(jobId, "completed");
+  if (done) {
+    void workspaceWritesSettled().then(() => {
+      const job = getJob(jobId);
+      if (job?.status === "done" && job.workOrderPhase !== "completed") {
+        setWorkOrderPhase(jobId, "completed");
+      }
+    });
+  }
 }
 
 /** After a visit is finished, close the parts request a return visit served. */
@@ -1697,6 +1705,12 @@ function trackSync(work: () => Promise<void>) {
 
 let hydratedFromRemote = false;
 let hydratePromise: Promise<void> | null = null;
+const jobPartsReloadSeq = new Map<string, number>();
+
+/** Drop a parts-request read that is still in flight for this job. */
+export function abandonJobPartsReload(jobId: string): void {
+  jobPartsReloadSeq.set(jobId, (jobPartsReloadSeq.get(jobId) ?? 0) + 1);
+}
 
 export function invalidatePartsRequestsHydration() {
   hydratedFromRemote = false;
@@ -1709,6 +1723,8 @@ export async function reloadJobPartsRequest(jobId: string): Promise<void> {
   if (typeof navigator !== "undefined" && navigator.onLine === false) return;
   const ws = getWorkspaceState();
   if (!ws.ready || !ws.orgId || !isSupabaseConfigured()) return;
+  const seq = (jobPartsReloadSeq.get(jobId) ?? 0) + 1;
+  jobPartsReloadSeq.set(jobId, seq);
   try {
     const sb = createClient();
     const reqRes = await sb
@@ -1716,6 +1732,7 @@ export async function reloadJobPartsRequest(jobId: string): Promise<void> {
       .select("*")
       .eq("organization_id", ws.orgId)
       .eq("job_id", jobId);
+    if (jobPartsReloadSeq.get(jobId) !== seq) return;
     if (reqRes.error) return;
     const requests = (reqRes.data ?? []).map((row) => requestFromRow(row as Row));
     const requestIds = requests.map((row) => row.id);
@@ -1726,6 +1743,7 @@ export async function reloadJobPartsRequest(jobId: string): Promise<void> {
           .eq("organization_id", ws.orgId)
           .in("request_id", requestIds)
       : { data: [], error: null };
+    if (jobPartsReloadSeq.get(jobId) !== seq) return;
     if (lineRes.error) return;
     const lines = (lineRes.data ?? []).map((row) => lineFromRow(row as Row));
     const state = readLocal();
