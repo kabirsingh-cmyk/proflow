@@ -32,13 +32,12 @@ import {
   formatPriceBookMoney,
   priceBookLineSubtotalCents,
   priceBookLinesTotalCents,
-  createPriceBookLineId,
   snapshotJobLine,
   type JobBillingType,
   type JobPriceBookLine,
   type PriceBookItem,
 } from "@/lib/price-book";
-import { moneyInputValue, parseMoneyInput } from "@/lib/invoices";
+import { jobLinesAfterEdit, moneyInputValue, parseMoneyInput } from "@/lib/invoices";
 import {
   generateUpcomingVisits,
   isRecurringCadence,
@@ -161,63 +160,44 @@ export function JobWizard({ defaultDate, requestId }: Props) {
 
   const bookTotal = priceBookLinesTotalCents(priceBookLines);
 
-  function fixedPriceLine(cents: number): JobPriceBookLine {
-    return {
-      id: createPriceBookLineId(),
-      priceBookItemId: "",
-      name: service.trim() || title.trim() || "Service",
-      description: "",
-      quantity: 1,
-      unitCents: cents,
-      itemType: "labor",
-    };
-  }
-
   function addBookLine(item: PriceBookItem) {
-    const line = snapshotJobLine(item, 1);
-    let next = [...priceBookLines];
-    if (
-      billingType === "flat_rate" &&
-      (priceCents ?? 0) > 0 &&
-      next.length === 0
-    ) {
-      next = [fixedPriceLine(priceCents!), ...next];
-    }
-    next = [...next, line];
-    setPriceBookLines(next);
-    if (billingType === "flat_rate") {
-      setPriceCents(priceBookLinesTotalCents(next) || null);
-    }
+    setPriceBookLines((lines) => [...lines, snapshotJobLine(item, 1)]);
   }
 
   function removeBookLine(lineId: string) {
-    const next = priceBookLines.filter((line) => line.id !== lineId);
-    setPriceBookLines(next);
-    if (billingType === "flat_rate") {
-      setPriceCents(
-        next.length
-          ? priceBookLinesTotalCents(next) || null
-          : priceCents != null &&
-              priceBookLinesTotalCents(priceBookLines) !== priceCents
-            ? priceCents
-            : null,
-      );
-    }
+    setPriceBookLines((lines) => lines.filter((line) => line.id !== lineId));
   }
 
   function chooseBillingType(mode: JobBillingType) {
+    if (mode === billingType) return;
     setBillingType(mode);
-    if (mode !== "flat_rate") return;
-    const bookTotal = priceBookLinesTotalCents(priceBookLines);
-    if ((priceCents ?? 0) > 0 && priceBookLines.length && (priceCents ?? 0) > bookTotal) {
-      const next = [fixedPriceLine(priceCents!), ...priceBookLines];
-      setPriceBookLines(next);
-      setPriceCents(priceBookLinesTotalCents(next) || null);
-      return;
+  }
+
+  function savedJobPrice() {
+    if (
+      billingType === "flat_rate" &&
+      (priceCents ?? 0) > 0 &&
+      priceBookLines.length > 0
+    ) {
+      return jobLinesAfterEdit(
+        emptyJob({
+          title: title.trim(),
+          service: service.trim(),
+          billingType,
+          priceCents,
+          priceBookLines,
+        }),
+        priceBookLines,
+        billingType,
+      );
     }
-    if (priceBookLines.length) {
-      setPriceCents(bookTotal || null);
+    if (billingType === "flat_rate" && priceBookLines.length > 0) {
+      return {
+        priceBookLines,
+        priceCents: bookTotal || null,
+      };
     }
+    return { priceBookLines, priceCents };
   }
 
   const customers = useMemo(
@@ -350,6 +330,7 @@ export function JobWizard({ defaultDate, requestId }: Props) {
     const cadence: RecurrenceKind = onDemand ? "on_demand" : recurrence;
     const recurring = isRecurringCadence(cadence);
     const requestForNotes = requestId ? getRequest(requestId) : undefined;
+    const saved = savedJobPrice();
     const job: Job = emptyJob({
       kind: "job",
       title: title.trim(),
@@ -363,10 +344,9 @@ export function JobWizard({ defaultDate, requestId }: Props) {
       date,
       startTime,
       durationMinutes: Math.max(15, durationMinutes),
-      priceCents:
-        billingType === "flat_rate" && bookTotal > 0 ? bookTotal : priceCents,
+      priceCents: saved.priceCents,
       billingType,
-      priceBookLines,
+      priceBookLines: saved.priceBookLines,
       recurrence: cadence,
       onDemand,
       recurrenceEndDate: recurring ? recurrenceEndDate || null : null,
@@ -897,12 +877,12 @@ export function JobWizard({ defaultDate, requestId }: Props) {
                 <dt>Billing</dt>
                 <dd>
                   {BILLING_TYPE_LABELS[billingType]}
-                  {priceBookLines.length
-                    ? ` · ${priceBookLines.length} book line${
-                        priceBookLines.length === 1 ? "" : "s"
-                      } (${formatPriceBookMoney(bookTotal)})`
-                    : priceCents != null
-                      ? ` · ${formatPriceBookMoney(priceCents)}`
+                  {savedJobPrice().priceBookLines.length
+                    ? ` · ${savedJobPrice().priceBookLines.length} book line${
+                        savedJobPrice().priceBookLines.length === 1 ? "" : "s"
+                      } (${formatPriceBookMoney(savedJobPrice().priceCents ?? 0)})`
+                    : savedJobPrice().priceCents != null
+                      ? ` · ${formatPriceBookMoney(savedJobPrice().priceCents ?? 0)}`
                       : " · No price yet"}
                 </dd>
               </div>

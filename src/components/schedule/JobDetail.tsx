@@ -69,7 +69,7 @@ import {
   liveInvoiceForJob,
   formatMoney as formatInvoiceMoney,
   effectiveStatus,
-  fixedPriceCents,
+  jobLinesAfterEdit,
   statusLabel as invoiceStatusLabel,
   getInvoicesSnapshot,
   getServerInvoicesSnapshot,
@@ -131,7 +131,6 @@ import {
 import {
   BILLING_TYPE_LABELS,
   billingInvoiceHint,
-  createPriceBookLineId,
   ensurePriceBookHydrated,
   formatPriceBookMoney,
   ITEM_TYPE_LABELS,
@@ -139,7 +138,6 @@ import {
   priceBookLinesTotalCents,
   snapshotJobLine,
   type JobBillingType,
-  type JobPriceBookLine,
   type PriceBookItem,
 } from "@/lib/price-book";
 import { getDuplicateJobBlockReason } from "@/lib/duplicate-job";
@@ -601,72 +599,10 @@ export function JobDetail({ jobId }: Props) {
     );
   }
 
-  function originalBookLines(lines: JobPriceBookLine[]) {
-    return lines.filter((line) => !line.changeOrderId);
-  }
-
-  function changeOrderAddedCents(current: Job) {
-    return (current.priceCents ?? 0) - fixedPriceCents(current);
-  }
-
-  function jobCameFromQuote(current: Job) {
-    return getQuotesSnapshot().quotes.some(
-      (quote) =>
-        quote.convertedJobId === current.id &&
-        quote.id !== current.partsQuoteId &&
-        quote.kind !== "change_order",
-    );
-  }
-
-  function fixedPriceLine(current: Job, cents: number): JobPriceBookLine {
-    return {
-      id: createPriceBookLineId(),
-      priceBookItemId: "",
-      name: current.service.trim() || current.title.trim() || "Service",
-      description: "",
-      quantity: 1,
-      unitCents: cents,
-      itemType: "labor",
-    };
-  }
-
-  function withFixedPriceKept(
-    current: Job,
-    lines: JobPriceBookLine[],
-  ): { priceBookLines: JobPriceBookLine[]; priceCents: number | null } {
-    if (jobCameFromQuote(current) || current.billingType !== "flat_rate") {
-      return { priceBookLines: lines, priceCents: current.priceCents };
-    }
-    const leftover = Math.max(0, fixedPriceCents(current));
-    const original = originalBookLines(lines);
-    const originalTotal = priceBookLinesTotalCents(original);
-    const added = changeOrderAddedCents(current);
-    if (original.length === 0) {
-      return {
-        priceBookLines: lines,
-        priceCents: leftover + added || null,
-      };
-    }
-    if (leftover > originalTotal) {
-      const next = [fixedPriceLine(current, leftover), ...lines];
-      return {
-        priceBookLines: next,
-        priceCents:
-          priceBookLinesTotalCents(originalBookLines(next)) + added || null,
-      };
-    }
-    return {
-      priceBookLines: lines,
-      priceCents: originalTotal + added || null,
-    };
-  }
-
   function setBillingType(billingType: JobBillingType) {
     if (!job) return;
-    const kept =
-      billingType === "flat_rate"
-        ? withFixedPriceKept({ ...job, billingType }, job.priceBookLines || [])
-        : { priceBookLines: job.priceBookLines || [], priceCents: job.priceCents };
+    if ((job.billingType || "time_and_materials") === billingType) return;
+    const kept = jobLinesAfterEdit(job, job.priceBookLines || [], billingType);
     updateVisitFields(job.id, {
       billingType,
       priceBookLines: kept.priceBookLines,
@@ -682,28 +618,15 @@ export function JobDetail({ jobId }: Props) {
   function addBookLine(item: PriceBookItem) {
     if (!job) return;
     const line = snapshotJobLine(item, 1);
-    let lines = [...(job.priceBookLines || [])];
-    const leftover = Math.max(0, fixedPriceCents(job));
-    if (
-      job.billingType === "flat_rate" &&
-      !jobCameFromQuote(job) &&
-      leftover > 0 &&
-      originalBookLines(lines).length === 0
-    ) {
-      lines = [fixedPriceLine(job, leftover), ...lines];
-    }
-    const kept = { priceBookLines: lines };
-    const priceBookLines = [...kept.priceBookLines, line];
-    const originalTotal = priceBookLinesTotalCents(
-      originalBookLines(priceBookLines),
+    const kept = jobLinesAfterEdit(
+      job,
+      [...(job.priceBookLines || []), line],
+      job.billingType || "time_and_materials",
     );
     // Keep the chosen billing mode — T&M jobs may still attach catalog materials.
     updateVisitFields(job.id, {
-      priceBookLines,
-      priceCents:
-        job.billingType === "flat_rate"
-          ? originalTotal + changeOrderAddedCents(job) || job.priceCents
-          : job.priceCents,
+      priceBookLines: kept.priceBookLines,
+      priceCents: kept.priceCents,
     });
     flash(
       job.billingType === "flat_rate"
@@ -714,20 +637,14 @@ export function JobDetail({ jobId }: Props) {
 
   function removeBookLine(lineId: string) {
     if (!job) return;
-    const priceBookLines = (job.priceBookLines || []).filter(
-      (line) => line.id !== lineId,
+    const kept = jobLinesAfterEdit(
+      job,
+      (job.priceBookLines || []).filter((line) => line.id !== lineId),
+      job.billingType || "time_and_materials",
     );
-    const original = originalBookLines(priceBookLines);
-    const added = changeOrderAddedCents(job);
-    const leftover = Math.max(0, fixedPriceCents(job));
     updateVisitFields(job.id, {
-      priceBookLines,
-      priceCents:
-        job.billingType !== "flat_rate" || jobCameFromQuote(job)
-          ? job.priceCents
-          : original.length
-            ? priceBookLinesTotalCents(original) + added || null
-            : leftover + added || null,
+      priceBookLines: kept.priceBookLines,
+      priceCents: kept.priceCents,
     });
   }
 
