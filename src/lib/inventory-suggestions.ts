@@ -7,6 +7,7 @@ import {
   lowStockItems,
   qtyAt,
   totalQty,
+  stockLocationLabel,
   warehouseLocation,
   type InventoryItem,
   type InventoryState,
@@ -39,18 +40,6 @@ export type PartSuggestion = {
 
 /** Soft truck par levels for seed-style HVAC vans — not a full min/max WMS. */
 const DEFAULT_TRUCK_PAR = 2;
-
-/** SKUs we expect on HVAC vans even when that van has never stocked them. */
-const VAN_STAPLES = new Set([
-  "item-therm-wifi",
-  "item-therm-std",
-  "item-filter-16",
-  "item-filter-20",
-  "item-contactor",
-  "item-capacitor",
-  "item-silicone",
-  "item-wire-nuts",
-]);
 
 const KEYWORD_RULES: { pattern: RegExp; itemIds: string[]; label: string }[] = [
   {
@@ -137,12 +126,7 @@ export function suggestTransfers(
       if (whQty <= 0) continue;
       const par = truckPar(item, truckQty);
       if (truckQty >= par) continue;
-      const alreadyOnTruck = truckQty > 0;
-      const networkLow =
-        item.reorderAt > 0 && totalQty(state, item.id) <= item.reorderAt;
-      const staple = VAN_STAPLES.has(item.id);
-      // Restock known truck lines, top up van staples, or push network-low SKUs.
-      if (!alreadyOnTruck && !staple && !networkLow) continue;
+      if (truckQty <= 0) continue;
       const need = Math.min(whQty, par - truckQty);
       if (need <= 0) continue;
       out.push({
@@ -151,15 +135,9 @@ export function suggestTransfers(
         fromLocationId: warehouse.id,
         toLocationId: truck.id,
         qty: need,
-        reason:
-          truckQty === 0
-            ? `${truck.name} has 0 ${item.sku}; warehouse holds ${whQty} ea`
-            : `${truck.name} is low on ${item.sku} (${truckQty}/${par}); warehouse holds ${whQty} ea`,
-        shortReason:
-          truckQty === 0
-            ? `has 0 · warehouse holds ${whQty} ea`
-            : `low (${truckQty}/${par}) · warehouse holds ${whQty} ea`,
-        truckName: truck.name,
+        reason: `${stockLocationLabel(truck)} is low on ${item.sku} (${truckQty}/${par}); warehouse holds ${whQty} ea`,
+        shortReason: `low (${truckQty}/${par}) · warehouse holds ${whQty} ea`,
+        truckName: stockLocationLabel(truck),
         sku: item.sku,
         itemName: item.name,
         warehouseQty: whQty,
@@ -280,7 +258,7 @@ function softHvacFallback(
       id: `part-sug-${item.id}`,
       itemId: item.id,
       qty: 1,
-      reason: "Common HVAC truck stock — confirm before consume",
+      reason: "Common HVAC stock — confirm before consume",
       sku: item.sku,
       itemName: item.name,
       score: 1,

@@ -5,6 +5,7 @@ import {
   getInventorySnapshot,
   getServerInventorySnapshot,
   searchItems,
+  stockLocationLabel,
   subscribeInventory,
   type InventoryItem,
   type InventoryLocation,
@@ -141,7 +142,7 @@ export function InventoryMoveSheet({
                 .filter((l) => l.active)
                 .map((l) => (
                   <option key={l.id} value={l.id}>
-                    {l.name}
+                    {stockLocationLabel(l)}
                   </option>
                 ))}
             </select>
@@ -161,7 +162,7 @@ export function InventoryMoveSheet({
               .filter((l) => l.active)
               .map((l) => (
                 <option key={l.id} value={l.id}>
-                  {l.name}
+                  {stockLocationLabel(l)}
                 </option>
               ))}
           </select>
@@ -208,7 +209,7 @@ export function InventoryMoveSheet({
               mode === "receive"
                 ? "PO / delivery ref…"
                 : mode === "transfer"
-                  ? "Why this truck needs stock…"
+                  ? "Why this stock is needed…"
                   : "Damage, found stock, correction…"
             }
           />

@@ -371,7 +371,7 @@ describe("one item, one price", () => {
   it("lets a tech use parts from their own truck only", async () => {
     await signInAsTech();
     const shopStock = use("wh");
-    assert.match(shopStock.ok ? "" : shopStock.reason, /your own truck/);
+    assert.match(shopStock.ok ? "" : shopStock.reason, /your own stock/);
     assert.equal(use("truck").ok, true);
     await until(() => shop.tables.inventory_movements?.length === 1, "part not saved");
     assert.equal(getRefusedPartsMessage("job-1"), null);
@@ -390,7 +390,7 @@ describe("one item, one price", () => {
     await until(() => Boolean(page.host.querySelector(".job-parts-picker select")), "no picker");
     assert.deepEqual(
       [...page.host.querySelectorAll(".job-parts-picker option")].map((row) => row.textContent),
-      ["Truck 1 (your truck)"],
+      ["Terry Tech (yours)"],
     );
     page.root.unmount();
 
@@ -424,9 +424,14 @@ describe("one item, one price", () => {
     assert.equal(result.ok, true);
     assert.equal(book("pbi-inv-cap").unitCents, 4100);
     assert.equal(saved("pbi-inv-cap").unit_cents, 4100);
-    const stock = shop.writes.filter((write) => write.table === "inventory_items");
-    assert.equal(stock.length, 1);
-    assert.equal("price_cents" in stock[0].rows[0], false);
+    const stock = shop.tables.inventory_items.find((row) => row.id === "cap");
+    assert.equal(stock?.cost_cents, 1500);
+    assert.equal(
+      shop.writes
+        .filter((write) => write.table === "inventory_items")
+        .some((write) => write.rows.some((row) => "price_cents" in row)),
+      false,
+    );
   });
 
   it("creates the price book item with a new part, and says so when the price fails", async () => {

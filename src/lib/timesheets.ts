@@ -1634,10 +1634,22 @@ export function entriesForJob(jobId: string): TimesheetEntry[] {
 export function partsCostForJob(jobId: string): number {
   const inv = getInventorySnapshot();
   const byItem = new Map(inv.items.map((item) => [item.id, item]));
+  const putBack = new Set(
+    inv.movements
+      .filter(
+        (movement) =>
+          movement.movementType === "adjust" &&
+          movement.jobId === jobId &&
+          movement.id.startsWith("putback-"),
+      )
+      .map((movement) => movement.id.slice("putback-".length)),
+  );
   return inv.movements
     .filter(
       (movement) =>
-        movement.movementType === "consume" && movement.jobId === jobId,
+        movement.movementType === "consume" &&
+        movement.jobId === jobId &&
+        !putBack.has(movement.id),
     )
     .reduce((sum, movement) => {
       const item = byItem.get(movement.itemId);

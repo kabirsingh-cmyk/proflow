@@ -56,8 +56,23 @@ export function unbilledParts(
     if (partId) covered.set(partId, (covered.get(partId) ?? 0) + line.quantity);
   }
 
+  const putBack = new Set(
+    movements
+      .filter(
+        (row) =>
+          row.movementType === "adjust" &&
+          row.jobId === jobId &&
+          row.id.startsWith("putback-"),
+      )
+      .map((row) => row.id.slice("putback-".length)),
+  );
   const used = movements
-    .filter((row) => row.movementType === "consume" && row.jobId === jobId)
+    .filter(
+      (row) =>
+        row.movementType === "consume" &&
+        row.jobId === jobId &&
+        !putBack.has(row.id),
+    )
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const out: UnbilledPart[] = [];
   // Billed movements take their share of the covering lines first.

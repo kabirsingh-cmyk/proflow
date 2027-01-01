@@ -7,6 +7,7 @@ import {
   getInventorySnapshot,
   getServerInventorySnapshot,
   qtyAt,
+  stockLocationLabel,
   subscribeInventory,
   truckForMember,
   warehouseLocation,
@@ -156,13 +157,14 @@ export function PartsShopQueue({ embedded = false }: { embedded?: boolean }) {
 
   function onPull(lineId: string) {
     if (!selected) return;
-    const result = pullLineFromWarehouse({
+    void pullLineFromWarehouse({
       requestId: selected.id,
       lineId,
       actorName: "Shop",
+    }).then((result) => {
+      flash(result.ok ? "Pulled from warehouse" : result.reason);
+      if (result.ok) recomputePartsReady(selected.id);
     });
-    flash(result.ok ? "Pulled from warehouse" : result.reason);
-    if (result.ok) recomputePartsReady(selected.id);
   }
 
   async function onDraftQuote(requestId: string) {
@@ -188,12 +190,13 @@ export function PartsShopQueue({ embedded = false }: { embedded?: boolean }) {
 
   function onReceive(lineId: string) {
     if (!selected) return;
-    const result = markLineReceived({
+    void markLineReceived({
       requestId: selected.id,
       lineId,
+    }).then((result) => {
+      flash(result.ok ? "Marked received (stub)" : result.reason);
+      if (result.ok) recomputePartsReady(selected.id);
     });
-    flash(result.ok ? "Marked received (stub)" : result.reason);
-    if (result.ok) recomputePartsReady(selected.id);
   }
 
   const tabs: { id: QueueTab; label: string }[] = [
@@ -346,7 +349,7 @@ export function PartsShopQueue({ embedded = false }: { embedded?: boolean }) {
                 <div className="parts-ready-cta">
                   <p className="section-kicker">Parts ready on WO</p>
                   <p className="field-hint">
-                    Warehouse or truck can cover catalog lines. Schedule the
+                    Warehouse or a tech can cover catalog lines. Schedule the
                     return visit on the same work order
                     {gate && !gate.ok ? ` — still locked: ${gate.reason}` : "."}
                   </p>
@@ -387,12 +390,14 @@ export function PartsShopQueue({ embedded = false }: { embedded?: boolean }) {
                               : ""}
                             {PARTS_LINE_STATUS_LABELS[line.status]}
                             {onHand != null ? ` · WH ${onHand}` : " · unmatched"}
-                            {truckOnHand != null ? ` · truck ${truckOnHand}` : ""}
+                            {truckOnHand != null
+                              ? ` · ${truck ? stockLocationLabel(truck) : "tech"} ${truckOnHand}`
+                              : ""}
                             {line.itemId
                               ? cover
                                 ? whCover
                                   ? " · WH can cover"
-                                  : " · truck can cover"
+                                  : ` · ${truck ? stockLocationLabel(truck) : "stock"} can cover`
                                 : " · short / on order"
                               : line.status === "ordered"
                                 ? " · waiting receive"
@@ -461,8 +466,8 @@ export function PartsShopQueue({ embedded = false }: { embedded?: boolean }) {
               </ul>
 
               <p className="field-hint" style={{ marginTop: "0.85rem" }}>
-                Staging to a truck remains optional via Inventory transfers.
-                Parts-ready flips when WH <em>or</em> truck stock covers every
+                Staging to a tech remains optional via Inventory transfers.
+                Parts-ready flips when WH <em>or</em> tech stock covers every
                 catalog line.
               </p>
             </>

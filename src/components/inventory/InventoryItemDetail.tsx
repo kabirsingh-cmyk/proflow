@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useCan } from "@/components/auth/RoleGate";
 import {
   adjustStock,
+  archiveInventoryItem,
   dismissInventoryRefusal,
   ensureInventoryHydrated,
   formatMoney,
@@ -17,9 +18,12 @@ import {
   movementLabel,
   qtyAt,
   receiveStock,
+  restoreInventoryItem,
+  stockLocationLabel,
   subscribeInventory,
   supplierById,
   totalQty,
+  visibleStockLocations,
   warehouseLocation,
 } from "@/lib/inventory";
 import { InventoryMoveSheet } from "@/components/inventory/InventoryMoveSheet";
@@ -137,6 +141,20 @@ export function InventoryItemDetail({ itemId }: Props) {
   const [supplierId, setSupplierId] = useState("");
   const [supplierSku, setSupplierSku] = useState("");
   const [barcode, setBarcode] = useState("");
+  const [nameInput, setNameInput] = useState("");
+  const [skuInput, setSkuInput] = useState("");
+  const [categoryInput, setCategoryInput] = useState("");
+  const [reorderInput, setReorderInput] = useState("");
+  const openedPart = useRef<{
+    name: string;
+    sku: string;
+    category: string;
+    reorderAt: number;
+    supplierId: string;
+    supplierSku: string;
+    barcode: string;
+    costCents: number;
+  } | null>(null);
   const priceCents = partPriceCents(priceBook.items, itemId);
   const [syncedItem, setSyncedItem] = useState<typeof item>(undefined);
   const [syncedPrice, setSyncedPrice] = useState(priceCents);
@@ -158,6 +176,10 @@ export function InventoryItemDetail({ itemId }: Props) {
     setSupplierId(item.supplierId ?? "");
     setSupplierSku(item.supplierSku);
     setBarcode(item.barcode);
+    setNameInput(item.name);
+    setSkuInput(item.sku);
+    setCategoryInput(item.category);
+    setReorderInput(String(item.reorderAt || 0));
     setPriceManual(false);
   } else if (catalogReady !== syncedCatalogReady) {
     setSyncedCatalogReady(catalogReady);
@@ -197,8 +219,7 @@ export function InventoryItemDetail({ itemId }: Props) {
 
   const balances = useMemo(
     () =>
-      state.locations
-        .filter((l) => l.active)
+      visibleStockLocations(state)
         .map((loc) => ({
           loc,
           qty: qtyAt(state, loc.id, itemId),
@@ -225,7 +246,7 @@ export function InventoryItemDetail({ itemId }: Props) {
 
   function locName(id: string | null) {
     if (!id) return "—";
-    return state.locations.find((l) => l.id === id)?.name ?? id;
+    return stockLocationLabel(state.locations.find((l) => l.id === id));
   }
 
   if (!workspace.ready) {
@@ -307,21 +328,33 @@ export function InventoryItemDetail({ itemId }: Props) {
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => setSheet("receive")}
+                onClick={() => {
+                  if (!wh) {
+                    flash("Add your warehouse to start tracking stock");
+                    return;
+                  }
+                  setSheet("receive");
+                }}
               >
                 Receive
               </button>
               <button
                 type="button"
                 className="btn btn-ghost"
-                onClick={() => setSheet("adjust")}
+                onClick={() => {
+                  if (!wh) {
+                    flash("Add your warehouse to start tracking stock");
+                    return;
+                  }
+                  setSheet("adjust");
+                }}
               >
                 Adjust
               </button>
             </>
           ) : (
             <p className="field-hint">
-              Warehouse receive is office-only. Consume from your truck on job
+              Warehouse receive is office-only. Consume from your stock on job
               complete.
             </p>
           )}
@@ -370,7 +403,23 @@ export function InventoryItemDetail({ itemId }: Props) {
               <button
                 type="button"
                 className="btn btn-ghost btn-tiny"
-                onClick={() => setEditingCosts((v) => !v)}
+                onClick={() => {
+                  setEditingCosts((v) => {
+                    if (!v) {
+                      openedPart.current = {
+                        name: nameInput,
+                        sku: skuInput,
+                        category: categoryInput,
+                        reorderAt: Math.max(0, Math.floor(Number(reorderInput) || 0)),
+                        supplierId,
+                        supplierSku,
+                        barcode: barcode.trim(),
+                        costCents: moneyToCents(costInput),
+                      };
+                    }
+                    return !v;
+                  });
+                }}
               >
                 {editingCosts ? "Close" : "Edit"}
               </button>
@@ -378,6 +427,18 @@ export function InventoryItemDetail({ itemId }: Props) {
           </header>
           {!editingCosts ? (
             <dl className="inventory-cost-dl">
+              <div>
+                <dt>Name</dt>
+                <dd>{item.name}</dd>
+              </div>
+              <div>
+                <dt>SKU</dt>
+                <dd className="inventory-mono">{item.sku}</dd>
+              </div>
+              <div>
+                <dt>Category</dt>
+                <dd>{item.category || "—"}</dd>
+              </div>
               <div>
                 <dt>Supplier</dt>
                 <dd>{supplier?.name ?? "—"}</dd>
@@ -427,6 +488,39 @@ export function InventoryItemDetail({ itemId }: Props) {
             </dl>
           ) : (
             <div className="inventory-cost-edit">
+              <label className="field">
+                <span className="field-label">Name</span>
+                <input
+                  className="field-control"
+                  value={nameInput}
+                  onChange={(e) => setNameInput(e.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">SKU</span>
+                <input
+                  className="field-control"
+                  value={skuInput}
+                  onChange={(e) => setSkuInput(e.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">Category</span>
+                <input
+                  className="field-control"
+                  value={categoryInput}
+                  onChange={(e) => setCategoryInput(e.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">Low-stock level</span>
+                <input
+                  className="field-control"
+                  inputMode="numeric"
+                  value={reorderInput}
+                  onChange={(e) => setReorderInput(e.target.value)}
+                />
+              </label>
               <label className="field">
                 <span className="field-label">Supplier</span>
                 <select
@@ -516,15 +610,30 @@ export function InventoryItemDetail({ itemId }: Props) {
                 disabled={saving}
                 onClick={async () => {
                   const costCents = moneyToCents(costInput);
+                  const opened = openedPart.current;
+                  const reorderAt = Math.max(0, Math.floor(Number(reorderInput) || 0));
+                  const partial: Parameters<typeof savePart>[0] = { id: item.id };
+                  if (!opened || nameInput !== opened.name) partial.name = nameInput;
+                  if (!opened || skuInput !== opened.sku) partial.sku = skuInput;
+                  if (!opened || categoryInput !== opened.category) {
+                    partial.category = categoryInput;
+                  }
+                  if (!opened || reorderAt !== opened.reorderAt) partial.reorderAt = reorderAt;
+                  if (!opened || supplierId !== opened.supplierId) {
+                    partial.supplierId = supplierId || null;
+                  }
+                  if (!opened || supplierSku !== opened.supplierSku) {
+                    partial.supplierSku = supplierSku;
+                  }
+                  if (!opened || barcode.trim() !== opened.barcode) {
+                    partial.barcode = barcode.trim();
+                  }
+                  if (!opened || costCents !== opened.costCents) {
+                    partial.costCents = costCents;
+                    partial.lastCostCents = costCents;
+                  }
                   setSaving(true);
-                  const result = await savePart({
-                    id: item.id,
-                    supplierId: supplierId || null,
-                    supplierSku,
-                    barcode: barcode.trim(),
-                    costCents,
-                    lastCostCents: costCents,
-                  }, moneyToCents(priceInput));
+                  const result = await savePart(partial, moneyToCents(priceInput));
                   setSaving(false);
                   if (!result.ok) {
                     flash(result.reason);
@@ -535,8 +644,45 @@ export function InventoryItemDetail({ itemId }: Props) {
                   flash("Supplier cost saved");
                 }}
               >
-                Save costs
+                Save part
               </button>
+              {item.active ? (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={saving}
+                  onClick={async () => {
+                    setSaving(true);
+                    const result = await archiveInventoryItem(item.id);
+                    setSaving(false);
+                    if (!result.ok) {
+                      flash(result.reason);
+                      return;
+                    }
+                    flash("Part archived");
+                  }}
+                >
+                  Archive
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={saving}
+                  onClick={async () => {
+                    setSaving(true);
+                    const result = await restoreInventoryItem(item.id);
+                    setSaving(false);
+                    if (!result.ok) {
+                      flash(result.reason);
+                      return;
+                    }
+                    flash("Part restored");
+                  }}
+                >
+                  Restore
+                </button>
+              )}
             </div>
           )}
 
@@ -576,10 +722,9 @@ export function InventoryItemDetail({ itemId }: Props) {
             {balances.map(({ loc, qty }) => (
               <li key={loc.id}>
                 <div>
-                  <strong>{loc.name}</strong>
+                  <strong>{stockLocationLabel(loc)}</strong>
                   <p className="field-hint">
-                    {loc.locationType}
-                    {loc.techMemberId ? ` · ${loc.techMemberId}` : ""}
+                    {loc.locationType === "warehouse" ? "Warehouse" : "Stock"}
                   </p>
                 </div>
                 <span className={qty <= 0 ? "is-warn-text" : undefined}>

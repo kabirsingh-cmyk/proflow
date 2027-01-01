@@ -5,12 +5,14 @@ import {
   formatMoney,
   getInventorySnapshot,
   getServerInventorySnapshot,
+  saveSupplier,
   searchItems,
   subscribeInventory,
   type InventoryItem,
   type InventoryLocation,
   type InventorySupplier,
 } from "@/lib/inventory";
+import { centsToInput, moneyToCents, qtyFromInput } from "@/lib/inventory-input";
 import { SkuScanField } from "@/components/inventory/SkuScanField";
 
 type DraftLine = {
@@ -18,6 +20,8 @@ type DraftLine = {
   itemId: string;
   qtyOrdered: number;
   unitCostCents: number;
+  qtyText: string;
+  costText: string;
   supplierSku: string;
 };
 
@@ -43,18 +47,6 @@ type Props = {
   }) => void;
 };
 
-function moneyToCents(raw: string): number {
-  const cleaned = raw.replace(/[^0-9.]/g, "");
-  if (!cleaned) return 0;
-  const n = Number(cleaned);
-  if (!Number.isFinite(n)) return 0;
-  return Math.round(n * 100);
-}
-
-function centsToInput(cents: number): string {
-  return (cents / 100).toFixed(2);
-}
-
 export function InventoryPoSheet({
   suppliers,
   items,
@@ -73,6 +65,9 @@ export function InventoryPoSheet({
   const [supplierId, setSupplierId] = useState(
     defaultSupplierId || activeSuppliers[0]?.id || "",
   );
+  const [newSupplier, setNewSupplier] = useState("");
+  const [supplierSaving, setSupplierSaving] = useState(false);
+  const [supplierError, setSupplierError] = useState("");
   const [query, setQuery] = useState("");
   const [note, setNote] = useState("");
   const [expectedAt, setExpectedAt] = useState("");
@@ -109,6 +104,8 @@ export function InventoryPoSheet({
           itemId: item.id,
           qtyOrdered: Math.max(1, item.reorderAt || 1),
           unitCostCents: item.lastCostCents || item.costCents || 0,
+          qtyText: String(Math.max(1, item.reorderAt || 1)),
+          costText: centsToInput(item.lastCostCents || item.costCents || 0),
           supplierSku: item.supplierSku || "",
         },
       ];
@@ -163,6 +160,37 @@ export function InventoryPoSheet({
               ))}
             </select>
           </label>
+          <label className="field">
+            <span className="field-label">Add supplier</span>
+            <input
+              className="field-control"
+              value={newSupplier}
+              onChange={(e) => setNewSupplier(e.target.value)}
+              placeholder="Supplier name"
+            />
+          </label>
+          <button
+            type="button"
+            className="btn btn-ghost btn-tiny"
+            disabled={supplierSaving || !newSupplier.trim()}
+            onClick={() => {
+              if (supplierSaving) return;
+              setSupplierSaving(true);
+              setSupplierError("");
+              void saveSupplier({ name: newSupplier }).then((result) => {
+                setSupplierSaving(false);
+                if (!result.ok) {
+                  setSupplierError(result.reason);
+                  return;
+                }
+                setSupplierId(result.supplier.id);
+                setNewSupplier("");
+              });
+            }}
+          >
+            Save supplier
+          </button>
+          {supplierError ? <p className="field-hint">{supplierError}</p> : null}
           <label className="field">
             <span className="field-label">Expected</span>
             <input
@@ -238,23 +266,36 @@ export function InventoryPoSheet({
                     type="number"
                     min={1}
                     step={1}
-                    value={line.qtyOrdered}
+                    value={line.qtyText}
                     onChange={(e) =>
-                      updateLine(line.key, {
-                        qtyOrdered: Math.max(1, Number(e.target.value) || 1),
-                      })
+                      updateLine(line.key, { qtyText: e.target.value })
                     }
+                    onBlur={() => {
+                      const qtyOrdered = qtyFromInput(line.qtyText, {
+                        min: 1,
+                        empty: 1,
+                      });
+                      updateLine(line.key, {
+                        qtyOrdered,
+                        qtyText: String(qtyOrdered),
+                      });
+                    }}
                     aria-label="Qty ordered"
                   />
                   <input
                     className="field-control inventory-cost-input"
                     inputMode="decimal"
-                    value={centsToInput(line.unitCostCents)}
+                    value={line.costText}
                     onChange={(e) =>
-                      updateLine(line.key, {
-                        unitCostCents: moneyToCents(e.target.value),
-                      })
+                      updateLine(line.key, { costText: e.target.value })
                     }
+                    onBlur={() => {
+                      const unitCostCents = moneyToCents(line.costText);
+                      updateLine(line.key, {
+                        unitCostCents,
+                        costText: centsToInput(unitCostCents),
+                      });
+                    }}
                     aria-label="Unit cost"
                   />
                   <span className="inventory-mono">
@@ -310,8 +351,8 @@ export function InventoryPoSheet({
                   locationId: warehouse.id,
                   lines: lines.map((l) => ({
                     itemId: l.itemId,
-                    qtyOrdered: l.qtyOrdered,
-                    unitCostCents: l.unitCostCents,
+                    qtyOrdered: qtyFromInput(l.qtyText, { min: 1, empty: 1 }),
+                    unitCostCents: moneyToCents(l.costText),
                     supplierSku: l.supplierSku,
                   })),
                   note,

@@ -917,7 +917,7 @@ describe("stock save", () => {
     shop.tables.inventory_balances.find(
       (row) => row.location_id === "wh" && row.item_id === "cap",
     )!.qty = 9;
-    assert.equal(postCount(countId).ok, true);
+    assert.equal((await postCount(countId)).ok, true);
     await settled();
     assert.equal(qty(shop, "wh", "cap"), 7);
     assert.equal(qty(shop, "wh", "flt"), 12);
@@ -1364,7 +1364,7 @@ describe("stock save", () => {
       "count not saved",
     );
     assert.equal(updateCountLine(countId, "flt", 3).ok, true);
-    assert.equal(postCount(countId).ok, true);
+    assert.equal((await postCount(countId)).ok, true);
     await settled();
     const count = shop.tables.inventory_counts.find((row) => row.id === countId)!;
     const countMoves = shop.tables.inventory_movements.filter(
