@@ -52,6 +52,7 @@ export function InventoryItemCreateSheet({
   const [priceManual, setPriceManual] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [savedPartId, setSavedPartId] = useState<string | null>(null);
 
   const rateCardSuggestion = useMemo(() => {
     const costCents = moneyToCents(costInput);
@@ -94,6 +95,7 @@ export function InventoryItemCreateSheet({
     const priceCents = moneyToCents(priceInput);
     const reorder = Math.max(0, Math.floor(Number(reorderAt) || 0));
     const result = await savePart({
+      ...(savedPartId ? { id: savedPartId } : {}),
       sku: sku.trim(),
       name: name.trim(),
       category: category.trim(),
@@ -106,6 +108,7 @@ export function InventoryItemCreateSheet({
     }, priceCents);
     setSaving(false);
     if (!result.ok) {
+      if (result.id) setSavedPartId(result.id);
       setError(result.reason);
       return;
     }

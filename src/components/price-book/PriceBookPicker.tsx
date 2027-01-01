@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { useCan } from "@/components/auth/RoleGate";
 import {
   activePriceBookItems,
   ensurePriceBookHydrated,
@@ -9,6 +10,7 @@ import {
   getPriceBookSnapshot,
   getServerPriceBookSnapshot,
   ITEM_TYPE_LABELS,
+  reloadPriceBook,
   subscribePriceBook,
   type PriceBookItem,
 } from "@/lib/price-book";
@@ -43,17 +45,46 @@ export function PriceBookPicker({
     getInventorySnapshot,
     getServerInventorySnapshot,
   );
+  const canSeePrices = useCan("nav.priceBook");
   const [query, setQuery] = useState("");
   const [wasOpen, setWasOpen] = useState(false);
+  const [readyToPick, setReadyToPick] = useState(false);
+  const [pricesMayBeOutOfDate, setPricesMayBeOutOfDate] = useState(false);
+
+  const offline =
+    typeof navigator !== "undefined" && navigator.onLine === false;
 
   if (open && !wasOpen) {
     setWasOpen(true);
     setQuery("");
-    void ensurePriceBookHydrated();
+    setReadyToPick(offline);
+    setPricesMayBeOutOfDate(false);
     void ensureInventoryHydrated();
   } else if (!open && wasOpen) {
     setWasOpen(false);
   }
+
+  useEffect(() => {
+    if (!open || offline) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      setReadyToPick(true);
+      setPricesMayBeOutOfDate(true);
+    }, 3000);
+    void ensurePriceBookHydrated()
+      .then(() => reloadPriceBook())
+      .then((ok) => {
+        if (cancelled) return;
+        window.clearTimeout(timer);
+        setReadyToPick(true);
+        setPricesMayBeOutOfDate(!ok);
+      });
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, offline]);
 
   const items = useMemo(() => {
     const base = activePriceBookItems(state);
@@ -97,6 +128,12 @@ export function PriceBookPicker({
           </button>
         </header>
 
+        {pricesMayBeOutOfDate && canSeePrices ? (
+          <p className="field-hint" role="status">
+            Prices may be out of date
+          </p>
+        ) : null}
+
         <input
           className="field-control"
           type="search"
@@ -123,7 +160,9 @@ export function PriceBookPicker({
                 <button
                   type="button"
                   className="price-book-picker-row"
+                  disabled={!readyToPick}
                   onClick={() => {
+                    if (!readyToPick) return;
                     onPick(row);
                     onClose();
                   }}

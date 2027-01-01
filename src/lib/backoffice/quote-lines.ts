@@ -33,6 +33,7 @@ import {
 import {
   ensurePriceBookHydrated,
   getPriceBookSnapshot,
+  reloadPriceBookWithin,
 } from "@/lib/price-book";
 import {
   appendActivity,
@@ -287,7 +288,9 @@ export async function confirmQuoteLinesProposal(
     };
   }
 
-  await ensurePriceBookHydrated();
+  if (!(await reloadPriceBookWithin(3000))) {
+    return { ok: false, reason: "Couldn't check current prices. Try again." };
+  }
   const book = getPriceBookSnapshot().items;
   const bookById = new Map(book.map((b) => [b.id, b]));
 

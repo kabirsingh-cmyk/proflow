@@ -15,33 +15,44 @@ import {
   priceBookReady,
   upsertPriceBookItem,
   type PriceBookItem,
+  type PriceBookItemPatch,
   type PriceBookSaveResult,
 } from "@/lib/price-book";
 
 /** Save a price book item after checking its SKU against items and parts. */
 export async function saveBookItem(
-  draft: PriceBookItem,
+  draft: PriceBookItem | PriceBookItemPatch,
 ): Promise<PriceBookSaveResult> {
-  if (!draft.inventoryItemId && draft.sku.trim()) {
+  const existing = getPriceBookItem(getPriceBookSnapshot(), draft.id);
+  const inventoryItemId =
+    draft.inventoryItemId !== undefined
+      ? draft.inventoryItemId
+      : existing?.inventoryItemId ?? null;
+  const sku = draft.sku ?? existing?.sku ?? "";
+  if (!inventoryItemId && sku.trim()) {
     await Promise.all([priceBookReady(), ensureInventoryHydrated()]);
     const usedBy = skuInUseBy(
-      draft.sku,
+      sku,
       getPriceBookSnapshot().items,
       getInventorySnapshot().items,
       { bookItemId: draft.id },
     );
     if (usedBy) {
-      return { ok: false, reason: `SKU ${draft.sku.trim()} is already used by “${usedBy}”.` };
+      return { ok: false, reason: `SKU ${sku.trim()} is already used by “${usedBy}”.` };
     }
   }
   return upsertPriceBookItem(draft);
 }
 
+export type SavePartResult =
+  | { ok: true; item: InventoryItem }
+  | { ok: false; reason: string; id?: string };
+
 /** Save a stock part, then its selling price in the price book. */
 export async function savePart(
   partial: Partial<InventoryItem>,
-  priceCents: number,
-): Promise<{ ok: true; item: InventoryItem } | { ok: false; reason: string }> {
+  priceCents?: number,
+): Promise<SavePartResult> {
   if (!(await priceBookReady())) {
     return {
       ok: false,
@@ -61,6 +72,7 @@ export async function savePart(
   const saved = await saveItem(partial);
   if (!saved.ok) return saved;
   const part = saved.item;
+  if (priceCents === undefined) return saved;
 
   const book = getPriceBookSnapshot();
   const linked = bookItemForPart(book.items, part.id);
@@ -68,7 +80,7 @@ export async function savePart(
   const id = partPriceItemId(part.id);
   const priced = await upsertPriceBookItem(
     linked
-      ? { ...linked, unitCents: priceCents }
+      ? { id: linked.id, unitCents: priceCents }
       : {
           ...emptyPriceBookItem(),
           // That id is taken when someone unlinked the original row.
@@ -83,6 +95,7 @@ export async function savePart(
   if (!priced.ok) {
     return {
       ok: false,
+      id: part.id,
       reason: `${part.sku} was saved, but its price wasn't: ${priced.reason} Open the part to set the price.`,
     };
   }

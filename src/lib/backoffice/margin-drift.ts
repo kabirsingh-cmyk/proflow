@@ -16,10 +16,10 @@ import type {
 } from "@/lib/backoffice/types";
 import { flowEmitBackofficeProposal } from "@/lib/flow/emitters";
 import {
-  ensurePriceBookHydrated,
   formatPriceBookMoney,
   getPriceBookItem,
   getPriceBookSnapshot,
+  reloadPriceBook,
   upsertPriceBookItem,
 } from "@/lib/price-book";
 import { bookItemForPart } from "@/lib/item-pricing";
@@ -119,7 +119,7 @@ export async function confirmPriceMarginDriftProposal(
       ? Math.round(opts.proposedUnitCents)
       : payload.proposedUnitCents;
 
-  await ensurePriceBookHydrated();
+  await reloadPriceBook();
   const book = getPriceBookSnapshot();
   const item = getPriceBookItem(book, payload.priceBookItemId);
   if (!item || item.archived) {
@@ -140,19 +140,15 @@ export async function confirmPriceMarginDriftProposal(
   });
   if (!claimed) return { ok: false, reason: "Already decided by someone else" };
 
-  const next = {
-    ...item,
+  const addLink =
+    !item.inventoryItemId &&
+    Boolean(payload.inventoryItemId) &&
+    !bookItemForPart(book.items, payload.inventoryItemId!);
+  const saved = await upsertPriceBookItem({
+    id: item.id,
     unitCents: proposed,
-    // A SKU match can point at a part that already has its own item.
-    inventoryItemId:
-      item.inventoryItemId ||
-      (payload.inventoryItemId &&
-      !bookItemForPart(book.items, payload.inventoryItemId)
-        ? payload.inventoryItemId
-        : null),
-    updatedAt: new Date().toISOString(),
-  };
-  const saved = await upsertPriceBookItem(next);
+    ...(addLink ? { inventoryItemId: payload.inventoryItemId } : {}),
+  });
   if (!saved.ok) {
     await patchBackofficeProposal(
       proposalId,

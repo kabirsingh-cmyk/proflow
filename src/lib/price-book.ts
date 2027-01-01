@@ -394,10 +394,20 @@ let hydratedFromRemote = false;
 let hydratedOrgId: string | null = null;
 let hydratePromise: Promise<void> | null = null;
 let lastSyncError: string | null = null;
+let bookSaveSeq = 0;
+const savedAtSeq = new Map<string, number>();
+
+function notePriceBookSave(itemId: string) {
+  bookSaveSeq += 1;
+  savedAtSeq.set(itemId, bookSaveSeq);
+}
 
 export type PriceBookSaveResult =
   | { ok: true; item: PriceBookItem }
   | { ok: false; reason: string };
+
+/** Fields to change on an existing item. Unlisted fields stay as saved. */
+export type PriceBookItemPatch = Partial<PriceBookItem> & { id: string };
 
 function errorText(err: unknown, fallback: string): string {
   const message = (err as { message?: unknown } | null)?.message;
@@ -438,6 +448,30 @@ function writeLocal(next: PriceBookState) {
   }
 }
 
+function saveFailure(err: unknown): PriceBookSaveResult {
+  const raw = errorText(err, "Price book didn't save");
+  return {
+    ok: false,
+    reason: /price_book_items_one_per_part_idx/.test(raw)
+      ? "That part already has a price book item."
+      : /price_book_items_org_sku_idx/.test(raw)
+        ? "Another item already uses that SKU."
+        : raw,
+  };
+}
+
+function showSavedItem(row: PriceBookItem) {
+  const state = readLocal();
+  const known = state.items.some((item) => item.id === row.id);
+  writeLocal({
+    ...state,
+    items: known
+      ? state.items.map((item) => (item.id === row.id ? row : item))
+      : [...state.items, row],
+  });
+  notePriceBookSave(row.id);
+}
+
 /**
  * Save one row, then show it. Only this row is written, so two people editing
  * different items never overwrite each other, and a failed save never appears
@@ -447,25 +481,25 @@ async function saveRow(row: PriceBookItem): Promise<PriceBookSaveResult> {
   try {
     await persistRemote(row);
   } catch (err) {
-    const raw = errorText(err, "Price book didn't save");
-    return {
-      ok: false,
-      reason: /price_book_items_one_per_part_idx/.test(raw)
-        ? "That part already has a price book item."
-        : /price_book_items_org_sku_idx/.test(raw)
-          ? "Another item already uses that SKU."
-          : raw,
-    };
+    return saveFailure(err);
   }
-  const state = readLocal();
-  const known = state.items.some((item) => item.id === row.id);
-  writeLocal({
-    ...state,
-    items: known
-      ? state.items.map((item) => (item.id === row.id ? row : item))
-      : [...state.items, row],
-  });
+  showSavedItem(row);
   return { ok: true, item: row };
+}
+
+async function saveExisting(
+  id: string,
+  fields: Record<string, unknown>,
+  fallback: PriceBookItem,
+): Promise<PriceBookSaveResult> {
+  try {
+    const saved = await persistRemoteUpdate(id, fields);
+    const row = saved ?? fallback;
+    showSavedItem(row);
+    return { ok: true, item: row };
+  } catch (err) {
+    return saveFailure(err);
+  }
 }
 
 export function getPriceBookSnapshot(): PriceBookState {
@@ -544,19 +578,93 @@ const NOT_LOADED = {
   reason: "The price book hasn't loaded. Check your connection and try again.",
 } as const;
 
+function patchFields(
+  existing: PriceBookItem,
+  input: PriceBookItem | PriceBookItemPatch,
+): { fields: Record<string, unknown>; next: PriceBookItem } | { error: string } {
+  const fields: Record<string, unknown> = {};
+  const next = { ...existing };
+  const inventoryItemId =
+    input.inventoryItemId !== undefined
+      ? input.inventoryItemId || null
+      : existing.inventoryItemId;
+  if (input.name !== undefined) {
+    const name = input.name.trim();
+    if (!name) return { error: "Name is required." };
+    if (name !== existing.name) {
+      fields.name = name;
+      next.name = name;
+    }
+  }
+  if (input.description !== undefined) {
+    const description = input.description.trim();
+    if (description !== existing.description) {
+      fields.description = description;
+      next.description = description;
+    }
+  }
+  if (input.category !== undefined) {
+    const category = input.category.trim();
+    if (category !== existing.category) {
+      fields.category = category;
+      next.category = category;
+    }
+  }
+  if (input.unitCents !== undefined) {
+    if (!Number.isFinite(input.unitCents) || input.unitCents < 0) {
+      return { error: "Unit price must be zero or more." };
+    }
+    const unitCents = Math.round(input.unitCents);
+    if (unitCents !== existing.unitCents) {
+      fields.unit_cents = unitCents;
+      next.unitCents = unitCents;
+    }
+  }
+  if (input.itemType !== undefined) {
+    const itemType = normalizeItemType(input.itemType);
+    if (itemType !== existing.itemType) {
+      fields.item_type = itemType;
+      next.itemType = itemType;
+    }
+  }
+  if (input.inventoryItemId !== undefined && inventoryItemId !== existing.inventoryItemId) {
+    fields.inventory_item_id = inventoryItemId;
+    next.inventoryItemId = inventoryItemId;
+  }
+  const linked = Boolean(inventoryItemId);
+  if (input.sku !== undefined || input.inventoryItemId !== undefined) {
+    const sku = linked ? "" : (input.sku ?? existing.sku).trim();
+    if (sku !== existing.sku) {
+      fields.sku = sku;
+      next.sku = sku;
+    }
+  }
+  if (input.costCents !== undefined || input.inventoryItemId !== undefined) {
+    const costCents = linked ? null : (input.costCents ?? existing.costCents);
+    if (costCents !== existing.costCents) {
+      fields.cost_cents = costCents;
+      next.costCents = costCents;
+    }
+  }
+  if (input.archived !== undefined && input.archived !== existing.archived) {
+    fields.archived = input.archived;
+    next.archived = input.archived;
+  }
+  next.updatedAt = nowIso();
+  return { fields, next };
+}
+
 /** Screens should call saveBookItem in item-catalog, which also checks part SKUs. */
 export async function upsertPriceBookItem(
-  input: PriceBookItem,
+  input: PriceBookItem | PriceBookItemPatch,
 ): Promise<PriceBookSaveResult> {
-  const name = input.name.trim();
-  if (!name) return { ok: false, reason: "Name is required." };
-  if (!Number.isFinite(input.unitCents) || input.unitCents < 0) {
-    return { ok: false, reason: "Unit price must be zero or more." };
-  }
   if (!(await priceBookReady())) return NOT_LOADED;
   const { items } = readLocal();
   const existing = items.find((row) => row.id === input.id);
-  const inventoryItemId = input.inventoryItemId || null;
+  const inventoryItemId =
+    input.inventoryItemId !== undefined
+      ? input.inventoryItemId || null
+      : existing?.inventoryItemId ?? null;
   if (inventoryItemId) {
     const linked = bookItemForPart(items, inventoryItemId);
     if (linked && linked.id !== input.id) {
@@ -566,21 +674,32 @@ export async function upsertPriceBookItem(
       };
     }
   }
+  if (existing) {
+    const patched = patchFields(existing, input);
+    if ("error" in patched) return { ok: false, reason: patched.error };
+    if (!Object.keys(patched.fields).length) return { ok: true, item: existing };
+    return saveExisting(existing.id, patched.fields, patched.next);
+  }
+  const created = input as PriceBookItem;
+  const name = (created.name ?? "").trim();
+  if (!name) return { ok: false, reason: "Name is required." };
+  if (!Number.isFinite(created.unitCents) || created.unitCents < 0) {
+    return { ok: false, reason: "Unit price must be zero or more." };
+  }
   return saveRow({
-    ...input,
+    ...created,
     name,
-    description: input.description.trim(),
-    category: input.category.trim(),
-    unitCents: Math.round(input.unitCents),
-    itemType: normalizeItemType(input.itemType),
-    isSeed: existing?.isSeed ?? input.isSeed,
-    source: existing?.source ?? input.source ?? "manual",
-    // A linked item takes SKU and cost from its part.
-    sku: inventoryItemId ? "" : input.sku.trim(),
-    costCents: inventoryItemId ? null : input.costCents,
+    description: (created.description ?? "").trim(),
+    category: (created.category ?? "").trim(),
+    unitCents: Math.round(created.unitCents),
+    itemType: normalizeItemType(created.itemType),
+    isSeed: created.isSeed ?? false,
+    source: created.source ?? "manual",
+    sku: inventoryItemId ? "" : (created.sku ?? "").trim(),
+    costCents: inventoryItemId ? null : created.costCents ?? null,
     inventoryItemId,
-    archived: existing?.archived ?? false,
-    createdAt: existing?.createdAt ?? input.createdAt ?? nowIso(),
+    archived: created.archived ?? false,
+    createdAt: created.createdAt ?? nowIso(),
     updatedAt: nowIso(),
   });
 }
@@ -598,7 +717,11 @@ async function setArchived(
       reason: `“${row.name}” is the selling price for a stock part. Change that price on the part instead of archiving this item.`,
     };
   }
-  return saveRow({ ...row, archived, updatedAt: nowIso() });
+  return saveExisting(
+    row.id,
+    { archived },
+    { ...row, archived, updatedAt: nowIso() },
+  );
 }
 
 export async function renameLinkedPriceBookItem(
@@ -608,7 +731,11 @@ export async function renameLinkedPriceBookItem(
   if (!(await priceBookReady())) return NOT_LOADED;
   const linked = bookItemForPart(readLocal().items, partId);
   if (!linked || linked.name === name) return { ok: true, item: linked ?? emptyPriceBookItem() };
-  return saveRow({ ...linked, name, updatedAt: nowIso() });
+  return saveExisting(
+    linked.id,
+    { name },
+    { ...linked, name, updatedAt: nowIso() },
+  );
 }
 
 export async function setLinkedPriceBookArchived(
@@ -618,7 +745,12 @@ export async function setLinkedPriceBookArchived(
   if (!(await priceBookReady())) return NOT_LOADED;
   const linked = bookItemForPart(readLocal().items, partId);
   if (!linked) return { ok: true, item: emptyPriceBookItem() };
-  return saveRow({ ...linked, archived, updatedAt: nowIso() });
+  if (linked.archived === archived) return { ok: true, item: linked };
+  return saveExisting(
+    linked.id,
+    { archived },
+    { ...linked, archived, updatedAt: nowIso() },
+  );
 }
 
 export function archivePriceBookItem(
@@ -842,6 +974,39 @@ async function persistRemote(bookItem: PriceBookItem): Promise<void> {
   lastSyncError = null;
 }
 
+async function persistRemoteUpdate(
+  id: string,
+  fields: Record<string, unknown>,
+): Promise<PriceBookItem | null> {
+  const ws = getWorkspaceState();
+  if (!ws.orgId || !isSupabaseConfigured()) return null;
+  const { data, error } = await workspaceClient()
+    .from("price_book_items")
+    .update({ ...fields, updated_at: nowIso() })
+    .eq("id", id)
+    .eq("organization_id", ws.orgId)
+    .select("*")
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("Price book didn't save");
+  const row = itemFromRow(data as ItemRow);
+  if (!row) throw new Error("Price book didn't save");
+  lastSyncError = null;
+  return row;
+}
+
+async function loadRemoteItems(orgId: string): Promise<PriceBookItem[]> {
+  const sb = workspaceClient();
+  const { data, error } = await sb
+    .from(readTable("price_book_items", getWorkspaceState().membershipRole))
+    .select("*")
+    .eq("organization_id", orgId);
+  if (error) throw error;
+  return (data ?? [])
+    .map((row) => itemFromRow(row as ItemRow))
+    .filter((row): row is PriceBookItem => Boolean(row));
+}
+
 /** Force a re-fetch from Postgres (e.g. after server-side AI accept). */
 export function invalidatePriceBookHydration(): void {
   hydratedFromRemote = false;
@@ -891,4 +1056,55 @@ export async function ensurePriceBookHydrated(): Promise<void> {
   });
 
   return hydratePromise;
+}
+
+/**
+ * Read the saved price book again. A failed reload keeps the copy already
+ * on screen. A reload that started before a save does not put the old value back.
+ */
+export async function reloadPriceBook(): Promise<boolean> {
+  if (typeof window === "undefined") return true;
+  const ws = getWorkspaceState();
+  if (!ws.ready || !ws.orgId || !isSupabaseConfigured()) return true;
+  if (!hydratedFromRemote || hydratedOrgId !== ws.orgId) {
+    await ensurePriceBookHydrated();
+    return isPriceBookHydratedForOrg(ws.orgId);
+  }
+  const started = bookSaveSeq;
+  try {
+    const remote = await loadRemoteItems(ws.orgId);
+    const local = readLocal();
+    const kept = new Map(remote.map((row) => [row.id, row]));
+    for (const row of local.items) {
+      if ((savedAtSeq.get(row.id) ?? 0) > started) kept.set(row.id, row);
+    }
+    writeLocal({
+      items: Array.from(kept.values()),
+      updatedAt: nowIso(),
+    });
+    lastSyncError = null;
+    return true;
+  } catch (err) {
+    lastSyncError =
+      err instanceof Error
+        ? err.message
+        : "Price book could not sync from Postgres";
+    emitPriceBook();
+    return false;
+  }
+}
+
+/** Reload, or give up after `ms`. False when the saved prices could not be checked. */
+export async function reloadPriceBookWithin(ms: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      reloadPriceBook(),
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(false), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
