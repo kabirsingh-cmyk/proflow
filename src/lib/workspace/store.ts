@@ -3352,16 +3352,16 @@ export async function loadDashboardInsights(): Promise<void> {
 
   const run = runDashboardInsightsLoad(token, insightsToken, false);
   dashboardInsightsPromise = run;
-  await run;
+  try {
+    await run;
+  } finally {
+    if (dashboardInsightsPromise === run) dashboardInsightsPromise = null;
+  }
 }
 
 export async function refreshDashboardInsights(): Promise<void> {
   if (!state.orgId || !insightsReadyForCurrentOrg()) return;
-  if (
-    dashboardInsightsStatus === "loading" &&
-    dashboardInsightsPromise &&
-    dashboardInsightsScreenToken === screenLoadToken
-  ) {
+  if (dashboardInsightsPromise) {
     await dashboardInsightsPromise;
     return;
   }
@@ -3370,7 +3370,11 @@ export async function refreshDashboardInsights(): Promise<void> {
   dashboardInsightsScreenToken = token;
   const run = runDashboardInsightsLoad(token, insightsToken, true);
   dashboardInsightsPromise = run;
-  await run;
+  try {
+    await run;
+  } finally {
+    if (dashboardInsightsPromise === run) dashboardInsightsPromise = null;
+  }
 }
 
 /** Office Dashboard left open: reload Insights rows after 5 minutes. */

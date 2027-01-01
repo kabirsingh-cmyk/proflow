@@ -346,6 +346,65 @@ describe("job margin", () => {
     });
     assert.equal(computeJobCosting("job-retain").billableCents, 100000);
   });
+
+  it("keeps job revenue at the work amount before and after retention is released", () => {
+    const workInvoice = invoice({
+      id: "inv-work-held",
+      jobId: "job-held",
+      retentionBps: 1000,
+      lineItems: [
+        { id: "work", description: "Work", quantity: 1, unitCents: 100000 },
+        {
+          id: "hold",
+          description: "Retention held (10%)",
+          quantity: 1,
+          unitCents: -10000,
+          isRetention: true,
+        },
+      ],
+    });
+    setWorkspaceStateForTests({
+      ready: true,
+      jobs: [
+        emptyJob({
+          id: "job-held",
+          status: "done",
+          priceCents: 100000,
+        }),
+      ],
+      invoices: [workInvoice],
+    });
+    assert.equal(computeJobCosting("job-held").billableCents, 100000);
+
+    setWorkspaceStateForTests({
+      ready: true,
+      jobs: [
+        emptyJob({
+          id: "job-held",
+          status: "done",
+          priceCents: 100000,
+        }),
+      ],
+      invoices: [
+        workInvoice,
+        invoice({
+          id: "inv-release-held",
+          jobId: "job-held",
+          isRetentionRelease: true,
+          lineItems: [
+            {
+              id: "release",
+              description: "Retention release",
+              quantity: 1,
+              unitCents: 10000,
+              isRetentionRelease: true,
+            },
+          ],
+        }),
+      ],
+    });
+    assert.equal(computeJobCosting("job-held").billableCents, 100000);
+  });
 });
 
 describe("Insights links", () => {
@@ -499,8 +558,8 @@ describe("jobs list assignment", () => {
 
 type Row = Record<string, unknown>;
 
-function shopClient(role: string, timezone: string) {
-  const calls: Array<{ table: string; action: string }> = [];
+function shopClient(role: string, timezone: string, requestMs = 0) {
+  const calls: Array<{ table: string; action: string; allJobs?: boolean }> = [];
   const tables: Record<string, Row[]> = {
     customers: [],
     sites: [],
@@ -517,22 +576,36 @@ function shopClient(role: string, timezone: string) {
   };
 
   function from(table: string) {
-    const call = { table, action: "select", filters: [] as Array<[string, string]> };
+    const call = {
+      table,
+      action: "select",
+      filters: [] as Array<[string, string]>,
+      ranged: false,
+    };
     const builder: Record<string, unknown> = {};
     const chain = () => builder;
     builder.select = chain;
     builder.eq = (column: string, value: string) => {
       call.filters.push([column, String(value)]);
+      if (column === "date") call.ranged = true;
       return builder;
     };
     builder.in = chain;
-    builder.gte = chain;
-    builder.lte = chain;
-    builder.or = chain;
+    builder.gte = () => {
+      call.ranged = true;
+      return builder;
+    };
+    builder.lte = () => {
+      call.ranged = true;
+      return builder;
+    };
+    builder.or = () => {
+      call.ranged = true;
+      return builder;
+    };
     builder.order = chain;
     builder.limit = chain;
     const execute = () => {
-      calls.push({ table, action: call.action });
       if (table === "organization_members") {
         return {
           data: { organization_id: "org-review", role },
@@ -561,11 +634,22 @@ function shopClient(role: string, timezone: string) {
       );
       return { data: found.map((row) => ({ ...row })), error: null };
     };
-    builder.maybeSingle = async () => execute();
+    const delayedExecute = async () => {
+      calls.push({
+        table,
+        action: call.action,
+        allJobs: table === "jobs" && call.action === "select" && !call.ranged,
+      });
+      if (requestMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, requestMs));
+      }
+      return execute();
+    };
+    builder.maybeSingle = delayedExecute;
     builder.then = (
       resolve: (value: { data: unknown; error: null }) => unknown,
       reject?: (reason: unknown) => unknown,
-    ) => Promise.resolve(execute()).then(resolve, reject);
+    ) => delayedExecute().then(resolve, reject);
     return builder;
   }
 
@@ -661,5 +745,74 @@ describe("Dashboard left open", () => {
     }, "Dashboard date did not follow the shop day");
     await dashboardInsightsSettled();
     assert.ok(insightLoads() > before, "stale Dashboard numbers were not refreshed");
+  });
+
+  it("makes one Dashboard load when the tab returns four times during a refresh", async () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-test-key";
+    mock.timers.enable({
+      apis: ["Date"],
+      now: new Date("2027-01-04T05:30:00.000Z"),
+    });
+    const shop = shopClient("office", "America/New_York", 80);
+    setWorkspaceClientForTests(shop.client as never);
+    await ensureWorkspace({ force: true });
+    await loadScreenData("/");
+    await dashboardInsightsSettled();
+    assert.equal(getDashboardInsightsState().status, "ready");
+
+    (
+      globalThis as typeof globalThis & {
+        __jobsflowTestNav?: { pathname: string; search: string };
+      }
+    ).__jobsflowTestNav = { pathname: "/", search: "" };
+
+    const { DashboardPage } = await import("../components/dashboard/DashboardPage.tsx");
+    const React = await import("react");
+    const host = await render(
+      React.createElement(
+        (await import("react")).Suspense,
+        { fallback: null },
+        React.createElement(DashboardPage),
+      ),
+    );
+    await until(
+      () => Boolean(host.querySelector(".page-summary")?.textContent),
+      "Dashboard date did not render",
+    );
+
+    const fullJobLoads = () =>
+      shop.calls.filter((call) => call.allJobs).length;
+    const afterOpen = fullJobLoads();
+    setDashboardInsightsLoadedAtForTests(Date.now() - 6 * 60 * 1000);
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => "visible",
+    });
+
+    document.dispatchEvent(new Event("visibilitychange"));
+    await until(
+      () => fullJobLoads() > afterOpen,
+      "Dashboard refresh did not start",
+    );
+    document.dispatchEvent(new Event("visibilitychange"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await dashboardInsightsSettled();
+    await until(
+      () => getDashboardInsightsState().status === "ready",
+      "Dashboard refresh did not finish",
+    );
+    assert.equal(fullJobLoads(), afterOpen + 1);
+
+    const afterRefresh = fullJobLoads();
+    setDashboardInsightsLoadedAtForTests(Date.now() - 6 * 60 * 1000);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await dashboardInsightsSettled();
+    await until(
+      () => fullJobLoads() > afterRefresh,
+      "a later stale return did not load Dashboard numbers again",
+    );
+    assert.equal(fullJobLoads(), afterRefresh + 1);
   });
 });

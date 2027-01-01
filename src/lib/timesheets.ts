@@ -7,7 +7,7 @@ import {
   findInvoiceForJob,
   formatMoney as formatInvoiceMoney,
   getInvoicesSnapshot,
-  invoiceSubtotalCents,
+  invoiceRevenueCents,
   laborHoursFromMs,
   laborRateCentsFor,
   type Invoice,
@@ -1704,7 +1704,7 @@ export function computeJobCosting(jobId: string): JobCosting {
   let billableCents = 0;
   if (liveInvoices.length) {
     billableCents = liveInvoices.reduce(
-      (sum, item) => sum + invoiceSubtotalCents(item),
+      (sum, item) => sum + invoiceRevenueCents(item),
       0,
     );
   } else if (job?.priceCents && job.priceCents > 0) {
