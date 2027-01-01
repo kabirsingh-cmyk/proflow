@@ -81,7 +81,7 @@ function createShop() {
       {
         id: "job-1", organization_id: ORG, kind: "job", title: "No cooling",
         customer_id: "cus-1", date: today, status: "scheduled",
-        price_book_lines: [], charges: [], price_cents: 9500, billing_type: "flat_rate",
+        price_book_lines: [], charges: [], price_cents: 9500, billing_type: "time_and_materials",
       },
     ],
     inventory_locations: [

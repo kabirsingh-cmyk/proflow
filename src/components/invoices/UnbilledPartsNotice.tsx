@@ -102,8 +102,7 @@ export function UnbilledPartsNotice({
     return (
       <p className="module-sync-error no-print" role="status">
         {lines.length} {one ? "part" : "parts"} used on this job{" "}
-        {one ? "isn't" : "aren't"} billed yet. Create the invoice to add{" "}
-        {one ? "it" : "them"}.
+        {one ? "isn't" : "aren't"} billed yet.
         {lines.map((line) =>
           line.inventoryMovementId ? (
             <button

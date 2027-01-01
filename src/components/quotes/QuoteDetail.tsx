@@ -205,9 +205,9 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
       },
       onBlur: (event: FocusEvent<HTMLInputElement>) => {
         commit(
-          isChangeOrder(quote ?? { kind: "quote" })
-            ? parseSignedMoneyInput(event.target.value)
-            : parseMoneyInput(event.target.value),
+          key === "deposit"
+            ? parseMoneyInput(event.target.value)
+            : parseSignedMoneyInput(event.target.value),
         );
         setMoneyDrafts((drafts) => {
           const next = { ...drafts };

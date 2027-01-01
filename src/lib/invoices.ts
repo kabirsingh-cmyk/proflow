@@ -944,7 +944,7 @@ function addedByChangeOrder(job: Job, changeOrderId: string): number {
 }
 
 /** The job's fixed price without the change orders added to it. */
-function fixedPriceCents(job: Job): number {
+export function fixedPriceCents(job: Job): number {
   const added = changeOrderIdsOn(job).reduce((sum, id) => sum + addedByChangeOrder(job, id), 0);
   return (job.priceCents ?? 0) - added;
 }
@@ -1302,6 +1302,7 @@ async function withJustUsedParts(
   movementIds: string[] | undefined,
 ): Promise<Invoice> {
   if (!movementIds?.length || !canAddPartLines(invoice)) return invoice;
+  if (getJob(jobId)?.billingType === "flat_rate") return invoice;
   try {
     const lines = await loadUnbilledPartLines(jobId);
     return await addPartLinesToDraft(
@@ -1483,7 +1484,10 @@ async function openOrCreateJobInvoice(
   const jobLines = buildInvoiceLinesFromJob(billedJob, laborRateCents ?? 0);
   let partLines: InvoiceLineItem[];
   try {
-    partLines = await loadUnbilledPartLines(jobId, jobLines);
+    partLines =
+      job.billingType === "flat_rate"
+        ? []
+        : await loadUnbilledPartLines(jobId, jobLines);
   } catch {
     return {
       invoice: emptyInvoice(),
@@ -1615,10 +1619,13 @@ async function billLaterVisit(
   const lines = newWorkLines(job, invoices, laborRateCents ?? 0);
   let partLines: InvoiceLineItem[];
   try {
-    partLines = (await loadUnbilledPartLines(jobId, lines)).map((line) => ({
-      ...line,
-      id: `${visitLinePrefix(visitIndex)}${line.id}`,
-    }));
+    partLines =
+      job.billingType === "flat_rate"
+        ? []
+        : (await loadUnbilledPartLines(jobId, lines)).map((line) => ({
+            ...line,
+            id: `${visitLinePrefix(visitIndex)}${line.id}`,
+          }));
   } catch {
     return {
       invoice: emptyInvoice(),
