@@ -301,6 +301,12 @@ export function CustomFieldsPage() {
         </p>
       ) : null}
 
+      {!draft && saveError ? (
+        <p className="module-sync-error" role="alert">
+          {saveError}
+        </p>
+      ) : null}
+
       {draft ? (
         <Editor
           draft={draft}

@@ -435,26 +435,29 @@ export async function moveDefinition(
   const state = readLocal();
   const active = activeDefinitions(state);
   const index = active.findIndex((row) => row.id === definitionId);
-  const swapWith = active[index + direction];
-  if (index < 0 || !swapWith) return { ok: true };
-  const current = active[index]!;
+  const target = index + direction;
+  if (index < 0 || target < 0 || target >= active.length) return { ok: true };
+  const next = active.slice();
+  const [moved] = next.splice(index, 1);
+  next.splice(target, 0, moved!);
+  const changed = next
+    .map((row, sortOrder) => ({ row, sortOrder }))
+    .filter(({ row, sortOrder }) => row.sortOrder !== sortOrder);
   const now = nowIso();
   try {
-    await persistDefinitionPatch(current.id, { sort_order: swapWith.sortOrder });
-    await persistDefinitionPatch(swapWith.id, { sort_order: current.sortOrder });
+    for (const { row, sortOrder } of changed) {
+      await persistDefinitionPatch(row.id, { sort_order: sortOrder });
+    }
   } catch (err) {
     return { ok: false, reason: saveError(err, "Custom field didn't save") };
   }
+  const orderById = new Map(next.map((row, sortOrder) => [row.id, sortOrder]));
   writeLocal({
     ...state,
     definitions: state.definitions.map((row) => {
-      if (row.id === current.id) {
-        return { ...row, sortOrder: swapWith.sortOrder, updatedAt: now };
-      }
-      if (row.id === swapWith.id) {
-        return { ...row, sortOrder: current.sortOrder, updatedAt: now };
-      }
-      return row;
+      const sortOrder = orderById.get(row.id);
+      if (sortOrder === undefined || row.sortOrder === sortOrder) return row;
+      return { ...row, sortOrder, updatedAt: now };
     }),
   });
   return { ok: true };

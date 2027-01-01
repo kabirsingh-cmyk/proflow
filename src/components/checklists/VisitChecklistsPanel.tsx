@@ -70,6 +70,7 @@ export function VisitChecklistsPanel({
     const previous = attachments;
     const job = getJob(jobId);
     const role = getWorkspaceState().membershipRole;
+    updateVisitFields(jobId, { attachedChecklists: next });
     if (
       !isFieldTech(role) &&
       job?.seriesId &&
@@ -84,7 +85,6 @@ export function VisitChecklistsPanel({
         );
       }
     }
-    updateVisitFields(jobId, { attachedChecklists: next });
     if (!isFieldTech(role) && job?.seriesId) {
       const laterIds = syncSeriesVisitChecklists(jobId, previous, next);
       await workspaceWritesSettled().catch(() => undefined);
