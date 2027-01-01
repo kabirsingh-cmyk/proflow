@@ -59,19 +59,25 @@ export type ContactFormPlan = {
 };
 
 /** Shop calendar day. Contact-form dates use America/Los_Angeles, not UTC. */
-export function shopToday(now = new Date()): string {
+export function shopToday(
+  now = new Date(),
+  timeZone = "America/Los_Angeles",
+): string {
   return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Los_Angeles",
+    timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
   }).format(now);
 }
 
-export function shopDateFromIso(iso: string): string {
+export function shopDateFromIso(
+  iso: string,
+  timeZone = "America/Los_Angeles",
+): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso.slice(0, 10);
-  return shopToday(date);
+  return shopToday(date, timeZone);
 }
 
 /** Plan a public form submit. Creates or matches the customer. Does not create an assessment. */

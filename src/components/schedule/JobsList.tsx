@@ -31,6 +31,7 @@ import {
   isGhostStatus,
   statusTone,
   todayIsoDate,
+  scheduleTimeZone,
   type Job,
   type JobStatus,
   type ScheduleFilter,
@@ -46,6 +47,7 @@ import {
 import {
   getServerTeamSnapshot,
   getTeamSnapshot,
+  memberDisplayName,
   subscribeTeam,
 } from "@/lib/team";
 
@@ -123,6 +125,7 @@ export function JobsList() {
   const [dateTo, setDateTo] = useState(searchParams.get("to") ?? "");
   const customerFilter = searchParams.get("customer") ?? "";
   const siteFilter = searchParams.get("site") ?? "";
+  const completedOnly = searchParams.get("completed") === "1";
   const uninvoicedOnly =
     useCan("nav.invoices") && searchParams.get("uninvoiced") === "1";
   const [showGhosts, setShowGhosts] = useState(false);
@@ -134,6 +137,10 @@ export function JobsList() {
   const crewById = useMemo(
     () => new Map(team.crews.map((c) => [c.id, c])),
     [team.crews],
+  );
+  const memberById = useMemo(
+    () => new Map(team.members.map((member) => [member.id, member])),
+    [team.members],
   );
 
   const rows = useMemo(() => {
@@ -148,8 +155,22 @@ export function JobsList() {
       showCancelledRescheduled: showGhosts,
     }).filter((job) => job.kind !== "stop" && job.kind !== "assessment");
 
-    if (dateFrom) list = list.filter((job) => job.date >= dateFrom);
-    if (dateTo) list = list.filter((job) => job.date <= dateTo);
+    const listDate = (job: Job) => {
+      if (!completedOnly) return job.date;
+      if (!job.completedAt) return job.date;
+      try {
+        return new Intl.DateTimeFormat("en-CA", {
+          timeZone: scheduleTimeZone(),
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).format(new Date(job.completedAt));
+      } catch {
+        return job.completedAt.slice(0, 10);
+      }
+    };
+    if (dateFrom) list = list.filter((job) => listDate(job) >= dateFrom);
+    if (dateTo) list = list.filter((job) => listDate(job) <= dateTo);
     if (customerFilter) {
       list = list.filter((job) => job.customerId === customerFilter);
     }
@@ -172,6 +193,7 @@ export function JobsList() {
     dateTo,
     customerFilter,
     siteFilter,
+    completedOnly,
   ]);
 
   const summary = useMemo(() => {
@@ -198,12 +220,13 @@ export function JobsList() {
     Boolean(searchParams.get("crew")) ||
     Boolean(searchParams.get("customer")) ||
     Boolean(searchParams.get("site")) ||
+    searchParams.get("completed") === "1" ||
     uninvoicedOnly;
 
   const insightsFilterSummary = [
     uninvoicedOnly ? "finished, not invoiced" : null,
     dateFrom || dateTo
-      ? `dates ${dateFrom || "…"}${dateTo ? ` → ${dateTo}` : ""}`
+      ? `${completedOnly ? "completed dates" : "dates"} ${dateFrom || "…"}${dateTo ? ` → ${dateTo}` : ""}`
       : null,
     filters.length
       ? filters
@@ -390,7 +413,13 @@ export function JobsList() {
                         : job.address || "—"
                     }
                     crewName={
-                      job.crewId ? crewById.get(job.crewId)?.name || "—" : "Unassigned"
+                      job.crewId
+                        ? crewById.get(job.crewId)?.name || "—"
+                        : job.assigneeId
+                          ? memberById.get(job.assigneeId)
+                            ? memberDisplayName(memberById.get(job.assigneeId)!)
+                            : "—"
+                          : "Unassigned"
                     }
                     showPrice={showPrice}
                   />

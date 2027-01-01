@@ -6,7 +6,8 @@ import { getCustomersSnapshot } from "@/lib/customers";
 import {
   findInvoiceForJob,
   formatMoney as formatInvoiceMoney,
-  invoiceSubtotalCents,
+  getInvoicesSnapshot,
+  invoiceRevenueCents,
   laborHoursFromMs,
   laborRateCentsFor,
   type Invoice,
@@ -18,6 +19,7 @@ import {
   getScheduleSnapshot,
   memberStretchMs,
   onSiteElapsedMs,
+  scheduleTimeZone,
   stretchesFromRecordedRows,
   subscribeSchedule,
   upsertJob,
@@ -263,7 +265,7 @@ export function shiftPayPeriod(period: PayPeriod, deltaWeeks: number): PayPeriod
 export function todayIsoDate(): string {
   try {
     return new Intl.DateTimeFormat("en-CA", {
-      timeZone: "America/Los_Angeles",
+      timeZone: scheduleTimeZone(),
     }).format(new Date());
   } catch {
     return new Date().toISOString().slice(0, 10);
@@ -1694,9 +1696,17 @@ export function computeJobCosting(jobId: string): JobCosting {
   const partsCostCents = partsCostForJob(jobId);
   const expensesCostCents = expensesCostCentsForJob(jobId);
   const invoice = findInvoiceForJob(jobId);
+  const liveInvoices = getInvoicesSnapshot().invoices.filter((item) => {
+    if (item.status === "void") return false;
+    if (item.jobId === jobId) return true;
+    return Boolean(job?.invoiceId && item.id === job.invoiceId);
+  });
   let billableCents = 0;
-  if (invoice && invoice.status !== "void") {
-    billableCents = invoiceSubtotalCents(invoice);
+  if (liveInvoices.length) {
+    billableCents = liveInvoices.reduce(
+      (sum, item) => sum + invoiceRevenueCents(item),
+      0,
+    );
   } else if (job?.priceCents && job.priceCents > 0) {
     billableCents = job.priceCents;
   } else {

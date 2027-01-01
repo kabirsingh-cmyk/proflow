@@ -1,4 +1,4 @@
-import type { Job } from "./schedule";
+import { scheduleTimeZone, type Job } from "./schedule";
 
 function minutesFromMidnight(hhmm: string): number {
   if (!/^\d{2}:\d{2}$/.test(hhmm)) return 0;
@@ -74,7 +74,7 @@ export function scheduleStatusLabel(
 
 export function minutesNowInScheduleTz(now = new Date()): number {
   const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "America/Los_Angeles",
+    timeZone: scheduleTimeZone(),
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",

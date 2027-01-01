@@ -19,6 +19,7 @@ import {
 import { orgStillToBillCents } from "@/lib/retention";
 import {
   getScheduleSnapshot,
+  scheduleTimeZone,
   type Job,
   type JobStatus,
 } from "@/lib/schedule";
@@ -324,7 +325,7 @@ function isoDateFromCompletedAt(completedAt: string | null): string | null {
   if (!completedAt) return null;
   try {
     return new Intl.DateTimeFormat("en-CA", {
-      timeZone: "America/Los_Angeles",
+      timeZone: scheduleTimeZone(),
     }).format(new Date(completedAt));
   } catch {
     return completedAt.slice(0, 10);
@@ -521,7 +522,7 @@ function byCrewHours(
       id: crew.id,
       label: crew.name,
       value: Math.round((hoursByCrew.get(crew.id) ?? 0) * 100) / 100,
-      href: `/jobs?view=list&from=${period.start}&to=${period.end}&crew=${encodeURIComponent(crew.id)}`,
+      href: `/timesheets`,
     }))
     .filter((row) => row.value > 0)
     .sort((a, b) => b.value - a.value)
@@ -795,7 +796,7 @@ export function computeInsightsSnapshot(
     attentionJobs: attentionJobs(jobs, period),
     techUtilization: techUtilizationRows(entries, members, period),
     drill: {
-      jobsCompleted: `/jobs?view=list&from=${period.start}&to=${period.end}&status=done`,
+      jobsCompleted: `/jobs?view=list&from=${period.start}&to=${period.end}&status=done&completed=1`,
       invoiced: `/invoices?status=unpaid,paid&from=${period.start}&to=${period.end}`,
       ar: `/invoices?status=unpaid`,
       board: `/jobs?view=list&from=${period.start}&to=${period.end}`,

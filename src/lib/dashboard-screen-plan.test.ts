@@ -42,4 +42,27 @@ describe("dashboard screen load plans", () => {
     assert.equal(list?.scope.agreements, true);
     assert.equal(screenLoadPlan("/jobs", "view=list")?.scope.invoices.kind, "none");
   });
+
+  it("loads a job finished this week when the completed list is opened directly", () => {
+    const bookedLastWeek = "2027-01-06";
+    const finishedThisWeek = "2027-01-13";
+    const from = "2027-01-11";
+    const to = "2027-01-17";
+    assert.equal(bookedLastWeek < from, true);
+    assert.equal(finishedThisWeek >= from && finishedThisWeek <= to, true);
+
+    const plan = screenLoadPlan(
+      "/jobs",
+      `view=list&from=${from}&to=${to}&status=done&completed=1`,
+    );
+    assert.ok(plan);
+    assert.deepEqual(plan.scope.jobs, { kind: "all" });
+    assert.equal(plan.replace.jobs, true);
+
+    const booked = screenLoadPlan(
+      "/jobs",
+      `view=list&from=${from}&to=${to}&status=done`,
+    );
+    assert.deepEqual(booked?.scope.jobs, { kind: "range", from, to });
+  });
 });

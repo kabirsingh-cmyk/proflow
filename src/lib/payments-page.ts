@@ -21,6 +21,7 @@ import {
   type InvoicePayment,
   type InvoicePaymentMethod,
 } from "./payments";
+import { scheduleTimeZone } from "./schedule";
 import { payPeriodContaining } from "./timesheets";
 
 /** Recorded payment rows are collected. Jobsflow does not store Jobber payout statuses. */
@@ -283,7 +284,7 @@ function dateFromTimestamp(iso: string): string | null {
     return /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10) : null;
   }
   return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Los_Angeles",
+    timeZone: scheduleTimeZone(),
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
