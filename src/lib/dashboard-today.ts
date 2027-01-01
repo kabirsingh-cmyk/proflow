@@ -27,6 +27,7 @@ import {
   isAnytimeJob,
   isGhostStatus,
   isOverdue,
+  scheduleTimeZone,
   type Job,
 } from "./schedule";
 import { agreementCoversVisit } from "./service-agreements";
@@ -74,7 +75,10 @@ export function jobsNeedingInvoice(jobs: Job[], invoices: Invoice[]): Job[] {
 /** Sent a week or more ago, still open, no answer. */
 export function quoteIsQuiet(quote: Quote, today: string): boolean {
   if (quoteStatus(quote, today) !== "sent" || !quote.sentAt) return false;
-  return isoDateDiffDays(shopDateFromIso(quote.sentAt), today) >= QUIET_QUOTE_DAYS;
+  return (
+    isoDateDiffDays(shopDateFromIso(quote.sentAt, scheduleTimeZone()), today) >=
+    QUIET_QUOTE_DAYS
+  );
 }
 
 function ago(date: string, today: string): string {

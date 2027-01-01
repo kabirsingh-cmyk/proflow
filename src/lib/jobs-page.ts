@@ -18,6 +18,7 @@ const LIST_FILTER_KEYS = [
   "crew",
   "customer",
   "site",
+  "completed",
 ] as const;
 
 function appendSearch(params: URLSearchParams, search: SearchInput) {

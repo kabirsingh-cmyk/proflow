@@ -36,19 +36,20 @@ import {
   subscribeQuotes,
 } from "@/lib/quotes";
 import {
-  createdOn,
   filterRequests,
   getRequestsSnapshot,
   getServerRequestsSnapshot,
   requestsWithAssessments,
   subscribeRequests,
 } from "@/lib/requests";
+import { shopDateFromIso } from "@/lib/request-intake";
 import {
   STATUS_LABELS,
   formatTime,
   getScheduleSnapshot,
   getServerScheduleSnapshot,
   isAnytimeJob,
+  scheduleTimeZone,
   subscribeSchedule,
   todayIsoDate,
   type Job,
@@ -150,7 +151,9 @@ function ShopBlocks() {
           "new",
           "all",
           today,
-        ).map(createdOn),
+        ).map((request) =>
+          shopDateFromIso(request.createdAt, scheduleTimeZone()),
+        ),
         suggestionCount,
         today,
       }),

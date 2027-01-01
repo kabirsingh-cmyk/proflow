@@ -3355,9 +3355,10 @@ export async function loadDashboardInsights(): Promise<void> {
   await run;
 }
 
-async function refreshDashboardInsights(): Promise<void> {
+export async function refreshDashboardInsights(): Promise<void> {
   if (!state.orgId || !insightsReadyForCurrentOrg()) return;
   if (
+    dashboardInsightsStatus === "loading" &&
     dashboardInsightsPromise &&
     dashboardInsightsScreenToken === screenLoadToken
   ) {
@@ -3370,6 +3371,17 @@ async function refreshDashboardInsights(): Promise<void> {
   const run = runDashboardInsightsLoad(token, insightsToken, true);
   dashboardInsightsPromise = run;
   await run;
+}
+
+/** Office Dashboard left open: reload Insights rows after 5 minutes. */
+export async function refreshDashboardInsightsIfStale(): Promise<void> {
+  if (!can(state.membershipRole, "nav.insights")) return;
+  if (!insightsReadyForCurrentOrg()) return;
+  const stale =
+    dashboardInsightsLoadedAt > 0 &&
+    Date.now() - dashboardInsightsLoadedAt > DASHBOARD_INSIGHTS_STALE_MS;
+  if (!stale) return;
+  await refreshDashboardInsights();
 }
 
 /** Test hook: pretend the Insights rows were loaded at this time. */

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useSuggestionSync } from "@/components/backoffice/ExceptionDesk";
 import { HomeDashboard } from "@/components/home/HomeDashboard";
 import { InsightsPage } from "@/components/insights/InsightsPage";
@@ -14,6 +14,7 @@ import {
   getServerWorkspaceState,
   getWorkspaceState,
   loadDashboardInsights,
+  refreshDashboardInsightsIfStale,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
 
@@ -64,7 +65,18 @@ export function DashboardPage() {
   );
   const localPreview = workspace.ready && !workspace.orgId;
   const shopRowsReady = localPreview || insights.status === "ready";
+  const [, setShopDayTick] = useState(0);
   useOldExceptionDeskLinks(canInsights && !showInsights);
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      setShopDayTick((tick) => tick + 1);
+      if (canInsights) void refreshDashboardInsightsIfStale();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [canInsights]);
 
   const shopRowsStatus = shopRowsReady ? null : insights.status === "error" ? (
     <div className="dash-card dash-status" aria-live="polite">
