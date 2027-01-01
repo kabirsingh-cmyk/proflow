@@ -716,10 +716,18 @@ describe("timesheet screen functions against Postgres", { skip: !ready }, () => 
 
     clearLocalTimesheets();
     loadAllCalls = 0;
+    const workDates = [
+      dbRows(shop!.jobId)[0]?.workDate,
+      dbRows(shop!.secondJobId)[0]?.workDate,
+    ]
+      .filter((value): value is string => Boolean(value))
+      .map((value) => value.slice(0, 10))
+      .sort();
+    assert.equal(workDates.length, 2);
     const locked = await lockApprovedInPeriod({
-      start: "2026-12-01",
-      end: "2026-12-31",
-      label: "December",
+      start: workDates[0],
+      end: workDates[workDates.length - 1],
+      label: "Work dates",
     });
     assert.equal(locked.ok, true);
     assert.equal(loadAllCalls, 2);
