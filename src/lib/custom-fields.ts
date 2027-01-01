@@ -1,12 +1,13 @@
 /** Org-level custom field definitions + entity value helpers (Jobber-style). */
 
-import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createEntityId, isDemoSeedOrgSlug, orgScopedSeedId } from "@/lib/ids";
 import {
   getWorkspaceState,
   subscribeWorkspace,
+  workspaceClient,
 } from "@/lib/workspace/store";
+import { browserIsOffline } from "@/lib/visit-offline";
 import {
   APPLIES_TO_LABELS,
   FIELD_TYPE_LABELS,
@@ -209,10 +210,7 @@ function emitCustomFields() {
   window.dispatchEvent(new Event(CUSTOM_FIELDS_CHANGE_EVENT));
 }
 
-function writeLocal(
-  next: CustomFieldsState,
-  opts?: { skipRemote?: boolean },
-) {
+function writeLocal(next: CustomFieldsState) {
   memoryState = { ...next, updatedAt: nowIso() };
   if (typeof window !== "undefined") {
     const ws = getWorkspaceState();
@@ -222,13 +220,6 @@ function writeLocal(
     cachedStorageKey = key;
     window.localStorage.setItem(key, raw);
     emitCustomFields();
-  }
-  if (!opts?.skipRemote) {
-    void persistRemote(memoryState).catch((err) => {
-      lastSyncError =
-        err instanceof Error ? err.message : "Custom fields sync failed";
-      emitCustomFields();
-    });
   }
 }
 
@@ -280,7 +271,7 @@ export function emptyDefinition(
     id: createCustomFieldId(),
     name: "",
     fieldType,
-    appliesTo: ["customer"],
+    appliesTo: [],
     options: fieldType === "select" ? ["Option 1"] : [],
     required: false,
     sortOrder: 0,
@@ -290,43 +281,98 @@ export function emptyDefinition(
   };
 }
 
-export function upsertDefinition(
+function saveError(err: unknown, fallback: string): string {
+  const message = (err as { message?: unknown } | null)?.message;
+  return typeof message === "string" && message ? message : fallback;
+}
+
+async function persistDefinitionRow(
+  definition: CustomFieldDefinition,
+): Promise<void> {
+  const ws = getWorkspaceState();
+  if (!ws.orgId || !isSupabaseConfigured()) return;
+  if (browserIsOffline()) throw new Error("You're offline. Connect and try again.");
+  const { error } = await workspaceClient()
+    .from("custom_field_definitions")
+    .upsert(definitionToRow(definition, ws.orgId), { onConflict: "id" });
+  if (error) throw error;
+  lastSyncError = null;
+}
+
+async function persistDefinitionPatch(
+  definitionId: string,
+  fields: Record<string, unknown>,
+): Promise<void> {
+  const ws = getWorkspaceState();
+  if (!ws.orgId || !isSupabaseConfigured()) return;
+  if (browserIsOffline()) throw new Error("You're offline. Connect and try again.");
+  const { data, error } = await workspaceClient()
+    .from("custom_field_definitions")
+    .update({ ...fields, updated_at: nowIso() })
+    .eq("id", definitionId)
+    .eq("organization_id", ws.orgId)
+    .select("id")
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("Custom field didn't save");
+  lastSyncError = null;
+}
+
+function nextSortOrder(definitions: CustomFieldDefinition[]): number {
+  return definitions.reduce((max, row) => Math.max(max, row.sortOrder), -1) + 1;
+}
+
+export async function upsertDefinition(
   input: CustomFieldDefinition,
-):
+): Promise<
   | { ok: true; definition: CustomFieldDefinition }
-  | { ok: false; reason: string } {
+  | { ok: false; reason: string }
+> {
   const name = input.name.trim();
   if (!name) return { ok: false, reason: "Name is required." };
   if (!isCustomFieldType(input.fieldType)) {
     return { ok: false, reason: "Pick a field type." };
   }
+  if (!Array.isArray(input.appliesTo) || input.appliesTo.length === 0) {
+    return { ok: false, reason: "Choose where this field applies." };
+  }
   const appliesTo = parseAppliesTo(input.appliesTo);
   if (!appliesTo.length) {
-    return { ok: false, reason: "Apply the field to at least one object." };
+    return { ok: false, reason: "Choose where this field applies." };
   }
-  const options =
-    input.fieldType === "select" ? parseOptions(input.options) : [];
-  if (input.fieldType === "select" && options.length === 0) {
+  const fieldType = input.fieldType;
+  const options = fieldType === "select" ? parseOptions(input.options) : [];
+  if (fieldType === "select" && options.length === 0) {
     return { ok: false, reason: "Dropdowns need at least one option." };
   }
 
   const state = readLocal();
   const existing = state.definitions.find((d) => d.id === input.id);
+  const lockedType = existing?.fieldType ?? fieldType;
   const definition: CustomFieldDefinition = {
     ...input,
     name,
+    fieldType: lockedType,
     appliesTo,
-    options,
+    options: lockedType === "select" ? parseOptions(input.options) : [],
     // v1: required UI removed; keep column always false (no migration).
     required: false,
-    sortOrder:
-      typeof input.sortOrder === "number"
-        ? input.sortOrder
-        : (existing?.sortOrder ?? state.definitions.length),
+    sortOrder: existing
+      ? existing.sortOrder
+      : nextSortOrder(state.definitions),
     archived: existing?.archived ?? false,
     createdAt: existing?.createdAt ?? input.createdAt ?? nowIso(),
     updatedAt: nowIso(),
   };
+  if (definition.fieldType === "select" && definition.options.length === 0) {
+    return { ok: false, reason: "Dropdowns need at least one option." };
+  }
+
+  try {
+    await persistDefinitionRow(definition);
+  } catch (err) {
+    return { ok: false, reason: saveError(err, "Custom field didn't save") };
+  }
 
   const definitions = existing
     ? state.definitions.map((d) => (d.id === definition.id ? definition : d))
@@ -336,9 +382,18 @@ export function upsertDefinition(
   return { ok: true, definition };
 }
 
-export function archiveDefinition(definitionId: string): boolean {
+export async function archiveDefinition(
+  definitionId: string,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
   const state = readLocal();
-  if (!state.definitions.some((d) => d.id === definitionId)) return false;
+  if (!state.definitions.some((d) => d.id === definitionId)) {
+    return { ok: false, reason: "Field not found." };
+  }
+  try {
+    await persistDefinitionPatch(definitionId, { archived: true });
+  } catch (err) {
+    return { ok: false, reason: saveError(err, "Custom field didn't save") };
+  }
   writeLocal({
     ...state,
     definitions: state.definitions.map((d) =>
@@ -347,12 +402,21 @@ export function archiveDefinition(definitionId: string): boolean {
         : d,
     ),
   });
-  return true;
+  return { ok: true };
 }
 
-export function restoreDefinition(definitionId: string): boolean {
+export async function restoreDefinition(
+  definitionId: string,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
   const state = readLocal();
-  if (!state.definitions.some((d) => d.id === definitionId)) return false;
+  if (!state.definitions.some((d) => d.id === definitionId)) {
+    return { ok: false, reason: "Field not found." };
+  }
+  try {
+    await persistDefinitionPatch(definitionId, { archived: false });
+  } catch (err) {
+    return { ok: false, reason: saveError(err, "Custom field didn't save") };
+  }
   writeLocal({
     ...state,
     definitions: state.definitions.map((d) =>
@@ -361,7 +425,39 @@ export function restoreDefinition(definitionId: string): boolean {
         : d,
     ),
   });
-  return true;
+  return { ok: true };
+}
+
+export async function moveDefinition(
+  definitionId: string,
+  direction: -1 | 1,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const state = readLocal();
+  const active = activeDefinitions(state);
+  const index = active.findIndex((row) => row.id === definitionId);
+  const swapWith = active[index + direction];
+  if (index < 0 || !swapWith) return { ok: true };
+  const current = active[index]!;
+  const now = nowIso();
+  try {
+    await persistDefinitionPatch(current.id, { sort_order: swapWith.sortOrder });
+    await persistDefinitionPatch(swapWith.id, { sort_order: current.sortOrder });
+  } catch (err) {
+    return { ok: false, reason: saveError(err, "Custom field didn't save") };
+  }
+  writeLocal({
+    ...state,
+    definitions: state.definitions.map((row) => {
+      if (row.id === current.id) {
+        return { ...row, sortOrder: swapWith.sortOrder, updatedAt: now };
+      }
+      if (row.id === swapWith.id) {
+        return { ...row, sortOrder: current.sortOrder, updatedAt: now };
+      }
+      return row;
+    }),
+  });
+  return { ok: true };
 }
 
 /* —— Remote sync —— */
@@ -415,7 +511,7 @@ function definitionFromRow(row: DefinitionRow): CustomFieldDefinition | null {
 }
 
 async function loadRemote(orgId: string): Promise<CustomFieldsState | null> {
-  const sb = createClient();
+  const sb = workspaceClient();
   const { data, error } = await sb
     .from("custom_field_definitions")
     .select("*")
@@ -438,7 +534,7 @@ async function seedRemote(
   orgId: string,
   orgSlug: string | null,
 ): Promise<CustomFieldsState> {
-  const sb = createClient();
+  const sb = workspaceClient();
   const definitions = DEFAULT_CUSTOM_FIELD_DEFINITIONS.map((d) => ({
     ...d,
     id: orgScopedSeedId(d.id, orgId, orgSlug),
@@ -451,16 +547,29 @@ async function seedRemote(
   return { definitions, updatedAt: nowIso() };
 }
 
-async function persistRemote(state: CustomFieldsState): Promise<void> {
+export function invalidateCustomFieldsHydration(): void {
+  hydratedFromRemote = false;
+  hydratedOrgId = null;
+  hydratePromise = null;
+}
+
+/** Read the saved field list again. A failed reload keeps the copy on screen. */
+export async function reloadCustomFields(): Promise<void> {
+  if (typeof window === "undefined") return;
   const ws = getWorkspaceState();
-  if (!ws.orgId || !isSupabaseConfigured()) return;
-  const sb = createClient();
-  const { error } = await sb.from("custom_field_definitions").upsert(
-    state.definitions.map((d) => definitionToRow(d, ws.orgId!)),
-    { onConflict: "id" },
-  );
-  if (error) throw error;
-  lastSyncError = null;
+  if (!ws.ready || !ws.orgId || !isSupabaseConfigured()) return;
+  if (!hydratedFromRemote || hydratedOrgId !== ws.orgId) {
+    await ensureCustomFieldsHydrated();
+    return;
+  }
+  try {
+    const remote = await loadRemote(ws.orgId);
+    if (remote) writeLocal(remote);
+    lastSyncError = null;
+  } catch (err) {
+    lastSyncError = saveError(err, "Custom fields could not sync from Postgres");
+    emitCustomFields();
+  }
 }
 
 export async function ensureCustomFieldsHydrated(): Promise<void> {
@@ -481,14 +590,14 @@ export async function ensureCustomFieldsHydrated(): Promise<void> {
     try {
       const remote = await loadRemote(orgId);
       if (remote) {
-        writeLocal(remote, { skipRemote: true });
+        writeLocal(remote);
         hydratedFromRemote = true;
         hydratedOrgId = orgId;
         lastSyncError = null;
         return;
       }
       const seeded = await seedRemote(orgId, orgSlug);
-      writeLocal(seeded, { skipRemote: true });
+      writeLocal(seeded);
       hydratedFromRemote = true;
       hydratedOrgId = orgId;
       lastSyncError = null;

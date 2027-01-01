@@ -3166,6 +3166,29 @@ export async function loadScreenData(
         if (token !== screenLoadToken) return;
         applyLoadedDomain(mapped, { ...plan, replace: {} }, mappedScope, loadClock);
       }
+      const requestRes = await client()
+        .from("parts_requests")
+        .select("quote_id")
+        .eq("organization_id", state.orgId)
+        .eq("job_id", job.id);
+      if (requestRes.error) throw requestRes.error;
+      const requestQuoteIds = asRows(requestRes.data)
+        .map((row) => (typeof row.quote_id === "string" ? row.quote_id : ""))
+        .filter(Boolean);
+      if (requestQuoteIds.length) {
+        const requestScope: DomainLoadScope = {
+          ...emptyDomainScope(),
+          quotes: { kind: "ids", ids: requestQuoteIds },
+        };
+        const requestQuotes = await loadDomain(state.orgId, requestScope);
+        if (token !== screenLoadToken) return;
+        applyLoadedDomain(
+          requestQuotes,
+          { ...plan, replace: {} },
+          requestScope,
+          loadClock,
+        );
+      }
     }
 
     if (

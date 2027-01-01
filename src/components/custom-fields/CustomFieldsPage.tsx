@@ -14,6 +14,8 @@ import {
   getCustomFieldsSnapshot,
   getCustomFieldsSyncError,
   getServerCustomFieldsSnapshot,
+  moveDefinition,
+  reloadCustomFields,
   restoreDefinition,
   subscribeCustomFields,
   upsertDefinition,
@@ -37,12 +39,16 @@ function Editor({
   onSave,
   onCancel,
   saving,
+  typeLocked,
+  saveError,
 }: {
   draft: CustomFieldDefinition;
   onChange: (next: CustomFieldDefinition) => void;
   onSave: () => void;
   onCancel: () => void;
   saving: boolean;
+  typeLocked: boolean;
+  saveError: string | null;
 }) {
   function toggleApplies(target: CustomFieldAppliesTo) {
     const has = draft.appliesTo.includes(target);
@@ -79,6 +85,7 @@ function Editor({
           <select
             className="field-control"
             value={draft.fieldType}
+            disabled={typeLocked}
             onChange={(event) => {
               const fieldType = event.target.value as CustomFieldType;
               onChange({
@@ -138,6 +145,12 @@ function Editor({
         </label>
       ) : null}
 
+      {saveError ? (
+        <p className="module-sync-error" role="alert">
+          {saveError}
+        </p>
+      ) : null}
+
       <div className="hero-actions" style={{ marginTop: "1rem" }}>
         <button
           type="button"
@@ -172,9 +185,10 @@ export function CustomFieldsPage() {
   const [draft, setDraft] = useState<CustomFieldDefinition | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
-    void ensureCustomFieldsHydrated();
+    void ensureCustomFieldsHydrated().then(() => reloadCustomFields());
   }, []);
 
   const syncError = hydrated ? getCustomFieldsSyncError() : null;
@@ -197,20 +211,22 @@ export function CustomFieldsPage() {
     return <AccessDenied capability="settings.business" role={role} />;
   }
 
-  function onSave() {
-    if (!draft) return;
+  async function onSave() {
+    if (!draft || saving) return;
     setSaving(true);
-    const result = upsertDefinition(draft);
+    setSaveError(null);
+    const result = await upsertDefinition(draft);
     setSaving(false);
     if (!result.ok) {
-      flash(result.reason);
+      setSaveError(result.reason);
       return;
     }
     setDraft(null);
     flash(`Saved “${result.definition.name}”.`);
   }
 
-  function onArchive(definition: CustomFieldDefinition) {
+  async function onArchive(definition: CustomFieldDefinition) {
+    if (saving) return;
     if (
       !window.confirm(
         `Archive “${definition.name}”? Existing values stay on records; the field hides from new edits until restored.`,
@@ -218,13 +234,37 @@ export function CustomFieldsPage() {
     ) {
       return;
     }
-    archiveDefinition(definition.id);
+    setSaving(true);
+    setSaveError(null);
+    const result = await archiveDefinition(definition.id);
+    setSaving(false);
+    if (!result.ok) {
+      setSaveError(result.reason);
+      return;
+    }
     flash("Field archived.");
   }
 
-  function onRestore(definition: CustomFieldDefinition) {
-    restoreDefinition(definition.id);
+  async function onRestore(definition: CustomFieldDefinition) {
+    if (saving) return;
+    setSaving(true);
+    setSaveError(null);
+    const result = await restoreDefinition(definition.id);
+    setSaving(false);
+    if (!result.ok) {
+      setSaveError(result.reason);
+      return;
+    }
     flash("Field restored.");
+  }
+
+  async function onMove(definition: CustomFieldDefinition, direction: -1 | 1) {
+    if (saving) return;
+    setSaving(true);
+    setSaveError(null);
+    const result = await moveDefinition(definition.id, direction);
+    setSaving(false);
+    if (!result.ok) setSaveError(result.reason);
   }
 
   return (
@@ -244,7 +284,11 @@ export function CustomFieldsPage() {
           <button
             type="button"
             className="btn btn-primary"
-            onClick={() => setDraft(emptyDefinition())}
+            disabled={saving}
+          onClick={() => {
+            setSaveError(null);
+            setDraft(emptyDefinition());
+          }}
           >
             New field
           </button>
@@ -261,9 +305,11 @@ export function CustomFieldsPage() {
         <Editor
           draft={draft}
           onChange={setDraft}
-          onSave={onSave}
+          onSave={() => void onSave()}
           onCancel={() => setDraft(null)}
           saving={saving}
+          typeLocked={state.definitions.some((row) => row.id === draft.id)}
+          saveError={saveError}
         />
       ) : null}
 
@@ -295,7 +341,7 @@ export function CustomFieldsPage() {
           </p>
         ) : (
           <div className="stack-list">
-            {definitions.map((definition) => (
+            {definitions.map((definition, index) => (
               <div key={definition.id} className="stack-item">
                 <div>
                   <p className="link-title">{definition.name}</p>
@@ -312,15 +358,38 @@ export function CustomFieldsPage() {
                     <>
                       <button
                         type="button"
+                        className="btn btn-ghost btn-tiny"
+                        disabled={saving || index === 0}
+                        onClick={() => void onMove(definition, -1)}
+                        aria-label="Move up"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-tiny"
+                        disabled={saving || index === definitions.length - 1}
+                        onClick={() => void onMove(definition, 1)}
+                        aria-label="Move down"
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
                         className="btn btn-ghost btn-compact"
-                        onClick={() => setDraft({ ...definition })}
+                        disabled={saving}
+                        onClick={() => {
+                          setSaveError(null);
+                          setDraft({ ...definition });
+                        }}
                       >
                         Edit
                       </button>
                       <button
                         type="button"
                         className="btn btn-ghost btn-compact"
-                        onClick={() => onArchive(definition)}
+                        disabled={saving}
+                        onClick={() => void onArchive(definition)}
                       >
                         Archive
                       </button>
@@ -329,7 +398,8 @@ export function CustomFieldsPage() {
                     <button
                       type="button"
                       className="btn btn-ghost btn-compact"
-                      onClick={() => onRestore(definition)}
+                      disabled={saving}
+                      onClick={() => void onRestore(definition)}
                     >
                       Restore
                     </button>

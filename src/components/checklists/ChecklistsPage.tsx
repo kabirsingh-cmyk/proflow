@@ -11,6 +11,7 @@ import {
   getChecklistsSyncError,
   getServerChecklistsSnapshot,
   ITEM_TYPE_LABELS,
+  reloadChecklists,
   restoreTemplate,
   subscribeChecklists,
   type ChecklistTemplate,
@@ -31,9 +32,11 @@ export function ChecklistsPage() {
   const [query, setQuery] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
-    void ensureChecklistsHydrated();
+    void ensureChecklistsHydrated().then(() => reloadChecklists());
   }, []);
 
   const syncError = hydrated ? getChecklistsSyncError() : null;
@@ -56,13 +59,21 @@ export function ChecklistsPage() {
     );
   }, [state, query, showArchived]);
 
-  function onDuplicate(template: ChecklistTemplate) {
-    const copy = duplicateTemplate(template.id);
-    if (!copy) return;
-    flash(`Duplicated as “${copy.name}”.`);
+  async function onDuplicate(template: ChecklistTemplate) {
+    if (savingId) return;
+    setSavingId(template.id);
+    setActionError(null);
+    const copy = await duplicateTemplate(template.id);
+    setSavingId(null);
+    if (!copy.ok) {
+      setActionError(copy.reason);
+      return;
+    }
+    flash(`Duplicated as “${copy.template.name}”.`);
   }
 
-  function onArchive(template: ChecklistTemplate) {
+  async function onArchive(template: ChecklistTemplate) {
+    if (savingId) return;
     if (
       !window.confirm(
         `Archive “${template.name}”? It stays off new attaches until restored.`,
@@ -70,12 +81,27 @@ export function ChecklistsPage() {
     ) {
       return;
     }
-    archiveTemplate(template.id);
+    setSavingId(template.id);
+    setActionError(null);
+    const result = await archiveTemplate(template.id);
+    setSavingId(null);
+    if (!result.ok) {
+      setActionError(result.reason);
+      return;
+    }
     flash("Template archived.");
   }
 
-  function onRestore(template: ChecklistTemplate) {
-    restoreTemplate(template.id);
+  async function onRestore(template: ChecklistTemplate) {
+    if (savingId) return;
+    setSavingId(template.id);
+    setActionError(null);
+    const result = await restoreTemplate(template.id);
+    setSavingId(null);
+    if (!result.ok) {
+      setActionError(result.reason);
+      return;
+    }
     flash("Template restored.");
   }
 
@@ -95,6 +121,11 @@ export function ChecklistsPage() {
       {syncError ? (
         <p className="module-sync-error" role="status">
           Sync failed — Postgres is source of truth: {syncError}
+        </p>
+      ) : null}
+      {actionError ? (
+        <p className="module-sync-error" role="alert">
+          {actionError}
         </p>
       ) : null}
 
@@ -193,14 +224,16 @@ export function ChecklistsPage() {
                       <button
                         type="button"
                         className="btn btn-ghost btn-tiny"
-                        onClick={() => onDuplicate(template)}
+                        disabled={savingId === template.id}
+                        onClick={() => void onDuplicate(template)}
                       >
                         Duplicate
                       </button>
                       <button
                         type="button"
                         className="btn btn-ghost btn-tiny"
-                        onClick={() => onArchive(template)}
+                        disabled={savingId === template.id}
+                        onClick={() => void onArchive(template)}
                       >
                         Archive
                       </button>
@@ -209,7 +242,8 @@ export function ChecklistsPage() {
                     <button
                       type="button"
                       className="btn btn-ghost btn-tiny"
-                      onClick={() => onRestore(template)}
+                      disabled={savingId === template.id}
+                      onClick={() => void onRestore(template)}
                     >
                       Restore
                     </button>

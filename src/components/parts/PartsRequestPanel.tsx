@@ -435,6 +435,31 @@ export function PartsRequestPanel({
               Customer report: {focusedVisit.customerReportNotes}
             </p>
           ) : null}
+          {(focusedVisit.attachedChecklists || []).length ? (
+            <ul className="visit-template-list">
+              {(focusedVisit.attachedChecklists || []).map((att) => (
+                <li key={att.id} className="visit-template-card">
+                  <strong>{att.templateName}</strong>
+                  <ul className="visit-template-items">
+                    {att.items.map((item) => (
+                      <li key={item.id} className="field-hint">
+                        {item.label}:{" "}
+                        {item.type === "checkbox"
+                          ? item.checked
+                            ? "Yes"
+                            : "No"
+                          : item.type === "number"
+                            ? item.numberValue == null
+                              ? "—"
+                              : `${item.numberValue}${item.unit ? ` ${item.unit}` : ""}`
+                            : item.textValue || "—"}
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {[...(focusedVisit.beforePhotos || []), ...(focusedVisit.afterPhotos || [])]
             .length ? (
             <ul className="visit-photo-list">

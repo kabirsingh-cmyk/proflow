@@ -14,6 +14,7 @@ import {
   getTemplate,
   isChecklistsHydratedForOrg,
   ITEM_TYPE_LABELS,
+  reloadChecklists,
   subscribeChecklists,
   upsertTemplate,
   type ChecklistItemType,
@@ -70,12 +71,16 @@ export function ChecklistEditor({ templateId }: Props) {
     isNew ? emptyTemplate() : emptyTemplate(),
   );
   const [toast, setToast] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(isNew);
   const [loadedTemplateId, setLoadedTemplateId] = useState(templateId ?? "new");
 
   useEffect(() => {
-    void ensureChecklistsHydrated();
-  }, [workspace.ready, workspace.orgId]);
+    void ensureChecklistsHydrated().then(() => {
+      if (!loaded) void reloadChecklists();
+    });
+  }, [workspace.ready, workspace.orgId, loaded]);
 
   const editorKey = isNew ? "new" : (templateId ?? "new");
   if (editorKey !== loadedTemplateId) {
@@ -141,10 +146,14 @@ export function ChecklistEditor({ templateId }: Props) {
     });
   }
 
-  function onSave() {
-    const result = upsertTemplate(draft);
+  async function onSave() {
+    if (saving) return;
+    setSaving(true);
+    setSaveError(null);
+    const result = await upsertTemplate(draft);
+    setSaving(false);
     if (!result.ok) {
-      flash(result.reason);
+      setSaveError(result.reason);
       return;
     }
     flash("Checklist saved.");
@@ -202,11 +211,21 @@ export function ChecklistEditor({ templateId }: Props) {
           <Link href="/checklists" className="btn btn-ghost">
             ← Library
           </Link>
-          <button type="button" className="btn btn-primary" onClick={onSave}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={saving}
+            onClick={() => void onSave()}
+          >
             Save
           </button>
         </div>
       </header>
+      {saveError ? (
+        <p className="module-sync-error" role="alert">
+          {saveError}
+        </p>
+      ) : null}
 
       <section className="panel settings-panel checklist-editor-panel">
         <label className="field">

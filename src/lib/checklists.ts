@@ -1,11 +1,12 @@
 /** Checklist templates — named forms with checkbox | number | short_text items. */
 
-import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
   getWorkspaceState,
   subscribeWorkspace,
+  workspaceClient,
 } from "@/lib/workspace/store";
+import { browserIsOffline } from "@/lib/visit-offline";
 import { createEntityId, isDemoSeedOrgSlug, orgScopedSeedId } from "@/lib/ids";
 
 export type ChecklistItemType = "checkbox" | "number" | "short_text";
@@ -376,7 +377,7 @@ function emitChecklists() {
   window.dispatchEvent(new Event(CHECKLISTS_CHANGE_EVENT));
 }
 
-function writeLocal(next: ChecklistsState, opts?: { skipRemote?: boolean }) {
+function writeLocal(next: ChecklistsState) {
   memoryState = { ...next, updatedAt: nowIso() };
   if (typeof window !== "undefined") {
     const ws = getWorkspaceState();
@@ -386,13 +387,6 @@ function writeLocal(next: ChecklistsState, opts?: { skipRemote?: boolean }) {
     cachedStorageKey = key;
     window.localStorage.setItem(key, raw);
     emitChecklists();
-  }
-  if (!opts?.skipRemote) {
-    void persistRemote(memoryState).catch((err) => {
-      lastSyncError =
-        err instanceof Error ? err.message : "Checklists sync failed";
-      emitChecklists();
-    });
   }
 }
 
@@ -467,19 +461,55 @@ export function emptyTemplate(): ChecklistTemplate {
   };
 }
 
-export function upsertTemplate(
+function saveError(err: unknown, fallback: string): string {
+  const message = (err as { message?: unknown } | null)?.message;
+  return typeof message === "string" && message ? message : fallback;
+}
+
+async function persistTemplateRow(template: ChecklistTemplate): Promise<void> {
+  const ws = getWorkspaceState();
+  if (!ws.orgId || !isSupabaseConfigured()) return;
+  if (browserIsOffline()) throw new Error("You're offline. Connect and try again.");
+  const { error } = await workspaceClient()
+    .from("checklist_templates")
+    .upsert(templateToRow(template, ws.orgId), { onConflict: "id" });
+  if (error) throw error;
+  lastSyncError = null;
+}
+
+async function persistTemplateArchived(
+  templateId: string,
+  archived: boolean,
+): Promise<void> {
+  const ws = getWorkspaceState();
+  if (!ws.orgId || !isSupabaseConfigured()) return;
+  if (browserIsOffline()) throw new Error("You're offline. Connect and try again.");
+  const { data, error } = await workspaceClient()
+    .from("checklist_templates")
+    .update({ archived, updated_at: nowIso() })
+    .eq("id", templateId)
+    .eq("organization_id", ws.orgId)
+    .select("id")
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("Checklist didn't save");
+  lastSyncError = null;
+}
+
+export async function upsertTemplate(
   input: ChecklistTemplate,
-): { ok: true; template: ChecklistTemplate } | { ok: false; reason: string } {
+): Promise<{ ok: true; template: ChecklistTemplate } | { ok: false; reason: string }> {
   const name = input.name.trim();
   if (!name) return { ok: false, reason: "Name is required." };
-  const items = input.items
-    .map((item, index) => ({
-      ...item,
-      label: item.label.trim(),
-      sortOrder: index,
-      unit: item.type === "number" ? item.unit.trim() : "",
-    }))
-    .filter((item) => item.label.length > 0);
+  if (input.items.some((item) => !item.label.trim())) {
+    return { ok: false, reason: "Enter the question wording." };
+  }
+  const items = input.items.map((item, index) => ({
+    ...item,
+    label: item.label.trim(),
+    sortOrder: index,
+    unit: item.type === "number" ? item.unit.trim() : "",
+  }));
   if (!items.length) {
     return { ok: false, reason: "Add at least one item with a label." };
   }
@@ -506,6 +536,12 @@ export function upsertTemplate(
     updatedAt: nowIso(),
   };
 
+  try {
+    await persistTemplateRow(template);
+  } catch (err) {
+    return { ok: false, reason: saveError(err, "Checklist didn't save") };
+  }
+
   const templates = existing
     ? state.templates.map((t) => (t.id === template.id ? template : t))
     : [...state.templates, template];
@@ -514,30 +550,55 @@ export function upsertTemplate(
   return { ok: true, template };
 }
 
-export function archiveTemplate(templateId: string): boolean {
+export async function archiveTemplate(
+  templateId: string,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
   const state = readLocal();
-  const templates = state.templates.map((t) =>
-    t.id === templateId ? { ...t, archived: true, updatedAt: nowIso() } : t,
-  );
-  if (!state.templates.some((t) => t.id === templateId)) return false;
-  writeLocal({ ...state, templates });
-  return true;
+  const existing = state.templates.find((t) => t.id === templateId);
+  if (!existing) return { ok: false, reason: "Template not found." };
+  try {
+    await persistTemplateArchived(templateId, true);
+  } catch (err) {
+    return { ok: false, reason: saveError(err, "Checklist didn't save") };
+  }
+  writeLocal({
+    ...state,
+    templates: state.templates.map((t) =>
+      t.id === templateId ? { ...t, archived: true, updatedAt: nowIso() } : t,
+    ),
+  });
+  return { ok: true };
 }
 
-export function restoreTemplate(templateId: string): boolean {
+export async function restoreTemplate(
+  templateId: string,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
   const state = readLocal();
-  const templates = state.templates.map((t) =>
-    t.id === templateId ? { ...t, archived: false, updatedAt: nowIso() } : t,
-  );
-  if (!state.templates.some((t) => t.id === templateId)) return false;
-  writeLocal({ ...state, templates });
-  return true;
+  const existing = state.templates.find((t) => t.id === templateId);
+  if (!existing) return { ok: false, reason: "Template not found." };
+  try {
+    await persistTemplateArchived(templateId, false);
+  } catch (err) {
+    return { ok: false, reason: saveError(err, "Checklist didn't save") };
+  }
+  writeLocal({
+    ...state,
+    templates: state.templates.map((t) =>
+      t.id === templateId ? { ...t, archived: false, updatedAt: nowIso() } : t,
+    ),
+  });
+  return { ok: true };
 }
 
-export function duplicateTemplate(templateId: string): ChecklistTemplate | null {
+export async function duplicateTemplate(
+  templateId: string,
+): Promise<
+  | { ok: true; template: ChecklistTemplate }
+  | { ok: false; reason: string }
+> {
   const state = readLocal();
   const source = state.templates.find((t) => t.id === templateId);
-  if (!source) return null;
+  if (!source) return { ok: false, reason: "Template not found." };
   const copy: ChecklistTemplate = {
     ...source,
     id: createChecklistId(),
@@ -551,8 +612,13 @@ export function duplicateTemplate(templateId: string): ChecklistTemplate | null 
     createdAt: nowIso(),
     updatedAt: nowIso(),
   };
+  try {
+    await persistTemplateRow(copy);
+  } catch (err) {
+    return { ok: false, reason: saveError(err, "Checklist didn't save") };
+  }
   writeLocal({ ...state, templates: [...state.templates, copy] });
-  return copy;
+  return { ok: true, template: copy };
 }
 
 /* —— Job attachment helpers —— */
@@ -672,7 +738,7 @@ function templateFromRow(row: TemplateRow): ChecklistTemplate | null {
 }
 
 async function loadRemote(orgId: string): Promise<ChecklistsState | null> {
-  const sb = createClient();
+  const sb = workspaceClient();
   const { data, error } = await sb
     .from("checklist_templates")
     .select("*")
@@ -687,7 +753,7 @@ async function loadRemote(orgId: string): Promise<ChecklistsState | null> {
 }
 
 async function seedRemote(orgId: string, orgSlug: string | null): Promise<ChecklistsState> {
-  const sb = createClient();
+  const sb = workspaceClient();
   const templates = DEFAULT_CHECKLIST_TEMPLATES.map((t) => ({
     ...t,
     id: orgScopedSeedId(t.id, orgId, orgSlug),
@@ -700,16 +766,29 @@ async function seedRemote(orgId: string, orgSlug: string | null): Promise<Checkl
   return { templates, updatedAt: nowIso() };
 }
 
-async function persistRemote(state: ChecklistsState): Promise<void> {
+export function invalidateChecklistsHydration(): void {
+  hydratedFromRemote = false;
+  hydratedOrgId = null;
+  hydratePromise = null;
+}
+
+/** Read the saved checklist list again. A failed reload keeps the copy on screen. */
+export async function reloadChecklists(): Promise<void> {
+  if (typeof window === "undefined") return;
   const ws = getWorkspaceState();
-  if (!ws.orgId || !isSupabaseConfigured()) return;
-  const sb = createClient();
-  const { error } = await sb.from("checklist_templates").upsert(
-    state.templates.map((t) => templateToRow(t, ws.orgId!)),
-    { onConflict: "id" },
-  );
-  if (error) throw error;
-  lastSyncError = null;
+  if (!ws.ready || !ws.orgId || !isSupabaseConfigured()) return;
+  if (!hydratedFromRemote || hydratedOrgId !== ws.orgId) {
+    await ensureChecklistsHydrated();
+    return;
+  }
+  try {
+    const remote = await loadRemote(ws.orgId);
+    if (remote) writeLocal(remote);
+    lastSyncError = null;
+  } catch (err) {
+    lastSyncError = saveError(err, "Checklists could not sync from Postgres");
+    emitChecklists();
+  }
 }
 
 export async function ensureChecklistsHydrated(): Promise<void> {
@@ -730,7 +809,7 @@ export async function ensureChecklistsHydrated(): Promise<void> {
     try {
       const remote = await loadRemote(orgId);
       if (remote) {
-        writeLocal(remote, { skipRemote: true });
+        writeLocal(remote);
         hydratedFromRemote = true;
         hydratedOrgId = orgId;
         lastSyncError = null;
@@ -738,7 +817,7 @@ export async function ensureChecklistsHydrated(): Promise<void> {
       }
       // Starter templates with org-scoped ids (not Greg customers/jobs).
       const seeded = await seedRemote(orgId, orgSlug);
-      writeLocal(seeded, { skipRemote: true });
+      writeLocal(seeded);
       hydratedFromRemote = true;
       hydratedOrgId = orgId;
       lastSyncError = null;

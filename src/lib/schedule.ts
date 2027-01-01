@@ -2,6 +2,7 @@
 
 import {
   DEFAULT_CHECKLIST_TEMPLATES,
+  isAnswerItemFilled,
   snapshotAttachment,
   type JobChecklistAttachment,
 } from "@/lib/checklists";
@@ -144,6 +145,8 @@ export type JobVisit = {
   bookLineIds?: string[];
   /** Visit 1 bills only its diagnostic; the fixed price waits for the return visit. */
   diagnosticOnly?: boolean;
+  /** Answers from this visit, kept once a later visit is scheduled. */
+  attachedChecklists?: JobChecklistAttachment[];
 };
 
 export const MAX_JOB_VISITS = 5;
@@ -794,6 +797,12 @@ export function scheduleReturnVisitOnJob(opts: {
               bookLineIds: (withVisits.priceBookLines || [])
                 .map((line) => line.id)
                 .filter((id) => !recorded || recorded.has(`book:${id}`)),
+              attachedChecklists: (withVisits.attachedChecklists || []).map(
+                (att) => ({
+                  ...att,
+                  items: att.items.map((item) => ({ ...item })),
+                }),
+              ),
             }
           : v,
       ),
@@ -3045,6 +3054,77 @@ export function enRouteNotSentMessage(
     : "The on-my-way message wasn't sent.";
 }
 
+function blankChecklistCopy(att: JobChecklistAttachment): JobChecklistAttachment {
+  return {
+    ...att,
+    id: createEntityId("att"),
+    attachedAt: new Date().toISOString(),
+    items: att.items.map((item) => ({
+      ...item,
+      checked: false,
+      numberValue: null,
+      textValue: "",
+    })),
+  };
+}
+
+function checklistHasAnswers(att: JobChecklistAttachment): boolean {
+  return att.items.some(isAnswerItemFilled);
+}
+
+function laterOpenSeriesVisit(source: Job, visit: Job): boolean {
+  if (visit.id === source.id) return false;
+  if (visit.status !== "scheduled" || visit.startedAt || visit.completedAt) {
+    return false;
+  }
+  if (visit.date !== source.date) return visit.date > source.date;
+  return visit.startTime > source.startTime;
+}
+
+/** Office add/remove of a repeat-visit checklist copies only onto later open visits. */
+export function syncSeriesVisitChecklists(
+  jobId: string,
+  previous: JobChecklistAttachment[],
+  next: JobChecklistAttachment[],
+): string[] {
+  if (isFieldTech(getWorkspaceState().membershipRole)) return [];
+  const source = getJob(jobId);
+  if (!source?.seriesId) return [];
+  const added = next.filter(
+    (att) => !previous.some((row) => row.templateId === att.templateId),
+  );
+  const removed = previous.filter(
+    (att) => !next.some((row) => row.templateId === att.templateId),
+  );
+  if (!added.length && !removed.length) return [];
+  const changed: string[] = [];
+  const state = readStorage();
+  const nowIso = new Date().toISOString();
+  const jobs = state.jobs.map((visit) => {
+    if (visit.seriesId !== source.seriesId || !laterOpenSeriesVisit(source, visit)) {
+      return visit;
+    }
+    let attachments = [...(visit.attachedChecklists || [])];
+    let dirty = false;
+    for (const att of added) {
+      if (attachments.some((row) => row.templateId === att.templateId)) continue;
+      attachments = [...attachments, blankChecklistCopy(att)];
+      dirty = true;
+    }
+    for (const att of removed) {
+      const existing = attachments.find((row) => row.templateId === att.templateId);
+      if (!existing || checklistHasAnswers(existing)) continue;
+      attachments = attachments.filter((row) => row.templateId !== att.templateId);
+      dirty = true;
+    }
+    if (!dirty) return visit;
+    changed.push(visit.id);
+    return { ...visit, attachedChecklists: attachments, updatedAt: nowIso };
+  });
+  if (changed.length) writeStorage({ ...state, jobs });
+  return changed;
+}
+
 export function updateVisitFields(
   jobId: string,
   patch: Partial<
@@ -3074,11 +3154,16 @@ export function updateVisitFields(
 ): ScheduleState {
   const state = readStorage();
   const nowIso = new Date().toISOString();
+  const previous = state.jobs.find((job) => job.id === jobId)?.attachedChecklists || [];
   const jobs = state.jobs.map((job) => {
     if (job.id !== jobId) return job;
     return { ...job, ...patch, updatedAt: nowIso };
   });
-  return writeStorage({ ...state, jobs });
+  writeStorage({ ...state, jobs });
+  if (patch.attachedChecklists) {
+    syncSeriesVisitChecklists(jobId, previous, patch.attachedChecklists);
+  }
+  return getScheduleSnapshot();
 }
 
 export function chargesTotalCents(job: Job): number {

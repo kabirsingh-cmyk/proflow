@@ -179,6 +179,7 @@ export function visitWorkSignature(job: Job): string {
     customerReportNotes: job.customerReportNotes,
     checklistItems: job.checklistItems,
     attachedChecklists: job.attachedChecklists,
+    customFieldValues: job.customFieldValues,
     charges: job.charges,
     beforePhotos: (job.beforePhotos || []).map((photo) => photo.id),
     afterPhotos: (job.afterPhotos || []).map((photo) => photo.id),
@@ -587,6 +588,7 @@ const VISIT_MERGE_FIELDS = [
   "customerReportNotes",
   "checklistItems",
   "attachedChecklists",
+  "customFieldValues",
   "beforePhotos",
   "afterPhotos",
   "charges",
@@ -664,6 +666,36 @@ export function mergeOfflineVisitWork(startedFrom: Job, tech: Job, office: Job):
     if (techChanged && !officeChanged) merged[field] = tech[field] as never;
   }
   for (const field of VISIT_MERGE_FIELDS) {
+    if (field === "customFieldValues") {
+      const started = startedFrom.customFieldValues || {};
+      const techValues = tech.customFieldValues || {};
+      const officeValues = office.customFieldValues || {};
+      const keys = new Set([
+        ...Object.keys(started),
+        ...Object.keys(techValues),
+        ...Object.keys(officeValues),
+      ]);
+      const next = { ...officeValues };
+      let techChangedAny = false;
+      for (const key of keys) {
+        const techChanged = !sameVisitValue(started[key], techValues[key]);
+        if (!techChanged) continue;
+        techChangedAny = true;
+        next[key] = techValues[key] ?? null;
+        const officeChanged = !sameVisitValue(started[key], officeValues[key]);
+        if (officeChanged && !sameVisitValue(techValues[key], officeValues[key])) {
+          officeChanges.push(
+            `Office custom field ${key}: ${
+              officeValues[key] == null || officeValues[key] === ""
+                ? "(none)"
+                : String(officeValues[key])
+            }`,
+          );
+        }
+      }
+      if (techChangedAny) merged.customFieldValues = next;
+      continue;
+    }
     const techChanged = !sameVisitValue(startedFrom[field], tech[field]);
     if (!techChanged) continue;
     merged[field] = tech[field] as never;
