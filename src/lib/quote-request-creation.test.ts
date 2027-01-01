@@ -591,6 +591,9 @@ describe("creating a record once", () => {
     const view = await render(React.createElement(JobWizard));
     view.button("Chen HVAC")!.click();
     await pause();
+    view.button("Continue")!.click();
+    await pause();
+    await type(fieldLabelled(view.host, "Title"), "Filter change");
     while (view.button("Continue")) {
       view.button("Continue")!.click();
       await pause();

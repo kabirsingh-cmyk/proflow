@@ -210,7 +210,7 @@ export function buildDuplicatedJob(
     billingType: source.billingType,
     priceBookLines: (source.priceBookLines || []).map((line) => ({
       ...line,
-      id: newId("pbl"),
+      id: line.id === "price" ? "price" : newId("pbl"),
     })),
     onDemand: source.onDemand,
     rescheduledFrom: null,

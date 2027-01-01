@@ -22,6 +22,7 @@ import {
   createServiceId,
   getQuotesSnapshot,
   appendActivity,
+  isChangeOrder,
 } from "@/lib/quotes";
 import {
   emptyJob,
@@ -789,6 +790,12 @@ export function ensureQuoteForRequest(
     return { ok: false, reason: "No lines to quote" };
   }
 
+  const sourceQuote = getQuotesSnapshot().quotes.find(
+    (quote) =>
+      quote.convertedJobId === job.id &&
+      quote.id !== job.partsQuoteId &&
+      !isChangeOrder(quote),
+  );
   const quote = emptyQuote({
     id: existingId || createQuoteId(),
     customerId: job.customerId,
@@ -800,6 +807,9 @@ export function ensureQuoteForRequest(
     customerMessage:
       "Parts proposal for the follow-up repair visit. Approve to unlock scheduling.",
     convertedJobId: job.id,
+    ...(sourceQuote && Number.isFinite(sourceQuote.taxRateBps)
+      ? { taxRateBps: sourceQuote.taxRateBps }
+      : {}),
   });
 
   upsertQuote(

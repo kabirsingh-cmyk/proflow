@@ -110,7 +110,7 @@ function createShop() {
         price_book_lines: [],
         charges: [],
         price_cents: 9500,
-        billing_type: "flat_rate",
+        billing_type: "time_and_materials",
       },
     ],
     invoices: [

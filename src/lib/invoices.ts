@@ -46,6 +46,11 @@ import {
   workspaceWritesSettled,
 } from "@/lib/workspace/store";
 import { createEntityId } from "@/lib/ids";
+import {
+  priceBookLineSubtotalCents,
+  priceBookLinesTotalCents,
+  type JobPriceBookLine,
+} from "@/lib/price-book";
 
 export type InvoiceStatus = "draft" | "sent" | "paid" | "overdue" | "void";
 
@@ -944,9 +949,104 @@ function addedByChangeOrder(job: Job, changeOrderId: string): number {
 }
 
 /** The job's fixed price without the change orders added to it. */
-function fixedPriceCents(job: Job): number {
+export function fixedPriceCents(job: Job): number {
   const added = changeOrderIdsOn(job).reduce((sum, id) => sum + addedByChangeOrder(job, id), 0);
   return (job.priceCents ?? 0) - added;
+}
+
+const FIXED_PRICE_LINE_ID = "price";
+
+function changeOrderAddedCents(job: Job): number {
+  return (job.priceCents ?? 0) - fixedPriceCents(job);
+}
+
+function originalItemLines(lines: JobPriceBookLine[]): JobPriceBookLine[] {
+  return lines.filter((line) => !line.changeOrderId);
+}
+
+function originalItemsTotal(lines: JobPriceBookLine[]): number {
+  return priceBookLinesTotalCents(originalItemLines(lines));
+}
+
+function catalogLines(lines: JobPriceBookLine[]): JobPriceBookLine[] {
+  return originalItemLines(lines).filter((line) => line.id !== FIXED_PRICE_LINE_ID);
+}
+
+function jobCameFromQuote(job: Job): boolean {
+  return getWorkspaceState().quotes.some(
+    (quote) =>
+      quote.convertedJobId === job.id &&
+      quote.id !== job.partsQuoteId &&
+      !isChangeOrder(quote),
+  );
+}
+
+function fixedPriceLine(job: Job, cents: number): JobPriceBookLine {
+  return {
+    id: FIXED_PRICE_LINE_ID,
+    priceBookItemId: "",
+    name: job.service.trim() || job.title.trim() || "Service",
+    description: "",
+    quantity: 1,
+    unitCents: cents,
+    itemType: "labor",
+  };
+}
+
+function priceOrNull(cents: number): number | null {
+  return cents || null;
+}
+
+/**
+ * Lines and price after a job edit. Change-order amounts stay out of the
+ * comparisons and are added back at the end.
+ */
+export function jobLinesAfterEdit(
+  job: Job,
+  nextLines: JobPriceBookLine[],
+  billingType: Job["billingType"],
+): { priceBookLines: JobPriceBookLine[]; priceCents: number | null } {
+  const added = changeOrderAddedCents(job);
+  const beforePrice = fixedPriceCents(job);
+  const beforeItems = originalItemsTotal(job.priceBookLines || []);
+  let lines = nextLines;
+
+  if (
+    billingType === "time_and_materials" &&
+    job.billingType !== "time_and_materials"
+  ) {
+    const held = lines.find((line) => line.id === FIXED_PRICE_LINE_ID);
+    if (held) {
+      lines = lines.filter((line) => line.id !== FIXED_PRICE_LINE_ID);
+      return {
+        priceBookLines: lines,
+        priceCents: priceOrNull(priceBookLineSubtotalCents(held) + added),
+      };
+    }
+  }
+
+  if (beforePrice === beforeItems || jobCameFromQuote(job)) {
+    const total = originalItemsTotal(lines);
+    return {
+      priceBookLines: lines,
+      priceCents: total ? priceOrNull(total + added) : priceOrNull(added),
+    };
+  }
+
+  if (billingType === "time_and_materials" || catalogLines(lines).length === 0) {
+    return {
+      priceBookLines: lines,
+      priceCents: priceOrNull(beforePrice + added),
+    };
+  }
+
+  if (!lines.some((line) => line.id === FIXED_PRICE_LINE_ID)) {
+    lines = [fixedPriceLine(job, beforePrice), ...lines];
+  }
+  return {
+    priceBookLines: lines,
+    priceCents: priceOrNull(originalItemsTotal(lines) + added),
+  };
 }
 
 /** The quote this job was converted from, not a parts quote or a change order. */
@@ -1159,6 +1259,7 @@ function newWorkOnVisit(job: Job, invoices: Invoice[]): Job {
   // Visits left before book line ids were kept: match against the invoices.
   const legacy = legacyVisits.some((visit) => !visit.bookLineIds);
   const priceBookLines = (job.priceBookLines || []).filter((line) => {
+    if (line.id === "price" && recorded.has("price")) return false;
     if (billedIds.has(line.id) || recorded.has(`book:${line.id}`)) return false;
     if (line.changeOrderId && billedChangeOrders.has(line.changeOrderId)) return false;
     if (!legacy) return true;
@@ -1302,6 +1403,7 @@ async function withJustUsedParts(
   movementIds: string[] | undefined,
 ): Promise<Invoice> {
   if (!movementIds?.length || !canAddPartLines(invoice)) return invoice;
+  if (getJob(jobId)?.billingType === "flat_rate") return invoice;
   try {
     const lines = await loadUnbilledPartLines(jobId);
     return await addPartLinesToDraft(
@@ -1483,7 +1585,10 @@ async function openOrCreateJobInvoice(
   const jobLines = buildInvoiceLinesFromJob(billedJob, laborRateCents ?? 0);
   let partLines: InvoiceLineItem[];
   try {
-    partLines = await loadUnbilledPartLines(jobId, jobLines);
+    partLines =
+      job.billingType === "flat_rate"
+        ? []
+        : await loadUnbilledPartLines(jobId, jobLines);
   } catch {
     return {
       invoice: emptyInvoice(),
@@ -1615,10 +1720,13 @@ async function billLaterVisit(
   const lines = newWorkLines(job, invoices, laborRateCents ?? 0);
   let partLines: InvoiceLineItem[];
   try {
-    partLines = (await loadUnbilledPartLines(jobId, lines)).map((line) => ({
-      ...line,
-      id: `${visitLinePrefix(visitIndex)}${line.id}`,
-    }));
+    partLines =
+      job.billingType === "flat_rate"
+        ? []
+        : (await loadUnbilledPartLines(jobId, lines)).map((line) => ({
+            ...line,
+            id: `${visitLinePrefix(visitIndex)}${line.id}`,
+          }));
   } catch {
     return {
       invoice: emptyInvoice(),

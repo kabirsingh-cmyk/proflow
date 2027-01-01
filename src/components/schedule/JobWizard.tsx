@@ -37,6 +37,7 @@ import {
   type JobPriceBookLine,
   type PriceBookItem,
 } from "@/lib/price-book";
+import { jobLinesAfterEdit, moneyInputValue, parseMoneyInput } from "@/lib/invoices";
 import {
   generateUpcomingVisits,
   isRecurringCadence,
@@ -76,12 +77,12 @@ const STEPS = [
 ] as const;
 
 const SERVICE_PRESETS = [
-  { name: "HVAC", duration: 90, priceCents: 32000 },
-  { name: "RTU / packaged unit", duration: 75, priceCents: 28000 },
-  { name: "Chiller / plant", duration: 180, priceCents: 62000 },
-  { name: "VAV / controls", duration: 90, priceCents: 35000 },
-  { name: "Assessment", duration: 60, priceCents: 0 },
-  { name: "Custom service", duration: 60, priceCents: null },
+  { name: "HVAC", duration: 90 },
+  { name: "RTU / packaged unit", duration: 75 },
+  { name: "Chiller / plant", duration: 180 },
+  { name: "VAV / controls", duration: 90 },
+  { name: "Assessment", duration: 60 },
+  { name: "Custom service", duration: 60 },
 ];
 
 type Props = {
@@ -125,7 +126,7 @@ export function JobWizard({ defaultDate, requestId }: Props) {
   );
   const [siteId, setSiteId] = useState<string | null>(sourceRequest?.siteId || null);
   const [service, setService] = useState("HVAC");
-  const [title, setTitle] = useState(sourceRequest?.title || "RTU filter + belt PM");
+  const [title, setTitle] = useState(sourceRequest?.title || "");
   const [appliedRequestId, setAppliedRequestId] = useState(
     sourceRequest ? requestId : null,
   );
@@ -137,7 +138,8 @@ export function JobWizard({ defaultDate, requestId }: Props) {
     setStep(1);
   }
   const [durationMinutes, setDurationMinutes] = useState(90);
-  const [priceCents, setPriceCents] = useState<number | null>(32000);
+  const [priceCents, setPriceCents] = useState<number | null>(null);
+  const [priceDraft, setPriceDraft] = useState<string | null>(null);
   const [billingType, setBillingType] =
     useState<JobBillingType>("time_and_materials");
   const [priceBookLines, setPriceBookLines] = useState<JobPriceBookLine[]>([]);
@@ -159,27 +161,43 @@ export function JobWizard({ defaultDate, requestId }: Props) {
   const bookTotal = priceBookLinesTotalCents(priceBookLines);
 
   function addBookLine(item: PriceBookItem) {
-    const line = snapshotJobLine(item, 1);
-    const next = [...priceBookLines, line];
-    setPriceBookLines(next);
-    if (billingType === "flat_rate") {
-      setPriceCents(priceBookLinesTotalCents(next) || null);
-    }
+    setPriceBookLines((lines) => [...lines, snapshotJobLine(item, 1)]);
   }
 
   function removeBookLine(lineId: string) {
-    const next = priceBookLines.filter((line) => line.id !== lineId);
-    setPriceBookLines(next);
-    if (billingType === "flat_rate") {
-      setPriceCents(priceBookLinesTotalCents(next) || null);
-    }
+    setPriceBookLines((lines) => lines.filter((line) => line.id !== lineId));
   }
 
   function chooseBillingType(mode: JobBillingType) {
+    if (mode === billingType) return;
     setBillingType(mode);
-    if (mode === "flat_rate" && priceBookLines.length) {
-      setPriceCents(priceBookLinesTotalCents(priceBookLines) || null);
+  }
+
+  function savedJobPrice() {
+    if (
+      billingType === "flat_rate" &&
+      (priceCents ?? 0) > 0 &&
+      priceBookLines.length > 0
+    ) {
+      return jobLinesAfterEdit(
+        emptyJob({
+          title: title.trim(),
+          service: service.trim(),
+          billingType,
+          priceCents,
+          priceBookLines: [],
+        }),
+        priceBookLines,
+        billingType,
+      );
     }
+    if (billingType === "flat_rate" && priceBookLines.length > 0) {
+      return {
+        priceBookLines,
+        priceCents: bookTotal || null,
+      };
+    }
+    return { priceBookLines, priceCents };
   }
 
   const customers = useMemo(
@@ -269,7 +287,6 @@ export function JobWizard({ defaultDate, requestId }: Props) {
           : `${preset.name} visit`,
     );
     setDurationMinutes(preset.duration);
-    setPriceCents(preset.priceCents);
   }
 
   function next() {
@@ -313,6 +330,7 @@ export function JobWizard({ defaultDate, requestId }: Props) {
     const cadence: RecurrenceKind = onDemand ? "on_demand" : recurrence;
     const recurring = isRecurringCadence(cadence);
     const requestForNotes = requestId ? getRequest(requestId) : undefined;
+    const saved = savedJobPrice();
     const job: Job = emptyJob({
       kind: "job",
       title: title.trim(),
@@ -326,10 +344,9 @@ export function JobWizard({ defaultDate, requestId }: Props) {
       date,
       startTime,
       durationMinutes: Math.max(15, durationMinutes),
-      priceCents:
-        billingType === "flat_rate" && bookTotal > 0 ? bookTotal : priceCents,
+      priceCents: saved.priceCents,
       billingType,
-      priceBookLines,
+      priceBookLines: saved.priceBookLines,
       recurrence: cadence,
       onDemand,
       recurrenceEndDate: recurring ? recurrenceEndDate || null : null,
@@ -524,20 +541,28 @@ export function JobWizard({ defaultDate, requestId }: Props) {
                 />
               </label>
               <label className="field">
-                <span className="field-label">Price (cents stub)</span>
+                <span className="field-label">Price ($)</span>
                 <input
-                  type="number"
-                  min={0}
                   className="field-control"
-                  value={priceCents ?? ""}
+                  inputMode="decimal"
+                  value={
+                    priceDraft ??
+                    (priceCents == null ? "" : moneyInputValue(priceCents))
+                  }
                   placeholder="Optional"
-                  onChange={(event) =>
-                    setPriceCents(
-                      event.target.value === ""
-                        ? null
-                        : Number(event.target.value) || 0,
+                  onFocus={() =>
+                    setPriceDraft(
+                      priceCents == null ? "" : moneyInputValue(priceCents),
                     )
                   }
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setPriceDraft(value);
+                    setPriceCents(
+                      value.trim() === "" ? null : parseMoneyInput(value),
+                    );
+                  }}
+                  onBlur={() => setPriceDraft(null)}
                 />
               </label>
             </div>
@@ -852,13 +877,15 @@ export function JobWizard({ defaultDate, requestId }: Props) {
                 <dt>Billing</dt>
                 <dd>
                   {BILLING_TYPE_LABELS[billingType]}
-                  {priceBookLines.length
-                    ? ` · ${priceBookLines.length} book line${
-                        priceBookLines.length === 1 ? "" : "s"
-                      } (${formatPriceBookMoney(bookTotal)})`
-                    : priceCents != null
-                      ? ` · stub ${formatPriceBookMoney(priceCents)}`
-                      : ""}
+                  {savedJobPrice().priceBookLines.length
+                    ? ` · ${savedJobPrice().priceBookLines.length} book line${
+                        savedJobPrice().priceBookLines.length === 1 ? "" : "s"
+                      } (${formatPriceBookMoney(
+                        priceBookLinesTotalCents(savedJobPrice().priceBookLines),
+                      )})`
+                    : savedJobPrice().priceCents != null
+                      ? ` · ${formatPriceBookMoney(savedJobPrice().priceCents ?? 0)}`
+                      : " · No price yet"}
                 </dd>
               </div>
               <div>

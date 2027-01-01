@@ -8,6 +8,7 @@ import { twilioFailureMessage } from "@/lib/twilio/send";
 import { portalDeepLink } from "@/lib/portal-invite";
 import {
   formatQuoteNumber,
+  isChangeOrder,
   quoteHasTiers,
   quoteOptionalServices,
   quoteTotalCents,
@@ -95,6 +96,15 @@ async function sendQuote(input: {
       ok: false,
       deferred: false,
       message: "Add at least one line before sending",
+      quote: null,
+    };
+  }
+
+  if (!isChangeOrder(quote) && quoteTotalCents(quote, "required") < 0) {
+    return {
+      ok: false,
+      deferred: false,
+      message: "This quote total is below zero",
       quote: null,
     };
   }

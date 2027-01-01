@@ -213,7 +213,7 @@ function occurrenceTemplate(anchor: Job, date: string): Job {
     billingType: anchor.billingType,
     priceBookLines: (anchor.priceBookLines || []).map((line) => ({
       ...line,
-      id: createEntityId("jpb"),
+      id: line.id === "price" ? "price" : createEntityId("jpb"),
     })),
     notes: anchor.notes,
     internalNotes: anchor.internalNotes,

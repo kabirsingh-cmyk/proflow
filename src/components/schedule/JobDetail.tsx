@@ -69,6 +69,7 @@ import {
   liveInvoiceForJob,
   formatMoney as formatInvoiceMoney,
   effectiveStatus,
+  jobLinesAfterEdit,
   statusLabel as invoiceStatusLabel,
   getInvoicesSnapshot,
   getServerInvoicesSnapshot,
@@ -600,13 +601,12 @@ export function JobDetail({ jobId }: Props) {
 
   function setBillingType(billingType: JobBillingType) {
     if (!job) return;
-    const bookTotal = priceBookLinesTotalCents(job.priceBookLines || []);
+    if ((job.billingType || "time_and_materials") === billingType) return;
+    const kept = jobLinesAfterEdit(job, job.priceBookLines || [], billingType);
     updateVisitFields(job.id, {
       billingType,
-      priceCents:
-        billingType === "flat_rate" && bookTotal > 0
-          ? bookTotal
-          : job.priceCents,
+      priceBookLines: kept.priceBookLines,
+      priceCents: kept.priceCents,
     });
     flash(
       billingType === "flat_rate"
@@ -618,15 +618,15 @@ export function JobDetail({ jobId }: Props) {
   function addBookLine(item: PriceBookItem) {
     if (!job) return;
     const line = snapshotJobLine(item, 1);
-    const priceBookLines = [...(job.priceBookLines || []), line];
-    const bookTotal = priceBookLinesTotalCents(priceBookLines);
+    const kept = jobLinesAfterEdit(
+      job,
+      [...(job.priceBookLines || []), line],
+      job.billingType || "time_and_materials",
+    );
     // Keep the chosen billing mode — T&M jobs may still attach catalog materials.
     updateVisitFields(job.id, {
-      priceBookLines,
-      priceCents:
-        job.billingType === "flat_rate"
-          ? bookTotal || job.priceCents
-          : job.priceCents,
+      priceBookLines: kept.priceBookLines,
+      priceCents: kept.priceCents,
     });
     flash(
       job.billingType === "flat_rate"
@@ -637,16 +637,14 @@ export function JobDetail({ jobId }: Props) {
 
   function removeBookLine(lineId: string) {
     if (!job) return;
-    const priceBookLines = (job.priceBookLines || []).filter(
-      (line) => line.id !== lineId,
+    const kept = jobLinesAfterEdit(
+      job,
+      (job.priceBookLines || []).filter((line) => line.id !== lineId),
+      job.billingType || "time_and_materials",
     );
-    const bookTotal = priceBookLinesTotalCents(priceBookLines);
     updateVisitFields(job.id, {
-      priceBookLines,
-      priceCents:
-        job.billingType === "flat_rate"
-          ? bookTotal || null
-          : job.priceCents,
+      priceBookLines: kept.priceBookLines,
+      priceCents: kept.priceCents,
     });
   }
 
