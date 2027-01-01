@@ -20,6 +20,7 @@ import {
   archivePriceBookItem,
   duplicatePriceBookItem,
   ensurePriceBookHydrated,
+  reloadPriceBook,
   formatPriceBookMoney,
   getPriceBookSnapshot,
   getPriceBookSyncError,
@@ -63,7 +64,7 @@ export function PriceBookPage() {
   const [listTick, setListTick] = useState(0);
 
   useEffect(() => {
-    void ensurePriceBookHydrated();
+    void ensurePriceBookHydrated().then(() => reloadPriceBook());
     void ensureInventoryHydrated();
   }, []);
 

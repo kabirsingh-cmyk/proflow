@@ -18,8 +18,10 @@ import {
   getServerPriceBookSnapshot,
   isPriceBookHydratedForOrg,
   ITEM_TYPE_LABELS,
+  reloadPriceBook,
   subscribePriceBook,
   type PriceBookItem,
+  type PriceBookItemPatch,
   type PriceBookItemType,
 } from "@/lib/price-book";
 import { saveBookItem } from "@/lib/item-catalog";
@@ -91,6 +93,7 @@ export function PriceBookEditor({ itemId }: Props) {
 
   const [draft, setDraft] = useState<PriceBookItem>(() => emptyPriceBookItem());
   const [draftSourceId, setDraftSourceId] = useState<string | null>(null);
+  const [openedItem, setOpenedItem] = useState<PriceBookItem | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -108,20 +111,35 @@ export function PriceBookEditor({ itemId }: Props) {
   const markup = markupPercent(draft.unitCents, costCents);
 
   // Keep local draft in sync when the catalog item loads or route changes.
+  // A reload updates only the fields this person has not changed.
   if (isNew && draftSourceId !== "new") {
-    setDraft(emptyPriceBookItem());
+    const blank = emptyPriceBookItem();
+    setDraft(blank);
     setDraftSourceId("new");
-  } else if (
-    !isNew &&
-    existing &&
-    draftSourceId !== existing.id + ":" + existing.updatedAt
-  ) {
-    setDraft({ ...existing });
-    setDraftSourceId(existing.id + ":" + existing.updatedAt);
+    setOpenedItem(blank);
+  } else if (!isNew && existing) {
+    const source = existing.id + ":" + existing.updatedAt;
+    if (!openedItem || openedItem.id !== existing.id) {
+      setDraft({ ...existing });
+      setDraftSourceId(source);
+      setOpenedItem({ ...existing });
+    } else if (draftSourceId !== source) {
+      const next = { ...draft };
+      const nextOpened = { ...openedItem };
+      (Object.keys(existing) as Array<keyof PriceBookItem>).forEach((key) => {
+        if (draft[key] === openedItem[key]) {
+          next[key] = existing[key] as never;
+          nextOpened[key] = existing[key] as never;
+        }
+      });
+      setDraft(next);
+      setDraftSourceId(source);
+      setOpenedItem(nextOpened);
+    }
   }
 
   useEffect(() => {
-    void ensurePriceBookHydrated();
+    void ensurePriceBookHydrated().then(() => reloadPriceBook());
     void ensureInventoryHydrated();
   }, [workspace.ready, workspace.orgId]);
 
@@ -132,7 +150,23 @@ export function PriceBookEditor({ itemId }: Props) {
 
   async function save() {
     setSaving(true);
-    const result = await saveBookItem(draft);
+    const opened = openedItem;
+    let payload: PriceBookItem | PriceBookItemPatch = draft;
+    if (!isNew && opened) {
+      const patch: PriceBookItemPatch = { id: draft.id };
+      if (draft.name !== opened.name) patch.name = draft.name;
+      if (draft.description !== opened.description) patch.description = draft.description;
+      if (draft.category !== opened.category) patch.category = draft.category;
+      if (draft.unitCents !== opened.unitCents) patch.unitCents = draft.unitCents;
+      if (draft.itemType !== opened.itemType) patch.itemType = draft.itemType;
+      if (draft.sku !== opened.sku) patch.sku = draft.sku;
+      if (draft.costCents !== opened.costCents) patch.costCents = draft.costCents;
+      if (draft.inventoryItemId !== opened.inventoryItemId) {
+        patch.inventoryItemId = draft.inventoryItemId;
+      }
+      payload = patch;
+    }
+    const result = await saveBookItem(payload);
     setSaving(false);
     if (!result.ok) {
       setError(result.reason);
@@ -141,6 +175,7 @@ export function PriceBookEditor({ itemId }: Props) {
     setError(null);
     setDraft({ ...result.item });
     setDraftSourceId(result.item.id + ":" + result.item.updatedAt);
+    setOpenedItem({ ...result.item });
     flash("Saved.");
     if (isNew) {
       router.replace(`/price-book/${result.item.id}`);

@@ -37,6 +37,7 @@ import { getCustomersSnapshot } from "@/lib/customers";
 import {
   ensurePriceBookHydrated,
   getPriceBookSnapshot,
+  reloadPriceBookWithin,
 } from "@/lib/price-book";
 import {
   appendActivity,
@@ -254,7 +255,9 @@ export async function confirmAssessmentQuoteProposal(
     }
   }
 
-  await ensurePriceBookHydrated();
+  if (!(await reloadPriceBookWithin(3000))) {
+    return { ok: false, reason: "Couldn't check current prices. Try again." };
+  }
   const bookById = new Map(
     getPriceBookSnapshot().items.map((b) => [b.id, b] as const),
   );

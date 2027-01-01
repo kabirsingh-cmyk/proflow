@@ -154,6 +154,7 @@ export function InventoryItemDetail({ itemId }: Props) {
     supplierSku: string;
     barcode: string;
     costCents: number;
+    priceCents: number;
   } | null>(null);
   const priceCents = partPriceCents(priceBook.items, itemId);
   const [syncedItem, setSyncedItem] = useState<typeof item>(undefined);
@@ -415,6 +416,7 @@ export function InventoryItemDetail({ itemId }: Props) {
                         supplierSku,
                         barcode: barcode.trim(),
                         costCents: moneyToCents(costInput),
+                        priceCents: moneyToCents(priceInput),
                       };
                     }
                     return !v;
@@ -633,7 +635,11 @@ export function InventoryItemDetail({ itemId }: Props) {
                     partial.lastCostCents = costCents;
                   }
                   setSaving(true);
-                  const result = await savePart(partial, moneyToCents(priceInput));
+                  const priceChanged =
+                    !opened || moneyToCents(priceInput) !== opened.priceCents;
+                  const result = priceChanged
+                    ? await savePart(partial, moneyToCents(priceInput))
+                    : await savePart(partial);
                   setSaving(false);
                   if (!result.ok) {
                     flash(result.reason);
