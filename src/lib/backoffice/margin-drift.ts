@@ -19,7 +19,7 @@ import {
   formatPriceBookMoney,
   getPriceBookItem,
   getPriceBookSnapshot,
-  reloadPriceBook,
+  reloadPriceBookWithin,
   upsertPriceBookItem,
 } from "@/lib/price-book";
 import { bookItemForPart } from "@/lib/item-pricing";
@@ -119,7 +119,9 @@ export async function confirmPriceMarginDriftProposal(
       ? Math.round(opts.proposedUnitCents)
       : payload.proposedUnitCents;
 
-  await reloadPriceBook();
+  if (!(await reloadPriceBookWithin(3000))) {
+    return { ok: false, reason: "Couldn't check current prices. Try again." };
+  }
   const book = getPriceBookSnapshot();
   const item = getPriceBookItem(book, payload.priceBookItemId);
   if (!item || item.archived) {

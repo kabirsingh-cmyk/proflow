@@ -640,7 +640,11 @@ function patchFields(
     }
   }
   if (input.costCents !== undefined || input.inventoryItemId !== undefined) {
-    const costCents = linked ? null : (input.costCents ?? existing.costCents);
+    const costCents = linked
+      ? null
+      : input.costCents !== undefined
+        ? input.costCents
+        : existing.costCents;
     if (costCents !== existing.costCents) {
       fields.cost_cents = costCents;
       next.costCents = costCents;

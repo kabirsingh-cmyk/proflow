@@ -58,7 +58,7 @@ export function PriceBookPicker({
     setWasOpen(true);
     setQuery("");
     setReadyToPick(offline);
-    setPricesMayBeOutOfDate(false);
+    setPricesMayBeOutOfDate(offline);
     void ensureInventoryHydrated();
   } else if (!open && wasOpen) {
     setWasOpen(false);

@@ -11,6 +11,7 @@ import {
   invalidatePriceBookHydration,
   PRICE_BOOK_CHANGE_EVENT,
   PRICE_BOOK_STORAGE_KEY,
+  reloadPriceBook,
 } from "./price-book.ts";
 import { emptyQuote, emptyService, getQuotesSnapshot } from "./quotes.ts";
 import { quoteToRow, siteToRow } from "./workspace/mappers.ts";
@@ -178,6 +179,7 @@ function createShop() {
   let holdBook: Promise<void> | null = null;
   let releaseBook: (() => void) | null = null;
   let bookReadsWaiting = 0;
+  let failBookReads = false;
   const rowsOf = (table: string) => (tables[table.replace(/_no_prices$/, "")] ??= []);
 
   function put(table: string, payload: Row | Row[]) {
@@ -215,6 +217,13 @@ function createShop() {
     builder.update = (payload: Row) => ((patch = payload), builder);
     const execute = async () => {
       if (failing.has(table.replace(/_no_prices$/, ""))) {
+        return { data: null, error: { message: `${table} failed` } };
+      }
+      if (
+        failBookReads &&
+        !patch &&
+        (table === "price_book_items" || table === "price_book_items_no_prices")
+      ) {
         return { data: null, error: { message: `${table} failed` } };
       }
       if (write) {
@@ -301,6 +310,9 @@ function createShop() {
     },
     bookReadsWaiting() {
       return bookReadsWaiting;
+    },
+    failBookReads() {
+      failBookReads = true;
     },
   };
 }
@@ -661,6 +673,199 @@ describe("price book edits", () => {
       1800,
     );
     root.unmount();
+  });
+
+  it("clears an item cost when the cost box is emptied", async () => {
+    const [React, { createRoot }, { PriceBookEditor }] = await Promise.all([
+      import("react"),
+      import("react-dom/client"),
+      import("../components/price-book/PriceBookEditor.tsx"),
+    ]);
+    saved("tune").cost_cents = 4000;
+    assert.equal(await reloadPriceBook(), true);
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    root.render(React.createElement(PriceBookEditor, { itemId: "tune" }));
+    await until(
+      () => labelled(host, "Cost ($, optional)")?.value === "40.00",
+      "editor did not show the saved cost",
+    );
+    const cost = labelled(host, "Cost ($, optional)")!;
+    setInput(cost, "");
+    cost.dispatchEvent(new Event("blur", { bubbles: true }));
+    [...host.querySelectorAll("button")]
+      .find((row) => row.textContent === "Save item")!
+      .click();
+    await until(
+      () => (host.textContent ?? "").includes("Saved."),
+      "cost clear did not save",
+    );
+    assert.equal(saved("tune").cost_cents ?? null, null, "database still has the old cost");
+    assert.equal(
+      labelled(host, "Cost ($, optional)")?.value,
+      "",
+      "cost box filled back in",
+    );
+    root.unmount();
+  });
+
+  it("leaves a margin drift proposal pending when the price check fails", async () => {
+    const { ensureBackofficeHydrated, ensurePendingProposal, getBackofficeProposalById } =
+      await import("./backoffice/store.ts");
+    const { confirmPriceMarginDriftProposal } = await import("./backoffice/margin-drift.ts");
+    await ensureBackofficeHydrated();
+    const created = await ensurePendingProposal({
+      skill: "price",
+      type: "price.margin_drift",
+      fingerprint: `margin-drift-fail-${ORG}`,
+      payload: {
+        title: "Margin drift",
+        priceBookItemId: "tune",
+        priceBookItemName: "Tune-up",
+        inventoryItemId: null,
+        inventorySku: "",
+        currentUnitCents: 9900,
+        costCents: 6000,
+        currentMarginBps: 3900,
+        targetMarginBps: 4000,
+        proposedUnitCents: 12000,
+        costDeltaPct: null,
+        costSource: "inventory_last_cost",
+        expenseId: null,
+        expenseLineDescription: null,
+        matchMethod: "inventory_link",
+      },
+      reason: "Raise tune-up",
+      entityType: "price_book_item",
+      entityId: "tune",
+    });
+    assert.ok(created, "proposal was not created");
+    saved("tune").unit_cents = 15000;
+    shop.failBookReads();
+    const result = await confirmPriceMarginDriftProposal(created!.proposal.id);
+    assert.equal(result.ok, false);
+    assert.equal(result.ok ? "" : result.reason, "Couldn't check current prices. Try again.");
+    assert.equal(saved("tune").unit_cents, 15000, "failed check changed the price");
+    assert.equal(
+      getBackofficeProposalById(created!.proposal.id)?.status,
+      "pending",
+      "proposal left pending",
+    );
+  });
+
+  it("leaves a margin drift proposal pending when the price check never answers", async () => {
+    const { ensureBackofficeHydrated, ensurePendingProposal, getBackofficeProposalById } =
+      await import("./backoffice/store.ts");
+    const { confirmPriceMarginDriftProposal } = await import("./backoffice/margin-drift.ts");
+    await ensureBackofficeHydrated();
+    const created = await ensurePendingProposal({
+      skill: "price",
+      type: "price.margin_drift",
+      fingerprint: `margin-drift-hang-${ORG}`,
+      payload: {
+        title: "Margin drift",
+        priceBookItemId: "tune",
+        priceBookItemName: "Tune-up",
+        inventoryItemId: null,
+        inventorySku: "",
+        currentUnitCents: 9900,
+        costCents: 6000,
+        currentMarginBps: 3900,
+        targetMarginBps: 4000,
+        proposedUnitCents: 12000,
+        costDeltaPct: null,
+        costSource: "inventory_last_cost",
+        expenseId: null,
+        expenseLineDescription: null,
+        matchMethod: "inventory_link",
+      },
+      reason: "Raise tune-up",
+      entityType: "price_book_item",
+      entityId: "tune",
+    });
+    assert.ok(created, "proposal was not created");
+    saved("tune").unit_cents = 15000;
+    shop.holdBookReads();
+    const started = Date.now();
+    const result = await Promise.race([
+      confirmPriceMarginDriftProposal(created!.proposal.id),
+      new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error("price check never answered")), 4500);
+      }),
+    ]);
+    assert.ok(Date.now() - started < 4500, "price check waited too long");
+    assert.equal(result.ok, false);
+    assert.equal(result.ok ? "" : result.reason, "Couldn't check current prices. Try again.");
+    assert.equal(saved("tune").unit_cents, 15000, "hung check changed the price");
+    assert.equal(
+      getBackofficeProposalById(created!.proposal.id)?.status,
+      "pending",
+      "proposal left pending",
+    );
+  });
+
+  it("warns the office when the picker opens with no signal", async () => {
+    const [React, { createRoot }, { PriceBookPicker }] = await Promise.all([
+      import("react"),
+      import("react-dom/client"),
+      import("../components/price-book/PriceBookPicker.tsx"),
+    ]);
+    Object.defineProperty(navigator, "onLine", {
+      configurable: true,
+      get: () => false,
+    });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    let picked = "";
+    root.render(
+      React.createElement(PriceBookPicker, {
+        open: true,
+        onClose: () => undefined,
+        onPick: (row: { id: string }) => {
+          picked = row.id;
+        },
+      }),
+    );
+    await until(
+      () => (host.textContent ?? "").includes("Prices may be out of date"),
+      "office did not see that prices may be out of date",
+      20,
+    );
+    const row = [...host.querySelectorAll(".price-book-picker-row")].find((node) =>
+      node.textContent?.includes("Tune-up"),
+    ) as HTMLButtonElement | undefined;
+    assert.ok(row, "saved item missing from picker");
+    assert.equal(row.disabled, false, "office could not pick straight away");
+    row.click();
+    await until(() => picked === "tune", "office pick did not go through");
+    root.unmount();
+
+    shop.login.role = "tech";
+    await ensureWorkspace({ force: true });
+    invalidatePriceBookHydration();
+    await ensurePriceBookHydrated();
+    const techHost = document.createElement("div");
+    document.body.appendChild(techHost);
+    const techRoot = createRoot(techHost);
+    techRoot.render(
+      React.createElement(PriceBookPicker, {
+        open: true,
+        onClose: () => undefined,
+        onPick: () => undefined,
+      }),
+    );
+    await until(
+      () => Boolean(techHost.querySelector(".price-book-picker-row")),
+      "tech picker did not open",
+    );
+    assert.equal(
+      (techHost.textContent ?? "").includes("Prices may be out of date"),
+      false,
+      "someone who cannot see prices saw the out of date message",
+    );
+    techRoot.unmount();
   });
 });
 
