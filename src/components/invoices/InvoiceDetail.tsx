@@ -838,7 +838,9 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                 <div>
                   <dt>QuickBooks</dt>
                   <dd>
-                    {currentInvoice.qboPushState === "synced"
+                    {workspace.quickBooksSendingInvoiceIds?.includes(currentInvoice.id)
+                      ? "Sending to QuickBooks…"
+                      : currentInvoice.qboPushState === "synced"
                       ? status === "void"
                         ? "Voided in QuickBooks"
                         : "Sent to QuickBooks"
@@ -854,7 +856,7 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                                 ? "Couldn't send to QuickBooks"
                                 : "QuickBooks total differs")
                             : "Not in QuickBooks"}
-                    {currentInvoice.qboPushState === "failed" ||
+                    {workspace.quickBooksSendingInvoiceIds?.includes(currentInvoice.id) ? null : currentInvoice.qboPushState === "failed" ||
                     currentInvoice.qboPushState === "mismatch" ? (
                       <>
                         {" "}
