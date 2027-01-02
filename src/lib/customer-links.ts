@@ -242,7 +242,12 @@ async function publicReports(
   }
   if (job.status === "done") {
     const notes = job.customerReportNotes?.trim() || "";
-    const photos = job.afterPhotos || [];
+    const earlierIds = new Set(
+      (job.visits || [])
+        .filter((visit) => visit.index < currentVisitIndex)
+        .flatMap((visit) => (visit.afterPhotos || []).map((photo) => photo.id)),
+    );
+    const photos = (job.afterPhotos || []).filter((photo) => !earlierIds.has(photo.id));
     if (reportHasContent(notes, photos)) {
       reports.push({
         visitNumber: currentVisitIndex,

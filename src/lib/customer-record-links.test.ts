@@ -1552,4 +1552,181 @@ select has_table_privilege('anon', 'public.customer_links', 'select')
     assert.match(text, /Amount due now\$0\.00/);
     assert.doesNotMatch(text, /How to pay|Pay online|Pay via QuickBooks/);
   });
+
+  async function renderQuote(respondFetch: (init?: RequestInit) => Promise<Response>) {
+    scope.__jobsflowTestNav = {
+      pathname: `/c/${TOKEN}`,
+      search: "",
+      params: { token: TOKEN },
+    };
+    const get = await import("../app/api/c/[token]/route.ts");
+    scope.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const path = url.startsWith("http") ? new URL(url).pathname : url;
+      if (path.endsWith("/respond")) return respondFetch(init);
+      return get.GET(new Request(`http://localhost/api/c/${TOKEN}`), {
+        params: Promise.resolve({ token: TOKEN }),
+      });
+    };
+    const React = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    const page = await import("../app/c/[token]/page.tsx");
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const rendered = await page.default({ params: Promise.resolve({ token: TOKEN }) });
+    root.render(React.createElement(React.Fragment, null, rendered));
+    await pause();
+    await pause();
+    return host;
+  }
+
+  function stickyMessage(host: HTMLElement, message: RegExp) {
+    const bar = host.querySelector(".portal-actions-sticky");
+    assert.ok(bar, "sticky bar missing");
+    assert.match(bar.textContent ?? "", message);
+    assert.equal(host.querySelectorAll('[role="alert"]').length, 1);
+    assert.equal((host.textContent ?? "").split(message.source.replace(/\\/g, "")).length - 1, 1);
+  }
+
+  it("keeps reply messages in the sticky bar", async () => {
+    const respond = await import("../app/api/c/[token]/respond/route.ts");
+    const answered = await renderQuote(async (init) =>
+      respond.POST(
+        new Request(`http://localhost/api/c/${TOKEN}/respond`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: typeof init?.body === "string" ? init.body : "{}",
+        }),
+        { params: Promise.resolve({ token: TOKEN }) },
+      ),
+    );
+    const firstApprove = await respond.POST(
+      new Request(`http://localhost/api/c/${TOKEN}/respond`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ accept: true, selectedServiceIds: ["line-req"], expectedVersion: 3 }),
+      }),
+      { params: Promise.resolve({ token: TOKEN }) },
+    );
+    assert.equal(firstApprove.status, 200);
+    const decline = [...answered.querySelectorAll("button")].find((item) =>
+      item.textContent?.includes("Decline"),
+    );
+    assert.ok(decline, "Decline button missing");
+    decline.click();
+    await pause();
+    await pause();
+    stickyMessage(answered, /This quote was already answered\./);
+    assert.equal(
+      [...answered.querySelectorAll("button")].some((item) =>
+        /Approve|Decline/.test(item.textContent ?? ""),
+      ),
+      false,
+    );
+
+    seed();
+    const changed = await renderQuote(async (init) =>
+      respond.POST(
+        new Request(`http://localhost/api/c/${TOKEN}/respond`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: typeof init?.body === "string" ? init.body : "{}",
+        }),
+        { params: Promise.resolve({ token: TOKEN }) },
+      ),
+    );
+    shop.tables.quotes[0].version = 4;
+    const approveChanged = [...changed.querySelectorAll("button")].find((item) =>
+      item.textContent?.includes("Approve"),
+    );
+    assert.ok(approveChanged, "Approve button missing");
+    approveChanged.click();
+    await pause();
+    await pause();
+    stickyMessage(changed, /This quote changed\. Please review it again\./);
+
+    seed();
+    const failed = await renderQuote(async () =>
+      new Response(JSON.stringify({ ok: false, error: "Could not save your answer. Please try again." }), {
+        status: 500,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    const approveFailed = [...failed.querySelectorAll("button")].find((item) =>
+      item.textContent?.includes("Approve"),
+    );
+    assert.ok(approveFailed, "Approve button missing");
+    approveFailed.click();
+    await pause();
+    await pause();
+    stickyMessage(failed, /Could not save your answer\. Please try again\./);
+
+    seed();
+    const limited = await renderQuote(async () =>
+      new Response(JSON.stringify({ ok: false }), {
+        status: 429,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    const approveLimited = [...limited.querySelectorAll("button")].find((item) =>
+      item.textContent?.includes("Approve"),
+    );
+    assert.ok(approveLimited, "Approve button missing");
+    approveLimited.click();
+    await pause();
+    await pause();
+    stickyMessage(limited, /Too many tries\. Please wait a few minutes and try again\./);
+  });
+
+  it("leaves an earlier visit photo off the current report", async () => {
+    bookReturnVisit();
+    const job = shop.tables.jobs[0];
+    job.status = "done";
+    job.customer_report_notes = "Visit two finished.";
+    job.after_photos = [
+      { id: "ph-1", label: "After", path: `${ORG}/job-1/after/ph-1.jpg` },
+      { id: "ph-2", label: "After two", path: `${ORG}/job-1/after/ph-2.jpg` },
+    ];
+    const route = await import("../app/api/c/[token]/route.ts");
+    const response = await route.GET(new Request(`http://localhost/api/c/${JOB_TOKEN}`), {
+      params: Promise.resolve({ token: JOB_TOKEN }),
+    });
+    assert.equal(response.status, 200);
+    const body = (await response.json()) as {
+      job?: { reports?: Array<{ visitNumber?: number; afterPhotos?: Array<{ id?: string }> }> };
+    };
+    const current = body.job?.reports?.find((report) => report.visitNumber === 2);
+    assert.deepEqual(
+      (current?.afterPhotos ?? []).map((photo) => photo.id),
+      ["ph-2"],
+    );
+  });
+
+  it("keeps only the earlier report when the current visit repeats its photo", async () => {
+    bookReturnVisit();
+    const job = shop.tables.jobs[0];
+    job.status = "done";
+    job.date = "2027-01-08";
+    job.start_time = "10:00";
+    job.customer_report_notes = "";
+    job.after_photos = [{ id: "ph-1", label: "After", path: `${ORG}/job-1/after/ph-1.jpg` }];
+    const host = await renderPublic(JOB_TOKEN);
+    const text = host.textContent ?? "";
+    assert.match(text, /2027-01-01 · 09:00/);
+    assert.match(text, /Replaced the filter/);
+    assert.doesNotMatch(text, /Visit 2/);
+    assert.doesNotMatch(text, /2027-01-08/);
+    assert.equal((text.match(/Service report/g) ?? []).length, 1);
+  });
+
+  it("keeps one finished visit looking the same", async () => {
+    const host = await renderPublic(JOB_TOKEN);
+    const text = host.textContent ?? "";
+    assert.match(text, /2027-01-01 · 09:00/);
+    assert.match(text, /Replaced the filter/);
+    assert.match(text, /Service report/);
+    assert.doesNotMatch(text, /Visit 1/);
+  });
 });

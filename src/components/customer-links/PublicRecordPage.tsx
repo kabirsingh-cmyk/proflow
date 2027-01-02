@@ -544,29 +544,33 @@ function PublicQuote({
           ) : null}
         </dl>
         {current.terms ? <p className="portal-terms">{current.terms}</p> : null}
-        {replyError ? (
-          <p className="form-error portal-reply-error" role="alert">
-            {replyError}
-          </p>
-        ) : null}
-        {actionable ? (
+        {actionable || replyError ? (
           <div className="portal-actions portal-actions-sticky no-print">
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={pending}
-              onClick={() => respond(true)}
-            >
-              Approve
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              disabled={pending}
-              onClick={() => respond(false)}
-            >
-              Decline
-            </button>
+            {replyError ? (
+              <p className="form-error portal-reply-error" role="alert">
+                {replyError}
+              </p>
+            ) : null}
+            {actionable ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={pending}
+                  onClick={() => respond(true)}
+                >
+                  Approve
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={pending}
+                  onClick={() => respond(false)}
+                >
+                  Decline
+                </button>
+              </>
+            ) : null}
           </div>
         ) : null}
       </section>
@@ -707,7 +711,9 @@ function PublicInvoice({
 
 function PublicJob({ shop, job }: { shop: CustomerLinkShop; job: CustomerLinkJob }) {
   const reports = job.reports || [];
+  const newest = reports[0];
   const showStatus = !(reports.length > 0 && job.status !== "done");
+  const address = job.siteAddress || job.address;
   return (
     <main className="portal-detail">
       <section className="portal-panel">
@@ -721,12 +727,8 @@ function PublicJob({ shop, job }: { shop: CustomerLinkShop; job: CustomerLinkJob
           ) : null}
         </div>
         <p className="portal-meta">
-          {job.status === "done" ? `${job.date} · ${job.startTime}` : ""}
-          {job.siteAddress
-            ? `${job.status === "done" ? " · " : ""}${job.siteAddress}`
-            : job.address
-              ? `${job.status === "done" ? " · " : ""}${job.address}`
-              : ""}
+          {newest ? `${newest.date} · ${newest.startTime}` : ""}
+          {address ? `${newest ? " · " : ""}${address}` : ""}
         </p>
         {job.service ? <p>{job.service}</p> : null}
         {reports.map((report) => {
