@@ -39,7 +39,7 @@ import {
   getDuplicateJobBlockReason,
 } from "@/lib/duplicate-job";
 import { isFieldTech } from "@/lib/permissions";
-import { techAssignedToJob } from "@/lib/visit-offline";
+import { jobHasLocalVisitPhotos, techAssignedToJob } from "@/lib/visit-offline";
 import {
   canRescheduleVisit,
   normalizeHhmm,
@@ -743,6 +743,13 @@ export function scheduleReturnVisitOnJob(opts: {
   const withVisits = ensureJobVisits(job);
   if (hasWaitingReturnVisit(withVisits)) {
     return { ok: false, reason: WAITING_RETURN_VISIT_REASON };
+  }
+  if (getWorkspaceState().orgId && jobHasLocalVisitPhotos(withVisits)) {
+    return {
+      ok: false,
+      reason:
+        "A photo is still uploading. Try again in a moment, or reload the page if it doesn't finish.",
+    };
   }
   const nextIndex = Math.min(
     MAX_JOB_VISITS,
