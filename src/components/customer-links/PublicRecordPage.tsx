@@ -544,13 +544,13 @@ function PublicQuote({
           ) : null}
         </dl>
         {current.terms ? <p className="portal-terms">{current.terms}</p> : null}
+        {replyError ? (
+          <p className="form-error portal-reply-error" role="alert">
+            {replyError}
+          </p>
+        ) : null}
         {actionable ? (
           <div className="portal-actions portal-actions-sticky no-print">
-            {replyError ? (
-              <p className="form-error portal-reply-error" role="alert">
-                {replyError}
-              </p>
-            ) : null}
             <button
               type="button"
               className="btn btn-primary"
@@ -583,8 +583,8 @@ function PublicInvoice({
 }) {
   const current = asInvoice(invoice);
   const status = effectiveStatus(current);
-  const payable = status === "sent" || status === "overdue";
   const balance = invoiceBalanceCents(current);
+  const payable = (status === "sent" || status === "overdue") && balance > 0;
   const showDue = status === "overdue" || shop.showOverdueToCustomers;
   return (
     <main className="portal-detail portal-print-root">
@@ -633,9 +633,7 @@ function PublicInvoice({
               <dd>{formatMoney(invoice.amountPaidCents)}</dd>
             </div>
           ) : null}
-          {status !== "paid" &&
-          invoice.amountPaidCents > 0 &&
-          invoice.creditAppliedCents > 0 ? (
+          {status !== "paid" && invoice.creditAppliedCents > 0 ? (
             <div>
               <dt>Credits applied</dt>
               <dd>{formatMoney(invoice.creditAppliedCents)}</dd>
@@ -646,7 +644,7 @@ function PublicInvoice({
             <dd>
               {status === "paid"
                 ? formatMoney(0)
-                : formatMoney(balance > 0 ? balance : invoiceTotalCents(current))}
+                : formatMoney(Math.max(0, balance))}
             </dd>
           </div>
         </dl>
@@ -723,11 +721,11 @@ function PublicJob({ shop, job }: { shop: CustomerLinkShop; job: CustomerLinkJob
           ) : null}
         </div>
         <p className="portal-meta">
-          {job.date} · {job.startTime}
+          {job.status === "done" ? `${job.date} · ${job.startTime}` : ""}
           {job.siteAddress
-            ? ` · ${job.siteAddress}`
+            ? `${job.status === "done" ? " · " : ""}${job.siteAddress}`
             : job.address
-              ? ` · ${job.address}`
+              ? `${job.status === "done" ? " · " : ""}${job.address}`
               : ""}
         </p>
         {job.service ? <p>{job.service}</p> : null}
@@ -737,7 +735,7 @@ function PublicJob({ shop, job }: { shop: CustomerLinkShop; job: CustomerLinkJob
           return (
             <div key={report.visitNumber} className="portal-notes portal-service-report">
               <h3>Service report</h3>
-              {reports.length > 1 ? (
+              {reports.length > 1 || job.status !== "done" ? (
                 <p className="portal-meta">
                   Visit {report.visitNumber} · {report.date}
                 </p>

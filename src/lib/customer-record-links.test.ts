@@ -1266,7 +1266,8 @@ select has_table_privilege('anon', 'public.customer_links', 'select')
     const text = host.textContent ?? "";
     assert.match(text, /Paid so far/);
     assert.match(text, /Credits applied/);
-    assert.match(text, /Amount due now/);
+    assert.match(text, /Amount due now\$140\.00/);
+    assert.match(text, /Pay online/);
   });
 
   it("leaves a declined change order out of the new job total", async () => {
@@ -1320,5 +1321,235 @@ select has_table_privilege('anon', 'public.customer_links', 'select')
     process.env.TZ = previous;
     assert.match(text, /Approved on Jan 1, 2027/);
     assert.doesNotMatch(text, /Approved on Jan 2, 2027/);
+  });
+
+  async function renderPublic(token: string) {
+    const get = await import("../app/api/c/[token]/route.ts");
+    const page = await import("../app/c/[token]/page.tsx");
+    const React = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    scope.fetch = async () =>
+      get.GET(new Request(`http://localhost/api/c/${token}`), {
+        params: Promise.resolve({ token }),
+      });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const rendered = await page.default({ params: Promise.resolve({ token }) });
+    root.render(React.createElement(React.Fragment, null, rendered));
+    await pause();
+    await pause();
+    return host;
+  }
+
+  function bookReturnVisit() {
+    const job = shop.tables.jobs[0];
+    job.status = "scheduled";
+    job.date = "2027-01-08";
+    job.start_time = "10:00";
+    job.current_visit_index = 2;
+    job.customer_report_notes = "";
+    job.after_photos = [];
+    job.visits = [
+      {
+        index: 1,
+        status: "done",
+        date: "2027-01-01",
+        startTime: "09:00",
+        customerReportNotes: "Replaced the filter.",
+        afterPhotos: [
+          {
+            id: "ph-1",
+            label: "After",
+            path: `${ORG}/job-1/after/ph-1.jpg`,
+          },
+        ],
+      },
+    ];
+  }
+
+  it("shows the finished visit date after the next visit is booked", async () => {
+    bookReturnVisit();
+    const host = await renderPublic(JOB_TOKEN);
+    const text = host.textContent ?? "";
+    assert.match(text, /Visit 1 · 2027-01-01/);
+    assert.match(text, /1 Main St/);
+    assert.doesNotMatch(text, /2027-01-08/);
+  });
+
+  it("labels both finished visits newest first", async () => {
+    bookReturnVisit();
+    const job = shop.tables.jobs[0];
+    job.status = "done";
+    job.customer_report_notes = "Visit two finished.";
+    const host = await renderPublic(JOB_TOKEN);
+    const text = host.textContent ?? "";
+    const second = text.indexOf("Visit 2 · 2027-01-08");
+    const first = text.indexOf("Visit 1 · 2027-01-01");
+    assert.ok(second >= 0 && first > second);
+  });
+
+  it("keeps the already-answered message after a stale decline", async () => {
+    scope.__jobsflowTestNav = {
+      pathname: `/c/${TOKEN}`,
+      search: "",
+      params: { token: TOKEN },
+    };
+    const get = await import("../app/api/c/[token]/route.ts");
+    const respond = await import("../app/api/c/[token]/respond/route.ts");
+    scope.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const path = url.startsWith("http") ? new URL(url).pathname : url;
+      if (path.endsWith("/respond")) {
+        return respond.POST(new Request(`http://localhost${path}`, init), {
+          params: Promise.resolve({ token: TOKEN }),
+        });
+      }
+      return get.GET(new Request(`http://localhost/api/c/${TOKEN}`), {
+        params: Promise.resolve({ token: TOKEN }),
+      });
+    };
+    const React = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    const page = await import("../app/c/[token]/page.tsx");
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const rendered = await page.default({ params: Promise.resolve({ token: TOKEN }) });
+    root.render(React.createElement(React.Fragment, null, rendered));
+    await pause();
+    await pause();
+    const approved = await respond.POST(
+      new Request(`http://localhost/api/c/${TOKEN}/respond`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ accept: true, selectedServiceIds: ["line-req"], expectedVersion: 3 }),
+      }),
+      { params: Promise.resolve({ token: TOKEN }) },
+    );
+    assert.equal(approved.status, 200);
+    const decline = [...host.querySelectorAll("button")].find((item) =>
+      item.textContent?.includes("Decline"),
+    );
+    assert.ok(decline, "Decline button missing");
+    decline.click();
+    await pause();
+    await pause();
+    const text = host.textContent ?? "";
+    assert.match(text, /Accepted/);
+    assert.match(text, /This quote was already answered\./);
+    assert.equal(host.querySelectorAll('[role="alert"]').length, 1);
+  });
+
+  it("shows credits when nothing has been paid", async () => {
+    shop.tables.invoices[0].amount_paid_cents = 0;
+    const host = await renderPublic(INVOICE_TOKEN);
+    const text = host.textContent ?? "";
+    assert.match(text, /Credits applied\$10\.00/);
+    assert.doesNotMatch(text, /Paid so far/);
+    assert.match(text, /Subtotal\$200\.00/);
+    assert.match(text, /Amount due now\$190\.00/);
+  });
+
+  it("shows nothing due and no pay button when credits cover the invoice", async () => {
+    shop.tables.invoices[0].amount_paid_cents = 0;
+    shop.tables.credit_memos[0].line_items = [
+      { description: "Credit", quantity: 1, unitCents: 20000 },
+    ];
+    const host = await renderPublic(INVOICE_TOKEN);
+    const text = host.textContent ?? "";
+    assert.match(text, /Amount due now\$0\.00/);
+    assert.doesNotMatch(text, /How to pay|Pay online/);
+    assert.equal(host.querySelectorAll("a.btn, button").length, 0);
+  });
+
+  it("keeps a paid invoice receipt unchanged", async () => {
+    const invoice = shop.tables.invoices[0];
+    invoice.status = "paid";
+    invoice.amount_paid_cents = 20000;
+    invoice.paid_at = "2027-01-03T00:00:00.000Z";
+    const host = await renderPublic(INVOICE_TOKEN);
+    const text = host.textContent ?? "";
+    assert.match(text, /Amount due now\$0\.00/);
+    assert.match(text, /Paid \$200\.00/);
+    assert.doesNotMatch(text, /How to pay|Paid so far|Credits applied/);
+  });
+
+  it("shows nothing due in the portal when credits cover the invoice", async () => {
+    const { emptyCustomer } = await import("./customers.ts");
+    const { setWorkspaceStateForTests, resetWorkspaceSessionForTests } = await import(
+      "./workspace/store.ts"
+    );
+    const { PortalInvoiceDetail } = await import("../components/portal/PortalInvoiceDetail.tsx");
+    const React = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    browser.localStorage.setItem("proflow.portal.customerId", "cus-portal");
+    scope.__jobsflowTestNav = {
+      pathname: "/portal/invoices/inv-full",
+      search: "",
+      params: { id: "inv-full" },
+    };
+    scope.fetch = async () =>
+      new Response(JSON.stringify({ available: false }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    setWorkspaceStateForTests({
+      ready: true,
+      customers: [
+        {
+          ...emptyCustomer(),
+          id: "cus-portal",
+          firstName: "Alex",
+          lastName: "Customer",
+          sites: [],
+        },
+      ],
+      invoices: [
+        {
+          id: "inv-full",
+          number: 90,
+          customerId: "cus-portal",
+          siteId: null,
+          jobId: null,
+          status: "sent",
+          issueDate: "2027-01-01",
+          dueDate: "2027-01-31",
+          lineItems: [
+            { id: "inv-line", description: "Service call", quantity: 1, unitCents: 20000 },
+          ],
+          taxRateBps: 0,
+          notes: "",
+          memo: "",
+          sentVia: null,
+          sentAt: null,
+          paidAt: null,
+          paymentMethod: null,
+          paymentIntentId: null,
+          activity: [],
+          createdAt: "2027-01-01T00:00:00.000Z",
+          updatedAt: "2027-01-01T00:00:00.000Z",
+          amountPaidCents: 0,
+          creditAppliedCents: 20000,
+          qboInvoiceLink: "https://app.qbo.intuit.com/pay/inv-full",
+        },
+      ],
+      creditMemos: [],
+      jobs: [],
+      quotes: [],
+    });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    roots.push(root);
+    root.render(React.createElement(PortalInvoiceDetail));
+    await pause();
+    await pause();
+    const text = host.textContent ?? "";
+    resetWorkspaceSessionForTests();
+    assert.match(text, /Amount due now\$0\.00/);
+    assert.doesNotMatch(text, /How to pay|Pay online|Pay via QuickBooks/);
   });
 });

@@ -109,8 +109,8 @@ export function PortalInvoiceDetail() {
 
   const currentInvoice = invoice;
   const status = effectiveStatus(currentInvoice);
-  const payable = status === "sent" || status === "overdue";
   const balance = invoiceBalanceCents(currentInvoice);
+  const payable = (status === "sent" || status === "overdue") && balance > 0;
   const site = portal.customer?.sites.find(
     (item) => item.id === currentInvoice.siteId,
   );
@@ -245,7 +245,7 @@ export function PortalInvoiceDetail() {
             <dd>
               {status === "paid"
                 ? formatMoney(0)
-                : formatMoney(balance > 0 ? balance : invoiceTotalCents(currentInvoice))}
+                : formatMoney(Math.max(0, balance))}
             </dd>
           </div>
         </dl>
