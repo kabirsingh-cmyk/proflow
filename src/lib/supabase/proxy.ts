@@ -54,6 +54,15 @@ async function needsMfaChallenge(
   }
 }
 
+function withCustomerLinkHeaders(pathname: string, response: NextResponse): NextResponse {
+  if (pathname.startsWith("/c/") || pathname.startsWith("/api/c/")) {
+    response.headers.set("Referrer-Policy", "no-referrer");
+    response.headers.set("Cache-Control", "no-store");
+    response.headers.set("X-Robots-Tag", "noindex");
+  }
+  return response;
+}
+
 function isPublicPath(pathname: string): boolean {
   if (
     pathname.startsWith("/assessments/") &&
@@ -62,6 +71,9 @@ function isPublicPath(pathname: string): boolean {
     return true;
   }
   if (pathname === "/f" || pathname.startsWith("/f/") || pathname.startsWith("/api/f/")) {
+    return true;
+  }
+  if (pathname.startsWith("/c/") || pathname.startsWith("/api/c/")) {
     return true;
   }
   if (
@@ -84,7 +96,7 @@ export async function updateSession(request: NextRequest) {
   const key = getSupabaseAnonKey();
   if (!url || !key) {
     if (shouldSkipAuthForMissingSupabase()) {
-      return supabaseResponse;
+      return withCustomerLinkHeaders(request.nextUrl.pathname, supabaseResponse);
     }
     const pathname = request.nextUrl.pathname;
     if (!isPublicPath(pathname)) {
@@ -95,7 +107,7 @@ export async function updateSession(request: NextRequest) {
       redirectUrl.searchParams.set("next", nextPath);
       return NextResponse.redirect(redirectUrl);
     }
-    return supabaseResponse;
+    return withCustomerLinkHeaders(pathname, supabaseResponse);
   }
 
   const supabase = createServerClient(url, key, {
@@ -218,5 +230,5 @@ export async function updateSession(request: NextRequest) {
     }
   }
 
-  return supabaseResponse;
+  return withCustomerLinkHeaders(pathname, supabaseResponse);
 }

@@ -26,6 +26,7 @@ import {
 } from "@/lib/workspace/mappers";
 import type { Job } from "@/lib/schedule";
 import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody } from "@/lib/json-body";
+import { customerRecordUrl } from "@/lib/customer-links";
 
 type Row = Record<string, unknown>;
 
@@ -56,11 +57,6 @@ function reply(
     { deferred: false, ...body } satisfies ServiceReportSendResponse,
     { status },
   );
-}
-
-function portalJobUrl(origin: string, jobId: string): string {
-  const next = `/portal/jobs/${encodeURIComponent(jobId)}`;
-  return `${origin.replace(/\/$/, "")}/login?next=${encodeURIComponent(next)}`;
 }
 
 /**
@@ -237,9 +233,22 @@ export async function POST(
   }
 
   const afterPhotoCount = (job.afterPhotos || []).length;
+  const reportLink = await customerRecordUrl({
+    origin: new URL(request.url).origin,
+    organizationId: orgId,
+    kind: "job",
+    recordId: job.id,
+  });
+  if (!reportLink.ok) {
+    return reply(500, {
+      ok: false,
+      reason: "link_failed",
+      message: reportLink.error,
+    });
+  }
 
   if (channel === "sms") {
-    const portalUrl = portalJobUrl(new URL(request.url).origin, job.id);
+    const portalUrl = reportLink.url;
     const rendered = renderServiceReportSms({
       customerFirstName: customer?.firstName?.trim() || undefined,
       businessName: shop,
@@ -320,7 +329,7 @@ export async function POST(
       },
     });
   }
-  const portalUrl = portalJobUrl(new URL(request.url).origin, job.id);
+  const portalUrl = reportLink.url;
   const rendered = renderServiceReportEmail({
     customerFirstName: customer?.firstName?.trim() || undefined,
     businessName: shop,

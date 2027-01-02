@@ -39,6 +39,7 @@ import {
 } from "@/lib/workspace/mappers";
 import { loadOneStaff, patchInvoiceStaff } from "@/lib/workspace/staff-rows";
 import { invoiceWithCredits } from "@/lib/credit-memo-server";
+import { customerRecordUrl } from "@/lib/customer-links";
 import { invoiceSaveErrorMessage } from "@/lib/retention";
 import { isJsonBodyTooLarge, jsonBodyTooLargePayload, readJsonBody } from "@/lib/json-body";
 
@@ -332,8 +333,23 @@ export async function POST(
   let live = false;
   const deferred = false;
   let sent: InvoiceSendResponse["sent"];
+  const invoiceLink = await customerRecordUrl({
+    origin: new URL(request.url).origin,
+    organizationId: orgId,
+    kind: "invoice",
+    recordId: invoice.id,
+  });
+  if (!invoiceLink.ok) {
+    await releaseClaim();
+    return reply(500, {
+      ok: false,
+      reason: "link_failed",
+      message: invoiceLink.error,
+    });
+  }
+  const portalUrl = invoiceLink.url;
+
   if (channel === "sms") {
-    const portalUrl = `${new URL(request.url).origin}/login?next=${encodeURIComponent("/portal")}`;
     const rendered = renderInvoiceSentSms({
       customerFirstName: customer?.firstName?.trim() || undefined,
       businessName: shop,
@@ -406,7 +422,6 @@ export async function POST(
     live = true;
     sent = { provider: "twilio", externalId: result.id, to, ...rendered };
   } else {
-    const portalUrl = `${new URL(request.url).origin}/login?next=${encodeURIComponent("/portal")}`;
     const rendered = renderInvoiceSent(invoice, customer, { portalUrl, payUrl, businessName: shop });
     if (isResendKeyPresent()) {
       // F4: Reply-To irt_…@inbound so customer replies land on the Exception desk.

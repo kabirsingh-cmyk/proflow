@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 import {
   ensureWorkspace,
   getWorkspaceState,
@@ -10,7 +11,9 @@ import {
 
 /** Boots org, role, and settings. Screens load the rows they show. */
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   useEffect(() => {
+    if (pathname.startsWith("/c/")) return;
     const runOfficeAgreementWork = () => {
       void loadOfficeAgreementRows()
         .then(() =>
@@ -37,7 +40,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       window.clearTimeout(timer);
       unsubscribe();
     };
-  }, []);
+  }, [pathname]);
 
   return children;
 }
