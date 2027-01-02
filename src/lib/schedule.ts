@@ -31,6 +31,7 @@ import {
   workspaceJobStatusSaved,
   workspaceReplaceJobs,
   workspaceUpsertJob,
+  retryLocalVisitPhotoUploads,
 } from "@/lib/workspace/store";
 import { createEntityId, isDemoSeedOrgSlug } from "@/lib/ids";
 import { billedJobItemsForJob, billedJobItemsOf } from "@/lib/invoice-job-reuse";
@@ -39,7 +40,7 @@ import {
   getDuplicateJobBlockReason,
 } from "@/lib/duplicate-job";
 import { isFieldTech } from "@/lib/permissions";
-import { techAssignedToJob } from "@/lib/visit-offline";
+import { jobHasLocalVisitPhotos, techAssignedToJob } from "@/lib/visit-offline";
 import {
   canRescheduleVisit,
   normalizeHhmm,
@@ -743,6 +744,16 @@ export function scheduleReturnVisitOnJob(opts: {
   const withVisits = ensureJobVisits(job);
   if (hasWaitingReturnVisit(withVisits)) {
     return { ok: false, reason: WAITING_RETURN_VISIT_REASON };
+  }
+  if (getWorkspaceState().orgId && jobHasLocalVisitPhotos(withVisits)) {
+    const fieldTech = isFieldTech(getWorkspaceState().membershipRole);
+    if (!fieldTech) retryLocalVisitPhotoUploads(withVisits.id);
+    return {
+      ok: false,
+      reason: fieldTech
+        ? "A photo is still uploading. Try again in a moment, or reload the page if it doesn't finish."
+        : "A photo is still uploading. Try again in a moment.",
+    };
   }
   const nextIndex = Math.min(
     MAX_JOB_VISITS,

@@ -383,6 +383,29 @@ export function changedFields(
  * After a refused save, keep a field only when the server still has the base
  * value or already has this person's value. Null means someone else changed it.
  */
+function photoList(value: unknown): Array<{ id?: unknown }> {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item) => item && typeof item === "object") as Array<{ id?: unknown }>;
+}
+
+function photoId(photo: { id?: unknown }): string {
+  return photo.id == null ? "" : String(photo.id);
+}
+
+/** Keep the server's photos, then any photo this save added that neither copy had. */
+function mergeAddedVisitPhotos(base: unknown, next: unknown, server: unknown): unknown[] {
+  const beforeIds = new Set(photoList(base).map(photoId).filter(Boolean));
+  const merged = [...photoList(server)];
+  const seen = new Set(merged.map(photoId).filter(Boolean));
+  for (const photo of photoList(next)) {
+    const id = photoId(photo);
+    if (!id || beforeIds.has(id) || seen.has(id)) continue;
+    merged.push(photo);
+    seen.add(id);
+  }
+  return merged;
+}
+
 export function reconcileChangedFields(
   base: Record<string, unknown>,
   next: Record<string, unknown>,
@@ -395,6 +418,11 @@ export function reconcileChangedFields(
       const merged = mergeVisitFields(base[key], next[key], server[key]);
       if (!merged) return null;
       if (visitsDiffer(server[key], merged)) patch[key] = merged;
+      continue;
+    }
+    if (key === "before_photos" || key === "after_photos") {
+      if (stable(server[key] ?? null) === stable(next[key] ?? null)) continue;
+      patch[key] = mergeAddedVisitPhotos(base[key], next[key], server[key]);
       continue;
     }
     const serverValue = stable(server[key] ?? null);
