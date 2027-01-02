@@ -8,6 +8,7 @@ import { emptyCustomer, emptySite } from "./customers.ts";
 import {
   billableLaborHours,
   createOrOpenInvoiceForJob,
+  emptyInvoice,
   formatMoney,
   getInvoicesSnapshot,
   invoiceTotalCents,
@@ -31,11 +32,20 @@ import { DEFAULT_SETTINGS } from "./settings.ts";
 import { emptyMember, upsertMember } from "./team.ts";
 import {
   computeJobCosting,
+  correctFinishedVisitHours,
   ensureTimesheetsHydrated,
   getTimesheetsSnapshot,
+  setTimesheetRemoteForTests,
   syncTimesheetFromJob,
 } from "./timesheets.ts";
-import { jobToRow, quoteToRow, siteToRow } from "./workspace/mappers.ts";
+import {
+  invoiceStaffToRow,
+  invoiceTableRow,
+  jobStaffToRow,
+  jobToRow,
+  quoteToRow,
+  siteToRow,
+} from "./workspace/mappers.ts";
 import {
   ensureWorkspace,
   getWorkspaceState,
@@ -193,7 +203,9 @@ function createShop() {
   const controls = {
     failJobInsert: false,
     failJobRead: false,
+    failJobSave: false,
     membershipRole: "owner",
+    quoteReads: 0,
   };
   const rowsOf = (table: string) =>
     (tables[table.replace(/_no_prices$/, "")] ??= []);
@@ -260,8 +272,15 @@ function createShop() {
       ((write = payload), (insert = true), builder);
     builder.update = (payload: Row) => ((patch = payload), builder);
     const execute = async () => {
+      if (table.replace(/_no_prices$/, "") === "quotes" && !write && !patch) {
+        controls.quoteReads += 1;
+      }
       if (controls.failJobRead && table.replace(/_no_prices$/, "") === "jobs" && !write && !patch) {
         return { data: null, error: { message: "job read failed" } };
+      }
+      if (controls.failJobSave && table.replace(/_no_prices$/, "") === "jobs" && patch) {
+        controls.failJobSave = false;
+        return { data: null, error: { message: "job save failed" } };
       }
       if (write) {
         if (insert && table === "jobs" && controls.failJobInsert) {
@@ -451,6 +470,7 @@ describe("quote warnings, hours, and deposits", () => {
     await workspaceWritesSettled().catch(() => undefined);
     resetWorkspace();
     setWorkspaceClientForTests(null);
+    setTimesheetRemoteForTests(null);
     browser.localStorage.clear();
     browser.sessionStorage.clear();
   });
@@ -1193,5 +1213,342 @@ describe("quote warnings, hours, and deposits", () => {
     assert.equal((jobView.host.textContent ?? "").includes("$"), false);
     assert.equal(formatMoney(10000), "$100.00");
     assert.equal(getQuotesSnapshot().quotes.some((row) => row.id === "quo-dep"), true);
+  });
+
+  it("loads a requested deposit for the first invoice", async () => {
+    const quote = emptyQuote({
+      id: "quo-dep",
+      customerId: "cus-1",
+      siteId: "site-1",
+      status: "accepted",
+      title: "Deposit job",
+      depositCents: 10000,
+      taxRateBps: 0,
+      convertedJobId: "job-dep",
+      services: [
+        emptyService({
+          id: "svc-dep",
+          name: "Work",
+          quantity: 1,
+          unitCents: 39405,
+        }),
+      ],
+    });
+    shop.tables.quotes.push({ ...quoteToRow(quote, ORG), version: 1, status: "accepted" });
+    shop.tables.quote_staff.push({
+      quote_id: "quo-dep",
+      organization_id: ORG,
+      private_notes: "",
+      activity: [],
+      custom_field_values: {},
+      version: 1,
+    });
+    const job = emptyJob({
+      id: "job-dep",
+      title: "Deposit job",
+      customerId: "cus-1",
+      siteId: "site-1",
+      billingType: "flat_rate",
+      priceCents: 39405,
+      status: "done",
+      invoiceId: "inv-dep",
+      visits: [
+        {
+          index: 1,
+          kind: "diagnose",
+          status: "done",
+          date: todayIsoDate(),
+          startTime: "09:00",
+          durationMinutes: 60,
+          completedAt: new Date().toISOString(),
+          outcome: null,
+          notes: "",
+          invoiceId: "inv-dep",
+          stretches: [],
+        },
+      ],
+    });
+    shop.tables.jobs.push({ ...jobToRow(job, ORG), version: 1 });
+    shop.tables.job_staff.push({ ...jobStaffToRow(job, ORG), version: 1 });
+    const first = emptyInvoice({
+      id: "inv-dep",
+      number: 1201,
+      customerId: "cus-1",
+      siteId: "site-1",
+      jobId: "job-dep",
+      status: "sent",
+      taxRateBps: 0,
+      taxCents: 0,
+      lineItems: [
+        {
+          id: "line-dep",
+          description: "Work",
+          quantity: 1,
+          unitCents: 39405,
+          priceBookItemId: null,
+        },
+      ],
+    });
+    const later = emptyInvoice({
+      id: "inv-later",
+      number: 1202,
+      customerId: "cus-1",
+      siteId: "site-1",
+      jobId: "job-dep",
+      status: "sent",
+      taxRateBps: 0,
+      taxCents: 0,
+      lineItems: [
+        {
+          id: "line-later",
+          description: "Part",
+          quantity: 1,
+          unitCents: 5000,
+          priceBookItemId: null,
+        },
+      ],
+    });
+    shop.tables.invoices.push(
+      { ...invoiceTableRow(first, ORG), amount_paid_cents: 0, version: 1 },
+      { ...invoiceTableRow(later, ORG), amount_paid_cents: 0, version: 1 },
+    );
+    shop.tables.invoice_staff.push(
+      { ...invoiceStaffToRow(first, ORG), version: 1 },
+      { ...invoiceStaffToRow(later, ORG), version: 1 },
+    );
+
+    await open("/invoices/inv-dep");
+    assert.equal(
+      getWorkspaceState().quotes.some((row) => row.id === "quo-dep"),
+      false,
+    );
+    const React = await import("react");
+    const { InvoiceDetail } = await import("../components/invoices/InvoiceDetail.tsx");
+    let invoiceView = await render(
+      React.createElement(InvoiceDetail, { invoiceId: "inv-dep" }),
+    );
+    await until(
+      () => Boolean(invoiceView.host.textContent?.includes("Deposit requested $100.00")),
+      "invoice page did not load the requested deposit",
+    );
+    invoiceView.button("Record payment")!.click();
+    await pause();
+    const amount = [...invoiceView.host.querySelectorAll("input")].find(
+      (row) => (row as HTMLInputElement).value === "100.00",
+    ) as HTMLInputElement | undefined;
+    assert.ok(amount, "payment did not start at the deposit");
+
+    shop.tables.invoices.find((row) => row.id === "inv-dep")!.amount_paid_cents = 10000;
+    unmountAll();
+    resetWorkspace();
+    await open("/invoices/inv-dep");
+    invoiceView = await render(
+      React.createElement(InvoiceDetail, { invoiceId: "inv-dep" }),
+    );
+    await until(
+      () => Boolean(invoiceView.button("Record payment")),
+      "invoice page missing after deposit",
+    );
+    invoiceView.button("Record payment")!.click();
+    await pause();
+    const rest = [...invoiceView.host.querySelectorAll("input")].find(
+      (row) => (row as HTMLInputElement).value === "294.05",
+    );
+    assert.ok(rest, "payment did not start at the remaining balance");
+
+    unmountAll();
+    resetWorkspace();
+    await open("/invoices/inv-later");
+    invoiceView = await render(
+      React.createElement(InvoiceDetail, { invoiceId: "inv-later" }),
+    );
+    await until(
+      () => Boolean(invoiceView.button("Record payment")),
+      "later invoice missing",
+    );
+    assert.equal((invoiceView.host.textContent ?? "").includes("Deposit requested"), false);
+    invoiceView.button("Record payment")!.click();
+    await pause();
+    const full = [...invoiceView.host.querySelectorAll("input")].find(
+      (row) => (row as HTMLInputElement).value === "50.00",
+    );
+    assert.ok(full, "later invoice did not start at its full balance");
+
+    unmountAll();
+    resetWorkspace();
+    shop.controls.membershipRole = "tech";
+    await open("/invoices/inv-dep");
+    const readsBefore = shop.controls.quoteReads;
+    setWorkspaceStateForTests({ membershipRole: "tech" });
+    invoiceView = await render(
+      React.createElement(InvoiceDetail, { invoiceId: "inv-dep" }),
+    );
+    await until(
+      () => Boolean(invoiceView.host.textContent?.includes("Invoice") || invoiceView.host.textContent),
+      "tech invoice page missing",
+    );
+    await pause();
+    await pause();
+    assert.equal(shop.controls.quoteReads, readsBefore);
+    assert.equal((invoiceView.host.textContent ?? "").includes("Deposit requested"), false);
+  });
+
+  it("keeps corrected hours together when a save fails", async () => {
+    const today = todayIsoDate();
+    const fourteen = 14 * 3_600_000;
+    const job = emptyJob({
+      id: "job-hours",
+      title: "Hours visit",
+      customerId: "cus-1",
+      siteId: "site-1",
+      assigneeId: "mem-1",
+      billingType: "time_and_materials",
+      status: "done",
+      date: today,
+      startedAt: `${today}T15:00:00.000Z`,
+      completedAt: `${today}T29:00:00.000Z`,
+      onSiteAccumulatedMs: fourteen,
+      visits: [
+        {
+          index: 1,
+          kind: "diagnose",
+          status: "done",
+          date: today,
+          startTime: "09:00",
+          durationMinutes: 60,
+          completedAt: `${today}T29:00:00.000Z`,
+          outcome: null,
+          notes: "",
+          invoiceId: null,
+          stretches: [
+            {
+              id: "stretch-1",
+              memberId: "mem-1",
+              fromMs: 0,
+              toMs: fourteen,
+            },
+          ],
+        },
+      ],
+    });
+    shop.tables.jobs.push({ ...jobToRow(job, ORG), version: 1 });
+    shop.tables.job_staff.push({ ...jobStaffToRow(job, ORG), version: 1 });
+
+    const failTimesheet = { current: false };
+    const rows: Row[] = [];
+    shop.tables.timesheet_entries = rows;
+    setTimesheetRemoteForTests({
+      async loadAll() {
+        return rows.map((row) => ({
+          id: String(row.id),
+          memberId: (row.member_id as string | null) ?? null,
+          jobId: (row.job_id as string | null) ?? null,
+          visitIndex: (row.visit_index as number | null) ?? null,
+          workDate: String(row.work_date ?? today),
+          startedAt: (row.started_at as string | null) ?? null,
+          endedAt: (row.ended_at as string | null) ?? null,
+          durationMs: Number(row.duration_ms ?? 0),
+          hours: Number(row.hours ?? 0),
+          source: "visit" as const,
+          status: "draft" as const,
+          notes: String(row.notes ?? ""),
+          costRateCents: null,
+          billRateCents: null,
+          createdAt: String(row.created_at ?? new Date().toISOString()),
+          updatedAt: String(row.updated_at ?? new Date().toISOString()),
+        }));
+      },
+      async loadVisit(jobId, visitIndex) {
+        return (await this.loadAll(ORG)).filter(
+          (entry) => entry.jobId === jobId && (entry.visitIndex || 1) === visitIndex,
+        );
+      },
+      async saveDraft(entry) {
+        if (failTimesheet.current) {
+          failTimesheet.current = false;
+          throw new Error("hours could not be saved");
+        }
+        const saved = {
+          id: entry.id,
+          member_id: entry.memberId,
+          job_id: entry.jobId,
+          visit_index: entry.visitIndex,
+          work_date: entry.workDate,
+          started_at: entry.startedAt,
+          ended_at: entry.endedAt,
+          duration_ms: entry.durationMs,
+          hours: entry.hours,
+          notes: entry.notes,
+          created_at: entry.createdAt,
+          updated_at: entry.updatedAt,
+        };
+        const index = rows.findIndex((row) => row.id === entry.id);
+        if (index >= 0) rows[index] = saved;
+        else rows.push(saved);
+      },
+      async setStatus() {},
+      async reopen() {},
+      async remove(id) {
+        shop.tables.timesheet_entries = rows.filter((row) => row.id !== id);
+      },
+    });
+
+    const hoursOnServer = () => {
+      const jobRow = shop.tables.jobs.find((row) => row.id === "job-hours");
+      const sheet = rows.find((row) => row.job_id === "job-hours");
+      return {
+        job: Number(jobRow?.on_site_accumulated_ms ?? 0) / 3_600_000,
+        sheet: Number(sheet?.hours ?? 0),
+      };
+    };
+
+    await open("/timesheets");
+    await ensureTimesheetsHydrated();
+    await syncTimesheetFromJob("job-hours");
+    await workspaceWritesSettled();
+    const entry = getTimesheetsSnapshot().entries.find((row) => row.jobId === "job-hours");
+    assert.ok(entry, "timesheet row missing");
+    assert.deepEqual(hoursOnServer(), { job: 14, sheet: 14 });
+
+    shop.controls.failJobSave = true;
+    const failedJob = await correctFinishedVisitHours(entry.id, 2);
+    await workspaceWritesSettled();
+    assert.equal(failedJob.ok, false);
+    assert.match(failedJob.ok ? "" : failedJob.reason, /save/i);
+    assert.deepEqual(hoursOnServer(), { job: 14, sheet: 14 });
+
+    unmountAll();
+    resetWorkspace();
+    browser.localStorage.clear();
+    await open("/timesheets");
+    await ensureTimesheetsHydrated();
+    const reloaded = getTimesheetsSnapshot().entries.find((row) => row.jobId === "job-hours");
+    assert.ok(reloaded, "timesheet row missing after reload");
+    const retried = await correctFinishedVisitHours(reloaded.id, 2);
+    await workspaceWritesSettled();
+    assert.equal(retried.ok, true);
+    assert.deepEqual(hoursOnServer(), { job: 2, sheet: 2 });
+
+    const two = shop.tables.jobs.find((row) => row.id === "job-hours")!;
+    two.on_site_accumulated_ms = fourteen;
+    const visits = two.visits as Array<{ stretches?: Array<{ toMs?: number }> }>;
+    if (visits[0]?.stretches?.[0]) visits[0].stretches[0].toMs = fourteen;
+    const sheet = rows.find((row) => row.job_id === "job-hours");
+    if (sheet) {
+      sheet.hours = 14;
+      sheet.duration_ms = fourteen;
+    }
+    unmountAll();
+    resetWorkspace();
+    browser.localStorage.clear();
+    await open("/timesheets");
+    await ensureTimesheetsHydrated();
+    const again = getTimesheetsSnapshot().entries.find((row) => row.jobId === "job-hours");
+    assert.ok(again, "timesheet row missing before timesheet failure");
+    failTimesheet.current = true;
+    const failedSheet = await correctFinishedVisitHours(again.id, 2);
+    await workspaceWritesSettled();
+    assert.equal(failedSheet.ok, false);
+    assert.deepEqual(hoursOnServer(), { job: 14, sheet: 14 });
   });
 });
