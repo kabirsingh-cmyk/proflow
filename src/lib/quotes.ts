@@ -34,10 +34,13 @@ import type { JobBillingType } from "@/lib/price-book";
 import {
   getWorkspaceState,
   subscribeWorkspace,
+  workspaceClient,
   workspaceDeleteQuote,
+  workspaceLinkQuoteAfterJob,
   workspaceUpsertQuote,
   workspaceWritesSettled,
 } from "@/lib/workspace/store";
+import { readTable } from "@/lib/workspace/price-free";
 import { createEntityId, isDemoSeedOrgSlug } from "@/lib/ids";
 import {
   formatChangeOrderLabel,
@@ -996,14 +999,8 @@ export function convertQuoteToJob(
       { ...original, convertedJobId: existing.id },
       "Opened the job already made from this quote",
     );
-    upsertQuote(linked);
+    workspaceLinkQuoteAfterJob(linked);
     return { quote: linked, job: existing };
-  }
-  if (original.convertedJobId) {
-    return {
-      quote: original,
-      job: emptyJob({ id: original.convertedJobId }),
-    };
   }
   const quote = opts?.tier ? applyTierSelection(original, opts.tier) : original;
   const customer = getCustomersSnapshot().customers.find(
@@ -1079,8 +1076,27 @@ export function convertQuoteToJob(
     },
     `Converted to job (${opts?.tier && quoteHasTiers(original) ? `${QUOTE_TIER_LABELS[opts.tier]}, ` : ""}${billingType === "flat_rate" ? "flat rate" : "T&M"})`,
   );
-  upsertQuote(next);
+  workspaceLinkQuoteAfterJob(next);
   return { quote: next, job };
+}
+
+/** True only when the server confirms the converted job is gone. A failed read is not missing. */
+export async function convertedJobConfirmedMissing(jobId: string): Promise<boolean> {
+  if (getJob(jobId)) return false;
+  const { orgId, membershipRole } = getWorkspaceState();
+  if (!orgId) return true;
+  try {
+    const { data, error } = await workspaceClient()
+      .from(readTable("jobs", membershipRole))
+      .select("id")
+      .eq("id", jobId)
+      .eq("organization_id", orgId)
+      .maybeSingle();
+    if (error) return false;
+    return !data;
+  } catch {
+    return false;
+  }
 }
 
 export function markQuoteAccepted(

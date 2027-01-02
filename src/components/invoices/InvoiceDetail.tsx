@@ -37,6 +37,7 @@ import {
   invoiceStatusText,
   invoiceSubtotalCents,
   invoiceTaxCents,
+  depositRequestedCentsForJob,
   invoiceTotalCents,
   lineIsNoCharge,
   lineNeedsPrice,
@@ -80,6 +81,12 @@ import {
   getWorkspaceState,
   subscribeWorkspace,
 } from "@/lib/workspace/store";
+import { isOfficeOrAbove } from "@/lib/permissions";
+import {
+  getQuotesSnapshot,
+  getServerQuotesSnapshot,
+  subscribeQuotes,
+} from "@/lib/quotes";
 
 function formatActivityAt(iso: string): string {
   try {
@@ -118,6 +125,11 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
     subscribeSettings,
     getSettingsSnapshot,
     getServerSettingsSnapshot,
+  );
+  const quotes = useSyncExternalStore(
+    subscribeQuotes,
+    getQuotesSnapshot,
+    getServerQuotesSnapshot,
   );
 
   const invoice = useMemo(
@@ -474,6 +486,15 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
           </button>
         </div>
       </section>
+
+      {isOfficeOrAbove(workspace.membershipRole) &&
+      linkedJob &&
+      depositRequestedCentsForJob(linkedJob, quotes.quotes) > 0 ? (
+        <p className="body-copy">
+          Deposit requested{" "}
+          {formatMoney(depositRequestedCentsForJob(linkedJob, quotes.quotes))}
+        </p>
+      ) : null}
 
       <InvoicePaymentsPanel
         invoice={currentInvoice}

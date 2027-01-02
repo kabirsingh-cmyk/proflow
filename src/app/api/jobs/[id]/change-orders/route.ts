@@ -4,7 +4,8 @@ import { parseMembershipRole } from "@/lib/permissions";
 import { emptyQuote, type Quote } from "@/lib/quotes";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { jobFromRow, quoteFromRow, quoteStaffToRow, quoteToRow } from "@/lib/workspace/mappers";
+import { jobFromRow, mergeQuoteStaff, quoteFromRow, quoteStaffToRow, quoteToRow } from "@/lib/workspace/mappers";
+import { loadOneStaff } from "@/lib/workspace/staff-rows";
 
 type Row = Record<string, unknown>;
 
@@ -203,9 +204,10 @@ export async function POST(
     });
   }
 
+  const staff = await loadOneStaff(sb, "quote_staff", "quote_id", quote.id, orgId);
   return reply(200, {
     ok: true,
     message: "Change order created",
-    quote: quoteFromRow(inserted as Row),
+    quote: quoteFromRow(mergeQuoteStaff(inserted as Row, staff)),
   });
 }
