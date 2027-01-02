@@ -6942,19 +6942,28 @@ async function pushInvoiceOnServer(invoiceId: string, retry: boolean): Promise<P
 export async function workspaceRetryQuickBooksPush(
   invoiceId: string,
 ): Promise<{ ok: boolean; message: string }> {
-  const prior = invoiceSaveChains.get(invoiceId) ?? Promise.resolve();
-  const run = prior.then(() => pushInvoiceOnServer(invoiceId, true));
-  const settled = run.catch(() => null);
-  const link = settled.then(() => undefined);
-  invoiceSaveChains.set(invoiceId, link);
-  const result = await settled;
-  if (invoiceSaveChains.get(invoiceId) === link) invoiceSaveChains.delete(invoiceId);
-  if (!result) return { ok: false, message: "Couldn't reach the server — try again" };
-  if (result.invoice) applyPushedInvoice(invoiceId, result.invoice);
-  // Payments follow a successful invoice retry. A payment problem stays on
-  // the payment; it does not make this invoice retry look failed.
-  if (result.ok) await sendInvoicePaymentsToQuickBooks(invoiceId);
-  return { ok: result.ok, message: result.message };
+  setInvoiceQuickBooksSending(invoiceId, true);
+  try {
+    const prior = invoiceSaveChains.get(invoiceId) ?? Promise.resolve();
+    const run = prior.then(async () => {
+      const pushed = await pushInvoiceOnServer(invoiceId, true);
+      if (!pushed) return { ok: false, message: "Couldn't reach the server — try again" };
+      if (pushed.invoice) applyPushedInvoice(invoiceId, pushed.invoice);
+      // Payments follow a successful invoice retry. A payment problem stays on
+      // the payment; it does not make this invoice retry look failed.
+      if (pushed.ok) await sendInvoicePaymentsToQuickBooks(invoiceId);
+      return { ok: pushed.ok, message: pushed.message };
+    });
+    const settled = run.catch(() => null);
+    const link = settled.then(() => undefined);
+    invoiceSaveChains.set(invoiceId, link);
+    const result = await settled;
+    if (invoiceSaveChains.get(invoiceId) === link) invoiceSaveChains.delete(invoiceId);
+    if (!result) return { ok: false, message: "Couldn't reach the server — try again" };
+    return { ok: result.ok, message: result.message };
+  } finally {
+    setInvoiceQuickBooksSending(invoiceId, false);
+  }
 }
 
 export type WorkspaceCreateInvoiceResult =

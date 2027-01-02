@@ -126,7 +126,9 @@ function createShop(options: {
   failPushOnce?: boolean;
   networkError?: boolean;
   failPayments?: boolean;
+  failRetry?: boolean;
   holdPush?: boolean;
+  holdPayments?: boolean;
 } = {}) {
   const invoice = invoiceFixture(options.invoice);
   const connected = options.connected !== false;
@@ -142,6 +144,12 @@ function createShop(options: {
   const pushGate = options.holdPush
     ? new Promise<void>((resolve) => {
         releasePush = resolve;
+      })
+    : null;
+  let releasePayments: (() => void) | null = null;
+  const paymentsGate = options.holdPayments
+    ? new Promise<void>((resolve) => {
+        releasePayments = resolve;
       })
     : null;
 
@@ -255,7 +263,7 @@ function createShop(options: {
       if (pushGate) await pushGate;
       if (options.networkError) throw new TypeError("Failed to fetch");
       const current = tables.invoices[0]!;
-      if (options.failPush || failPushOnce) {
+      if (options.failPush || failPushOnce || (options.failRetry && body?.retry === true)) {
         failPushOnce = false;
         current.qbo_push_state = "failed";
         current.qbo_push_error = "Couldn't send to QuickBooks";
@@ -302,6 +310,7 @@ function createShop(options: {
     }
 
     if (url.includes("/payments/quickbooks")) {
+      if (paymentsGate) await paymentsGate;
       if (options.failPayments) {
         return json({ ok: false, error: "Couldn't send payments to QuickBooks" });
       }
@@ -332,8 +341,12 @@ function createShop(options: {
     releasePush() {
       releasePush?.();
     },
+    releasePayments() {
+      releasePayments?.();
+    },
     restore() {
       releasePush?.();
+      releasePayments?.();
       globalThis.fetch = originalFetch;
     },
   };
@@ -343,6 +356,41 @@ function sendButtons(host: ParentNode) {
   return [...host.querySelectorAll("button")].filter((row) =>
     row.textContent?.includes("Send to QuickBooks"),
   );
+}
+
+function retryButtons(host: ParentNode) {
+  return [...host.querySelectorAll("button")].filter((row) => row.textContent?.includes("Retry"));
+}
+
+function refusedPaidInvoice(): Invoice {
+  return invoiceFixture({
+    status: "paid",
+    amountPaidCents: 10000,
+    paidAt: "2026-12-02T17:00:00.000Z",
+    qboPushState: "failed",
+    qboPushError: "Couldn't send to QuickBooks",
+  });
+}
+
+function seedPendingPayment(shop: ReturnType<typeof createShop>) {
+  shop.tables.invoices[0]!.qbo_push_state = "failed";
+  shop.tables.invoices[0]!.qbo_push_error = "Couldn't send to QuickBooks";
+  shop.tables.invoices[0]!.status = "paid";
+  shop.tables.invoices[0]!.amount_paid_cents = 10000;
+  shop.tables.payments.push({
+    id: "pay_full",
+    invoice_id: INVOICE_ID,
+    organization_id: ORG,
+    method: "check",
+    amount_cents: 10000,
+    received_on: "2026-12-02",
+    reference: "9",
+    source: "jobsflow",
+    qbo_push_state: "pending",
+    qbo_push_error: null,
+    created_at: "2026-12-02T17:00:00.000Z",
+    updated_at: "2026-12-02T17:00:00.000Z",
+  });
 }
 
 function json(body: unknown) {
@@ -843,6 +891,145 @@ describe("invoice books send", () => {
       const retryResult = await workspaceRetryQuickBooksPush(INVOICE_ID);
       assert.equal(retryResult.ok, true);
       paymentFail.restore();
+    } finally {
+      shop.restore();
+    }
+  });
+
+  it("shows Sending to QuickBooks with no Retry button until the payment has been sent", async () => {
+    const refused = refusedPaidInvoice();
+    const shop = createShop({ invoice: refused, holdPayments: true });
+    seedPendingPayment(shop);
+    setWorkspaceClientForTests(shop.client as never);
+    let view: Awaited<ReturnType<typeof renderInvoice>> | null = null;
+    try {
+      view = await renderInvoice(refused);
+      const retry = retryButtons(view.host)[0];
+      assert.ok(retry, "Retry missing");
+      retry.click();
+      await until(() => invoicePushCalls(shop).length === 1, "retry did not start");
+      await until(
+        () => Boolean(view?.host.textContent?.includes("Sending to QuickBooks…")),
+        "sending line missing during retry",
+      );
+      assert.equal(retryButtons(view.host).length, 0);
+      await until(() => paymentPushCalls(shop).length >= 1, "payment send did not start");
+      assert.equal(view.host.textContent?.includes("Sending to QuickBooks…"), true);
+      assert.equal(retryButtons(view.host).length, 0);
+      shop.releasePayments();
+      await workspaceWritesSettled();
+      await until(
+        () => shop.tables.payments[0]?.qbo_push_state === "synced",
+        "payment was not sent",
+      );
+      await until(
+        () => !view?.host.textContent?.includes("Sending to QuickBooks…"),
+        "sending line did not clear after the payment",
+      );
+    } finally {
+      view?.root.unmount();
+      document.body.innerHTML = "";
+      shop.restore();
+    }
+  });
+
+  it("clears the Retry sending line after success, refusal, a network error, and a refused payment", async () => {
+    async function runCase(options: {
+      failRetry?: boolean;
+      networkError?: boolean;
+      failPayments?: boolean;
+      expect: (host: ParentNode) => void;
+    }) {
+      const refused = refusedPaidInvoice();
+      const shop = createShop({ invoice: refused, holdPush: true, ...options });
+      seedPendingPayment(shop);
+      setWorkspaceClientForTests(shop.client as never);
+      let view: Awaited<ReturnType<typeof renderInvoice>> | null = null;
+      try {
+        view = await renderInvoice(refused);
+        const retry = retryButtons(view.host)[0];
+        assert.ok(retry, "Retry missing");
+        retry.click();
+        await until(
+          () => Boolean(view?.host.textContent?.includes("Sending to QuickBooks…")),
+          "sending line missing during retry",
+        );
+        assert.equal(retryButtons(view.host).length, 0);
+        shop.releasePush();
+        await workspaceWritesSettled();
+        await until(
+          () => !view?.host.textContent?.includes("Sending to QuickBooks…"),
+          "sending line did not clear",
+        );
+        options.expect(view.host);
+      } finally {
+        view?.root.unmount();
+        document.body.innerHTML = "";
+        shop.restore();
+        resetWorkspace();
+        setWorkspaceStateForTests({
+          ready: true,
+          orgId: ORG,
+          orgSlug: "books-shop",
+          userId: "user-office",
+          membershipRole: "office",
+          quickBooksConnected: true,
+          customers: [customer],
+          invoices: [invoiceFixture()],
+          payments: [],
+        });
+      }
+    }
+
+    await runCase({
+      expect: (host) => {
+        assert.equal(host.textContent?.includes("Sent to QuickBooks"), true);
+        assert.equal(retryButtons(host).length, 0);
+      },
+    });
+    await runCase({
+      failRetry: true,
+      expect: (host) => {
+        assert.equal(host.textContent?.includes("Couldn't send to QuickBooks"), true);
+        assert.equal(retryButtons(host).length, 1);
+      },
+    });
+    await runCase({
+      networkError: true,
+      expect: (host) => {
+        assert.equal(host.textContent?.includes("Couldn't send to QuickBooks"), true);
+        assert.equal(retryButtons(host).length, 1);
+      },
+    });
+    await runCase({
+      failPayments: true,
+      expect: (host) => {
+        assert.equal(host.textContent?.includes("Sent to QuickBooks"), true);
+        assert.equal(retryButtons(host).length, 0);
+      },
+    });
+  });
+
+  it("starts a second Retry push only after the first Retry payments finish", async () => {
+    const refused = refusedPaidInvoice();
+    const shop = createShop({ invoice: refused, holdPayments: true });
+    seedPendingPayment(shop);
+    setWorkspaceClientForTests(shop.client as never);
+    setWorkspaceStateForTests({ invoices: [refused] });
+    try {
+      const first = workspaceRetryQuickBooksPush(INVOICE_ID);
+      await until(() => invoicePushCalls(shop).length === 1, "first retry did not start");
+      await until(() => paymentPushCalls(shop).length === 1, "first retry payments did not start");
+      const second = workspaceRetryQuickBooksPush(INVOICE_ID);
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      assert.equal(invoicePushCalls(shop).length, 1);
+      shop.releasePayments();
+      const [firstResult, secondResult] = await Promise.all([first, second]);
+      assert.equal(firstResult.ok, true);
+      assert.equal(secondResult.ok, true);
+      await workspaceWritesSettled();
+      assert.equal(invoicePushCalls(shop).length, 2);
+      assert.equal(invoicePushCalls(shop)[1]?.body?.retry, true);
     } finally {
       shop.restore();
     }
