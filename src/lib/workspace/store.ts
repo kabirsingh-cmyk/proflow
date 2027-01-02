@@ -1800,6 +1800,7 @@ function screenUsesVisitCache(): boolean {
 }
 
 const visitPhotoCopies = new Set<string>();
+const visitPhotoUploads = new Set<string>();
 
 function jobHasVisitPhotoCopy(job: Job) {
   return [...(job.beforePhotos || []), ...(job.afterPhotos || [])].some((photo) =>
@@ -3742,6 +3743,7 @@ function resetWorkspaceMemory() {
   visitOfflineReconnectInFlight = false;
   stopVisitOfflineReconnectPoll();
   visitPhotoCopies.clear();
+  visitPhotoUploads.clear();
   visitJobSaveTail.clear();
   paneAvailabilityToken += 1;
   paneAvailabilitySnapshot = { key: null, status: "idle", error: null };
@@ -7632,9 +7634,56 @@ export async function uploadVisitPhoto(input: {
     url: URL.createObjectURL(input.file),
   };
   if (state.orgId && !browserIsOffline()) {
-    void finishVisitPhotoUpload(input.jobId, input.kind, stub, input.file);
+    void startVisitPhotoUpload(input.jobId, input.kind, stub, input.file);
   }
   return stub;
+}
+
+function startVisitPhotoUpload(
+  jobId: string,
+  kind: "before" | "after",
+  stub: { id: string; label: string; createdAt: string; path: string; url: string | null },
+  file: File,
+) {
+  if (visitPhotoUploads.has(stub.id)) return;
+  visitPhotoUploads.add(stub.id);
+  void finishVisitPhotoUpload(jobId, kind, stub, file).finally(() => {
+    visitPhotoUploads.delete(stub.id);
+  });
+}
+
+/** Retry office photos that are still on the device after a failed upload. */
+export function retryLocalVisitPhotoUploads(jobId: string) {
+  if (!state.orgId || browserIsOffline() || isFieldTech(state.membershipRole)) return;
+  const job = state.jobs.find((item) => item.id === jobId);
+  if (!job) return;
+  const photos = [
+    ...(job.beforePhotos || []).map((photo) => ({ kind: "before" as const, photo })),
+    ...(job.afterPhotos || []).map((photo) => ({ kind: "after" as const, photo })),
+  ];
+  for (const { kind, photo } of photos) {
+    if (!photo.path?.startsWith("local:") || visitPhotoUploads.has(photo.id)) continue;
+    visitPhotoUploads.add(photo.id);
+    const stub = {
+      id: photo.id,
+      label: photo.label,
+      createdAt: photo.createdAt,
+      path: photo.path,
+      url: photo.url ?? null,
+    };
+    void (async () => {
+      try {
+        const blob = await readVisitPhotoBlob(stub.id);
+        if (!blob) return;
+        const file = new File([blob], stub.label || `${kind}.jpg`, {
+          type: blob.type || "image/jpeg",
+        });
+        await finishVisitPhotoUpload(jobId, kind, stub, file);
+      } finally {
+        visitPhotoUploads.delete(stub.id);
+      }
+    })();
+  }
 }
 
 async function finishVisitPhotoUpload(
@@ -7693,14 +7742,31 @@ async function finishVisitPhotoUpload(
             const stored = await reloadJobCopy(jobId, orgId);
             if (!stored) throw new Error("Save failed");
             const screen = state.jobs.find((job) => job.id === jobId) ?? next;
+            let beforePhotos = replace(
+              mergeVisitPhotos(stored.beforePhotos, screen.beforePhotos),
+            );
+            let afterPhotos = replace(
+              mergeVisitPhotos(stored.afterPhotos, screen.afterPhotos),
+            );
+            const listed = [...(beforePhotos || []), ...(afterPhotos || [])].some(
+              (photo) => photo.id === stub.id,
+            );
+            const onVisit = (stored.visits || []).some((visit) =>
+              [...(visit.beforePhotos || []), ...(visit.afterPhotos || [])].some(
+                (photo) => photo.id === stub.id,
+              ),
+            );
+            if (!listed && !onVisit) {
+              if (kind === "before") {
+                beforePhotos = [...(beforePhotos || []), uploaded];
+              } else {
+                afterPhotos = [...(afterPhotos || []), uploaded];
+              }
+            }
             const photoOnly = {
               ...stored,
-              beforePhotos: replace(
-                mergeVisitPhotos(stored.beforePhotos, screen.beforePhotos),
-              ),
-              afterPhotos: replace(
-                mergeVisitPhotos(stored.afterPhotos, screen.afterPhotos),
-              ),
+              beforePhotos,
+              afterPhotos,
             };
             const savedOk = await saveJobIfCurrent(photoOnly, stored, orgId);
             const readback = await reloadJobCopy(jobId, orgId);

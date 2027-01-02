@@ -14,8 +14,7 @@ type Photo = {
   url: null;
 };
 
-const UPLOAD_WAIT_REASON =
-  "A photo is still uploading. Try again in a moment, or reload the page if it doesn't finish.";
+const UPLOAD_WAIT_REASON = "A photo is still uploading. Try again in a moment.";
 
 let currentClient: unknown = null;
 mock.module("@/lib/supabase/client", {
@@ -35,6 +34,7 @@ const {
 } = await import("./schedule.ts");
 const { jobToRow } = await import("./workspace/mappers.ts");
 const {
+  applyRemoteJobRowForTests,
   ensureWorkspace,
   resetWorkspace,
   setWorkspaceClientForTests,
@@ -220,11 +220,13 @@ function visitPhotos(job: Row, index: number) {
 function createShop(tables: Record<string, Row[]>, loginRole = "owner") {
   const controls = {
     hangPhotoUpload: false,
+    failPhotoUpload: false,
     photoUploadWaiters: [] as Array<() => void>,
     releasePhotoUpload: null as null | (() => void),
     hangJobWrite: false,
     jobWriteWaiters: [] as Array<() => void>,
     releaseJobWrite: null as null | (() => void),
+    uploadCalls: [] as string[],
     uploadedPhotos: [] as string[],
   };
   const rowsOf = (table: string) =>
@@ -372,7 +374,11 @@ function createShop(tables: Record<string, Row[]>, loginRole = "owner") {
     storage: {
       from: () => ({
         upload: async (path: string) => {
+          controls.uploadCalls.push(path);
           await holdIfNeeded("photo");
+          if (controls.failPhotoUpload) {
+            return { data: null, error: { message: "connection failed" } };
+          }
           controls.uploadedPhotos.push(path);
           return { data: { path }, error: null };
         },
@@ -390,6 +396,8 @@ function createShop(tables: Record<string, Row[]>, loginRole = "owner") {
 function seedTables(opts?: {
   beforePhotos?: Photo[];
   afterPhotos?: Photo[];
+  currentVisitIndex?: number;
+  visits?: Row[];
 }): Record<string, Row[]> {
   const job = emptyJob({
     id: JOB,
@@ -401,7 +409,14 @@ function seedTables(opts?: {
     assigneeId: "mem-1",
     beforePhotos: opts?.beforePhotos ?? [],
     afterPhotos: opts?.afterPhotos ?? [],
+    currentVisitIndex: opts?.currentVisitIndex ?? 1,
   });
+  const row = {
+    ...jobToRow(job, ORG),
+    version: 1,
+    updated_at: "2026-12-22T18:00:00.000Z",
+  };
+  if (opts?.visits) row.visits = opts.visits;
   return {
     customers: [
       {
@@ -412,13 +427,7 @@ function seedTables(opts?: {
         version: 1,
       },
     ],
-    jobs: [
-      {
-        ...jobToRow(job, ORG),
-        version: 1,
-        updated_at: "2026-12-22T18:00:00.000Z",
-      },
-    ],
+    jobs: [row],
     job_staff: [
       {
         job_id: JOB,
@@ -701,6 +710,198 @@ describe("photos while a return visit is booked", () => {
       beforePaths: [VISIT1_BEFORE.path],
       afterPaths: [VISIT1_AFTER.path],
     });
+  });
+
+  it("retries a failed office upload and books after the photo is saved", async () => {
+    const shop = await openShop();
+    finishVisit();
+    await workspaceWritesSettled();
+    shop.controls.failPhotoUpload = true;
+    const file = new File(["photo-bytes"], "before.jpg", { type: "image/jpeg" });
+    const stub = await uploadVisitPhoto({ jobId: JOB, kind: "before", file });
+    const job = getJob(JOB);
+    assert.ok(job);
+    updateVisitFields(JOB, { beforePhotos: [...(job.beforePhotos || []), stub] });
+    await waitUntil(
+      () => shop.controls.uploadCalls.length >= 1,
+      "photo upload did not start",
+    );
+    await waitUntil(
+      () =>
+        (getJob(JOB)?.beforePhotos || []).some(
+          (photo) => photo.id === stub.id && photo.path?.startsWith("local:"),
+        ),
+      "failed photo did not stay on the job",
+    );
+    await workspaceWritesSettled();
+    shop.controls.failPhotoUpload = false;
+    const refused = bookReturnVisit();
+    assert.equal(refused.ok, false);
+    if (!refused.ok) {
+      assert.equal(refused.reason, "A photo is still uploading. Try again in a moment.");
+    }
+    await waitUntil(
+      () =>
+        (getJob(JOB)?.beforePhotos || []).some(
+          (photo) => photo.id === stub.id && photo.path && !photo.path.startsWith("local:"),
+        ),
+      "retry did not finish the photo upload",
+    );
+    await workspaceWritesSettled();
+    const scheduled = bookReturnVisit();
+    assert.equal(scheduled.ok, true);
+    await workspaceWritesSettled();
+    const saved = savedJob(shop);
+    assert.deepEqual(photoIds(saved.before_photos), []);
+    assert.deepEqual(visitPhotos(saved, 1).before, [stub.id]);
+    assert.equal(
+      visitPhotos(saved, 1).beforePaths.every((path) => path && !path.startsWith("local:")),
+      true,
+    );
+  });
+
+  it("starts only one upload when booking is pressed twice", async () => {
+    const shop = await openShop();
+    finishVisit();
+    await workspaceWritesSettled();
+    await addUploadingPhoto(shop, "before");
+    assert.equal(bookReturnVisit().ok, false);
+    assert.equal(bookReturnVisit().ok, false);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.equal(shop.controls.uploadCalls.length, 1);
+    shop.controls.releasePhotoUpload?.();
+    await finishPhotoUpload(shop);
+    assert.equal(shop.controls.uploadCalls.length, 1);
+  });
+
+  it("keeps an uploaded photo when a live update arrives before the save", async () => {
+    const shop = await openShop();
+    finishVisit();
+    await workspaceWritesSettled();
+    shop.controls.hangJobWrite = true;
+    const current = getJob(JOB);
+    assert.ok(current);
+    upsertJob({ ...current, title: "Hold the next save" });
+    await waitUntil(
+      () => shop.controls.jobWriteWaiters.length >= 1,
+      "job save did not start",
+    );
+    shop.controls.hangPhotoUpload = true;
+    const file = new File(["photo-bytes"], "before.jpg", { type: "image/jpeg" });
+    const stub = await uploadVisitPhoto({ jobId: JOB, kind: "before", file });
+    const job = getJob(JOB);
+    assert.ok(job);
+    updateVisitFields(JOB, { beforePhotos: [...(job.beforePhotos || []), stub] });
+    await waitUntil(
+      () => shop.controls.photoUploadWaiters.length >= 1,
+      "photo upload did not start",
+    );
+    shop.controls.releasePhotoUpload?.();
+    await waitUntil(
+      () =>
+        (getJob(JOB)?.beforePhotos || []).some(
+          (photo) => photo.id === stub.id && photo.path && !photo.path.startsWith("local:"),
+        ),
+      "photo upload did not finish",
+    );
+    const theirs = {
+      id: "ph-theirs",
+      label: "theirs.jpg",
+      createdAt: "2026-12-22T17:05:00.000Z",
+      path: `${ORG}/${JOB}/before/ph-theirs.jpg`,
+      url: null,
+    };
+    const row = savedJob(shop);
+    row.before_photos = [theirs];
+    row.version = Number(row.version ?? 1) + 1;
+    applyRemoteJobRowForTests({ ...row });
+    shop.controls.releaseJobWrite?.();
+    await workspaceWritesSettled();
+    assert.deepEqual(photoIds(savedJob(shop).before_photos), [stub.id, "ph-theirs"].sort());
+    assert.equal(photoIds(savedJob(shop).before_photos).filter((id) => id === stub.id).length, 1);
+  });
+
+  it("keeps visit 1 photos off visit 2 when a live update arrives before the save", async () => {
+    const visitOneBefore = {
+      id: "ph-before-1",
+      label: "before-1.jpg",
+      createdAt: "2026-12-22T17:00:00.000Z",
+      path: `${ORG}/${JOB}/before/ph-before-1.jpg`,
+      url: null,
+    };
+    const visits = [
+      {
+        index: 1,
+        kind: "diagnose",
+        status: "done",
+        date: todayIsoDate(),
+        startTime: "09:00",
+        durationMinutes: 60,
+        completedAt: "2026-12-22T17:00:00.000Z",
+        outcome: "parts_needed",
+        invoiceId: null,
+        stretches: [],
+        beforePhotos: [visitOneBefore],
+        afterPhotos: [],
+      },
+      {
+        index: 2,
+        kind: "repair",
+        status: "in_progress",
+        date: todayIsoDate(),
+        startTime: "13:00",
+        durationMinutes: 90,
+        completedAt: null,
+        outcome: null,
+        invoiceId: null,
+        stretches: [],
+      },
+    ];
+    const shop = await openShop(
+      seedTables({ beforePhotos: [], afterPhotos: [], currentVisitIndex: 2, visits }),
+    );
+    shop.controls.hangJobWrite = true;
+    const held = getJob(JOB);
+    assert.ok(held);
+    upsertJob({ ...held, title: "Hold the next save" });
+    await waitUntil(
+      () => shop.controls.jobWriteWaiters.length >= 1,
+      "job save did not start",
+    );
+    shop.controls.hangPhotoUpload = true;
+    const file = new File(["photo-bytes"], "before.jpg", { type: "image/jpeg" });
+    const stub = await uploadVisitPhoto({ jobId: JOB, kind: "before", file });
+    const job = getJob(JOB);
+    assert.ok(job);
+    updateVisitFields(JOB, { beforePhotos: [...(job.beforePhotos || []), stub] });
+    await waitUntil(
+      () => shop.controls.photoUploadWaiters.length >= 1,
+      "photo upload did not start",
+    );
+    shop.controls.releasePhotoUpload?.();
+    await waitUntil(
+      () =>
+        (getJob(JOB)?.beforePhotos || []).some(
+          (photo) => photo.id === stub.id && photo.path && !photo.path.startsWith("local:"),
+        ),
+      "photo upload did not finish",
+    );
+    const theirs = {
+      id: "ph-visit2-theirs",
+      label: "visit-2-theirs.jpg",
+      createdAt: "2026-12-22T17:05:00.000Z",
+      path: `${ORG}/${JOB}/before/ph-visit2-theirs.jpg`,
+      url: null,
+    };
+    const row = savedJob(shop);
+    row.before_photos = [theirs];
+    row.version = Number(row.version ?? 1) + 1;
+    applyRemoteJobRowForTests({ ...row });
+    shop.controls.releaseJobWrite?.();
+    await workspaceWritesSettled();
+    assert.deepEqual(photoIds(savedJob(shop).before_photos), [stub.id, "ph-visit2-theirs"].sort());
+    assert.equal(photoIds(savedJob(shop).before_photos).includes("ph-before-1"), false);
+    assert.deepEqual(visitPhotos(savedJob(shop), 1).before, ["ph-before-1"]);
   });
 
   it("books without an organization while a photo is still on the device", () => {
