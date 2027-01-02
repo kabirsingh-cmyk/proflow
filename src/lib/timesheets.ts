@@ -1512,6 +1512,7 @@ export async function correctFinishedVisitHours(
   } catch (err) {
     writeLocal({ ...state, entries: previousEntries }, { skipRemote: true });
     upsertJob(previousJob);
+    await persistRemoteChanges([existing], []).catch(() => undefined);
     return {
       ok: false,
       reason: err instanceof Error ? err.message : "Could not save the corrected hours.",

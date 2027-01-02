@@ -212,9 +212,13 @@ export function InvoicePaymentsPanel({
   const paid = invoicePaidCents(invoice);
   const balance = invoiceBalanceCents(invoice);
   const job = invoice.jobId ? getJob(invoice.jobId) : null;
-  const depositCents = job
-    ? depositRequestedCentsForJob(job, getQuotesSnapshot().quotes)
-    : 0;
+  const firstInvoiceId = job
+    ? (job.visits || []).find((visit) => visit.index === 1)?.invoiceId || job.invoiceId
+    : null;
+  const depositCents =
+    job && firstInvoiceId && invoice.id === firstInvoiceId
+      ? depositRequestedCentsForJob(job, getQuotesSnapshot().quotes)
+      : 0;
   const startCents =
     paid === 0 && depositCents > 0 ? Math.min(depositCents, balance) : balance;
 

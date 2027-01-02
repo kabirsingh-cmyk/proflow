@@ -1079,7 +1079,7 @@ function quoteForJob(job: Job, quotes: Quote[]): Quote | undefined {
 }
 
 /** Quote a job came from, loading it when this screen has not. */
-async function loadQuoteForJob(job: Job): Promise<Quote | undefined> {
+export async function loadQuoteForJob(job: Job): Promise<Quote | undefined> {
   const loaded = getWorkspaceState().quotes;
   const source = sourceQuoteForJob(job, loaded);
   if (source) return source;

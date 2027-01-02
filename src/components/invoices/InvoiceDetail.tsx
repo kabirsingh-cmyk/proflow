@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { BilledTwiceNotice } from "@/components/invoices/BilledTwiceNotice";
 import { InvoiceCredits } from "@/components/invoices/InvoiceCredits";
 import { InvoiceLetterhead } from "@/components/invoices/InvoiceLetterhead";
@@ -38,6 +38,7 @@ import {
   invoiceSubtotalCents,
   invoiceTaxCents,
   depositRequestedCentsForJob,
+  loadQuoteForJob,
   invoiceTotalCents,
   lineIsNoCharge,
   lineNeedsPrice,
@@ -159,6 +160,11 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
       null
     );
   }, [invoice, scheduleState.jobs]);
+
+  useEffect(() => {
+    if (!linkedJob || !isOfficeOrAbove(workspace.membershipRole)) return;
+    void loadQuoteForJob(linkedJob).catch(() => undefined);
+  }, [linkedJob, workspace.membershipRole]);
 
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -489,6 +495,9 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
 
       {isOfficeOrAbove(workspace.membershipRole) &&
       linkedJob &&
+      currentInvoice.id ===
+        ((linkedJob.visits || []).find((visit) => visit.index === 1)?.invoiceId ||
+          linkedJob.invoiceId) &&
       depositRequestedCentsForJob(linkedJob, quotes.quotes) > 0 ? (
         <p className="body-copy">
           Deposit requested{" "}
