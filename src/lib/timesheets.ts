@@ -21,10 +21,12 @@ import {
   onSiteElapsedMs,
   scheduleTimeZone,
   stretchesFromRecordedRows,
+  stretchDurationMs,
   subscribeSchedule,
   upsertJob,
   visitStretchClockMs,
   type Job,
+  type VisitStretch,
 } from "@/lib/schedule";
 import { getInventorySnapshot } from "@/lib/inventory";
 import { expensesCostCentsForJob } from "@/lib/expenses";
@@ -37,6 +39,8 @@ import {
 import {
   getWorkspaceState,
   subscribeWorkspace,
+  workspaceSaveFailed,
+  workspaceWritesSettled,
 } from "@/lib/workspace/store";
 import { readTable } from "@/lib/workspace/price-free";
 import { createEntityId } from "@/lib/ids";
@@ -1368,6 +1372,156 @@ export async function reopenTimesheet(entryId: string): Promise<boolean> {
     return false;
   }
   return true;
+}
+
+function stretchesForVisit(job: Job, visitIndex: number): VisitStretch[] {
+  const visit = (job.visits || []).find((item) => item.index === visitIndex);
+  return visit?.stretches ?? [];
+}
+
+function memberVisitMs(job: Job, visitIndex: number, memberId: string | null): number {
+  const clock = visitStretchClockMs(job);
+  return stretchesForVisit(job, visitIndex)
+    .filter((stretch) => (stretch.memberId ?? null) === (memberId ?? null))
+    .reduce((sum, stretch) => sum + stretchDurationMs(stretch, clock), 0);
+}
+
+/** Shorten by moving fromMs so a later save cannot restore the old end. */
+function setMemberVisitMs(
+  stretches: VisitStretch[],
+  memberId: string | null,
+  nextMs: number,
+  clockMs: number,
+): VisitStretch[] {
+  const current = stretches
+    .filter((stretch) => (stretch.memberId ?? null) === (memberId ?? null))
+    .reduce((sum, stretch) => sum + stretchDurationMs(stretch, clockMs), 0);
+  if (nextMs === current) return stretches;
+  const next = stretches.map((stretch) => ({ ...stretch }));
+  if (nextMs < current) {
+    let cut = current - nextMs;
+    for (let index = next.length - 1; index >= 0 && cut > 0; index -= 1) {
+      const stretch = next[index]!;
+      if ((stretch.memberId ?? null) !== (memberId ?? null) || stretch.toMs == null) {
+        continue;
+      }
+      const duration = Math.max(0, stretch.toMs - stretch.fromMs);
+      const take = Math.min(duration, cut);
+      stretch.fromMs += take;
+      cut -= take;
+    }
+    return next;
+  }
+  let add = nextMs - current;
+  for (let index = next.length - 1; index >= 0 && add > 0; index -= 1) {
+    const stretch = next[index]!;
+    if ((stretch.memberId ?? null) !== (memberId ?? null) || stretch.toMs == null) {
+      continue;
+    }
+    stretch.toMs += add;
+    add = 0;
+  }
+  return next;
+}
+
+/** Office correction of a finished visit draft. Approved rows must be reopened first. */
+export async function correctFinishedVisitHours(
+  entryId: string,
+  hours: number,
+): Promise<{ ok: true; message?: string } | { ok: false; reason: string }> {
+  const role = getWorkspaceState().membershipRole;
+  if (!isOfficeOrAbove(role) || isFieldTech(role)) {
+    return { ok: false, reason: "Office can correct hours." };
+  }
+  const nextHours = Number(hours);
+  if (!Number.isFinite(nextHours) || nextHours <= 0) {
+    return { ok: false, reason: "Hours must be greater than zero." };
+  }
+  const state = readLocal();
+  const existing = state.entries.find((entry) => entry.id === entryId);
+  if (!existing || existing.source !== "visit" || !existing.jobId) {
+    return { ok: false, reason: "That visit time is not on this week." };
+  }
+  if (existing.status === "locked") {
+    return { ok: false, reason: "Locked rows can't be edited." };
+  }
+  if (existing.status !== "draft") {
+    return { ok: false, reason: "Reopen this row before changing the hours." };
+  }
+  if (!existing.endedAt) {
+    return { ok: false, reason: "Finish the visit before changing the hours." };
+  }
+  const job = getJob(existing.jobId);
+  if (!job) return { ok: false, reason: "That job is not loaded." };
+  const visitIndex = existing.visitIndex || job.currentVisitIndex || 1;
+  const nextMs = Math.round(nextHours * 3_600_000);
+  const previousMs = existing.durationMs || Math.round(existing.hours * 3_600_000);
+  const deltaMs = nextMs - previousMs;
+  const previousEntries = state.entries.map((entry) => ({ ...entry }));
+  const previousJob = { ...job, visits: (job.visits || []).map((visit) => ({
+    ...visit,
+    stretches: visit.stretches?.map((stretch) => ({ ...stretch })),
+  })) };
+  const corrected: TimesheetEntry = {
+    ...existing,
+    durationMs: nextMs,
+    hours: laborHoursFromMs(nextMs),
+    updatedAt: nowIso(),
+  };
+  const visits = (job.visits || []).map((visit) => {
+    if (visit.index !== visitIndex) return visit;
+    const stretches = setMemberVisitMs(
+      visit.stretches ?? [],
+      existing.memberId,
+      memberVisitMs(job, visitIndex, existing.memberId) + deltaMs,
+      visitStretchClockMs(job),
+    );
+    return {
+      ...visit,
+      stretches,
+      onSiteMs:
+        visitIndex === (job.currentVisitIndex || 1)
+          ? visit.onSiteMs
+          : Math.max(0, (visit.onSiteMs || 0) + deltaMs),
+    };
+  });
+  const nextJob: Job = {
+    ...job,
+    visits,
+    onSiteAccumulatedMs:
+      visitIndex === (job.currentVisitIndex || 1)
+        ? Math.max(0, (job.onSiteAccumulatedMs || 0) + deltaMs)
+        : job.onSiteAccumulatedMs,
+  };
+  writeLocal(
+    {
+      ...state,
+      entries: state.entries.map((entry) =>
+        entry.id === entryId ? corrected : entry,
+      ),
+    },
+    { skipRemote: true },
+  );
+  upsertJob(nextJob);
+  try {
+    await persistRemoteChanges([corrected], []);
+    await workspaceWritesSettled();
+    if (workspaceSaveFailed("jobs", job.id) || workspaceSaveFailed("timesheets", entryId)) {
+      throw new Error("Could not save the corrected hours.");
+    }
+  } catch (err) {
+    writeLocal({ ...state, entries: previousEntries }, { skipRemote: true });
+    upsertJob(previousJob);
+    return {
+      ok: false,
+      reason: err instanceof Error ? err.message : "Could not save the corrected hours.",
+    };
+  }
+  const invoice = findInvoiceForJob(job.id);
+  if (invoice) {
+    return { ok: true, message: "Invoice needs editing by hand." };
+  }
+  return { ok: true };
 }
 
 type WeekSaveResult =

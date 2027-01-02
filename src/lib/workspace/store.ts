@@ -3711,6 +3711,7 @@ function resetWorkspaceMemory() {
   phoneWorkFlush = null;
   pendingCustomerBalances.clear();
   pendingSideWrites.clear();
+  quoteLinksAfterJob.clear();
   invoiceSaveChains.clear();
   ownInvoiceVersionSteps.clear();
   failedSaves.clear();
@@ -4894,6 +4895,7 @@ type FailedSave = {
   key: string;
 };
 const failedSaves = new Map<string, FailedSave>();
+const quoteLinksAfterJob = new Map<string, Quote>();
 
 function publishFailedSaves() {
   setState({
@@ -6201,6 +6203,7 @@ export function workspaceUpsertJob(job: Job) {
               setState({
                 jobs: state.jobs.map((item) => (item.id === job.id ? theirs : item)),
               }, "jobs");
+              flushQuoteLinkAfterJob(job.id);
             }
             return;
           }
@@ -6248,6 +6251,7 @@ export function workspaceUpsertJob(job: Job) {
       }
       const latest = state.jobs.find((item) => item.id === job.id) ?? job;
       settleVisitJob(latest);
+      flushQuoteLinkAfterJob(job.id);
     } catch (error) {
       if (visitSaveRefused(error)) {
         keepRefusedVisit(job);
@@ -6593,11 +6597,38 @@ export function workspaceUpsertQuote(quote: Quote) {
   }, [{ collection: "quotes", id: quote.id }], `Quote #${quote.number}`, `quotes:${quote.id}`);
 }
 
+/** Save the quote link only after this job has saved. */
+export function workspaceLinkQuoteAfterJob(quote: Quote) {
+  if (!quote.convertedJobId) return;
+  if (!state.orgId) {
+    workspaceUpsertQuote(quote);
+    return;
+  }
+  const jobId = quote.convertedJobId;
+  quoteLinksAfterJob.set(jobId, quote);
+  const job = state.jobs.find((item) => item.id === jobId);
+  if (job && versionOf(job) != null && !workspaceSaveFailed("jobs", jobId)) {
+    quoteLinksAfterJob.delete(jobId);
+    workspaceUpsertQuote(quote);
+  }
+}
+
+function flushQuoteLinkAfterJob(jobId: string) {
+  const quote = quoteLinksAfterJob.get(jobId);
+  if (!quote) return;
+  quoteLinksAfterJob.delete(jobId);
+  workspaceUpsertQuote(quote);
+}
+
 /** Show a change the database already made to a quote without saving it again. */
 export function workspaceShowQuote(quote: Quote) {
   const version = versionOf(quote);
   if (state.orgId && version != null) {
     rememberServerCopy("quotes", quote.id, version, quoteToRow(quote, state.orgId));
+  }
+  const staffVersion = quote.staffVersion;
+  if (state.orgId && staffVersion != null) {
+    rememberServerCopy("quote_staff", quote.id, staffVersion, quoteStaffFields(quote));
   }
   setState({
     quotes: state.quotes.some((item) => item.id === quote.id)

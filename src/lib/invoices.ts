@@ -1050,13 +1050,23 @@ export function jobLinesAfterEdit(
 }
 
 /** The quote this job was converted from, not a parts quote or a change order. */
-function sourceQuoteForJob(job: Job, quotes: Quote[]): Quote | undefined {
+export function sourceQuoteForJob(job: Job, quotes: Quote[]): Quote | undefined {
   return quotes.find(
     (quote) =>
       quote.convertedJobId === job.id &&
       quote.id !== job.partsQuoteId &&
       !isChangeOrder(quote),
   );
+}
+
+/** Deposit on the quote this job was converted from, not a parts quote or change order. */
+export function depositRequestedCentsForJob(
+  job: Job,
+  quotes: Quote[],
+): number {
+  const quote = sourceQuoteForJob(job, quotes);
+  const cents = quote?.depositCents ?? 0;
+  return cents > 0 ? cents : 0;
 }
 
 function quoteForJob(job: Job, quotes: Quote[]): Quote | undefined {

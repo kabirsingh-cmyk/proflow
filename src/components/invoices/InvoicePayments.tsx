@@ -6,6 +6,7 @@ import { ClickableRow } from "@/components/ClickableRow";
 import {
   formatInvoiceDate,
   formatMoney,
+  depositRequestedCentsForJob,
   invoiceBalanceCents,
   invoicePaidCents,
   invoiceTotalCents,
@@ -14,6 +15,8 @@ import {
   todayIsoDate,
   type Invoice,
 } from "@/lib/invoices";
+import { getJob } from "@/lib/schedule";
+import { getQuotesSnapshot } from "@/lib/quotes";
 import {
   INVOICE_PAYMENT_METHODS,
   invoicePaymentMethodLabel,
@@ -208,6 +211,12 @@ export function InvoicePaymentsPanel({
   const total = invoiceTotalCents(invoice);
   const paid = invoicePaidCents(invoice);
   const balance = invoiceBalanceCents(invoice);
+  const job = invoice.jobId ? getJob(invoice.jobId) : null;
+  const depositCents = job
+    ? depositRequestedCentsForJob(job, getQuotesSnapshot().quotes)
+    : 0;
+  const startCents =
+    paid === 0 && depositCents > 0 ? Math.min(depositCents, balance) : balance;
 
   async function remove(payment: InvoicePayment) {
     const summary = `${invoicePaymentMethodLabel(payment.method)} ${formatMoney(payment.amountCents)}`;
@@ -321,7 +330,7 @@ export function InvoicePaymentsPanel({
         <PaymentForm
           initial={{
             method: "check",
-            amount: moneyInputValue(balance),
+            amount: moneyInputValue(startCents),
             receivedOn: todayIsoDate(),
             reference: "",
           }}

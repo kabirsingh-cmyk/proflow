@@ -36,6 +36,7 @@ import {
   appendActivity,
   applyOfficeQuoteApproval,
   convertQuoteToJob,
+  convertedJobConfirmedMissing,
   createServiceId,
   customerFirstName,
   depositCentsForPercent,
@@ -104,6 +105,7 @@ import {
 import {
   getWorkspaceState,
   subscribeWorkspace,
+  workspaceShowQuote,
 } from "@/lib/workspace/store";
 import { InboundRepliesPanel } from "@/components/inbound/InboundRepliesPanel";
 import { WorkspaceBootStatus } from "@/components/workspace/WorkspaceBootStatus";
@@ -149,6 +151,33 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
   const [convertBillingType, setConvertBillingType] =
     useState<JobBillingType | null>(null);
   const [convertTier, setConvertTier] = useState<QuoteTier | null>(null);
+  const [missingJobId, setMissingJobId] = useState<string | null>(null);
+  const scheduleForStranded = useSyncExternalStore(
+    subscribeSchedule,
+    getScheduleSnapshot,
+    getServerScheduleSnapshot,
+  );
+  const strandedJobId = quote?.convertedJobId ?? null;
+  const strandedJobLoaded = Boolean(
+    strandedJobId &&
+      scheduleForStranded.jobs.some((job) => job.id === strandedJobId),
+  );
+  useEffect(() => {
+    if (!strandedJobId || !quote || isChangeOrder(quote) || strandedJobLoaded) {
+      return;
+    }
+    let cancel = false;
+    void convertedJobConfirmedMissing(strandedJobId).then((missing) => {
+      if (!cancel) setMissingJobId(missing ? strandedJobId : null);
+    });
+    return () => {
+      cancel = true;
+    };
+  }, [quote, strandedJobId, strandedJobLoaded]);
+  const strandedJob =
+    Boolean(strandedJobId) &&
+    !strandedJobLoaded &&
+    missingJobId === strandedJobId;
   const feePackBusyRef = useRef(false);
   const [toastMs, setToastMs] = useState(2400);
   const [toastSeq, setToastSeq] = useState(0);
@@ -500,7 +529,8 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
   }
 
   function finishOfficeApproval(next: Quote) {
-    upsertQuote(next);
+    if (workspace.orgId) workspaceShowQuote(next);
+    else upsertQuote(next);
     onPartsQuoteAccepted(next.id);
     if (!workspace.orgId && isChangeOrder(next)) applyChangeOrderLocally(next);
     setApproveOpen(false);
@@ -822,7 +852,7 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
               Open job
             </Link>
           ) : status === "accepted" ? (
-            current.convertedJobId ? (
+            current.convertedJobId && !strandedJob ? (
               <Link
                 href={`/jobs/${current.convertedJobId}`}
                 className="btn btn-primary"

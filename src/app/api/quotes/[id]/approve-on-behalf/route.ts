@@ -322,8 +322,9 @@ export async function POST(
     });
   }
 
+  const savedStaff = await loadOneStaff(sb, "quote_staff", "quote_id", quote.id, orgId);
   const approved = applyOfficeApprovalRow(
-    quoteFromRow(mergeQuoteStaff(updated as Row, staffRow)),
+    quoteFromRow(mergeQuoteStaff(updated as Row, savedStaff)),
     savedApproval as Row,
   );
 

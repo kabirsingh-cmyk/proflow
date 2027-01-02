@@ -31,6 +31,7 @@ import {
   memberLabel,
   payPeriodContaining,
   refreshTimesheetsFromRemote,
+  correctFinishedVisitHours,
   reopenTimesheet,
   rollupPayPeriodByMember,
   shiftPayPeriod,
@@ -67,7 +68,7 @@ import {
   memberDisplayName,
   subscribeTeam,
 } from "@/lib/team";
-import { isFieldTech } from "@/lib/permissions";
+import { isFieldTech, isOfficeOrAbove } from "@/lib/permissions";
 import {
   formatWallTimeIso,
   getJob,
@@ -511,6 +512,22 @@ export function TimesheetsPage() {
         : null;
   const nextDisabled = period.start >= currentPeriod.start;
 
+  async function onCorrectHours(entry: TimesheetEntry, hours: number) {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const result = await correctFinishedVisitHours(entry.id, hours);
+      if (!result.ok) {
+        setToast(null);
+        setActionError(result.reason);
+        return;
+      }
+      flash(result.message || "Hours saved.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function onApprovePerson(group: PersonGroup) {
     const shown = approveHours(group);
     if (!shown || saving) return;
@@ -871,6 +888,10 @@ export function TimesheetsPage() {
                       }
                       onApprove={() => void onApprovePerson(group)}
                       onReopen={(entry) => void onReopen(entry)}
+                      canCorrect={isOfficeOrAbove(role) && !fieldTech}
+                      onCorrectHours={(entry, hours) =>
+                        void onCorrectHours(entry, hours)
+                      }
                     />
                   );
                 })}
@@ -947,6 +968,10 @@ export function TimesheetsPage() {
                           personStatus={group.status}
                           saving={saving}
                           onReopen={(row) => void onReopen(row)}
+                          canCorrect={isOfficeOrAbove(role) && !fieldTech}
+                          onCorrectHours={(row, hours) =>
+                            void onCorrectHours(row, hours)
+                          }
                         />
                       ))
                     : null}
@@ -1188,6 +1213,8 @@ function PersonRows({
   onToggle,
   onApprove,
   onReopen,
+  canCorrect,
+  onCorrectHours,
 }: {
   group: PersonGroup;
   weekDays: string[];
@@ -1198,6 +1225,8 @@ function PersonRows({
   onToggle: () => void;
   onApprove: () => void;
   onReopen: (entry: TimesheetEntry) => void;
+  canCorrect: boolean;
+  onCorrectHours: (entry: TimesheetEntry, hours: number) => void;
 }) {
   return (
     <>
@@ -1291,6 +1320,17 @@ function PersonRows({
                       Open visit
                     </Link>
                   ) : null}
+                  {canCorrect &&
+                  entry.source === "visit" &&
+                  entry.status === "draft" &&
+                  entry.endedAt &&
+                  !open ? (
+                    <HoursCorrector
+                      entry={entry}
+                      saving={saving}
+                      onSave={(hours) => onCorrectHours(entry, hours)}
+                    />
+                  ) : null}
                 </td>
               </tr>
             );
@@ -1300,16 +1340,52 @@ function PersonRows({
   );
 }
 
+function HoursCorrector({
+  entry,
+  saving,
+  onSave,
+}: {
+  entry: TimesheetEntry;
+  saving: boolean;
+  onSave: (hours: number) => void;
+}) {
+  const [value, setValue] = useState(String(entry.hours));
+  return (
+    <span className="timesheets-hours-correct">
+      <input
+        aria-label="Hours"
+        name="hours"
+        className="field-control"
+        inputMode="decimal"
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+      />
+      <button
+        type="button"
+        className="btn"
+        disabled={saving}
+        onClick={() => onSave(Number(value))}
+      >
+        Save hours
+      </button>
+    </span>
+  );
+}
+
 function VisitLine({
   entry,
   personStatus,
   saving,
   onReopen,
+  canCorrect,
+  onCorrectHours,
 }: {
   entry: TimesheetEntry;
   personStatus: PersonWeekStatus;
   saving: boolean;
   onReopen: (entry: TimesheetEntry) => void;
+  canCorrect: boolean;
+  onCorrectHours: (entry: TimesheetEntry, hours: number) => void;
 }) {
   const job = entry.jobId ? getJob(entry.jobId) : null;
   const open = visitOpenKind(entry);
@@ -1348,6 +1424,17 @@ function VisitLine({
         <Link className="btn" href={`/jobs/${entry.jobId}`}>
           Open visit
         </Link>
+      ) : null}
+      {canCorrect &&
+      entry.source === "visit" &&
+      entry.status === "draft" &&
+      entry.endedAt &&
+      !open ? (
+        <HoursCorrector
+          entry={entry}
+          saving={saving}
+          onSave={(hours) => onCorrectHours(entry, hours)}
+        />
       ) : null}
     </div>
   );

@@ -65,6 +65,7 @@ import {
 import {
   createOrOpenInvoiceForJob,
   formatInvoiceNumber,
+  depositRequestedCentsForJob,
   laterVisitNeedsInvoice,
   liveInvoiceForJob,
   formatMoney as formatInvoiceMoney,
@@ -148,7 +149,6 @@ import {
   getServerQuotesSnapshot,
   statusLabel as quoteStatusLabel,
   subscribeQuotes,
-  upsertQuote,
   type Quote,
 } from "@/lib/quotes";
 import {
@@ -166,6 +166,7 @@ import {
   getServerWorkspaceState,
   getWorkspaceState,
   subscribeWorkspace,
+  workspaceShowQuote,
 } from "@/lib/workspace/store";
 import {
   deliverServiceReportSend,
@@ -317,7 +318,7 @@ function JobChangeOrders({
           onFlash(json?.message || "Could not create a change order");
           return;
         }
-        upsertQuote(json.quote);
+        workspaceShowQuote(json.quote);
         onOpen(json.quote.id);
         return;
       }
@@ -1943,6 +1944,15 @@ export function JobDetail({ jobId }: Props) {
                     {linkedInvoice ? "Open" : "Create"}
                   </button>
                 </header>
+                {canSeePrices &&
+                depositRequestedCentsForJob(job, quotes.quotes) > 0 ? (
+                  <p className="body-copy">
+                    Deposit requested{" "}
+                    {formatInvoiceMoney(
+                      depositRequestedCentsForJob(job, quotes.quotes),
+                    )}
+                  </p>
+                ) : null}
                 {linkedInvoice ? (
                   <dl className="detail-dl visit-detail-dl">
                     <div>
