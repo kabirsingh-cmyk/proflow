@@ -21,7 +21,10 @@ import {
   subscribeCustomers,
 } from "@/lib/customers";
 import { deliverInvoiceSend } from "@/lib/invoice-send";
-import { workspaceRetryQuickBooksPush } from "@/lib/workspace/store";
+import {
+  workspaceRetryQuickBooksPush,
+  workspaceSendInvoiceToQuickBooks,
+} from "@/lib/workspace/store";
 import {
   appendInvoiceActivity,
   effectiveStatus,
@@ -828,11 +831,16 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                   {status === "overdue" ? " · Overdue" : ""}
                 </dd>
               </div>
-              {currentInvoice.qboPushState ? (
+              {currentInvoice.qboPushState ||
+              (workspace.quickBooksConnected &&
+                (status === "sent" || status === "overdue" || status === "paid") &&
+                !currentInvoice.id.startsWith("qb-inv-")) ? (
                 <div>
                   <dt>QuickBooks</dt>
                   <dd>
-                    {currentInvoice.qboPushState === "synced"
+                    {workspace.quickBooksSendingInvoiceIds?.includes(currentInvoice.id)
+                      ? "Sending to QuickBooks…"
+                      : currentInvoice.qboPushState === "synced"
                       ? status === "void"
                         ? "Voided in QuickBooks"
                         : "Sent to QuickBooks"
@@ -842,11 +850,13 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                         : currentInvoice.qboPushState === "pushing" ||
                             currentInvoice.qboPushState === "pending"
                           ? "Sending to QuickBooks…"
-                        : currentInvoice.qboPushError ||
-                          (currentInvoice.qboPushState === "failed"
-                            ? "Couldn't send to QuickBooks"
-                            : "QuickBooks total differs")}
-                    {currentInvoice.qboPushState === "failed" ||
+                          : currentInvoice.qboPushState
+                            ? currentInvoice.qboPushError ||
+                              (currentInvoice.qboPushState === "failed"
+                                ? "Couldn't send to QuickBooks"
+                                : "QuickBooks total differs")
+                            : "Not in QuickBooks"}
+                    {workspace.quickBooksSendingInvoiceIds?.includes(currentInvoice.id) ? null : currentInvoice.qboPushState === "failed" ||
                     currentInvoice.qboPushState === "mismatch" ? (
                       <>
                         {" "}
@@ -863,6 +873,25 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                           }
                         >
                           Retry
+                        </button>
+                      </>
+                    ) : !currentInvoice.qboPushState &&
+                      isOfficeOrAbove(workspace.membershipRole) ? (
+                      <>
+                        {" "}
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-tiny"
+                          disabled={isPending}
+                          onClick={() =>
+                            startTransition(() => {
+                              void workspaceSendInvoiceToQuickBooks(currentInvoice.id).then(
+                                (result) => flash(result.message),
+                              );
+                            })
+                          }
+                        >
+                          Send to QuickBooks
                         </button>
                       </>
                     ) : null}

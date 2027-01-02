@@ -260,6 +260,8 @@ export type WorkspaceState = {
   creditMemos: import("@/lib/credit-memos").CreditMemo[];
   /** When true, issued credits do not reduce JobsFlow balances. */
   quickBooksConnected: boolean;
+  /** Invoice ids whose books send is queued or in flight in this tab. */
+  quickBooksSendingInvoiceIds: string[];
   /** Payments received against invoices (office members only; RLS). */
   payments: InvoicePayment[];
   assessments: Assessment[];
@@ -292,6 +294,7 @@ const EMPTY: WorkspaceState = {
   invoices: [],
   creditMemos: [],
   quickBooksConnected: false,
+  quickBooksSendingInvoiceIds: [],
   payments: [],
   assessments: [],
   requests: [],
@@ -3756,6 +3759,7 @@ function resetWorkspaceMemory() {
   quoteLinksAfterJob.clear();
   invoiceSaveChains.clear();
   ownInvoiceVersionSteps.clear();
+  quickBooksSendCounts.clear();
   failedSaves.clear();
   jobsThisTabTriedToAdd.clear();
   clearOwnVersionSteps();
@@ -7014,25 +7018,28 @@ async function pushInvoiceOnServer(invoiceId: string, retry: boolean): Promise<P
 export async function workspaceRetryQuickBooksPush(
   invoiceId: string,
 ): Promise<{ ok: boolean; message: string }> {
-  const prior = invoiceSaveChains.get(invoiceId) ?? Promise.resolve();
-  const run = prior.then(() => pushInvoiceOnServer(invoiceId, true));
-  const settled = run.catch(() => null);
-  const link = settled.then(() => undefined);
-  invoiceSaveChains.set(invoiceId, link);
-  const result = await settled;
-  if (invoiceSaveChains.get(invoiceId) === link) invoiceSaveChains.delete(invoiceId);
-  if (!result) return { ok: false, message: "Couldn't reach the server — try again" };
-  if (result.invoice) {
-    const before = state.invoices.find((item) => item.id === invoiceId)?.version;
-    const after = result.invoice.version;
-    if (before && after) {
-      const map = ownInvoiceVersionSteps.get(invoiceId) ?? new Map<number, number>();
-      map.set(before, after);
-      ownInvoiceVersionSteps.set(invoiceId, map);
-    }
-    putInvoiceInState(result.invoice);
+  setInvoiceQuickBooksSending(invoiceId, true);
+  try {
+    const prior = invoiceSaveChains.get(invoiceId) ?? Promise.resolve();
+    const run = prior.then(async () => {
+      const pushed = await pushInvoiceOnServer(invoiceId, true);
+      if (!pushed) return { ok: false, message: "Couldn't reach the server — try again" };
+      if (pushed.invoice) applyPushedInvoice(invoiceId, pushed.invoice);
+      // Payments follow a successful invoice retry. A payment problem stays on
+      // the payment; it does not make this invoice retry look failed.
+      if (pushed.ok) await sendInvoicePaymentsToQuickBooks(invoiceId);
+      return { ok: pushed.ok, message: pushed.message };
+    });
+    const settled = run.catch(() => null);
+    const link = settled.then(() => undefined);
+    invoiceSaveChains.set(invoiceId, link);
+    const result = await settled;
+    if (invoiceSaveChains.get(invoiceId) === link) invoiceSaveChains.delete(invoiceId);
+    if (!result) return { ok: false, message: "Couldn't reach the server — try again" };
+    return { ok: result.ok, message: result.message };
+  } finally {
+    setInvoiceQuickBooksSending(invoiceId, false);
   }
-  return { ok: result.ok, message: result.message };
 }
 
 export type WorkspaceCreateInvoiceResult =
@@ -7171,8 +7178,98 @@ async function runPaymentRpc(
   await reloadInvoicePayments(invoice.id);
   // QuickBooks: send it now (not awaited — the office isn't kept waiting on
   // QuickBooks), then show the result. The scheduled sync is the backstop.
-  void sendInvoicePaymentsToQuickBooks(invoice.id);
+  // A fully paid invoice that never went out is created there first, so the
+  // payments queued by that send can follow. A books failure never undoes
+  // the payment.
+  if (
+    fn !== "delete_invoice_payment" &&
+    shouldCreateInvoiceInQuickBooks(invoice)
+  ) {
+    void enqueueInvoiceQuickBooksSend(invoice.id);
+  } else {
+    void sendInvoicePaymentsToQuickBooks(invoice.id);
+  }
   return { ok: true, invoice };
+}
+
+function shouldCreateInvoiceInQuickBooks(invoice: Invoice): boolean {
+  return (
+    state.quickBooksConnected &&
+    invoice.status === "paid" &&
+    invoice.qboPushState == null &&
+    !invoice.id.startsWith("qb-inv-")
+  );
+}
+
+function applyPushedInvoice(invoiceId: string, pushed: Invoice) {
+  const before = state.invoices.find((item) => item.id === invoiceId)?.version;
+  const after = pushed.version;
+  if (before && after) {
+    const map = ownInvoiceVersionSteps.get(invoiceId) ?? new Map<number, number>();
+    map.set(before, after);
+    ownInvoiceVersionSteps.set(invoiceId, map);
+  }
+  putInvoiceInState(pushed);
+}
+
+/**
+ * Create the invoice in QuickBooks (retry false), keep the returned row and
+ * version, then send any payments the queue trigger just marked pending.
+ */
+const quickBooksSendCounts = new Map<string, number>();
+
+function setInvoiceQuickBooksSending(invoiceId: string, sending: boolean) {
+  const next = sending
+    ? (quickBooksSendCounts.get(invoiceId) ?? 0) + 1
+    : (quickBooksSendCounts.get(invoiceId) ?? 1) - 1;
+  if (next <= 0) quickBooksSendCounts.delete(invoiceId);
+  else quickBooksSendCounts.set(invoiceId, next);
+  const ids = [...quickBooksSendCounts.keys()];
+  const current = state.quickBooksSendingInvoiceIds ?? [];
+  if (ids.length === current.length && ids.every((id) => current.includes(id))) return;
+  setState({ quickBooksSendingInvoiceIds: ids });
+}
+
+async function sendUnpushedInvoiceToQuickBooks(
+  invoiceId: string,
+): Promise<{ ok: boolean; message: string }> {
+  const current = state.invoices.find((item) => item.id === invoiceId);
+  // A send that finished while this one was queued already put the invoice
+  // in the books. Do not create it again; only send payments still waiting.
+  if (current && current.qboPushState != null) {
+    await sendInvoicePaymentsToQuickBooks(invoiceId);
+    return { ok: true, message: "Sent to QuickBooks" };
+  }
+  const pushed = await pushInvoiceOnServer(invoiceId, false);
+  if (pushed?.invoice) applyPushedInvoice(invoiceId, pushed.invoice);
+  await sendInvoicePaymentsToQuickBooks(invoiceId);
+  if (!pushed) return { ok: false, message: "Couldn't reach the server — try again" };
+  return { ok: pushed.ok, message: pushed.message };
+}
+
+function enqueueInvoiceQuickBooksSend(invoiceId: string): Promise<{ ok: boolean; message: string }> {
+  setInvoiceQuickBooksSending(invoiceId, true);
+  const prior = invoiceSaveChains.get(invoiceId) ?? Promise.resolve();
+  const run = prior.then(() => sendUnpushedInvoiceToQuickBooks(invoiceId));
+  const settled = run.catch(() => ({
+    ok: false,
+    message: "Couldn't send to QuickBooks",
+  }));
+  const link = settled.then(() => {
+    setInvoiceQuickBooksSending(invoiceId, false);
+  });
+  invoiceSaveChains.set(invoiceId, link);
+  void link.then(() => {
+    if (invoiceSaveChains.get(invoiceId) === link) invoiceSaveChains.delete(invoiceId);
+  });
+  return settled;
+}
+
+/** Send an invoice that is not in QuickBooks yet, then its queued payments. */
+export async function workspaceSendInvoiceToQuickBooks(
+  invoiceId: string,
+): Promise<{ ok: boolean; message: string }> {
+  return enqueueInvoiceQuickBooksSend(invoiceId);
 }
 
 async function sendInvoicePaymentsToQuickBooks(
