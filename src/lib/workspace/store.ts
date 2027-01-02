@@ -1854,6 +1854,48 @@ function keepServerVisitPhotos(
   return mergeVisitPhotos(photosForServer(server), photosForServer(next));
 }
 
+/** Photo ids already stored on visits before the current one. */
+function photoIdsOnEarlierVisits(visits: unknown, currentVisit: number): Set<string> {
+  const ids = new Set<string>();
+  if (!Array.isArray(visits)) return ids;
+  for (const visit of visits) {
+    if (!visit || typeof visit !== "object") continue;
+    const record = visit as {
+      index?: unknown;
+      beforePhotos?: Job["beforePhotos"];
+      afterPhotos?: Job["afterPhotos"];
+    };
+    const index = typeof record.index === "number" ? record.index : 0;
+    if (index >= currentVisit) continue;
+    for (const photo of [...(record.beforePhotos || []), ...(record.afterPhotos || [])]) {
+      if (photo?.id) ids.add(photo.id);
+    }
+  }
+  return ids;
+}
+
+function currentVisitForPhotoSave(value: unknown, fallback: number | undefined): number {
+  if (typeof value === "number" && Number.isFinite(value) && value >= 1) return value;
+  return fallback && fallback >= 1 ? fallback : 1;
+}
+
+/**
+ * After the server merge, drop photos that already belong to an earlier visit.
+ * A return visit clears the job's current photos; the merge would put them back.
+ */
+function dropPhotosAlreadyOnEarlierVisits(
+  photos: Job["beforePhotos"],
+  visits: unknown,
+  currentVisit: unknown,
+): Job["beforePhotos"] {
+  const earlier = photoIdsOnEarlierVisits(
+    visits,
+    currentVisitForPhotoSave(currentVisit, undefined),
+  );
+  if (!earlier.size) return photos;
+  return (photos || []).filter((photo) => !earlier.has(photo.id));
+}
+
 function sendWaitingHours() {
   void import("@/lib/timesheets")
     .then(({ sendPendingTimesheetSaves }) => sendPendingTimesheetSaves())
@@ -5778,8 +5820,16 @@ async function persistJobRowNow(job: Job, orgId: string) {
   const withPhotos = stored
     ? {
         ...job,
-        beforePhotos: keepServerVisitPhotos(stored.beforePhotos, job.beforePhotos),
-        afterPhotos: keepServerVisitPhotos(stored.afterPhotos, job.afterPhotos),
+        beforePhotos: dropPhotosAlreadyOnEarlierVisits(
+          keepServerVisitPhotos(stored.beforePhotos, job.beforePhotos),
+          job.visits,
+          job.currentVisitIndex,
+        ),
+        afterPhotos: dropPhotosAlreadyOnEarlierVisits(
+          keepServerVisitPhotos(stored.afterPhotos, job.afterPhotos),
+          job.visits,
+          job.currentVisitIndex,
+        ),
       }
     : job;
   const saved = jobForServer(
@@ -5921,20 +5971,33 @@ async function writeJobPatchNow(
   }
   if (isFieldTech(state.membershipRole)) {
     const merged = { ...jobToRow(jobForServer(theirs), orgId), ...rowPatch };
+    const savedVisits = "visits" in rowPatch ? rowPatch.visits : theirs.visits;
+    const savedVisit = currentVisitForPhotoSave(
+      "current_visit_index" in rowPatch ? rowPatch.current_visit_index : theirs.currentVisitIndex,
+      theirs.currentVisitIndex,
+    );
     if (Array.isArray(merged.before_photos) || (theirs.beforePhotos || []).length) {
-      merged.before_photos = keepServerVisitPhotos(
-        theirs.beforePhotos,
-        (Array.isArray(merged.before_photos)
-          ? merged.before_photos
-          : theirs.beforePhotos) as Job["beforePhotos"],
+      merged.before_photos = dropPhotosAlreadyOnEarlierVisits(
+        keepServerVisitPhotos(
+          theirs.beforePhotos,
+          (Array.isArray(merged.before_photos)
+            ? merged.before_photos
+            : theirs.beforePhotos) as Job["beforePhotos"],
+        ),
+        savedVisits,
+        savedVisit,
       );
     }
     if (Array.isArray(merged.after_photos) || (theirs.afterPhotos || []).length) {
-      merged.after_photos = keepServerVisitPhotos(
-        theirs.afterPhotos,
-        (Array.isArray(merged.after_photos)
-          ? merged.after_photos
-          : theirs.afterPhotos) as Job["afterPhotos"],
+      merged.after_photos = dropPhotosAlreadyOnEarlierVisits(
+        keepServerVisitPhotos(
+          theirs.afterPhotos,
+          (Array.isArray(merged.after_photos)
+            ? merged.after_photos
+            : theirs.afterPhotos) as Job["afterPhotos"],
+        ),
+        savedVisits,
+        savedVisit,
       );
     }
     if ("visits" in merged) merged.visits = visitsWithoutNotes(merged.visits);
@@ -5944,16 +6007,29 @@ async function writeJobPatchNow(
     });
     if (error) throw error;
   } else if (Object.keys(rowPatch).length) {
+    const savedVisits = "visits" in rowPatch ? rowPatch.visits : theirs.visits;
+    const savedVisit = currentVisitForPhotoSave(
+      "current_visit_index" in rowPatch ? rowPatch.current_visit_index : theirs.currentVisitIndex,
+      theirs.currentVisitIndex,
+    );
     if (Array.isArray(rowPatch.before_photos)) {
-      rowPatch.before_photos = keepServerVisitPhotos(
-        theirs.beforePhotos,
-        rowPatch.before_photos as Job["beforePhotos"],
+      rowPatch.before_photos = dropPhotosAlreadyOnEarlierVisits(
+        keepServerVisitPhotos(
+          theirs.beforePhotos,
+          rowPatch.before_photos as Job["beforePhotos"],
+        ),
+        savedVisits,
+        savedVisit,
       );
     }
     if (Array.isArray(rowPatch.after_photos)) {
-      rowPatch.after_photos = keepServerVisitPhotos(
-        theirs.afterPhotos,
-        rowPatch.after_photos as Job["afterPhotos"],
+      rowPatch.after_photos = dropPhotosAlreadyOnEarlierVisits(
+        keepServerVisitPhotos(
+          theirs.afterPhotos,
+          rowPatch.after_photos as Job["afterPhotos"],
+        ),
+        savedVisits,
+        savedVisit,
       );
     }
     const { data, error } = await client()
