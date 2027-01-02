@@ -149,27 +149,68 @@ function Unavailable() {
   );
 }
 
+function RetryLoad({ onRetry }: { onRetry: () => void }) {
+  return (
+    <main className="portal-detail">
+      <section className="portal-panel">
+        <h2>{"We couldn't load this right now. Please try again."}</h2>
+        <button type="button" className="btn btn-primary" onClick={onRetry}>
+          Try again
+        </button>
+      </section>
+    </main>
+  );
+}
+
+function formatApprovalDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return formatQuoteDate(iso.slice(0, 10));
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(date);
+}
+
 export function PublicRecordPage({ token }: { token: string }) {
   const [view, setView] = useState<CustomerLinkView | null>(null);
   const [missing, setMissing] = useState(false);
+  const [retry, setRetry] = useState(false);
   const [loading, setLoading] = useState(true);
 
   async function load() {
-    const response = await fetch(`/api/c/${encodeURIComponent(token)}`, {
-      cache: "no-store",
-    });
-    const json = (await response.json().catch(() => null)) as
-      | ({ ok?: boolean } & Partial<CustomerLinkView>)
-      | null;
-    if (!response.ok || !json?.ok || !json.kind) {
-      setMissing(true);
+    setLoading(true);
+    try {
+      const response = await fetch(`/api/c/${encodeURIComponent(token)}`, {
+        cache: "no-store",
+      });
+      const json = (await response.json().catch(() => null)) as
+        | ({ ok?: boolean } & Partial<CustomerLinkView>)
+        | null;
+      if (response.status === 404) {
+        setMissing(true);
+        setRetry(false);
+        setView(null);
+        setLoading(false);
+        return;
+      }
+      if (!response.ok || !json?.ok || !json.kind) {
+        setMissing(false);
+        setRetry(true);
+        setView(null);
+        setLoading(false);
+        return;
+      }
+      setView(json as CustomerLinkView);
+      setMissing(false);
+      setRetry(false);
+      setLoading(false);
+    } catch {
+      setMissing(false);
+      setRetry(true);
       setView(null);
       setLoading(false);
-      return;
     }
-    setView(json as CustomerLinkView);
-    setMissing(false);
-    setLoading(false);
   }
 
   useEffect(() => {
@@ -182,19 +223,29 @@ export function PublicRecordPage({ token }: { token: string }) {
           | ({ ok?: boolean } & Partial<CustomerLinkView>)
           | null;
         if (cancelled) return;
-        if (!response.ok || !json?.ok || !json.kind) {
+        if (response.status === 404) {
           setMissing(true);
+          setRetry(false);
+          setView(null);
+          setLoading(false);
+          return;
+        }
+        if (!response.ok || !json?.ok || !json.kind) {
+          setMissing(false);
+          setRetry(true);
           setView(null);
           setLoading(false);
           return;
         }
         setView(json as CustomerLinkView);
         setMissing(false);
+        setRetry(false);
         setLoading(false);
       })
       .catch(() => {
         if (!cancelled) {
-          setMissing(true);
+          setMissing(false);
+          setRetry(true);
           setView(null);
           setLoading(false);
         }
@@ -213,7 +264,10 @@ export function PublicRecordPage({ token }: { token: string }) {
       </main>
     );
   }
-  if (missing || !view) return <Unavailable />;
+  if (missing) return <Unavailable />;
+  if (retry || !view) {
+    return <RetryLoad onRetry={() => void load()} />;
+  }
   if (view.kind === "quote") {
     return (
       <PublicQuote
@@ -315,8 +369,15 @@ function PublicQuote({
             else await onReload();
             return;
           }
+          if (response.status === 429) {
+            setReplyError("Too many tries. Please wait a few minutes and try again.");
+            return;
+          }
           if (!response.ok || !json?.ok) {
-            setReplyError("Could not save your answer. Please try again.");
+            setReplyError(
+              json?.message || json?.error || "Could not save your answer. Please try again.",
+            );
+            if (json?.view) onView(json.view);
             return;
           }
           if (json.view) onView(json.view);
@@ -362,7 +423,7 @@ function PublicQuote({
         </dl>
         {status === "accepted" && current.acceptedAt ? (
           <p className="portal-approved-on">
-            Approved on {formatQuoteDate(current.acceptedAt.slice(0, 10))}
+            Approved on {formatApprovalDate(current.acceptedAt)}
           </p>
         ) : null}
         {current.customerMessage ? (
@@ -474,7 +535,9 @@ function PublicQuote({
               <dd>
                 {formatMoney(
                   quote.jobPriceCents +
-                    (status === "accepted" ? 0 : changeOrderTotalCents(current)),
+                    (status === "accepted" || status === "declined"
+                      ? 0
+                      : changeOrderTotalCents(current)),
                 )}
               </dd>
             </div>
@@ -564,6 +627,20 @@ function PublicInvoice({
             <dt>Tax ({formatTaxRate(current.taxRateBps)})</dt>
             <dd>{formatMoney(invoiceTaxCents(current))}</dd>
           </div>
+          {status !== "paid" && invoice.amountPaidCents > 0 ? (
+            <div>
+              <dt>Paid so far</dt>
+              <dd>{formatMoney(invoice.amountPaidCents)}</dd>
+            </div>
+          ) : null}
+          {status !== "paid" &&
+          invoice.amountPaidCents > 0 &&
+          invoice.creditAppliedCents > 0 ? (
+            <div>
+              <dt>Credits applied</dt>
+              <dd>{formatMoney(invoice.creditAppliedCents)}</dd>
+            </div>
+          ) : null}
           <div className="is-strong">
             <dt>Amount due now</dt>
             <dd>
@@ -631,18 +708,19 @@ function PublicInvoice({
 }
 
 function PublicJob({ shop, job }: { shop: CustomerLinkShop; job: CustomerLinkJob }) {
-  const reportNotes = job.customerReportNotes.trim();
-  const afterPhotos = job.afterPhotos || [];
-  const showReport = job.status === "done" && (reportNotes || afterPhotos.length > 0);
+  const reports = job.reports || [];
+  const showStatus = !(reports.length > 0 && job.status !== "done");
   return (
     <main className="portal-detail">
       <section className="portal-panel">
         <ShopHead shop={shop} />
         <div className="portal-detail-head">
           <h2>{job.title?.trim() || job.service?.trim() || "Visit"}</h2>
-          <span className={`portal-badge status-${job.status}`}>
-            {job.status.replaceAll("_", " ")}
-          </span>
+          {showStatus ? (
+            <span className={`portal-badge status-${job.status}`}>
+              {job.status.replaceAll("_", " ")}
+            </span>
+          ) : null}
         </div>
         <p className="portal-meta">
           {job.date} · {job.startTime}
@@ -653,32 +731,41 @@ function PublicJob({ shop, job }: { shop: CustomerLinkShop; job: CustomerLinkJob
               : ""}
         </p>
         {job.service ? <p>{job.service}</p> : null}
-        {showReport ? (
-          <div className="portal-notes portal-service-report">
-            <h3>Service report</h3>
-            {reportNotes ? (
-              <p className="pre-wrap">{reportNotes}</p>
-            ) : (
-              <p className="field-hint">Photos from your visit.</p>
-            )}
-            {afterPhotos.length > 0 ? (
-              <ul className="portal-report-photos">
-                {afterPhotos.map((photo) => (
-                  <li key={photo.id}>
-                    {photo.url ? (
-                      <a href={photo.url} target="_blank" rel="noreferrer">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={photo.url} alt={photo.label} />
-                      </a>
-                    ) : (
-                      <span className="portal-report-photo-label">{photo.label}</span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
-        ) : null}
+        {reports.map((report) => {
+          const reportNotes = report.notes.trim();
+          const afterPhotos = report.afterPhotos || [];
+          return (
+            <div key={report.visitNumber} className="portal-notes portal-service-report">
+              <h3>Service report</h3>
+              {reports.length > 1 ? (
+                <p className="portal-meta">
+                  Visit {report.visitNumber} · {report.date}
+                </p>
+              ) : null}
+              {reportNotes ? (
+                <p className="pre-wrap">{reportNotes}</p>
+              ) : (
+                <p className="field-hint">Photos from your visit.</p>
+              )}
+              {afterPhotos.length > 0 ? (
+                <ul className="portal-report-photos">
+                  {afterPhotos.map((photo) => (
+                    <li key={photo.id}>
+                      {photo.url ? (
+                        <a href={photo.url} target="_blank" rel="noreferrer">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={photo.url} alt={photo.label} />
+                        </a>
+                      ) : (
+                        <span className="portal-report-photo-label">{photo.label}</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          );
+        })}
       </section>
     </main>
   );

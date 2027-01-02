@@ -14,7 +14,7 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ token: string }> },
 ) {
-  const limited = await rateLimitCustomerLink(request);
+  const limited = await rateLimitCustomerLink(request, "open");
   if (!limited.ok) {
     return NextResponse.json(
       { ok: false, error: "Too many requests. Try again shortly." },
@@ -29,9 +29,15 @@ export async function GET(
   }
 
   const { token } = await context.params;
-  const view = await loadCustomerLinkView(token);
-  if (!view) {
+  const loaded = await loadCustomerLinkView(token);
+  if (!loaded.ok) {
+    if (loaded.status === 503) {
+      return json(503, {
+        ok: false,
+        error: "We couldn't load this right now. Please try again.",
+      });
+    }
     return json(404, { ok: false, error: CUSTOMER_LINK_UNAVAILABLE });
   }
-  return json(200, { ok: true, ...view });
+  return json(200, { ok: true, ...loaded.view });
 }

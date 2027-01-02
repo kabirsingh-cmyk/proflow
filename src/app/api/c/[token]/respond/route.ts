@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { applyApprovedChangeOrder } from "@/lib/change-order-apply";
 import { isChangeOrder } from "@/lib/change-orders";
 import { respondToChangeOrder } from "@/lib/change-order-respond";
 import {
@@ -6,29 +7,70 @@ import {
   CUSTOMER_LINK_UNAVAILABLE,
   loadCustomerLinkView,
   rateLimitCustomerLink,
+  type CustomerLinkView,
 } from "@/lib/customer-links";
 import {
   isJsonBodyTooLarge,
   jsonBodyTooLargePayload,
   readJsonBody,
 } from "@/lib/json-body";
+import type { Quote } from "@/lib/quotes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { quoteFromRow } from "@/lib/workspace/mappers";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 type Row = Record<string, unknown>;
 
+const ALREADY_ANSWERED = "This quote was already answered.";
+const SAVE_FAILED = "Could not save your answer. Please try again.";
+
 function json(status: number, body: Record<string, unknown>) {
   return NextResponse.json(body, { status, headers: CUSTOMER_LINK_HEADERS });
+}
+
+async function freshQuoteView(
+  token: string,
+  admin: SupabaseClient,
+): Promise<CustomerLinkView | null> {
+  const loaded = await loadCustomerLinkView(token, admin);
+  return loaded.ok && loaded.view.kind === "quote" ? loaded.view : null;
+}
+
+async function reloadQuote(
+  admin: SupabaseClient,
+  recordId: string,
+  orgId: string,
+): Promise<Quote | null> {
+  const { data } = await admin
+    .from("quotes")
+    .select(
+      "id, organization_id, number, customer_id, site_id, status, title, services, customer_message, terms, valid_until, deposit_cents, tax_rate_bps, kind, job_id, parent_quote_id, change_order_number, accepted_at, declined_at, version",
+    )
+    .eq("id", recordId)
+    .eq("organization_id", orgId)
+    .maybeSingle();
+  return data ? quoteFromRow(data as Row) : null;
+}
+
+function answerMatches(quote: Quote, accept: boolean): boolean {
+  return (accept && quote.status === "accepted") || (!accept && quote.status === "declined");
+}
+
+function alreadyAnswered(quote: Quote): boolean {
+  return quote.status === "accepted" || quote.status === "declined";
 }
 
 export async function POST(
   request: Request,
   context: { params: Promise<{ token: string }> },
 ) {
-  const limited = await rateLimitCustomerLink(request);
+  const limited = await rateLimitCustomerLink(request, "answer");
   if (!limited.ok) {
     return NextResponse.json(
-      { ok: false, error: "Too many requests. Try again shortly." },
+      {
+        ok: false,
+        error: "Too many tries. Please wait a few minutes and try again.",
+      },
       {
         status: 429,
         headers: {
@@ -42,7 +84,7 @@ export async function POST(
   const { token } = await context.params;
   const admin = createAdminClient();
   if (!admin) {
-    return json(503, { ok: false, error: "Could not save your answer. Please try again." });
+    return json(503, { ok: false, error: SAVE_FAILED });
   }
 
   let body: Record<string, unknown> = {};
@@ -109,6 +151,36 @@ export async function POST(
         }),
     });
     if (!result.ok) {
+      const saved = await reloadQuote(admin, recordId, orgId);
+      if (saved && answerMatches(saved, accept)) {
+        if (accept) {
+          const applied = await applyApprovedChangeOrder(admin, saved.id, orgId);
+          if (!applied.ok) {
+            return json(applied.status, {
+              ok: false,
+              reason: applied.reason,
+              message: applied.message,
+              error: applied.message,
+            });
+          }
+        }
+        const view = await freshQuoteView(token, admin);
+        return json(200, {
+          ok: true,
+          message: accept ? "Change order approved" : "Change order declined",
+          view,
+        });
+      }
+      if (saved && alreadyAnswered(saved)) {
+        const view = await freshQuoteView(token, admin);
+        return json(409, {
+          ok: false,
+          reason: "already_answered",
+          message: ALREADY_ANSWERED,
+          error: ALREADY_ANSWERED,
+          view,
+        });
+      }
       return json(result.status, {
         ok: false,
         reason: result.reason,
@@ -116,7 +188,7 @@ export async function POST(
         error: result.message,
       });
     }
-    const view = await loadCustomerLinkView(token, admin);
+    const view = await freshQuoteView(token, admin);
     return json(200, { ok: true, message: result.message, view });
   }
 
@@ -129,35 +201,78 @@ export async function POST(
     });
     if (error) {
       const changed = /quote changed/i.test(error.message ?? "");
-      const view = changed ? await loadCustomerLinkView(token, admin) : null;
-      return json(/not found/i.test(error.message ?? "") ? 404 : 409, {
+      if (changed) {
+        const view = await freshQuoteView(token, admin);
+        return json(409, {
+          ok: false,
+          reason: "quote_changed",
+          message: "This quote changed. Please review it again.",
+          error: "This quote changed. Please review it again.",
+          view,
+        });
+      }
+      if (/not found/i.test(error.message ?? "")) {
+        return json(404, {
+          ok: false,
+          reason: "respond_failed",
+          message: SAVE_FAILED,
+          error: SAVE_FAILED,
+          view: null,
+        });
+      }
+      const saved = await reloadQuote(admin, recordId, orgId);
+      if (saved && answerMatches(saved, accept)) {
+        const view = await freshQuoteView(token, admin);
+        if (!view) {
+          return json(500, { ok: false, error: SAVE_FAILED });
+        }
+        return json(200, {
+          ok: true,
+          message: accept ? "Quote approved" : "Quote declined",
+          view,
+        });
+      }
+      if (saved && alreadyAnswered(saved)) {
+        const view = await freshQuoteView(token, admin);
+        return json(409, {
+          ok: false,
+          reason: "already_answered",
+          message: ALREADY_ANSWERED,
+          error: ALREADY_ANSWERED,
+          view,
+        });
+      }
+      return json(409, {
         ok: false,
-        reason: changed ? "quote_changed" : "respond_failed",
-        message: changed
-          ? "This quote changed. Please review it again."
-          : "Could not save your answer. Please try again.",
-        error: changed
-          ? "This quote changed. Please review it again."
-          : "Could not save your answer. Please try again.",
-        view,
+        reason: "respond_failed",
+        message: SAVE_FAILED,
+        error: SAVE_FAILED,
+        view: null,
       });
     }
     void responded;
-  } else if (quote.status === "accepted" && accept) {
-    // Already saved. A second click must not approve again.
+  } else if (alreadyAnswered(quote) && !answerMatches(quote, accept)) {
+    const view = await freshQuoteView(token, admin);
+    return json(409, {
+      ok: false,
+      reason: "already_answered",
+      message: ALREADY_ANSWERED,
+      error: ALREADY_ANSWERED,
+      view,
+    });
   }
 
-  const view = await loadCustomerLinkView(token, admin);
+  const view = await freshQuoteView(token, admin);
   if (!view || view.kind !== "quote") {
     return json(500, {
       ok: false,
-      error: "Could not save your answer. Please try again.",
+      error: SAVE_FAILED,
     });
   }
   if (accept && view.quote.status !== "accepted") {
     return json(500, {
       ok: false,
-      error: "Could not save your answer. Please try again.",
+      error: SAVE_FAILED,
     });
   }
   return json(200, {

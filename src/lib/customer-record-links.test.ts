@@ -36,6 +36,11 @@ const shop = {
   calls: [] as Array<{ table: string; action: string; filters: Array<[string, unknown]> }>,
   signed: [] as string[],
   rpc: [] as Array<{ name: string; args: Row }>,
+  failRead: null as string | null,
+  delayQuoteReads: false,
+  holdReplies: false,
+  replyWaiters: [] as Array<() => void>,
+  applied: 0,
 };
 
 function clone<T>(value: T): T {
@@ -82,6 +87,9 @@ function from(table: string) {
   builder.upsert = builder.insert;
   const execute = async () => {
     shop.calls.push({ table, action: patch ? "update" : inserted ? "insert" : "select", filters: named });
+    if (!inserted && !patch && shop.failRead === table) {
+      return { data: null, error: { message: "temporary read failure" } };
+    }
     if (inserted) {
       shop.writes.push(table);
       const rows = inserted.map((row) => ({ ...row }));
@@ -114,6 +122,9 @@ function from(table: string) {
   };
   builder.maybeSingle = async () => {
     single = true;
+    if (table === "quotes" && shop.delayQuoteReads) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
     return execute();
   };
   builder.single = builder.maybeSingle;
@@ -177,7 +188,18 @@ const admin = {
   from,
   rpc: async (name: string, args: Row) => {
     shop.rpc.push({ name, args });
-    if (name === "customer_link_respond_to_quote") return applyQuoteReply(args);
+    if (name === "customer_link_respond_to_quote") {
+      if (shop.holdReplies) {
+        await new Promise<void>((resolve) => {
+          shop.replyWaiters.push(resolve);
+          if (shop.replyWaiters.length >= 2) {
+            const waiters = shop.replyWaiters.splice(0);
+            for (const waiter of waiters) waiter();
+          }
+        });
+      }
+      return applyQuoteReply(args);
+    }
     if (name === "org_quickbooks_connected") return { data: false, error: null };
     return { data: null, error: null };
   },
@@ -210,7 +232,9 @@ mock.module("@/lib/change-order-apply", {
     changeOrderCreditBlock: async () => null,
     applyApprovedChangeOrder: async (_sb: unknown, quoteId: string) => {
       applyCalls.push(quoteId);
-      return { ok: true, applied: applyCalls.filter((id) => id === quoteId).length === 1 };
+      const first = applyCalls.filter((id) => id === quoteId).length === 1;
+      if (first) shop.applied += 1;
+      return { ok: true, applied: first };
     },
   },
 });
@@ -501,6 +525,11 @@ function seed() {
   shop.signed = [];
   shop.rpc = [];
   applyCalls.length = 0;
+  shop.failRead = null;
+  shop.delayQuoteReads = false;
+  shop.holdReplies = false;
+  shop.replyWaiters = [];
+  shop.applied = 0;
 }
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, 40));
@@ -977,5 +1006,319 @@ select has_table_privilege('anon', 'public.customer_links', 'select')
     await pause();
     await pause();
     assert.equal(shop.tables.quotes.find((row) => row.id === "quote-1")?.status, "accepted");
+  });
+
+  it("keeps a finished report after a return visit is booked", async () => {
+    const route = await import("../app/api/c/[token]/route.ts");
+    const before = await route.GET(new Request(`http://localhost/api/c/${JOB_TOKEN}`), {
+      params: Promise.resolve({ token: JOB_TOKEN }),
+    });
+    assert.equal(before.status, 200);
+    assert.match(JSON.stringify(await before.json()), /Replaced the filter/);
+
+    const job = shop.tables.jobs[0];
+    job.status = "scheduled";
+    job.date = "2027-01-08";
+    job.start_time = "10:00";
+    job.current_visit_index = 2;
+    job.customer_report_notes = "";
+    job.after_photos = [];
+    job.visits = [
+      {
+        index: 1,
+        status: "done",
+        date: "2027-01-01",
+        startTime: "09:00",
+        notes: "PRIVATE VISIT NOTE",
+        invoiceId: "inv-secret",
+        beforePhotos: [{ id: "before-1", label: "Before", path: `${ORG}/job-1/before/b.jpg` }],
+        afterPhotos: [
+          {
+            id: "ph-1",
+            label: "After",
+            path: `${ORG}/job-1/after/ph-1.jpg`,
+            url: "https://expired.example/old",
+          },
+        ],
+        customerReportNotes: "Replaced the filter.",
+        attachedChecklists: [{ id: "chk-1", name: "Private checklist" }],
+        stretches: [{ memberId: "tech-1", fromMs: 1, toMs: 2 }],
+      },
+    ];
+    const booked = await route.GET(new Request(`http://localhost/api/c/${JOB_TOKEN}`), {
+      params: Promise.resolve({ token: JOB_TOKEN }),
+    });
+    assert.equal(booked.status, 200);
+    const bookedText = JSON.stringify(await booked.json());
+    assert.match(bookedText, /Replaced the filter/);
+    assert.doesNotMatch(bookedText, /PRIVATE VISIT NOTE|inv-secret|before-1|Private checklist|tech-1/);
+
+    job.status = "done";
+    job.customer_report_notes = "Visit two finished.";
+    job.after_photos = [
+      {
+        id: "ph-2",
+        label: "After two",
+        path: `${ORG}/job-1/after/ph-2.jpg`,
+        url: "https://expired.example/two",
+      },
+    ];
+    const second = await route.GET(new Request(`http://localhost/api/c/${JOB_TOKEN}`), {
+      params: Promise.resolve({ token: JOB_TOKEN }),
+    });
+    assert.equal(second.status, 200);
+    const secondBody = (await second.json()) as {
+      job?: { reports?: Array<{ visitNumber?: number; notes?: string }> };
+    };
+    const reports = secondBody.job?.reports ?? [];
+    assert.equal(reports[0]?.visitNumber, 2);
+    assert.equal(reports[0]?.notes, "Visit two finished.");
+    assert.equal(reports[1]?.visitNumber, 1);
+    assert.match(JSON.stringify(secondBody), /Replaced the filter/);
+  });
+
+  it("tells a missing link apart from a temporary load failure", async () => {
+    const route = await import("../app/api/c/[token]/route.ts");
+    const missing = await route.GET(new Request("http://localhost/api/c/made-up-token"), {
+      params: Promise.resolve({ token: "made-up-token" }),
+    });
+    assert.equal(missing.status, 404);
+    shop.failRead = "customer_links";
+    const failed = await route.GET(new Request(`http://localhost/api/c/${TOKEN}`), {
+      params: Promise.resolve({ token: TOKEN }),
+    });
+    assert.equal(failed.status, 503);
+  });
+
+  it("keeps page opens from using the answer limit", async () => {
+    const get = await import("../app/api/c/[token]/route.ts");
+    const respond = await import("../app/api/c/[token]/respond/route.ts");
+    for (let i = 0; i < 31; i += 1) {
+      const opened = await get.GET(new Request(`http://localhost/api/c/${TOKEN}`), {
+        params: Promise.resolve({ token: TOKEN }),
+      });
+      assert.equal(opened.status, 200);
+    }
+    const answer = await respond.POST(
+      new Request(`http://localhost/api/c/${TOKEN}/respond`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ accept: true, selectedServiceIds: ["line-req"], expectedVersion: 3 }),
+      }),
+      { params: Promise.resolve({ token: TOKEN }) },
+    );
+    assert.equal(answer.status, 200);
+  });
+
+  it("returns success when two matching answers arrive together", async () => {
+    shop.delayQuoteReads = true;
+    shop.holdReplies = true;
+    const respond = await import("../app/api/c/[token]/respond/route.ts");
+    const payload = { accept: true, selectedServiceIds: ["line-req"], expectedVersion: 3 };
+    const [a, b] = await Promise.all([
+      respond.POST(
+        new Request(`http://localhost/api/c/${TOKEN}/respond`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        }),
+        { params: Promise.resolve({ token: TOKEN }) },
+      ),
+      respond.POST(
+        new Request(`http://localhost/api/c/${TOKEN}/respond`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        }),
+        { params: Promise.resolve({ token: TOKEN }) },
+      ),
+    ]);
+    assert.equal(a.status, 200);
+    assert.equal(b.status, 200);
+    assert.equal(shop.tables.quotes.find((row) => row.id === "quote-1")?.status, "accepted");
+  });
+
+  it("applies a matching change-order approval once when two arrive together", async () => {
+    shop.delayQuoteReads = true;
+    shop.holdReplies = true;
+    const respond = await import("../app/api/c/[token]/respond/route.ts");
+    const payload = { accept: true, selectedServiceIds: ["co-line"], expectedVersion: 2 };
+    const [a, b] = await Promise.all([
+      respond.POST(
+        new Request(`http://localhost/api/c/${CHANGE_TOKEN}/respond`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        }),
+        { params: Promise.resolve({ token: CHANGE_TOKEN }) },
+      ),
+      respond.POST(
+        new Request(`http://localhost/api/c/${CHANGE_TOKEN}/respond`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        }),
+        { params: Promise.resolve({ token: CHANGE_TOKEN }) },
+      ),
+    ]);
+    assert.equal(a.status, 200);
+    assert.equal(b.status, 200);
+    assert.equal(shop.applied, 1);
+  });
+
+  it("says a quote was already answered when the other answer differs", async () => {
+    shop.delayQuoteReads = true;
+    shop.holdReplies = true;
+    const respond = await import("../app/api/c/[token]/respond/route.ts");
+    const [approve, decline] = await Promise.all([
+      respond.POST(
+        new Request(`http://localhost/api/c/${TOKEN}/respond`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ accept: true, selectedServiceIds: ["line-req"], expectedVersion: 3 }),
+        }),
+        { params: Promise.resolve({ token: TOKEN }) },
+      ),
+      respond.POST(
+        new Request(`http://localhost/api/c/${TOKEN}/respond`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ accept: false, expectedVersion: 3 }),
+        }),
+        { params: Promise.resolve({ token: TOKEN }) },
+      ),
+    ]);
+    const statuses = [approve.status, decline.status].sort();
+    assert.equal(statuses[0], 200);
+    assert.equal(statuses[1], 409);
+    const loser = approve.status === 409 ? approve : decline;
+    const body = (await loser.json()) as { message?: string; error?: string };
+    assert.match(String(body.message ?? body.error ?? ""), /This quote was already answered\./);
+  });
+
+  it("shows a retry message for a temporary failure and unavailable only for a missing link", async () => {
+    const get = await import("../app/api/c/[token]/route.ts");
+    const page = await import("../app/c/[token]/page.tsx");
+    const React = await import("react");
+    const { createRoot } = await import("react-dom/client");
+
+    async function render(token: string, fetchImpl: typeof fetch) {
+      scope.fetch = fetchImpl;
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      const root = createRoot(host);
+      roots.push(root);
+      const rendered = await page.default({ params: Promise.resolve({ token }) });
+      root.render(React.createElement(React.Fragment, null, rendered));
+      await pause();
+      await pause();
+      return host.textContent ?? "";
+    }
+
+    const missing = await render("made-up-token", async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const token = url.split("/").pop() ?? "";
+      return get.GET(new Request(`http://localhost/api/c/${token}`), {
+        params: Promise.resolve({ token }),
+      });
+    });
+    assert.match(missing, /This link isn't available/);
+    assert.doesNotMatch(missing, /We couldn't load this right now/);
+
+    shop.failRead = "customer_links";
+    const failed = await render(TOKEN, async () =>
+      get.GET(new Request(`http://localhost/api/c/${TOKEN}`), {
+        params: Promise.resolve({ token: TOKEN }),
+      }),
+    );
+    assert.match(failed, /We couldn't load this right now\. Please try again\./);
+    assert.match(failed, /Try again/);
+    assert.doesNotMatch(failed, /This link isn't available/);
+
+    const limited = await render(TOKEN, async () =>
+      new Response(JSON.stringify({ ok: false }), { status: 429 }),
+    );
+    assert.match(limited, /We couldn't load this right now\. Please try again\./);
+
+    const offline = await render(TOKEN, async () => {
+      throw new Error("offline");
+    });
+    assert.match(offline, /We couldn't load this right now\. Please try again\./);
+  });
+
+  it("shows paid so far on a part-paid invoice", async () => {
+    const get = await import("../app/api/c/[token]/route.ts");
+    const page = await import("../app/c/[token]/page.tsx");
+    const React = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    scope.fetch = async () =>
+      get.GET(new Request(`http://localhost/api/c/${INVOICE_TOKEN}`), {
+        params: Promise.resolve({ token: INVOICE_TOKEN }),
+      });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const rendered = await page.default({ params: Promise.resolve({ token: INVOICE_TOKEN }) });
+    root.render(React.createElement(React.Fragment, null, rendered));
+    await pause();
+    await pause();
+    const text = host.textContent ?? "";
+    assert.match(text, /Paid so far/);
+    assert.match(text, /Credits applied/);
+    assert.match(text, /Amount due now/);
+  });
+
+  it("leaves a declined change order out of the new job total", async () => {
+    const change = shop.tables.quotes.find((row) => row.id === "co-1");
+    assert.ok(change);
+    change.status = "declined";
+    const get = await import("../app/api/c/[token]/route.ts");
+    const page = await import("../app/c/[token]/page.tsx");
+    const React = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    scope.fetch = async () =>
+      get.GET(new Request(`http://localhost/api/c/${CHANGE_TOKEN}`), {
+        params: Promise.resolve({ token: CHANGE_TOKEN }),
+      });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const rendered = await page.default({ params: Promise.resolve({ token: CHANGE_TOKEN }) });
+    root.render(React.createElement(React.Fragment, null, rendered));
+    await pause();
+    await pause();
+    const text = host.textContent ?? "";
+    assert.match(text, /New job total/);
+    assert.match(text, /\$999\.99/);
+    assert.doesNotMatch(text, /\$1,039\.99/);
+  });
+
+  it("shows an evening approval on the customer's local date", async () => {
+    const previous = process.env.TZ;
+    process.env.TZ = "America/Los_Angeles";
+    shop.tables.quotes[0].status = "accepted";
+    shop.tables.quotes[0].accepted_at = "2027-01-02T03:30:00.000Z";
+    const get = await import("../app/api/c/[token]/route.ts");
+    const page = await import("../app/c/[token]/page.tsx");
+    const React = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    scope.fetch = async () =>
+      get.GET(new Request(`http://localhost/api/c/${TOKEN}`), {
+        params: Promise.resolve({ token: TOKEN }),
+      });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const rendered = await page.default({ params: Promise.resolve({ token: TOKEN }) });
+    root.render(React.createElement(React.Fragment, null, rendered));
+    await pause();
+    await pause();
+    const text = host.textContent ?? "";
+    process.env.TZ = previous;
+    assert.match(text, /Approved on Jan 1, 2027/);
+    assert.doesNotMatch(text, /Approved on Jan 2, 2027/);
   });
 });

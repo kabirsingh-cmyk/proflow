@@ -11126,7 +11126,11 @@ a.portal-chip.is-link {
   color: var(--teal);
 }
 
-.portal-badge.status-sent,
+.portal-badge.status-sent {
+  background: color-mix(in srgb, var(--wash-lime) 75%, transparent);
+  color: var(--success-ink);
+}
+
 .portal-badge.status-scheduled,
 .portal-badge.status-en_route {
   background: color-mix(in srgb, var(--wash-lime) 75%, transparent);
