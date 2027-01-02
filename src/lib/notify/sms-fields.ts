@@ -232,7 +232,10 @@ export function renderQuoteSentSms(fields: QuoteSentFields): RenderedSms {
   const who = shopName(fields.businessName);
   const first = fields.customerFirstName?.trim() || "there";
   const number = fields.quoteNumber;
-  const title = fields.title.trim() || "your project";
+  const title =
+    fields.title.trim() && fields.title.trim() !== "New quote"
+      ? fields.title.trim()
+      : "your project";
   const total = `${fields.totalIsFrom ? "from " : ""}${formatMoney(fields.totalCents)}`;
   const portalUrl = fields.portalUrl?.trim();
   return {

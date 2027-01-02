@@ -49,6 +49,7 @@ import {
   quoteFromRow,
   settingsFromJson,
 } from "@/lib/workspace/mappers";
+import { customerRecordUrl, quoteTitleForSend } from "@/lib/customer-links";
 
 type Row = Record<string, unknown>;
 
@@ -85,10 +86,6 @@ function shopName(org: Row | null, settingsName: string | undefined): string {
     String(org?.name ?? "").trim() ||
     "your service team"
   );
-}
-
-function portalLoginUrl(origin: string, nextPath: string): string {
-  return `${origin.replace(/\/$/, "")}/login?next=${encodeURIComponent(nextPath)}`;
 }
 
 function clip(value: string | null | undefined, max: number): string | undefined {
@@ -229,16 +226,22 @@ async function buildTrustedSms(input: {
           error: "Add customer notes before sending the service report",
         };
       }
+      const reportLink = await customerRecordUrl({
+        origin: input.origin,
+        organizationId: orgId,
+        kind: "job",
+        recordId: job.id,
+      });
+      if (!reportLink.ok) {
+        return { status: 500, reason: "link_failed", error: reportLink.error };
+      }
       fields = {
         customerFirstName: first,
         businessName: shopField,
         service,
         reportNotes,
         date: clip(job.date, 32),
-        portalUrl: portalLoginUrl(
-          input.origin,
-          `/portal/jobs/${encodeURIComponent(job.id)}`,
-        ),
+        portalUrl: reportLink.url,
       };
     }
     const rendered = parseAndRenderNotifySms({ kind: input.kind, fields });
@@ -277,14 +280,23 @@ async function buildTrustedSms(input: {
     if (typeof to !== "string") {
       return { status: 400, reason: "recipient_blocked", error: to.error };
     }
+    const quoteLink = await customerRecordUrl({
+      origin: input.origin,
+      organizationId: orgId,
+      kind: "quote",
+      recordId: quote.id,
+    });
+    if (!quoteLink.ok) {
+      return { status: 500, reason: "link_failed", error: quoteLink.error };
+    }
     fields = {
       customerFirstName: clip(customer?.firstName, 120),
       businessName: clip(shop, 160),
       quoteNumber: formatQuoteNumber(quote.number),
-      title: clip(quote.title, 200) || "your project",
+      title: clip(quoteTitleForSend(quote.title), 200) || "your project",
       totalCents: quoteTotalCents(quote, "required"),
       totalIsFrom: quoteHasTiers(quote),
-      portalUrl: portalLoginUrl(input.origin, "/portal"),
+      portalUrl: quoteLink.url,
     };
     const rendered = parseAndRenderNotifySms({ kind: input.kind, fields });
     if ("error" in rendered) {
@@ -333,11 +345,24 @@ async function buildTrustedSms(input: {
     balanceCents: invoiceBalanceCents(invoice),
     dueDate: clip(invoice.dueDate, 32) || invoice.dueDate,
   };
+  let invoicePortalUrl: string | undefined;
+  if (input.kind === "invoice_sent") {
+    const invoiceLink = await customerRecordUrl({
+      origin: input.origin,
+      organizationId: orgId,
+      kind: "invoice",
+      recordId: invoice.id,
+    });
+    if (!invoiceLink.ok) {
+      return { status: 500, reason: "link_failed", error: invoiceLink.error };
+    }
+    invoicePortalUrl = invoiceLink.url;
+  }
   fields =
     input.kind === "invoice_sent"
       ? {
           ...money,
-          portalUrl: portalLoginUrl(input.origin, "/portal"),
+          portalUrl: invoicePortalUrl,
           payUrl: intuitSmsPayUrl(invoice.qboInvoiceLink),
         }
       : money;

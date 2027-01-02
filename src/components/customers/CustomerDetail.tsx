@@ -10,7 +10,6 @@ import { CustomerAgreementsPanel } from "@/components/customers/CustomerAgreemen
 import { CustomerEquipmentPanel } from "@/components/customers/CustomerEquipmentPanel";
 import { CustomerMemoryPanel } from "@/components/customers/CustomerMemoryPanel";
 import { CustomerProfileRecords } from "@/components/customers/CustomerProfileRecords";
-import { PortalInvitePanel } from "@/components/customers/PortalInvitePanel";
 import {
   archiveCustomer,
   childCustomers,
@@ -630,23 +629,18 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
       />
 
       <section className="panel settings-panel">
-        <div className="panel-head panel-head-spread">
+        <div className="panel-head">
           <div>
             <h2>Customer portal</h2>
             <p>
-              Copy a login deep link, draft email, or link{" "}
-              <code>auth_user_id</code> — not staff preview.
+              Staff preview stays on{" "}
+              <Link href={`/portal?as=${customer.id}`} className="text-link">
+                Preview as {displayName(customer)}
+              </Link>
+              .
             </p>
           </div>
-          <Link href="/support/portal" className="btn btn-ghost">
-            Portal invites
-          </Link>
         </div>
-        <PortalInvitePanel
-          customer={customer}
-          compact
-          onToast={flash}
-        />
       </section>
 
       <section className="panel settings-panel">

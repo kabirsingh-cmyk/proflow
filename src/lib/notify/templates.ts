@@ -199,9 +199,7 @@ export function renderInvoiceSent(
       payUrl ? payUrl : null,
       "",
       portalUrl
-        ? payUrl
-          ? "Or view it in your customer portal:"
-          : "View and pay in your customer portal:"
+        ? "View your invoice:"
         : "Reply to this email or call us if you have questions.",
       portalUrl ? portalUrl : null,
       "",
@@ -247,7 +245,10 @@ export function renderQuoteSent(
 ): RenderedTemplate {
   const who = businessName();
   const number = formatQuoteNumber(quote.number);
-  const title = quote.title.trim() || "your project";
+  const title =
+    quote.title.trim() && quote.title.trim() !== "New quote"
+      ? quote.title.trim()
+      : "your project";
   // Base price: optional lines are the customer's pick in the portal.
   const total = `${quoteHasTiers(quote) ? "from " : ""}${formatMoney(quoteTotalCents(quote, "required"))}`;
   const hasOptionals = quoteOptionalServices(quote).length > 0;
@@ -268,10 +269,10 @@ export function renderQuoteSent(
       quote.customerMessage ? "" : null,
       quote.customerMessage ? quote.customerMessage : null,
       quote.validUntil ? "" : null,
-      quote.validUntil ? `Valid through ${quote.validUntil}.` : null,
+      quote.validUntil ? `Valid through ${formatInvoiceDate(quote.validUntil)}.` : null,
       "",
       portalUrl
-        ? "Review and approve in your customer portal:"
+        ? "Review and approve here:"
         : "Reply to this email or call us when you're ready to move forward.",
       portalUrl ? portalUrl : null,
       "",
@@ -306,7 +307,7 @@ export function renderServiceReport(
     : undefined;
   const photoLine =
     afterCount > 0
-      ? `After photos (${afterCount}) are ready for you in the customer portal.`
+      ? `After photos (${afterCount}) are ready for you.`
       : null;
   return {
     subject: `Your service report from ${who}`,
@@ -322,7 +323,7 @@ export function renderServiceReport(
       photoLine,
       "",
       portalUrl
-        ? "View the full report and photos in your customer portal:"
+        ? "View the full report and photos:"
         : "Reply to this email or call us if you have questions.",
       portalUrl || null,
       "",

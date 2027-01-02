@@ -44,6 +44,7 @@ import {
 import { readOfficeInviteToken } from "@/lib/notify/email-invite-token";
 import { intuitEmailPayUrl } from "@/lib/notify/email-pay-url";
 import type { NotifyMessage } from "@/lib/notify/types";
+import { customerRecordUrl, quoteTitleForSend } from "@/lib/customer-links";
 
 type Row = Record<string, unknown>;
 
@@ -298,8 +299,18 @@ async function resolveJobEmail(
     reportNotes,
     date: job.date?.trim() || undefined,
     afterPhotoCount: (job.afterPhotos || []).length,
-    portalUrl: portalLoginUrl(origin, `/portal/jobs/${encodeURIComponent(job.id)}`),
+    portalUrl: "",
   };
+  const reportLink = await customerRecordUrl({
+    origin,
+    organizationId: orgId,
+    kind: "job",
+    recordId: job.id,
+  });
+  if (!reportLink.ok) {
+    return { error: reportLink.error, status: 500 };
+  }
+  fields.portalUrl = reportLink.url;
   const message = renderedMessage({
     kind: "service_report",
     to: recipient.to,
@@ -370,10 +381,17 @@ async function resolveInvoiceEmail(
   let fields: Record<string, unknown>;
   if (request.kind === "invoice_sent") {
     const payUrl = intuitEmailPayUrl(invoice.qboInvoiceLink);
+    const link = await customerRecordUrl({
+      origin,
+      organizationId: orgId,
+      kind: "invoice",
+      recordId: invoice.id,
+    });
+    if (!link.ok) return { error: link.error, status: 500 };
     fields = {
       ...base,
       memo: invoice.memo?.trim() || undefined,
-      portalUrl: portalLoginUrl(origin),
+      portalUrl: link.url,
       ...(payUrl ? { payUrl } : {}),
     };
   } else if (request.kind === "invoice_followup") {
@@ -456,20 +474,32 @@ async function resolveQuoteEmail(
       })()
     : undefined;
 
+  let quoteSentUrl: string | undefined;
+  if (request.kind === "quote_sent") {
+    const link = await customerRecordUrl({
+      origin,
+      organizationId: orgId,
+      kind: "quote",
+      recordId: quote.id,
+    });
+    if (!link.ok) return { error: link.error, status: 500 };
+    quoteSentUrl = link.url;
+  }
+
   const fields =
     request.kind === "quote_sent"
       ? {
           customerFirstName: customerFirstName(recipient.customer),
           businessName: org.shop,
           quoteNumber: formatQuoteNumber(quote.number),
-          title: quote.title.trim() || "your project",
+          title: quoteTitleForSend(quote.title),
           totalCents: quoteTotalCents(quote, "required"),
           totalIsFrom: quoteHasTiers(quote),
           depositCents: quote.depositCents > 0 ? quote.depositCents : undefined,
           hasOptionals: quoteOptionalServices(quote).length > 0,
           customerMessage: quote.customerMessage?.trim() || undefined,
           validUntil: quote.validUntil || undefined,
-          portalUrl: portalLoginUrl(origin),
+          portalUrl: quoteSentUrl,
         }
       : {
           customerFirstName: customerFirstName(recipient.customer),

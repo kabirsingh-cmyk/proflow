@@ -1,8 +1,5 @@
 import { NextResponse } from "next/server";
-import {
-  applyApprovedChangeOrder,
-  changeOrderCreditBlock,
-} from "@/lib/change-order-apply";
+import { respondToChangeOrder } from "@/lib/change-order-respond";
 import type { Quote } from "@/lib/quotes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -130,70 +127,33 @@ export async function POST(
       ? body.expectedVersion
       : null;
 
-  if (accept && quote.status !== "accepted") {
-    const blocked = await changeOrderCreditBlock(sb, quote, orgId);
-    if (blocked && !blocked.ok) {
-      return reply(blocked.status, {
-        ok: false,
-        reason: blocked.reason,
-        message: blocked.message,
-        quote: null,
-      });
-    }
-  }
-
-  let saved = quote;
-  // A retry after the change order was already accepted still applies the
-  // job lines once. The portal RPC rejects a second reply.
-  if (!(quote.status === "accepted" && accept)) {
-    const { data: responded, error: respondError } = await sb.rpc(
-      "portal_respond_to_quote",
-      {
+  const result = await respondToChangeOrder({
+    sb,
+    admin: createAdminClient(),
+    quote,
+    orgId,
+    accept,
+    selectedIds,
+    expectedVersion,
+    respond: async () =>
+      sb.rpc("portal_respond_to_quote", {
         p_quote_id: quote.id,
         p_accept: accept,
         p_selected_service_ids: accept ? selectedIds : null,
         p_expected_version: expectedVersion,
-      },
-    );
-    if (respondError) {
-      const message = respondError.message || "Could not save the reply";
-      const status = /not found/i.test(message) ? 404 : 409;
-      return reply(status, {
-        ok: false,
-        reason: /quote changed/i.test(message) ? "quote_changed" : "respond_failed",
-        message,
-        quote: null,
-      });
-    }
-    saved = quoteFromRow(
-      (Array.isArray(responded) ? responded[0] : responded) as Row,
-    );
+      }),
+  });
+  if (!result.ok) {
+    return reply(result.status, {
+      ok: false,
+      reason: result.reason,
+      message: result.message,
+      quote: result.quote,
+    });
   }
-
-  if (accept) {
-    const admin = createAdminClient();
-    if (!admin) {
-      return reply(503, {
-        ok: false,
-        reason: "apply_unavailable",
-        message: "Change order approved, but the job could not be updated",
-        quote: saved,
-      });
-    }
-    const applied = await applyApprovedChangeOrder(admin, saved.id, orgId);
-    if (!applied.ok) {
-      return reply(applied.status, {
-        ok: false,
-        reason: applied.reason,
-        message: applied.message,
-        quote: saved,
-      });
-    }
-  }
-
   return reply(200, {
     ok: true,
-    message: accept ? "Change order approved" : "Change order declined",
-    quote: saved,
+    message: result.message,
+    quote: result.quote,
   });
 }

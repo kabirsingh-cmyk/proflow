@@ -209,7 +209,8 @@ export function screenLoadPlan(
     pathname.startsWith("/help") ||
     pathname.startsWith("/forgot-password") ||
     pathname.startsWith("/reset-password") ||
-    pathname.startsWith("/mfa")
+    pathname.startsWith("/mfa") ||
+    pathname.startsWith("/c/")
   ) {
     return null;
   }

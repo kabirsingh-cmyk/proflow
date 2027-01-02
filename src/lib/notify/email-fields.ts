@@ -422,9 +422,7 @@ function renderInvoiceSentEmail(fields: InvoiceSentFields): RenderedEmail {
       payUrl || null,
       "",
       portalUrl
-        ? payUrl
-          ? "Or view it in your customer portal:"
-          : "View and pay in your customer portal:"
+        ? "View your invoice:"
         : "Reply to this email or call us if you have questions.",
       portalUrl || null,
       "",
@@ -465,7 +463,10 @@ function renderQuoteSentEmail(fields: QuoteSentFields): RenderedEmail {
   const who = shopName(fields.businessName);
   const first = fields.customerFirstName?.trim() || "there";
   const number = fields.quoteNumber;
-  const title = fields.title.trim() || "your project";
+  const title =
+    fields.title.trim() && fields.title.trim() !== "New quote"
+      ? fields.title.trim()
+      : "your project";
   const total = `${fields.totalIsFrom ? "from " : ""}${formatMoney(fields.totalCents)}`;
   const deposit =
     typeof fields.depositCents === "number" && fields.depositCents > 0
@@ -485,10 +486,10 @@ function renderQuoteSentEmail(fields: QuoteSentFields): RenderedEmail {
       customerMessage ? "" : null,
       customerMessage || null,
       fields.validUntil ? "" : null,
-      fields.validUntil ? `Valid through ${fields.validUntil}.` : null,
+      fields.validUntil ? `Valid through ${displayDueDate(fields.validUntil)}.` : null,
       "",
       portalUrl
-        ? "Review and approve in your customer portal:"
+        ? "Review and approve here:"
         : "Reply to this email or call us when you're ready to move forward.",
       portalUrl || null,
       "",
@@ -566,7 +567,7 @@ export function renderServiceReportEmail(
   const portalUrl = fields.portalUrl?.trim();
   const photoLine =
     afterCount > 0
-      ? `After photos (${afterCount}) are ready for you in the customer portal.`
+      ? `After photos (${afterCount}) are ready for you.`
       : null;
   return {
     subject: `Your service report from ${who}`,
@@ -582,7 +583,7 @@ export function renderServiceReportEmail(
       photoLine,
       "",
       portalUrl
-        ? "View the full report and photos in your customer portal:"
+        ? "View the full report and photos:"
         : "Reply to this email or call us if you have questions.",
       portalUrl || null,
       "",
